@@ -31,6 +31,7 @@ export interface SealedColumn {
 
 /** Values that are gone within a day, with what deletes them. */
 export const LEAVE_BY_THEMSELVES: Record<string, string> = {
+  'connected_system_sign_ins.verifier_encrypted': 'good for 10 minutes; deleted when the person comes back, at the latest by the daily job source_sign_ins.sweep',
   'email_outbox.data_encrypted': 'emptied when the e-mail is sent or given up',
   'relay_orders.order_encrypted': 'deleted when the order ends, at the latest when it expires',
   'relay_orders.answer_encrypted': 'deleted when it is read, at the latest when the order expires',
@@ -92,6 +93,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(credential_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_connection_write')`
       update knowledge_connections set credential_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and credential_encrypted = ${r.value}`,
+  },
+  {
+    name: 'connected_system_people.tokens_encrypted',
+    label: 'connected-system-person',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_system_person_read')<SealedRow>`
+      select id::text as id, tokens_encrypted as value from connected_system_people
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(tokens_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_system_person_write')`
+      update connected_system_people set tokens_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and tokens_encrypted = ${r.value}`,
   },
   {
     name: 'knowledge_sources.change_marker',

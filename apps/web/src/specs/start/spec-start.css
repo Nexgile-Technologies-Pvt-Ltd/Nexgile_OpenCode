@@ -14,6 +14,7 @@
 .spec-there .chat-files { padding-inline: 0; }
 .spec-row { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem 1rem; }
 .spec-row .chat-note { flex: 1 1 14rem; }
+.spec-sign-in { display: grid; min-width: 0; gap: .5rem; }
 .spec-places { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .625rem; font-size: var(--fs-label); line-height: 1.375rem; }
 .spec-places > p { flex: 1 0 100%; font-weight: 600; }
 .spec-places .chat-tool[aria-pressed='true'] { border-color: var(--area); background: var(--tint); color: var(--area); font-weight: 600; }

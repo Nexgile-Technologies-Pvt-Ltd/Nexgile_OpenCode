@@ -45,7 +45,7 @@ const KEY = '-----BEGIN PRIVATE KEY-----\nmade up\n-----END PRIVATE KEY-----'
 const KEY_FILE = JSON.stringify({ type: 'service_account', client_email: 'reader@fabrikam-docs.iam.gserviceaccount.test', private_key_id: 'made-up', private_key: KEY })
 const SIGNING_SECRET = 'f1'.repeat(16)
 
-const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'azureToken' | 'azureSecret' | 'azureCertificate' | 'githubIssues' | 'gitlabIssues' | 'figma' | 'google' | 'notion' | 'relay' | 'slack' | 'teams' | 'teamsCertificate' | 'mcp' | 'mcpOpen', ConnectionForm> = {
+const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'azureToken' | 'azureSecret' | 'azureCertificate' | 'githubIssues' | 'gitlabIssues' | 'figma' | 'google' | 'notion' | 'relay' | 'slack' | 'teams' | 'teamsCertificate' | 'mcp' | 'mcpOpen' | 'mcpPeople' | 'mcpClient', ConnectionForm> = {
   secret: { ...emptyForm('sharepoint'), name: ' Handbook ', tenant: ' fabrikam.onmicrosoft.test ', clientId: ` ${APP}\n`, secret: ' made-up-secret ', places: 'https://fabrikam.sharepoint.com/sites/handbook\n\n  https://fabrikam.sharepoint.com/sites/people  \nhttps://fabrikam.sharepoint.com/sites/handbook', ends: '2027-06-30' },
   certificate: { ...emptyForm('sharepoint'), name: 'Handbook', tenant: '3f0c0b2e-0000-4000-a000-000000000001', clientId: APP, proof: 'certificate', certificate: `${CERTIFICATE}\n`, privateKey: KEY, places: 'https://fabrikam.sharepoint.com', ends: '2020-01-01' },
   cloud: { ...emptyForm('confluence_cloud'), name: 'Wiki', address: ' https://fabrikam.atlassian.net ', token: 'made-up-token', places: 'SHOP' },
@@ -64,8 +64,10 @@ const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJi
   teamsCertificate: { ...emptyForm('teams'), name: 'Teams', tenant: 'fabrikam.test', clientId: APP, proof: 'certificate', certificate: CERTIFICATE, privateKey: KEY },
   google: { ...emptyForm('google_drive'), name: 'Drives', keyFile: `\n${KEY_FILE}\n` },
   relay: { ...emptyForm('relay'), name: ' Head office ' },
-  mcp: { ...emptyForm('mcp'), name: 'Policies', address: ' https://mcp.fabrikam.test/library ', token: ' made-up-mcp-token ', header: ' X-Api-Key ', ends: '2027-06-30' },
+  mcp: { ...emptyForm('mcp'), name: 'Policies', proof: 'token', address: ' https://mcp.fabrikam.test/library ', token: ' made-up-mcp-token ', header: ' X-Api-Key ', ends: '2027-06-30' },
   mcpOpen: { ...emptyForm('mcp'), name: 'Policies', address: 'https://mcp.fabrikam.test/library', proof: 'open', token: 'left-over', ends: '2020-01-01' },
+  mcpPeople: { ...emptyForm('mcp'), name: 'Policies', address: 'https://mcp.fabrikam.test/library', token: 'left-over', header: 'X Api', ends: '2020-01-01' },
+  mcpClient: { ...emptyForm('mcp'), name: 'Policies', address: 'https://mcp.fabrikam.test/library', clientId: ' nexgile-7 ', secret: ' made-up-client-secret ' },
 }
 const wrong = (form: ConnectionForm, over: Partial<ConnectionForm>, taken: string[] = []) => connectProblems({ ...form, ...over }, taken, NOW)
 /** `[field, sentence]` of each problem, in English. */
@@ -115,6 +117,11 @@ describe('what is sent', () => {
     expect(createBody(forms.mcpOpen, false)).toEqual({ kind: 'mcp', name: 'Policies', address: 'https://mcp.fabrikam.test/library', credential: { open: true }, credentialExpiresAt: null })
     expect(credentialBody({ ...forms.mcp, header: '' }, false)).toMatchObject({ credential: { token: 'made-up-mcp-token' } })
     expect(wrong(forms.mcp, { header: 'X Api', address: '' })).toEqual({ header: { key: 'web.settings.connections.mcp.headerInvalid' }, address: { key: 'web.settings.connections.form.addressMissing' } })
+    // where each person signs in, which is chosen beforehand, Nexgile makes itself known there, or it is the client that was entered
+    expect(createBody(forms.mcpPeople, false)).toEqual({ kind: 'mcp', name: 'Policies', address: 'https://mcp.fabrikam.test/library', credential: { people: {} }, credentialExpiresAt: null })
+    expect(credentialBody(forms.mcpClient, false)).toEqual({ credential: { people: { clientId: 'nexgile-7', clientSecret: 'made-up-client-secret' } }, credentialExpiresAt: null })
+    expect(words(wrong(forms.mcpClient, { clientId: '' }))).toEqual([['clientId', 'Enter the client ID that belongs to the secret.']])
+    expect(words(wrong(forms.mcpClient, { clientId: 'nex gile', secret: 'short' }))).toEqual([['clientId', 'This cannot be right: a client ID has no spaces.'], ['secret', 'This cannot be right: it has 8 characters or more and no spaces.']])
     // SRC-10: a relay signs in with what its own file says, so nothing is sent but its name
     expect(createBody({ ...forms.relay, address: 'https://left.over.test', places: 'left over', token: 'left-over', secret: 'left-over' }, true)).toEqual({ kind: 'relay', name: 'Head office' })
   })

@@ -4456,6 +4456,18 @@ export const AUDIT_ACTIONS = {
     description: "A connected system that has an MCP server was switched on or off for a project: whether the project's agent may look there. What the agent asks is recorded as `mcp.tool_called`.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', connection_id: '01a2273d-97a2-7000-9e62-918f72541c92', on: true },
   },
+  'specs.systems.signed_in': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ renews: z.boolean() }),
+    description: 'A person signed in at a connected system with their own account, so that the agent sees there what they may see. `renews`: the system lets Nexgile renew the sign-in without them.',
+    sample: { renews: true },
+  },
+  'specs.systems.signed_out': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({}),
+    description: 'A person ended their own sign-in at a connected system: their tokens are deleted here, and given back there where the system takes that.',
+    sample: {},
+  },
   // SRC-17: approved specs published in Confluence or SharePoint (ids, kinds and counts; never an address, a title or a credential).
   'specs.publishing.target_added': {
     targetType: 'publish_target',
@@ -5137,7 +5149,7 @@ export const AUDIT_ACTIONS = {
   // (nor a key named so, which the audit writer would replace with [REDACTED]).
   'specs.knowledge.connection_created': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key', 'relay', 'open']), expires_at: z.iso.datetime({ offset: true }).nullable(), places: Count, closed: Count, excess_rights: RightNames, writable: Count }),
+    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key', 'relay', 'open', 'people']), expires_at: z.iso.datetime({ offset: true }).nullable(), places: Count, closed: Count, excess_rights: RightNames, writable: Count }),
     description: "SRC-2: a connection to a document system was made, after a first sign-in. `sign_in` is the kind of its credential, `expires_at` the end of it; `places` were chosen, `closed` of them could not be read yet. `excess_rights` (the document system's own names) and `writable` places say what the credential could do besides reading, which the person accepted.",
     sample: { kind: 'sharepoint', sign_in: 'certificate', expires_at: '2027-12-01T00:00:00Z', places: 3, closed: 1, excess_rights: ['Sites.ReadWrite.All'], writable: 2 },
   },
@@ -5179,7 +5191,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.connection_credential_changed': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key', 'relay', 'open']), expires_at: z.iso.datetime({ offset: true }).nullable(), excess_rights: RightNames, writable: Count }),
+    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key', 'relay', 'open', 'people']), expires_at: z.iso.datetime({ offset: true }).nullable(), excess_rights: RightNames, writable: Count }),
     description: 'SRC-2: the credential of a connection was replaced with one that was tried first. The old one is gone. `excess_rights` and `writable` as in `connection_created`.',
     sample: { kind: 'sharepoint', sign_in: 'secret', expires_at: null, excess_rights: [], writable: 0 },
   },

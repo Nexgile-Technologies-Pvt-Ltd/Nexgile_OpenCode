@@ -9,11 +9,13 @@
  * an address of this machine that a command names.
  *
  * The fakes are the ones the platform's tests use (`apps/platform-api/test/fakes/fake-graph.ts`, `fake-confluence.ts`,
- * `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts`, `fake-teams.ts`, `fake-mcp.ts`).
+ * `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts`, `fake-teams.ts`, `fake-mcp.ts`,
+ * `fake-sign-in.ts`).
  * A request names the real host in `x-fake-host` (`graph.microsoft.com`); under its own name the server answers:
  *
  * - `GET /healthz`: `{ ok: true }`;
  * - `GET /_dev`: what is in it: the addresses, the made-up apps, secrets and tokens to enter in Nexgile, and the commands;
+ * - `GET /_dev/sign-in`: the page where the people of the second library sign in, which a browser is sent to;
  * - `GET /_dev/requests`: the last 200 requests (never a credential), the number of them all, and the most at a time;
  * - `POST /_dev/<command>` with JSON, to change what is in it by hand or from an end-to-end test (`COMMANDS` below), such
  *   as `curl -d '{"site":"/sites/handbook","library":"Big","files":4000}' http://127.0.0.1:4140/_dev/library`.
@@ -33,6 +35,7 @@ import type { AddPage, FakePage } from '../../apps/platform-api/test/fakes/fake-
 import { createFakeJira, jiraText, type FakeJira } from '../../apps/platform-api/test/fakes/fake-jira.ts'
 import { createFakeMcp, type FakeMcp } from '../../apps/platform-api/test/fakes/fake-mcp.ts'
 import { createFakeNotion, type FakeNotion, type FakeNotionConnection, type FakeNotionDatabase, type FakeNotionPage, type NotionCapability, type NotionColumn } from '../../apps/platform-api/test/fakes/fake-notion.ts'
+import { createFakeSignIn, type FakeSignIn } from '../../apps/platform-api/test/fakes/fake-sign-in.ts'
 import { createFakeSlack, type FakeSlack, type FakeSlackApp, type FakeSlackChannel, type FakeSlackPerson } from '../../apps/platform-api/test/fakes/fake-slack.ts'
 import { createFakeTeams, TEAMS_RIGHTS, type FakeTeam, type FakeTeams, type FakeTeamsChannel, type TeamsPost } from '../../apps/platform-api/test/fakes/fake-teams.ts'
 import { serveSources, type FaultMatch, type SourceFake, type SourceFault, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
@@ -72,6 +75,13 @@ export const DEV_SLACK = { app: 'Nexgile Specs', token: 'xoxb-made-up-slack-toke
 export const DEV_TEAMS = { clientId: '7c1d5f0e-0000-4000-a000-000000000004', name: 'Nexgile Specs', secret: 'made-up-teams-secret' } as const
 /** Its address is the whole one of the MCP server. */
 export const DEV_LIBRARY = { host: 'mcp.fabrikam.test', path: '/library', token: 'made-up-mcp-token' } as const
+/** The library of another firm, where each person signs in: who they are, and the policies they find. */
+export const DEV_PEOPLES_LIBRARY = {
+  host: 'mcp.northwind.test',
+  signInHost: 'login.northwind.test',
+  path: '/library',
+  people: { 'Olivia Owner': ['POL-12', 'POL-20', 'POL-31'], 'Eddie Editor': ['POL-20'], 'Victor Viewer': ['POL-31'] },
+} as const
 /** What the guide for Confluence Cloud asks for, and nothing that writes. */
 const READING_SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'folder', 'content-details', 'group', 'user'].map(s => `read:${s}:confluence`)
 
@@ -101,6 +111,7 @@ export interface FakeDocuments {
   notionDatabases: Map<string, FakeNotionDatabase>
   notionConnections: Map<string, FakeNotionConnection>
   library: FakeMcp
+  peoplesLibrary: FakeMcp & { signIn: FakeSignIn }
   slack: FakeSlack
   /** Its apps, people and channels, by their name. */
   slackApps: Map<string, FakeSlackApp>
@@ -825,6 +836,17 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         return { tools: [...library.tools], calls: library.calls }
       },
     },
+    signins: {
+      takes: '{ end?: person, signOut?: person, registers?: boolean }: the second library, where each person signs in: the access of a person ends before its time (it can be renewed), a person is signed out there, and whether programs may register themselves. Answered with who is signed in and every call of a tool',
+      run(i) {
+        const { signIn, calls } = docs.peoplesLibrary
+        if (i.end) signIn.endAccess(i.end)
+        if (i.signOut) signIn.signOut(i.signOut)
+        if (i.registers !== undefined) signIn.registers = i.registers
+        // no token is in an answer of this server
+        return { people: signIn.signedIn(), calls: calls.map(({ tool, arguments: args, person }) => ({ tool, arguments: args, person })) }
+      },
+    },
     notiontable: {
       takes: '{ table, in?: page, columns?: { <name>: type }, rows?, add?: { <column>: value }, change?: { row, <column>: value }, share?: connection }: a database of Notion by its title, thousands of made-up rows in it, and one row that is added or changed',
       run(i) {
@@ -1003,6 +1025,24 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
 /** The messages of the webhooks that wait to be brought. */
 const messagesOf = (docs: FakeDocuments) => [...docs.jira.messages(), ...docs.jiraDataCenter.messages(), ...issueMessages(docs.issues)]
 
+const inHtml = (text: string) => text.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
+
+/** Where the people of the second library sign in, in a window of their browser: they choose who they are, or refuse. */
+function signInPage(signIn: FakeSignIn, url: URL): { status: number; headers: Record<string, string>; body?: string } {
+  const as = url.searchParams.get('as')
+  if (as !== null) return { status: 303, headers: { location: signIn.answer(url.href, as || null) } }
+  const link = (person: string, text: string) => {
+    const to = new URLSearchParams(url.search)
+    to.set('as', person)
+    return `<li><a href="?${inHtml(to.toString())}">${inHtml(text)}</a></li>`
+  }
+  const people = Object.keys(DEV_PEOPLES_LIBRARY.people).map(person => link(person, person))
+  const body = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sign in to Northwind (made up)</title>
+<style>body{font:16px/1.5 system-ui;max-width:26rem;margin:3rem auto;padding:0 1rem}ul{list-style:none;padding:0}a{display:block;padding:.6rem 1rem;margin:.5rem 0;border:1px solid #767676;border-radius:.5rem;color:inherit}</style>
+<main><h1>Sign in to Northwind</h1><p>A made-up company of the local stack. Nexgile wants to read the policies that you may read. Who are you?</p><ul>${people.join('')}${link('', 'Do not allow it')}</ul></main></html>`
+  return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }, body }
+}
+
 /** The server under its own name: health, what is in it, and the commands. */
 function ownPages(docs: () => FakeDocuments): SourceFake {
   const json = (status: number, body: object) => ({ status, body })
@@ -1013,7 +1053,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
     async handle(request) {
       const { pathname } = request.url
       if (pathname === '/healthz') return json(200, { ok: true })
-      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, library, slack, slackPeople, slackChannels, teams, graphPeople, teamsChannels, issues, server } = docs()
+      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, library, peoplesLibrary, slack, slackPeople, slackChannels, teams, graphPeople, teamsChannels, issues, server } = docs()
       commands ??= commandsOf(docs())
       if (pathname === '/_dev' && request.method === 'GET') {
         return json(200, {
@@ -1030,11 +1070,13 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
           },
           notion: { connection: DEV_NOTION.connection, token: DEV_NOTION.token, page: 'Shop handbook' },
           library: { address: library.url, token: DEV_LIBRARY.token, policies: library.policies.map(p => `${p.id} ${p.title}`) },
+          peoplesLibrary: { address: peoplesLibrary.url, note: 'each person signs in, in a window of their browser', people: DEV_PEOPLES_LIBRARY.people },
           slack: { address: slack.address, ...DEV_SLACK, people: [...slackPeople.keys()], channels: [...slackChannels.keys()] },
           teams: { tenantId: teams.tenantId, ...DEV_TEAMS, people: [...graphPeople.keys()], channels: [...teamsChannels.keys()] },
           commands: Object.fromEntries(Object.entries(commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])),
         })
       }
+      if (pathname === '/_dev/sign-in' && request.method === 'GET') return signInPage(peoplesLibrary.signIn, request.url)
       if (pathname === '/_dev/requests' && request.method === 'GET') return json(200, { requests: server.requests, mostAtOnce: server.mostAtOnce, last: server.seen.filter(s => !/^(127\.0\.0\.1|localhost)/.test(s.host)).slice(-200) })
       const command = commands[/^\/_dev\/(\w+)$/.exec(pathname)?.[1] ?? '']
       if (!command) return json(404, { error: 'not here: GET /_dev lists the commands' })
@@ -1060,6 +1102,9 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const google = createFakeGoogle()
   const notion = createFakeNotion()
   const library = createFakeMcp({ host: DEV_LIBRARY.host, path: DEV_LIBRARY.path, tokens: [DEV_LIBRARY.token] })
+  const signIn = createFakeSignIn({ host: DEV_PEOPLES_LIBRARY.signInHost })
+  const peoplesLibrary = Object.assign(createFakeMcp({ host: DEV_PEOPLES_LIBRARY.host, path: DEV_PEOPLES_LIBRARY.path, signIn }), { signIn })
+  for (const [person, policies] of Object.entries(DEV_PEOPLES_LIBRARY.people)) peoplesLibrary.sees.set(person, policies)
   const slack = createFakeSlack()
   const teams = createFakeTeams(graph)
   const graphPeople = fillGraph(graph)
@@ -1075,13 +1120,14 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const issues = startFakeIssues()
   let docs: FakeDocuments | null = null
   // Jira and Confluence share Atlassian's hosts: Jira knows its own paths there, Confluence takes the rest. Teams and Graph do the same
-  const server = await serveSources([teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, library, slack, ...Object.values(issues), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  const server = await serveSources([teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, library, peoplesLibrary, signIn, slack, ...Object.values(issues), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  signIn.page = `${server.url}/_dev/sign-in`
   // a change that Nexgile sent brings a message too, as a change by hand does
   const messages = setInterval(() => deliverHere(messagesOf(docs!)), 250)
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())
-  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, library, slack, ...ofSlack, teams, ...ofTeams, issues }
+  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, library, peoplesLibrary, slack, ...ofSlack, teams, ...ofTeams, issues }
   return docs
 }
 

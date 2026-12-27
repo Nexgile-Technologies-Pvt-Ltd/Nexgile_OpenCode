@@ -1,9 +1,9 @@
 /**
- * What an MCP server of a connection can do (`knowledge_connection_tools`), and the projects whose agent may look there
- * (`project_connected_systems`).
+ * What an MCP server of a connection can do (`knowledge_connection_tools`), the projects whose agent may look there
+ * (`project_connected_systems`), and who signed in there themselves (`connected_system_people`; the tokens are people.ts's).
  */
-import type { OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_CONNECTION_LIMITS, type KnowledgeConnectionTool } from '@nexgile/platform-client'
+import type { OrgTx, Tx } from '@nexgile/db'
+import { KNOWLEDGE_CONNECTION_LIMITS, type KnowledgeConnectionTool, type SystemSignInState } from '@nexgile/platform-client'
 import type { FoundTool } from './client.ts'
 
 export interface ToolRow extends FoundTool {
@@ -76,4 +76,26 @@ export async function countProjectsOf(tx: OrgTx, connectionId: string): Promise<
   const [row] = await tx.named('knowledge.systems.count_projects')<{ n: number }>`
     select count(*)::int as n from project_connected_systems where org_id = ${tx.orgId} and connection_id = ${connectionId}`
   return row?.n ?? 0
+}
+
+/** Of each system where people sign in: how many are signed in, and whether `userId` is. One whose access is over and cannot be renewed is not. */
+export async function signInsOf(tx: OrgTx, userId: string, now: number): Promise<Map<string, { mine: SystemSignInState; people: number }>> {
+  const rows = await tx.named('knowledge.systems.people')<{ id: string; people: number; mine: boolean | null }>`
+    select connection_id as id, count(*) filter (where good)::int as people, bool_or(good) filter (where user_id = ${userId}) as mine
+    from (select connection_id, user_id, tokens_encrypted is not null and (renews or expires_at is null or expires_at > ${new Date(now)}) as good
+      from connected_system_people where org_id = ${tx.orgId}) p group by connection_id`
+  return new Map(rows.map(({ id, people, mine }) => [id, { mine: mine === null ? 'needed' : mine ? 'done' : 'ended', people }]))
+}
+
+/** Everybody signs in again: their tokens are those of a client that is not ours any more. */
+export async function forgetPeople(tx: OrgTx, connectionId: string): Promise<void> {
+  await tx.named('knowledge.systems.people_gone')`delete from connected_system_people where org_id = ${tx.orgId} and connection_id = ${connectionId}`
+  await tx.named('knowledge.systems.sign_ins_gone')`delete from connected_system_sign_ins where org_id = ${tx.orgId} and connection_id = ${connectionId}`
+}
+
+/** One pass over every organisation: sign-ins that nobody came back from, `batch` at most. */
+export async function sweepSystemSignIns(tx: Tx, now: Date, batch = 1000): Promise<number> {
+  const gone = await tx.named('knowledge.systems.sign_ins_sweep')`
+    delete from connected_system_sign_ins where (org_id, id) in (select org_id, id from connected_system_sign_ins where expires_at < ${now} limit ${batch}) returning 1 as ok`
+  return gone.length
 }

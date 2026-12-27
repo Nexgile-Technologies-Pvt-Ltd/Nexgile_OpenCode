@@ -275,6 +275,7 @@ export const CREDENTIAL_KEYS: Readonly<Record<KnowledgeConnection['credential'],
   key: 'web.settings.connections.credential.key',
   relay: 'web.settings.connections.credential.relay',
   open: 'web.settings.connections.credential.open',
+  people: 'web.settings.connections.credential.people',
 }
 
 /** Why each right is needed, in one sentence. */
@@ -394,6 +395,8 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   version_too_old: 'web.settings.connections.problem.versionTooOld',
   not_jira: 'web.settings.connections.problem.notJira',
   not_mcp: 'web.settings.connections.mcp.notMcp',
+  sign_in_unknown: 'web.settings.connections.mcp.signInUnknown',
+  client_needed: 'web.settings.connections.mcp.clientNeeded',
   api_disabled: 'web.settings.connections.problem.apiDisabled',
   policy_blocked: 'web.settings.connections.problem.policyBlocked',
   personal_token: 'web.settings.connections.problem.personalToken',
@@ -531,22 +534,23 @@ export const endsSoon = (connection: Pick<KnowledgeConnection, 'credentialExpire
 // ── the form ─────────────────────────────────────────────────────────────────
 
 /** `open`: with nothing, for the system lets anybody read. */
-export type Proof = 'secret' | 'certificate' | 'token' | 'open'
+export type Proof = 'secret' | 'certificate' | 'token' | 'open' | 'people'
 /** What can be chosen from, the first beforehand; the other kinds sign in with one thing only. */
 export const PROOFS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, readonly Proof[]>>> = {
   sharepoint: ['secret', 'certificate'],
   teams: ['secret', 'certificate'],
   azure_devops: ['certificate', 'secret', 'token'],
-  mcp: ['token', 'open'],
+  mcp: ['people', 'token', 'open'],
 }
 
 export interface ConnectionForm {
   kind: KnowledgeConnectionKind
   name: string
   tenant: string
+  /** The app's in Microsoft Entra ID; of an MCP server where each person signs in, optional: the client that their IT registered there for Nexgile, with its secret. */
   clientId: string
   address: string
-  /** What it signs in with where that is chosen (`PROOFS_OF`): an app with its secret or its certificate, or a token. */
+  /** What it signs in with where that is chosen (`PROOFS_OF`): an app with its secret or its certificate, a token, or each person themselves. */
   proof: Proof
   secret: string
   certificate: string
@@ -603,6 +607,7 @@ const GUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const PRINTABLE = /^[\x21-\x7e]+$/
 const SIGNING_SECRET = /^[0-9a-f]{32,64}$/i
 const HEADER = /^[A-Za-z][A-Za-z0-9-]{0,63}$/
+const CLIENT_ID = /^[\x21-\x7e]{1,500}$/
 
 export const isTenant = (text: string): boolean => TENANT.test(text.trim())
 /** An application's id in Microsoft Entra ID. */
@@ -653,6 +658,16 @@ export const signsInWith = (form: Pick<ConnectionForm, 'kind' | 'proof'>): Proof
 /** An app of Microsoft Entra ID, which has a tenant and an id. */
 export const isApp = (form: Pick<ConnectionForm, 'kind' | 'proof'>): boolean => signsInWith(form) === 'secret' || signsInWith(form) === 'certificate'
 
+/** Nexgile makes itself known where people sign in; what is entered instead has to be whole. */
+function clientProblems(form: ConnectionForm): FormProblems {
+  const id = form.clientId.trim()
+  const secret = form.secret.trim() ? secretProblem(form.secret, '') : null
+  return {
+    ...(id ? (CLIENT_ID.test(id) ? {} : { clientId: { key: 'web.settings.connections.mcp.clientIdInvalid' } }) : form.secret.trim() ? { clientId: { key: 'web.settings.connections.mcp.clientIdMissing' } } : {}),
+    ...(secret ? { secret } : {}),
+  }
+}
+
 /** The credential's fields, for the kind and the way of the form. */
 function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
   const out: FormProblems = {}
@@ -660,6 +675,7 @@ function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
   if (form.kind === 'relay') return out
   const way = signsInWith(form)
   if (way === 'open') return out
+  if (way === 'people') return clientProblems(form)
   if (way === 'key') {
     const keyFile = keyFileProblem(form.keyFile)
     if (keyFile) out.keyFile = keyFile
@@ -733,16 +749,21 @@ export const writerProblems = (form: ConnectionForm, now: Date): FormProblems =>
 
 export const hasProblems = (problems: FormProblems): boolean => Object.keys(problems).length > 0
 
-const endOf = (form: ConnectionForm) => (['certificate', 'open'].includes(signsInWith(form)) ? null : expiresAtOf(form.ends))
+const endOf = (form: ConnectionForm) => (['certificate', 'open', 'people'].includes(signsInWith(form)) ? null : expiresAtOf(form.ends))
 const tokenOf = (form: ConnectionForm) => ({ token: form.token.trim(), ...(form.kind === 'confluence_cloud' && form.organisationKey.trim() ? { organisationKey: form.organisationKey.trim() } : {}) })
 const slackCredential = (form: ConnectionForm) => ({ token: form.token.trim(), signingSecret: form.signingSecret.trim() })
-const mcpCredential = (form: ConnectionForm) => (form.proof === 'open' ? { open: true as const } : { token: form.token.trim(), ...(form.header.trim() ? { header: form.header.trim() } : {}) })
+const mcpCredential = (form: ConnectionForm) => {
+  if (form.proof === 'open') return { open: true as const }
+  const [clientId, clientSecret, header] = [form.clientId, form.secret, form.header].map((text) => text.trim())
+  if (form.proof === 'people') return { people: { ...(clientId ? { clientId } : {}), ...(clientId && clientSecret ? { clientSecret } : {}) } }
+  return { token: form.token.trim(), ...(header ? { header } : {}) }
+}
 const appCredential = (form: ConnectionForm) => (form.proof === 'secret' ? { secret: form.secret.trim() } : { certificate: form.certificate.trim(), privateKey: form.privateKey.trim() })
 const appOf = (form: ConnectionForm) => ({ tenant: form.tenant.trim(), clientId: form.clientId.trim() })
 
 /** The credential of the form. */
 const credentialOf = (form: ConnectionForm) => (form.kind === 'google_drive' ? { serviceAccountKey: form.keyFile.trim() } : form.kind === 'slack' ? slackCredential(form) : form.kind === 'mcp' ? mcpCredential(form) : isApp(form) ? appCredential(form) : tokenOf(form))
-const CREDENTIAL_FIELDS = { key: 'keyFile', token: 'token', secret: 'secret', certificate: 'certificate', open: 'address' } as const satisfies Record<ReturnType<typeof signsInWith>, ConnectionField>
+const CREDENTIAL_FIELDS = { key: 'keyFile', token: 'token', secret: 'secret', certificate: 'certificate', open: 'address', people: 'clientId' } as const satisfies Record<ReturnType<typeof signsInWith>, ConnectionField>
 /** The credential's field, or its first: where a refused one is changed. */
 export const credentialField = (form: Pick<ConnectionForm, 'kind' | 'proof'>): ConnectionField => CREDENTIAL_FIELDS[signsInWith(form)]
 
@@ -802,7 +823,8 @@ function fieldOf(path: string, form: Pick<ConnectionForm, 'kind' | 'proof'>): Co
   if (at === 'credential.header') return 'header'
   // the app that writes in a tracker is given with its credential
   if (at === 'credential.tenant') return 'tenant'
-  if (at === 'credential.clientId') return 'clientId'
+  if (at === 'credential.clientId' || at === 'credential.people.clientId') return 'clientId'
+  if (at === 'credential.people.clientSecret') return 'secret'
   if (at.startsWith('credential') && at !== 'credentialExpiresAt') return credentialField(form)
   if (at === 'credentialExpiresAt') return 'ends'
   if (at.startsWith('places')) return 'places'

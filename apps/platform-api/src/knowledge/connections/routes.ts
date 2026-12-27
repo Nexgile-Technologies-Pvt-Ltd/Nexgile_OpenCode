@@ -11,7 +11,8 @@
  * the numbers and the start do not. SRC-6 (#908): so do who reads the copies, and the names of those that nobody reads,
  * and how many there are in the organisation (SRC-7).
  */
-import { isChatKind, type KNOWLEDGE_CONNECTION_ROUTES } from '@nexgile/platform-client'
+import type { OrgTx } from '@nexgile/db'
+import { isChatKind, type KNOWLEDGE_CONNECTION_ROUTES, type KnowledgeConnection } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -26,6 +27,8 @@ import { choiceOf, countSource, discardPreview, findPlaces, PLACE_REQUESTS_PER_O
 import { changeSourceReaders, readersOf } from '../readers/rules.ts'
 import { closedFiles, unreadFiles } from '../readers/closed.ts'
 import { setOriginals } from '../source-originals.ts'
+import { lookAgainAs } from '../systems/people.ts'
+import { signInsOf } from '../systems/store.ts'
 import { KNOWLEDGE_THREADS_FLAG, threadsOn } from '../threads/routes.ts'
 import {
   changeCredential,
@@ -80,6 +83,14 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
     deps.metrics.rateLimitRefusals.inc({ route: key })
     throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
   }
+  /** Where each person signs in, whether the one who asks has done so. */
+  const readBy = async (ctx: RequestContext, orgId: string, found: readonly KnowledgeConnection[], here?: OrgTx): Promise<KnowledgeConnection[]> => {
+    if (!found.some((c) => c.signIn)) return [...found]
+    const look = (tx: OrgTx) => signInsOf(tx, actorOf(ctx).userId, deps.now())
+    const signIns = await (here ? look(here) : deps.db.withOrg(orgId, look, { name: 'knowledge.connections.own_sign_in' }))
+    return found.map((c) => (c.signIn ? { ...c, signIn: signIns.get(c.id) ?? { mine: 'needed', people: 0 } } : c))
+  }
+  const answer = async (ctx: RequestContext, orgId: string, found: KnowledgeConnection, here?: OrgTx) => ({ connection: (await readBy(ctx, orgId, [found], here))[0]! })
   const authz = { action: 'knowledge.connect', orgFrom: 'params.orgId' } as const
   const calls = { ...authz, transaction: 'authz-only' } as const
 
@@ -88,8 +99,9 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       authz,
       rateLimit: READS,
       audit: null,
-      async handle(ctx) {
-        return { connections: await getConnections(orgScope(ctx).tx, deps.now()) }
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        return { connections: await readBy(ctx, params.orgId, await getConnections(tx, deps.now()), tx) }
       },
     },
 
@@ -100,7 +112,7 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       async handle(ctx, { params, body }) {
         if (isChatKind(body.kind) && !threadsOn(deps, params.orgId)) throw new ApiError('feature_disabled', 'Connecting a chat is turned off for now.', { details: { flag: KNOWLEDGE_THREADS_FLAG } })
         await quota('tries', params.orgId)
-        return { connection: await createConnection(connections, context(ctx), callerOf(ctx, params.orgId), body) }
+        return answer(ctx, params.orgId, await createConnection(connections, context(ctx), callerOf(ctx, params.orgId), body))
       },
     },
 
@@ -109,7 +121,8 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        return { connection: await getConnection(orgScope(ctx).tx, params.connectionId, deps.now()) }
+        const { tx } = orgScope(ctx)
+        return answer(ctx, params.orgId, await getConnection(tx, params.connectionId, deps.now()), tx)
       },
     },
 
@@ -119,7 +132,7 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         if (body.places !== undefined) await quota('checks', params.orgId)
-        return { connection: await updateConnection(connections, callerOf(ctx, params.orgId), params.connectionId, body) }
+        return answer(ctx, params.orgId, await updateConnection(connections, callerOf(ctx, params.orgId), params.connectionId, body))
       },
     },
 
@@ -140,7 +153,9 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       audit: { none: OWN_ROWS },
       async handle(ctx, { params }) {
         await quota('checks', params.orgId)
-        return { connection: await checkNow(connections, callerOf(ctx, params.orgId), params.connectionId) }
+        const caller = callerOf(ctx, params.orgId)
+        const checked = await checkNow(connections, caller, params.connectionId)
+        return answer(ctx, params.orgId, checked.signIn ? await lookAgainAs(connections, caller, checked) : checked)
       },
     },
 
@@ -150,7 +165,7 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         await quota('tries', params.orgId)
-        return { connection: await changeCredential(connections, callerOf(ctx, params.orgId), params.connectionId, body) }
+        return answer(ctx, params.orgId, await changeCredential(connections, callerOf(ctx, params.orgId), params.connectionId, body))
       },
     },
 
@@ -159,7 +174,8 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       rateLimit: CHANGES,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params }) {
-        return { connection: await pauseConnection(orgScope(ctx).tx, connections, callerOf(ctx, params.orgId), params.connectionId) }
+        const { tx } = orgScope(ctx)
+        return answer(ctx, params.orgId, await pauseConnection(tx, connections, callerOf(ctx, params.orgId), params.connectionId), tx)
       },
     },
 
@@ -169,7 +185,8 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       rateLimit: CHANGES,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params }) {
-        return { connection: await lookAfterConnection(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId) }
+        const { tx } = orgScope(ctx)
+        return answer(ctx, params.orgId, await lookAfterConnection(connections, callerOf(ctx, params.orgId), tx, params.connectionId), tx)
       },
     },
 
@@ -179,7 +196,7 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       audit: { none: OWN_ROWS },
       async handle(ctx, { params }) {
         await quota('checks', params.orgId)
-        return { connection: await resumeConnection(connections, callerOf(ctx, params.orgId), params.connectionId) }
+        return answer(ctx, params.orgId, await resumeConnection(connections, callerOf(ctx, params.orgId), params.connectionId))
       },
     },
 
@@ -348,7 +365,7 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       rateLimit: CHANGES,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
-        return { connection: await setConnectionValidity(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body) }
+        return answer(ctx, params.orgId, await setConnectionValidity(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body), orgScope(ctx).tx)
       },
     },
 
@@ -368,7 +385,7 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       rateLimit: CHANGES,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
-        return { connection: await setConnectionOwner(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body) }
+        return answer(ctx, params.orgId, await setConnectionOwner(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body), orgScope(ctx).tx)
       },
     },
   }

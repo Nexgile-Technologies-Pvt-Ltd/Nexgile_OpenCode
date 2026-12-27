@@ -234,6 +234,10 @@ export const KNOWLEDGE_CONNECTION_PROBLEMS = [
   'not_jira',
   /** Nothing at this address speaks MCP over HTTP. */
   'not_mcp',
+  /** An MCP server where each person signs in: it does not say where, or not as MCP asks for it. */
+  'sign_in_unknown',
+  /** The same: the place where people sign in lets no program register itself, so an Admin enters the client that their IT registered. */
+  'client_needed',
   'unreachable',
   'too_many_requests',
   // about a relay (SRC-10)
@@ -280,11 +284,20 @@ const TokenHeader = z
   .trim()
   .regex(/^[A-Za-z][A-Za-z0-9-]{0,63}$/, 'the name of a header: letters, digits and -')
   .refine((name) => !/^(?:accept|connection|content-.*|cookie|host|mcp-.*|origin|proxy-.*|te|trailer|transfer-encoding|upgrade|user-agent|forwarded|x-forwarded-.*|last-event-id)$/i.test(name), { message: 'is a header that a call has anyway' })
+/** Nexgile as the place where people sign in knows it, when it does not let a program register itself. */
+const PeopleSignIn = z
+  .strictObject({ clientId: z.string().trim().regex(/^[\x21-\x7e]{1,500}$/, 'a client ID has no spaces').optional(), clientSecret: Secret.optional() })
+  .refine((given) => given.clientSecret === undefined || given.clientId !== undefined, { path: ['clientId'], message: 'is needed with a client secret' })
 /**
  * How an MCP server is signed in to: with the token of one account that only reads, sent as `Authorization: Bearer` or in the header
- * that the server asks for; or not at all, where anybody may read.
+ * that the server asks for; not at all, where anybody may read; or by each person themselves (`specs-systems.ts`), who then sees
+ * there what they may see.
  */
-export const McpCredential = z.union([z.strictObject({ token: Secret, header: TokenHeader.optional() }), z.strictObject({ open: z.literal(true) })])
+export const McpCredential = z.union([
+  z.strictObject({ token: Secret, header: TokenHeader.optional() }),
+  z.strictObject({ open: z.literal(true) }),
+  z.strictObject({ people: PeopleSignIn }),
+])
 
 /** When the credential ends, where a person has to say it; a certificate says it itself. */
 const ExpiresAt = Timestamp.nullable().optional()
@@ -438,6 +451,9 @@ export type KnowledgePairingCode = z.infer<typeof KnowledgePairingCode>
  */
 export const CONNECTION_TOOL_KINDS = ['reads', 'writes', 'unsaid'] as const
 export type ConnectionToolKind = (typeof CONNECTION_TOOL_KINDS)[number]
+/** A person's own sign-in at an MCP server: `ended`: they were signed in, and the system lets them in no more. */
+export const SYSTEM_SIGN_IN_STATES = ['needed', 'done', 'ended'] as const
+export type SystemSignInState = (typeof SYSTEM_SIGN_IN_STATES)[number]
 export const KnowledgeConnectionTool = z.strictObject({
   name: ToolName,
   /** For people, as the server words them; null when it does not. */
@@ -460,8 +476,8 @@ export const KnowledgeConnection = z.strictObject({
   address: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).nullable(),
   /** Google Drive: the address of the service account, which each shared drive has as a member. */
   account: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.accountChars).nullable(),
-  /** What kind of credential is stored. Never the credential. `key`: of a service account; `relay`: none is, the relay keeps its own; `open`: none is, for anybody may read there. */
-  credential: z.enum(['secret', 'certificate', 'token', 'key', 'relay', 'open']),
+  /** What kind of credential is stored. Never the credential. `key`: of a service account; `relay`: none is, the relay keeps its own; `open`: none is, for anybody may read there; `people`: each person signs in. */
+  credential: z.enum(['secret', 'certificate', 'token', 'key', 'relay', 'open', 'people']),
   credentialExpiresAt: Timestamp.nullable(),
   places: z.array(KnowledgeConnectionPlace).max(KNOWLEDGE_CONNECTION_LIMITS.places),
   /** What the last check found of `KNOWLEDGE_CONNECTION_RIGHTS` missing, and what the credential may do besides them. */
@@ -491,6 +507,8 @@ export const KnowledgeConnection = z.strictObject({
   relay: KnowledgeRelay.optional(),
   /** Of an MCP server only: what it can do, as the last check found it. */
   tools: z.array(KnowledgeConnectionTool).max(KNOWLEDGE_CONNECTION_LIMITS.tools).optional(),
+  /** Of one where each person signs in: whether the reader did, and how many people are signed in now. */
+  signIn: z.strictObject({ mine: z.enum(SYSTEM_SIGN_IN_STATES), people: z.number().int().min(0) }).optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,

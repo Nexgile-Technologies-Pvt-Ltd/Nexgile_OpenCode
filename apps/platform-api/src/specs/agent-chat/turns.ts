@@ -664,7 +664,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // automation's run does not: its run is read by nobody, and nobody asked it to reach out)
       const webSearch = webFlag && chat.automationMessageId !== turn.messageId && (await orgWebSearchOn(tx)) ? 'on' : 'off'
       // other systems of the organisation, for a person whose role is on the whole project (knowledge/systems/service.ts)
-      const systems = systemsOnHere && !narrow && chat.automationMessageId !== turn.messageId ? systemsForPrompt(await askableSystems(tx, project.id, Date.now())) : []
+      const systems = systemsOnHere && !narrow && chat.automationMessageId !== turn.messageId ? systemsForPrompt(await askableSystems(tx, project.id, turn.userId, Date.now())) : []
       // DSI-4: the agreed terms that occur in what the turn is about (a session that holds the chat: in what is new)
       const termLines = async (texts: string[], documentId: string | null) =>
         termsPromptLines(await promptTerms(tx, { flagEnabled: (key, who) => deps.toolFlag(key, who) }, { projectId: project.id, userId: turn.userId, documentId, texts }))

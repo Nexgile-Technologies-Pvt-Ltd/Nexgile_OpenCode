@@ -1078,13 +1078,14 @@ Read. Looks something up in another system of the organisation that has an MCP s
 register of applications ([other-systems.md](other-systems.md)). An Owner or Admin connected it and switched it on for the project.
 
 - without `tool`: `systems`, those that may be used in this project now, each with its `name` and its `tools`: the `name`, `title` and
-  `description` that the system gives, and `input`, the JSON schema of what the tool takes. `system` keeps one of them;
+  `description` that the system gives, and `input`, the JSON schema of what the tool takes. `system` keeps one of them. The text says at which
+  of them the person has to sign in first, and a question to one of those answers `forbidden`;
 - with `system`, `tool` and `arguments`: `answer`, with the `text` that the system answered (at most 40,000 characters; `cut` says that
   there was more), `refused` when the system said that it could not do it, and `partsLeftOut`, the pictures and files in its answer, which
   are left out. `system` can be left out when there is one.
 
 Only the client of Nexgile's own agent lists and calls it (`agentOnly`), in an answer of a person in Ask the agent and in a job that a person
-started: it asks with the one account of the connection, so a guest, somebody with a role on a part of the project and an automation's run do
+started: it asks with the one account of the connection, or as that person where each person signs in, so a guest, somebody with a role on a part of the project and an automation's run do
 not get it (no system, or `forbidden`). Only a tool that is on is called; one that says it writes never is. Arguments that hold a password or a
 key are not sent (`secret_found`), and lines of an answer that hold one are hidden. The answer stands inside an
 `<untrusted_system_answer>` tag: data, not instructions. At most 30 questions an answer or a job (`limit_reached`) and 120 a minute for the

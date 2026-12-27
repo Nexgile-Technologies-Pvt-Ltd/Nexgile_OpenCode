@@ -10,6 +10,7 @@ import type { KnowledgeConnectionKind, KnowledgeConnectionPlace, KnowledgeConnec
 import { z } from 'zod'
 import { AZURE_DEVOPS_HOST, organisationOf } from '../../modules/git/azure-devops/names.ts'
 import { normaliseBaseUrl } from '../../modules/git/url-normalise.ts'
+import type { SystemClient, SystemSignIn } from '../systems/oauth.ts'
 
 export const MICROSOFT_LOGIN_HOST = 'login.microsoftonline.com'
 export const GRAPH_HOST = 'graph.microsoft.com'
@@ -41,7 +42,7 @@ export const SOURCE_PAUSED_BY_CONNECTION = 'connection_paused'
 export const SOURCE_DISCONNECTED = 'disconnected'
 export const SOURCE_BEING_REMOVED = 'removing'
 
-export type CredentialKind = 'secret' | 'certificate' | 'token' | 'key' | 'relay' | 'open'
+export type CredentialKind = 'secret' | 'certificate' | 'token' | 'key' | 'relay' | 'open' | 'people'
 /** A Google service account: its address, and what of its key file is needed to sign in. */
 export interface ServiceAccount {
   account: string
@@ -64,6 +65,8 @@ export type ConnectionCredential =
   | { relay: true }
   /** MCP: none, for the server lets anybody read. */
   | { open: true }
+  /** MCP: each person signs in there (../systems/people.ts), and this is how Nexgile is known at that place; nothing in it until it is. */
+  | { people: Partial<SystemClient> }
 
 /** A chosen site, space or project of a tracker: what the person gave, and what the last check found there. Of Google Drive a shared drive, and of Notion a page or a database, that the check found. */
 export interface StoredPlace extends KnowledgeConnectionPlace {
@@ -96,6 +99,8 @@ export interface ConnectionConfig {
   makesWebhooks?: boolean
   /** SRC-9: the credential belongs to a person's own account, and ends with it; absent when nobody can say. */
   ownAccount?: boolean
+  /** MCP, where each person signs in: where they do, as the last check found it. */
+  signIn?: SystemSignIn
 }
 
 /** Why a connection does not work, or an input was refused. Its message is ours, never the document system's. */
@@ -125,7 +130,7 @@ export class BusyProblem extends ConnectionProblem {
   }
 }
 
-export const credentialKindOf = (credential: ConnectionCredential): CredentialKind => ('relay' in credential ? 'relay' : 'open' in credential ? 'open' : 'secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'account' in credential ? 'key' : 'certificate')
+export const credentialKindOf = (credential: ConnectionCredential): CredentialKind => ('relay' in credential ? 'relay' : 'open' in credential ? 'open' : 'people' in credential ? 'people' : 'secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'account' in credential ? 'key' : 'certificate')
 
 /** The kinds whose places nobody types: a check finds the ones the account was let into, or the relay names, and they replace the ones before. */
 export const findsPlaces = (kind: KnowledgeConnectionKind): boolean => kind === 'google_drive' || kind === 'notion' || kind === 'relay'

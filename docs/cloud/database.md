@@ -1615,6 +1615,10 @@ The base tables:
 - `0401_connected_systems.sql` ([../specs/other-systems.md](../specs/other-systems.md)) adds two tables on the tenant convention for
   connections to a system with an MCP server. `knowledge_connection_tools`: what the server can do, as the last check found it, and
   which of it is on (never a tool that writes). `project_connected_systems`: the projects whose agent may ask there. Expand only.
+- `0402_connected_system_people.sql` ([../specs/other-systems.md](../specs/other-systems.md#each-person-signs-in)) adds two more for a
+  system where each person signs in. `connected_system_people`: the person's tokens there, encrypted with the organisation's key, and
+  until when they are good. `connected_system_sign_ins`: sign-ins that a person began and that did not come back yet; the daily
+  `source_sign_ins.sweep` deletes the ones that nobody came back from. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -40,7 +40,7 @@ import { createJobQueue, forModel, isDbUnavailable, throughOutage, withoutFiles,
 import { checkoutSubmodules, submodulesNote } from '../../code-index/submodules.ts'
 import type { AgentJobErrorCode, RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentCodeSnippet, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentJobTools, type SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
+import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentCodeSnippet, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentJobTools, type SpecAgentKnowledgeSnippet, type SpecAgentSystem } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
@@ -523,12 +523,12 @@ async function namesOpenPoints(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, w
 }
 
 /** The organisation's other systems that a job may ask: one that a person started who has a role on the whole project (knowledge/systems/service.ts). */
-async function systemsOfJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow): Promise<Array<{ name: string; tools: string[] }>> {
+async function systemsOfJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow): Promise<SpecAgentSystem[]> {
   if (job.source !== 'person' || !job.requestedBy || !systemsOn(env.flagEnabled, tx.orgId, job.requestedBy)) return []
   const project = await findLiveProject(tx, job.projectId)
   if (!project) return []
   const { role, areas, guest } = await allowedSpecsActions(tx, { userId: job.requestedBy }, project)
-  return role && !areas && !guest ? systemsForPrompt(await askableSystems(tx, project.id, Date.now())) : []
+  return role && !areas && !guest ? systemsForPrompt(await askableSystems(tx, project.id, job.requestedBy, Date.now())) : []
 }
 
 /**

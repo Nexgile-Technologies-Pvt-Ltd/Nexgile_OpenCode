@@ -241,7 +241,8 @@ A connection does not depend on the person who made it (SRC-9): it signs in with
 
 A system that is not in the list, such as an intranet search or a document management system of your own, can be asked over MCP when it has an MCP
 server. An Owner or Admin connects it under **Settings > Connections**, **Another system, over MCP**, says which of its tools the agent may use, and
-switches it on for a project on that project's Knowledge page. Nothing is copied: the agent asks there when it needs to, so such a system has no files
+switches it on for a project on that project's Knowledge page. The agent asks there with one account, or with the account of the person who asks it:
+then each person signs in on the same page first. Nothing is copied: the agent asks there when it needs to, so such a system has no files
 here, no readers of its own and no notes about changes. [Other systems, over MCP](other-systems.md) explains it, and
 [the guide for your IT](connect-mcp.md) says what the server needs.
 

@@ -69,6 +69,28 @@ describe('a connection', () => {
     expect(textOf(card({ kind: 'confluence_cloud', tenant: null, address: 'https://fabrikam.atlassian.net/wiki', places: [{ ref: 'TEAM', name: null, access: 'none', writable: false }] }))).toContain('No access to space TEAM')
   })
 
+  test('to an MCP server where each person signs in: the reader does so here, and how many people did', () => {
+    const mcp = { kind: 'mcp' as const, tenant: null, clientId: null, address: 'https://mcp.fabrikam.test/library', credential: 'people' as const, credentialExpiresAt: null, places: [], fileCount: 0 }
+    const read: KnowledgeConnectionTool = { name: 'search', title: 'Search policies', description: null, does: 'reads', on: true }
+    const of = (over: Partial<KnowledgeConnection>, more: Partial<ConnectionCardProps> = {}) => card({ ...mcp, ...over }, { states: false, days: false, owner: false, ...more })
+    const first = of({ tools: [], signIn: { mine: 'needed', people: 0 } })
+    for (const part of ['Each person signs in there', 'Sign in there, so that the system says what an agent can do there.', 'The system says it as soon as somebody signs in there.', 'Nobody yet']) expect(textOf(first)).toContain(part)
+    expect(textOf(first)).not.toContain('The system offers nothing')
+    expect(buttons(first)).toContainEqual(['signIn', true, 'Sign in'])
+    const others = of({ tools: [read], signIn: { mine: 'ended', people: 3 } })
+    for (const part of ['Your sign-in there has ended', '3 people']) expect(textOf(others)).toContain(part)
+    expect(buttons(others)).toContainEqual(['signIn', true, 'Sign in again'])
+    const mine = of({ tools: [read], signIn: { mine: 'done', people: 2 } })
+    expect(textOf(mine)).toContain('2 people, and you are one of them')
+    expect(findings(mine)).toEqual([])
+    expect(buttons(mine).map(([action]) => action)).toEqual(['check', 'edit', 'tools', 'credential', 'signOut', 'pause', 'remove'])
+    // while it is paused or turned off nobody signs in, and signing out works all the same
+    expect(buttons(of({ state: 'paused', tools: [read], signIn: { mine: 'needed', people: 0 } }))).toContainEqual(['signIn', false, 'Sign in'])
+    expect(buttons(of({ tools: [read], signIn: { mine: 'done', people: 1 } }, { enabled: false }))).toContainEqual(['signOut', true, 'Sign out'])
+    // the window opens now, so the button waits
+    expect(buttons(of({ tools: [], signIn: { mine: 'needed', people: 0 } }, { signing: { at: 'opening' } }))).toContainEqual(['signIn', false, 'Sign in'])
+  })
+
   test('to an MCP server: what the agent may do there, in words, how many projects ask it, and no files', () => {
     const tools: KnowledgeConnectionTool[] = [
       { name: 'search', title: 'Search policies', description: 'Policies that hold these words.', does: 'reads', on: true },
@@ -456,10 +478,21 @@ describe('the form', () => {
     expect(offered(false)).toEqual(KNOWLEDGE_CONNECTION_KINDS.filter((kind) => kind !== 'slack' && kind !== 'teams'))
   })
 
-  test('another system over MCP asks for its address and the token of one account, in a header of its own, or for nothing where nobody signs in', () => {
+  test('another system over MCP asks for its address, and each person signs in there; Nexgile is registered by hand only where that is needed', () => {
+    const people = render(<CredentialFields {...props({ kind: 'mcp', proof: 'people' })} origin="https://app.example.test" />)
+    for (const part of ['Who signs in there?', 'The agent finds for them what they may see there, and nothing else.', 'If your IT has to register Nexgile there', 'https://app.example.test/api/v1/oauth/system-callback']) expect(textOf(people)).toContain(part)
+    expect(fields(people)).toEqual(['clientId', 'secret'])
+    expect(people).not.toMatch(/<details[^>]*\sopen=/)
+    // what the system says about the client is read at once
+    const refused = render(<CredentialFields {...props({ kind: 'mcp', proof: 'people' }, { problems: { clientId: { key: 'web.settings.connections.mcp.clientNeeded' } } })} />)
+    expect(refused).toMatch(/<details[^>]*\sopen=/)
+    expect(textOf(refused)).toContain('Nexgile cannot make itself known there by itself.')
+  })
+
+  test('or for the token of one account, in a header of its own, or for nothing where nobody signs in', () => {
     const token = all(props({ kind: 'mcp', proof: 'token' }))
     expect(fields(token)).toEqual(['name', 'address', 'token', 'header', 'ends'])
-    for (const part of ['How does Nexgile sign in there?', 'One account that only reads', 'Everybody gets the same answers: what this account can see.', 'Nobody signs in there']) expect(textOf(token)).toContain(part)
+    for (const part of ['Who signs in there?', 'One account that only reads', 'Everybody gets the same answers: what this account can see.', 'Nobody signs in there']) expect(textOf(token)).toContain(part)
     expect(fields(all(props({ kind: 'mcp', proof: 'open' })))).toEqual(['name', 'address'])
     // its sign-in is replaced by either, whatever it was
     expect(fields(render(<CredentialFields {...props({ kind: 'mcp', proof: 'open' })} keeps="open" />))).toEqual([])
