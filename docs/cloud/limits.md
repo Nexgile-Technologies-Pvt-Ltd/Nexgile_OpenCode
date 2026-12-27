@@ -1321,6 +1321,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.contextTargets` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/context-targets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/work-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.delete` (DELETE /api/v1/orgs/:orgId/work-items/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.epics` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/epics) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.events` (GET /api/v1/orgs/:orgId/work-items/:key/events) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.export` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-items/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WI-6 |
 | `specs.workItems.generate` (POST /api/v1/orgs/:orgId/specs/:specId/work-items/generate) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
@@ -1330,6 +1331,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.makeTicket` (POST /api/v1/orgs/:orgId/work-items/:key/ticket) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `specs.workItems.move` (POST /api/v1/orgs/:orgId/work-items/:key/move) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.myWork` (GET /api/v1/orgs/:orgId/work-items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.workItems.plan` (GET /api/v1/orgs/:orgId/specs/:specId/plan) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.pullRequests` (GET /api/v1/orgs/:orgId/work-items/:key/pull-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
 | `specs.workItems.removeContext` (DELETE /api/v1/orgs/:orgId/work-items/:key/context/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.removeDependency` (DELETE /api/v1/orgs/:orgId/work-items/:key/dependencies/:otherKey) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |

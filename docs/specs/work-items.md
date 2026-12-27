@@ -89,6 +89,28 @@ to the list itself are in the organisation's audit log (with counts, never the n
 for. An agent cannot start an item assigned to someone else unless it asks to take it over and its person may edit the
 item; the previous assignee is then told. People can always change the assignee.
 
+## Epic, story and task
+
+Teams that plan in epics and stories find them here without writing them down a second time:
+
+| In the spec | In the plan |
+| --- | --- |
+| The spec | An **epic** |
+| A requirement of `requirements.md`, or a line of a bug report | A **story**, with its acceptance criteria |
+| A step of `tasks.md` that has no steps under it | A **task**, which is a work item once the plan is approved |
+
+The levels are read from the documents each time, so the plan cannot say something else than the spec. A task belongs to
+the first requirement that its `_Requirements:` line names, or that a step above it names. One without any stands under
+**Tasks without a requirement**. A step with steps under it is a heading: its tasks say **Part of** it.
+
+- **On the spec**, **Plan** beside the documents shows the tree. Before `tasks.md` is approved it shows what the approval is
+  going to make (**Approve and create**); afterwards how far each story is. A new step gets its work item there with
+  **Create work items**, as in the document.
+- **On the project's Work items**, the view **Epics** lists the specs with how much of each is done, those with open work
+  first. An epic opens to its stories.
+- A story is done once all of its tasks are. Canceled tasks do not count. A story the team left out for now says
+  **Not now**, and nothing is made of it.
+
 ## Items and tasks.md
 
 A task line that has an item carries a line `_Item: NEX-12_` under it:

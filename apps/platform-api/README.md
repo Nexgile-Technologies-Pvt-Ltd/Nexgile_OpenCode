@@ -2822,6 +2822,8 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
 | `PUT /spec-projects/:projectId/work-item-statuses` `{ revision?, statuses: [{ id?, name, category, isDefault?, builtin? }] }`, `DELETE …` (back to the built-in ones) | `specs.workItemStatuses.replace`, `.reset` (both answer the list) | `specs.project.manage` |
 | `GET`, `POST /work-items/:key/comments` `{ body }` | `specs.workItems.comments`, `.comment` (201) | `specs.project.view`, `specs.document.comment` |
 | `POST /specs/:specId/work-items/generate` | `specs.workItems.generate` → `{ created, linked, notNow }` | `specs.workItem.write` |
+| `GET /specs/:specId/plan` | `specs.workItems.plan` → `{ spec, stories, others }`: the spec as an epic, its requirements as stories, the steps of `tasks.md` as tasks with their items (`plan.ts`; nothing of it is stored) | `specs.project.view` |
+| `GET /spec-projects/:projectId/epics` | `specs.workItems.epics` → `{ epics, withoutSpec }`: the project's specs with how many of their tasks are to do, going on and done | `specs.project.view` |
 
 - **The item** (`WorkItemDetail`): its fields, `labels`, the description (`purpose`, the item's own `acceptance`
   lines, `outOfScope`), `requirementIds` and `criteria` (each linked criterion with its text in the spec's requirements

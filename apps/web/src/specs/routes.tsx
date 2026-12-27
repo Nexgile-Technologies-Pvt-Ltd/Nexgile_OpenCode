@@ -96,6 +96,7 @@ const WaitingTextsPage = lazy(() => import('./restricted/WaitingTextsPage'))
 const UrgentFixesPage = lazy(() => import('./urgent/UrgentFixesPage'))
 const UrgentFixPage = lazy(() => import('./urgent/UrgentFixPage'))
 const MyWorkPage = lazy(() => import('./views/MyWorkPage'))
+const EpicsPage = lazy(() => import('./plan/EpicsPage'))
 const WorkItemsPage = lazy(() => import('./views/WorkItemsPage'))
 const ParityPage = lazy(() => import('./parity/ParityPage'))
 const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
@@ -211,6 +212,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <SpecPage key={`${route.key}/${route.specSlug}`} projectKey={route.key} specSlug={route.specSlug} documentKind={null} contractId={route.documentId} />
     case 'specImpact':
       return <SpecPage key={`${route.key}/${route.specSlug}`} projectKey={route.key} specSlug={route.specSlug} documentKind={null} impact />
+    case 'specPlan':
+      return <SpecPage key={`${route.key}/${route.specSlug}`} projectKey={route.key} specSlug={route.specSlug} documentKind={null} plan />
     case 'product':
       return <ProductPage key={`${route.key}/product`} projectKey={route.key} />
     case 'projectDoc':
@@ -261,6 +264,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <AutomationRunPage key={`${route.key}/automations/runs/${route.runId}`} projectKey={route.key} runId={route.runId} />
     case 'items':
       return <WorkItemsPage key={route.key} projectKey={route.key} kind={route.view ?? 'table'} />
+    case 'epics':
+      return <EpicsPage key={`${route.key}/epics`} projectKey={route.key} />
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'tests':

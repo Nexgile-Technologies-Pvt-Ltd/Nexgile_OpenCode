@@ -10,7 +10,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
-import { WorkItemDetail, WorkItemEventsPage, WorkItemsPage } from '@nexgile/platform-client'
+import { SpecWorkPlan, WorkEpics, WorkItemDetail, WorkItemEventsPage, WorkItemsPage, type WorkPlanTask } from '@nexgile/platform-client'
 import { decideSuggestion, parseSpecMarkdown, proposeBlockSuggestion, readSpecTasks, specSchema } from '@nexgile/spec-editor'
 import { parseTasksMd, selectRunnableTasks } from '@nexgile/spec-model'
 import { parseTasks } from '@nexgile/spec-model/grammar'
@@ -962,6 +962,66 @@ describe('tasks.md', () => {
     expect((await generate(s.planId)).body).toEqual({ created: [], linked: 0, notNow: 0 })
     expect(await markdown(s.documentId)).toContain(`- [-] 4. Wire the API\n  - _Item: ${s.key}-5_`)
     expect(await scalar(w.t.admin`select count(*)::int from work_items where spec_id = ${s.planId}`)).toBe(5)
+  })
+
+  test('epic, story and task: the tree of a spec before and after its items are made, and the project\'s epics', async () => {
+    const s = await aPlan([
+      '# Implementation Plan', '', '- [ ] 1. Send the link', '  - _Requirements: 1.1_', '- [ ] 2. Take the link', '  - [ ] 2.1 Accept it once', '    - _Requirements: 1.2_', '    - _Depends: 1_',
+      '  - [ ] 2.2 Say why it is refused', '    - _Requirements: 2.1_', '- [ ]* 3. Tidy up', '',
+    ].join('\n'))
+    await w.t.admin`update spec_documents set markdown = ${`${REQUIREMENTS}\n## Requirement 2: Say why\n\n### Acceptance Criteria\n\n1. THE SYSTEM SHALL say why a link is refused\n\n## Requirement 3: Sign out\n\n### Acceptance Criteria\n\n1. THE SYSTEM SHALL let a person sign out\n`} where spec_id = ${s.planId} and kind = 'requirements'`
+    const plan = async (who = P.viewer) => SpecWorkPlan.parse((await api(who, 'GET', `${org()}/specs/${s.planId}/plan`)).body)
+    const tree = (p: SpecWorkPlan) => [...p.stories.map((story) => [`${story.id} ${story.title} (${story.criteria})`, ...story.tasks]), ['others', ...p.others]].map(([name, ...tasks]) => [name, ...(tasks as WorkPlanTask[]).map((t) => `${t.id} ${t.title}${t.under ? ` under ${t.under.title}` : ''}${t.item ? ` = ${t.item.key} ${t.item.status}${t.item.waitsFor.length ? ` waits for ${t.item.waitsFor.join()}` : ''}` : ''}`)])
+    const before = await plan()
+    expect(before.spec).toMatchObject({ id: s.planId, projectId: s.id, type: 'feature' })
+    expect(tree(before)).toEqual([
+      ['1 Sign in (2)', '1 Send the link', '2.1 Accept it once under Take the link'],
+      ['2 Say why (1)', '2.2 Say why it is refused under Take the link'],
+      ['3 Sign out (1)'],
+      ['others', '3 Tidy up'],
+    ])
+    expect(before.others[0]).toMatchObject({ optional: true, line: 11, item: null })
+    const epics = async () => WorkEpics.parse((await api(P.viewer, 'GET', `${org()}/spec-projects/${s.id}/epics`)).body)
+    expect((await epics()).epics.map((e) => [e.title, e.todo, e.doing, e.done])).toEqual(expect.arrayContaining([['Login flow', 0, 0, 0], [before.spec.title, 0, 0, 0]]))
+
+    await generate(s.planId)
+    const key = (n: number) => `${s.key}-${n}`
+    expect(tree(await plan())).toEqual([
+      ['1 Sign in (2)', `1 Send the link = ${key(1)} ready`, `2.1 Accept it once under Take the link = ${key(3)} ready waits for ${key(1)}`],
+      ['2 Say why (1)', `2.2 Say why it is refused under Take the link = ${key(4)} ready`],
+      ['3 Sign out (1)'],
+      ['others', `3 Tidy up = ${key(5)} ready`],
+    ])
+    // what is done is no longer waited for; a canceled one is gone from the tree; one without a spec counts apart
+    const change = async (k: string, set: object) => expect((await api(P.editor, 'PATCH', item(k), { version: (await getItem(k)).version, ...set })).status).toBe(200)
+    await change(key(1), { status: 'done' })
+    await change(key(4), { status: 'in_progress', assigneeId: P.editor.userId })
+    expect((await api(P.editor, 'POST', `${item(key(5))}/cancel`, {})).status).toBe(200)
+    expect((await create(P.editor, s.id, { title: 'Renew the certificate' })).status).toBe(201)
+    // at once, although its line is taken out of the document a moment later
+    const after = await plan()
+    expect(tree(after)).toEqual([
+      ['1 Sign in (2)', `1 Send the link = ${key(1)} done`, `2.1 Accept it once under Take the link = ${key(3)} ready`],
+      ['2 Say why (1)', `2.2 Say why it is refused under Take the link = ${key(4)} in_progress`],
+      ['3 Sign out (1)'],
+      ['others'],
+    ])
+    expect(after.stories[1]!.tasks[0]!.item).toMatchObject({ assigneeId: P.editor.userId, assigneeName: 'Eda Editor' })
+    const listed = await epics()
+    // the spec with open work comes first; the item with items under it is not counted
+    expect(listed.epics.map((e) => [e.title, e.todo, e.doing, e.done])).toEqual([[before.spec.title, 1, 1, 1], ['Login flow', 0, 0, 0]])
+    expect(listed.withoutSpec).toEqual({ todo: 1, doing: 0, done: 0 })
+    // an item whose line was taken out of tasks.md is still there, under the story of its requirement
+    await runJobs(RECONCILE_JOB)
+    await typeInto(s.documentId, (md) => md.replace(/\n {2}- \[-\] 2\.2[\s\S]*$/, '\n'))
+    await until(() => getItem(key(4)), (it) => it.detachedAt !== null, 'the item to lose its line')
+    expect((await plan()).stories[1]!.tasks).toMatchObject([{ id: (await getItem(key(4))).id, line: null, under: null, item: { key: key(4) } }])
+    // "not now" is said, and the story stays
+    await w.t.db.withOrg(A, (tx) => tx.named('test.not_now')`
+      insert into requirement_scope (id, org_id, project_id, document_id, anchor, anchor_text, importance, decided_by, decided_at)
+      select ${Bun.randomUUIDv7()}, org_id, project_id, id, '3', 'Sign out', 'not_now', ${P.owner.userId}, now() from spec_documents where spec_id = ${s.planId} and kind = 'requirements'`, { userId: P.owner.userId })
+    expect((await plan()).stories.map((story) => [story.id, story.notNow])).toEqual([['1', false], ['2', false], ['3', true]])
+    expect((await api(P.outsider, 'GET', `${org()}/specs/${s.planId}/plan`)).status).toBe(404)
   })
 
   test('ticking 2.1 sets NEX-3 Done within 5 s; In review, Blocked and In progress on NEX-4 write [-], [ ] and [-]; one event and one change each', async () => {

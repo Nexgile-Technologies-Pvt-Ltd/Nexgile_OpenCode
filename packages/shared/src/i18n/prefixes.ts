@@ -263,6 +263,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   sourceQuestions: 'specs',
   // The page where a spec begins with one question (docs/cloud/home.md).
   start: 'specs',
+  // A spec as epic, stories and tasks (docs/specs/work-items.md).
+  plan: 'specs',
   // Specs product: DBR epic (imported databases, DBR-1.2).
   database: 'specs',
   // Specs product: DSI epic (API contracts of a spec, DSI-1).

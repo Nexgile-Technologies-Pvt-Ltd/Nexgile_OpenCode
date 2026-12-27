@@ -1122,6 +1122,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.workItems.comment': { action: 'document.comment', ok: 201, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/comments`, { body: 'Does this cover SSO?' }) },
   // SPC-10 M2: the scene's tasks.md has no task lines, so a generation makes nothing (the cases with lines: work-items.integration.ts)
   'specs.workItems.generate': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/work-items/generate`) },
+  'specs.workItems.plan': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/plan`) },
+  'specs.workItems.epics': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/epics`) },
   // SPC-12 pull requests (the rest of their cases: src/specs/github/__tests__/pr-sync.integration.ts)
   'specs.workItems.pullRequests': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/pull-requests`) },
   // SPC-11: the views (a shared view is changed by its owner and the project's admins: `project.manage` here)
