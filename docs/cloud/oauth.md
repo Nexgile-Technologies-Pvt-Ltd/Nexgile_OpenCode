@@ -94,7 +94,7 @@ by PLT-04, so a person removed from an organisation loses access on the next cal
     `scope` and unknown metadata are ignored (RFC 7591 §2).
   - The answer is 201 with `client_id` (`ngc_` and 22 characters), no secret, and `/mcp` as the only resource. A
     refusal is 400 with the OAuth error body `{ error, error_description }`.
-  - Limits: 10 registrations per hour from one address (429 with `Retry-After`), and 1,000 per day from everyone
+  - Limits: 200 registrations per hour from one address (429 with `Retry-After`), and 5,000 per day from everyone
     together (429, logged `oauth_registration_flood`, OPS-04 ticket).
   - Each registration writes `oauth.client_registered` (actor `anonymous`, the caller's address in the audit row).
   - With the kill switch `specs.oauth_registration` off ([Controls](#controls)), registration answers 503
@@ -175,7 +175,7 @@ characters (32 random bytes). Only their SHA-256 is stored. Logs redact the thre
 
 An access token works for `OAUTH_ACCESS_TOKEN_TTL_SECONDS` (1 hour) for one resource. A refresh token stops after
 `OAUTH_REFRESH_IDLE_DAYS` (30) without use, and every token of a family stops `OAUTH_REFRESH_ABSOLUTE_DAYS` (90)
-after its code exchange. 60 token requests a minute per address and 120 per client id; a database failure answers
+after its code exchange. 300 token requests a minute per address, and 120 per client id and address; a database failure answers
 503 `temporarily_unavailable` with `Retry-After: 5`.
 
 `POST /api/v1/oauth/revoke` takes `token` and `client_id` and answers 200 whatever the token was (unknown, another
@@ -257,7 +257,7 @@ Metrics: `oauth_registrations_total{result}` (`created`, `refused`, `rate_limite
 `oauth_refresh_reuse_total` and `oauth_verify_total{outcome}`, with no id as a label.
 
 Alerts (`infra/observability/alerts/oauth.yaml`, with promtool tests): `OAuthRegistrationsHigh` (ticket, more than
-1,000 registrations tried in a day), `OAuthRefreshReuseHigh` (ticket, more than 10 refresh token reuses in an hour)
+5,000 registrations tried in a day), `OAuthRefreshReuseHigh` (ticket, more than 10 refresh token reuses in an hour)
 and `OAuthVerifyErrors` (page, more than 1 percent of token checks failing on the database for 5 minutes). Runbook:
 [runbooks/oauth.md](../runbooks/oauth.md).
 

@@ -8,8 +8,8 @@
  */
 import type { ResourceClassName, Workspace } from '@nexgile/platform-client'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
-import { isUnused } from './personal-workspace'
 import type { ChatRepository } from './repository-search'
+import { isUnused } from './unused-workspace'
 
 /** In this order: the workspace is there, its runner answers, and the message is on its way. */
 export const CHAT_STEPS = ['workspace', 'runner', 'message'] as const

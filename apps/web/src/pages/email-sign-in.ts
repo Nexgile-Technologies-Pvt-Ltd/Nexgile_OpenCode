@@ -11,6 +11,7 @@
  */
 import { EMAIL_SIGN_IN_CODE_LENGTH, EMAIL_SIGN_IN_CODE_PATTERN, EMAIL_SIGN_IN_CODE_REASONS, EMAIL_SIGN_IN_REFUSALS, type EmailSignInCodeReason, type EmailSignInRefusal, type PlatformClient, type SignInMethods } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailString, invalidFields, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { pendingLink } from '../shell/invite-token'
 import { safeReturnTo } from '../shell/return-to'
 
 type Client = Pick<PlatformClient, 'call'>
@@ -157,9 +158,10 @@ export async function findCompanySignIn(client: Client, email: string, returnTo:
 /**
  * Asks for a code for `email`. An address of an organisation that signs in through its own identity provider goes
  * there instead (discovery never names the organisation, and a discovery that fails sends the code), unless the person
- * asked for the code (`byCode`).
+ * asked for the code (`byCode`). Whoever comes from the link of an invitation or of a handed-over step names it (`link`): the
+ * server then counts them apart from strangers, so that a company can sign in from one address (one-address.ts).
  */
-export async function startEmailSignIn(client: Client, email: string, returnTo: string, { byCode = false }: { byCode?: boolean } = {}): Promise<StartOutcome> {
+export async function startEmailSignIn(client: Client, email: string, returnTo: string, { byCode = false, link = pendingLink() }: { byCode?: boolean; link?: string | null } = {}): Promise<StartOutcome> {
   const address = email.trim()
   const back = safeReturnTo(returnTo)
   try {
@@ -168,7 +170,7 @@ export async function startEmailSignIn(client: Client, email: string, returnTo: 
     // discovery is a courtesy: the organisation's routes ask for its own sign-in anyway (`sso_required`)
   }
   try {
-    const answer = await client.call('auth.email.start', { body: back === '/' ? { email: address } : { email: address, returnTo: back } })
+    const answer = await client.call('auth.email.start', { body: { email: address, ...(back === '/' ? {} : { returnTo: back }), ...(link ? { link } : {}) } })
     return { kind: 'sent', email: address, expiresInSeconds: answer.expiresInSeconds }
   } catch (error) {
     return startProblem(error)

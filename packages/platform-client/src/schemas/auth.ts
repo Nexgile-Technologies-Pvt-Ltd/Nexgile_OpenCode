@@ -25,8 +25,11 @@ export const SIGN_IN_ERRORS = [
   // page shows the waitlist form), or `cloud.signup` is off (new accounts are not made; existing ones still sign in).
   'not_in_beta',
   'signup_closed',
-  // OPS-13: the address made 10 new accounts in the last hour (existing accounts still sign in from it).
+  // OPS-13: the network address made 10 new accounts of people nobody waits for in the last hour (existing accounts still
+  // sign in from it, and so do people whom an organisation invited or whose domain it confirmed).
   'signup_limited',
+  // The network address began more sign-ins in a minute than one address may.
+  'too_many',
   // OPS-13: an operator suspended the account (no session is made; the page names support).
   'account_suspended',
   // PLT-18: `GET /api/v1/auth/sso/<orgSlug>` for an organisation without an active provider (or no such slug), the
@@ -79,6 +82,11 @@ export const EmailSignInStartBody = z.strictObject({
   email: Email,
   /** A path of the web app to land on after sign-in; anything that is not a local path means `/`. */
   returnTo: z.string().max(8192).optional(),
+  /**
+   * The token of the link the person came with: an invitation, a guest's, or a step of a setup. Everybody in an office has
+   * one network address, and its limits do not count people whom an organisation waits for. It changes nothing else.
+   */
+  link: z.string().max(128).optional(),
 })
 /** The same answer for every address, with or without an account: the code was sent and is good this long. */
 export const EmailSignInStartResponse = z.strictObject({

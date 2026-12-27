@@ -3,7 +3,7 @@
  * once. What is no address stays as text, with the reason under the field. Enter never sends anything. Leaving the field
  * changes nothing: a new chip would move the button away from under the press that sends.
  */
-import { forwardRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { forwardRef, useEffect, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { readAddresses, type InviteAddress } from './addresses'
@@ -28,11 +28,16 @@ export const AddressField = forwardRef<HTMLInputElement, AddressFieldProps>(func
   const [said, setSaid] = useState('')
   const refused = addresses.filter(one => one.problem)
 
+  // a long list scrolls inside the field: the end of it, where one goes on writing, stays in sight
+  useEffect(() => {
+    if (document.activeElement?.id === id) document.activeElement.scrollIntoView({ block: 'nearest' })
+  }, [addresses.length, id])
+
   function add(value: string): boolean {
     const { found, rest } = readAddresses(value)
     if (found.length === 0) return false
     onAdd(found, rest)
-    setSaid(t('web.settings.invite.added', { email: found.map(one => one.email).join(', ') }))
+    setSaid(found.length > 5 ? t('web.settings.invite.addedMany', { count: found.length }) : t('web.settings.invite.added', { email: found.map(one => one.email).join(', ') }))
     return true
   }
   function remove(email: string) {
@@ -58,8 +63,11 @@ export const AddressField = forwardRef<HTMLInputElement, AddressFieldProps>(func
 
   return (
     <div className="flex flex-col gap-2">
-      <label htmlFor={id} className="text-label font-semibold">{t('web.settings.invite.addresses')}</label>
-      <div className={`flex flex-wrap items-center gap-2 rounded-lg border bg-raised p-2.5 focus-within:ring-2 focus-within:ring-accent ${error ? 'border-destructive' : 'border-control'}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={id} className="text-label font-semibold">{t('web.settings.invite.addresses')}</label>
+        {addresses.length > 5 && <span className="text-label-sm text-secondary" data-invite-count={addresses.length}>{t('web.settings.invite.count', { count: addresses.length })}</span>}
+      </div>
+      <div className={`flex max-h-80 flex-wrap items-center gap-2 overflow-y-auto rounded-lg border bg-raised p-2.5 focus-within:ring-2 focus-within:ring-accent ${error ? 'border-destructive' : 'border-control'}`}>
         {addresses.length > 0 && (
           <ul className="contents" aria-label={t('web.settings.invite.chosen')} data-invite-addresses={addresses.length}>
             {addresses.map(({ email, problem }) => (

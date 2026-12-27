@@ -35,18 +35,19 @@ export const BOUNDS: readonly Bound[] = [
   { kind: 'public', text: 'public routes, per IP: 60 per minute or stricter', key: 'ip', limit: 60, windowSeconds: 60, applies: (r) => r.auth === 'public', actions: [] },
   {
     kind: 'sign_in',
-    text: 'sign-in start and callback, per IP: 20 per minute or stricter',
+    // a company signs in from one address: `modules/identity/one-address.ts` counts the people nobody here waits for
+    text: 'sign-in start of people whom no organisation waits for, per IP: 20 per minute or stricter',
     key: 'ip',
     limit: 20,
     windowSeconds: 60,
-    // ADR 0013: asking for a sign-in code by email and typing it are a sign-in's start and callback too
-    applies: (r) => r.id === 'auth.signIn' || r.id === 'auth.callback' || r.id === 'auth.email.start' || r.id === 'auth.email.verify',
-    actions: [],
+    // ADR 0013: asking for a sign-in code by email is a sign-in's start too
+    applies: (r) => r.id === 'auth.signIn' || r.id === 'auth.email.start',
+    actions: ['sign_in_starts'],
   },
-  { kind: 'accounts', text: 'accounts created at a first sign-in, per IP: 10 per hour or stricter', key: 'ip', limit: 10, windowSeconds: 3600, applies: (r) => r.id === 'auth.callback' || r.id === 'auth.email.verify', actions: ['accounts'] },
+  { kind: 'accounts', text: 'accounts created at a first sign-in of people whom no organisation waits for, per IP: 10 per hour or stricter', key: 'ip', limit: 10, windowSeconds: 3600, applies: (r) => r.id === 'auth.callback' || r.id === 'auth.email.verify', actions: ['accounts'] },
   {
     kind: 'invitations',
-    text: 'invitations, per organisation: 100 per day or stricter',
+    text: 'invitations, per organisation without more seats of its plan: 100 per day or stricter',
     key: 'org',
     limit: 100,
     windowSeconds: 86_400,
@@ -64,7 +65,7 @@ export const BOUNDS: readonly Bound[] = [
   },
   { kind: 'exports', text: 'data exports, per organisation: 5 per day or stricter', key: 'org', limit: 5, windowSeconds: 86_400, applies: (r) => isExport(r.id) && r.scope === 'org', actions: ['audit_exports', 'data_exports'] },
   { kind: 'exports', text: 'data exports of one person, per person: 5 per day or stricter', key: 'user', limit: 5, windowSeconds: 86_400, applies: (r) => isExport(r.id) && r.scope !== 'org', actions: ['audit_exports'] },
-  { kind: 'workspace_create', text: 'workspace create, per organisation: 20 per hour or stricter', key: 'org', limit: 20, windowSeconds: 3600, applies: (r) => r.id === 'workspaces.create', actions: ['workspace_creates'] },
+  { kind: 'workspace_create', text: 'workspace create, per organisation without more workspaces of its plan: 20 per hour or stricter', key: 'org', limit: 20, windowSeconds: 3600, applies: (r) => r.id === 'workspaces.create', actions: ['workspace_creates'] },
   {
     kind: 'start_or_wake',
     text: 'runner start or wake, per workspace: 30 per hour or stricter',
@@ -148,13 +149,13 @@ describe('rate limit policy (OPS-13 step 2)', () => {
     const loosen = (route: string, action: CountedAction, limit: number) =>
       HAND_COUNTED_LIMITS.map((c) => (c.route === route && c.action === action ? { ...c, limit: Math.max(c.limit, limit) } : c))
     expect(policyProblems(routes, loosen('auth.callback', 'accounts', 11), LIMIT_EXEMPTIONS)).toEqual([
-      'auth.callback: accounts created at a first sign-in, per IP: 10 per hour or stricter; its rules: ip 20 per 60 s, global 200 per 60 s, ip 11 per 3600 s (counted by the handler)',
+      'auth.callback: accounts created at a first sign-in of people whom no organisation waits for, per IP: 10 per hour or stricter; its rules: ip 300 per 60 s, global 1200 per 60 s, ip 11 per 3600 s (counted by the handler)',
     ])
     expect(policyProblems(routes, loosen('orgs.invitations.create', 'invitations', 101), LIMIT_EXEMPTIONS)).toEqual([
-      'orgs.invitations.create: invitations, per organisation: 100 per day or stricter; its rules: user 20 per 3600 s, org 101 per 3600 s (counted by the handler), org 101 per 86400 s (counted by the handler)',
+      'orgs.invitations.create: invitations, per organisation without more seats of its plan: 100 per day or stricter; its rules: user 120 per 60 s, org 101 per 3600 s (counted by the handler), org 101 per 86400 s (counted by the handler)',
     ])
     expect(policyProblems(routes, loosen('workspaces.create', 'workspace_creates', 21), LIMIT_EXEMPTIONS)).toEqual([
-      'workspaces.create: workspace create, per organisation: 20 per hour or stricter; its rules: user 10 per 3600 s, org 21 per 3600 s (counted by the handler)',
+      'workspaces.create: workspace create, per organisation without more workspaces of its plan: 20 per hour or stricter; its rules: user 10 per 3600 s, org 21 per 3600 s (counted by the handler)',
     ])
     expect(policyProblems(routes, loosen('workspaces.start', 'starts_and_stops', 31), LIMIT_EXEMPTIONS)).toEqual([
       'workspaces.start: runner start or wake, per workspace: 30 per hour or stricter; its rules: user 60 per 60 s, workspace 31 per 3600 s (counted by the handler)',
@@ -162,10 +163,11 @@ describe('rate limit policy (OPS-13 step 2)', () => {
     // A route rule keyed `org` is not per organisation of the path, so it cannot replace the handler's count.
     const orgRule = routes.map((r) => (r.id === 'workspaces.create' ? { ...r, rules: [...r.rules, { key: 'org' as const, limit: 1, windowSeconds: 3600 }] } : r))
     expect(policyProblems(orgRule, HAND_COUNTED_LIMITS.filter((c) => c.route !== 'workspaces.create'), LIMIT_EXEMPTIONS)).toEqual([
-      'workspaces.create: workspace create, per organisation: 20 per hour or stricter; its rules: user 10 per 3600 s, org 1 per 3600 s',
+      'workspaces.create: workspace create, per organisation without more workspaces of its plan: 20 per hour or stricter; its rules: user 10 per 3600 s, org 1 per 3600 s',
     ])
-    const signIn = routes.map((r) => (r.id === 'auth.signIn' ? { ...r, rules: [{ key: 'ip' as const, limit: 21, windowSeconds: 60 }] } : r))
-    expect(policyProblems(signIn, HAND_COUNTED_LIMITS, LIMIT_EXEMPTIONS)).toEqual(['auth.signIn: sign-in start and callback, per IP: 20 per minute or stricter; its rules: ip 21 per 60 s'])
+    expect(policyProblems(routes, loosen('auth.signIn', 'sign_in_starts', 21), LIMIT_EXEMPTIONS)).toEqual([
+      'auth.signIn: sign-in start of people whom no organisation waits for, per IP: 20 per minute or stricter; its rules: ip 300 per 60 s, ip 21 per 60 s (counted by the handler)',
+    ])
     const write = routes.map((r) => (r.id === 'orgs.update' ? { ...r, rules: [{ key: 'user' as const, limit: 121, windowSeconds: 60 }] } : r))
     expect(policyProblems(write, HAND_COUNTED_LIMITS, LIMIT_EXEMPTIONS)).toEqual(['orgs.update: state-changing routes, per person: 120 per minute or stricter; its rules: user 121 per 60 s'])
   })

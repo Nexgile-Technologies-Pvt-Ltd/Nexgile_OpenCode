@@ -11,11 +11,6 @@ export function isPersonalWorkspace(ws: Workspace, userId: string): boolean {
     && ws.owner.userId === userId && !ws.owner.left && !isLeaving(ws)
 }
 
-/** Nobody had a chat in it yet: it was only made. */
-export function isUnused(ws: Workspace): boolean {
-  return ws.lastActiveAt === null
-}
-
 export async function openPersonalWorkspace(client: AgentsClient, store: WorkspacesStore, userId: string, mayCreate: boolean): Promise<Workspace | null> {
   await store.refresh()
   const { items, error } = store.getSnapshot()

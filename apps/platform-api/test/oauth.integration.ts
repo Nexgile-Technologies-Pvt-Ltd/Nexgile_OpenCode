@@ -28,7 +28,7 @@ import { cookieNames } from '../src/modules/identity/cookie.ts'
 import { cleanupOAuth, ensureFirstPartyClient, findClient, FIRST_PARTY_SEED, textArray, upsertDocumentClient } from '../src/modules/oauth/clients.ts'
 import { lookupClient } from '../src/modules/oauth/client-lookup.ts'
 import { deleteOAuthPerson, OAUTH_DELETION_STEP, registerOAuthDeletionStep } from '../src/modules/oauth/deletion.ts'
-import { REGISTRATIONS_PER_DAY } from '../src/modules/oauth/handlers.ts'
+import { REGISTRATIONS_PER_DAY, REGISTRATIONS_PER_IP_HOUR } from '../src/modules/oauth/handlers.ts'
 import { setClientDocumentFetcherForTests, type ClientDocumentResponse } from '../src/modules/oauth/metadata-document.ts'
 import { OAUTH_EXPORT_PART, oauthGrantsPart, registerOAuthExportPart } from '../src/modules/oauth/export.ts'
 import { createOAuthMetrics } from '../src/modules/oauth/metrics.ts'
@@ -229,23 +229,23 @@ describe('POST /api/v1/oauth/register', () => {
     expect(refusal(other)).toEqual([400, 'invalid_redirect_uri', 'string'])
   })
 
-  test('the eleventh registration in an hour from one address is 429 with Retry-After; another address goes on', async () => {
+  test(`past ${REGISTRATIONS_PER_IP_HOUR} registrations in an hour one address gets 429 with Retry-After; another address goes on`, async () => {
     const ip = '10.77.1.1'
-    for (let i = 0; i < 10; i++) expect((await register(CLIENT, ip)).status).toBe(201)
-    const eleventh = await register(CLIENT, ip)
-    expect(eleventh.status).toBe(429)
-    expect(Number(eleventh.headers.get('retry-after'))).toBeGreaterThan(0)
-    expect(eleventh.headers.get('access-control-allow-origin')).toBe('*')
+    for (let i = 0; i < REGISTRATIONS_PER_IP_HOUR; i++) expect((await register(CLIENT, ip)).status).toBe(201)
+    const over = await register(CLIENT, ip)
+    expect(over.status).toBe(429)
+    expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(over.headers.get('access-control-allow-origin')).toBe('*')
     // Refused registrations count toward the hour too, so probing redirect URIs cannot go on for ever.
     expect((await register({ ...CLIENT, redirect_uris: ['http://evil.example/cb'] }, ip)).status).toBe(429)
     expect((await register(CLIENT, '10.77.1.2')).status).toBe(201)
-    // The count is a sliding window: in the first tenth of the next hour, the previous hour's 10 still fill it.
+    // The count is a sliding window: in the first tenth of the next hour, the previous hour's still fill it.
     // An hour and six minutes on, the address registers again
     w.clock.now += 3_961_000
     expect((await register(CLIENT, ip)).status).toBe(201)
   })
 
-  test('the 1,001st registration of a day from everyone together is refused, logged for OPS-04 and counted', async () => {
+  test('a registration past what everyone together may make in a day is refused, logged for OPS-04 and counted', async () => {
     const store = new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => w.clock.now })
     const httpMetrics = createHttpMetrics()
     const metrics = createOAuthMetrics(httpMetrics.registry)

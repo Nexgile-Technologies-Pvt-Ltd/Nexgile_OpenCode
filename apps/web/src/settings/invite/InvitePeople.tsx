@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Check } from 'lucide-react'
 import type { InvitableRole, InvitationStartChoice } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
+import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -24,7 +25,7 @@ import { InviteForm, type MembersProblem } from '../pages/members-model'
 import { settingsPath } from '../registry'
 import { AddressField } from './AddressField'
 import { domainOf, firstNameOf, INVITE_AT_ONCE, readAddresses, withAddresses, type InviteAddress } from './addresses'
-import { inviteAll, type KeptAddress, type SentInvitation } from './invite-all'
+import { inviteAll, LONGEST_PAUSE_SECONDS, pauseFor, type KeptAddress, type SentInvitation } from './invite-all'
 import { InvitePreview } from './InvitePreview'
 
 /** What each role is for, in the words of whoever invites; the role's own name stands beside it. */
@@ -62,7 +63,7 @@ export function InvitePeople({ onDone, onInvited }: { onDone(): void; onInvited(
   const [fault, setFault] = useState<FieldFault | null>(null)
   const [role, setRole] = useState<InvitableRole>('editor')
   const [picked, setPicked] = useState<string | null>(null)
-  const [going, setGoing] = useState<{ done: number; total: number; emails: boolean } | null>(null)
+  const [going, setGoing] = useState<{ done: number; total: number; emails: boolean; pausing?: boolean } | null>(null)
   const [problem, setProblem] = useState<MembersProblem | null>(null)
   const [sent, setSent] = useState<{ items: readonly SentInvitation[]; emails: boolean } | null>(null)
   const { left, hold } = useCountdown()
@@ -75,6 +76,15 @@ export function InvitePeople({ onDone, onInvited }: { onDone(): void; onInvited(
   const typed = readAddresses(text).found
   const all = withAddresses(addresses, typed).addresses
   const showsForm = !sent || addresses.length > 0 || text !== ''
+
+  // a list of a department takes a minute or two: whoever leaves the page would lose the rest of it
+  const isGoing = going !== null
+  useEffect(() => {
+    if (!isGoing) return
+    const stay = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', stay)
+    return () => window.removeEventListener('beforeunload', stay)
+  }, [isGoing])
 
   // the heading takes the focus of a page first (an effect of a child); here the field is what one came for
   useEffect(() => {
@@ -102,10 +112,17 @@ export function InvitePeople({ onDone, onInvited }: { onDone(): void; onInvited(
     setProblem(null)
     setSent(null)
     setGoing({ done: 0, total: people.length, emails })
-    const result = await inviteAll(form, people, { role, start: start && { kind: start.kind, id: start.id }, sendEmail: emails }, done => setGoing({ done, total: people.length, emails }))
+    const pause = async (seconds: number) => {
+      setGoing(was => was && { ...was, pausing: true })
+      await pauseFor(seconds)
+      setGoing(was => was && { ...was, pausing: false })
+    }
+    const result = await inviteAll(form, people, { role, start: start && { kind: start.kind, id: start.id }, sendEmail: emails }, done => setGoing({ done, total: people.length, emails }), pause)
     setGoing(null)
     setAddresses(result.kept)
-    setProblem(result.stopped)
+    const seconds = result.stopped?.retryAfterSeconds ?? 0
+    // the limit of an hour or a day is a time to come back at, not a number of seconds to sit out
+    setProblem(result.stopped && seconds > LONGEST_PAUSE_SECONDS ? { ...result.stopped, key: 'web.settings.invite.wait', values: { time: formatDateTime(serverNow() + seconds * 1000) } } : result.stopped)
     if (result.stopped?.field === 'start') starts.refresh()
     if (result.stopped?.retryAfterSeconds) hold(form.heldSeconds())
     if (result.sent.length > 0) {
@@ -114,7 +131,7 @@ export function InvitePeople({ onDone, onInvited }: { onDone(): void; onInvited(
     } else if (result.kept.some(one => one.problem)) field.current?.focus()
   }
 
-  const stopped = problem?.retryAfterSeconds ? (left > 0 ? { ...problem, values: { seconds: left } } : null) : problem?.field === 'start' ? null : problem
+  const stopped = problem?.retryAfterSeconds ? (left > 0 ? { ...problem, values: { seconds: left, ...problem.values } } : null) : problem?.field === 'start' ? null : problem
   const locked = going !== null || left > 0
   const first = all[0]
   return (
@@ -208,7 +225,7 @@ export function InvitePeople({ onDone, onInvited }: { onDone(): void; onInvited(
                   {going && !going.emails ? t('web.settings.invite.making') : t('web.settings.invite.linkInstead', { count: all.length || 1 })}
                 </button>
               </div>
-              <p className="text-label-sm text-secondary">{t('web.settings.invite.expires')}</p>
+              <p className="text-label-sm text-secondary" role={going?.pausing ? 'status' : undefined}>{going?.pausing ? t('web.settings.invite.pausing', { done: going.done, total: going.total }) : t('web.settings.invite.expires')}</p>
               <DomainHint addresses={all} />
             </form>
           )}
@@ -286,7 +303,13 @@ function Results({ items, emails, actions }: { items: readonly SentInvitation[];
           <p className="text-label-sm text-secondary">{t(emails ? 'web.settings.invite.done.line' : 'web.settings.invite.done.lineLinks')}</p>
         </div>
       </div>
-      <ul className="flex flex-col divide-y divide-border border-y border-border">
+      {items.length > 1 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-invite-copy-all="">
+          <CopyLinkButton label={t('web.settings.invite.done.copyAll')} url={() => items.map(({ email, acceptUrl }) => `${email}\t${acceptUrl}`).join('\n')} failedKey="web.settings.members.copyFailed" />
+          <span className="text-label-sm text-secondary">{t('web.settings.invite.done.copyAllHint')}</span>
+        </div>
+      )}
+      <ul className="flex max-h-[32rem] flex-col divide-y divide-border overflow-y-auto border-y border-border" tabIndex={items.length > 4 ? 0 : undefined} aria-label={t('web.settings.invite.done.title', { count: items.length })}>
         {items.map(({ id: key, email, acceptUrl, emailed }) => (
           <li key={key} className="flex flex-col gap-2 py-4" data-invited={email} data-emailed={emailed}>
             <label htmlFor={`${id}-${key}`} className="text-label font-semibold [overflow-wrap:anywhere]">{t('web.settings.invite.done.linkFor', { email })}</label>

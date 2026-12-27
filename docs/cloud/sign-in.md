@@ -35,8 +35,9 @@ sequenceDiagram
 
 What the callback checks, in order:
 
-1. Not locked out: 10 failed callbacks from one address within 10 minutes lock that address out for the rest of the
-   10 minutes (429 `rate_limited` with `Retry-After`), even with a valid `state`.
+1. Not locked out: 30 forged or unknown callbacks from one address within 10 minutes lock that address out for the rest
+   of the 10 minutes (429 `rate_limited` with `Retry-After`), even with a valid `state`. A cancelled sign-in, a provider
+   that does not answer and a person who may not come in do not count: whoever shares the address goes on.
 2. The attempt exists by the SHA-256 of `state`, has not expired (10 minutes) and has not been used; then its binding
    must match the `nexgile_signin` cookie (this stops login CSRF: someone else's callback URL does not sign you in as
    them). It is marked used in the same transaction, so a replayed or concurrent callback with the same `state`
@@ -48,7 +49,8 @@ What the callback checks, in order:
    refused (`account_exists`): accounts are never linked by email alone. A disabled person is refused, and so is an
    email outside `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` (only a verified email counts). A new account is made only
    while its address has made fewer than 10 in the last hour (OPS-13, `ACCOUNTS_PER_IP_HOUR`; `signup_limited`
-   otherwise, which does not count toward the lockout of step 1).
+   otherwise). People whom an organisation waits for are counted apart, 2,000 an hour
+   ([one network address](organisations-and-roles.md#one-network-address)).
 6. A new session is created. A session cookie the browser still sent (an old session, or one planted by someone
    else) is revoked (`reauth` for the same person, `replaced` for another): a session id from before sign-in is never
    reused.
@@ -121,11 +123,11 @@ the time of the sign-in here where a provider does not say one, and `proved_at` 
 
 | Route | Method and path | Notes |
 |---|---|---|
-| `auth.signIn` | `GET /api/v1/auth/sign-in?returnTo&prompt&loginHint` | public; 302 to the provider. `prompt` is `login` or `select_account`; `loginHint` at most 320 characters. 20 a minute per address. An email whose domain an organisation verified, with an active identity provider, goes to that provider instead ([single-sign-on.md](single-sign-on.md)) |
-| `auth.callback` | `GET /api/v1/auth/callback?code&state` | public; 302 to `returnTo` or `/sign-in?error=<code>`. 20 a minute per address, 200 a minute in all |
-| `auth.methods` | `GET /api/v1/auth/methods` | public; `{ email, account }`: whether the deployment offers the sign-in by email and the account server. 60 a minute per address |
-| `auth.email.start` | `POST /api/v1/auth/email/start` | public; body `{ email, returnTo? }`; sends the code, sets the binding cookie, answers `{ expiresInSeconds }`. 10 a minute per address, 300 a minute in all ([Sign-in by email](#sign-in-by-email)) |
-| `auth.email.verify` | `POST /api/v1/auth/email/verify` | public; body `{ code }`; sets the session cookie, answers `{ returnTo }`. 20 a minute per address, 600 a minute in all |
+| `auth.signIn` | `GET /api/v1/auth/sign-in?returnTo&prompt&loginHint` | public; 302 to the provider. `prompt` is `login` or `select_account`; `loginHint` at most 320 characters. 300 a minute per address, of which 20 may go to the Nexgile account; past that 302 to `/sign-in?error=too_many`. An email whose domain an organisation verified, with an active identity provider, goes to that provider instead ([single-sign-on.md](single-sign-on.md)) |
+| `auth.callback` | `GET /api/v1/auth/callback?code&state` | public; 302 to `returnTo` or `/sign-in?error=<code>`. 300 a minute per address, 1,200 a minute in all |
+| `auth.methods` | `GET /api/v1/auth/methods` | public; `{ email, account }`: whether the deployment offers the sign-in by email and the account server. 300 a minute per address |
+| `auth.email.start` | `POST /api/v1/auth/email/start` | public; body `{ email, returnTo?, link? }`; sends the code, sets the binding cookie, answers `{ expiresInSeconds }`. `link` is the token of the invitation or the handed-over step the person came with. 20 a minute and 300 an hour per address, more for people an organisation waits for; 600 a minute in all ([Sign-in by email](#sign-in-by-email)) |
+| `auth.email.verify` | `POST /api/v1/auth/email/verify` | public; body `{ code }`; sets the session cookie, answers `{ returnTo }`. 300 a minute per address, 1,200 a minute in all |
 | `auth.signOut` | `POST /api/v1/auth/sign-out` | revokes the session, clears the cookie, answers `{ endSessionUrl }` (the provider's sign-out page, or null) |
 | `me.get` | `GET /api/v1/me` | `{ user: { id, email, emailVerified, displayName, workArea }, csrfToken, session: { id, createdAt, expiresAt } }` |
 | `me.update` | `PATCH /api/v1/me` | body `{ displayName?, workArea? }`, at least one; answers both as they are now. `workArea` is what the person mostly does (`product`, `engineering`, `operations`, `it`, or null): it decides what their home page shows first, gives no rights and is shown to nobody else. `displayName` (1 to 80 characters, trimmed, no control characters) is the person's own name, as the people of their organisations see it: someone who signed up by email has none until they give it. A name the account server gives at a later sign-in replaces it. 30 a minute per person; audit `user.name_changed` |
@@ -156,10 +158,11 @@ What protects it:
   someone's mailbox or screen signs nobody in elsewhere, and a link cannot sign a person in to someone else's account.
 - Both routes take `application/json` only and refuse an `Origin` outside `PLATFORM_ALLOWED_ORIGINS` (403
   `csrf_invalid`), so another site's page cannot call them.
-- One email address gets at most 5 codes in 15 minutes and 20 a day, whoever asks; one caller address may ask for 60 an
-  hour. That is at most 100 tries a day at one account, each 1 in 100,000,000.
-- Wrong codes count in the callback's lockout: after 10 failures from one address in 10 minutes every code is refused
-  with 429 for the rest of the window.
+- One email address gets at most 5 codes in 15 minutes and 20 a day, whoever asks: at most 100 tries a day at one
+  account, each 1 in 100,000,000. One caller address may ask for 20 a minute and 300 an hour; codes for people whom an
+  organisation waits for count apart, 2,000 an hour ([one network address](organisations-and-roles.md#one-network-address)).
+- A wrong code locks nobody out. After 10 codes of one address whose five tries were all wrong, in 10 minutes, every code
+  from it is refused with 429 for the rest of the window.
 - An address on the suppression list for a bounce or a complaint ([notifications](notifications.md)) gets no email
   and the same answer. The email is sent by the request itself (10 s), not through the outbox, which belongs to an
   organisation and keeps what it sends.
@@ -226,7 +229,8 @@ Organisations can sign their people in through their own identity provider (PLT-
 | `user_disabled` | The person is disabled | `user_disabled` |
 | `account_suspended` | An operator suspended the person (OPS-13, `bun run admin suspend --user`); no session is made and no cookie set | `account_suspended` |
 | `domain_not_allowed` | The email is not a verified address of an allowed domain | `domain_not_allowed` |
-| `signup_limited` | A first sign-in from an address that made 10 new accounts in the last hour (OPS-13); existing accounts still sign in from it | `signup_limited` |
+| `signup_limited` | A first sign-in from an address that made 10 new accounts in the last hour, of a person no organisation waits for (OPS-13); existing accounts still sign in from it | `signup_limited` |
+| `too_many` | More than 20 sign-ins at the Nexgile account begun from one address in a minute | — |
 | `sso_unavailable` | `/api/v1/auth/sso/:orgSlug` for an unknown organisation or one without an active identity provider ([single-sign-on.md](single-sign-on.md)) | (none) |
 | `attribute_missing` | An organisation's identity provider sent no usable email address | `attribute_missing` |
 | `seats_full` | Just-in-time membership of an organisation's provider found no free seat; no session is made | `seats_full` |

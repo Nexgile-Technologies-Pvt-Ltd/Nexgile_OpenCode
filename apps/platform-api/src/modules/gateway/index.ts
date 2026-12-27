@@ -11,7 +11,7 @@
  *    `same-origin` or `same-site` (403); a GET with `Upgrade: websocket` (405, 400).
  * 2. The session cookie (PLT-03's authenticator: 401, with the cookie cleared when it is bad), then OPS-14's
  *    `requireLegalAcceptance` (403 `legal_not_accepted` until the person accepted the current legal documents).
- * 3. The upgrade rate (30 a minute per person, 60 per address; 429 with Retry-After). It runs before the database
+ * 3. The upgrade rate (30 a minute per person, 1,200 per address; 429 with Retry-After). It runs before the database
  *    work of the next steps on purpose, so a client stuck in a reconnect loop costs a counter, not a transaction.
  * 4. `workspace.connect` (PLT-04, PLT-07's grant): 404 for a non-member or another organisation's workspace, 403
  *    for a member without access; a workspace being deleted is 404 and a failed one 409 `workspace_failed`.
@@ -69,7 +69,8 @@ const PATH = /^\/api\/v1\/orgs\/([^/]+)\/workspaces\/([^/]+)\/rpc$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const UPGRADES_PER_MINUTE_PER_USER = 30
-export const UPGRADES_PER_MINUTE_PER_IP = 60
+/** Everybody in an office has one address, and after an update of the service all of them connect again at once. */
+export const UPGRADES_PER_MINUTE_PER_IP = 1_200
 /** How long the runner may take to run when a connection wakes it, before the browser gets 4101. */
 export const WAKE_BUDGET_MS = 5_000
 export const WAKE_POLL_MS = 500

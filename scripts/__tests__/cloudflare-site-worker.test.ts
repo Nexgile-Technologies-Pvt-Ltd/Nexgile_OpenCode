@@ -258,9 +258,29 @@ describe('the Cloudflare Worker passes the API paths to platform-api', () => {
     const limited = await worker.fetch(new Request('https://app.test/api/v1/me', { headers: { 'CF-Connecting-IP': '203.0.113.66' } }), env({ API_LIMITER: limiter }))
     expect([limited.status, limited.headers.get('retry-after'), ((await limited.json()) as { error: { code: string } }).error.code]).toEqual([429, '60', 'rate_limited'])
     expect(keys).toEqual(['203.0.113.9', '203.0.113.66'])
+    // without the count of a whole address a session changes nothing
+    await worker.fetch(new Request('https://app.test/api/v1/me', { headers: { 'CF-Connecting-IP': '203.0.113.9', Cookie: '__Host-nexgile_session=made-up' } }), env({ API_LIMITER: limiter }))
+    expect(keys.at(-1)).toBe('203.0.113.9')
     const big = await worker.fetch(new Request('https://app.test/api/v1/files', { method: 'POST', body: 'x', headers: { 'CF-Connecting-IP': '203.0.113.9', 'Content-Length': String(MAX_BODY_BYTES + 1) } }), env())
     expect([big.status, ((await big.json()) as { error: { code: string } }).error.code]).toEqual([413, 'payload_too_large'])
-    expect(seen.length).toBe(1)
+    expect(seen.length).toBe(2)
+  })
+
+  it('counts each session and token of an address on its own, and all of the address together, so a company can work from one', async () => {
+    const seen = origin()
+    const [own, all]: [string[], string[]] = [[], []]
+    const limiters = {
+      API_LIMITER: { limit: async ({ key }: { key: string }) => (own.push(key), { success: own.filter((one) => one === key).length <= 2 }) },
+      ADDRESS_LIMITER: { limit: async ({ key }: { key: string }) => (all.push(key), { success: all.length <= 8 }) },
+    }
+    const ask = async (headers: Record<string, string>) => (await worker.fetch(new Request('https://app.test/api/v1/me', { headers: { 'CF-Connecting-IP': '203.0.113.9', ...headers } }), env(limiters))).status
+    const [ada, bob, agent] = [{ Cookie: 'theme=1; __Host-nexgile_session=ada' }, { Cookie: '__Host-nexgile_session=bob' }, { Authorization: 'Bearer ngp_x' }]
+    expect([await ask(ada), await ask(ada), await ask(ada), await ask(bob), await ask(agent), await ask({}), await ask({})]).toEqual([200, 200, 429, 200, 200, 200, 200])
+    expect(new Set(own).size).toBe(4)
+    expect(own.join()).not.toMatch(/ada|bob|ngp_/)
+    expect([await ask({ Cookie: '__Host-nexgile_session=one' }), await ask({ Cookie: '__Host-nexgile_session=two' })]).toEqual([200, 429])
+    expect(all.every((key) => key === '203.0.113.9')).toBe(true)
+    expect(seen.length).toBe(7)
   })
 
   it("MAX_BODY_BYTES is the contract's default (api-service's edge_max_body_mb), and the two wrangler files set the documented limit", () => {
@@ -269,7 +289,10 @@ describe('the Cloudflare Worker passes the API paths to platform-api', () => {
     expect(MAX_BODY_BYTES).toBe(megabytes * 1024 * 1024)
     const perMinute = Number(/variable "edge_rate_limit_per_minute" \{[\s\S]*?default\s*=\s*(\d+)/.exec(variables)?.[1])
     const app = JSON.parse(readFileSync(join(ROOT, 'infra/cloudflare/staging/app/wrangler.jsonc'), 'utf-8').replace(/^\s*\/\/.*$/gm, '')) as { ratelimits: { name: string; simple: { limit: number; period: number } }[]; vars: Record<string, string>; assets: Record<string, unknown> }
-    expect(app.ratelimits).toEqual([expect.objectContaining({ name: 'API_LIMITER', simple: { limit: perMinute, period: 60 } })])
+    expect(app.ratelimits).toEqual([
+      expect.objectContaining({ name: 'API_LIMITER', simple: { limit: perMinute, period: 60 } }),
+      expect.objectContaining({ name: 'ADDRESS_LIMITER', simple: { limit: 10 * perMinute, period: 60 } }),
+    ])
     expect(app.vars).toEqual({ SITE: 'app', API_ORIGIN: 'https://nexgile-staging-api.fly.dev' })
     const frames = JSON.parse(readFileSync(join(ROOT, 'infra/cloudflare/staging/frames/wrangler.jsonc'), 'utf-8').replace(/^\s*\/\/.*$/gm, '')) as { vars: Record<string, string>; assets: Record<string, unknown>; ratelimits?: unknown }
     expect(frames.vars).toEqual({ SITE: 'frames' })

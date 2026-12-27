@@ -17,11 +17,12 @@
 import type { AnyRouteDef, OAuthResourcePath } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { bearerToken, type Authenticator } from '../../http/middleware/authenticate.ts'
-import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
+import { failedTokens, type RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import { issuerOf } from './metadata.ts'
 import { TOKEN_PREFIXES } from './tokens.ts'
 import type { OAuthVerifier } from './verify.ts'
 
+/** Different refused tokens from one address in a minute; then its next OAuth bearer requests answer 429. */
 export const OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE = 30
 
 export interface OAuthAuthDeps {
@@ -66,16 +67,16 @@ export function withOAuthTokens(inner: Authenticator, verifier: OAuthVerifier, d
         throw new ApiError('bad_request', 'Send a session cookie or a bearer token, not both.', { details: { reason: 'ambiguous_credentials' } })
       }
       if (route.auth !== 'oauth' && route.auth !== 'session_or_token') throw unauthenticated(true)
-      const failedKey = `oauth_failed|ip:${input.clientIp}`
-      const blocked = await deps.rateLimitStore.peek(failedKey, OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE, 60)
-      if (!blocked.allowed) {
+      const failed = failedTokens(deps.rateLimitStore, `oauth_failed|ip:${input.clientIp}`, OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE, token)
+      const blocked = await failed.blocked()
+      if (blocked) {
         const retryAfter = Math.max(1, Math.ceil((blocked.resetAt - deps.now()) / 1000))
         throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
       }
       const { principal, outcome } = await verifier.check(token, resource)
       if (!principal) {
         input.log.info('OAuth access token refused', { event: 'oauth_auth_failed', reason: outcome, resource })
-        await deps.rateLimitStore.hit(failedKey, OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE, 60)
+        await failed.count()
         throw unauthenticated(true)
       }
       return principal

@@ -16,6 +16,7 @@ import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { readCookie } from '../identity/cookie.ts'
 import type { SignInFailureReason } from '../identity/handlers.ts'
+import { SIGN_IN_ROUTE_LIMIT } from '../identity/one-address.ts'
 import { IdentityRejectedError, ProviderUnavailableError } from '../identity/provider.ts'
 import { safeReturnTo } from '../identity/return-to.ts'
 import type { OrgAttempt } from '../identity/store.ts'
@@ -46,7 +47,7 @@ export function ssoAuthHandlers(deps: AppDeps): {
   return {
     'sso.auth.start': {
       authz: { public: "starts a sign-in through an organisation's own identity provider (a 'sign in with your company' link)" },
-      rateLimit: { key: 'ip', limit: 20, windowSeconds: 60 },
+      rateLimit: SIGN_IN_ROUTE_LIMIT,
       audit: null,
       dynamicRedirect: { reason: "the organisation's identity provider, read from its record" },
       async handle(ctx, { params, query }) {
@@ -70,7 +71,7 @@ export function ssoAuthHandlers(deps: AppDeps): {
 
     'sso.auth.discover': {
       authz: { public: 'the sign-in page asks whether an email signs in through its organisation (never which one)' },
-      rateLimit: { key: 'ip', limit: 20, windowSeconds: 60 },
+      rateLimit: SIGN_IN_ROUTE_LIMIT,
       audit: { none: 'reads only' },
       async handle(ctx, { body }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -81,8 +82,8 @@ export function ssoAuthHandlers(deps: AppDeps): {
     'sso.auth.oidcCallback': {
       authz: { public: "an organisation identity provider's redirect back, before the person has a session" },
       rateLimit: [
-        { key: 'ip', limit: 20, windowSeconds: 60 },
-        { key: 'global', limit: 200, windowSeconds: 60 },
+        SIGN_IN_ROUTE_LIMIT,
+        { key: 'global', limit: 1_200, windowSeconds: 60 },
       ],
       audit: { none: AUDIT_ITSELF },
       async handle(ctx, { query }) {

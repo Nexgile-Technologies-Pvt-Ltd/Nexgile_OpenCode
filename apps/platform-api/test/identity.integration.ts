@@ -25,7 +25,7 @@ import { startActiveSessionSampler } from '../src/modules/identity/wiring.ts'
 import { Lifecycle } from '../src/lifecycle.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { platformTestDb, type PlatformTestDb } from './helpers/platform-db.ts'
-import { ACCOUNTS_PER_IP_HOUR } from '../src/modules/identity/handlers.ts'
+import { ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, STARTS_PER_IP_MINUTE } from '../src/modules/identity/one-address.ts'
 import { authHeaders, authorize, callback, me, setCookies, signIn, startSignIn, testAppFetch, type SignedIn, type SignInOptions } from './helpers/sign-in.ts'
 import { buildTestApp, type TestApp } from './helpers/test-app.ts'
 
@@ -496,10 +496,18 @@ describe('callbacks that fail', () => {
     expect(res.headers.get('location')).toBe('/sign-in?error=provider_unavailable')
   })
 
-  test('after 10 failed callbacks from one address in 10 minutes the 11th answers 429 with Retry-After, even with a valid state', async () => {
+  test(`after ${FAILED_CALLBACK_LIMIT} forged or unknown callbacks from one address in 10 minutes the next answers 429 with Retry-After, even with a valid state; a cancelled sign-in counts for nothing`, async () => {
     const a = app()
+    for (let i = 0; i < FAILED_CALLBACK_LIMIT + 5; i++) {
+      if (i % STARTS_PER_IP_MINUTE === STARTS_PER_IP_MINUTE - 1) clock.now += 121_000
+      const cancelled = await startAndAuthorize(a, person(`cancelled${i}`))
+      const back = new URL(cancelled.callbackUrl)
+      const res = await callback(`${back.origin}${back.pathname}?state=${back.searchParams.get('state')}&error=access_denied`, cancelled.binding, { fetch: a.fetch })
+      expect(res.headers.get('location')).toBe('/sign-in?error=denied')
+    }
+    clock.now += 121_000
     const started = await startAndAuthorize(a, person('locked'))
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < FAILED_CALLBACK_LIMIT; i++) {
       const res = await a.get(`/api/v1/auth/callback?state=${'b'.repeat(43)}&code=x`)
       expect(res.headers.get('location')).toBe('/sign-in?error=state_invalid')
     }
@@ -507,8 +515,8 @@ describe('callbacks that fail', () => {
     expect(locked.status).toBe(429)
     expect(await errorCode(locked)).toBe('rate_limited')
     expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(0)
-    // The memory store's window slides: 10 failures in one 10-minute window still count 9 one minute into the next,
-    // so the wait is at most 1.1 windows (660 s) when the failures came right at a window's start.
+    // The memory store's window slides: the failures of one 10-minute window still count in part a minute into the next,
+    // so the wait is at most 1.1 windows (660 s) when they came right at a window's start.
     expect(Number(locked.headers.get('retry-after'))).toBeLessThanOrEqual(660)
     // Another address is not locked out.
     const other = testAppFetch(a, nextIp())
@@ -523,12 +531,13 @@ describe('callbacks that fail', () => {
 })
 
 describe('sign-in limits and untrusted values', () => {
-  test('the 21st GET /api/v1/auth/sign-in from one address within 60 s answers 429', async () => {
+  test(`the ${STARTS_PER_IP_MINUTE + 1}st sign-in begun from one address within 60 s goes back to the sign-in page, which says so and keeps where the person was going`, async () => {
     const a = app()
-    for (let i = 0; i < 20; i++) expect((await a.get('/api/v1/auth/sign-in')).status).toBe(302)
-    const res = await a.get('/api/v1/auth/sign-in')
-    expect(res.status).toBe(429)
-    expect(await errorCode(res)).toBe('rate_limited')
+    for (let i = 0; i < STARTS_PER_IP_MINUTE; i++) expect((await a.get('/api/v1/auth/sign-in')).headers.get('location')).toStartWith(oidc.issuer)
+    const res = await a.get('/api/v1/auth/sign-in?returnTo=/specs')
+    expect([res.status, res.headers.get('location')]).toEqual([302, '/sign-in?returnTo=%2Fspecs&error=too_many'])
+    clock.now += 121_000
+    expect((await a.get('/api/v1/auth/sign-in')).headers.get('location')).toStartWith(oidc.issuer)
   })
 
   test('a loginHint of 321 characters answers 400 validation_failed; a returnTo of 2,049 characters lands on /', async () => {

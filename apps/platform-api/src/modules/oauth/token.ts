@@ -24,7 +24,7 @@ import { resolveScopes, resourcePathOf, scopeString } from './resources.ts'
 import { exchangeCode, refreshTokens, revokeToken, touchClient, type TokenError, type TokenResult } from './store.ts'
 import { credentialKind, isCredential, type TokenLifetimes } from './tokens.ts'
 
-/** Token requests per client id per minute (counted by the handler, after the body is read). */
+/** Token requests per client id and address per minute (counted by the handler, after the body is read). */
 export const TOKEN_REQUESTS_PER_CLIENT_MINUTE = 120
 
 export type FormRead = { ok: true; get(name: string): string | undefined; has(name: string): boolean } | { ok: false; description: string }

@@ -27,10 +27,10 @@ import { listGrants, revokeOwnGrant } from './grants.ts'
 import { decideRequest, openRequest, touchClient } from './store.ts'
 import { readForm, revokeRequest, TOKEN_REQUESTS_PER_CLIENT_MINUTE, tokenError, tokenRequest } from './token.ts'
 
-/** Registrations from one address per hour (the route's rule). */
-export const REGISTRATIONS_PER_IP_HOUR = 10
+/** Registrations from one address per hour (the route's rule): each coding agent on each computer of an office registers itself once. */
+export const REGISTRATIONS_PER_IP_HOUR = 200
 /** Registrations from everyone together per day (counted by the handler). */
-export const REGISTRATIONS_PER_DAY = 1000
+export const REGISTRATIONS_PER_DAY = 5_000
 
 const DOCUMENT_LIMIT = { key: 'ip', limit: 60, windowSeconds: 60 } as const
 const PUBLIC_DOCUMENT = 'an OAuth discovery document (RFC 8414, RFC 9728): clients read it before anyone signs in'
@@ -51,7 +51,10 @@ type OAuthHandlers = {
 }
 
 /** Authorization requests from one address per minute. */
-export const AUTHORIZE_PER_IP_MINUTE = 60
+export const AUTHORIZE_PER_IP_MINUTE = 300
+
+/** Token requests from one address per minute: the desktop app and each coding agent of an office ask once an hour. */
+export const TOKEN_REQUESTS_PER_IP_MINUTE = 300
 
 const sessionOf = (ctx: RequestContext) => {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
@@ -177,7 +180,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
     },
     'oauth.token': {
       authz: { public: 'the OAuth token endpoint (RFC 6749 §3.2): public clients authenticate with PKCE and their code or refresh token, never a cookie' },
-      rateLimit: { key: 'ip', limit: 60, windowSeconds: 60 },
+      rateLimit: { key: 'ip', limit: TOKEN_REQUESTS_PER_IP_MINUTE, windowSeconds: 60 },
       audit: { none: "issuing tokens changes nothing a person sees: the grant's rows are audited at consent, and a refresh token reuse writes oauth.refresh_reuse in its own transaction" },
       async handle(ctx, { bodyStream }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -186,7 +189,8 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
         if (!form.ok) return tokenError(400, 'invalid_request', form.description)
         const clientId = form.get('client_id')
         if (clientId) {
-          const own = await deps.rateLimitStore.hit(`oauth.token|client:${clientId.slice(0, 200)}`, TOKEN_REQUESTS_PER_CLIENT_MINUTE, 60)
+          // With the address: every desktop app has the same client id, and no one place may use up what all of them share.
+          const own = await deps.rateLimitStore.hit(`oauth.token|client:${clientId.slice(0, 200)}|ip:${ctx.clientIp}`, TOKEN_REQUESTS_PER_CLIENT_MINUTE, 60)
           if (!own.allowed) {
             const retryAfter = Math.max(1, Math.ceil((own.resetAt - deps.now()) / 1000))
             throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })

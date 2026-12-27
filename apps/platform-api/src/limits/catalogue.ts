@@ -21,10 +21,10 @@ import { CONNECTION_CREATES_PER_ORG_HOUR, REPOSITORY_ADDS_PER_ORG_HOUR, TOKEN_RO
 import { AZURE_WEBHOOKS_PER_CONNECTION_SECOND } from '../modules/git/azure-devops/webhooks.ts'
 import { BITBUCKET_WEBHOOKS_PER_CONNECTION_SECOND } from '../modules/git/bitbucket/webhooks.ts'
 import { GITLAB_WEBHOOKS_PER_CONNECTION_SECOND } from '../modules/git/gitlab-webhooks.ts'
-import { EMAIL_CODES_PER_ADDRESS, EMAIL_CODES_PER_ADDRESS_DAY, EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS, EMAIL_CODES_PER_IP_HOUR } from '../modules/identity/email-handlers.ts'
-import { ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS } from '../modules/identity/handlers.ts'
+import { EMAIL_CODES_PER_ADDRESS, EMAIL_CODES_PER_ADDRESS_DAY, EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS, EMAIL_CODES_PER_IP_HOUR, EMAIL_CODES_PER_IP_MINUTE, EXPECTED_EMAIL_CODES_PER_IP_HOUR } from '../modules/identity/email-handlers.ts'
+import { ACCOUNTS_PER_IP_HOUR, EXHAUSTED_CODES_LIMIT, EXPECTED_ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS, STARTS_PER_IP_MINUTE } from '../modules/identity/one-address.ts'
 import { SECRET_WRITES_PER_ORG_HOUR, SECRET_WRITES_PER_USER_MINUTE } from '../modules/keys/handlers.ts'
-import { INVITATIONS_PER_ORG_DAY, INVITATIONS_PER_ORG_HOUR } from '../modules/orgs/handlers.ts'
+import { INVITATIONS_PER_ORG_DAY, INVITATIONS_PER_ORG_HOUR } from '../modules/orgs/invitation-counts.ts'
 import { START_STOPS_PER_WORKSPACE_HOUR, WORKSPACE_CREATES_PER_ORG_HOUR } from '../modules/runners/handlers.ts'
 import { EXPORTS_PER_ORG_HOUR as USAGE_EXPORTS_PER_ORG_HOUR } from '../modules/usage/handlers.ts'
 import { SESSIONS_PER_ORG_HOUR as BILLING_SESSIONS_PER_ORG_HOUR } from '../modules/billing/account.ts'
@@ -65,6 +65,8 @@ export type CountedAction =
   | 'sign_in_failures'
   | 'accounts'
   | 'email_codes'
+  | 'sign_in_starts'
+  | 'expected_accounts'
   | 'invitations'
   | 'secret_writes'
   | 'audit_reads'
@@ -109,7 +111,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
   {
     route: 'auth.callback',
     action: 'sign_in_failures',
-    what: 'failed sign-in callbacks, then every callback is refused',
+    what: 'sign-in callbacks that no sign-in began or whose answer was forged, then every callback is refused',
     key: 'ip',
     limit: FAILED_CALLBACK_LIMIT,
     windowSeconds: FAILED_CALLBACK_WINDOW_SECONDS,
@@ -118,37 +120,49 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
   {
     route: 'auth.callback',
     action: 'accounts',
-    what: 'accounts created at a first sign-in',
+    what: 'accounts created at a first sign-in, of people whom no organisation here invited and whose domain none confirmed',
     key: 'ip',
     limit: ACCOUNTS_PER_IP_HOUR,
     windowSeconds: 3600,
     over: 'redirect to `/sign-in?error=signup_limited`; no account is created',
   },
-  // ADR 0013: the sign-in by email. Its wrong codes and its new accounts count in the callback's two counters above.
+  {
+    route: 'auth.callback',
+    action: 'expected_accounts',
+    what: 'the same of people whom an organisation here waits for',
+    key: 'ip',
+    limit: EXPECTED_ACCOUNTS_PER_IP_HOUR,
+    windowSeconds: 3600,
+    over: 'redirect to `/sign-in?error=signup_limited`; no account is created',
+  },
+  { route: 'auth.signIn', action: 'sign_in_starts', what: 'sign-ins begun at the Nexgile account', key: 'ip', limit: STARTS_PER_IP_MINUTE, windowSeconds: 60, over: 'redirect to `/sign-in?error=too_many`' },
+  // ADR 0013: the sign-in by email. Its new accounts count in the callback's counters above.
   { route: 'auth.email.start', action: 'email_codes', what: 'sign-in codes sent to one email address', key: 'email', limit: EMAIL_CODES_PER_ADDRESS, windowSeconds: EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS, over: RATE_LIMITED },
   { route: 'auth.email.start', action: 'email_codes', what: 'sign-in codes sent to one email address', key: 'email', limit: EMAIL_CODES_PER_ADDRESS_DAY, windowSeconds: 86_400, over: RATE_LIMITED },
-  { route: 'auth.email.start', action: 'email_codes', what: 'sign-in codes asked for, for any email addresses', key: 'ip', limit: EMAIL_CODES_PER_IP_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'auth.email.start', action: 'sign_in_starts', what: 'sign-in codes asked for, for email addresses that no organisation here waits for', key: 'ip', limit: EMAIL_CODES_PER_IP_MINUTE, windowSeconds: 60, over: RATE_LIMITED },
+  { route: 'auth.email.start', action: 'email_codes', what: 'sign-in codes asked for, for email addresses that no organisation here waits for', key: 'ip', limit: EMAIL_CODES_PER_IP_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'auth.email.start', action: 'email_codes', what: 'the same for addresses of a confirmed domain, and for people who come with the link of an invitation', key: 'ip', limit: EXPECTED_EMAIL_CODES_PER_IP_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   {
     route: 'auth.email.verify',
     action: 'sign_in_failures',
-    what: 'wrong sign-in codes and failed sign-in callbacks together, then every code is refused',
+    what: 'sign-in codes whose five tries were all wrong, then every code is refused',
     key: 'ip',
-    limit: FAILED_CALLBACK_LIMIT,
+    limit: EXHAUSTED_CODES_LIMIT,
     windowSeconds: FAILED_CALLBACK_WINDOW_SECONDS,
     over: RATE_LIMITED,
   },
   {
     route: 'auth.email.verify',
     action: 'accounts',
-    what: 'accounts created at a first sign-in, counted together with those of the callback',
+    what: 'accounts created at a first sign-in, counted together with those of the callback, for the same people',
     key: 'ip',
     limit: ACCOUNTS_PER_IP_HOUR,
     windowSeconds: 3600,
     over: '403 `sign_in_refused` (`signup_limited`); no account is created',
   },
   ...(['orgs.invitations.create', 'orgs.invitations.resend'] as const).flatMap((route) => [
-    { route, action: 'invitations' as const, what: 'invitations sent or sent again', key: 'org' as const, limit: INVITATIONS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
-    { route, action: 'invitations' as const, what: 'invitations sent or sent again', key: 'org' as const, limit: INVITATIONS_PER_ORG_DAY, windowSeconds: 86_400, over: RATE_LIMITED },
+    { route, action: 'invitations' as const, what: 'invitations sent or sent again (as many as it has seats, when its plan gives it more than the default)', key: 'org' as const, limit: INVITATIONS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+    { route, action: 'invitations' as const, what: 'invitations sent or sent again (twice its seats, when its plan gives it more than the default)', key: 'org' as const, limit: INVITATIONS_PER_ORG_DAY, windowSeconds: 86_400, over: RATE_LIMITED },
   ]),
   ...(['secrets.org.put', 'secrets.org.delete', 'secrets.workspace.put', 'secrets.workspace.delete'] as const).flatMap((route) => [
     { route, action: 'secret_writes' as const, what: 'secret writes and deletions', key: 'user' as const, limit: SECRET_WRITES_PER_USER_MINUTE, windowSeconds: 60, over: RATE_LIMITED },
@@ -289,7 +303,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     windowSeconds: 60,
     over: '200 and dropped (Teams asks twice again after any other answer): the person sees no dialog and tries again; counted once the token is good',
   },
-  { route: 'workspaces.create', action: 'workspace_creates', what: 'workspaces created', key: 'org', limit: WORKSPACE_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'workspaces.create', action: 'workspace_creates', what: "workspaces created, people's own left out (as many as it may have, when its plan gives it more than the default)", key: 'org', limit: WORKSPACE_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   ...(['workspaces.start', 'workspaces.stop'] as const).map((route) => ({
     route,
     action: 'starts_and_stops' as const,

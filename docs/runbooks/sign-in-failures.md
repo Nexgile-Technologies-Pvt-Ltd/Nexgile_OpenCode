@@ -38,7 +38,8 @@ The service overview's sign-in row. In Explore:
    - `state_invalid` or `binding_mismatch`: cookies. A web deploy that changed the domain, a proxy that drops
      `__Host-` cookies, or many people pressing back and retrying.
    - `rate_limited` or `signup_limited`: one address or many hammering the callback; see
-     [abuse.md](abuse.md).
+     [abuse.md](abuse.md). A company that begins from one office is not that: ask whether its domain is confirmed or its
+     people were invited ([one network address](../cloud/organisations-and-roles.md#one-network-address)).
 2. Did a platform-api or web deploy go out just before? A change of `PLATFORM_OIDC_*` or of the public URL?
 3. Is it one organisation's single sign-on (`sso_unavailable`, `attribute_missing`, `seats_full`)? That is
    [sso.md](sso.md), and not every customer's problem.

@@ -29,7 +29,7 @@ any upgrade, in this order:
 | 2 | The method is `GET` with `Upgrade: websocket` | 405, or 400 |
 | 3 | A valid session cookie (PLT-03) | 401 `unauthenticated` (a bad cookie is cleared) |
 | 3a | The person accepted the current terms of service, acceptable use policy and privacy notice (OPS-14's `requireLegalAcceptance`) | 403 `legal_not_accepted` with `details.required` |
-| 4 | Upgrades: 30 a minute per person, 60 per address (sliding window, `PLATFORM_RATE_LIMIT_STORE`) | 429 `rate_limited` with `Retry-After` and `details.reason` `too_many_upgrades_user` or `too_many_upgrades_ip` |
+| 4 | Upgrades: 30 a minute per person, 1,200 per address (sliding window, `PLATFORM_RATE_LIMIT_STORE`) | 429 `rate_limited` with `Retry-After` and `details.reason` `too_many_upgrades_user` or `too_many_upgrades_ip` |
 | 5 | `workspace.connect` (PLT-04, PLT-07's grant) | 404 `not_found` for a non-member or another organisation's workspace; 403 `forbidden` for a member without access; 403 `org_suspended` while the organisation is suspended (OPS-13) |
 | 6 | The workspace is not being deleted, deleted or failed | 404; 409 `conflict` with `details.reason: 'workspace_failed'` |
 | 7 | Open connections: per person (`GATEWAY_MAX_CONNECTIONS_PER_USER`, 10), per workspace (20), per organisation (200), counted in `gateway_connections` across every instance | 429 `rate_limited` with `details: { reason: 'too_many_connections', limit: 'user' \| 'workspace' \| 'org', max }` |
@@ -160,7 +160,7 @@ Nothing of a payload is logged or stored: counters only (`gateway_messages_total
 | Bytes waiting for a browser that does not read | 16 MiB | `GATEWAY_MAX_OUTBOUND_QUEUE_BYTES` | 4107 `browser_too_slow` |
 | Bytes waiting toward a runner that does not read | 8 MiB | — | 4107 `runner_too_slow` |
 | Open connections | 10 per person, 20 per workspace, 200 per organisation | `GATEWAY_MAX_CONNECTIONS_PER_USER`, `_PER_WORKSPACE`, `_PER_ORG` | 429 before the upgrade |
-| Upgrades | 30 a minute per person, 60 per address (times `PLATFORM_RATE_LIMIT_FACTOR`, development and test only, `RateLimit-Limit` included) | — | 429 with `Retry-After` |
+| Upgrades | 30 a minute per person, 1,200 per address (times `PLATFORM_RATE_LIMIT_FACTOR`, development and test only, `RateLimit-Limit` included) | — | 429 with `Retry-After` |
 
 The web app keeps under the first limit by itself: beyond 150 calls at once, or 40 a second, a call waits its turn
 (`GATEWAY_PACE`, `apps/web/src/host/create-web-host.ts`). A deployment that lowers `GATEWAY_MESSAGES_PER_SECOND` below 40 has

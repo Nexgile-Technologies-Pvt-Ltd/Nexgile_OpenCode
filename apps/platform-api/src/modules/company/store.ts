@@ -61,6 +61,37 @@ export async function orgOfDomain(db: Db, domain: string): Promise<string | null
   return rows[0]?.org_id ?? null
 }
 
+/**
+ * Whether an organisation here waits for this address: it has confirmed the domain, or invited the address as a member, as
+ * a guest or to a step of its setup. With `link`, the hash of the token of such a link, only that link counts beside the
+ * domain: whoever asks has not shown yet that the mailbox is theirs, and learns nothing that the link did not tell them.
+ */
+export async function isExpected(db: Db, person: { email: string; domain: string | null; link?: Uint8Array | null }, now: Date): Promise<boolean> {
+  const { email, domain } = person
+  const byLink = person.link !== undefined
+  const hash = person.link ? Buffer.from(person.link) : null
+  const rows = await db.system(
+    'company.lookup',
+    (tx) => tx.named('company.expected')<{ expected: boolean }>`
+      select exists (
+        select 1 from organizations o where o.deleted_at is null and o.suspended_at is null and o.id in (
+          select org_id from org_domains where domain = ${domain}::citext and state = 'verified'
+          union all
+          select org_id from invitations
+            where email = ${email}::citext and accepted_at is null and revoked_at is null and expires_at > ${now} and (not ${byLink} or token_hash = ${hash}::bytea)
+          union all
+          select org_id from guest_invitations
+            where email = ${email}::citext and accepted_at is null and revoked_at is null and expires_at > ${now} and (not ${byLink} or token_hash = ${hash}::bytea)
+          union all
+          select org_id from setup_handovers
+            where email = ${email}::citext and revoked_at is null and expires_at > ${now} and (not ${byLink} or token_hash = ${hash}::bytea)
+        )
+      ) as expected`,
+    { name: 'company.expected' },
+  )
+  return rows[0]?.expected === true
+}
+
 interface Deps {
   db: Db
   orgs: OrgStore

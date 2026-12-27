@@ -25,8 +25,12 @@
     "SITE": "app",
     "API_ORIGIN": "https://nexgile-staging-api.fly.dev"
   },
-  // OPS-13 step 5: one caller address may ask the API 1,200 times a minute (api-service's edge_rate_limit_per_minute).
-  "ratelimits": [{ "name": "API_LIMITER", "namespace_id": "4371", "simple": { "limit": 1200, "period": 60 } }],
+  // OPS-13 step 5: one caller address may ask the API 1,200 times a minute (api-service's edge_rate_limit_per_minute), and
+  // so may each session or token behind it; all of them together ten times that (a company's people share one address).
+  "ratelimits": [
+    { "name": "API_LIMITER", "namespace_id": "4371", "simple": { "limit": 1200, "period": 60 } },
+    { "name": "ADDRESS_LIMITER", "namespace_id": "4372", "simple": { "limit": 12000, "period": 60 } }
+  ],
   // No request log at the edge: a URL can carry a one-time code (a sign-in callback, an unsubscribe link).
   "observability": { "enabled": false }
 }

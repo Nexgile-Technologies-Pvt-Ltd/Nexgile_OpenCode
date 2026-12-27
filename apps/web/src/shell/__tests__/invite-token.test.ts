@@ -3,9 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import {
   clearPendingInvitation,
   isInvitationToken,
+  pendingLink,
   PENDING_GUEST_INVITATION_KEY,
   PENDING_INVITATION_KEY,
   PENDING_INVITATION_MAX_AGE_MS,
+  PENDING_SETUP_STEP_KEY,
   readInvitationToken,
   savePendingInvitation,
   takePendingInvitation,
@@ -140,5 +142,20 @@ describe('readInvitationToken', () => {
     const { win, calls } = fakeWindow('http://localhost:5180/invite#junk')
     expect(readInvitationToken(win, memoryStorage(), 1)).toBeNull()
     expect(calls).toEqual(['/invite'])
+  })
+})
+
+describe('the link that a sign-in was begun for', () => {
+  test('the newest waiting one of any kind, left where it is; none that ran out or is broken', () => {
+    const store = memoryStorage()
+    expect([pendingLink(store, 0), pendingLink(null, 0)]).toEqual([null, null])
+    savePendingInvitation(TOKEN, store, 0)
+    savePendingInvitation('B'.repeat(43), store, 5, PENDING_SETUP_STEP_KEY)
+    store.map.set(PENDING_GUEST_INVITATION_KEY, '{"token":7}')
+    expect(pendingLink(store, 10)).toBe('B'.repeat(43))
+    expect(store.map.size).toBe(3)
+    expect(pendingLink(store, PENDING_INVITATION_MAX_AGE_MS + 6)).toBeNull()
+    savePendingInvitation('not a token', store, 20)
+    expect(pendingLink(store, 21)).toBe('B'.repeat(43))
   })
 })

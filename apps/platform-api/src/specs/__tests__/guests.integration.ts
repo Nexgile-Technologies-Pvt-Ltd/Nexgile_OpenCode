@@ -441,14 +441,14 @@ describe('inviting', () => {
     expect((await invite(P.lead, other, who, { specId: other.id })).status).toBe(201)
     expect(await list()).toMatchObject({ used: used + 1, limit: used + 1 })
     await w.t.admin`update org_plans set overrides = '{}'::jsonb where org_id = ${A}`
-    // the hour's: 20 of one person, 50 of the organisation
+    // the hour's: 50 of the organisation, whoever sends them
     await w.t.admin`delete from org_guest_grants where document_id = ${s.docs.requirements}`
     const strict = w.app({ config: { rateLimitFactor: 1 } })
     const answered: number[] = []
-    for (const [who, n] of [[P.lead, 21], [P.owner, 21], [P.orgAdmin, 11]] as const) {
+    for (const [who, n] of [[P.lead, 40], [P.owner, 11]] as const) {
       for (let i = 0; i < n; i++) answered.push((await strict.call(who, 'POST', guestsOf(other), { email: `bulk-${i}@client.test`, role: 'viewer', documentIds: [other.docs.design] })).status)
     }
-    expect(answered).toEqual([...Array(20).fill(201), 429, ...Array(20).fill(201), 429, ...Array(10).fill(201), 429])
+    expect(answered).toEqual([...Array(50).fill(201), 429])
     await w.t.admin`delete from org_guest_grants where document_id = ${other.docs.design}`
     await w.t.admin`update guest_invitations set revoked_at = now() where email::text like 'bulk-%' or email::text like 'full-%'`
   })

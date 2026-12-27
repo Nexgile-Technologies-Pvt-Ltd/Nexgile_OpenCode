@@ -10,7 +10,7 @@ import { agentsProblem } from './agents-errors'
 import { newWorkspacePath, workspacePath } from './agents-model'
 import { sendFirstMessage } from './first-message'
 import { NoModelNote, useMissingModel } from './NoModelNote'
-import { isUnused } from './personal-workspace'
+import { isUnused } from './unused-workspace'
 
 interface ComposerProps {
   workspace: Workspace

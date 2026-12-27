@@ -14,7 +14,10 @@
 //                 after another.
 //   API_ORIGIN    the app's host only: https://<app>.fly.dev
 //   EDGE_SECRET   the app's host only, a Worker secret: the value of platform-api's PLATFORM_EDGE_SECRET
-//   API_LIMITER   the app's host only: a rate limit binding, one count per caller address
+//   API_LIMITER   the app's host only: a rate limit binding, one count per caller address, and one of their own for each
+//                 session or token behind it: a company's people come from one address, and three hundred open tabs
+//                 alone ask some 1,200 times a minute
+//   ADDRESS_LIMITER  beside it: all of one address together, signed in or not, so that made-up sessions gain little
 
 /** A table of the build: path pattern to header names and values (apps/web/build/security-headers.ts). */
 export type HeadersTable = Record<string, Record<string, string>>
@@ -40,13 +43,18 @@ export interface Context {
   waitUntil(promise: Promise<unknown>): void
 }
 
+interface Limiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>
+}
+
 /** What Cloudflare gives the Worker (wrangler.jsonc). */
 export interface Env {
   SITE: string
   ASSETS: { fetch(request: Request): Promise<Response> }
   API_ORIGIN?: string
   EDGE_SECRET?: string
-  API_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> }
+  API_LIMITER?: Limiter
+  ADDRESS_LIMITER?: Limiter
 }
 
 export const SITES: Record<string, Site> = {
@@ -251,13 +259,26 @@ async function serveStatic(request: Request, env: Env, ctx: Context | undefined,
   return finish(new Response(found.status === 304 || method === 'HEAD' ? null : found.body, { status: found.status, headers }))
 }
 
+/**
+ * Whose count a request is: the session or the token it carries, hashed, within the caller's address; the address alone
+ * without one, or while nothing counts all of an address together. platform-api alone knows whether it is a real one.
+ */
+async function countedAs(request: Request, caller: string, addressCounted: boolean): Promise<string> {
+  const session = /(?:^|;\s*)__Host-nexgile_session=([^;]+)/.exec(request.headers.get('Cookie') ?? '')?.[1]
+  const credential = session ?? request.headers.get('Authorization')
+  if (!credential || !addressCounted) return caller
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(credential)))
+  return `${caller}|${Array.from(hash.subarray(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')}`
+}
+
 async function passToApi(request: Request, env: Env, url: URL): Promise<Response> {
   if (!env.EDGE_SECRET || !env.API_ORIGIN) return apiError(503, 'unavailable', 'The edge is not configured.')
   // Cloudflare sets CF-Connecting-IP itself: a caller cannot write it.
   const caller = request.headers.get('CF-Connecting-IP') ?? ''
   if (env.API_LIMITER && caller !== '') {
-    const { success } = await env.API_LIMITER.limit({ key: caller })
-    if (!success) return apiError(429, 'rate_limited', 'Too many requests. Try again in a minute.', { 'Retry-After': '60' })
+    const own = await env.API_LIMITER.limit({ key: await countedAs(request, caller, env.ADDRESS_LIMITER !== undefined) })
+    const all = env.ADDRESS_LIMITER ? await env.ADDRESS_LIMITER.limit({ key: caller }) : own
+    if (!own.success || !all.success) return apiError(429, 'rate_limited', 'Too many requests. Try again in a minute.', { 'Retry-After': '60' })
   }
   const length = Number(request.headers.get('Content-Length') ?? '0')
   if (Number.isFinite(length) && length > MAX_BODY_BYTES) return apiError(413, 'payload_too_large', 'The request body is too large.')

@@ -77,6 +77,20 @@ export function takePendingInvitation(store: StorageLike | null = storage(), now
   }
 }
 
+/** The newest token that waits for a sign-in, left where it is; null without one. */
+export function pendingLink(store: StorageLike | null = storage(), now = Date.now()): string | null {
+  const waiting = [PENDING_INVITATION_KEY, PENDING_GUEST_INVITATION_KEY, PENDING_SETUP_STEP_KEY].flatMap((key) => {
+    try {
+      const entry = JSON.parse(store?.getItem(key) ?? 'null') as { token?: unknown; savedAt?: unknown } | null
+      if (typeof entry?.token !== 'string' || typeof entry.savedAt !== 'number' || !isInvitationToken(entry.token)) return []
+      return now - entry.savedAt <= PENDING_INVITATION_MAX_AGE_MS ? [{ token: entry.token, savedAt: entry.savedAt }] : []
+    } catch {
+      return []
+    }
+  })
+  return waiting.sort((a, b) => b.savedAt - a.savedAt)[0]?.token ?? null
+}
+
 /** Removes any pending token (after an accept, or when the invitation can no longer be used). */
 export function clearPendingInvitation(store: StorageLike | null = storage(), key: PendingKey = PENDING_INVITATION_KEY): void {
   try {

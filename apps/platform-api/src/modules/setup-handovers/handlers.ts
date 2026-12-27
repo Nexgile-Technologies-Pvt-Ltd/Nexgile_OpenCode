@@ -15,6 +15,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { invitationEmailGoesOut } from '../../notifications/email/invitation-limit.ts'
 import { notifySetupHandover } from '../../notifications/producers.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
+import { LINK_USE_LIMITS } from '../identity/one-address.ts'
 import { invitationTokenHash } from '../orgs/invitation-token.ts'
 import { SSO_RECENT_AUTH_SECONDS } from '../sso/handlers.ts'
 import { requireSsoFeature } from '../sso/service.ts'
@@ -29,10 +30,6 @@ export const HANDOVERS_PER_ORG_DAY = 30
 const HANDS_OVER: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
 const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
-const TOKEN_USE: RateLimitRule[] = [
-  { key: 'user', limit: 20, windowSeconds: 600 },
-  { key: 'ip', limit: 20, windowSeconds: 600 },
-]
 
 /** The action each step needs; the routes of handover-routes.ts ask for the same. */
 export const STEP_ACTIONS = { sign_in: 'org.sso.manage', git: 'git.installation.manage', limits: 'org.update' } as const satisfies Record<SetupHandoverStepName, string>
@@ -121,7 +118,7 @@ export function setupHandoverHandlers(deps: AppDeps): {
 
     'setupHandovers.lookup': {
       authz: signedIn,
-      rateLimit: TOKEN_USE,
+      rateLimit: LINK_USE_LIMITS,
       audit: { none: 'read-only lookup by token' },
       async handle(ctx, { body }) {
         const { userId } = actorOf(ctx)
@@ -141,7 +138,7 @@ export function setupHandoverHandlers(deps: AppDeps): {
 
     'setupHandovers.accept': {
       authz: signedIn,
-      rateLimit: TOKEN_USE,
+      rateLimit: LINK_USE_LIMITS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         const actor = actorOf(ctx)

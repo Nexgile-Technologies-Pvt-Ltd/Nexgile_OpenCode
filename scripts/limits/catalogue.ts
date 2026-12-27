@@ -810,6 +810,7 @@ function requestArea(c: PlatformConfig, routes: readonly RouteLimits[]): LimitAr
       '[capacity-and-cost.md](capacity-and-cost.md).',
     limits: [
       { what: 'Requests to any path', key: 'IP address', limit: withVariable(num(edge.perMinute), 'edge_rate_limit_per_minute'), window: '1 min', over: '429 from the edge', owner: 'OPS-13' },
+      { what: "The same on Cloudflare's edge (staging), where each session or token of an address counts on its own", key: 'IP address', limit: num(10 * edge.perMinute), window: '1 min', over: '429 from the edge', owner: 'OPS-13' },
       { what: 'A request body, at the edge', key: 'request', limit: withVariable(`${num(edge.maxBodyMb)} MB`, 'edge_max_body_mb'), window: '—', over: '413 from the edge', owner: 'OPS-13' },
       { what: 'A request body', key: 'request', limit: withVariable(bytes(c.maxBodyBytes), 'PLATFORM_MAX_BODY_BYTES'), window: '—', over: '413 `payload_too_large`', owner: 'PLT-01', variables: ['PLATFORM_MAX_BODY_BYTES'] },
       ...routes

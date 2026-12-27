@@ -117,12 +117,24 @@ describe('withOAuthTokens', () => {
     expect(seen).toEqual([])
   })
 
-  test(`after ${OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE} refused tokens from one address in a minute, its next OAuth bearer request answers 429`, async () => {
+  test(`after ${OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE} different refused tokens from one address in a minute, its next OAuth bearer request answers 429`, async () => {
     const good = newCredential('access')
     const { call } = setup(good)
     for (let i = 0; i < OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE; i++) expect((await refusal(call(route('oauth', '/mcp'), { authorization: `Bearer ${newCredential('access')}` }))).status).toBe(401)
     const limited = await refusal(call(route('oauth', '/mcp'), { authorization: `Bearer ${good}` }))
     expect(limited.status).toBe(429)
     expect(Number(limited.headers['Retry-After'])).toBeGreaterThan(0)
+  })
+
+  test('a program that repeats one dead token is refused itself, unread after a while, and its neighbours behind the address are not', async () => {
+    const good = newCredential('access')
+    const { call, seen } = setup(good)
+    const dead = `Bearer ${newCredential('access')}`
+    const answers: number[] = []
+    for (let i = 0; i < 3 * OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE; i++) answers.push((await refusal(call(route('oauth', '/mcp'), { authorization: dead }))).status)
+    expect(answers).toEqual([...Array(OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE).fill(401), ...Array(2 * OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE).fill(429)])
+    expect(seen).toHaveLength(OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE)
+    await call(route('oauth', '/mcp'), { authorization: `Bearer ${good}` })
+    expect(seen).toHaveLength(OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE + 1)
   })
 })

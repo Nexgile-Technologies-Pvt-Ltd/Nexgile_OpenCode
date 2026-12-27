@@ -319,11 +319,32 @@ makes the organisation the session's current one. A change of the setting writes
 | What | Limit |
 |---|---|
 | Create an organisation | 10 an hour per person |
-| Invitations (create and resend) | 20 an hour per inviter, and 50 an hour per organisation (counted after authorization, so outsiders cannot use up an organisation's budget) |
-| Look up and accept an invitation | 20 per 10 minutes per person and per address |
+| Invitations (create and resend) | 120 a minute per inviter; 50 an hour and 100 a day per organisation (counted after authorization, so outsiders cannot use up an organisation's budget). An organisation whose plan gives it more seats than the deployment's default sends as many in an hour as it has seats, and twice that in a day |
+| Look up and accept an invitation | 20 per 10 minutes per person, 2,000 per 10 minutes per address |
 | Delete, transfer | 10 an hour per person |
 | Other changes | 60 a minute per person |
 | Reads | 300 a minute per person |
+
+### One network address
+
+Everybody in an office, or behind a company's VPN, reaches the service from one address. On the first morning a few hundred
+of them make their account from it, so what one address may do is not one number:
+
+| Who | New accounts | Sign-in codes by email |
+|---|---|---|
+| People nobody here waits for | 10 an hour | 20 a minute, 300 an hour |
+| People an organisation waits for | 2,000 an hour | 2,000 an hour |
+
+An organisation waits for the people of a domain it confirmed, for the address of an open invitation (a member's or a
+guest's) and of a step of its setup that was handed over, and for whoever its own identity provider lets in. The answers
+tell nobody who that is: before a code is typed, only a confirmed domain counts, or the link the person came with
+(`link` of `auth.email.start`); without it the address is counted as a stranger's. `apps/platform-api/src/modules/identity/one-address.ts`
+holds the rule.
+
+What one person does wrong stays with that person. A mistyped code, a cancelled sign-in or a sign-in that a rule refused
+locks nobody else out, and a program that goes on with a token that ran out is refused alone. Only what looks like an attack
+stops an address: 10 codes in 10 minutes whose five tries were all wrong, 30 forged or unknown callbacks in 10 minutes, or 30
+different refused tokens in a minute.
 
 ### Audit events
 
