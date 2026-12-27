@@ -66,6 +66,9 @@ const BODIES: Record<string, unknown> = {
   'studio.store.use': { from: { ready: 'offer' }, title: 'Should not be there' },
   'studio.store.decide': { decision: 'approve' },
   'studio.store.take': { base: 1, number: 1 },
+  'studio.texts.create': { title: 'Should not be there', description: 'x', body: 'x' },
+  'studio.texts.write': { base: 1, title: 'Should not be there', description: 'x', body: 'x' },
+  'studio.texts.take': { textId: NONE, version: 1, base: 1 },
 }
 const QUERIES: Record<string, string> = {
   'studio.versions.file': '?path=agent-package.yaml',

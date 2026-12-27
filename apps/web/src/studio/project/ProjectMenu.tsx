@@ -4,8 +4,9 @@
  */
 import { lazy, Suspense, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, Ellipsis, Pencil, Store, Trash2 } from 'lucide-react'
+import { Copy, Ellipsis, Pencil, ScrollText, Store, Trash2 } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@radix-ui/react-dropdown-menu'
+import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { STUDIO_PROJECT_LIMITS as L, type StudioProject } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -21,10 +22,11 @@ import { WordsField } from '../release/parts'
 import { studioProblem, untilGone } from '../studio-errors'
 import { nameOf, textOf } from './name'
 
-/** Few projects go into the app store, so its form is loaded when somebody asks for it. */
+/** Few people need these, so they are loaded when somebody asks for them. */
 const PutInDialog = lazy(() => import('../store/PutInDialog').then(({ PutInDialog: dialog }) => ({ default: dialog })))
+const ProjectTextsDialog = lazy(() => import('../texts/ProjectTextsDialog').then(({ ProjectTextsDialog: dialog }) => ({ default: dialog })))
 
-export type ProjectAction = 'describe' | 'copy' | 'putIn' | 'delete'
+export type ProjectAction = 'describe' | 'texts' | 'copy' | 'putIn' | 'delete'
 
 export interface ProjectMenuProps {
   client: StudioClient
@@ -33,6 +35,7 @@ export interface ProjectMenuProps {
   project: StudioProject
   /** The version that the page shows: the copy begins with it. */
   version: number
+  files: PackageFiles
   /** The project is another one now, or gone: the page reads it again. */
   onChanged(): Promise<void>
 }
@@ -82,7 +85,7 @@ function AboutDialog({ name, heading, text, button, title: first, description: b
   )
 }
 
-export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project, version, onChanged }: ProjectMenuProps & { action: ProjectAction; onClose(): void }) {
+export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project, version, files, onChanged }: ProjectMenuProps & { action: ProjectAction; onClose(): void }) {
   const { t } = useTranslation()
   const once = useOnce()
   const press = usePress()
@@ -117,6 +120,8 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
           }}
         />
       )
+    case 'texts':
+      return <Suspense><ProjectTextsDialog client={client} project={project} files={files} onTaken={onChanged} onClose={onClose} /></Suspense>
     case 'putIn':
       return <Suspense><PutInDialog client={client} project={project} version={version} onClose={onClose} /></Suspense>
     case 'delete':
@@ -146,6 +151,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
     <>
       <SpecMenu label={t('studio.project.menu')} icon={Ellipsis} align="end">
         {entry('describe', Pencil, t('studio.project.about.heading'))}
+        {entry('texts', ScrollText, t('studio.texts.title'))}
         {entry('copy', Copy, t('studio.project.copy.heading'))}
         {entry('putIn', Store, t('studio.store.putIn.menu'))}
         <DropdownMenuSeparator className="mx-2 my-1 h-px bg-border" />

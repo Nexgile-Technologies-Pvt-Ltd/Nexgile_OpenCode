@@ -11,6 +11,7 @@ import type { AgentSays } from '../agents/says.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
 import type { Shelved, ShelveTask } from '../store/shelve.ts'
+import type { LetRead, LetReadTask } from '../texts/let-read.ts'
 import { hasPlace, needPlace } from './places.ts'
 import { closePackageProcesses, packageProcesses, type PackageProcesses } from './pool.ts'
 import { runReading, type ReadingResult, type ReadingTask, type Texts } from './tasks.ts'
@@ -49,6 +50,8 @@ export interface PackageReading {
   propose(task: ProposeTask): Promise<Proposed | null>
   /** What somebody puts in the app store, or why it cannot be there. Null when the package is too large for it. */
   shelve(task: ShelveTask): Promise<Shelved | null>
+  /** The files of agents in which each of them reads a skill from now on. */
+  letRead(task: LetReadTask): Promise<LetRead>
   close(): void
 }
 
@@ -119,6 +122,15 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       return run({ task: 'propose', ...task }, size(task.package) + changed, 'process')
     },
     shelve: (task) => run({ task: 'shelve', ...task }, size(task.files), 'process'),
+    async letRead({ files, skill }) {
+      const answer: LetRead = { files: [], broken: [] }
+      for (const part of partsOf(files.map(([path, content]) => ({ path, content })))) {
+        const read = (await run({ task: 'letRead', files: part, skill }, size(part))) ?? { files: [], broken: part.map(([path]) => path) }
+        answer.files.push(...read.files)
+        answer.broken.push(...read.broken)
+      }
+      return answer
+    },
     close: () => threads.close(),
   }
 }

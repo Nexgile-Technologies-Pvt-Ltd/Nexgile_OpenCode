@@ -433,6 +433,9 @@ describe('what the report reads', () => {
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
     studio_map_decisions: 'kind entry_id decision digest digest_after',
     studio_store_versions: 'state area digest',
+    // the name is made out of the first title, and is that of a folder
+    studio_texts: 'name',
+    studio_text_versions: 'sha256',
     project_requests: 'to_project_name state',
     expert_interviews: 'state error_code',
     expert_questions: 'kind state',

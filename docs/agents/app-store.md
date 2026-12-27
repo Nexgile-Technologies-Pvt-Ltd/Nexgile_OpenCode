@@ -81,7 +81,7 @@ A project that was made from the store remembers from which version. When a newe
 **what is different**. You choose:
 
 - **Take the changes.** What the new version changed comes into your project as a new version of it. What you changed yourself stays.
-- **Both changed the same place?** Studio names these places and changes nothing. You can take the rest and keep yours there.
+- **Both changed the same place?** Studio shows both and changes nothing. You can take the rest and keep yours in these places.
 - **Leave it.** Your project works as before.
 
 Whoever wrote something in the version of the store counts as an author of your project too. They cannot approve [its release](release.md).

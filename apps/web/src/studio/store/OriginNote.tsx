@@ -6,12 +6,13 @@ import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { StudioSaveConflict, type StudioProject } from '@nexgile/platform-client'
+import type { StudioProject } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { codeOf, detailsOf } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
+import { placesOf } from '../changes/both'
+import { BothChanged, type BothSides } from '../changes/BothChanged'
 import { LINK } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
@@ -29,12 +30,7 @@ interface OriginProps {
   onTaken(): Promise<void>
 }
 
-/** The places that both changed, when that is why nothing was taken. */
-function placesOf(error: unknown): StudioSaveConflict | null {
-  if (codeOf(error) !== 'conflict') return null
-  const { data } = StudioSaveConflict.safeParse(detailsOf(error))
-  return data?.reason === 'same_place_changed' ? data : null
-}
+const SIDES: BothSides = [['theirs', 'studio.store.place.ours'], ['mine', 'studio.store.place.newer']]
 
 export function OriginNote({ client, project, version, onTaken }: OriginProps) {
   const { t } = useTranslation()
@@ -75,7 +71,14 @@ export function OriginNote({ client, project, version, onTaken }: OriginProps) {
       {both && (
         <Notice tone="info">
           <p>{t('studio.store.refused.samePlace')}</p>
-          <ul role="list" className="mt-2 flex min-w-0 flex-col gap-1" data-store-both={both.total}>{both.conflicts.map((one, index) => <li key={index} dir="auto" className="font-mono text-label-sm wrap-anywhere">{one.file}</li>)}</ul>
+          <ul role="list" className="mt-2 flex max-h-96 min-w-0 flex-col gap-3 overflow-y-auto" data-store-both={both.total}>
+            {both.conflicts.map((one, index) => (
+              <li key={index} className="flex min-w-0 flex-col gap-1">
+                <p dir="ltr" className="font-mono text-label-sm font-semibold wrap-anywhere">{one.file}</p>
+                <ul role="list"><BothChanged conflict={one} sides={SIDES} /></ul>
+              </li>
+            ))}
+          </ul>
           {both.total > both.conflicts.length && <p className="mt-1">{t('studio.store.place.first', { shown: formatNumber(both.conflicts.length), all: formatNumber(both.total) })}</p>}
           <SecondaryButton onClick={take('ours')} disabled={busy !== null} className="mt-3" data-store-take="ours">{t('studio.store.newer.keepOurs')}</SecondaryButton>
         </Notice>

@@ -1445,6 +1445,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.tests.lookPast` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/past/look) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.make` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/made) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.updateSet` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.texts.create` (POST /api/v1/orgs/:orgId/studio/texts) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
+| `studio.texts.delete` (DELETE /api/v1/orgs/:orgId/studio/texts/:textId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
+| `studio.texts.get` (GET /api/v1/orgs/:orgId/studio/texts/:textId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
+| `studio.texts.list` (GET /api/v1/orgs/:orgId/studio/texts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
+| `studio.texts.ofProject` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/texts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
+| `studio.texts.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/texts/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
+| `studio.texts.version` (GET /api/v1/orgs/:orgId/studio/texts/:textId/versions/:version) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
+| `studio.texts.write` (POST /api/v1/orgs/:orgId/studio/texts/:textId/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
 | `studio.tries.input` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId/input) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
 | `studio.tries.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
 | `studio.tries.look` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId) | person | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
@@ -2535,6 +2543,9 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Approved versions of a project in the app store that are kept | project in the store | 30 | — | the oldest one goes. What was made from it stays, and nobody can compare it with a newer one | #1775 |
 | Characters of what is new in a version of the app store, and of the reason of a refusal | version | 2,000 and 1,000 | — | 400 `validation_failed` | #1775 |
 | Places in the files that a refusal of the app store names | answer | 100 | — | the answer counts all of them | #1775 |
+| Shared texts | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `studio_texts`) | #1771 |
+| Characters of a shared text, and of the words that say when to read it | text | 50,000 and 2,000 | — | 400 `validation_failed` | #1771 |
+| Versions of a shared text that are kept | text | 30 | — | the oldest one goes, but none that a project has | #1771 |
 | Models that work on the same input side by side | request | 4 | — | 400 `validation_failed` | STU-10 |
 | Tries in the list | project | 50 | — | the newest ones are there, and the page says that there are more | STU-10 |
 | What people say to a try while it runs, and one answer | try | 100 and 1 MiB | — | 422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`) | STU-10 |

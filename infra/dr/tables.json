@@ -1160,6 +1160,15 @@
   "studio_test_sets": {
     "optional": true
   },
+  "studio_text_uses": {
+    "optional": true
+  },
+  "studio_text_versions": {
+    "optional": true
+  },
+  "studio_texts": {
+    "optional": true
+  },
   "studio_tries": {
     "optional": true
   },

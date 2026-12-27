@@ -3511,6 +3511,29 @@ function studioStoreFixture(request: { ofVersion?: true; ofProject?: true; waiti
   }
 }
 
+/** #1771: a fixture of a route of a shared text of A, which a project of A has. */
+function studioTextFixture(request: { ofVersion?: true; ofProject?: true; body?: (textId: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [textId, name, title, words] = [Bun.randomUUIDv7(), `a-secret-text-${++n}`, `A secret text ${n}`, 'a secret text of A']
+      const { userId } = ctx.members.A.editor
+      // Every route makes one for each role and pass, which is more than an organisation may have: those of long ago go
+      await ctx.world.t.admin`delete from studio_texts where org_id = ${A(ctx)} and id not in (select id from studio_texts where org_id = ${A(ctx)} order by id desc limit 20)`
+      await ctx.world.t.admin`insert into studio_texts (id, org_id, name, version, created_by) values (${textId}, ${A(ctx)}, ${name}, 1, ${userId})`
+      await ctx.world.t.admin`
+        insert into studio_text_versions (org_id, text_id, version, title, description, file, sha256, characters, note, written_by, written_at)
+        values (${A(ctx)}, ${textId}, 1, ${title}, ${words}, ${`---\nname: ${name}\ndescription: ${words}\n---\n\n${words}\n`}, ${'5e'.repeat(32)}, 18, ${words}, ${userId}, now())`
+      await ctx.world.t.admin`insert into studio_text_uses (org_id, project_id, text_id, version) values (${A(ctx)}, ${p.projectId}, ${textId}, 1)`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...(request.ofProject ? { projectId: p.projectId } : { textId }), ...(request.ofVersion && { version: '1' }) },
+        ...(request.body && { body: request.body(textId) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, textId, name, title, words], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** EVL-4: a fixture of a route of a set of settled cases in a project of A. The one case in it is locked. */
 function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
   return {
@@ -5889,6 +5912,20 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx) } }, ids: p.ids }
     },
   },
+  // #1771: the shared texts
+  'studio.texts.list': {
+    setup: async (ctx) => {
+      const { ids } = await studioTextFixture().setup!(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'studio.texts.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { title: 'Written by B', description: 'By B.', body: 'By B.' } }, ids: [A(ctx)] }) },
+  'studio.texts.get': studioTextFixture(),
+  'studio.texts.write': studioTextFixture({ body: () => ({ base: 1, title: 'Written by B', description: 'By B.', body: 'By B.' }) }),
+  'studio.texts.version': studioTextFixture({ ofVersion: true }),
+  'studio.texts.delete': studioTextFixture(),
+  'studio.texts.ofProject': studioTextFixture({ ofProject: true }),
+  'studio.texts.take': studioTextFixture({ ofProject: true, body: (textId) => ({ textId, version: 1, base: 1 }) }),
   // #1775: the app store
   'studio.store.list': {
     setup: async (ctx) => {

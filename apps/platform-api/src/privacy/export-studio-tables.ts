@@ -2,7 +2,7 @@
  * Studio's tables in an organisation's export: every project with all its versions and files (STU-2), its business map with every
  * decision about it (ONT-6), its sets of settled cases (EVL-4), the connected Runtimes with their numbers (STU-12), and a project's folder
  * in a repository with the commits of its versions (STU-11), its releases with the reports of their tests and the public keys (STU-8), and the
- * app store of the organisation with what each project was made from (#1775), as `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make.
+ * app store of the organisation with what each project was made from (#1775) and its shared texts (#1771), as `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make.
  *
  * What a checksum or a signature is about is written as it is (`exact`): a business system often has a column that is called `token`, and the
  * rule that hides secrets would change it. A package holds no secrets, and whoever may ask for the export reads all of this in Studio.
@@ -203,5 +203,28 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_project_origins')<Row>`
       select org_id, project_id, ready_id, entry_id, number, at from studio_project_origins
       where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
+  },
+  studio_texts: {
+    columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_texts')<Row>`
+      select id, org_id, name, version, created_by, created_at from studio_texts
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_text_versions: {
+    columns: ['org_id', 'text_id', 'version', 'title', 'description', 'file', 'sha256', 'characters', 'note', 'written_by', 'written_at'],
+    // the sum beside it is about these very bytes. A text with a password or a key is refused, and every member reads all of them
+    exact: ['file'],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_text_versions')<Row>`
+      select org_id, text_id, version, title, description, file, sha256, characters, note, written_by, written_at from studio_text_versions
+      where org_id = ${tx.orgId} and (${id(after, 'text_id')}::uuid is null or (text_id, version) > (${id(after, 'text_id')}::uuid, ${number(after, 'version')}::int))
+      order by text_id, version limit ${limit}`,
+  },
+  studio_text_uses: {
+    columns: ['org_id', 'project_id', 'text_id', 'version', 'at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_text_uses')<Row>`
+      select org_id, project_id, text_id, version, at from studio_text_uses
+      where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or (project_id, text_id) > (${id(after, 'project_id')}::uuid, ${id(after, 'text_id')}::uuid))
+      order by project_id, text_id limit ${limit}`,
   },
 }

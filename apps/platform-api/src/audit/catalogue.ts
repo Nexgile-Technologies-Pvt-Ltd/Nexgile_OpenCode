@@ -6228,6 +6228,26 @@ export const AUDIT_ACTIONS = {
     description: 'A person took the changes of a newer version from the app store into a project that was made from an older one (`from`). `version`: that of the project.',
     sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9 },
   },
+
+  // #1771: the shared texts (ids and numbers; never a title or a text).
+  'studio.text.written': {
+    targetType: 'studio_text',
+    details: z.strictObject({ version: Count, characters: Count }),
+    description: 'A person wrote a shared text of the organisation, or a new version of it. No project has it before somebody takes it there.',
+    sample: { version: 2, characters: 1_840 },
+  },
+  'studio.text.deleted': {
+    targetType: 'studio_text',
+    details: z.strictObject({ projects: Count }),
+    description: 'A person deleted a shared text for good. `projects`: those that have it, which keep it as a skill of their own.',
+    sample: { projects: 3 },
+  },
+  'studio.text.taken': {
+    targetType: 'studio_text',
+    details: z.strictObject({ projectId: Uuid, from: Count.nullable(), number: Count, version: Count, agents: Count }),
+    description: 'A person took a shared text into a project, or its newer version (`number`) in place of an older one (`from`). `version`: that of the project. `agents`: how many of its agents read the text from now on and did not before.',
+    sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9, agents: 1 },
+  },
   // STU-3: ids, counts and cost, and never a word of the chat or of a file
   'studio.assistant.answered': {
     targetType: 'studio_project',

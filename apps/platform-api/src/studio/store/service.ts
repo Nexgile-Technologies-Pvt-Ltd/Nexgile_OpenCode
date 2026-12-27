@@ -274,7 +274,7 @@ export async function takeNewer(env: StudioEnv, tx: OrgTx, by: Caller, projectId
   const there = new Set(files.map(({ path }) => path))
   const writers = (await db.writersOf(tx, origin.entryId, input.number, origin.number)).filter((id) => id !== null)
   const saved = await saveVersion(env, tx, by, projectId, {
-    base: input.base, message: input.message, files, deleted: [...before.keys()].filter((path) => !there.has(path)), before, ...(input.conflicts === 'ours' && { decided: () => 'theirs' as const }),
+    base: input.base, message: input.message, files, deleted: [...before.keys()].filter((path) => !there.has(path)), before, ...(input.conflicts === 'ours' && { prefer: 'theirs' as const }),
   }, 'person', writers)
   await db.setOrigin(tx, projectId, { readyId: null, entryId: origin.entryId, number: input.number }, new Date(env.now()))
   await record(env, tx, by, 'studio.store.newer_taken', origin.entryId, { projectId, from: origin.number, number: input.number, version: saved.version.version })

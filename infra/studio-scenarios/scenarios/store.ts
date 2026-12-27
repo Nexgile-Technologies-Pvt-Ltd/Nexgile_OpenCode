@@ -434,6 +434,23 @@ const own: Scenario[] = [
     },
   },
   {
+    id: 'STO-027', area: 'store', kind: 'Data integrity', priority: 'P0', title: 'Keeping one place takes nothing else away', issue: 1814,
+    steps: 'Version 2 of the entry has another title and another deadline of the flow. The project has a title of its own there. Take the rest, and keep ours in these places.', expected: 'The title of the project stays, and the deadline of version 2 comes, although both stand in one file.',
+    async run() {
+      const { from, entry } = await approved()
+      const made = await used(await member(), { entryId: entry.id, number: 1 })
+      const base = await change(made.id, FLOW, titled('Our own title'), await member())
+      const version = await change(from.id, FLOW, (text) => titled('Title of the store')(text).replace(/^deadline: .*$/m, 'deadline: 47h'))
+      await shelved(await editor(), { entryId: entry.id, projectId: from.id, version })
+      await decide(await owner(), entry.id, 2)
+      const taken = await (await member()).ask(await at(made.id, '/store/take'), { method: 'POST', body: { base, number: 2, conflicts: 'ours' } })
+      must(taken.status < 300, `taking the rest answered ${taken.status} ${short(taken.text)}`)
+      const flow = (await filesNow(made.id)).files.get(FLOW)!
+      same([/^title: .*$/m.exec(flow)?.[0], /^deadline: .*$/m.exec(flow)?.[0]], ['title: Our own title', 'deadline: 47h'], 'the title and the deadline')
+      return 'the own title stayed, and the new deadline came'
+    },
+  },
+  {
     id: 'STO-019', area: 'store', kind: 'Negative', priority: 'P1', title: 'Taking what does not fit',
     steps: 'Take a version that the project has, one that is not there, one that waits, one into a project that is from no store, and one on an old version of the project.', expected: 'Each is refused with its own reason, and the project stays as it is.',
     async run() {

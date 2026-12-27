@@ -37,6 +37,7 @@ import { VIEWS } from './views'
 
 /** Read after the project: most projects have nothing to say there. */
 const OriginNote = lazy(() => import('../store/OriginNote').then(({ OriginNote: note }) => ({ default: note })))
+const TextsNote = lazy(() => import('../texts/TextsNote').then(({ TextsNote: note }) => ({ default: note })))
 
 const LINK = 'inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-label-sm font-medium text-secondary hover:bg-accent-tint hover:text-accent'
 
@@ -193,8 +194,13 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       {open && !isDeleted && (
         <OpenProjectView
           open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onReload={() => store.read()} history={history}
-          menu={mayEdit && <ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} project={open.project} version={open.version} onChanged={() => store.readAfter()} />}
-          note={mayEdit && <Suspense><OriginNote client={client} project={open.project} version={open.version} onTaken={() => store.readAfter()} /></Suspense>}
+          menu={mayEdit && <ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
+          note={mayEdit && (
+            <Suspense>
+              <OriginNote client={client} project={open.project} version={open.version} onTaken={() => store.readAfter()} />
+              <TextsNote client={client} project={open.project} version={open.version} files={open.files} onTaken={() => store.readAfter()} />
+            </Suspense>
+          )}
         />
       )}
     </div>

@@ -336,7 +336,7 @@ describe('a newer version', () => {
     const mine = await made({ entryId: entry.id, number: 1 })
     const agent = (await filesWith()).find(({ path }) => path === 'agents/request-reader.yaml')!
     const role = /^role: .*$/m.exec(agent.content)![0]
-    await save(projectId, 1, [{ ...agent, content: agent.content.replace(role, 'role: You read what people write about their holidays.') }, NOTE], c.members.A.owner)
+    await save(projectId, 1, [{ ...agent, content: agent.content.replace(role, 'role: You read what people write about their holidays.').replace(/^title: .*$/m, 'title: Reads about holidays') }, NOTE], c.members.A.owner)
     const next = await there(projectId, { version: 2, entryId: entry.id, note: 'Reads better.' })
     return { entry, projectId, mine, agent, role, next }
   }
@@ -350,9 +350,9 @@ describe('a newer version', () => {
     await decide(entry, 2)
     expect(await originOf(mine.id)).toMatchObject({ number: 1, newer: { number: 2, note: 'Reads better.', comparable: true } })
     const compared = StudioComparison.parse((await w.call(other, 'GET', store(`/${entry.id}/compare?from=1&to=2`))).body)
-    expect(compared.changes.map(({ file }) => file).sort()).toEqual(['agents/request-reader.yaml', 'documents/rules.md'])
+    expect(compared.changes.map(({ file }) => file).sort()).toEqual(['agents/request-reader.yaml', 'agents/request-reader.yaml', 'documents/rules.md'])
     const back = StudioComparison.parse((await w.call(other, 'GET', store(`/${entry.id}/compare?from=2&to=1`))).body)
-    expect(back.changes).toHaveLength(2)
+    expect(back.changes).toHaveLength(3)
   })
 
   test('is taken into the project: what is new comes, and what the project changed stays', async () => {
@@ -376,16 +376,18 @@ describe('a newer version', () => {
     expect(reasonOf(await take(mine.id, { base: 3, number: 2 })).details?.reason).toBe('has_it')
   })
 
-  test('changes a place that the project changed too: a person hears it, and may keep the own words', async () => {
+  test('changes a place that the project changed too: a person hears it, and may keep the own words there and nowhere else', async () => {
     const { entry, mine, agent, role } = await newer()
     await decide(entry, 2)
-    await save(mine.id, 1, [{ ...agent, content: agent.content.replace(role, 'role: Our own words.') }], other)
+    const calls = /^max_model_calls: \d+$/m.exec(agent.content)![0]
+    await save(mine.id, 1, [{ ...agent, content: agent.content.replace(role, 'role: Our own words.').replace(calls, 'max_model_calls: 1') }], other)
     const asked = await take(mine.id, { base: 2, number: 2 })
     expect(asked.status).toBe(409)
     expect(StudioSaveConflict.parse(reasonOf(asked).details).conflicts).toMatchObject([{ file: 'agents/request-reader.yaml', what: 'value' }])
     expect((await take(mine.id, { base: 2, number: 2, conflicts: 'ours' })).status).toBe(200)
     const texts = await textsOf(mine.id, 3)
-    expect(texts.get('agents/request-reader.yaml')).toContain('role: Our own words.')
+    // the newer version has another title in the same file (#1814)
+    expect(['role: Our own words.', 'max_model_calls: 1\n', 'title: Reads about holidays\n'].filter((words) => !texts.get('agents/request-reader.yaml')!.includes(words))).toEqual([])
     expect(texts.has(NOTE.path)).toBeTrue()
   })
 
