@@ -176,7 +176,9 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
     await store.readAfter()
   }
   return (
-    <div className="flex min-h-full min-w-0 flex-col font-sans text-foreground min-[50rem]:h-full" data-studio-project={projectId} data-ready={open && !isDeleted ? '' : undefined}>
+    // From 50rem on the page is as high as the window and its parts scroll. In a low window, or a large one at 200 %, the
+    // header with its views would leave no line for them: then the page keeps this height and scrolls as a whole
+    <div className="flex min-h-full min-w-0 flex-col font-sans text-foreground min-[50rem]:h-full min-[50rem]:min-h-[36rem]" data-studio-project={projectId} data-ready={open && !isDeleted ? '' : undefined}>
       {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={roleAllows(org.role, 'studio.project.create') ? bringBack : null} /></div>}
       {problem && !isDeleted && !problem.silent && (
         <div className="flex flex-col items-start gap-2 p-4 sm:p-6" data-studio-problem={problem.key}>
