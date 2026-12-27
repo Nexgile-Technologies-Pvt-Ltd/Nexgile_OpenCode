@@ -44,6 +44,31 @@ above the rows, and one that cannot be made says why.
 When two people change the folders at once, each sees the other's change within a second or two. The later one is not lost: it is made on the
 folders as they are then, or refused with the reason.
 
+## Set up folders
+
+**Set up folders**, beside a project's specs, makes the first folders in one step. You choose a structure, see on the right what will be made
+and what goes into each folder, take out what you do not want, and press **Create**. All of it is made, or nothing.
+
+| Structure | What it makes |
+|---|---|
+| **By part of the product** | *Foundations* (roles and rights, data, quality), a folder for each part that you type, one on each line, then *Interfaces to other systems* and *Operation* |
+| **As a requirements document** | The order of ISO/IEC/IEEE 29148: introduction and scope, constraints, functions with a folder for each part, interfaces, data, quality, architecture, verification |
+| **By release** | *Foundations* and a folder for each release |
+| **Along the features** | The folders of the [feature tree](features.md#the-feature-tree) that specs change, with those specs in them. A spec that changes several goes to the first |
+| **By repository** | A folder for each connected repository, with the specs that belong to it |
+| **Replace a system step by step** | The system of today, the new one, a folder for each step, and switch-over and clean-up |
+
+- Product, steering and system design documents go into *Foundations*, or where a requirements document has them.
+- **Along the features** and **By repository** are offered when the project has specs for them. A project with five specs or more sees the structures
+  for a product that exists first, and starts with one of these two when it can.
+- **Start a spec in each new folder that would be empty** makes the first specs too, at most 50, each under the name of its folder.
+- A folder that is there already under its name is used. What is in a folder moves only if you ask for that; what no folder is made for stays
+  where it is, and the dialog says how much that is.
+- **Ask the agent for a proposal** opens the chat instead: the agent reads the specs and proposes folders that follow what they say.
+
+In the menu of a spec, **Divide with the agent** asks for smaller specs in place of a large one. In the menu of a folder, **Look through with the agent**
+asks what is missing in it, written twice, or contradicts another part. Both fill in the question, and you send it.
+
 ## The full index
 
 **Full index** above the contents opens the index of everything (`/o/<org>/specs/<KEY>/contents`): folders, specs with their state, the documents of

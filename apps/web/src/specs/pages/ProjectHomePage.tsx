@@ -36,7 +36,7 @@
 import { useCallback, useContext, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecActivityEntry, SpecProjectDetail } from '@nexgile/platform-client'
-import { ArrowLeft, Copy, FileText, Plus } from 'lucide-react'
+import { ListTree, ArrowLeft, Copy, FileText, Plus } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -80,8 +80,10 @@ import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_K
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions } from '../repo/ProjectRepoActions'
+import { contentsAgent, useContentsAgentOn } from '../contents/ask-agent'
 import { ContentsView } from '../contents/ContentsView'
 import { folderChoices } from '../contents/model'
+import { SetUpFolders } from '../contents/SetUpFolders'
 import { useContents } from '../contents/useContents'
 import { useViewState, type SpecsView } from '../contents/view-state'
 import { ViewSwitcher } from '../contents/ViewSwitcher'
@@ -295,9 +297,14 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const shownView: SpecsView = view.view ?? (inFolders ? 'contents' : 'changes')
   const folders = useMemo(() => (contents.status === 'ready' && contents.contents.enabled && contents.contents.mayEdit ? folderChoices(contents.contents.tree.folders, contents.items) : []), [contents])
   const [copying, setCopying] = useState(false)
+  const [settingUp, setSettingUp] = useState(false)
   const mayCreate = projectAllows(project, 'spec.create')
   // SPJ-1: the server also checks that the person can view this project, which they do here
   const mayCopy = canCreateProject(org.role) && !part
+  // a project without folders is offered them beside its list too; the contents have the same offer of their own
+  const offersSetUp = !part && shownView === 'changes' && contents.status === 'ready' && contents.contents.enabled && contents.contents.mayEdit && !inFolders
+  const isAgentOn = useContentsAgentOn(org.orgId)
+  const specsAgent = isAgentOn && !part && contents.status === 'ready' ? contentsAgent({ orgId: org.orgId, projectId: project.id }, contents.contents.specs.length, t) : null
 
   const [changes, setChanges] = useState(0)
   const refreshAll = () => {
@@ -383,7 +390,17 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         )}
         onNewSpec={() => setCreating({ folderId: null })}
         onRetry={() => void store.refresh()}
-        switcher={snapshot.status === 'ready' && snapshot.items.length === 0 && !inFolders && shownView === 'changes' ? null : <ViewSwitcher view={shownView} onView={next => setView({ view: next })} />}
+        switcher={(
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 empty:hidden">
+            {snapshot.status === 'ready' && snapshot.items.length === 0 && !inFolders && shownView === 'changes' ? null : <ViewSwitcher view={shownView} onView={next => setView({ view: next })} />}
+            {offersSetUp && (
+              <SecondaryButton className={`${SPECS_CONTROL} gap-2`} onClick={() => setSettingUp(true)} data-set-up-folders="">
+                <ListTree aria-hidden="true" className="size-4 shrink-0" />
+                {t('specs.contents.setUp.open')}
+              </SecondaryButton>
+            )}
+          </div>
+        )}
         contents={shownView === 'contents' && (
           <ContentsView
             state={contents}
@@ -396,6 +413,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
             onView={setView}
             onRetry={() => void reloadContents()}
             onNewSpec={folderId => setCreating({ folderId })}
+            onSetUp={part ? undefined : () => setSettingUp(true)}
+            agent={specsAgent}
             download={part ? undefined : specIds => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready />}
           />
         )}
@@ -426,6 +445,26 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         onLoadMore={() => void activityList.loadMore()}
         onRetry={() => void (activity.status === 'error' ? activityList.load() : activityList.loadMore())}
       />
+      {settingUp && contents.status === 'ready' && (
+        <SetUpFolders
+          client={client}
+          orgId={org.orgId}
+          projectId={project.id}
+          folders={contents.contents.tree.folders}
+          items={contents.items}
+          mayCreate={mayCreate}
+          actions={contentsActions}
+          onAskAgent={specsAgent ? () => {
+            setSettingUp(false)
+            specsAgent.propose(null)
+          } : undefined}
+          onClose={() => setSettingUp(false)}
+          onDone={() => {
+            setSettingUp(false)
+            setView({ view: 'contents' })
+          }}
+        />
+      )}
       {copying && <CopyProjectDialog org={org} project={project} client={client} onClose={() => setCopying(false)} />}
       {creating && (
         <NewSpecDialog

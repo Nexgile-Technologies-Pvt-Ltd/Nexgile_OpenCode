@@ -9,7 +9,7 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, ChevronDown, ChevronRight, Compass, Ellipsis, FileText, Folder, FolderInput, FolderMinus, FolderOpen, FolderPlus, GripVertical, Palette, Pencil, Plus, Trash2, type LucideIcon } from 'lucide-react'
+import { BookOpen, Bot, ChevronDown, ChevronRight, Compass, Ellipsis, FileText, Folder, FolderInput, FolderMinus, FolderOpen, FolderPlus, GripVertical, Palette, Pencil, Plus, Split, Trash2, type LucideIcon } from 'lucide-react'
 import { SPEC_CONTENTS_LIMITS, type ContentsEntry, type MoveContentsBody, type SpecFolder } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { nameProps } from '../../shell/display'
@@ -23,7 +23,7 @@ import { arrowMove, dropOn, entryOf, entryOfKey, partHref, partKey, refusalKey, 
 /** Hovering a closed folder this long while dragging opens it. */
 const OPEN_ON_HOVER_MS = 700
 
-export type RowAction = 'newSpec' | 'newFolder' | 'rename' | 'move' | 'takeOut' | 'delete' | 'read'
+export type RowAction = 'newSpec' | 'newFolder' | 'rename' | 'move' | 'takeOut' | 'delete' | 'read' | 'divide' | 'review'
 
 export interface ContentsTableProps {
   folders: readonly SpecFolder[]
@@ -33,6 +33,8 @@ export interface ContentsTableProps {
   projectKey: string
   mayEdit: boolean
   mayCreate: boolean
+  /** The agent is offered: divide a spec, look through a folder. */
+  mayAsk: boolean
   /** No numbers and no totals: the person sees a part of the project. */
   partial: boolean
   now: number
@@ -78,7 +80,7 @@ function MenuItem({ icon: Icon, children, onSelect, danger = false }: { icon: Lu
   )
 }
 
-function RowMenu({ row, tabStop, mayEdit, mayCreate, onAction }: { row: PartRow; tabStop: boolean; mayEdit: boolean; mayCreate: boolean; onAction(action: RowAction): void }) {
+function RowMenu({ row, tabStop, mayEdit, mayCreate, mayAsk, onAction }: { row: PartRow; tabStop: boolean; mayEdit: boolean; mayCreate: boolean; mayAsk: boolean; onAction(action: RowAction): void }) {
   const { t } = useTranslation()
   if (!mayEdit && !row.folder) return null
   return (
@@ -99,6 +101,8 @@ function RowMenu({ row, tabStop, mayEdit, mayCreate, onAction }: { row: PartRow;
           {row.folder && mayEdit && <MenuItem icon={Pencil} onSelect={() => onAction('rename')}>{t('specs.contents.row.rename')}</MenuItem>}
           {mayEdit && <MenuItem icon={FolderInput} onSelect={() => onAction('move')}>{t('specs.contents.row.move')}</MenuItem>}
           {mayEdit && row.item && row.number !== '' && <MenuItem icon={FolderMinus} onSelect={() => onAction('takeOut')}>{t('specs.contents.row.takeOut')}</MenuItem>}
+          {row.item?.spec && mayEdit && mayCreate && mayAsk && <MenuItem icon={Split} onSelect={() => onAction('divide')}>{t('specs.contents.row.divide')}</MenuItem>}
+          {row.folder && mayEdit && mayAsk && <MenuItem icon={Bot} onSelect={() => onAction('review')}>{t('specs.contents.row.review')}</MenuItem>}
           {row.folder && mayEdit && <MenuItem icon={Trash2} danger onSelect={() => onAction('delete')}>{t('specs.contents.row.delete')}</MenuItem>}
         </Menu.Content>
       </Menu.Portal>
@@ -112,6 +116,7 @@ interface RowProps {
   totals: ContentsTotals | undefined
   mayEdit: boolean
   mayCreate: boolean
+  mayAsk: boolean
   partial: boolean
   updated: string
   tabStop: boolean
@@ -136,7 +141,7 @@ interface RowHandlers {
 const CELL = 'px-3 py-2 align-middle'
 const DROP_CLASS: Record<PartZone, string> = { before: 'border-t-2 border-t-accent', after: 'border-b-2 border-b-accent', inside: 'bg-accent-tint outline-2 -outline-offset-2 outline-accent' }
 
-const Row = memo(function Row({ row, href, totals, mayEdit, mayCreate, partial, updated, tabStop, chosen, drop, on }: RowProps) {
+const Row = memo(function Row({ row, href, totals, mayEdit, mayCreate, mayAsk, partial, updated, tabStop, chosen, drop, on }: RowProps) {
   const { t } = useTranslation()
   const { folder, item } = row
   const spec = item?.spec
@@ -230,12 +235,12 @@ const Row = memo(function Row({ row, href, totals, mayEdit, mayCreate, partial, 
         {work && work.total > 0 && !partial ? <DoneBar done={work.done} total={work.total} words={t('specs.contents.row.items', { done: work.done, count: work.total })} /> : null}
       </td>
       <td role="gridcell" className={`${CELL} hidden whitespace-nowrap text-muted-foreground md:table-cell`}>{updated}</td>
-      <td role="gridcell" className="py-1 pr-2 text-right align-middle"><RowMenu row={row} tabStop={tabStop} mayEdit={mayEdit} mayCreate={mayCreate} onAction={(action) => on.action(action, row)} /></td>
+      <td role="gridcell" className="py-1 pr-2 text-right align-middle"><RowMenu row={row} tabStop={tabStop} mayEdit={mayEdit} mayCreate={mayCreate} mayAsk={mayAsk} onAction={(action) => on.action(action, row)} /></td>
     </tr>
   )
 })
 
-export function ContentsTable({ folders, items, rows, orgSlug, projectKey, mayEdit, mayCreate, partial, now, selected, onSelected, onToggle, onAction, onMove }: ContentsTableProps) {
+export function ContentsTable({ folders, items, rows, orgSlug, projectKey, mayEdit, mayCreate, mayAsk, partial, now, selected, onSelected, onToggle, onAction, onMove }: ContentsTableProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const helpId = useId()
@@ -409,6 +414,7 @@ export function ContentsTable({ folders, items, rows, orgSlug, projectKey, mayEd
         totals={row.folder ? totals.get(row.folder.id) : undefined}
         mayEdit={mayEdit}
         mayCreate={mayCreate}
+        mayAsk={mayAsk}
         partial={partial}
         updated={updatedAt ? (relativeTime(updatedAt, now, locale) ?? '') : ''}
         tabStop={row.key === stop}

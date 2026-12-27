@@ -2,7 +2,7 @@
  * DOC-7: the dialogs of the specification's folders: a new one (or a new name and line for one that is there), where chosen parts go, and
  * deleting a folder, which deletes nothing in it. The rules' refusals show in the dialog, under the name where they are about the name.
  */
-import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Folder, FolderPlus } from 'lucide-react'
 import { SPEC_CONTENTS_LIMITS, type ContentsEntry, type SpecFolder } from '@nexgile/platform-client'
@@ -12,38 +12,9 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ListSearch } from '../components/ListSearch'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_AREA, SPECS_FIELD, SPECS_LABEL } from '../components/specs-styles'
-import type { SpecsProblem } from '../specs-errors'
 import { checkedMove, contentsKey, folderChoices, pathNames, type PartItem } from './model'
-import { contentsProblem } from './problems'
 import type { ContentsActions } from './useContents'
-
-/** Runs what a dialog sends, once at a time, and keeps what went wrong. */
-function useSending() {
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  const running = useRef(false)
-  return {
-    busy,
-    problem,
-    clear: () => setProblem(null),
-    async run(work: () => Promise<SpecsProblem | null | void>, done: () => void) {
-      if (running.current) return
-      running.current = true
-      setBusy(true)
-      setProblem(null)
-      try {
-        const refused = await work()
-        if (refused) setProblem(refused)
-        else done()
-      } catch (error) {
-        setProblem(contentsProblem(error))
-      } finally {
-        running.current = false
-        setBusy(false)
-      }
-    },
-  }
-}
+import { useSending } from './useSending'
 
 export interface FolderDialogProps {
   folders: readonly SpecFolder[]

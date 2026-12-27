@@ -14,9 +14,10 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_SELECT } from '../components/specs-styles'
 import { contentsPath } from '../paths'
 import { phaseChoices, PHASE_FILTER_KEYS, TYPE_KEYS } from '../phase'
+import type { ContentsAgent } from './ask-agent'
 import { ContentsTable, type RowAction } from './ContentsTable'
 import { DeleteFolderDialog, FolderDialog, MoveDialog } from './FolderDialogs'
-import { entryOf, isFiltered, NO_FILTER, partRows, totalsOf, type PartFilter, type PartRow } from './model'
+import { entryOf, isFiltered, NO_FILTER, partRows, pathNames, totalsOf, type PartFilter, type PartRow } from './model'
 import { contentsProblem } from './problems'
 import type { ContentsActions, ContentsState } from './useContents'
 import { closedAtStart, type ViewState } from './view-state'
@@ -41,11 +42,13 @@ export interface ContentsViewProps {
   onNewSpec(folderId: string | null): void
   /** Opens **Set up folders**; without it the offer is not made. */
   onSetUp?: () => void
+  /** What the agent can be asked from here; absent where it is not offered. */
+  agent?: ContentsAgent | null
   /** The downloads for what shows: undefined for every spec. */
   download?(specIds: readonly string[] | undefined): ReactElement | null
 }
 
-export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, now, view, onView, onRetry, onNewSpec, onSetUp, download }: ContentsViewProps) {
+export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, now, view, onView, onRetry, onNewSpec, onSetUp, agent = null, download }: ContentsViewProps) {
   const { t } = useTranslation()
   const [filter, setFilter] = useState<PartFilter>(NO_FILTER)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -90,6 +93,8 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
     else if (action === 'newFolder') setDialog({ is: 'newFolder', parentId: row.folder!.id, entries: [] })
     else if (action === 'rename') setDialog({ is: 'rename', folder: row.folder! })
     else if (action === 'delete') setDialog({ is: 'delete', folder: row.folder! })
+    else if (action === 'divide') agent?.divide(row.item!, null)
+    else if (action === 'review') agent?.review(pathNames(contents.tree.folders, row.folder!.id), null)
     else if (action === 'takeOut') void move({ entries: [entryOf(row)], to: null })
     else setDialog({ is: 'move', entries: [entryOf(row)] })
   }
@@ -176,6 +181,7 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
           projectKey={projectKey}
           mayEdit={mayEdit}
           mayCreate={mayCreate && contents.enabled}
+          mayAsk={agent !== null}
           partial={contents.partial}
           now={now}
           selected={selected}
