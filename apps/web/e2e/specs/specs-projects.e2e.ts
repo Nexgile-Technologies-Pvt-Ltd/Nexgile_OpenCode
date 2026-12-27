@@ -54,7 +54,6 @@ import { API_TOKEN_SCOPE_NAMES, type NotificationItem, type SpecProjectListItem,
 import { SETTINGS_TABS_BY_ROLE } from '../../src/specs/__tests__/settings-tabs.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
-import { letGoOfLoadedPages } from '../support/load.ts'
 import { atProvider, pressOnProvider, recordOrg, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { onDevelopmentServer } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
@@ -1536,6 +1535,8 @@ test('ACC-1: the header leads from Agents to Specs in one click and back, marks 
 })
 
 test('every Specs page passes axe at 1280 and 360 px and has no horizontal scroll at 360 px', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {
+  // fourteen pages in a row: on GitHub's machine each takes 7 to 10 seconds from the development server
+  test.setTimeout(240_000)
   consoleGuard.allow(KEY_CHECK)
   const team = await specsTeam(browser, [{ email: 'editor@acme.test', orgRole: 'editor' }])
   const long = 'A project name that is long enough to wrap on a phone screen without pushing the page sideways'
@@ -1557,7 +1558,6 @@ test('every Specs page passes axe at 1280 and 360 px and has no horizontal scrol
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 800 })
     for (const target of pages) {
-      await letGoOfLoadedPages(page)
       await page.goto(target.path)
       await expect(page.locator(target.ready).first()).toBeVisible()
       await expectNoSeriousViolations(page)
