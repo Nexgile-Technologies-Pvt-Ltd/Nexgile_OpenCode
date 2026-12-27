@@ -447,6 +447,8 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
  * keys as literals, so it needs no entry.)
  */
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // The direct Cowork chat: the names of the buttons and small windows of its heading and of its message box.
+  'cloud.cowork.direct.*': 'apps/web/src/cloud/agents/DirectChatHeader.tsx',
   // The menus of the document's toolbar, by the group of their actions.
   'specs.editor.toolbar.*': 'apps/web/src/specs/editor/DocumentActions.tsx',
   // DSI-7: what is open about a feature that uses AI, by the finding.

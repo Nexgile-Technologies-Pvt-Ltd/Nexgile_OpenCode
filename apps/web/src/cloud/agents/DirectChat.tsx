@@ -212,9 +212,9 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
         </div>}
       </div>
       <div className="relative mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-2 pt-3 sm:px-6">
-        {panel && !busy && <section className="direct-picker" role="dialog" aria-label={t('cloud.cowork.direct.' + panel)}>
+        {panel && !busy && <section className="direct-picker" role="dialog" aria-label={t(`cloud.cowork.direct.${panel}`)}>
           <div className="flex items-center justify-between gap-3 px-4 py-2">
-            <h3 className="text-label font-medium">{t('cloud.cowork.direct.' + panel)}</h3>
+            <h3 className="text-label font-medium">{t(`cloud.cowork.direct.${panel}`)}</h3>
             <button type="button" className="direct-action" aria-label={t('common.close')} onClick={() => {
               setPanel(null)
               input.current?.focus()
