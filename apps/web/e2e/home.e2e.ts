@@ -235,6 +235,12 @@ test('a chat that cannot begin keeps its message, and another page can be looked
     const body = await response.json()
     await route.fulfill({ response, json: { ...body, flags: { ...body.flags, 'cloud.cowork.direct': false } } })
   })
+  // The answer to who is signed in names the flags of the products too, and comes first
+  await page.route(url => url.pathname === '/api/v1/me', async route => {
+    const response = await route.fetch()
+    const body = await response.json()
+    await route.fulfill({ response, json: { ...body, productFlags: { ...body.productFlags, [org.id]: { ...body.productFlags?.[org.id], 'cloud.cowork.direct': false } } } })
+  })
   consoleGuard.allow(/status of 503/)
   const mine = workspace({ name: 'Chats', repositories: [], owner: { userId: org.owner.userId, displayName: 'Olivia Owner', left: false }, lastActiveAt: null, cowork: { canRun: true } })
   let release!: () => void

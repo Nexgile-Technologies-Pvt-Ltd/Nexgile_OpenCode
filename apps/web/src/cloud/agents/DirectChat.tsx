@@ -151,12 +151,13 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   }, [busy, error, draft, owner])
 
   const toggle = (key: NonNullable<typeof panel>) => setPanel(panel === key ? null : key)
+  const repositoryName = repository?.fullName ?? t('cloud.cowork.direct.workspace')
   const toolbar = <>
     <button type="button" className="direct-action" aria-label={t('cloud.cowork.direct.settings')} title={t('cloud.cowork.direct.settings')}
       disabled={busy} onClick={() => toggle('repository')}><DatabaseZap /></button>
     <button type="button" className="direct-action min-w-0" disabled={busy} onClick={() => toggle('repository')}
-      aria-label={t('cloud.cowork.repository')} title={t('cloud.cowork.repository')} aria-expanded={panel === 'repository'}>
-      <Folder /><span className="hidden truncate sm:inline">{repository?.fullName ?? t('cloud.cowork.direct.workspace')}</span><ChevronDown />
+      aria-label={t('cloud.cowork.direct.repositoryNow', { name: repositoryName })} title={t('cloud.cowork.repository')} aria-expanded={panel === 'repository'}>
+      <Folder /><span className="hidden truncate sm:inline">{repositoryName}</span><ChevronDown />
     </button>
     {draft.text.trim() && !busy && !repository && <button type="button" className="direct-action shrink-0"
       aria-label={t('cloud.cowork.direct.run')} title={t('cloud.cowork.direct.run')}
@@ -167,7 +168,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
     <button type="button" className="direct-action shrink-0 !text-accent" disabled={busy} aria-expanded={panel === 'mode'}
       onClick={() => toggle('mode')}><ShieldCheck />{t(repository ? 'cloud.cowork.direct.code' : 'cloud.cowork.direct.auto')}</button>
     {!repository && <button type="button" className="direct-action max-w-[46%]" disabled={busy} onClick={() => toggle('model')}
-      aria-expanded={panel === 'model'} aria-label={t('cloud.cowork.direct.models')}>
+      aria-expanded={panel === 'model'} aria-label={model ? t('cloud.cowork.direct.modelNow', { name: model }) : t('cloud.cowork.direct.models')}>
       <span className="truncate">{model ?? t('cloud.cowork.direct.models')}</span><ChevronDown />
     </button>}
   </>
@@ -244,7 +245,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
                 setSettings(next)
               }} />
             </div>
-            <div className="flex items-center justify-end gap-3 px-4 py-2 text-label-sm">
+            <div className="sticky bottom-0 flex items-center justify-end gap-3 bg-background px-4 py-2 text-label-sm">
               {repository && <span className="truncate">{t('cloud.cowork.direct.confirmRepo', { name: repository.fullName })}</span>}
               <button type="button" className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent"
                 onClick={() => { setPanel(null); input.current?.focus() }}>{t('common.done')}</button>

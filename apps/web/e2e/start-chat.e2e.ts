@@ -18,10 +18,15 @@ import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 const chat = (page: Page) => page.locator('[data-direct-chat]')
 const words = (page: Page) => chat(page).getByRole('textbox')
-const repository = (page: Page) => chat(page).getByRole('button', { name: en('cloud.cowork.repository'), exact: true })
+const repository = (page: Page) => chat(page).getByRole('button', { name: new RegExp(`^${en('cloud.cowork.repository')}`) })
 const done = (page: Page) => chat(page).getByRole('button', { name: en('common.done'), exact: true })
 const run = (page: Page) => chat(page).getByRole('button', { name: en('cloud.cowork.direct.run'), exact: true })
-const openTask = (page: Page) => chat(page).getByRole('link', { name: en('cloud.cowork.direct.openTask') }).click({ timeout: 180_000 })
+/** Opens what the agent did for message `number`: a chat that goes on shows the links of its earlier messages too. */
+async function openTask(page: Page, number = 1) {
+  const links = chat(page).getByRole('link', { name: en('cloud.cowork.direct.openTask') })
+  await expect(links).toHaveCount(number, { timeout: 180_000 })
+  await links.last().click()
+}
 const send = (page: Page) => chat(page).locator('button[type=submit]')
 const choice = (page: Page, fullName: string) => page.locator(`[data-code-choice="${fullName}"]`).getByRole('radio')
 const note = (name: string, text: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })
@@ -169,7 +174,7 @@ test.describe('from the box to the answer', () => {
     await expect(page.locator('[data-set="workspace"] dd')).toHaveText(en('cloud.start.set.yours'))
     await done(page).click()
     await words(page).press('Enter')
-    await openTask(page)
+    await openTask(page, 2)
     await expect(page.getByText('Here is the second answer.').first()).toBeVisible({ timeout: 120_000 })
     expect(new URL(page.url()).pathname).toBe(workspacePath)
     await expect(trust(page)).toHaveCount(0)
