@@ -14,6 +14,7 @@ import {
   resumeAutoMode,
   type PermissionMode,
 } from '@nexgile/shared/agent'
+import { sourceExists } from '@nexgile/shared/sources'
 import { lastPersonMessageId } from './prompt-suggestions'
 import { sessionLog } from './runtime'
 import { MAX_ADMIN_REMEMBER_MINUTES } from './constants'
@@ -136,11 +137,13 @@ export function respondToPermission(
 
     // "Yes, and don't ask again for: <rule>" (Claude Code's prompt): save the rule, so later calls
     // it covers run without asking. A connector tool's rule goes to its source's permissions.json
-    // (where Settings shows its per-tool choice), anything else to the workspace's.
+    // (where Settings shows its per-tool choice), anything else to the workspace's: also the rule of a
+    // server that a skill brings, which is no connector of the workspace and has no list of its own there.
     if (allowed && alwaysAllow && requestMeta?.allowRule) {
       try {
         const rule = requestMeta.allowRule
-        const sourceSlug = (rule.capability === 'mcp' || rule.capability === 'api') ? rule.source : undefined
+        const ofSource = (rule.capability === 'mcp' || rule.capability === 'api') ? rule.source : undefined
+        const sourceSlug = ofSource && sourceExists(managed.workspace.rootPath, ofSource) ? ofSource : undefined
         const added = addPermissionRule(managed.workspace.rootPath, sourceSlug ? { ...rule, source: undefined } : rule, sourceSlug)
         sessionLog.info(`Don't ask again: saved rule ${describePermissionRule(rule)}${sourceSlug ? ` for ${sourceSlug}` : ''} (new=${added})`)
       } catch (error) {
