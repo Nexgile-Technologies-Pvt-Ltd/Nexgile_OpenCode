@@ -12,13 +12,14 @@
  * - While the kill switch `specs.agent_tracker_items` is off the tool is not listed, and a call answers `feature_disabled`.
  */
 import type { OrgTx } from '@nexgile/db'
-import { trackerName, type TrackerGrouping, type TrackerNumbers, type WorkItemType } from '@nexgile/platform-client'
+import { trackerName, type TrackerConnectionKind, type TrackerGrouping, type TrackerNumbers, type WorkItemType } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import type { z } from 'zod'
 import { ticketAddress } from '../../trackers/client.ts'
 import { commentsOnOf } from '../../trackers/comments.ts'
 import { epicsAbove, groupsOf, groupTickets, groupTitles, ticketCounts, UNGROUPED, type GroupTicket, type TicketGroup, type TicketPage } from '../../trackers/groups.ts'
+import { ticketKeyIn } from '../../trackers/keys.ts'
 import type { ResolvedMapping } from '../../trackers/mapping.ts'
 import { importQuery } from '../../trackers/mappings.ts'
 import { findTracker, listTrackers } from '../../trackers/store.ts'
@@ -143,7 +144,7 @@ export function ticketText(t: TicketOut, kind: string, word: GroupWord): string 
 
 export interface CopiedProject {
   id: string
-  kind: string
+  kind: TrackerConnectionKind
   key: string
   name: string
   /** Of the tracker. Two trackers can each have a project with the same key and name: this tells people which one is meant. */
@@ -193,7 +194,7 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
     url,
   }
   if (!chosen) {
-    if (trackers.length === 0) return { result: base, text: `No tickets are copied into ${project.key}. An Owner or Admin of the organisation chooses a project of Jira or Azure DevOps in the project settings under Tickets: ${url}. Until then, import from an attached export (CSV, Excel or JSON).` }
+    if (trackers.length === 0) return { result: base, text: `No tickets are copied into ${project.key}. An Owner or Admin of the organisation chooses a project of Jira, Azure DevOps, GitHub or GitLab in the project settings under Tickets: ${url}. Until then, import from an attached export (CSV, Excel or JSON).` }
     const names = trackers.map((t) => `${JSON.stringify(t.key)} (${JSON.stringify(oneLine(t.name))}) of ${trackerName(t.kind)} at ${t.address}, ${t.tickets} tickets, tracker ${t.id}`)
     return { result: base, text: ['Several projects with tickets are copied into this project. Name one with tracker. To ask a person which they mean, say the product, the name and the address: nobody knows the id.', '<untrusted_ticket_groups>', ...names.map((n) => escapeUntrustedData(`- ${n}`)), '</untrusted_ticket_groups>', url].join('\n') }
   }
@@ -254,9 +255,6 @@ export async function copiedProjects(tx: OrgTx, projectId: string): Promise<Copi
 }
 
 export const SEVERAL_TRACKERS = 'tracker: several projects with tickets are copied into this project. Name the one you mean.'
-
-/** The key as the copy has it: people say a work item of Azure DevOps with and without its #. */
-export const ticketKeyIn = (kind: string, said: string): string => (kind === 'azure_devops' && /^\d+$/.test(said) ? `#${said}` : said)
 
 /** What a name can mean: the id of one, or all that have it as their key or name in any letter case. */
 function trackersCalled<T extends CopiedProject>(trackers: readonly T[], name: string): readonly T[] {
@@ -324,7 +322,7 @@ export const listTrackerItemsTool = defineSpecsTool('list_tracker_items', async 
     const said = (page: TicketPage): TicketPage => (commentsOnOf(deps.app)(tx.orgId) ? page : { ...page, tickets: page.tickets.map((t) => ({ ...t, comments: 0 })) })
     const pages = { show: input.show ?? 'all', after: input.cursor ?? null, limit: SPECS_MCP_LIMITS.trackerTickets } as const
     if (input.ticket !== undefined) {
-      const page = said(await groupTickets(tx, query, by, { key: ticketKeyIn(tracker.kind, input.ticket) }, { ...pages, show: 'all' }))
+      const page = said(await groupTickets(tx, query, by, { key: ticketKeyIn(tracker, input.ticket) }, { ...pages, show: 'all' }))
       if (page.total === 0) throw new McpToolFailure('not_found', `The copy of ${tracker.key} has no ticket ${input.ticket}.`)
       return trackerItemsAnswer({ project, trackers, url, chosen: { ...chosen, titles: new Map(), view: { group: null, inside: [], page } } })
     }

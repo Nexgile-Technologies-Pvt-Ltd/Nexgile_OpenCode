@@ -18,6 +18,10 @@
  *   access token. A sign-in that is not good is not always a 401 there: a redirect to the sign-in page and the page itself
  *   (203) say it too. It also asks to wait with answers that worked: the next calls wait for a short time, and after some
  *   more that finish what was begun the caller has to come back.
+ * - GitHub: a fine-grained personal access token. A 403 there also says that we ask too often, in two ways: nothing is left of
+ *   the hour (`x-ratelimit-remaining`), or too much came at once (`retry-after`); and that the organisation wants its own
+ *   sign-in for the token (`x-github-sso`).
+ * - GitLab: an access token of a person, a group or a project. A 403 with `insufficient_scope` is a scope that it lacks.
  * - Figma: a personal access token in a header of its own (`X-Figma-Token`). A token that is wrong, has ended or lacks a
  *   scope is a 403 there, told apart by its words.
  *
@@ -42,7 +46,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../http/safe-fetch.ts'
 import { AZURE_DEVOPS_SCOPE } from '../../modules/git/azure-devops/names.ts'
 import { AzurePace } from '../../modules/git/azure-devops/pace.ts'
-import { ATLASSIAN_API_HOST, BOT_CONNECTOR_HOST, BOT_CONNECTOR_SCOPE, BusyProblem, ConnectionProblem, FIGMA_API_HOST, GOOGLE_ADMIN_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, SLACK_API_HOST, type ConnectionConfig, type ConnectionCredential, type ServiceAccount } from './kinds.ts'
+import { ATLASSIAN_API_HOST, BOT_CONNECTOR_HOST, BOT_CONNECTOR_SCOPE, BusyProblem, ConnectionProblem, FIGMA_API_HOST, githubApi, GOOGLE_ADMIN_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, SLACK_API_HOST, type ConnectionConfig, type ConnectionCredential, type ServiceAccount } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
 export type FetchRules = Pick<SafeFetchOptions, 'resolve' | 'fetch' | 'timeoutMs'>
@@ -86,7 +90,7 @@ export interface ConnectionSession {
   /** The same for the id of the tenant (`tid`). */
   tenantId(): string | null
   /**
-   * The answer to a path below Graph's `/v1.0`, Drive's `/v3`, Figma's, Notion's or Slack's API or the base address of Confluence, Jira or Azure DevOps, or to a full address on a host of the
+   * The answer to a path below Graph's `/v1.0`, Drive's `/v3`, Figma's, GitHub's (whose GraphQL is `/graphql`), Notion's or Slack's API or the base address of Confluence, Jira, Azure DevOps or GitLab, or to a full address on a host of the
    * connection. A refused sign-in, a host that cannot be reached and a server error are problems; any other status is the
    * caller's to read.
    */
@@ -317,7 +321,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   /** Atlassian's Cloud: where the site's API is. */
   const gatewayOf = (cloudId: string) => `https://${ATLASSIAN_API_HOST}/ex/${kind === 'jira_cloud' ? `jira/${cloudId}` : `confluence/${cloudId}/wiki`}`
   let gateway: string | null = config.cloudId ? gatewayOf(config.cloudId) : null
-  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', relay: 'Relay', figma: 'Figma', azure_devops: 'Azure DevOps', slack: 'Slack', teams: 'Microsoft Teams' }[kind]
+  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', relay: 'Relay', figma: 'Figma', azure_devops: 'Azure DevOps', github_issues: 'GitHub', gitlab_issues: 'GitLab', slack: 'Slack', teams: 'Microsoft Teams' }[kind]
 
   async function microsoftToken(again: boolean, scope: string = azure ? AZURE_DEVOPS_SCOPE : GRAPH_SCOPE): Promise<string> {
     const known = tokens.get(scope)
@@ -425,8 +429,21 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const notionRefusal = (res: SafeResponse): ConnectionProblem | null =>
     jsonOf(res).code === 'restricted_resource' ? new ConnectionProblem('rights_missing', 'The connection lacks a capability that is needed.', undefined, KNOWLEDGE_CONNECTION_RIGHTS.notion) : null
 
+  /** GitHub's 403 when it is about the token or about how much is asked; null when it is about what was asked for. */
+  const githubRefusal = (res: SafeResponse): ConnectionProblem | null => {
+    const left = Number(res.headers.get('x-ratelimit-remaining') ?? Number.NaN)
+    const until = Number(res.headers.get('x-ratelimit-reset') ?? Number.NaN)
+    const after = retryAfterOf(res) ?? (left === 0 && Number.isFinite(until) ? String(Math.max(1, Math.ceil(until - opts.now() / 1000))) : null)
+    if (after !== null || /rate limit/i.test(String(jsonOf(res).message ?? '').slice(0, 500))) return new BusyProblem('too_many_requests', 'GitHub asks us to wait.', after)
+    return res.headers.has('x-github-sso') ? new ConnectionProblem('policy_blocked', "The organisation's single sign-on keeps the token out until its owner lets it in.") : null
+  }
+
+  /** GitLab's 403 for a token without the scope; what the account may not do there is a 403 too, or a 404. */
+  const gitlabRefusal = (res: SafeResponse): ConnectionProblem | null =>
+    jsonOf(res).error === 'insufficient_scope' ? new ConnectionProblem('rights_missing', 'The token lacks a right that is needed.', undefined, KNOWLEDGE_CONNECTION_RIGHTS.gitlab_issues) : null
+
   const API: Partial<Record<KnowledgeConnectionKind, string>> = { sharepoint: `https://${GRAPH_HOST}/v1.0`, teams: `https://${GRAPH_HOST}/v1.0`, google_drive: `https://${GOOGLE_API_HOST}/drive/v3`, figma: `https://${FIGMA_API_HOST}`, notion: `https://${NOTION_API_HOST}`, slack: `https://${SLACK_API_HOST}/api` }
-  const REFUSALS: Partial<Record<KnowledgeConnectionKind, (res: SafeResponse) => ConnectionProblem | null>> = { figma: figmaRefusal, google_drive: googleRefusal, notion: notionRefusal, slack: slackRefusal }
+  const REFUSALS: Partial<Record<KnowledgeConnectionKind, (res: SafeResponse) => ConnectionProblem | null>> = { figma: figmaRefusal, github_issues: githubRefusal, gitlab_issues: gitlabRefusal, google_drive: googleRefusal, notion: notionRefusal, slack: slackRefusal }
 
   /** Whose calls Azure DevOps counts together. */
   const identity = azure ? createHash('sha256').update(JSON.stringify([config.address, 'token' in credential ? credential.token : [config.clientId, credential]])).digest('hex') : ''
@@ -471,8 +488,9 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
         if (res.status === 429 || res.status >= 500) throw statusProblem(res)
         return res
       }
-      const base = API[kind] ?? (isCloud(kind) ? await findGateway() : config.address!)
-      const address = path.startsWith('/') ? `${base}${path}` : path
+      const github = kind === 'github_issues' ? githubApi(config.address!) : null
+      const base = github?.rest ?? API[kind] ?? (isCloud(kind) ? await findGateway() : config.address!)
+      const address = github && path === '/graphql' ? github.graphql : path.startsWith('/') ? `${base}${path}` : path
       if (azure) await azureTurn(init.signal)
       let res = await send(address, init, unsigned ? null : signsIn ? `Bearer ${await signsIn(false)}` : tokenHeader())
       // a token can end before its time: when the secret is changed, or the app's rights

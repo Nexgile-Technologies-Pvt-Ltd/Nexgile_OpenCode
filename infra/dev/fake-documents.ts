@@ -2,9 +2,10 @@
 /**
  * The document systems of the local stack (SRC-2.2, service `fake-documents`, port 4140): a made-up Microsoft tenant
  * with SharePoint sites, a Confluence and a Jira of Atlassian's cloud, one of each as a Data Center (JSY-1), a Figma
- * (DSI-5), a Google with shared drives and a workspace of Notion (SRC-12), and a workspace of Slack and teams of
- * Microsoft Teams (SRC-13). Development and tests only: with NEXGILE_ENV set to staging or production it exits 1 at
- * once. It listens on 127.0.0.1 and calls nothing, except an address of this machine that a command names.
+ * (DSI-5), a Google with shared drives and a workspace of Notion (SRC-12), a workspace of Slack and teams of
+ * Microsoft Teams (SRC-13), and the issues of a GitHub and a GitLab (`fake-issues.ts`). Development and tests only:
+ * with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nothing, except
+ * an address of this machine that a command names.
  *
  * The fakes are the ones the platform's tests use (`apps/platform-api/test/fakes/fake-graph.ts`, `fake-confluence.ts`,
  * `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts`, `fake-teams.ts`).
@@ -33,6 +34,7 @@ import { createFakeNotion, type FakeNotion, type FakeNotionConnection, type Fake
 import { createFakeSlack, type FakeSlack, type FakeSlackApp, type FakeSlackChannel, type FakeSlackPerson } from '../../apps/platform-api/test/fakes/fake-slack.ts'
 import { createFakeTeams, TEAMS_RIGHTS, type FakeTeam, type FakeTeams, type FakeTeamsChannel, type TeamsPost } from '../../apps/platform-api/test/fakes/fake-teams.ts'
 import { serveSources, type FaultMatch, type SourceFake, type SourceFault, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
+import { issueCommands, issueMessages, issuesToEnter, startFakeIssues, type FakeIssues } from './fake-issues.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { deliverHere, onThisMachine } from './webhooks.ts'
 
@@ -103,6 +105,7 @@ export interface FakeDocuments {
   /** Its teams by their name, and their channels by `<team>/<channel>`. */
   teamsTeams: Map<string, FakeTeam>
   teamsChannels: Map<string, FakeTeamsChannel>
+  issues: FakeIssues
 }
 
 /** Small rules of a made-up shop, enough to try a search and an answer with a source. */
@@ -968,6 +971,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         wikiOf(i).token(need(i.token, 'token'), { account: wikiOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true, ...(i.writes ? { writes: i.writes } : {}) }), scopes: i.scopes, expiresAt: i.expiresAt })
       },
     },
+    ...issueCommands(docs.issues, need),
     fail: {
       takes: '{ match: { method?, host?, path?, skip?, times? }, fault: { kind: "status", status, retryAfter? } | { kind: "slow", ms } | { kind: "cut", afterBytes? } } orders a failure; { clear: true, path? } takes back every one, or those ordered for this path',
       run(i) {
@@ -980,6 +984,9 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
   }
 }
 
+/** The messages of the webhooks that wait to be brought. */
+const messagesOf = (docs: FakeDocuments) => [...docs.jira.messages(), ...docs.jiraDataCenter.messages(), ...issueMessages(docs.issues)]
+
 /** The server under its own name: health, what is in it, and the commands. */
 function ownPages(docs: () => FakeDocuments): SourceFake {
   const json = (status: number, body: object) => ({ status, body })
@@ -990,7 +997,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
     async handle(request) {
       const { pathname } = request.url
       if (pathname === '/healthz') return json(200, { ok: true })
-      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, slack, slackPeople, slackChannels, teams, graphPeople, teamsChannels, server } = docs()
+      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, slack, slackPeople, slackChannels, teams, graphPeople, teamsChannels, issues, server } = docs()
       commands ??= commandsOf(docs())
       if (pathname === '/_dev' && request.method === 'GET') {
         return json(200, {
@@ -999,6 +1006,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
           confluenceDataCenter: { address: dataCenter.address, token: DEV_CONFLUENCE.dataCenterToken, space: 'SHOP', publisher: { token: DEV_CONFLUENCE_PUBLISHER.dataCenterToken, space: 'SPECS', tokenWithEveryRight: DEV_CONFLUENCE_PUBLISHER.wideDataCenterToken } },
           jiraCloud: { address: jira.address, cloudId: jira.cloudId, email: DEV_JIRA.email, token: DEV_JIRA.cloudToken, writerToken: DEV_JIRA_WRITER.cloudToken, project: 'SHOP' },
           jiraDataCenter: { address: jiraDataCenter.address, token: DEV_JIRA.dataCenterToken, writerToken: DEV_JIRA_WRITER.dataCenterToken, project: 'SHOP' },
+          ...issuesToEnter(issues),
           figma: { account: DEV_FIGMA.account, token: DEV_FIGMA.token, file: `https://www.figma.com/design/${DEV_FIGMA.file}`, frames: figmaFiles.get(DEV_FIGMA.file)!.frames() },
           google: {
             note: 'the key is made at each start: a connection that was made before says that Google refused its key, and takes this one under "Replace sign-in"',
@@ -1016,7 +1024,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
       if (request.method !== 'POST') return json(405, { error: `POST ${pathname} takes ${command.takes}` })
       try {
         const answer = ((await command.run(JSON.parse(Buffer.from(request.body).toString() || '{}') as Input)) as object | undefined) ?? { ok: true }
-        deliverHere([jira, jiraDataCenter].flatMap(of => of.messages()))
+        deliverHere(messagesOf(docs()))
         return json(200, answer)
       } catch (error) {
         return json(400, { error: (error as Error).message, takes: command.takes })
@@ -1046,15 +1054,16 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const ofNotion = fillNotion(notion)
   const ofSlack = fillSlack(slack)
   const ofTeams = fillTeams(teams, graphPeople)
+  const issues = startFakeIssues()
   let docs: FakeDocuments | null = null
   // Jira and Confluence share Atlassian's hosts: Jira knows its own paths there, Confluence takes the rest. Teams and Graph do the same
-  const server = await serveSources([teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, slack, ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  const server = await serveSources([teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, slack, ...Object.values(issues), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
   // a change that Nexgile sent brings a message too, as a change by hand does
-  const messages = setInterval(() => deliverHere([jira, jiraDataCenter].flatMap(of => of.messages())), 250)
+  const messages = setInterval(() => deliverHere(messagesOf(docs!)), 250)
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())
-  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, slack, ...ofSlack, teams, ...ofTeams }
+  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, slack, ...ofSlack, teams, ...ofTeams, issues }
   return docs
 }
 
@@ -1072,7 +1081,7 @@ async function main(): Promise<void> {
   refuseOutsideDevelopment('fake-documents')
   const { port } = parseArgs(process.argv.slice(2))
   const docs = await startFakeDocuments({ port })
-  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, a Figma, a Google, a Notion, a Slack and a Teams (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
+  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, a GitHub, a GitLab, a Figma, a Google, a Notion, a Slack and a Teams (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
   const stop = async () => {
     await docs.server.stop()
     process.exit(0)

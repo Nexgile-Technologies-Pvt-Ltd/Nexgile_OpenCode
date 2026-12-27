@@ -23,15 +23,16 @@ import { findOpenProject } from '../../specs/authz.ts'
 import { hasTaskLine, readItem } from '../../specs/work-items/records.ts'
 import { applyFromTicket, recordTicketChange, type WorkItemsContext } from '../../specs/work-items/service.ts'
 import { TrackerError } from '../errors.ts'
-import { stateOf } from '../mapping.ts'
+import { onlyClosedOf, onlyOpenOf, stateOf } from '../mapping.ts'
 import { mappingOf } from '../mappings.ts'
 import { isOfPlan } from '../levels/store.ts'
 import { finishMade, isBeingMade } from '../send/making.ts'
 import { sendSoon } from '../send/queue.ts'
+import { productOf } from '../products.ts'
 import { findTracker, isUuid, type TrackerRow } from '../store.ts'
 import { becomes, makeItem, type Into } from './arrivals.ts'
 import { applySoon, TRACKER_APPLY_JOB } from './queue.ts'
-import type { FromTicket } from './rules.ts'
+import type { FromTicket, Meanings } from './rules.ts'
 import { saidBy } from './said.ts'
 import { addPairs, arrivals, dropUnlinked, duePairs, linksToPair, noteChange, pairGone, settlePair, syncOf, takePair, type Arrival, type DuePair, type SyncRow } from './store.ts'
 
@@ -94,7 +95,9 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
       if (arrived.length === 0 && (await duePairs(tx, trackerId, 1)).length === 0) return null
       const { mapping } = await mappingOf(tx, tracker)
       const into = becomes(mapping)
-      return { stateIn: stateOf(mapping), arrived: arrived.flatMap((ticket) => (into(ticket) ? [{ ticket, into: into(ticket)! }] : [])) }
+      const means = mapping.statuses.map((s) => ({ means: s.to }))
+      const says = { onlyOpen: onlyOpenOf(means) !== null, onlyClosed: productOf(tracker.kind).forms.noReasons === true && onlyClosedOf(means) !== null }
+      return { stateIn: stateOf(mapping), says, arrived: arrived.flatMap((ticket) => (into(ticket) ? [{ ticket, into: into(ticket)! }] : [])) }
     },
     { name: 'trackers.pair_up' },
   )
@@ -137,7 +140,7 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
       }
       let result: PairResult | null
       try {
-        result = await ctx.db.withOrg(orgId, (tx) => applyOne(tx, deps, ctx, trackerId, pair, prepared.stateIn), { name: 'trackers.apply' })
+        result = await ctx.db.withOrg(orgId, (tx) => applyOne(tx, deps, ctx, trackerId, pair, prepared), { name: 'trackers.apply' })
       } catch (err) {
         result = failed(err)
       }
@@ -170,7 +173,7 @@ async function makeOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log'
 }
 
 /** Applies one ticket; null when another job did it meanwhile, or the pair is none any more. */
-async function applyOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log' | 'now'>, trackerId: string, pair: DuePair, stateIn: ReturnType<typeof stateOf>): Promise<PairResult | null> {
+async function applyOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log' | 'now'>, trackerId: string, pair: DuePair, { stateIn, says }: { stateIn: ReturnType<typeof stateOf>; says: Pick<Meanings, 'onlyOpen' | 'onlyClosed'> }): Promise<PairResult | null> {
   const item = await readItem(tx, pair.itemId, { forUpdate: true })
   const ticket = await takePair(tx, pair.id)
   // what a person changed or stopped since the turn began counts
@@ -202,6 +205,7 @@ async function applyOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log
     },
     sync.owners,
     sync,
+    says,
   )
   const { problems, known } = settled
   let change: FromTicket = settled.change

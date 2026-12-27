@@ -10,6 +10,11 @@ webhooks are the five service hooks of the project, its status page is [status.d
 messages come to `/api/v1/webhooks/azure-boards/:hookId`. What is different is in
 [docs/specs/azure-boards.md](../specs/azure-boards.md).
 
+The same goes for **GitHub Issues** (`github_issues`, messages to `/api/v1/webhooks/github-issues/:hookId`, status page
+[githubstatus.com](https://www.githubstatus.com)) and **GitLab Issues** (`gitlab_issues`, `/api/v1/webhooks/gitlab-issues/:hookId`,
+[status.gitlab.com](https://status.gitlab.com)). Their webhooks are always made by a person there, so none has to be renewed:
+[docs/specs/github-gitlab-issues.md](../specs/github-gitlab-issues.md).
+
 Status: Proposed with JSY-2 (#1089). Alerts: `SpecsTrackerWebhooksNotRenewed`, `SpecsTrackerChangesNotSent` and
 `SpecsTrackerJobsDead` (all ticket), in `infra/observability/alerts/specs-trackers.yaml`. Kill switches: `specs.tracker_sending`
 (changes that go to Jira), `specs.tracker_sync` (the work items, and the sending with them) and `specs.trackers` (reading Jira

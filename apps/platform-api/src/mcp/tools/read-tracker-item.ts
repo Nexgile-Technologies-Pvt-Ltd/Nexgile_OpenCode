@@ -18,13 +18,14 @@ import type { z } from 'zod'
 import { commentAddress } from '../../trackers/client.ts'
 import { asideOfTicket, commentsBefore, readingOf, TRACKER_COMMENTS_FLAG, type CopiedComment, type TicketAside } from '../../trackers/comments.ts'
 import { groupTickets, type GroupTicket } from '../../trackers/groups.ts'
+import { isNumbered, numbersTickets, ticketKeyIn } from '../../trackers/keys.ts'
 import type { ResolvedMapping } from '../../trackers/mapping.ts'
 import { importQuery } from '../../trackers/mappings.ts'
 import { trackersWith } from '../../trackers/items.ts'
 import { findTracker } from '../../trackers/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
-import { copiedProjects, groupWord, namedTracker, SEVERAL_TRACKERS, ticketKeyIn, ticketOut, ticketText, trackerItemsOn, type CopiedProject, type GroupWord } from './list-tracker-items.ts'
+import { copiedProjects, groupWord, namedTracker, SEVERAL_TRACKERS, ticketOut, ticketText, trackerItemsOn, type CopiedProject, type GroupWord } from './list-tracker-items.ts'
 import { authorizeAction, findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 
 /** What a call of this tool or of `read_ticket_file` answers while a kill switch is off. */
@@ -150,7 +151,7 @@ export const readTrackerItemTool = defineSpecsTool('read_tracker_item', async (d
     await authorizeAction(deps, tx, ctx.actor, 'project.view', { projectId: project.id })
     const { tracker, row } = await chosenTracker(tx, project, input)
     const query = await importQuery(tx, row)
-    const key = ticketKeyIn(tracker.kind, input.ticket)
+    const key = ticketKeyIn(tracker, input.ticket)
     const page = await groupTickets(tx, query, query.mapping.groupBy, { key }, { show: 'all', after: null, limit: 1 })
     const aside = await asideOfTicket(tx, tracker.id, key)
     if (!page.tickets[0] || !aside) throw noTicket(tracker.key, input.ticket)
@@ -177,14 +178,15 @@ export const noTicket = (tracker: string, ticket: string) => new McpToolFailure(
 export async function chosenTracker(tx: Parameters<typeof copiedProjects>[0], project: { id: string; key: string }, input: { tracker?: string | undefined; ticket: string }) {
   const trackers = await copiedProjects(tx, project.id)
   if (trackers.length === 0) throw new McpToolFailure('not_found', `No tickets are copied into ${project.key}.`)
-  // SHOP-14 is of SHOP; #14 is a work item of Azure DevOps, whose number is one of the whole organisation there
+  // SHOP-14 is of the project SHOP in Jira. A number says no project: #14 can be a work item of Azure DevOps, or an issue of any copied repository
   const prefix = input.ticket.slice(0, Math.max(0, input.ticket.lastIndexOf('-'))).toLowerCase()
-  const number = /^#?\d+$/.test(input.ticket)
-  let could = trackers.filter((t) => (number ? t.kind === 'azure_devops' : t.kind !== 'azure_devops' && t.key.toLowerCase() === prefix))
-  if (number && could.length > 1 && input.tracker === undefined) {
-    const having = await trackersWith(tx, could.map((t) => t.id), ticketKeyIn('azure_devops', input.ticket))
-    could = could.filter((t) => having.includes(t.id))
-    if (could.length === 0) throw noTicket('Azure DevOps', input.ticket)
+  const numbered = isNumbered(input.ticket)
+  let could = trackers.filter((t) => numbersTickets(t.kind) === numbered && (numbered || t.key.toLowerCase() === prefix))
+  if (numbered && could.length > 1 && input.tracker === undefined) {
+    const asked = could
+    const having = await trackersWith(tx, asked.map((t) => ({ id: t.id, key: ticketKeyIn(t, input.ticket) })))
+    could = asked.filter((t) => having.includes(t.id))
+    if (could.length === 0) throw noTicket([...new Set(asked.map((t) => trackerName(t.kind)))].join(' or '), input.ticket)
   }
   const tracker = namedTracker(trackers, input.tracker, project.key, could) ?? (could.length === 1 ? could[0] : undefined)
   if (!tracker) throw new McpToolFailure('invalid_input', SEVERAL_TRACKERS)

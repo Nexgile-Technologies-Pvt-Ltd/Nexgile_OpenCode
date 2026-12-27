@@ -206,6 +206,8 @@ const TOKEN_KEYS: Readonly<Record<TrackerSync['tracker']['kind'], string>> = {
   jira_cloud: 'specs.trackers.sync.sending.tokenCloud',
   jira_datacenter: 'specs.trackers.sync.sending.tokenDataCenter',
   azure_devops: 'specs.trackers.sync.sending.tokenAzure',
+  github_issues: 'specs.trackers.sync.sending.tokenGithub',
+  gitlab_issues: 'specs.trackers.sync.sending.tokenGitlab',
 }
 /** The fields of a sign-in, in the order they stand in. */
 const CREDENTIAL_ORDER = ['tenant', 'clientId', 'token', 'secret', 'certificate', 'privateKey', 'ends'] as const satisfies readonly ConnectionField[]

@@ -9,6 +9,8 @@
  * DELETE /api/v1/orgs/:orgId/trackers/:trackerId/sync/webhook    specs.trackerSync.removeWebhook  knowledge.connect
  * POST   /api/v1/webhooks/jira/:hookId                           webhooks.jira                    (Jira calls it, signed)
  * POST   /api/v1/webhooks/azure-boards/:hookId                   webhooks.azure_boards             (Azure DevOps calls it, with a secret in a header)
+ * POST   /api/v1/webhooks/github-issues/:hookId                  webhooks.github_issues            (GitHub calls it, signed)
+ * POST   /api/v1/webhooks/gitlab-issues/:hookId                  webhooks.gitlab_issues            (GitLab calls it, with a secret in a header)
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -191,6 +193,33 @@ export const SPECS_TRACKER_SYNC_ROUTES = {
     response: z.strictObject({}),
     status: 202,
     idempotency: { byHandler: 'a message only names a work item, which is then read from Azure DevOps: the same one twice changes nothing' },
+    maxBodyBytes: TRACKER_SYNC_LIMITS.webhookBytes,
+    rawBody: { contentTypes: ['application/json'], timeoutSeconds: 30 },
+    auth: 'webhook',
+    scope: 'none',
+  }),
+  'webhooks.github_issues': defineRoute({
+    id: 'webhooks.github_issues',
+    method: 'POST',
+    path: '/api/v1/webhooks/github-issues/:hookId',
+    params: z.strictObject({ hookId: Id }),
+    response: z.strictObject({}),
+    status: 202,
+    idempotency: { byHandler: 'a message only names an issue, which is then read from GitHub: the same one twice changes nothing' },
+    maxBodyBytes: TRACKER_SYNC_LIMITS.webhookBytes,
+    // GitHub sends a form unless somebody chooses JSON
+    rawBody: { contentTypes: ['application/json', 'application/x-www-form-urlencoded'], timeoutSeconds: 30 },
+    auth: 'webhook',
+    scope: 'none',
+  }),
+  'webhooks.gitlab_issues': defineRoute({
+    id: 'webhooks.gitlab_issues',
+    method: 'POST',
+    path: '/api/v1/webhooks/gitlab-issues/:hookId',
+    params: z.strictObject({ hookId: Id }),
+    response: z.strictObject({}),
+    status: 202,
+    idempotency: { byHandler: 'a message only names an issue, which is then read from GitLab: the same one twice changes nothing' },
     maxBodyBytes: TRACKER_SYNC_LIMITS.webhookBytes,
     rawBody: { contentTypes: ['application/json'], timeoutSeconds: 30 },
     auth: 'webhook',

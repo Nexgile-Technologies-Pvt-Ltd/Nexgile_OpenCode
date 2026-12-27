@@ -37,6 +37,8 @@ const view = (over: Partial<TrackerSync> = {}): TrackerSync =>
     canMakeWebhook: true, canManage: true, enabled: true, ...over,
   })
 const AZURE = { ...view().tracker, kind: 'azure_devops' as const }
+const GITHUB = { ...view().tracker, kind: 'github_issues' as const, key: 'shop' }
+const GITLAB = { ...view().tracker, kind: 'gitlab_issues' as const, key: 'contoso/shop' }
 const form = (over: Partial<TrackerSync> = {}, props: Partial<SyncFormProps> = {}) => {
   const shown = view(over)
   const all: SyncFormProps = { view: shown, draft: draftOf(shown), members: MEMBERS, busy: false, locale: 'en', onChange: nothing, ...props }
@@ -358,6 +360,25 @@ describe('the webhook', () => {
     for (const part of ['X-Nexgile-Secret:made-up-secret', 'Work item created, Work item updated, Work item deleted, Work item restored, Work item commented on', 'Minimal, None and None', 'Project settings, Service hooks']) expect(textOf(html)).toContain(part)
     for (const over of [{}, { webhook: hook() }, ...TRACKER_WEBHOOK_PROBLEMS.map((problem) => ({ webhook: hook({ problem }) }))]) expect(textOf(webhook({ ...over, tracker: AZURE }))).not.toMatch(/Jira|JQL|\{\{/)
     expect(textOf(webhook({ tracker: AZURE }))).toContain('Make it in Azure DevOps')
+  })
+
+  test('GitHub and GitLab: made by hand alone, with the names of their forms', () => {
+    for (const [of, told, parts] of [[GITHUB, ['url', 'type', 'secret', 'events'], ['Payload URL', 'application/json', 'Issues, Issue comments, Sub issues', 'Settings, Webhooks, Add webhook']], [GITLAB, ['url', 'secret', 'events'], ['Secret token', 'Work item events, Confidential work items events, Comments, Confidential comments', 'Settings, Webhooks, Add new webhook']]] as const) {
+      expect(actions(webhook({ tracker: of, canMakeWebhook: false }))).toEqual(['person'])
+      const html = webhook({ tracker: of, canMakeWebhook: false, webhook: hook({ madeBy: 'person' }) }, { secret: 'made-up-secret' })
+      expect([...html.matchAll(/data-told="(\w+)"/g)].map((match) => match[1]!)).toEqual([...told])
+      for (const part of [...parts, 'made-up-secret']) expect(textOf(html)).toContain(part)
+      for (const over of [{}, { webhook: hook() }, ...TRACKER_WEBHOOK_PROBLEMS.map((problem) => ({ webhook: hook({ problem }) }))]) expect(textOf(webhook({ ...over, tracker: of }))).not.toMatch(/Jira|JQL|Azure|\{\{/)
+    }
+  })
+
+  test('the form and the sending of GitHub and GitLab name no other tracker', () => {
+    const owners = { ...view().owners, labels: 'nexgile' as const, title: 'nexgile' as const, status: 'nexgile' as const }
+    for (const [of, name] of [[GITHUB, 'GitHub'], [GITLAB, 'GitLab']] as const) for (const over of [{}, { owners }, { canManage: false, owners }]) {
+      const text = textOf(form({ ...over, tracker: of }))
+      expect(text).toContain(`When somebody changes in ${name} what Specs sets`)
+      expect(text).not.toMatch(/Jira|Azure|\{\{/)
+    }
   })
 
   test('how it is doing: heard, silent, and each problem with its own sentence', () => {

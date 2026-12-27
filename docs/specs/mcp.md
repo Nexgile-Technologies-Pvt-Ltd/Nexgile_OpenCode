@@ -780,11 +780,11 @@ none: it is too long) and `url`.
 ### `list_tracker_items`
 
 Read (JSY-1, `specs:read`, every client, the Ask the agent chat's included). The tickets of the organisation's Jira
-([jira.md](jira.md)) or Azure DevOps ([azure-boards.md](azure-boards.md)) that are copied into a project, for an import. It reads the
-copy: nothing calls Jira or Azure DevOps, and nothing there changes.
+([jira.md](jira.md)), Azure DevOps ([azure-boards.md](azure-boards.md)), GitHub or GitLab ([github-gitlab-issues.md](github-gitlab-issues.md))
+that are copied into a project, for an import. It reads the copy: nothing calls the tracker, and nothing there changes.
 
 `project` is needed; `tracker` (the key, name or id of the project there) only when several are copied. `trackers` says of each its
-`product` (Jira or Azure DevOps) and the `address` of the tracker, which tells two projects with the same key apart, and `readyMapping` the [ready mapping](azure-boards.md#the-ready-mappings) by name and version that its
+`product` (Jira, Azure DevOps, GitHub or GitLab) and the `address` of the tracker, which tells two projects with the same key apart, and `readyMapping` the [ready mapping](azure-boards.md#the-ready-mappings) by name and version that its
 mapping began with, or null. Without more, the answer
 has the `groups` by epic or component (`groupBy`; as the people of the project chose when it is left out), at most 100 a page,
 each with its `numbers`. With `group` (a group's id, `(none)` for the tickets that are in none) it has that group's `tickets`,
@@ -807,10 +807,10 @@ project, a Jira project, a group or a ticket), `invalid_input`, `feature_disable
 
 ### `read_tracker_item`
 
-Read (JSY-3, `specs:read`, every client, the Ask the agent chat's included). One ticket copied from Jira or Azure DevOps with its comments and
+Read (JSY-3, `specs:read`, every client, the Ask the agent chat's included). One ticket copied from Jira, Azure DevOps, GitHub or GitLab with its comments and
 the files attached to it ([jira.md](jira.md#comments-and-attached-files)). It reads the copy: nothing calls Jira.
 
-`project` and `ticket` (its key, `SHOP-14` or `#1234`) are needed; `tracker` only when the key does not say which copied Jira project is meant. The
+`project` and `ticket` (its key, `SHOP-14`, `#1234` or `shop#12`) are needed; `tracker` only when the key does not say which copied Jira project is meant. The
 answer has the `ticket` as `list_tracker_items` gives it, with its whole text, and:
 
 - `comments`, the newest first: `number` (its place among the comments the connected account sees, the oldest is 1), `author`,
@@ -2677,6 +2677,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (DBR-2):** `read_config_tables`, a read tool of every client (`specs:read`): the configuration tables of a project,
   the rows of one, or the tables of the code that look like settings, each with a `select` for a person. `sources` of
   `suggest_spec_change` and `propose_document` may name a value of one (`cell`), and `read_spec_document` says which values changed (`tableValues`).
+- **2026-12:** `list_tracker_items` and `read_tracker_item` have the issues of GitHub and GitLab too: a `ticket` may be `shop#12`, `contoso/shop#12` or
+  `#12`, and `trackers` say `GitHub` or `GitLab` as their `product`.
 - **2026-12 (JSY-4):** `list_tracker_items`, `read_tracker_item` and `read_ticket_file` have the tickets of Azure DevOps too: a `ticket` may be
   `#1234`, `trackers` say their `product`, and `readyMapping` names a mapping of Nexgile. `read_knowledge_file` and `read_chat_attachment` answer
   `ticketExport` for a list that ServiceNow or Rally exported.

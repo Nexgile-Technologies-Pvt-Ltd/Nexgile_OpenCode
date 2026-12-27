@@ -1,0 +1,442 @@
+# The part of GitLab's GraphQL schema that the fake GitLab Issues serves (fake-gitlab-issues.ts): the types and fields that
+# src/trackers/gitlab asks for, as gitlab.com described them on 27 December 2026 (its introspection at /api/graphql).
+# A field that a new question asks for fails validation with its name: add it here as it is there.
+
+type Query {
+  projects(membership: Boolean, ids: [ID!], withIssuesEnabled: Boolean, after: String, first: Int): ProjectConnection
+  project(fullPath: ID!): Project
+  group(fullPath: ID!): Group
+  workItem(id: WorkItemID!): WorkItem
+}
+
+type ProjectConnection {
+  nodes: [Project]
+  pageInfo: PageInfo!
+}
+
+type Project {
+  id: ID!
+  name: String!
+  fullPath: ID!
+  workItemStateCounts: WorkItemStateCountsType
+  workItems(ids: [WorkItemID!], updatedAfter: Time, sort: WorkItemSort = CREATED_DESC, after: String, first: Int): WorkItemConnection
+  userPermissions: ProjectPermissions!
+  workItemTypes(name: IssueType, onlyAvailable: Boolean): WorkItemTypeConnection
+  group: Group
+  labels(title: String, includeAncestorGroups: Boolean = false, first: Int): LabelConnection
+}
+
+type WorkItemStateCountsType {
+  all: Int
+}
+
+scalar WorkItemID
+
+scalar Time
+
+type Group {
+  workItems(ids: [WorkItemID!], updatedAfter: Time, includeAncestors: Boolean = false, excludeProjects: Boolean = false, first: Int): WorkItemConnection
+  fullPath: ID!
+  workItemTypes(name: IssueType, onlyAvailable: Boolean): WorkItemTypeConnection
+  labels(title: String, includeAncestorGroups: Boolean = false, first: Int): LabelConnection
+}
+
+type WorkItemConnection {
+  nodes: [WorkItem]
+  pageInfo: PageInfo!
+}
+
+type WorkItem {
+  id: WorkItemID!
+  widgets(onlyTypes: [WorkItemWidgetType!]): [WorkItemWidget!]
+  project: Project
+  iid: String!
+  namespace: Namespace
+  title: String!
+  state: WorkItemState!
+  createdAt: Time!
+  updatedAt: Time!
+  closedAt: Time
+  userDiscussionsCount: Int!
+  author: UserCore
+  workItemType: WorkItemType!
+}
+
+interface WorkItemWidget {
+  type: WorkItemWidgetType
+}
+
+enum WorkItemWidgetType {
+  ASSIGNEES
+  CUSTOM_FIELDS
+  DESCRIPTION
+  HIERARCHY
+  ITERATION
+  LABELS
+  LINKED_ITEMS
+  MILESTONE
+  NOTES
+  START_AND_DUE_DATE
+  STATUS
+  WEIGHT
+}
+
+type WorkItemWidgetHierarchy implements WorkItemWidget {
+  parent: WorkItem
+  type: WorkItemWidgetType
+}
+
+enum WorkItemSort {
+  CREATED_ASC
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  endCursor: String
+  hasPreviousPage: Boolean!
+  startCursor: String
+}
+
+type Namespace {
+  fullPath: ID!
+}
+
+enum WorkItemState {
+  OPEN
+  CLOSED
+}
+
+type UserCore {
+  name: String!
+  username: String!
+  id: UserID!
+  bot: Boolean!
+}
+
+type WorkItemType {
+  id: WorkItemsTypeID!
+  name: String!
+  widgetDefinitions: [WorkItemWidgetDefinition!]
+}
+
+scalar WorkItemsTypeID
+
+type WorkItemWidgetDescription implements WorkItemWidget {
+  description: String
+  type: WorkItemWidgetType
+}
+
+type WorkItemWidgetAssignees implements WorkItemWidget {
+  assignees(first: Int): UserCoreConnection
+  type: WorkItemWidgetType
+}
+
+type UserCoreConnection {
+  nodes: [UserCore]
+}
+
+scalar UserID
+
+type WorkItemWidgetLabels implements WorkItemWidget {
+  labels(first: Int): LabelConnection
+  type: WorkItemWidgetType
+}
+
+type LabelConnection {
+  nodes: [Label]
+}
+
+type Label {
+  title: String!
+  id: LabelID!
+}
+
+type WorkItemWidgetStartAndDueDate implements WorkItemWidget {
+  dueDate: Date
+  type: WorkItemWidgetType
+}
+
+scalar Date
+
+type WorkItemWidgetMilestone implements WorkItemWidget {
+  milestone: Milestone
+  type: WorkItemWidgetType
+}
+
+type Milestone {
+  title: String!
+}
+
+type WorkItemWidgetIteration implements WorkItemWidget {
+  iteration: Iteration
+  type: WorkItemWidgetType
+}
+
+type Iteration {
+  title: String
+}
+
+type WorkItemWidgetLinkedItems implements WorkItemWidget {
+  linkedItems(first: Int): LinkedWorkItemTypeConnection
+  type: WorkItemWidgetType
+}
+
+type LinkedWorkItemTypeConnection {
+  nodes: [LinkedWorkItemType]
+}
+
+type LinkedWorkItemType {
+  linkType: String!
+  workItem: WorkItem
+}
+
+type WorkItemWidgetWeight implements WorkItemWidget {
+  weight: Int
+  type: WorkItemWidgetType
+}
+
+type WorkItemWidgetStatus implements WorkItemWidget {
+  status: WorkItemStatus
+  type: WorkItemWidgetType
+}
+
+type WorkItemStatus {
+  id: GlobalID
+  name: String
+  category: WorkItemStatusCategoryEnum
+}
+
+scalar GlobalID
+
+enum WorkItemStatusCategoryEnum {
+  TRIAGE
+  TO_DO
+  IN_PROGRESS
+  DONE
+  CANCELED
+}
+
+type WorkItemWidgetCustomFields implements WorkItemWidget {
+  customFieldValues: [WorkItemCustomFieldValue!]
+  type: WorkItemWidgetType
+}
+
+interface WorkItemCustomFieldValue {
+  customField: CustomField!
+}
+
+type CustomField {
+  id: IssuablesCustomFieldID!
+  name: String!
+  fieldType: CustomFieldType!
+  selectOptions: [CustomFieldSelectOption!]
+}
+
+scalar IssuablesCustomFieldID
+
+type WorkItemSelectFieldValue implements WorkItemCustomFieldValue {
+  selectedOptions: [CustomFieldSelectOption!]
+  customField: CustomField!
+}
+
+type CustomFieldSelectOption {
+  value: String!
+  id: IssuablesCustomFieldSelectOptionID!
+}
+
+type WorkItemTextFieldValue implements WorkItemCustomFieldValue {
+  value: String
+  customField: CustomField!
+}
+
+type WorkItemNumberFieldValue implements WorkItemCustomFieldValue {
+  value: Float
+  customField: CustomField!
+}
+
+type WorkItemDateFieldValue implements WorkItemCustomFieldValue {
+  value: Date
+  customField: CustomField!
+}
+
+type ProjectPermissions {
+  createWorkItem: Boolean!
+  adminIssue: Boolean!
+  createLabel: Boolean!
+}
+
+type WorkItemTypeConnection {
+  nodes: [WorkItemType]
+}
+
+interface WorkItemWidgetDefinition {
+  type: WorkItemWidgetType!
+}
+
+type WorkItemWidgetDefinitionStatus implements WorkItemWidgetDefinition {
+  allowedStatuses: [WorkItemStatus!]
+  type: WorkItemWidgetType!
+}
+
+type WorkItemWidgetDefinitionCustomFields implements WorkItemWidgetDefinition {
+  customFieldValues: [WorkItemCustomFieldValue!]
+  type: WorkItemWidgetType!
+}
+
+type WorkItemWidgetDefinitionWeight implements WorkItemWidgetDefinition {
+  type: WorkItemWidgetType!
+}
+
+type WorkItemWidgetDefinitionGeneric implements WorkItemWidgetDefinition {
+  type: WorkItemWidgetType!
+}
+
+enum CustomFieldType {
+  SINGLE_SELECT
+  MULTI_SELECT
+  NUMBER
+  TEXT
+  DATE
+}
+
+scalar IssuablesCustomFieldSelectOptionID
+
+enum IssueType {
+  ISSUE
+  INCIDENT
+  TEST_CASE
+  REQUIREMENT
+  TASK
+  TICKET
+  OBJECTIVE
+  KEY_RESULT
+  EPIC
+}
+
+type WorkItemWidgetNotes implements WorkItemWidget {
+  notes(filter: NotesFilterType = ALL_NOTES, before: String, last: Int): NoteConnection!
+  type: WorkItemWidgetType
+}
+
+type NoteConnection {
+  count: Int!
+  pageInfo: PageInfo!
+  nodes: [Note]
+}
+
+enum NotesFilterType {
+  ALL_NOTES
+  ONLY_COMMENTS
+  ONLY_ACTIVITY
+}
+
+type Note {
+  id: NoteID!
+  body: String!
+  internal: Boolean
+  createdAt: Time!
+  updatedAt: Time!
+  author: UserCore
+}
+
+scalar NoteID
+
+input WorkItemCreateInput {
+  namespacePath: ID
+  workItemTypeId: WorkItemsTypeID!
+  title: String!
+  descriptionWidget: WorkItemWidgetDescriptionInput
+  hierarchyWidget: WorkItemWidgetHierarchyCreateInput
+}
+
+type Mutation {
+  workItemCreate(input: WorkItemCreateInput!): WorkItemCreatePayload
+  labelCreate(input: LabelCreateInput!): LabelCreatePayload
+  createNote(input: CreateNoteInput!): CreateNotePayload
+  workItemUpdate(input: WorkItemUpdateInput!): WorkItemUpdatePayload
+}
+
+type WorkItemCreatePayload {
+  errors: [String!]!
+  workItem: WorkItem
+}
+
+scalar LabelID
+
+input LabelCreateInput {
+  projectPath: ID
+  groupPath: ID
+  title: String!
+}
+
+type LabelCreatePayload {
+  errors: [String!]!
+  label: Label
+}
+
+input CreateNoteInput {
+  noteableId: NoteableID!
+  body: String!
+}
+
+type CreateNotePayload {
+  errors: [String!]!
+  note: Note
+}
+
+input WorkItemUpdateInput {
+  id: WorkItemID!
+  title: String
+  stateEvent: WorkItemStateEvent
+  descriptionWidget: WorkItemWidgetDescriptionInput
+  assigneesWidget: WorkItemWidgetAssigneesInput
+  labelsWidget: WorkItemWidgetLabelsUpdateInput
+  startAndDueDateWidget: WorkItemWidgetStartAndDueDateUpdateInput
+  statusWidget: WorkItemWidgetStatusInput
+  customFieldsWidget: [WorkItemWidgetCustomFieldValueInputType!]
+}
+
+type WorkItemUpdatePayload {
+  errors: [String!]!
+  workItem: WorkItem
+}
+
+input WorkItemWidgetDescriptionInput {
+  description: String
+}
+
+input WorkItemWidgetHierarchyCreateInput {
+  parentId: WorkItemID
+}
+
+scalar NoteableID
+
+enum WorkItemStateEvent {
+  REOPEN
+  CLOSE
+}
+
+input WorkItemWidgetAssigneesInput {
+  assigneeIds: [UserID!]!
+}
+
+input WorkItemWidgetLabelsUpdateInput {
+  addLabelIds: [LabelID!]
+  removeLabelIds: [LabelID!]
+}
+
+input WorkItemWidgetStartAndDueDateUpdateInput {
+  dueDate: Date
+  isFixed: Boolean
+}
+
+input WorkItemWidgetStatusInput {
+  status: WorkItemsStatusesStatusID
+}
+
+input WorkItemWidgetCustomFieldValueInputType {
+  customFieldId: IssuablesCustomFieldID!
+  selectedOptionIds: [IssuablesCustomFieldSelectOptionID!]
+}
+
+scalar WorkItemsStatusesStatusID

@@ -72,7 +72,7 @@ import { forgetThreadsOf } from '../threads/store.ts'
 import { putEntries } from '../../handover/store.ts'
 import { endedAfter, isAddressOfMember, isOwnAccount } from './access.ts'
 import { checkConnection, closedDrivesOf, type CheckResult } from './check.ts'
-import { baseAddressOf, ConnectionProblem, credentialKindOf, findsPlaces, isCloud, organisationAddressOf, placesOf, serviceAccountOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
+import { baseAddressOf, ConnectionProblem, credentialKindOf, findsPlaces, githubOwnerAddressOf, gitlabAddressOf, isCloud, organisationAddressOf, placesOf, serviceAccountOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
 import { enqueueSourceRemoval } from './removal.ts'
 import { openSession, problemOf, readCertificate, type ConnectionSession, type FetchRules } from './session.ts'
 import {
@@ -287,6 +287,8 @@ type CalledCreateBody = Exclude<KnowledgeConnectionCreateBody, { kind: 'relay' }
 function targetOf(body: CalledCreateBody): Partial<ConnectionConfig> {
   if (body.kind === 'sharepoint' || body.kind === 'teams') return { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() }
   if (body.kind === 'azure_devops') return { address: organisationAddressOf(body.address), ...(body.tenant && body.clientId ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : {}) }
+  if (body.kind === 'github_issues') return { address: githubOwnerAddressOf(body.address) }
+  if (body.kind === 'gitlab_issues') return { address: gitlabAddressOf(body.address) }
   return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' || body.kind === 'slack' ? {} : { address: baseAddressOf(body.kind, body.address) }
 }
 

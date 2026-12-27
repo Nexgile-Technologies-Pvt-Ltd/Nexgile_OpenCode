@@ -10,7 +10,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { whenWords } from '../knowledge/sources-model'
 import { Section } from './parts'
-import { AZURE_EVENT_KEYS, azureHeader, WEBHOOK_EVENT_KEYS, webhookKey } from './sync-model'
+import { WEBHOOK_BY_HAND, webhookKey } from './sync-model'
 import { useTrackerWords } from './words'
 
 export interface SyncWebhookProps {
@@ -27,7 +27,7 @@ export interface SyncWebhookProps {
 export function SyncWebhook({ view, secret, busy, locale, now, onMake, onRemove }: SyncWebhookProps) {
   const { t } = useTrackerWords(view.tracker.kind)
   const { webhook } = view
-  const azure = view.tracker.kind === 'azure_devops'
+  const byHand = WEBHOOK_BY_HAND[view.tracker.kind]
   const usable = view.canManage && view.enabled && view.tracker.state !== 'disconnected'
   const told = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -47,23 +47,10 @@ export function SyncWebhook({ view, secret, busy, locale, now, onMake, onRemove 
       {webhook?.url && secret && (
         <div ref={told} tabIndex={-1} className="flex min-w-0 flex-col gap-3 rounded-md outline-none" data-sync-webhook-secret="">
           <Notice tone="info">{t('specs.trackers.sync.webhook.once')}</Notice>
-          <p className="text-label-sm">{t(azure ? 'specs.trackers.sync.webhook.stepsAzure' : 'specs.trackers.sync.webhook.steps')}</p>
+          <p className="text-label-sm">{t(byHand.steps)}</p>
           <ToldValues>
-            <ToldValue name="url" label={t('specs.trackers.sync.webhook.url')} value={webhook.url} copy />
-            {azure ? (
-              <>
-                <ToldValue name="secret" label={t('specs.trackers.sync.webhook.header')} value={azureHeader(secret)} copy />
-                <ToldValue name="events" label={t('specs.trackers.sync.webhook.eventsAzure')} value={AZURE_EVENT_KEYS.map((key) => t(key)).join(', ')} />
-                <ToldValue name="details" label={t('specs.trackers.sync.webhook.details')} value={t('specs.trackers.sync.webhook.detailsAzure')} />
-              </>
-            ) : (
-              <>
-                <ToldValue name="secret" label={t('specs.trackers.sync.webhook.secret')} value={secret} copy />
-                <ToldValue name="jql" label={t('specs.trackers.sync.webhook.jql')} value={`project = "${view.tracker.key}"`} copy />
-                <ToldValue name="events" label={t('specs.trackers.sync.webhook.events')} value={WEBHOOK_EVENT_KEYS.map((key) => t(key)).join(', ')} />
-                <ToldValue name="comments" label={t('specs.trackers.sync.webhook.eventsComment')} value={WEBHOOK_EVENT_KEYS.map((key) => t(key)).join(', ')} />
-              </>
-            )}
+            <ToldValue name="url" label={t(byHand.url)} value={webhook.url} copy />
+            {byHand.facts(t, secret, view.tracker.key).map((fact) => <ToldValue key={fact.name} {...fact} />)}
           </ToldValues>
         </div>
       )}

@@ -12,10 +12,11 @@
  *   A priority of None is never sent, because Jira has no such word that is sure.
  * - **The status** is the one a person chose for it, else one that means it by the mapping (JSY-1.2), else the nearest: a
  *   Jira without a status for In review keeps the ticket in progress. A ticket that is in another status of the same
- *   meaning stays there.
+ *   meaning stays there. Where a tracker knows only open and closed, a ticket is open whatever its item does meanwhile.
  */
 import { TRACKER_SENDING_LIMITS, type TrackerCategory, type WorkItemPriority, type WorkItemStatus, type WorkItemTicket, type WorkItemTicketField, type WorkItemTicketProblem } from '@nexgile/platform-client'
 import { cut } from '../jira/fields.ts'
+import { isOpen, onlyClosedOf, onlyOpenOf } from '../mapping.ts'
 import type { FormsThere } from '../products.ts'
 import { labelsHere, sameLabels, short, textHere, type Known, type KnownField } from '../sync/rules.ts'
 
@@ -127,6 +128,8 @@ export function statusesFor(state: WorkItemStatus, { statuses, chosen }: Pick<Me
   const own = statuses.filter((s) => s.means === state && s !== picked)
   if (picked) return { to: [picked, ...own], decided: true }
   if (own.length > 0) return { to: own, decided: false }
+  const open = isOpen(state) ? onlyOpenOf(statuses) : null
+  if (open) return { to: [open], decided: false }
   const near = NEAREST[state].find((other) => statuses.some((s) => s.means === other))
   return { to: near ? statuses.filter((s) => s.means === near) : [], decided: false }
 }
@@ -134,9 +137,13 @@ export function statusesFor(state: WorkItemStatus, { statuses, chosen }: Pick<Me
 /** The statuses for a ticket whose type has none that means `state`. A ticket is not closed as built for want of a word for "dropped". */
 const nearTo = (state: WorkItemStatus, statuses: readonly MeantStatus[]): MeantStatus[] => (state === 'canceled' ? [] : NEAREST[state].flatMap((other) => statuses.filter((s) => s.means === other)))
 
+/** Whether an item that is dropped only closes its ticket: where nothing there says why one was closed, "Closed" is not wrong. */
+const closesOnly = (state: WorkItemStatus, { statuses, forms }: Pick<MeaningsThere, 'statuses' | 'forms'>): boolean => state === 'canceled' && forms.noReasons === true && onlyClosedOf(statuses) !== null
+
 /** Whether a ticket is where an item of this status wants it. */
-function isThere(state: WorkItemStatus, ticket: Pick<TicketNow, 'state' | 'statusId'>, { to, decided }: ReturnType<typeof statusesFor>): boolean {
+function isThere(state: WorkItemStatus, ticket: Pick<TicketNow, 'state' | 'statusId'>, { to, decided }: ReturnType<typeof statusesFor>, mean: Pick<MeaningsThere, 'statuses' | 'forms'>): boolean {
   if (ticket.state === state) return true
+  if (closesOnly(state, mean)) return to.some((s) => s.id === ticket.statusId)
   // closed is told apart by the resolution, not only by the status
   if (state === 'canceled') return to[0]?.means === 'canceled' && to.some((s) => s.id === ticket.statusId)
   if (state === 'done') return ticket.state !== 'canceled' && to.some((s) => s.id === ticket.statusId)
@@ -188,9 +195,9 @@ export function planFor(sends: readonly WorkItemTicketField[], ticket: TicketNow
           problem('status', 'no_status', item.status)
           break
         }
-        const same = isThere(item.status, ticket, found)
+        const same = isThere(item.status, ticket, found, mean)
         const closes = item.status === 'canceled' ? 'dropped' : item.status === 'done' ? 'built' : null
-        if (goes('status', { theirs: ticket.statusName, ours: item.status, same, from: ticket.statusName, to: to[0]!.name })) plan.status = { wanted: to.map(({ id, name }) => ({ id, name })), near: nearTo(item.status, mean.statuses).map(({ id, name }) => ({ id, name })), closes, byResolution: closes === 'dropped' && to[0]!.means !== 'canceled' }
+        if (goes('status', { theirs: ticket.statusName, ours: item.status, same, from: ticket.statusName, to: to[0]!.name })) plan.status = { wanted: to.map(({ id, name }) => ({ id, name })), near: nearTo(item.status, mean.statuses).map(({ id, name }) => ({ id, name })), closes, byResolution: closes === 'dropped' && to[0]!.means !== 'canceled' && !closesOnly(item.status, mean) }
         break
       }
       case 'title': {

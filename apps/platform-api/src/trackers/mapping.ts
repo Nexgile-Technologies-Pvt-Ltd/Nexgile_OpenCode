@@ -93,6 +93,8 @@ export interface Found {
   /** Those its tickets have. */
   resolutions: readonly string[]
   copied: readonly TrackerFieldRef[]
+  /** The ids of the statuses that say so themselves (`TrackerShape.dropped`). */
+  dropped?: readonly string[] | undefined
   ready?: ReadyMapping | undefined
 }
 
@@ -141,7 +143,7 @@ export function resolveMapping(found: Found, kept: TrackerMapping | null, { ofSe
     }),
     statuses: found.statuses.map((s) => {
       const said = status(s, statusNames)
-      return { ...s, to: said?.to ?? own(ready?.statuses, s.id) ?? statusProposal(s), decided: said !== undefined }
+      return { ...s, to: said?.to ?? own(ready?.statuses, s.id) ?? (found.dropped?.includes(s.id) ? 'canceled' : statusProposal(s)), decided: said !== undefined }
     }),
     resolutions: found.resolutions.map((name) => {
       const said = dropped.get(nameKey(name))
@@ -192,6 +194,18 @@ export function stateOf(m: ResolvedMapping): (ticket: Pick<MappedTicket, 'status
   const dropped = new Map(m.resolutions.map((r) => [nameKey(r.name), r.dropped]))
   return (ticket) =>
     ticket.resolution !== null && (dropped.get(nameKey(ticket.resolution)) ?? droppedProposal(ticket.resolution)) ? 'canceled' : (statuses.get(ticket.statusId) ?? statusProposal({ name: ticket.status, category: ticket.category }))
+}
+
+export const isOpen = (status: TrackerStatusTarget): boolean => status !== 'done' && status !== 'canceled'
+/** The status of a project that has only one for everything that is not closed (GitHub and GitLab without statuses of their own); null for others. */
+export function onlyOpenOf<T>(statuses: ReadonlyArray<T & { means: TrackerStatusTarget }>): (T & { means: TrackerStatusTarget }) | null {
+  const open = statuses.filter((s) => isOpen(s.means))
+  return open.length === 1 && open.length < statuses.length ? open[0]! : null
+}
+
+/** Of open and closed alone, the status of all that is closed: it does not say whether a ticket was built. Null where there is more. */
+export function onlyClosedOf<T>(statuses: ReadonlyArray<T & { means: TrackerStatusTarget }>): (T & { means: TrackerStatusTarget }) | null {
+  return statuses.length === 2 && onlyOpenOf(statuses) ? statuses.find((s) => !isOpen(s.means))! : null
 }
 
 /** What a ticket's type becomes. A ticket may have a type or status that the project's list does not name any more. */

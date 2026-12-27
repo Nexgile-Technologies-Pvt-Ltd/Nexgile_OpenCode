@@ -16,6 +16,7 @@ import { TOO_LARGE } from '../../knowledge/connections/session.ts'
 import { mayManageKnowledge } from '../../specs/agent-chat/proposals.ts'
 import { TRACKER_COMMENTS_FLAG } from '../../trackers/comments.ts'
 import { bringFile, TicketFileRefused, type TicketFileProblem } from '../../trackers/files.ts'
+import { ticketKeyIn } from '../../trackers/keys.ts'
 import { connectionProblem, NOT_THE_CONNECTION } from '../../trackers/read.ts'
 import { checkTurnWrite } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -23,7 +24,6 @@ import { requireCodingAgentWrites } from './coding-agent-writes.ts'
 import { knowledgeContextOf } from './create-knowledge-note.ts'
 import { defineSpecsTool } from './define.ts'
 import { authorizeAction, findOne, findVisibleProject, inOrg, organisationsOf } from './lookup.ts'
-import { ticketKeyIn } from './list-tracker-items.ts'
 import { chosenTracker, TICKET_COMMENTS_OFF, ticketToolsOn } from './read-tracker-item.ts'
 
 /** Below the 30 s of the endpoint's requests. */
@@ -56,7 +56,7 @@ export const readTicketFileTool = defineSpecsTool(
       const { added, ...file } = await bringFile(
         { db: app.db, objects: app.objects, connections: app.knowledgeConnections, knowledge: knowledgeContextOf(deps, ctx) },
         org.id,
-        { trackerId: tracker.id, ticket: ticketKeyIn(tracker.kind, input.ticket), file: input.file },
+        { trackerId: tracker.id, ticket: ticketKeyIn(tracker, input.ticket), file: input.file },
         { userId: ctx.principal.userId, meta: ctx.meta },
         ctx.signal,
       )

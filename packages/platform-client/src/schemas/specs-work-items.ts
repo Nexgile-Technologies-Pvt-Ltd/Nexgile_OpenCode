@@ -316,15 +316,23 @@ export const WORK_ITEM_TICKET_PROBLEMS = [
 export type WorkItemTicketProblem = (typeof WORK_ITEM_TICKET_PROBLEMS)[number]
 
 /** The trackers whose tickets work items are kept in step with. */
-export const WORK_ITEM_TICKET_KINDS = ['jira', 'azure_devops'] as const
+export const WORK_ITEM_TICKET_KINDS = ['jira', 'azure_devops', 'github', 'gitlab'] as const
 export type WorkItemTicketKind = (typeof WORK_ITEM_TICKET_KINDS)[number]
 /** What people call the tracker: a name, the same in every language. */
-export const TICKET_KIND_NAMES: Readonly<Record<WorkItemTicketKind, string>> = { jira: 'Jira', azure_devops: 'Azure DevOps' }
-/** Of the kind of a connection (`TRACKER_CONNECTION_KINDS`). */
-export const ticketKindOf = (connection: string): WorkItemTicketKind => (connection === 'azure_devops' ? 'azure_devops' : 'jira')
+export const TICKET_KIND_NAMES: Readonly<Record<WorkItemTicketKind, string>> = { jira: 'Jira', azure_devops: 'Azure DevOps', github: 'GitHub', gitlab: 'GitLab' }
+const TICKET_KIND_OF: ReadonlyMap<string, WorkItemTicketKind> = new Map([['github_issues', 'github'], ['gitlab_issues', 'gitlab'], ...WORK_ITEM_TICKET_KINDS.map((kind) => [kind, kind] as const)])
+/** Of the kind of a connection (`TRACKER_CONNECTION_KINDS`); a ticket's own kind is itself. */
+export const ticketKindOf = (connection: string): WorkItemTicketKind => TICKET_KIND_OF.get(connection) ?? 'jira'
 export const trackerName = (connection: string): string => TICKET_KIND_NAMES[ticketKindOf(connection)]
-/** Of a ticket's key: `#1234` is one of Azure DevOps. */
-export const ticketKindOfKey = (key: string): WorkItemTicketKind => (key.startsWith('#') ? 'azure_devops' : 'jira')
+/**
+ * Of a ticket's key: `#1234` is one of Azure DevOps, `shop#12` an issue of a repository in GitHub, `group/shop#12` one of a
+ * project in GitLab, whose projects are always in a group or a person's space, and `group&5` an epic there.
+ */
+export function ticketKindOfKey(key: string): WorkItemTicketKind {
+  if (key.startsWith('#')) return 'azure_devops'
+  if (/&\d+$/.test(key)) return 'gitlab'
+  return /#\d+$/.test(key) ? (key.includes('/') ? 'gitlab' : 'github') : 'jira'
+}
 
 /** JSY-2: the ticket an item is kept in step with. */
 export const WorkItemTicket = z.strictObject({

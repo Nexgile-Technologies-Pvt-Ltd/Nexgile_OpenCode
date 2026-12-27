@@ -18,7 +18,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ToldValue, ToldValues } from '../components/ToldValues'
 import { saveBlobAs } from '../audit-export'
 import { formatDate, formatShortDateTime } from '../format'
-import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, isAppId, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
+import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, isAppId, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, TRACKER_NEXT_KEYS, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
 import { SERVER_KIND_KEYS } from './relay-git-model'
 import { firstExpiryDay } from './secret-rules'
 import { slackManifest } from './slack-manifest'
@@ -163,7 +163,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
             ))}
           </ul>}
           {c.places.length === 0 && !hasGit && <p className="text-label-sm text-secondary">{t(waits ? 'web.settings.connections.relay.noSourcesYet' : words.noPlaces)}</p>}
-          {isTrackerKind(c.kind) && <p className="text-label-sm text-secondary" data-connection-next="">{t(c.kind === 'azure_devops' ? 'web.settings.connections.azureDevOps.next' : 'web.settings.connections.jira.next')}</p>}
+          {isTrackerKind(c.kind) && <p className="text-label-sm text-secondary" data-connection-next="">{t(TRACKER_NEXT_KEYS[c.kind])}</p>}
         </div>
         {hasGit && <RelayGitServers servers={gitServers} gitPage={gitPage} />}
       </SettingsCard>

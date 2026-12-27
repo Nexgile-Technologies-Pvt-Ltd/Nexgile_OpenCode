@@ -15,6 +15,7 @@ import { inlineText, parseMarkdown, type Block } from '../../legal/markdown'
 import { COMPANY_RIGHT_KEYS, PLACE_RIGHT_KEYS, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, RIGHT_KEYS } from '../../settings/pages/connection-model'
 import { rightsOf } from '../../settings/pages/publish-model'
 import { en } from '../../specs/__tests__/fixtures'
+import { GITHUB_EVENT_KEYS, GITLAB_EVENT_KEYS } from '../../specs/trackers/sync-model'
 import { CONNECTION_GUIDES, GUIDE_FILES, guidePath, guideProblems, GUIDES, isGuide, readGuide, type GuideId } from '../guides'
 
 const REPO = resolve(import.meta.dir, '../../../../..')
@@ -36,7 +37,7 @@ describe('the rights in the code, the form and the guides', () => {
   test('each guide names every right the code asks for, and none that it does not ask for', () => {
     for (const id of SYSTEMS) expect({ id, permissions: permissionsOf(guide(id).blocks).sort() }).toEqual({ id, permissions: asked(id) })
     // the comparison sees something: each guide has its table, but for the relay's: its file says what it reads (SRC-10)
-    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 0, 4, 3, 3, 6, 4])
+    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 0, 4, 3, 3, 2, 3, 6, 4])
   })
 
   test('what only copied permissions need stands apart, in the guides and in the form (SRC-6.3)', () => {
@@ -76,6 +77,17 @@ describe('the rights in the code, the form and the guides', () => {
     for (const [, event] of hooks.matchAll(/'workitem\.([a-z]+)'/g)) expect([event, text.includes(`**Work item ${event}`)]).toEqual([event, true])
   })
 
+  test('the second one of GitHub and of GitLab, which may write, is given the right and the role that the code asks for; the webhook has the events of the form', () => {
+    for (const [kind, folder, names, events] of [['github_issues', 'github', ['GITHUB_WRITER_PERMISSION', 'GITHUB_WRITER_ROLE'], GITHUB_EVENT_KEYS], ['gitlab_issues', 'gitlab', ['GITLAB_WRITER_SCOPE', 'GITLAB_WRITER_ROLE'], GITLAB_EVENT_KEYS]] as const) {
+      const id = CONNECTION_GUIDES[kind]
+      const code = readFileSync(join(REPO, `apps/platform-api/src/trackers/${folder}/writer.ts`), 'utf8')
+      const asksFor = names.map((name) => new RegExp(`${name} = '([^']+)'`).exec(code)![1]!)
+      const tables = guide(id).blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Right' ? [block] : []))
+      expect(tables.flatMap((table) => table.rows.map((row) => inlineText(row[0]!)))).toEqual(asksFor)
+      for (const key of events) expect([key, source(id).includes(`**${en(key)}**`)]).toEqual([key, true])
+    }
+  })
+
   test('the account that publishes approved specs is given the rights that the code asks for, in the words of the form (SRC-17)', () => {
     const kinds = { confluence_cloud: 'connect-confluence', sharepoint: 'connect-sharepoint' } as const
     for (const kind of ['confluence_cloud', 'sharepoint'] as const) {
@@ -98,7 +110,7 @@ describe('the rights in the code, the form and the guides', () => {
   })
 
   test('each permission in the tables has where it is given and why it is needed', () => {
-    for (const id of GUIDES) for (const block of guide(id).blocks) if (block.type === 'table') for (const row of block.rows) for (const cell of row) expect(inlineText(cell).length).toBeGreaterThan(3)
+    for (const id of GUIDES) for (const block of guide(id).blocks) if (block.type === 'table') for (const row of block.rows) for (const cell of row) expect(inlineText(cell).length).toBeGreaterThan(2) // the shortest one is GitLab's `api`
   })
 
   test('the form has one sentence for each right, in words and not in the name again', () => {
@@ -137,7 +149,7 @@ describe('the texts', () => {
   test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
     for (const id of ACCOUNTS) {
       const { title, blocks } = guide(id)
-      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|Figma|Slack|Microsoft Teams|your own network) to Nexgile Specs|(?:GitLab|Azure DevOps|Bitbucket|a Bitbucket Data Center server|another Git server|a Git server in your own network) to Nexgile)$/)
+      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|GitHub Issues|GitLab Issues|Figma|Slack|Microsoft Teams|your own network) to Nexgile Specs|(?:GitLab|Azure DevOps|Bitbucket|a Bitbucket Data Center server|another Git server|a Git server in your own network) to Nexgile)$/)
       const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
       for (const wanted of ['What the check does', 'What Nexgile keeps, and for how long', 'How to stop it', 'For your firewall and your logs']) expect(headings).toContain(wanted)
       const text = source(id)

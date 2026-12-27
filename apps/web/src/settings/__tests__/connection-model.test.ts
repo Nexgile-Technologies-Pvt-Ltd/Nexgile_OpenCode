@@ -8,6 +8,7 @@ import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONN
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../shell/__tests__/fake-fetch'
 import { en } from '../../specs/__tests__/fixtures'
+import { connectionsPath } from '../../specs/paths'
 import {
   connectionProblem,
   connectProblems,
@@ -21,6 +22,7 @@ import {
   isOldRelay,
   isNotStarted,
   isUnpaired,
+  kindAsked,
   relayRefreshMs,
   linesOf,
   pairCommand,
@@ -28,6 +30,7 @@ import {
   problemKey,
   refusedKey,
   shortPlaceName,
+  TRACKER_NEXT_KEYS,
   wasPaired,
   withoutCredential,
   writerBody,
@@ -42,7 +45,7 @@ const KEY = '-----BEGIN PRIVATE KEY-----\nmade up\n-----END PRIVATE KEY-----'
 const KEY_FILE = JSON.stringify({ type: 'service_account', client_email: 'reader@fabrikam-docs.iam.gserviceaccount.test', private_key_id: 'made-up', private_key: KEY })
 const SIGNING_SECRET = 'f1'.repeat(16)
 
-const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'azureToken' | 'azureSecret' | 'azureCertificate' | 'figma' | 'google' | 'notion' | 'relay' | 'slack' | 'teams' | 'teamsCertificate', ConnectionForm> = {
+const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'azureToken' | 'azureSecret' | 'azureCertificate' | 'githubIssues' | 'gitlabIssues' | 'figma' | 'google' | 'notion' | 'relay' | 'slack' | 'teams' | 'teamsCertificate', ConnectionForm> = {
   secret: { ...emptyForm('sharepoint'), name: ' Handbook ', tenant: ' fabrikam.onmicrosoft.test ', clientId: ` ${APP}\n`, secret: ' made-up-secret ', places: 'https://fabrikam.sharepoint.com/sites/handbook\n\n  https://fabrikam.sharepoint.com/sites/people  \nhttps://fabrikam.sharepoint.com/sites/handbook', ends: '2027-06-30' },
   certificate: { ...emptyForm('sharepoint'), name: 'Handbook', tenant: '3f0c0b2e-0000-4000-a000-000000000001', clientId: APP, proof: 'certificate', certificate: `${CERTIFICATE}\n`, privateKey: KEY, places: 'https://fabrikam.sharepoint.com', ends: '2020-01-01' },
   cloud: { ...emptyForm('confluence_cloud'), name: 'Wiki', address: ' https://fabrikam.atlassian.net ', token: 'made-up-token', places: 'SHOP' },
@@ -52,6 +55,8 @@ const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJi
   azureToken: { ...emptyForm('azure_devops'), name: 'Boards', address: ' https://dev.azure.com/fabrikam ', proof: 'token', token: 'made-up-token', places: 'Online shop' },
   azureSecret: { ...emptyForm('azure_devops'), name: 'Boards', address: 'fabrikam', proof: 'secret', tenant: 'fabrikam.test', clientId: APP, secret: 'made-up-secret' },
   azureCertificate: { ...emptyForm('azure_devops'), name: 'Boards', address: 'fabrikam', tenant: 'fabrikam.test', clientId: APP, certificate: CERTIFICATE, privateKey: KEY },
+  githubIssues: { ...emptyForm('github_issues'), name: 'Issues', address: ' https://github.com/contoso ', token: ' made-up-token ', places: 'shop\nreturns' },
+  gitlabIssues: { ...emptyForm('gitlab_issues'), name: 'Issues', address: 'https://gitlab.fabrikam.test', token: 'made-up-token' },
   figma: { ...emptyForm('figma'), name: 'Designs', token: 'made-up-token', ends: '2027-01-30' },
   notion: { ...emptyForm('notion'), name: 'Pages', token: ' made-up-notion-token ' },
   slack: { ...emptyForm('slack'), name: 'Chat', token: ' made-up-bot-token ', signingSecret: ` ${SIGNING_SECRET}\n` },
@@ -89,6 +94,9 @@ describe('what is sent', () => {
     expect(createBody({ ...forms.azureToken, tenant: 'fabrikam.test', clientId: APP, secret: 'left-over' }, false)).toEqual({ kind: 'azure_devops', name: 'Boards', address: 'https://dev.azure.com/fabrikam', credential: { token: 'made-up-token' }, credentialExpiresAt: null, places: ['Online shop'] })
     expect(createBody({ ...forms.azureSecret, token: 'left-over' }, false)).toEqual({ kind: 'azure_devops', name: 'Boards', address: 'fabrikam', tenant: 'fabrikam.test', clientId: APP, credential: { secret: 'made-up-secret' }, credentialExpiresAt: null, places: [] })
     expect(createBody(forms.azureCertificate, false)).toMatchObject({ credential: { certificate: CERTIFICATE, privateKey: KEY }, credentialExpiresAt: null })
+    // the two trackers with a token alone; what was typed for an application is not sent
+    expect(createBody({ ...forms.githubIssues, tenant: 'left over', clientId: APP, secret: 'left-over' }, false)).toEqual({ kind: 'github_issues', name: 'Issues', address: 'https://github.com/contoso', credential: { token: 'made-up-token' }, credentialExpiresAt: null, places: ['shop', 'returns'] })
+    expect(createBody(forms.gitlabIssues, false)).toEqual({ kind: 'gitlab_issues', name: 'Issues', address: 'https://gitlab.fabrikam.test', credential: { token: 'made-up-token' }, credentialExpiresAt: null, places: [] })
     // DSI-5: Figma has one address, and each project chooses its files
     expect(createBody({ ...forms.figma, address: 'https://left.over.test', places: 'left over' }, false)).toEqual({ kind: 'figma', name: 'Designs', credential: { token: 'made-up-token' }, credentialExpiresAt: new Date(2027, 0, 30).toISOString() })
     // SRC-12: what is shared with Notion's connection is found, so nothing but its token is sent
@@ -123,7 +131,7 @@ describe('what is sent', () => {
     expect(writerBody(forms.azureSecret)).toEqual({ credential: { tenant: 'fabrikam.test', clientId: APP, secret: 'made-up-secret' }, credentialExpiresAt: null })
     expect(writerBody(forms.azureCertificate)).toEqual({ credential: { tenant: 'fabrikam.test', clientId: APP, certificate: CERTIFICATE, privateKey: KEY }, credentialExpiresAt: null })
     expect(writerBody(forms.jira)).toEqual({ credential: { token: 'made-up-token' }, credentialExpiresAt: null })
-    for (const form of [forms.azureToken, forms.azureSecret, forms.azureCertificate, forms.jira, forms.ownJira]) expect(TrackerSendingBody.safeParse(writerBody(form)).success).toBe(true)
+    for (const form of [forms.azureToken, forms.azureSecret, forms.azureCertificate, forms.jira, forms.ownJira, forms.githubIssues, forms.gitlabIssues]) expect(TrackerSendingBody.safeParse(writerBody(form)).success).toBe(true)
     // a new credential of the connection keeps its application, one that writes has none yet
     expect(Object.keys(writerProblems({ ...forms.azureSecret, tenant: '', clientId: '' }, NOW)).sort()).toEqual(['clientId', 'tenant'])
     expect(credentialFormProblems({ ...forms.azureSecret, tenant: '', clientId: '' }, NOW)).toEqual({})
@@ -156,7 +164,7 @@ describe('what is wrong before anything is sent', () => {
     expect(fields('sharepoint')).toEqual(['clientId', 'name', 'places', 'secret', 'tenant'])
     expect(fields('sharepoint', { proof: 'certificate' })).toEqual(['certificate', 'clientId', 'name', 'places', 'privateKey', 'tenant'])
     for (const kind of ['confluence_cloud', 'confluence_datacenter'] as const) expect(fields(kind)).toEqual(['address', 'name', 'places', 'token'])
-    for (const kind of ['jira_cloud', 'jira_datacenter'] as const) expect(fields(kind)).toEqual(['address', 'name', 'token'])
+    for (const kind of ['jira_cloud', 'jira_datacenter', 'github_issues', 'gitlab_issues'] as const) expect(fields(kind)).toEqual(['address', 'name', 'token'])
     expect(fields('google_drive')).toEqual(['keyFile', 'name'])
     expect(fields('notion')).toEqual(['name', 'token'])
     expect(fields('relay')).toEqual(['name'])
@@ -218,6 +226,19 @@ describe('what is wrong before anything is sent', () => {
   test('nothing of a credential is left when a dialog closes', () => {
     expect(JSON.stringify([forms.secret, forms.certificate, forms.cloud, forms.google, forms.notion, forms.slack, forms.teams, forms.teamsCertificate].map(withoutCredential))).not.toMatch(/made-up|f1f1|made up|BEGIN|service_account/)
     expect(withoutCredential(forms.secret)).toMatchObject({ name: ' Handbook ', places: forms.secret.places })
+  })
+})
+
+describe('a form that another page asks for', () => {
+  test('its kind is in the address; what is no kind opens nothing', () => {
+    for (const kind of KNOWLEDGE_CONNECTION_KINDS) expect(kindAsked(`?connect=${kind}`)).toBe(kind)
+    for (const search of ['', '?connect=', '?connect=github', '?connect=__proto__', '?other=jira_cloud', '?connect=Jira_cloud']) expect([search, kindAsked(search)]).toEqual([search, null])
+    expect(kindAsked(new URL(connectionsPath('acme', 'gitlab_issues'), 'https://app.test').search)).toBe('gitlab_issues')
+    expect(new URL(connectionsPath('acme'), 'https://app.test').search).toBe('')
+  })
+
+  test('each tracker says what comes after it', () => {
+    for (const key of Object.values(TRACKER_NEXT_KEYS)) expect(en(key)).toMatch(/^[A-Z].*\.$/)
   })
 })
 

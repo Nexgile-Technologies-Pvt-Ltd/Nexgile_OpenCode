@@ -1,9 +1,9 @@
 /**
- * JSY-2.1 (#1090): the messages of a tracker's webhook, `POST /api/v1/webhooks/jira/:hookId` and, for Azure DevOps (JSY-4),
- * `POST /api/v1/webhooks/azure-boards/:hookId`, in this order: the route's limit of 5 MiB (413) → the webhook with this id
+ * JSY-2.1 (#1090): the messages of a tracker's webhook, `POST /api/v1/webhooks/jira/:hookId`, for Azure DevOps (JSY-4)
+ * `…/azure-boards/:hookId`, for GitHub `…/github-issues/:hookId` and for GitLab `…/gitlab-issues/:hookId`, in this order: the route's limit of 5 MiB (413) → the webhook with this id
  * (401 for none, and for one of the other tracker, like for a wrong signature) → the proof: `X-Hub-Signature`, the HMAC of
- * the raw body with the webhook's secret, from Jira, and the secret itself in `X-Nexgile-Secret` from Azure DevOps, which
- * signs nothing (401; an audit entry at most once a minute, and the page says so) → at most 50 a second for one webhook
+ * the raw body with the webhook's secret, from Jira (GitHub's is `X-Hub-Signature-256`), and the secret itself from Azure DevOps
+ * (`X-Nexgile-Secret`) and GitLab (`X-Gitlab-Token`), of which the first signs nothing and the second did not always (401; an audit entry at most once a minute, and the page says so) → at most 50 a second for one webhook
  * (more are dropped and still answered 202) → the ticket's id out of the body → 202.
  *
  * **What a message says is not used, only which ticket it is about.** The ticket is then read from the tracker, once for all
@@ -29,17 +29,47 @@ export const HOOK_SECRET_LABEL = 'tracker-webhook-secret'
 const EVENTS = /^(?:jira:issue|comment)_(?:created|updated|deleted)$/
 const utf8 = new TextDecoder('utf-8', { fatal: true })
 
-/** Who sends a message: how it proves it, in which header, and which ticket it is about. */
+/** The project whose webhook it is: one of a whole organisation or group tells of other projects too. */
+export interface HookProject {
+  externalId: string
+  key: string
+}
+
+/** An issue, a comment on one, or one that was put under another. A pull request has a number of the same list. */
+export function githubIssueOf(body: unknown, project: HookProject): string | null {
+  if (!isObject(body) || !isObject(body.repository) || typeof body.repository.name !== 'string' || body.repository.name.toLowerCase() !== project.key.toLowerCase()) return null
+  const issue = isObject(body.sub_issue) ? body.sub_issue : body.issue
+  return isObject(issue) && !isObject(issue.pull_request) ? numberIdOf(issue.number) : null
+}
+/** GitHub sends a form unless somebody chose JSON; what is signed is the form then. */
+const githubText = (text: string): string => (text.startsWith('payload=') ? (new URLSearchParams(text).get('payload') ?? '') : text)
+
+const GITLAB_ITEMS = new Set(['issue', 'work_item', 'incident'])
+/** An issue or another work item, or a comment on one. Its `id` is the number among all of GitLab. */
+export function gitlabItemOf(body: unknown, project: HookProject): string | null {
+  if (!isObject(body) || !isObject(body.project) || numberIdOf(body.project.id) !== project.externalId) return null
+  const item = body.object_kind === 'note' ? body.issue : typeof body.object_kind === 'string' && GITLAB_ITEMS.has(body.object_kind) ? body.object_attributes : null
+  return isObject(item) ? numberIdOf(item.id) : null
+}
+
+const signed = (body: Uint8Array, proof: string | null, secret: string) => checkSignature(body, proof, [secret])
+const told = (_body: Uint8Array, proof: string | null, secret: string) => holdsSecret(proof, secret)
+const asItIs = (text: string): string => text
+
+/** Who sends a message: how it proves it, in which header, how it is written, and which ticket it is about. */
 export const WEBHOOK_SENDERS = {
   jira: {
     header: 'X-Hub-Signature',
-    check: (body: Uint8Array, proof: string | null, secret: string) => checkSignature(body, proof, [secret]),
+    check: signed,
+    json: asItIs,
     ticketOf: (body: unknown) => (isObject(body) && typeof body.webhookEvent === 'string' && EVENTS.test(body.webhookEvent) && isObject(body.issue) ? numberIdOf(body.issue.id) : null),
   },
-  azure_devops: { header: SECRET_HEADER, check: (_body: Uint8Array, proof: string | null, secret: string) => holdsSecret(proof, secret), ticketOf: workItemOf },
+  azure_devops: { header: SECRET_HEADER, check: told, json: asItIs, ticketOf: workItemOf },
+  github_issues: { header: 'X-Hub-Signature-256', check: signed, json: githubText, ticketOf: githubIssueOf },
+  gitlab_issues: { header: 'X-Gitlab-Token', check: told, json: asItIs, ticketOf: gitlabItemOf },
 } as const
 export type WebhookSender = keyof typeof WEBHOOK_SENDERS
-const senderOf = (kind: string): WebhookSender => (kind === 'azure_devops' ? 'azure_devops' : 'jira')
+const senderOf = (kind: string): WebhookSender => (Object.hasOwn(WEBHOOK_SENDERS, kind) ? (kind as WebhookSender) : 'jira')
 
 export interface WebhookDeps {
   db: Db
@@ -77,8 +107,8 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
   }
   const [hook] = await deps.db.system(
     'webhook.route',
-    (tx) => tx.named('trackers.hook.find')<{ orgId: string; trackerId: string; kind: string; secret: Uint8Array; on: boolean }>`
-      select s.org_id as "orgId", s.tracker_id as "trackerId", p.kind, s.hook_secret as secret, s.state = 'on' and p.state = 'active' as on
+    (tx) => tx.named('trackers.hook.find')<{ orgId: string; trackerId: string; kind: string; externalId: string; key: string; secret: Uint8Array; on: boolean }>`
+      select s.org_id as "orgId", s.tracker_id as "trackerId", p.kind, p.external_id as "externalId", p.key, s.hook_secret as secret, s.state = 'on' and p.state = 'active' as on
       from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id join organizations o on o.id = s.org_id
       where s.hook_id = ${message.hookId} and o.deleted_at is null and o.suspended_at is null`,
     { name: 'trackers.webhook' },
@@ -108,11 +138,11 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
   if (await message.overLimit(message.hookId)) return answer('dropped', { org_id: orgId, tracker_id: trackerId, limit_per_second: TRACKER_SYNC_LIMITS.webhooksPerSecond })
   let body: unknown
   try {
-    body = JSON.parse(utf8.decode(message.body))
+    body = JSON.parse(sender.json(utf8.decode(message.body)))
   } catch {
     return answer('not_json', { org_id: orgId, tracker_id: trackerId })
   }
-  const ticket = hook.on && deps.enabled(orgId) ? sender.ticketOf(body) : null
+  const ticket = hook.on && deps.enabled(orgId) ? sender.ticketOf(body, hook) : null
   await deps.db.withOrg(
     orgId,
     async (tx) => {

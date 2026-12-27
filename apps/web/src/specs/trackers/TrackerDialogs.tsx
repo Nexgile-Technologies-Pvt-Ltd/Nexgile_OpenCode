@@ -12,7 +12,7 @@
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, isTrackerKind, TRACKER_LIMITS, trackerName, type KnowledgeConnection, type Tracker, type TrackerChoices, type TrackerCommentReading, type TrackerDetail, type TrackerUpdateBody } from '@nexgile/platform-client'
+import { createIdempotencyKey, isTrackerKind, ticketKindOf, TRACKER_LIMITS, trackerName, type KnowledgeConnection, type Tracker, type TrackerChoices, type TrackerCommentReading, type TrackerDetail, type TrackerUpdateBody, type WorkItemTicketKind } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -23,6 +23,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { connectionsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { commentReadingKeys, commentReadings, FIELD_KIND_KEYS, namesIn, namesProblem, trackerProblem } from './model'
+import { TRACKER_HOMES } from './where-model'
 import { useTrackerWords } from './words'
 
 /** After the last key, before the projects are searched. */
@@ -37,11 +38,13 @@ export interface AddTrackersDialogProps {
   /** The projects of this Specs project, to say which are copied already. */
   trackers: readonly Tracker[]
   client: SpecsClient
+  /** The tracker to start with; the first connection that works without it. */
+  of?: WorkItemTicketKind
   onAdded(tracker: TrackerDetail): void
   onClose(): void
 }
 
-export function AddTrackersDialog({ orgId, orgSlug, projectId, trackers, client, onAdded, onClose }: AddTrackersDialogProps) {
+export function AddTrackersDialog({ orgId, orgSlug, projectId, trackers, client, of, onAdded, onClose }: AddTrackersDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [connections, setConnections] = useState<KnowledgeConnection[] | SpecsProblem | null>(null)
@@ -59,11 +62,12 @@ export function AddTrackersDialog({ orgId, orgSlug, projectId, trackers, client,
     try {
       const mine = (await client.call('specs.knowledgeConnections.list', { params: { orgId } })).connections.filter((c) => isTrackerKind(c.kind))
       setConnections(mine)
-      setConnectionId((mine.find((c) => c.state === 'ok') ?? mine[0])?.id ?? null)
+      const meant = mine.some((c) => ticketKindOf(c.kind) === of) ? mine.filter((c) => ticketKindOf(c.kind) === of) : mine
+      setConnectionId((meant.find((c) => c.state === 'ok') ?? meant[0])?.id ?? null)
     } catch (error) {
       setConnections(trackerProblem(error))
     }
-  }, [client, orgId])
+  }, [client, of, orgId])
   useEffect(() => void readConnections(), [readConnections])
 
   useEffect(() => {
@@ -128,7 +132,10 @@ export function AddTrackersDialog({ orgId, orgSlug, projectId, trackers, client,
       {connections !== null && !Array.isArray(connections) && <SpecsProblemNotice problem={connections} onRetry={() => void readConnections()} />}
       {Array.isArray(connections) && connections.length === 0 && (
         <Notice tone="info">
-          {t('specs.trackers.add.noConnection')} <ShellLink href={connectionsPath(orgSlug)} className="underline underline-offset-2" data-tracker-connect="">{t('specs.trackers.add.connect')}</ShellLink>
+          <span className="flex flex-wrap gap-x-4 gap-y-1">
+            {t('specs.trackers.add.noConnection')}
+            {TRACKER_HOMES.map((home) => <ShellLink key={home.kind} href={connectionsPath(orgSlug, home.connects)} className="underline underline-offset-2" data-tracker-connect={home.kind}>{t(home.name)}</ShellLink>)}
+          </span>
         </Notice>
       )}
       {Array.isArray(connections) && connections.length > 0 && (
@@ -141,6 +148,7 @@ export function AddTrackersDialog({ orgId, orgSlug, projectId, trackers, client,
               </select>
             </div>
           )}
+          <p className="text-label-sm"><ShellLink href={connectionsPath(orgSlug)} className="underline underline-offset-2" data-tracker-another="">{t('specs.trackers.add.another')}</ShellLink></p>
           <TextField id={`${id}-search`} type="search" label={t('specs.trackers.add.search')} hint={t('specs.trackers.add.searchHint')} value={search} maxLength={100} autoComplete="off" onChange={(event) => setSearch(event.target.value)} data-tracker-search="" />
           <p role="status" className="sr-only" data-tracker-said="">{said}</p>
           <SpecsProblemNotice problem={problem} />

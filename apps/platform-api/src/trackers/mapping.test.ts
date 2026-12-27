@@ -48,6 +48,12 @@ describe('the first proposal', () => {
     ['In Progress', 'doing', 'in_progress'], ['Code Review', 'doing', 'in_review'], ['In Prüfung', 'doing', 'in_review'], ['QA', 'doing', 'in_review'], ['Blocked', 'doing', 'blocked'], ['Wartet auf Kunde', 'doing', 'blocked'], ['Umsetzung', 'doing', 'in_progress'],
     ['Done', 'done', 'done'], ['Closed', 'done', 'done'], ['Tested', 'done', 'done'], ['Terminé', 'done', 'done'], ['Abgelehnt', 'done', 'canceled'], ['Cancelled', 'done', 'canceled'], ['Annulé', 'done', 'canceled'],
   ]
+  test('a status that the tracker calls closed without being built is dropped, whatever a team named it; a person may decide otherwise', () => {
+    const found: Found = { types: [], statuses: [{ id: 'a', name: 'Ab ins Archiv', category: 'done' }, { id: 'b', name: 'Fertig', category: 'done' }], resolutions: [], copied: [], dropped: ['a'] }
+    expect(resolveMapping(found, null).statuses.map((x) => x.to)).toEqual(['canceled', 'done'])
+    const kept = { ...keptOf(resolveMapping(found, null)), statuses: [{ id: 'a', name: 'Ab ins Archiv', to: 'done' as const }] }
+    expect(resolveMapping(found, kept).statuses.map((x) => x.to)).toEqual(['done', 'done'])
+  })
   test.each(statuses)('the status %s (%s): %s', (name, category, to) => expect(statusProposal({ name, category })).toBe(to as never))
 
   test('a resolution that says a ticket was closed without being built', () => {

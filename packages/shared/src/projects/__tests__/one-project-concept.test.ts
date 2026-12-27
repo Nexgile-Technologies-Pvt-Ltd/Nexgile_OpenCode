@@ -160,6 +160,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isBitbucketKey = (key: string) => key.startsWith('web.settings.git.bitbucket.') || key === 'web.settings.git.type.bitbucketProject';
   // #1134: GitLab calls a repository's home a project, and its access tokens are of a project or a group; the web app's page of Git says so
   const isGitLabKey = (key: string) => key.startsWith('web.settings.git.gitlab.');
+  // the same of GitLab's issues on the page of Connections; and of GitHub's that their repositories are chosen in a Specs project
+  const isIssuesKey = (key: string) => ['web.settings.connections.gitlabIssues.', 'web.settings.connections.right.gitlab', 'web.settings.connections.githubIssues.next'].some((start) => key.startsWith(start));
   // SGN-10: the email that invites somebody from outside to a whole Specs project says so, and not which (the address may be mistyped)
   const isGuestInvitationKey = (key: string) => key.startsWith('web.notifications.email.guest.invitation_received.');
   // #1123: before the workspace of a Specs project's agent is deleted, the web app names that project
@@ -195,7 +197,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });

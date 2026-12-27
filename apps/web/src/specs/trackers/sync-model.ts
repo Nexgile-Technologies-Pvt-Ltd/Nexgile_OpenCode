@@ -119,6 +119,57 @@ export const WEBHOOK_EVENT_KEYS = ['specs.trackers.sync.webhook.event.created', 
 export const AZURE_EVENT_KEYS = ['specs.trackers.sync.webhook.event.azureCreated', 'specs.trackers.sync.webhook.event.azureUpdated', 'specs.trackers.sync.webhook.event.azureDeleted', 'specs.trackers.sync.webhook.event.azureRestored', 'specs.trackers.sync.webhook.event.azureCommented'] as const
 /** The header that carries the secret, as the form there takes it. */
 export const azureHeader = (secret: string): string => `X-Nexgile-Secret:${secret}`
+/** In GitHub, by the names of its form: issues, their comments, and what is put under what. */
+export const GITHUB_EVENT_KEYS = ['specs.trackers.sync.webhook.event.githubIssues', 'specs.trackers.sync.webhook.event.githubComments', 'specs.trackers.sync.webhook.event.githubSubIssues'] as const
+/** In GitLab, by the names of its form; what is confidential has events of its own. */
+export const GITLAB_EVENT_KEYS = ['specs.trackers.sync.webhook.event.gitlabItems', 'specs.trackers.sync.webhook.event.gitlabConfidentialItems', 'specs.trackers.sync.webhook.event.gitlabComments', 'specs.trackers.sync.webhook.event.gitlabConfidentialComments'] as const
+
+/** One line of what somebody enters to make the webhook by hand: a label and its value as the form there names them. */
+export interface HandFact {
+  name: string
+  label: string
+  value: string
+  copy?: true
+}
+type Words = (key: string) => string
+const listed = (t: Words, keys: readonly string[]) => keys.map((key) => t(key)).join(', ')
+const inJira = (t: Words, secret: string, project: string): HandFact[] => [
+  { name: 'secret', label: t('specs.trackers.sync.webhook.secret'), value: secret, copy: true },
+  { name: 'jql', label: t('specs.trackers.sync.webhook.jql'), value: `project = "${project}"`, copy: true },
+  { name: 'events', label: t('specs.trackers.sync.webhook.events'), value: listed(t, WEBHOOK_EVENT_KEYS) },
+  { name: 'comments', label: t('specs.trackers.sync.webhook.eventsComment'), value: listed(t, WEBHOOK_EVENT_KEYS) },
+]
+/** Where the webhook is made by hand in each tracker, what its address is called there, and what else is entered. */
+export const WEBHOOK_BY_HAND: Readonly<Record<Tracker['kind'], { steps: string; url: string; facts(t: Words, secret: string, project: string): HandFact[] }>> = {
+  jira_cloud: { steps: 'specs.trackers.sync.webhook.steps', url: 'specs.trackers.sync.webhook.url', facts: inJira },
+  jira_datacenter: { steps: 'specs.trackers.sync.webhook.steps', url: 'specs.trackers.sync.webhook.url', facts: inJira },
+  azure_devops: {
+    steps: 'specs.trackers.sync.webhook.stepsAzure',
+    url: 'specs.trackers.sync.webhook.url',
+    facts: (t, secret) => [
+      { name: 'secret', label: t('specs.trackers.sync.webhook.header'), value: azureHeader(secret), copy: true },
+      { name: 'events', label: t('specs.trackers.sync.webhook.eventsAzure'), value: listed(t, AZURE_EVENT_KEYS) },
+      { name: 'details', label: t('specs.trackers.sync.webhook.details'), value: t('specs.trackers.sync.webhook.detailsAzure') },
+    ],
+  },
+  github_issues: {
+    steps: 'specs.trackers.sync.webhook.stepsGithub',
+    url: 'specs.trackers.sync.webhook.payloadUrl',
+    facts: (t, secret) => [
+      { name: 'type', label: t('specs.trackers.sync.webhook.contentType'), value: 'application/json' },
+      { name: 'secret', label: t('specs.trackers.sync.webhook.secret'), value: secret, copy: true },
+      { name: 'events', label: t('specs.trackers.sync.webhook.eventsGithub'), value: listed(t, GITHUB_EVENT_KEYS) },
+    ],
+  },
+  gitlab_issues: {
+    steps: 'specs.trackers.sync.webhook.stepsGitlab',
+    url: 'specs.trackers.sync.webhook.url',
+    facts: (t, secret) => [
+      { name: 'secret', label: t('specs.trackers.sync.webhook.secretToken'), value: secret, copy: true },
+      { name: 'events', label: t('specs.trackers.sync.webhook.eventsGitlab'), value: listed(t, GITLAB_EVENT_KEYS) },
+    ],
+  },
+}
 
 // ── what is sent to the tracker ─────────────────────────────────────────────────────
 
