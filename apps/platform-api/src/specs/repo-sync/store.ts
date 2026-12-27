@@ -388,6 +388,14 @@ export async function openExportFor(tx: OrgTx, projectId: string, repositoryId: 
   return rows[0] ?? null
 }
 
+/** Whether an export of any project made `branch` of the Git repository. True before the export knows its pull request: a webhook can be faster. */
+export async function isExportBranch(tx: OrgTx, gitRepositoryId: string, branch: string): Promise<boolean> {
+  const rows = await tx.named('specs.repo_sync.export.of_branch')<{ id: string }>`
+    select e.id from spec_exports e join spec_project_repositories c on c.id = e.repository_id and c.org_id = e.org_id
+    where e.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId} and e.branch = ${branch} limit 1`
+  return rows.length > 0
+}
+
 /** The export's JSON (the API's `SpecExport`). */
 export function exportJson(e: ExportRow, repository: string): SpecExport {
   return {

@@ -28,6 +28,9 @@ A pull request is linked to an item when it names the item's key (`NEX-12`):
   (`Fixes`, `Closes`, `Resolves`, `Implements`, `Completes`, `Finishes` or `Work item:`), also for several keys
   (`Fixes NEX-12 and NEX-14`) and for the list under a line that ends in such a word. When nothing says it, every key of
   the description is linked.
+- The pull request of an [export of documents](repository.md) lists the work items of its specs in its description. That
+  list links nothing and its merge finishes nothing: the pull request holds the documents, not the work. A key somebody
+  writes into its title counts as in any other pull request.
 - The key's project must be connected to the pull request's repository, and the item must exist. A key of another
   project, of another organisation, or in lower case in the title or description is not linked.
 - At most 20 items are linked from one pull request; an item has at most 50 links.

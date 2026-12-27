@@ -10,7 +10,8 @@
  * 1. The projects of the organisation connected to the repository (not archived). None: nothing is done.
  * 2. Mentions (`mentions.ts`) whose key is one of those projects' and whose item exists are linked (origin `mention`),
  *    at most `MENTIONS_PER_PR`. A pull request linked to the item already (any origin), or whose link to it a person
- *    removed, is not linked again.
+ *    removed, is not linked again. The description of an export (SPC-13) is Nexgile's own text, with every work item of
+ *    the documents in it: it says nothing about work that the pull request does, so only its title and branch count.
  * 3. Each active link of the pull request in those projects gets the pull request's `ref`; a pull request GitHub no
  *    longer returns keeps its state and gets `staleSince`.
  * 4. The status rules (`status-rules.ts`) run for the items whose link is new or whose state changed, with the
@@ -23,6 +24,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { WorkItemStatus } from '@nexgile/platform-client'
 import { readOnlyRow } from '../authz.ts'
+import { isExportBranch } from '../repo-sync/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { applyStatusFromGitHub, linkPullRequestFromGitHub } from '../work-items/service.ts'
 import type { WorkItemsContext } from '../work-items/service.ts'
@@ -174,9 +176,12 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
 
   // 2. links from mentions
   const fresh = new Set<string>()
+  const exported = !!node && (await isExportBranch(tx, repo.id, node.headRefName))
+  const named = new Set<string>()
   if (node && ref) {
-    const { items, overLimit } = await mentionedItems(tx, mentionedKeys({ title: node.title, body: node.body, headRef: node.headRefName }), projects)
+    const { items, overLimit } = await mentionedItems(tx, mentionedKeys({ title: node.title, body: exported ? null : node.body, headRef: node.headRefName }), projects)
     out.overLimit = overLimit
+    for (const item of items) named.add(item.id)
     for (const item of items) {
       // linked already with any origin, or a link a person removed: never added again by a mention
       if (links.some((l) => l.itemId === item.id)) continue
@@ -200,9 +205,11 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
     await tx.named('specs.pr_sync.link_ref')`
       update work_item_links set ref = ${JSON.stringify(next)}::text::jsonb where id = ${link.id} and org_id = ${tx.orgId}`
     if (!fresh.has(link.id)) out.refreshed += 1
+    link.ref = next
+    // the description of an export linked the item, before such descriptions stopped counting: its merge finishes nothing
+    if (exported && link.origin === 'mention' && !named.has(link.itemId)) continue
     if (fresh.has(link.id) || (before.state ?? null) !== (next.state ?? null)) changedItems.add(link.itemId)
     if (!fresh.has(link.id) && isOpen(before.state) && !isOpen(next.state)) endedItems.add(link.itemId)
-    link.ref = next
   }
 
   // 4. the status rules
