@@ -160,7 +160,7 @@
 }
 .auth-card .auth-code { min-height: 3.5rem; padding-inline: 1.125rem; font-size: 1.5rem; font-weight: 600; }
 .auth-alternate { color: var(--text-secondary); text-align: center; }
-.auth-panel:has([data-sign-in-work-email]) .auth-alternate {
+.auth-panel:has(.auth-work-email) .auth-alternate {
   padding-block-start: .875rem;
   border-top: 1px solid var(--border);
 }
@@ -468,8 +468,8 @@
   .auth-card [data-sign-in-email], .auth-accounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
   .auth-card [data-sign-in-email] > div { grid-column: 1 / -1; }
   .auth-card [data-sign-in-email] > [role='separator'] { display: none; }
-  .auth-panel:has([data-sign-in-work-email]) > [role='separator'] { display: none; }
-  .auth-panel:has([data-sign-in-work-email]) .auth-alternate { padding-block-start: 0; border: 0; }
+  .auth-panel:has(.auth-work-email) > [role='separator'] { display: none; }
+  .auth-panel:has(.auth-work-email) .auth-alternate { padding-block-start: 0; border: 0; }
   .auth-card [data-sign-in-work-email] {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -486,7 +486,7 @@
   .auth-card [data-sign-in-code] > :is([role], div:last-child) { grid-column: 1 / -1; margin-top: 0; }
   .auth-card :is(.auth-button, button[type='submit']) { font-size: .875rem; padding-inline: .375rem; }
   @media (max-height: 25rem) {
-    .auth-card:has([data-sign-in-email], [data-sign-in-work-email]) .auth-description { display: none; }
+    .auth-card:has(.auth-email, .auth-work-email) .auth-description { display: none; }
     .auth-heading { margin-bottom: 0; }
     .auth-title { font-size: 1.375rem; }
     .auth-page > footer a { min-height: 1.5rem; padding-inline: .25rem; }

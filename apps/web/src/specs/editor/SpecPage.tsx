@@ -308,7 +308,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     </section>
   )
   const band = ready && (
-    <div data-spec-band="">
+    <div className="spec-band" data-spec-band="">
       {!session || part ? plainHeader : (
         <SpecApprovalsBar
           client={client}

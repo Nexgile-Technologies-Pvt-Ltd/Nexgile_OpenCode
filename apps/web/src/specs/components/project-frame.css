@@ -20,7 +20,7 @@
 }
 
 /* a spec's steps stand on the lower edge */
-.specs-project-header:has(> [data-spec-band]) {
+.specs-project-header:has(> .spec-band) {
   padding-block-end: 0;
 }
 

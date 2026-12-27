@@ -141,7 +141,7 @@ function WorkEmailForm({ returnTo }: { returnTo: string }) {
   }
 
   return (
-    <form noValidate onSubmit={event => void submit(event)} className="flex flex-col gap-2" data-sign-in-work-email="">
+    <form noValidate onSubmit={event => void submit(event)} className="auth-work-email flex flex-col gap-2" data-sign-in-work-email="">
       <TextField
         id={`${id}-email`}
         type="email"
