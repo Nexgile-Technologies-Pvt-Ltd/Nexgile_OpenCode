@@ -32926,6 +32926,7 @@
   "studio.project.deleted.until": "It can be brought back until {{time}}.",
   "studio.project.loading": "Loading the project…",
   "studio.project.menu": "Project",
+  "studio.project.notOpen": "This project could not be opened",
   "studio.project.version": "Version {{version}}, {{time}}",
   "studio.project.versionBy": "Version {{version}} by {{name}}, {{time}}",
   "studio.project.views.assistant": "Assistant",

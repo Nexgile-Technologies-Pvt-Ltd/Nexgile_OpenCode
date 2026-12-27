@@ -47,11 +47,13 @@ function Card({ one, orgSlug }: { one: OnShelf; orgSlug: string }) {
       </div>
       {summary?.flow && <SmallFlow flow={summary.flow} most={FLOW_STEPS} />}
       {summary && (
-        <dl className="mt-auto flex min-w-0 flex-col gap-1 border-t border-border pt-3 text-label-sm">
-          <div className="flex min-w-0 gap-1.5"><dt className="shrink-0 font-medium">{t('studio.store.needs.label')}</dt><dd dir="auto" className="min-w-0 text-secondary wrap-anywhere">{needs!.length > 0 ? needs!.join(', ') : t('studio.store.needs.model_short')}</dd></div>
-          <div className="flex min-w-0 gap-1.5"><dt className="shrink-0 font-medium">{t('studio.store.holds.label')}</dt><dd className="min-w-0 text-secondary wrap-anywhere">{holdsWords(t, summary.holds).join(', ')}</dd></div>
+        <div className="mt-auto flex min-w-0 flex-col gap-1 border-t border-border pt-3 text-label-sm">
+          <dl className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 gap-1.5"><dt className="shrink-0 font-medium">{t('studio.store.needs.label')}</dt><dd dir="auto" className="min-w-0 text-secondary wrap-anywhere">{needs!.length > 0 ? needs!.join(', ') : t('studio.store.needs.model_short')}</dd></div>
+            <div className="flex min-w-0 gap-1.5"><dt className="shrink-0 font-medium">{t('studio.store.holds.label')}</dt><dd className="min-w-0 text-secondary wrap-anywhere">{holdsWords(t, summary.holds).join(', ')}</dd></div>
+          </dl>
           {'entry' in from && <p dir="auto" className="text-secondary wrap-anywhere">{t('studio.store.putInBy', { name: personWords(t, from.version.putInBy), date: formatDate(from.version.putInAt), number: formatNumber(from.version.number) })}{from.entry.uses > 0 && ` ${t('studio.store.uses', { count: from.entry.uses, number: formatNumber(from.entry.uses) })}`}</p>}
-        </dl>
+        </div>
       )}
     </li>
   )

@@ -23,6 +23,14 @@ bun infra/studio-scenarios/run.ts PRJ FIL-1               # those whose id begin
 python3 infra/studio-scenarios/sheet.py                   # the Excel sheet
 ```
 
+The pages (`PAG`) are looked at as they are built for production, with its headers. The development server has other files and all texts at once, so it
+hides mistakes and says nothing about speed:
+
+```sh
+cd apps/web && bun run build && bunx vite preview --port 5191 --strictPort &
+NEXGILE_SCENARIOS_BUILT_WEB=5191 bun infra/studio-scenarios/run.ts PAG
+```
+
 Scenarios with a real model need `DEEPSEEK_API_KEY`. Without it they count as "not run", and so does everything else that misses what it needs:
 the row says what.
 

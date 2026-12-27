@@ -30,6 +30,10 @@ export class Visitor {
     return response
   }
 
+  get cookies(): string {
+    return [...(this.#cookies.get(new URL(RUNTIME_URL).host) ?? [])].map((pair) => pair.join('=')).join('; ')
+  }
+
   async signIn(): Promise<this> {
     let url = new URL(`${RUNTIME_URL}/sign-in`)
     for (let step = 0; step < 10; step++) {

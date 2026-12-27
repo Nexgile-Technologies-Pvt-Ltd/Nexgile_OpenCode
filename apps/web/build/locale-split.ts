@@ -156,6 +156,15 @@ export function splitMessages(messages: Readonly<Record<string, string>>, shellC
   return parts
 }
 
+/**
+ * The texts of Studio that no module of it names, although it is their only user. They would be in the shared app's chunk, so a page of Studio
+ * would show the key until that chunk is there. In the development server everything is there, so only the build can say it.
+ */
+export function studioTextsNobodyNames(messages: Readonly<Record<string, string>>, codes: Iterable<string>): string[] {
+  const isNamed = keysNamed(messages)(codes)
+  return Object.keys(messages).filter((key) => key.startsWith('studio.') && !isNamed(key))
+}
+
 /** The JavaScript for a chunk's placeholder: `JSON.parse` of a string literal, which engines read faster than an object. */
 const asModuleValue = (messages: Record<string, string>) => JSON.stringify(JSON.stringify(messages))
 
@@ -217,14 +226,15 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
         const from = (names: readonly string[]) => [...graph.keys()].filter(module => names.some(name => normalise(module).endsWith(name)))
         const reached = (starts: string[], stops: readonly string[]) =>
           [...shellModules(graph, starts, stops)].filter(module => !Object.hasOwn(PARTS, module)).map(module => this.getModuleInfo(module)?.code ?? '')
-        split = splitMessages(
-          JSON.parse(readFileSync(localeFile, 'utf8')) as Record<string, string>,
-          reached(entries, [...specsBoundaries, ...studioBoundaries, ...boundaries]),
-          // An area reaches the shell's route table, and through it the other area: that one has its own strings
-          reached(from(specsBoundaries), [...studioBoundaries, ...boundaries]),
-          reached(from(boundaries), []),
-          reached(from(studioBoundaries), [...specsBoundaries, ...boundaries]),
-        )
+        const messages = JSON.parse(readFileSync(localeFile, 'utf8')) as Record<string, string>
+        const shell = reached(entries, [...specsBoundaries, ...studioBoundaries, ...boundaries])
+        // An area reaches the shell's route table, and through it the other area: that one has its own strings
+        const specs = reached(from(specsBoundaries), [...studioBoundaries, ...boundaries])
+        const app = reached(from(boundaries), [])
+        const studio = reached(from(studioBoundaries), [...specsBoundaries, ...boundaries])
+        const lost = from(studioBoundaries).length > 0 ? studioTextsNobodyNames(messages, [...shell, ...specs, ...app, ...studio]) : []
+        if (lost.length > 0) this.error(`No module names these texts of Studio, so its pages would show their keys at first. Write the whole key, or a template that begins with it, or take the text out: ${lost.slice(0, 20).join(', ')}${lost.length > 20 ? ` and ${lost.length - 20} more` : ''}`)
+        split = splitMessages(messages, shell, specs, app, studio)
       }
       // The placeholder is a one-line string literal, in whichever quotes the printer chose: the chunk's source map is
       // otherwise unchanged
