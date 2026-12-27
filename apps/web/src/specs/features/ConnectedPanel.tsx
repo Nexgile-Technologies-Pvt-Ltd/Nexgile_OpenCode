@@ -22,6 +22,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ShellLink } from '../components/parts'
 import { previewOf } from '../design-docs/mermaid-preview'
+import { loadDiagramRenderer, type RenderDiagram } from '../design-docs/mermaid-renderer'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { statusLabel } from '../items/statuses'
@@ -206,15 +207,6 @@ export function ConnectedList({ state, place, onRetry, graph }: ConnectedListPro
   )
 }
 
-type Render = (code: string) => string
-let renderer: Promise<Render> | null = null
-
-/** The preview's renderer, loaded once (it brings `beautiful-mermaid`, kept out of the page's first load). */
-function loadRenderer(): Promise<Render> {
-  renderer ??= import('@nexgile/ui/markdown/mermaid-inline-svg').then((m) => m.renderInlineMermaidSvg)
-  return renderer
-}
-
 /** The drawing is scaled to the dialog's width, but not below this share of its own size. */
 export const GRAPH_MIN_SCALE = 0.8
 
@@ -226,7 +218,7 @@ type GraphState = { status: 'drawing' } | { status: 'drawn'; svg: string } | { s
  * profiles; it is parsed in a detached document (which runs and loads nothing) and only its `<svg>` element is moved
  * in, as in the Mermaid preview. Escape or Close gives the focus back to the button.
  */
-export function ConnectedGraph({ connected, render = loadRenderer }: { connected: FeatureConnected; render?: () => Promise<Render> }) {
+export function ConnectedGraph({ connected, render = loadDiagramRenderer }: { connected: FeatureConnected; render?: () => Promise<RenderDiagram> }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [shown, setShown] = useState<GraphState>({ status: 'drawing' })
