@@ -73,7 +73,11 @@ async function hold(tx: OrgTx, by: Caller, entryId: string): Promise<{ row: db.E
 async function visible(tx: OrgTx, by: Caller, entryId: string, number: number): Promise<db.VersionRow> {
   const [row, version] = [await db.findEntry(tx, entryId), await db.findVersion(tx, entryId, number)]
   if (!row || (row.withdrawnAt && !by.approves)) throw noEntry()
-  if (!version || (version.state !== 'approved' && !seesOpen(by, version))) throw noVersion()
+  if (!version || (version.state !== 'approved' && !seesOpen(by, version))) {
+    // one of which the caller sees nothing at all is not there, whatever number they ask for
+    await oneShown(tx, by, row)
+    throw noVersion()
+  }
   return version
 }
 

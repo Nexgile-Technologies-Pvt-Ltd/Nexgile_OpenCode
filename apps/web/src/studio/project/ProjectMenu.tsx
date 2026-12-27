@@ -2,9 +2,9 @@
  * What a person does with a project as a whole (#1684): name it, begin another one with its files, delete it. A project that is full goes on
  * as a new one, and an organisation that has all the projects it can have deletes one that nobody needs.
  */
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, Ellipsis, Pencil, Trash2 } from 'lucide-react'
+import { Copy, Ellipsis, Pencil, Store, Trash2 } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@radix-ui/react-dropdown-menu'
 import { STUDIO_PROJECT_LIMITS as L, type StudioProject } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
@@ -21,7 +21,10 @@ import { WordsField } from '../release/parts'
 import { studioProblem, untilGone } from '../studio-errors'
 import { nameOf, textOf } from './name'
 
-export type ProjectAction = 'describe' | 'copy' | 'delete'
+/** Few projects go into the app store, so its form is loaded when somebody asks for it. */
+const PutInDialog = lazy(() => import('../store/PutInDialog').then(({ PutInDialog: dialog }) => ({ default: dialog })))
+
+export type ProjectAction = 'describe' | 'copy' | 'putIn' | 'delete'
 
 export interface ProjectMenuProps {
   client: StudioClient
@@ -114,6 +117,8 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
           }}
         />
       )
+    case 'putIn':
+      return <Suspense><PutInDialog client={client} project={project} version={version} onClose={onClose} /></Suspense>
     case 'delete':
       return (
         <ConfirmDialog
@@ -142,6 +147,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
       <SpecMenu label={t('studio.project.menu')} icon={Ellipsis} align="end">
         {entry('describe', Pencil, t('studio.project.about.heading'))}
         {entry('copy', Copy, t('studio.project.copy.heading'))}
+        {entry('putIn', Store, t('studio.store.putIn.menu'))}
         <DropdownMenuSeparator className="mx-2 my-1 h-px bg-border" />
         {entry('delete', Trash2, t('studio.project.delete.menu'), 'text-destructive! data-[highlighted]:bg-destructive/10!')}
       </SpecMenu>

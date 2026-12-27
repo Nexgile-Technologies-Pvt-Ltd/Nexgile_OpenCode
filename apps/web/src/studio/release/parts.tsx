@@ -8,7 +8,7 @@ import { STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleaseState } fr
 import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
-import { usePress, type Press } from '../meanwhile'
+import { usePress, type Press, type ProblemOf } from '../meanwhile'
 import { releaseProblem } from './problems'
 import { nameOr } from './words'
 
@@ -86,12 +86,12 @@ export function WordsField({ label, hint, value, onChange, isMissing, disabled, 
   )
 }
 
-/** One step at a time, with why the last one was refused. */
-export function useStep(onRefused?: () => void) {
+/** One step at a time, with why the last one was refused. `problemOf` gives the words for whoever has left the page by then. */
+export function useStep(onRefused?: () => void, problemOf: ProblemOf = releaseProblem) {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
   const running = useRef(false)
-  const press = usePress(releaseProblem)
+  const press = usePress(problemOf)
   const run = useCallback(async (name: string, step: (press: Press) => Promise<void>) => {
     if (running.current) return
     const now = press()

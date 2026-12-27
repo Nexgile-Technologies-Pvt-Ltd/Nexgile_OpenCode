@@ -134,7 +134,11 @@ describe('before others see it', () => {
     for (const person of [c.members.A.editor, c.members.A.admin, c.members.A.owner]) expect((await list(person)).map(({ id }) => id)).toEqual([entry.id])
     for (const person of [other, c.members.A.viewer]) {
       expect(await list(person)).toEqual([])
-      expect((await w.call(person, 'GET', store(`/${entry.id}/versions/1/package`))).status).toBe(404)
+      for (const rest of ['/versions/1/package', '/versions/9/package', '/compare?from=1&to=1']) {
+        const [real, madeUp] = [await w.call(person, 'GET', store(`/${entry.id}${rest}`)), await w.call(person, 'GET', store(`/${Bun.randomUUIDv7()}${rest}`))]
+        // nor is it said that something waits there
+        expect([real.status, (real.body as { error: { message: string } }).error.message]).toEqual([404, (madeUp.body as { error: { message: string } }).error.message])
+      }
     }
     expect((await use({ entryId: entry.id, number: 1 })).status).toBe(404)
     expect((await w.call(other, 'DELETE', store(`/${entry.id}/versions/1`))).status).toBe(404)

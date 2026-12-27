@@ -15,6 +15,12 @@ The assistant reads the procedure and then asks what it does not say, such as "H
 
 Then a draft lies beside the conversation, as a picture and in words. Read it. **Take it into the project** when it is what you meant. When only some of it is, choose those files, and the button says **Take 2 of 8 files**. Or write what is wrong. Nothing is in your project before you take it.
 
+### Or begin with a project that works
+
+Press **App store** on Studio's first page. It has whole projects for customer service, sales, people, finance, IT, operations and law, and what others in your organisation have put in. Look at the flow, the rules and the tests of one, then press **Use it**. It is your own copy: change the limits, the texts and the names, and go on with step 2.
+
+Is your project one that others could begin with? Open it and choose **Project**, **Put into the app store**. An owner or admin looks at it before the others see it. More: [The app store](../app-store.md).
+
 ## 2. Read and approve the business map
 
 Open **Business map** and press **Begin with the first one**. Each entry stands beside the sentence of the procedure that it comes from. Compare the two and choose **Approve**, **Change** or **Reject**.

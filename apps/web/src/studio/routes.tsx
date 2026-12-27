@@ -18,6 +18,9 @@ import StudioHomePage from './StudioHomePage'
 
 const ProjectPage = lazy(() => import('./project/ProjectPage'))
 const RuntimesPage = lazy(() => import('./runtimes/RuntimesPage'))
+const StorePage = lazy(() => import('./store/StorePage'))
+const ReadyPage = lazy(() => import('./store/LookPage').then(({ ReadyPage: page }) => ({ default: page })))
+const EntryPage = lazy(() => import('./store/LookPage').then(({ EntryPage: page }) => ({ default: page })))
 
 function StudioPage({ route }: { route: StudioRoute }) {
   const { t } = useTranslation()
@@ -26,6 +29,12 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <StudioHomePage />
     case 'runtimes':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.runtimes.loading')} />}><RuntimesPage /></Suspense>
+    case 'store':
+      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.store.loading')} />}><StorePage /></Suspense>
+    case 'ready':
+      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.store.loadingOne')} />}><ReadyPage readyId={route.readyId} /></Suspense>
+    case 'storeEntry':
+      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.store.loadingOne')} />}><EntryPage key={route.entryId} entryId={route.entryId} /></Suspense>
     case 'project':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-6" label={t('studio.project.loading')} />}><ProjectPage key={route.projectId} projectId={route.projectId} view={route.view} /></Suspense>
     case 'notFound':

@@ -36,7 +36,10 @@ Nothing in them names a real company or a real person. The finance system and th
 
 ## Use one
 
-You need the right to make projects. A viewer looks at everything in the store, and cannot use it.
+On Studio's first page, press **App store**. Search for a word, or choose an area of work. **Works without a business system** leaves only what needs nothing but a model.
+The page of a project shows its flow, agents, rules, texts, tests and files, before you decide.
+
+Press **Use it** and give it a name. You need the right to make projects. A viewer looks at everything in the store, and cannot use it.
 
 What you get is a **full copy** as version 1 of a new project, with its tests. The package is called as you call the project. Nothing that happens in the store
 later changes your project by itself.
@@ -52,7 +55,7 @@ company looks at each of them.
 
 ## Put one of yours in
 
-Whoever may make projects can offer one to the others. Say what it does, for somebody who does not know it, and which area of work it is for.
+Whoever may make projects can offer one to the others. Open it and choose **Project**, **Put into the app store**. Say what it does, for somebody who does not know it, and which area of work it is for.
 
 1. **Studio checks it.** A project with an error in its package stays out.
 2. **Studio looks for what must not be there.** It names the file and the line of each place:

@@ -16,6 +16,8 @@ approvals, policies and at least ten test cases. They lie in `packages/agent-spe
 
 When two of them fit, take the one that stands higher in this table. It has fewer agents.
 
+Do you look for a process rather than a shape, such as leave requests or offers? The [app store](app-store.md) has these five and nine more.
+
 **The same in all five:** a model reads and proposes. Code looks at the business system again, a rule decides, and the action has its limit
 and its approval. No model decides about money.
 

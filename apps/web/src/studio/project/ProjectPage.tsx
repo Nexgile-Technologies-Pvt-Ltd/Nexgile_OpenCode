@@ -5,7 +5,7 @@
  */
 import { serverNow } from '../../server-clock'
 import { LoadingRows } from '../../shell/LoadingState'
-import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, FolderOpen } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -35,9 +35,12 @@ import { ProjectStore, type OpenProject } from './project-store'
 import { TitleOfView, titleOfView, useViewTitle } from './title'
 import { VIEWS } from './views'
 
+/** Read after the project: most projects have nothing to say there. */
+const OriginNote = lazy(() => import('../store/OriginNote').then(({ OriginNote: note }) => ({ default: note })))
+
 const LINK = 'inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-label-sm font-medium text-secondary hover:bg-accent-tint hover:text-accent'
 
-export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, history, menu }: { open: OpenProject; view: ProjectView; orgSlug: string; mayEdit: boolean; onReload(): Promise<void>; history: UndoHistory; menu?: ReactNode }) {
+export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, history, menu, note }: { open: OpenProject; view: ProjectView; orgSlug: string; mayEdit: boolean; onReload(): Promise<void>; history: UndoHistory; menu?: ReactNode; note?: ReactNode }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { project, version, files } = open
@@ -77,6 +80,7 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, histor
           </nav>
         )}
       </header>
+      {note}
       {isLinkBroken && <div className="px-3 pt-3 sm:px-4" data-link-broken=""><Notice tone="info">{t('studio.project.brokenLink')}</Notice></div>}
       {/* With a name of its own the view before goes at once: React would keep it while the next one is loaded, with what stood in its forms */}
       <Suspense key={view} fallback={<LoadingRows label={t('studio.project.loading')} className="p-4" data-view-loads="" />}>
@@ -188,6 +192,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
         <OpenProjectView
           open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onReload={() => store.read()} history={history}
           menu={mayEdit && <ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} project={open.project} version={open.version} onChanged={() => store.readAfter()} />}
+          note={mayEdit && <Suspense><OriginNote client={client} project={open.project} version={open.version} onTaken={() => store.readAfter()} /></Suspense>}
         />
       )}
     </div>
