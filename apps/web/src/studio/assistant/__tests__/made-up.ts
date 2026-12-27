@@ -18,7 +18,7 @@ export const draft = (more: Partial<StudioDraft> = {}): StudioDraft =>
   StudioDraft.parse({
     revision: 3, version: 2, summary: 'Refunds up to 100 euros without a person.',
     files: [{ path: 'workflows/refund.yaml', change: 'added', content: 'id: refund\n' }, { path: 'ontology/actions/pay.yaml', change: 'added', content: 'id: pay\n' }],
-    conflicts: [], check: { ok: true, errors: 0, warnings: 0, findings: [], rest: 0, waiting: [] },
+    conflicts: [], tests: { changed: [], deleted: [], because: '' }, check: { ok: true, errors: 0, warnings: 0, findings: [], rest: 0, waiting: [] },
     comparison: {
       changes: [added('workflows/refund.yaml', 'workflows', 'refund', 'Refund a customer'), added('ontology/actions/pay.yaml', 'actions', 'pay', 'Pay money back')],
       total: { riskier: 2, unclear: 0, neutral: 0, safer: 0 }, form: [], unreadable: [], touched: [nobody], format: { before: 'current', after: 'current' },

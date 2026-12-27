@@ -1443,6 +1443,10 @@ export class SessionManager implements ISessionManager {
     return sessionState.setSessionSupervised.call(this, sessionId, enabled)
   }
 
+  setSessionCostLimit(sessionId: string, usd: number | null): void {
+    return sessionState.setSessionCostLimit.call(this, sessionId, usd)
+  }
+
   setSessionMemoryEnabled(sessionId: string, enabled: boolean): void {
     return sessionState.setSessionMemoryEnabled.call(this, sessionId, enabled)
   }

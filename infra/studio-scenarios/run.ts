@@ -14,7 +14,7 @@ import { cleanUp, ROOT } from './studio.ts'
 
 const FOLDER = join(ROOT, 'docs/test-scenarios/studio')
 const AT_ONCE = Number(process.env.NEXGILE_SCENARIOS_AT_ONCE ?? 4)
-const LIMIT = 280_000
+const MINUTES = 4.7
 
 export async function scenarios(): Promise<Scenario[]> {
   const all: Scenario[] = []
@@ -33,8 +33,9 @@ async function play(scenario: Scenario): Promise<Result> {
   try {
     const missing = await scenario.needs?.()
     if (missing) return done('not run', missing)
+    const { minutes = MINUTES } = scenario
     let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Failed(`it was not over after ${LIMIT / 1000} seconds`)), LIMIT) })
+    const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Failed(`it was not over after ${minutes} minutes`)), minutes * 60_000) })
     try {
       return done('pass', await Promise.race([scenario.run(), late]))
     } finally {

@@ -302,6 +302,15 @@ const callsOf = (channel: string) => runner.calls.filter((x) => x.kind === 'call
 const startsOf = (runId: string) => starts.filter((s) => (s.input?.item.runId ?? s.task?.runId) === runId)
 const pr = (n: number, state: 'open' | 'draft' | 'merged' | 'closed' = 'open') => ({ url: `https://github.com/${repoName}/pull/${n}`, number: n, state })
 
+/** What a merged export leaves for each of its documents (repo-sync/webhook.ts): the text the repository has of it now. */
+async function inRepository(connectionId: string, documentIds: readonly string[]): Promise<void> {
+  for (const id of documentIds) {
+    await w.t.admin`insert into spec_sync_states (org_id, document_id, repository_id, path, base_markdown, base_blob_sha, base_commit_sha)
+      select org_id, id, ${connectionId}, ${`.nexgile/exported/${id}.md`}, markdown, ${'a'.repeat(40)}, ${'b'.repeat(40)} from spec_documents where id = ${id}
+      on conflict (org_id, document_id, repository_id) do update set base_markdown = excluded.base_markdown`
+  }
+}
+
 /** Stops every run that is not final (a test that left one going would hold its item). */
 async function stopActive(): Promise<void> {
   await w.t.admin`update work_item_runs set status = 'stopped', finished_at = now() where org_id = ${A} and status in ('queued', 'starting', 'running', 'needs_you')`
@@ -519,7 +528,7 @@ describe("the project's own documents", () => {
     return request!.input!
   }
 
-  test('those the spec names or links and those that hold for all work go with the run; not the others, and none once an export brought them to the branch', async () => {
+  test('those the spec names or links and those that hold for all work go with the run; not the others, and once an export brought them to the branch only those changed or written since', async () => {
     const front = (inclusion: string) => `---\ninclusion: ${inclusion}\n---\n\n`
     const service = await add('system_design', 'colour-service', 'Colour service', `${front('manual')}The package is org.colours.`)
     const linked = await add('system_design', 'page-frame', 'Page frame', `${front('manual')}The frame.`)
@@ -531,6 +540,7 @@ describe("the project's own documents", () => {
     const [requirements] = (await w.t.admin`select id, markdown from spec_documents where spec_id = ${specId} and kind = 'requirements'`) as Array<{ id: string; markdown: string }>
     await w.t.admin`update spec_documents set markdown = ${`${requirements!.markdown}\nThe names are in the system design "Colour service" (Modules).\n`} where id = ${requirements!.id}`
     await w.t.admin`insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, target_document_id) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${requirements!.id}, 999, 'document', 'x', ${linked})`
+    let added: string | null = null
     try {
       const input = await runOf()
       const titles = input.projectDocuments!.map((d) => d.title)
@@ -559,13 +569,97 @@ describe("the project's own documents", () => {
       const others = [await exported('main', false), await exported('another-branch', true)]
       expect((await runOf()).projectDocuments!.map((d) => d.title)).toContain('Colour service')
       others.push(await exported('main', true))
+      await inRepository(connection!.id, [service, linked, unrelated, rules, manual, large, ...huge])
       const after = await runOf()
       expect(after.projectDocuments).toBeUndefined()
+      expect(after.projectDocumentsNewer).toBeUndefined()
       expect(after.projectDocumentsLeftOut).toBeUndefined()
+      // #1816: what was changed or written since that export goes with the run (the branch's copy is older), not the rest
+      await w.t.admin`update spec_documents set markdown = ${`${front('always')}Java 21 only.`} where id = ${rules}`
+      added = await add('steering', 'review-rules', 'Review rules', `${front('always')}Two people look at each change.`)
+      const changed = await runOf()
+      expect(changed.projectDocuments!.map((d) => [d.title, d.markdown.includes('Java 21') || d.markdown.includes('Two people')])).toEqual([['Java rules', true], ['Review rules', true]])
+      expect(changed.projectDocumentsNewer).toBe(true)
+      expect(workItemThreadTask(changed)).toContain('the branch does not have them or holds an older copy, which you leave as it is')
       await w.t.admin`delete from spec_exports where id = any(${`{${others.join(',')}}`}::uuid[])`
     } finally {
       await w.t.admin`update spec_documents set markdown = ${requirements!.markdown} where id = ${requirements!.id}`
-      await w.t.admin`delete from spec_documents where id = any(${`{${[service, linked, unrelated, rules, manual, large, ...huge].join(',')}}`}::uuid[])`
+      await w.t.admin`delete from spec_documents where id = any(${`{${[service, linked, unrelated, rules, manual, large, ...huge, ...(added ? [added] : [])].join(',')}}`}::uuid[])`
+    }
+  })
+})
+
+describe("the spec's documents and an export of the spec (#1816)", () => {
+  const runOf = async () => {
+    const { key } = await newItem({ acceptance: ['It works'], spec: true })
+    const res = await create(P.dana, key)
+    expect(res.status, res.text).toBe(202)
+    await runQueued()
+    const [request] = startsOf(res.body.run.id)
+    await stopActive()
+    return request!.input!
+  }
+
+  test('they go with the run while the branch has no export of the spec, not once it has them as they are now, and again, as the newer ones, when one was changed or added since', async () => {
+    const [connection] = (await w.t.admin`select id from spec_project_repositories where project_id = ${projectId} and git_repository_id = ${repoId}`) as Array<{ id: string }>
+    const documents = (await w.t.admin`select id, kind, markdown from spec_documents where spec_id = ${specId} and kind <> 'contract' and deleted_at is null and markdown ~ '[^[:space:]]'`) as Array<{ id: string; kind: string; markdown: string }>
+    const requirements = documents.find((d) => d.kind === 'requirements')!
+    const exported = async (branch: string) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into spec_exports (id, org_id, project_id, repository_id, spec_ids, include_project_documents, base_branch, status, step, finished_at) values (${id}, ${A}, ${projectId}, ${connection!.id}, array[${specId}::uuid], false, ${branch}, 'merged', 'pull_request', now())`
+      return id
+    }
+    const exports: string[] = []
+    let design: string | null = null
+    try {
+      const before = await runOf()
+      expect(before.specDocuments!.map((d) => d.kind)).toContain('requirements')
+      expect(before.specDocumentsNewer).toBeUndefined()
+      expect(workItemThreadTask(before)).toContain('(the spec is not in the branch yet)')
+
+      // an export to another branch says nothing about this one
+      exports.push(await exported('another-branch'))
+      await inRepository(connection!.id, documents.map((d) => d.id))
+      expect((await runOf()).specDocuments).toBeDefined()
+
+      // merged to the run's branch, each document as it is now: the thread reads them in its checkout
+      exports.push(await exported('main'))
+      const same = await runOf()
+      expect(same.specDocuments).toBeUndefined()
+      expect(same.specDocumentsNewer).toBeUndefined()
+
+      // the requirements were changed in Specs after the export: the branch's file is the old text
+      await w.t.admin`update spec_documents set markdown = ${`${requirements.markdown}\n\nA data set has an end date.\n`} where id = ${requirements.id}`
+      const changed = await runOf()
+      expect(changed.specDocuments!.find((d) => d.kind === 'requirements')!.markdown).toContain('A data set has an end date.')
+      expect(changed.specDocumentsNewer).toBe(true)
+      const task = workItemThreadTask(changed)
+      expect(task).toContain('The branch holds an older copy of them: where the two differ, these count')
+      expect(task).not.toContain('not in the branch yet')
+
+      // the branch got that text (a second export was merged): nothing goes again
+      await inRepository(connection!.id, [requirements.id])
+      expect((await runOf()).specDocuments).toBeUndefined()
+
+      // a document written after the export (the design, which the branch has not at all)
+      const has = documents.some((d) => d.kind === 'design')
+      if (!has) {
+        design = Bun.randomUUIDv7()
+        const text = '# Design\n\nThe end date is a date without a time.\n'
+        await w.t.admin`insert into spec_documents (id, org_id, project_id, spec_id, kind, title, markdown, markdown_sha256, size_bytes)
+          values (${design}, ${A}, ${projectId}, ${specId}, 'design', 'Design', ${text}, encode(sha256(convert_to(${text}, 'UTF8')), 'hex'), ${text.length})`
+      } else {
+        const d = documents.find((x) => x.kind === 'design')!
+        await w.t.admin`update spec_documents set markdown = ${`${d.markdown}\n\nThe end date is a date without a time.\n`} where id = ${d.id}`
+      }
+      const written = await runOf()
+      expect(written.specDocuments!.find((d) => d.kind === 'design')!.markdown).toContain('The end date is a date without a time.')
+      expect(written.specDocumentsNewer).toBe(true)
+    } finally {
+      if (design) await w.t.admin`delete from spec_documents where id = ${design}`
+      for (const d of documents) await w.t.admin`update spec_documents set markdown = ${d.markdown} where id = ${d.id}`
+      await w.t.admin`delete from spec_sync_states where repository_id = ${connection!.id} and document_id = any(${`{${documents.map((d) => d.id).join(',')}}`}::uuid[])`
+      if (exports.length) await w.t.admin`delete from spec_exports where id = any(${`{${exports.join(',')}}`}::uuid[])`
     }
   })
 })

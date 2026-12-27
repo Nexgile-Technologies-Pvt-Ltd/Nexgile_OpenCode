@@ -10,7 +10,7 @@ import { PlatformApiError, type Workspace, type WorkspaceState } from '@nexgile/
 import { RPC_CHANNELS, type CloudRepositoryStatus, type CloudWorkspaceStatus, type TrustSummary } from '@nexgile/shared/protocol'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { IDS } from '../../../shell/__tests__/fake-fetch'
-import { allReady, isTrustSummary, isWorkspaceStatus, needsTrust, openedAsItIs, platformPhaseOf, rememberOpened, runnerProblem, STARTUP_POLL_MS, STARTUP_SETTLED_POLL_MS, STARTUP_SLOW_MS, WorkspaceStartup, type StartupRunner } from '../startup-phases'
+import { allCheckedOut, allReady, isTrustSummary, isWorkspaceStatus, needsTrust, openedAsItIs, platformPhaseOf, rememberOpened, runnerProblem, STARTUP_POLL_MS, STARTUP_SETTLED_POLL_MS, STARTUP_SLOW_MS, WorkspaceStartup, type StartupRunner } from '../startup-phases'
 import type { AgentsClient } from '../workspaces-store'
 import { workspace } from './fixtures'
 
@@ -481,6 +481,9 @@ describe('helpers', () => {
     expect(allReady([])).toBe(false)
     expect(allReady([repo('a', 'ready', { trusted: t }), repo('b', 'cloning')])).toBe(false)
     expect(allReady([repo('a', 'ready', { trusted: t }), repo('b', 'ready', { trusted: null })])).toBe(false)
+    // Trust is asked in the app: the workspace opens once everything is there
+    expect(allCheckedOut([repo('a', 'ready', { trusted: t }), repo('b', 'ready', { trusted: null })])).toBe(true)
+    for (const not of [null, [], [repo('a', 'ready'), repo('b', 'cloning')], [repo('a', 'failed')]]) expect(allCheckedOut(not)).toBe(false)
     expect(allReady([repo('a', 'ready', { trusted: t }), repo('b', 'ready', { trusted: t })])).toBe(true)
   })
 

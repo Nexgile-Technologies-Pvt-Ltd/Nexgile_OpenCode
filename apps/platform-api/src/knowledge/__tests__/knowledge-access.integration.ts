@@ -364,6 +364,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   read_package_format: { none: NO_KNOWLEDGE },
   read_business_map: { none: 'the entries of the business map of a project of Studio' },
   read_documents: { none: 'the documents that the person gave to a chat with the assistant of Studio, which are not in Knowledge' },
+  read_test_report: { none: 'the test report of a project of Studio' },
   propose_package_change: { none: 'a draft over the files of a project of Studio' },
   submit_feedback: { none: NO_KNOWLEDGE },
   create_work_item: { none: MADE_HERE },

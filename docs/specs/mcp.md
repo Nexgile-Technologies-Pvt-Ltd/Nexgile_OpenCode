@@ -155,7 +155,9 @@ in every project they can open. Input: `organisation`, `project`, `assignee` (`m
 `cursor` (the `nextCursor` of the previous page). Each item has `organisation`, `key`, `title`, `status`, `statusName` (WI-4: the
 name of the project's own status, such as "QA" for `in_review`, or the built-in name), `priority`, `type`,
 `assignee`, `spec`, `url` and `updatedAt`; WI-2: `phase` (`id`, `name`) and `waitsFor` (the keys of the items it
-waits for) when it has them. With `project`, the answer also has `phases` when the project has any: each phase's `id`,
+waits for) when it has them, and `startDate` and `dueDate` (the roadmap's dates, as `2027-02-10`) when they are set. The text
+says them too ("starts 2027-01-20, due 2027-02-10"), as the brief of `get_work_item` does ("Start: … · Due: …"), so that an
+agent that reads only the text does not say that an item has no due date. With `project`, the answer also has `phases` when the project has any: each phase's `id`,
 `name`, `startDate`, `targetDate` and `current` (today's date in UTC is inside its dates), in the roadmap's order, for
 the planning skills ([skills.md](skills.md#phase-planning)). Errors: `not_found` and `ambiguous_item` for the project,
 `invalid_input`.
@@ -2272,8 +2274,8 @@ Errors: `forbidden`, `invalid_input`, `limit_reached` (`lost_program_notes`), `f
 ### `read_package`
 
 Read, only in an answer of Studio's assistant (STU-3, [docs/agents/assistant.md](../agents/assistant.md)). No chat turn of
-Specs, no other client and no automation lists or calls it or the four tools below. The token of an answer lists these
-five and `ask_questions`, and they work on the one project of its chat, so none takes an id.
+Specs, no other client and no automation lists or calls it or the five tools below. The token of an answer lists these
+six and `ask_questions`, and they work on the one project of its chat, so none takes an id.
 
 The files of the project with the assistant's draft over them. Without `paths`: the list of the files, which of them the
 draft changes, and what the check of the package says. With `paths` (at most 50): their text, up to 60,000 characters.
@@ -2303,13 +2305,22 @@ already; `part` gives the next part of a long list. `document` gives the text of
 `documents`, how many entries were `found`, which are `shown`, and how many `parts` there are. Errors: `forbidden`,
 `invalid_input`.
 
+### `read_test_report`
+
+Read, only in such an answer (#1767). The newest [test report](../agents/test-report.md) about the files of the project,
+or the last one of an earlier version: each case that did not pass in every run, with its file, in how many runs, what
+went wrong in them and at which step, and the rules for a release that do not hold. Of locked cases it says only how
+many did not pass. It takes nothing. The answer has the `version` that the tests ran with (null when nobody ran them),
+whether that `isNewest`, how many open cases did not pass (`notPassed`), how many `locked` ones, and which are `shown`. Errors: `forbidden`.
+
 ### `propose_package_change`
 
 Only in such an answer. It is a read tool, because it changes nothing of the project: `files` (each with its whole new
 text), `found` (entries of `read_documents`, which go in with their sentences, with the `owner` and the day `valid_from`
 for those that name none) and `deleted` go into the draft that the person sees beside the chat and takes or throws away. Each of the three may be
 an empty list, but not all of them. `summary` says what the whole draft does. A file that sets a limit to `none` where there was one is not taken, whatever the model was told, and an approval
-that the model wrote is taken out of an entry of the map. The answer says what was `taken`, what was `refused` with the line, its words and the reason, whether the check
+that the model wrote is taken out of an entry of the map. A test that the project has is changed or deleted only with
+`tests_because`, a reason that the person reads beside the draft; without it the test stays as it is. The answer says what was `taken`, what was `refused` with the line, its words and the reason, whether the check
 finds nothing more to repair (`ok`), the `round` and how many are left (`roundsLeft`; five in one answer). Errors: `forbidden`,
 `invalid_input`, `limit_reached` (no round left), `unavailable` (others change the project at this moment).
 
@@ -2572,11 +2583,15 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   last, or which goals the requirements of a document serve. `propose_goal_links` says so where it lists the goals.
 - **2026-12 (#1782):** `read_spec_document` answers `sharedRequirements`: which requirements were taken over from another project, in which
   version, and whether a newer one waits.
+- **2026-12 (#1767):** `read_test_report`: which tests of a Studio project did not pass, and why, for the assistant. And
+  `propose_package_change` takes `tests_because`, without which no test of the project changes.
 - **2026-12 (#1769):** `read_package_format` takes the part `lists`: how one expression filters, orders, cuts and adds up a list, and what a
   condition in a decision table can say. (The part came with #1769; this entry and the snapshot followed in the test of #1118, which found
   the snapshot test failing on main.)
 - **2026-12 (#1118):** `submit_feedback` describes its `body` as plain text, not as Markdown: the inbox shows every text of feedback as it
   was sent, so an agent that wrote `**twice**` left the stars for the team to read.
+- **2026-12 (#1118):** `list_work_items` gives each item's `startDate` and `dueDate` when they are set, in the text too, and the brief of
+  `get_work_item` names them with the item's other facts. Before, the dates were only in the structured answer of `get_work_item`.
 - **2026-12 (#1751):** the text of every list that goes on names the cursor of the next page, not only the structured answer: `list_work_items`,
   `list_done_work_items`, `list_open_points`, `list_test_cases`, `list_document_comments`, `list_live_features` and `list_parity`. A client that
   gives its model the text alone could not read past the first page.

@@ -1,0 +1,199 @@
+/**
+ * The first page (docs/cloud/home.md) with the real English strings: each kind of thing that waits says what to do and
+ * leads to the page where it is done, the order of the page follows what there is, and the setup list knows its steps.
+ */
+import { describe, expect, test } from 'bun:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider } from 'react-i18next'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
+import type { OrgHomeWaitingEntry } from '@nexgile/platform-client'
+import { errorAnswer, fakeFetch, IDS, meBody } from '../../shell/__tests__/fake-fetch'
+import { createWebPlatformClient } from '../../shell/platform'
+import { matchShellRoute } from '../../shell/router'
+import { HomeView, orderOf, type HomeViewProps } from '../HomePage'
+import { HomeStore } from '../home-store'
+import { setupSteps } from '../setup-steps'
+import { waitingId } from '../WaitingCards'
+import { chatPath, waitingWords, type Words } from '../waiting-words'
+import { home, id, NOW, RECENT, RUNNING, setup, TODAY, WAITING } from './fixtures'
+
+setupI18n()
+const say = ({ key, values }: Words): string => i18n.t(key, values)
+const ORG: HomeViewProps['org'] = { orgId: IDS.acme, slug: 'acme', name: 'Acme', personal: false, role: 'owner' }
+
+function render(props: Partial<HomeViewProps> = {}): string {
+  return renderToStaticMarkup(
+    <I18nextProvider i18n={i18n}>
+      <HomeView person={{ id: IDS.user, displayName: 'Olivia Owner' }} org={ORG} products={{ specs: true, studio: true }} home={home()} setup={null} now={NOW} {...props} />
+    </I18nextProvider>,
+  )
+}
+
+describe('what waits', () => {
+  const words = (entry: OrgHomeWaitingEntry) => {
+    const { product, title, lines, action } = waitingWords(entry, 'acme', NOW)
+    return { product, title: say(title), lines: lines.map(say), action: say(action), href: action.href }
+  }
+  test('every kind says whose it is, what to do and where', () => {
+    expect(words(WAITING.approval)).toEqual({ product: 'specs', title: 'Approve the design of Loyalty points', lines: ['Marco Ruiz asked you 2 hours ago', 'In Checkout revamp'], action: 'Read and approve', href: '/o/acme/specs/CHK/s/loyalty/design' })
+    expect(words(WAITING.release)).toEqual({ product: 'studio', title: 'Approve the release of Refund a customer', lines: ['Lena Fischer asked you 1 hour ago', 'Release 1.2.0'], action: 'Look at the release', href: `/o/acme/studio/projects/${id(5)}/releases` })
+    expect(words(WAITING.pull_request)).toMatchObject({ product: 'agents', lines: ['Every check has passed', 'Somebody approved it', 'Checkout revamp, finished 20 minutes ago'], href: 'https://github.com/acme/shop/pull/1' })
+    expect(words(WAITING.run)).toMatchObject({ product: 'agents', action: 'Answer', href: `/o/acme/agents/w/${id(9)}?route=projects%2Fproject%2Fp1` })
+    expect(words(WAITING.chat).title).toBe('“Compare supplier contracts” waits for your answer')
+    expect(words({ ...WAITING.chat, title: null } as OrgHomeWaitingEntry).title).toBe('A chat waits for your answer')
+    expect(words(WAITING.questions)).toMatchObject({ product: 'specs', href: `/answer/acme/${id(10)}` })
+    expect(words(WAITING.automation)).toMatchObject({ lines: ['It wants to use the tool http_request', 'The question ends in 1 hour'], action: 'Decide' })
+    expect(words(WAITING.comments)).toMatchObject({ lines: ['In 2 conversations of yours', 'In Checkout revamp'], action: 'Read the answers' })
+  })
+  test('somebody who stands in for another reads for whom, and a release to sign does not say who asked', () => {
+    expect(words({ ...WAITING.approval, askedBy: null, standsInFor: 'Ana' } as OrgHomeWaitingEntry).lines).toEqual(['Asked 2 hours ago', say({ key: 'web.home.waiting.standsIn', values: { person: 'Ana' } }), 'In Checkout revamp'])
+    const sign = words({ ...WAITING.release, step: 'sign' } as OrgHomeWaitingEntry)
+    expect(sign.lines.join()).not.toContain('Lena')
+    expect(sign.title).toBe('Sign the release of Refund a customer')
+  })
+  test('a check that failed and a change that was asked for are marked, no answer is not', () => {
+    const marks = (checks: unknown, review: unknown) => waitingWords({ ...WAITING.pull_request, checks, review } as OrgHomeWaitingEntry, 'acme', NOW).lines.map(line => line.mark ?? null)
+    expect(marks('failing', 'changes_requested')).toEqual(['bad', 'bad', null])
+    expect(marks('pending', 'review_required')).toEqual([null, null, null])
+    expect(marks(null, null)).toEqual([null, null])
+  })
+  test('every address inside the app is a page of the app', () => {
+    for (const entry of Object.values(WAITING)) {
+      const { action } = waitingWords(entry, 'acme', NOW)
+      if (action.external) continue
+      expect(matchShellRoute(action.href).name, entry.kind).not.toBe('notFound')
+    }
+  })
+  test('comments on a document of a project, and on the project when the document has no page', () => {
+    const at = (part: object) => waitingWords({ ...WAITING.comments, ...part } as OrgHomeWaitingEntry, 'acme', NOW).action.href
+    expect(at({})).toContain('/specs/CHK/s/loyalty/design')
+    expect(at({ specSlug: null, documentName: 'glossary', documentKind: 'context' })).toContain('/specs/CHK/')
+    expect(at({ specSlug: null, documentName: null })).toBe('/o/acme/specs/CHK')
+  })
+  test('each has a name of its own in the list', () => {
+    const ids = Object.values(WAITING).map(waitingId)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+  test('a chat opens at its session, else at its project, else at its workspace', () => {
+    const chat = { workspaceId: 'w', runnerProjectId: 'p' }
+    expect(chatPath('acme', { ...chat, sessionId: 's 1' })).toBe(`/o/acme/agents/w/w?route=${encodeURIComponent('allSessions/session/s 1')}`)
+    expect(chatPath('acme', chat)).toBe('/o/acme/agents/w/w?route=projects%2Fproject%2Fp')
+    expect(chatPath('acme', { workspaceId: 'w', runnerProjectId: null })).toBe('/o/acme/agents/w/w')
+  })
+})
+
+describe('the page', () => {
+  const order = (html: string) => ['data-home-waiting', 'data-home-box', 'data-home-products', 'data-home-work', 'data-home-setup=', 'data-home-today', 'data-home-facts']
+    .flatMap(part => (html.includes(part) ? [[html.indexOf(part), part.replace(/^data-home-|=$/g, '')] as const] : [])).sort((a, b) => a[0] - b[0]).map(([, part]) => part)
+
+  test('what waits comes before the box; without it the box is first, with the products below', () => {
+    const waiting = Object.values(WAITING)
+    expect(orderOf(home({ waiting, waitingTotal: 8 }))).toBe('waiting')
+    expect(orderOf(home({ running: RUNNING }))).toBe('quiet')
+    expect(orderOf(home())).toBe('first')
+    const busy = render({ home: home({ waiting, waitingTotal: 14, running: RUNNING, recent: RECENT, today: TODAY }) })
+    expect(order(busy)).toEqual(['waiting', 'box', 'work', 'today', 'facts'])
+    expect(busy).toContain('14 things wait for you')
+    expect(order(render({ home: home({ recent: RECENT }) }))).toEqual(['box', 'products', 'facts'])
+  })
+  test('the first day shows what the products are for, a day with work does not', () => {
+    expect(render()).toContain(en['web.home.picture.specs.question'])
+    expect(render({ home: home({ recent: RECENT }) })).not.toContain(en['web.home.picture.specs.question'])
+  })
+  test('the products that are off are not offered', () => {
+    const html = render({ products: { specs: false, studio: false } })
+    expect(html).toContain('/o/acme/agents/start')
+    expect(html).not.toContain('/specs/start')
+    expect(html).not.toContain('/studio/start')
+  })
+  test('a viewer has no box and no products, and is told whom to ask', () => {
+    const html = render({ org: { ...ORG, role: 'viewer' }, home: home({ today: TODAY }) })
+    expect(order(html)).toEqual(['today', 'facts'])
+    expect(html).toContain(en['web.home.line.look'])
+  })
+  test('the greeting has the first name, or none', () => {
+    const heading = (displayName: string | null) => /<h1[^>]*>([^<]*)</.exec(render({ person: { id: IDS.user, displayName } }))![1]
+    expect(heading('Olivia Owner')).toEndWith(', Olivia')
+    for (const nobody of [null, '  ']) expect(heading(nobody)).not.toContain(',')
+  })
+  test('what goes on, an agent of somebody else and each deed of today link to their page', () => {
+    const html = render({ home: home({ running: RUNNING, recent: RECENT, today: TODAY }) })
+    expect(html).toContain('/o/acme/specs/CHK/items/CHK-14')
+    expect(html).toContain('$1.40 of $5.00')
+    for (const deed of ['approved the design of Loyalty points', 'started the spec Loyalty points', 'worked on the spec Loyalty points', 'commented on Loyalty points', 'changed the agent Refund a customer', 'joined Acme']) expect(html).toContain(deed)
+  })
+  test('a name is text, whatever it holds', () => {
+    const html = render({ home: home({ recent: [{ ...RECENT[1]!, specName: '<img src=x onerror=alert(1)>' } as never] }) })
+    expect(html).not.toContain('<img')
+  })
+})
+
+describe('the setup list', () => {
+  const steps = (part: Parameters<typeof setup>[0] = {}, who: Partial<Parameters<typeof setupSteps>[1]> = {}) => setupSteps(setup(part), { personal: false, role: 'owner', ...who })
+  test('five steps for the owner of a company, in one order', () => {
+    expect(steps().map(step => [step.id, step.done])).toEqual([['ai', false], ['people', false], ['signIn', false], ['git', false], ['limits', false]])
+    expect(steps({ aiModel: 'starter', people: { members: 1, invited: 2 }, signIn: 'on', git: { connections: 1, repositories: 0 }, limits: { policySaved: true, taskLimitUsd: 5, dayLimitUsd: 200 } }).every(step => step.done)).toBe(true)
+  })
+  test('a step nobody can finish is left out: company sign-in for an administrator, without the plan, and both of them alone', () => {
+    const ids = (...args: Parameters<typeof steps>) => steps(...args).map(step => step.id)
+    expect(ids({}, { role: 'admin' })).toEqual(['ai', 'people', 'git', 'limits'])
+    expect(ids({ signIn: 'not_in_plan' })).toEqual(['ai', 'people', 'git', 'limits'])
+    expect(ids({}, { personal: true })).toEqual(['ai', 'git', 'limits'])
+  })
+  test('what each says', () => {
+    const said = (part: Parameters<typeof setup>[0], step: string) => { const one = steps(part).find(({ id: name }) => name === step)!; return [say(one.state), i18n.t(one.action)] }
+    expect(said({}, 'ai')).toEqual(['No agent can answer without one.', 'Connect'])
+    expect(said({ aiModel: 'starter' }, 'ai')).toEqual(['The starter model is on, with a daily limit.', 'Use your own'])
+    expect(said({ people: { members: 4, invited: 1 } }, 'people')).toEqual(['One invitation is on its way.', 'Invite'])
+    expect(said({ people: { members: 4, invited: 0 } }, 'people')).toEqual(['4 people are here.', 'Invite'])
+    expect(said({ signIn: 'domain' }, 'signIn')[1]).toBe('Go on')
+    expect(said({ git: { connections: 1, repositories: 12 } }, 'git')).toEqual(['12 repositories are connected.', 'Change'])
+    expect(said({}, 'limits')).toEqual(['Safe defaults are on: up to $5.00 a task and $200.00 a day.', 'Review'])
+  })
+  test('shows while something is left, and leads to the settings', () => {
+    const html = render({ setup: setup() })
+    expect(html).toContain('data-home-setup="0"')
+    for (const page of ['ai', 'members', 'sso', 'git']) expect(html).toContain(`/o/acme/settings/${page}`)
+    expect(html).toContain('Acme is open. What do you want to get done?')
+    expect(render({ setup: setup({ aiModel: 'own', people: { members: 5, invited: 0 }, signIn: 'on', git: { connections: 1, repositories: 12 }, limits: { policySaved: true, taskLimitUsd: 5, dayLimitUsd: 200 } }) })).not.toContain('data-home-setup=')
+  })
+})
+
+describe('HomeStore', () => {
+  function store(mayManage: boolean, answers: { home: () => { status: number; body: unknown }; setup?: () => { status: number; body: unknown } }) {
+    const { fetch, requests } = fakeFetch(({ path }) => (path.endsWith('/home') ? answers.home() : path.endsWith('/setup') ? answers.setup!() : { status: 200, body: meBody() }))
+    return { store: new HomeStore(createWebPlatformClient({ onUnauthorized: () => {}, fetch }), IDS.acme, mayManage), requests }
+  }
+  test('only whoever may manage the organisation asks for its setup', async () => {
+    const plain = store(false, { home: () => ({ status: 200, body: home() }) })
+    await plain.store.read()
+    expect(plain.requests.map(request => request.path)).toEqual([`/api/v1/orgs/${IDS.acme}/home`])
+    expect(plain.store.getSnapshot()).toEqual({ home: home(), setup: null, error: null })
+    const owner = store(true, { home: () => ({ status: 200, body: home() }), setup: () => ({ status: 200, body: setup() }) })
+    await owner.store.read()
+    expect(owner.store.getSnapshot().setup).toEqual(setup())
+  })
+  test('a setup that does not answer keeps nothing from the page; a read that fails leaves what is there', async () => {
+    let fail = false
+    const { store: owner } = store(true, { home: () => (fail ? errorAnswer(500, 'internal') as never : { status: 200, body: home({ recent: RECENT }) }), setup: () => errorAnswer(500, 'internal') as never })
+    await owner.read()
+    expect(owner.getSnapshot()).toMatchObject({ home: { recent: [{}, {}, {}] }, setup: null, error: null })
+    fail = true
+    await owner.read()
+    expect(owner.getSnapshot().home?.recent).toHaveLength(3)
+    expect(owner.getSnapshot().error).not.toBeNull()
+  })
+  test('an older answer never replaces a newer one', async () => {
+    const waiting: ((body: unknown) => void)[] = []
+    const client = { call: () => new Promise(resolve => waiting.push(resolve)) }
+    const store = new HomeStore(client as never, IDS.acme, false)
+    const first = store.read()
+    const second = store.read()
+    waiting[1]!(home({ recent: RECENT }))
+    await second
+    waiting[0]!(home())
+    await first
+    expect(store.getSnapshot().home?.recent).toHaveLength(3)
+  })
+})

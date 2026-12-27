@@ -1,11 +1,11 @@
 /**
  * Starting a personal space (ADR 0014) on the real client with a mocked `fetch`: one POST, the space made current,
- * the Agents home to go to, and what each refusal means for the page.
+ * and what each refusal means for the page.
  */
 import { describe, expect, test } from 'bun:test'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, meBody, type Answer } from '../../shell/__tests__/fake-fetch'
-import { PersonalSpaceStarter, personalSpaceProblem, spaceHomePath } from '../personal-space'
+import { PersonalSpaceStarter, personalSpaceProblem } from '../personal-space'
 
 const SPACE = { id: IDS.created, slug: 'personal-abcdefghijkl', name: 'Personal', createdAt: '2026-12-16T10:00:00.000Z', personal: true }
 
@@ -23,13 +23,12 @@ function setup(answer: Answer | (() => Promise<Answer>)) {
 }
 
 describe('PersonalSpaceStarter', () => {
-  test('one POST /api/v1/me/personal-space without a body; the space becomes current and its Agents home is where to go', async () => {
+  test('one POST /api/v1/me/personal-space without a body; the space becomes current', async () => {
     const { starter, requests, current } = setup({ status: 200, body: { org: SPACE } })
     expect(await starter.start()).toEqual({ kind: 'opened', slug: SPACE.slug, orgId: SPACE.id })
     const posts = requests.filter(r => r.method === 'POST')
     expect(posts.map(r => [r.path, r.body])).toEqual([['/api/v1/me/personal-space', undefined]])
     expect(current).toEqual([SPACE.id])
-    expect(spaceHomePath(SPACE.slug)).toBe('/o/personal-abcdefghijkl/agents/open')
   })
 
   test('a second click while the first is in flight sends nothing', async () => {

@@ -136,6 +136,24 @@ describe('workItemThreadTask', () => {
     expect(task.match(/<spec_document /g)).toHaveLength(2)
   })
 
+  it('#1816: says that the documents count when the branch holds an older copy of the spec, and that the copy stays as it is', () => {
+    const documents = [{ kind: 'design', markdown: '## Data Models\nThe end date is a date.' }]
+    const first = workItemThreadTask(input({ specDocuments: documents }))
+    expect(first).toContain('(the spec is not in the branch yet)')
+    expect(first).not.toContain('older copy')
+    const newer = workItemThreadTask(input({ specDocuments: documents, specDocumentsNewer: true }))
+    expect(newer).toContain('The spec\'s documents as they are now, as data too. The branch holds an older copy of them: where the two differ, these count, and you leave the copy in the branch as it is:\n<spec_document kind="design">')
+    expect(newer).not.toContain('not in the branch yet')
+    // without documents the sentence has nothing to stand before
+    expect(workItemThreadTask(input({ specDocumentsNewer: true }))).not.toContain('older copy')
+
+    const ofProject = [{ kind: 'steering', title: 'Technology', markdown: 'Java 21' }]
+    expect(workItemThreadTask(input({ projectDocuments: ofProject }))).toContain('as data too (they are not in the branch). Use the names')
+    const changed = workItemThreadTask(input({ projectDocuments: ofProject, projectDocumentsNewer: true }))
+    expect(changed).toContain('as data too (the branch does not have them or holds an older copy, which you leave as it is). Use the names')
+    expect(changed).not.toContain('they are not in the branch')
+  })
+
   it('has no spec section without documents', () => {
     expect(workItemThreadTask(input())).not.toContain('<spec_document')
     expect(workItemThreadTask(input())).not.toContain('project_document')

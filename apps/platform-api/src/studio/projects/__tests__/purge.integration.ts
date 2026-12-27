@@ -31,7 +31,7 @@ const many = Object.fromEntries(PARTS.map(({ table, rows }) => [table, rows * 2 
 const most = (table: string): number => Math.max(100, ...PARTS.filter((part) => part.table === table).map((part) => part.rows))
 /** What hangs on a project and has no part, because a project has few of them. */
 const FEW: Record<string, string> = {
-  studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', 
+  studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project',
   // what is in the app store stays there, and forgets the project
   studio_store_entries: 'at most 200 in an organisation', studio_store_versions: 'they stay with their entry',
 }
@@ -65,6 +65,10 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_store_versions (org_id, entry_id, number, state, title, description, area, project_version, files, file_count, size_bytes, digest, summary, put_in_at)
     values (${org}, ${inStore}, 1, 'waiting', 'x', 'x', 'it', 1, '[]', 1, 0, ${sum}, '{}', ${at})`
   await s`insert into studio_project_origins (org_id, project_id, ready_id) values (${org}, ${id}, 'offer')`
+  const text = Bun.randomUUIDv7()
+  await s`insert into studio_texts (id, org_id, name, version) values (${text}, ${org}, ${`text-${id.slice(-12)}`}, 1)`
+  await s`insert into studio_text_versions (org_id, text_id, version, title, description, file, sha256, characters, written_at) values (${org}, ${text}, 1, 'x', 'x', 'x', ${sum}, 1, ${at})`
+  await s`insert into studio_text_uses (org_id, project_id, text_id, version) values (${org}, ${id}, ${text}, 1)`
   await s`insert into studio_maps (org_id, project_id) values (${org}, ${id})`
   await s`insert into studio_map_entries (org_id, project_id, kind, entry_id, in_package, state, content, about, title, risk, rank) select ${org}, ${id}, 'read', 'read-' || i, true, 'draft', '{}', '[]', 'Read', 'low', 1 from generate_series(1, ${n('studio_map_entries')}::int) i`
   await s`insert into studio_map_decisions (id, org_id, project_id, kind, entry_id, decision, revision) select gen_random_uuid(), ${org}, ${id}, 'read', 'read-' || i, 'approve', 1 from generate_series(1, ${n('studio_map_decisions')}::int) i`
@@ -315,7 +319,7 @@ describe('the deletion of an organisation', () => {
     // once more, as after a stop
     expect(await run()).toEqual({ projects_deleted: 0 })
     const left = Object.entries(await orgRows(B)).filter(([, n]) => n > 0).map(([table]) => table)
-    expect(left).toEqual(['studio_runtimes', 'studio_signing_keys', 'studio_store_entries'])
+    expect(left).toEqual(['studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts'])
     expect(await run('rows')).toMatchObject({ organizations: 1 })
     expect(Object.values(await orgRows(B)).every((n) => n === 0)).toBe(true)
     expect(await orgRows(A)).toEqual(others)

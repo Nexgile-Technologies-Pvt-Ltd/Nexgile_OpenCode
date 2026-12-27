@@ -1,9 +1,10 @@
-/** The first visit reserves a private workspace without a Git connection or running machine. */
+/** The first visit of Cowork reserves a private workspace without a Git connection or running machine; signing up and Home reserve none. */
 import { expect, test, type Page } from '@playwright/test'
 import { ACME, errorAnswer, meBody } from '../src/shell/__tests__/fake-fetch'
 import { workspace } from '../src/cloud/agents/__tests__/fixtures'
+import { home } from '../src/home/__tests__/fixtures'
 
-test('email sign-up, verification and required terms lead straight to a personal Cowork composer', async ({ page }) => {
+test('email sign-up, verification and required terms lead straight to Home, and one click to a personal Cowork composer', async ({ page }) => {
   const required = [{ document: 'terms', version: '2026-12-02', url: '/legal/terms' }]
   const personal = { ...ACME, personal: true, slug: 'personal-abcdefghijkl', name: 'Personal' }
   const ws = workspace({ name: 'Personal Workspace', repositories: [], lastActiveAt: null, cowork: { canRun: true } })
@@ -47,6 +48,8 @@ test('email sign-up, verification and required terms lead straight to a personal
     }
     if (path === '/me/current-org') return send({ currentOrgId: ACME.orgId })
     if (path.endsWith('/flags')) return send({ flags: { 'cloud.workspace.create': true, 'studio.enabled': true, 'specs.enabled': true } })
+    if (path.endsWith('/home')) return send(home())
+    if (path.endsWith('/setup')) return send(errorAnswer(503, 'unavailable').body, 503)
     if (path.endsWith('/workspaces')) return request.method() === 'POST' ? send({ workspace: ws }, 201) : send({ items: writes.includes(path) ? [ws] : [], nextCursor: null })
     return send({ items: [], nextCursor: null })
   })
@@ -68,9 +71,13 @@ test('email sign-up, verification and required terms lead straight to a personal
   await page.getByLabel('Full name').fill('New Member')
   await page.getByRole('checkbox').check()
   await page.locator('form button[type=submit]').click()
+  await expect(page).toHaveURL('/o/' + personal.slug + '/home')
+  await expect(page.locator('[data-home-box] textarea')).toBeVisible()
+  expect(writes.filter(path => path.endsWith('/workspaces'))).toHaveLength(0)
+  await page.locator('[data-product-link="agents"]').click()
   await expect(page).toHaveURL('/o/' + personal.slug + '/agents/open')
   await expect(page.getByRole('textbox', { name: /Describe what/ })).toBeVisible()
-  await expect(page.locator('[data-product-nav] a')).toHaveText(['Cowork', 'Specs', 'Studio'])
+  await expect(page.locator('[data-product-nav] a')).toHaveText(['Home', 'Cowork', 'Specs', 'Studio'])
   for (const width of [320, 390, 720, 1024, 1536]) {
     await page.setViewportSize({ width, height: 860 })
     const boxes = await page.locator('.shell-bar a, .shell-bar button').evaluateAll(items =>
@@ -110,14 +117,14 @@ test('the first product bar uses session flags while the full flags request is p
   try {
     await page.goto('/o/acme-dev/specs')
     await requested
-    await expect(links).toHaveText(['Cowork', 'Specs', 'Studio'])
+    await expect(links).toHaveText(['Home', 'Cowork', 'Specs', 'Studio'])
   } finally {
     finishRefresh()
   }
-  await expect(links).toHaveText(['Cowork', 'Specs'])
+  await expect(links).toHaveText(['Home', 'Cowork', 'Specs'])
 })
 
-test('a sign-in return link takes priority over the saved product', async ({ page }) => {
+test('a sign-in return link takes priority over the first page', async ({ page }) => {
   const reservations: string[] = []
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname
@@ -150,6 +157,8 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
     if (/\/(workspaces|git|installations|repositories)(\/|$)/.test(path)) workspaceCalls.push(request.method() + ' ' + path)
     if (path === '/api/v1/me') return route.fulfill({ json: meBody({ memberships: [{ ...ACME, personal: true }] }) })
     if (path.endsWith('/flags')) return route.fulfill({ json: { flags: { 'cloud.workspace.create': true, 'specs.enabled': true, 'studio.enabled': true } } })
+    if (path.endsWith('/home')) return route.fulfill({ json: home() })
+    if (path.endsWith('/setup')) return route.fulfill({ status: 503, json: errorAnswer(503, 'unavailable').body })
     if (path.endsWith('/studio')) return route.fulfill({ json: { actions: ['studio.project.create'], releaseApproval: 'personal_space' } })
     if (path.endsWith('/studio/projects')) return route.fulfill({ json: { projects: [], limit: 100 } })
     if (path.endsWith('/workspaces')) {
@@ -170,7 +179,7 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
   await expect(app.getByRole('heading', { name: 'What should we work on?' })).toBeVisible()
   const composer = app.getByRole('textbox', { name: 'Describe what you’d like to work on' })
   await expect(composer).toBeVisible()
-  await expect(page.locator('[data-product-nav] a')).toHaveText(['Cowork', 'Specs', 'Studio'])
+  await expect(page.locator('[data-product-nav] a')).toHaveText(['Home', 'Cowork', 'Specs', 'Studio'])
   await expect(page.locator('[data-product-nav] [aria-current="page"]')).toHaveText('Cowork')
   await expect(app.getByRole('link', { name: 'Work with a repository' })).toHaveAttribute('href', '/o/acme-dev/agents/new')
   const starters = app.getByRole('region', { name: 'Get started' })
@@ -237,13 +246,16 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
   await expect(page).toHaveURL(url => url.pathname === '/o/acme-dev/specs')
   await expect(page.locator('[data-product-nav] [aria-current="page"]')).toHaveText('Specs')
   await page.goto('/')
-  await expect(page).toHaveURL(url => url.pathname === '/o/acme-dev/specs')
+  await expect(page).toHaveURL(url => url.pathname === '/o/acme-dev/home')
   await page.locator('[data-product-link="agents"]').click()
   await expect(composer).toBeVisible()
-  await page.locator('[data-product-link="studio"]').click()
-  await expect(page.locator('[data-product-nav] [aria-current="page"]')).toHaveText('Studio')
-  await page.goto('/')
-  await expect(page).toHaveURL(url => url.pathname === '/o/acme-dev/studio')
+  // Home shares the document with Cowork: nothing is loaded again, and the composer is where it was
+  await composer.fill('Still here')
+  await page.locator('[data-product-link="home"]').click()
+  await expect(page.locator('[data-home-box] textarea')).toBeVisible()
+  await expect(app).toBeHidden()
+  await page.goBack()
+  await expect(composer).toHaveValue('Still here')
   expect(created).toHaveLength(1)
   expect(errors).toEqual([])
 })

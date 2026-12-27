@@ -48,11 +48,17 @@ export interface Conversation {
   files: Map<string, string>
 }
 
+/** What happened in the project before the person writes. */
+export type Before = (world: AssistantWorld, project: string) => Promise<unknown>
+
 /** A person writes these messages, one after the other, in a project with these files. */
-export async function talk(files: readonly TextFile[], ...messages: string[]): Promise<Conversation> {
+export const talk = (files: readonly TextFile[], ...messages: string[]): Promise<Conversation> => talkAfter(files, () => Promise.resolve(), ...messages)
+
+export async function talkAfter(files: readonly TextFile[], before: Before, ...messages: string[]): Promise<Conversation> {
   const { world, player } = await (running ??= begin())
   const person = world.c.members.A.owner
   const project = await world.project([...files])
+  await before(world, project)
   const answers: StudioChatMessage[] = [], proposals: Proposal[] = []
   let chatId: string | undefined
   for (const text of messages) {

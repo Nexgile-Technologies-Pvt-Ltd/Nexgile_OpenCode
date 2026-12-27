@@ -8,6 +8,7 @@ export const ROUTE_EXEMPTIONS: RouteRuleExemptions = {
   /** Routes that are not `scope: 'org'` but take an `orgId` body or query field. */
   orgIdField: {
     'me.currentOrg.set': 'PUT /api/v1/me/current-org chooses the current organisation of the signed-in person (PLT-04)',
+    'me.company.join': 'POST /api/v1/me/company/join names the organisation that the signed-in person, not a member yet, was shown and joins',
     'me.notifications.list': "the person's own inbox across their organisations, filtered by one of them (PLT-12)",
     'me.notifications.unreadCount': "the person's own unread count, of all their organisations or one (PLT-12)",
     'me.notifications.read': "marks the person's own notifications read, of all their organisations or one (PLT-12)",

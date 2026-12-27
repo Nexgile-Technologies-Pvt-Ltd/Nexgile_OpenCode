@@ -161,6 +161,9 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
     select e.id::text as id, (select v.title from studio_store_versions v where v.org_id = e.org_id and v.entry_id = e.id and v.state = 'approved' order by v.number desc limit 1) as title,
       '/studio/store/' || e.id as path, e.withdrawn_at is not null as gone
     from studio_store_entries e where e.org_id = ${tx.orgId} and e.id = any(${uuids(ids)}::uuid[])`,
+  studio_text: (tx, ids) => tx.named('knowledge.removals.studio_texts')<Named>`
+    select t.id::text as id, v.title, '/studio/texts/' || t.id as path from studio_texts t join studio_text_versions v on v.org_id = t.org_id and v.text_id = t.id and v.version = t.version
+    where t.org_id = ${tx.orgId} and t.id = any(${uuids(ids)}::uuid[])`,
   quality_question: (tx, ids) => tx.named('knowledge.removals.quality')<Named>`select entry_id as id, null as title, '/specs/quality-questions' as path from quality_entries where org_id = ${tx.orgId} and entry_id in (select jsonb_array_elements_text((${{ ids }}::jsonb) -> 'ids'))`,
   // SRC-6, SCP-2: that a copy is there is said to everyone here, and what it is called and where it opens to those who may read it
   topic: (tx, ids) => tx.named('knowledge.removals.topics')<Named>`select id::text as id, content ->> 'name' as title, '/specs/topics' as path from organization_topics where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,

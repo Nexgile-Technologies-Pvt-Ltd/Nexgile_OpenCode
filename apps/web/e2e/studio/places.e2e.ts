@@ -80,7 +80,7 @@ test('the projects: back, forward, back again and a reload; a visit by a link be
 
   await link.click()
   await expect(page.locator('[data-studio-project][data-ready]')).toBeVisible()
-  await page.locator('header [data-product-link="studio"]').click()
+  await page.getByRole('link', { name: en('studio.project.back'), exact: true }).click()
   await expect(link).toBeVisible()
   await isAt(page, 'main', 0)
 })
@@ -211,7 +211,8 @@ test('the releases with older ones, what was unfolded in a request, a comparison
     await expect(form).not.toHaveAttribute('open')
   })
   await test.step('a comparison: from a sentence to its line in the code, and back', async () => {
-    await page.setViewportSize({ width: 1000, height: 420 })
+    // High enough that the views stay in the window: in a lower one the way to them moves the page, and with it the place
+    await page.setViewportSize({ width: 1000, height: 640 })
     await page.goto(`${projectPath(org, project)}/versions?to=3`)
     await expect(page.locator('[data-sentence]').first()).toBeVisible()
     await goDownTo(page, 'page', '[data-sentence] >> nth=8')

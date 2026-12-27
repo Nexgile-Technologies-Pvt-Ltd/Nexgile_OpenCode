@@ -26,6 +26,7 @@ import { getMiniModel } from '@nexgile/shared/config'
 import { normalizeAgentId } from '@nexgile/shared/agents'
 import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { rollbackFailedBranchCreation } from '@nexgile/server-core/domain'
+import { validCostLimit } from './chat-cost-limit'
 import { sessionLog } from './runtime'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
 import { getPiTurnAnchor, copyPiTurnAnchorsForBranch, isClaudeMessageUuid, getClaudeTurnAnchor } from './turn-anchors'
@@ -452,6 +453,7 @@ export async function createSession(
     // Memory: the session switch (off only when asked) and sub-agent read-only access.
     memoryEnabled: options?.memoryEnabled,
     memoryReadOnly: options?.memoryReadOnly,
+    costLimitUsd: validCostLimit(options?.costLimitUsd),
     // Persist only an EXPLICIT selection (e.g. a task's spec.sources on its subtasks).
     // The workspace-default fallback stays dynamic — freezing it into the header would
     // pin every ordinary session to the defaults as of its creation time.

@@ -1,0 +1,53 @@
+/** The first page of an organisation, and what its administrators set up (docs/cloud/home.md). */
+import type { ROUTES } from '@nexgile/platform-client'
+import { orgScope } from '../../authz/authorize.ts'
+import type { HandlerDef } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { factsFor, setupOf } from './setup.ts'
+import { waitingFor } from './waiting.ts'
+import { recentFor, runningFor, todayFor } from './work.ts'
+
+type Routes = typeof ROUTES
+
+const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+
+function userOf(ctx: RequestContext): string {
+  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
+  return ctx.principal.userId
+}
+
+export function homeHandlers(deps: AppDeps): { 'orgs.home.get': HandlerDef<Routes['orgs.home.get']>; 'orgs.setup.get': HandlerDef<Routes['orgs.setup.get']> } {
+  return {
+    'orgs.home.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        const { tx, role } = orgScope(ctx)
+        const person = { userId: userOf(ctx), role }
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const { items, total } = await waitingFor(tx, deps, person)
+        return {
+          waiting: items,
+          waitingTotal: total,
+          running: await runningFor(tx, person),
+          recent: await recentFor(tx, deps, person),
+          today: await todayFor(tx, deps, person),
+          facts: await factsFor(tx, deps, person.userId),
+        }
+      },
+    },
+    'orgs.setup.get': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return setupOf(orgScope(ctx).tx, deps, new Date(deps.now()))
+      },
+    },
+  }
+}

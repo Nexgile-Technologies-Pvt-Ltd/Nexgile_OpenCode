@@ -462,6 +462,37 @@ describe('changing work items', () => {
     }
   })
 
+  test('#1118: an item with a start and a due date says both in its brief and in the list, in the text too; one without says neither', async () => {
+    const ctx = { audit: f.ctx.audit, now: Date.now }
+    const owner = { ...f.people.owner, source: 'person' as const }
+    const dated = await f.inA((tx) => createWorkItem(tx, ctx, owner, f.project.id, { title: 'Dated item', assigneeId: P.dana.userId }), P.owner.userId)
+    await f.inA((tx) => updateWorkItem(tx, ctx, f.people.owner, dated.id, { startDate: '2027-01-20', dueDate: '2027-02-10' }), P.owner.userId)
+    const plain = await f.inA((tx) => createWorkItem(tx, ctx, owner, f.project.id, { title: 'Item without dates', assigneeId: P.dana.userId }), P.owner.userId)
+    const [key, plainKey] = [`${f.project.key}-${dated.number}`, `${f.project.key}-${plain.number}`]
+    try {
+      await withClient(await clientOf(P.dana), async (c) => {
+        const got = await call(c, 'get_work_item', { item: key })
+        expect(got.structuredContent).toMatchObject({ startDate: '2027-01-20', dueDate: '2027-02-10' })
+        // the brief is the text answer: an agent that reads only the text must not say that the item has no due date
+        expect(got.structuredContent.brief).toContain('Start: 2027-01-20 · Due: 2027-02-10')
+        expect(got.content[0]?.text).toContain('Due: 2027-02-10')
+        const listed = await call(c, 'list_work_items', { status: ['backlog'] })
+        const row = (k: string) => listed.structuredContent.items.find((i: { key: string }) => i.key === k)
+        expect(row(key)).toMatchObject({ startDate: '2027-01-20', dueDate: '2027-02-10' })
+        expect(listed.content[0]?.text).toContain(`**${key}** Dated item (Backlog, Dana Editor, starts 2027-01-20, due 2027-02-10)`)
+        expect(Object.keys(row(plainKey))).not.toContain('dueDate')
+        expect(Object.keys(row(plainKey))).not.toContain('startDate')
+        expect(listed.content[0]?.text).toContain(`**${plainKey}** Item without dates (Backlog, Dana Editor)`)
+        const brief = (await call(c, 'get_work_item', { item: plainKey })).structuredContent.brief as string
+        expect(brief).not.toContain('Due:')
+        expect(brief).not.toContain('Start:')
+      })
+    } finally {
+      await f.inA((tx) => deleteWorkItem(tx, ctx, owner, dated.id), P.owner.userId)
+      await f.inA((tx) => deleteWorkItem(tx, ctx, owner, plain.id), P.owner.userId)
+    }
+  })
+
   test('NEX-4 blocked with a note sets the reason and notifies the assignee once; without a note blocked_reason_required', async () => {
     const notes = async () =>
       (await w.t.admin`

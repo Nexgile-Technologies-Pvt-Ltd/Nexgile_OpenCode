@@ -37,6 +37,7 @@ import { VIEWS } from './views'
 
 /** Read after the project: most projects have nothing to say there. */
 const OriginNote = lazy(() => import('../store/OriginNote').then(({ OriginNote: note }) => ({ default: note })))
+const TextsNote = lazy(() => import('../texts/TextsNote').then(({ TextsNote: note }) => ({ default: note })))
 
 const LINK = 'inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-label-sm font-medium text-secondary hover:bg-accent-tint hover:text-accent'
 
@@ -176,7 +177,9 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
     await store.readAfter()
   }
   return (
-    <div className="flex min-h-full min-w-0 flex-col font-sans text-foreground min-[50rem]:h-full" data-studio-project={projectId} data-ready={open && !isDeleted ? '' : undefined}>
+    // From 50rem on the page is as high as the window and its parts scroll. In a low window, or a large one at 200 %, the
+    // header with its views would leave no line for them: then the page keeps this height and scrolls as a whole
+    <div className="flex min-h-full min-w-0 flex-col font-sans text-foreground min-[50rem]:h-full min-[50rem]:min-h-[36rem]" data-studio-project={projectId} data-ready={open && !isDeleted ? '' : undefined}>
       {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={roleAllows(org.role, 'studio.project.create') ? bringBack : null} /></div>}
       {problem && !isDeleted && !problem.silent && (
         <div className="flex flex-col items-start gap-2 p-4 sm:p-6" data-studio-problem={problem.key}>
@@ -191,8 +194,13 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       {open && !isDeleted && (
         <OpenProjectView
           open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onReload={() => store.read()} history={history}
-          menu={mayEdit && <ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} project={open.project} version={open.version} onChanged={() => store.readAfter()} />}
-          note={mayEdit && <Suspense><OriginNote client={client} project={open.project} version={open.version} onTaken={() => store.readAfter()} /></Suspense>}
+          menu={mayEdit && <ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
+          note={mayEdit && (
+            <Suspense>
+              <OriginNote client={client} project={open.project} version={open.version} onTaken={() => store.readAfter()} />
+              <TextsNote client={client} project={open.project} version={open.version} files={open.files} onTaken={() => store.readAfter()} />
+            </Suspense>
+          )}
         />
       )}
     </div>

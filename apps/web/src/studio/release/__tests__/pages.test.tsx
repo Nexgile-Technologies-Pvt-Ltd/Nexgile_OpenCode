@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ComponentProps, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { STUDIO_RELEASE_REFUSALS, STUDIO_REVIEW_REFUSALS, type StudioReleaseDetails, type StudioReleasePage, type StudioSigning } from '@nexgile/platform-client'
+import { STUDIO_RELEASE_REFUSALS, STUDIO_REVIEW_REFUSALS, type StudioReleaseDetails, type StudioReleasePage, type StudioSigning, type StudioTestReport } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../../shell/platform'
@@ -159,6 +159,29 @@ describe('the test report', () => {
     expect(show(BROKEN, false)).not.toContain('data-allow-exception')
     expect(show(report({ ...BROKEN, rules: BROKEN.rules.filter(({ rule }) => rule === 'nothing_forbidden') }))).not.toContain('data-allow-exception')
     contains(show(report({ exceptions: [{ rule: 'cost', person: 'Olivia Owner', reason: 'It is a small one.', until: '2027-04-01' }] })), ['Olivia Owner allowed an exception until Apr 1, 2027 from the rule “The cost stays within its limit”: It is a small one.'])
+  })
+})
+
+describe('a proposed fix (#1767)', () => {
+  const show = (of: StudioTestReport, addReport = true, props: Partial<ComponentProps<typeof Overview>> = {}) =>
+    whole(html(<Overview {...shared} {...props} page={page({ report: of, may: { ask: true, askForTests: false, addReport, allow: false } })} list={{ releases: [], next: null }} onAsked={() => {}} />))
+  const [open, locked] = BROKEN.notPassed as [StudioTestReport['notPassed'][number], StudioTestReport['notPassed'][number]]
+
+  test('is offered beside tests that did not pass, also when some of them are locked', () => {
+    const shown = show(BROKEN)
+    expect(shown).toContain('data-fix="1"')
+    contains(shown, ['Propose a fix', 'It is in the project only when you take it.', 'It cannot see the locked cases.'])
+    expect(words(show(report({ ...BROKEN, notPassed: [open] })))).not.toContain('cannot see the locked cases')
+  })
+  test('is not offered to a viewer, nor when every test passed', () => {
+    expect(show(BROKEN, false)).not.toMatch(/data-propose-fix|data-only-locked/)
+    expect(show(report())).not.toMatch(/data-propose-fix|data-only-locked/)
+  })
+  test('of locked cases alone there is none, and the page says who can look at them', () => {
+    const only = report({ ...BROKEN, notPassed: [locked] })
+    expect(show(only)).not.toContain('data-propose-fix')
+    contains(show(only), ['Only locked cases did not pass.', 'An Owner or Admin can look at them'])
+    contains(show(only, true, { isPersonal: true }), ['You can look at them on the page Tests.'])
   })
 })
 

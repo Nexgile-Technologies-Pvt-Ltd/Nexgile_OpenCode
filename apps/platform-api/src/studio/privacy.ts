@@ -3,7 +3,7 @@
  * `studio-versions.json`: when, in which project, and the sentence they wrote; and what they decided about the entries of business maps,
  * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
  * cases; what they did with releases, `studio-releases.json` (STU-8); and what they put in the app store or decided about it,
- * `studio-store.json` (#1775), each with what they wrote. The files, the entries, the cases and the
+ * `studio-store.json` (#1775); and the versions of shared texts that they wrote, `studio-texts.json` (#1771), each with their words about it. The files, the entries, the cases and the
  * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
  *
  * The chats with the assistant (STU-3) are for their own person only, so this export alone has them (`studio-chats.json`), and they go
@@ -64,6 +64,15 @@ interface ReleaseStepRow {
   words: string | null
 }
 
+interface TextRow {
+  org_id: string
+  text_id: string
+  title: string
+  version: number
+  written_at: Date
+  note: string
+}
+
 interface StoreStepRow {
   org_id: string
   entry_id: string
@@ -97,6 +106,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const tests: TestDecisionRow[] = []
   const releases: ReleaseStepRow[] = []
   const store: StoreStepRow[] = []
+  const texts: TextRow[] = []
   const chats: Array<Record<string, unknown>> = []
   for (const { org_id } of orgs) {
     versions.push(
@@ -143,6 +153,14 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
+    texts.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_texts')<TextRow>`
+          select org_id, text_id, title, version, written_at, note from studio_text_versions where org_id = ${tx.orgId} and written_by = ${ctx.userId} order by written_at, text_id, version`,
+        { name: 'studio.export', userId: ctx.userId },
+      )),
+    )
     store.push(
       ...(await ctx.db.withOrg(
         org_id,
@@ -180,6 +198,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     store.map((r) => ({ orgId: r.org_id, entryId: r.entry_id, number: r.number, title: r.title, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
   )
   ctx.count('studioStore', store.length)
+  ctx.archive.addRedactedJson(
+    'studio-texts.json',
+    texts.map((r) => ({ orgId: r.org_id, textId: r.text_id, title: r.title, version: r.version, at: new Date(r.written_at).toISOString(), words: r.note })),
+  )
+  ctx.count('studioTexts', texts.length)
   ctx.archive.addRedactedJson('studio-chats.json', chats)
   ctx.count('studioChats', chats.length)
 }

@@ -1,0 +1,55 @@
+/* Where one begins in Specs and in Studio. The tint stands beside the question, and the page itself stays light. */
+.start { --area: var(--product-specs); --tint: var(--product-specs-tint); display: grid; width: 100%; max-width: 79rem; gap: 2.125rem; margin-inline: auto; padding: clamp(1.5rem, 5vh, 3rem) clamp(1rem, 3vw, 2rem) 2rem; }
+.start[data-area='studio'] { --area: var(--product-studio); --tint: var(--product-studio-tint); }
+:has(> * > * > .start) { background: color-mix(in srgb, var(--surface-sunken) 38%, var(--background)); }
+.start-top { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 2.75rem; }
+.start h1 { max-width: 14ch; font-size: clamp(2rem, 4.4vw, 3.375rem); font-weight: 650; line-height: 1.08; letter-spacing: -.045em; outline: none; text-wrap: balance; }
+.start-line { margin-top: .875rem; color: var(--text-secondary); font-size: clamp(1rem, 1.5vw, 1.1875rem); line-height: 1.5; }
+
+.start-box { overflow: hidden; margin-top: 1.75rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: 1.5rem; background: var(--surface-raised); box-shadow: 0 18px 44px -22px rgb(18 38 48 / .28); }
+.start-box:focus-within { border-color: var(--area); }
+.start-box textarea { display: block; width: 100%; min-height: 8.5rem; max-height: 22rem; padding: 1.5rem 1.5rem 1rem; resize: none; background: transparent; font-size: 1.25rem; line-height: 1.9375rem; outline: none; field-sizing: content; }
+.start-box textarea::placeholder { color: var(--text-secondary); opacity: 1; }
+.start-foot { display: grid; gap: 1.125rem; padding: 1.125rem 1.5rem 1.25rem; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface-sunken) 60%, var(--surface-raised)); }
+.start-go { display: flex; align-items: center; justify-content: space-between; gap: 1rem 1.25rem; }
+.start-go > :first-child { min-width: 0; color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; overflow-wrap: anywhere; }
+.start-button { display: inline-flex; min-height: 3rem; flex: none; align-items: center; justify-content: center; gap: .625rem; padding: .5rem 1.25rem; border-radius: .875rem; background: var(--accent-solid); color: var(--on-accent); font-size: var(--fs-copy); font-weight: 600; }
+.start-button:hover:not(:disabled) { filter: brightness(.93); }
+.start-button:disabled { opacity: .5; }
+.start-button:focus-visible, .start-chip:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.start-field { display: grid; gap: .375rem; }
+.start-field > label, .start-label { font-size: var(--fs-label); font-weight: 600; line-height: 1.25rem; }
+.start-field input, .start-field select { width: 100%; min-height: 2.75rem; padding-inline: .875rem; border: 1px solid var(--border-control); border-radius: .75rem; background: var(--surface-raised); font-size: var(--fs-copy); }
+.start-field input:focus-visible, .start-field select:focus-visible { border-color: var(--area); outline: 2px solid var(--area); outline-offset: -1px; }
+.start-field small { color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.125rem; }
+
+.start-aside { padding: 1.75rem; border-radius: 1.5rem; background: var(--tint); }
+.start-aside > p:first-child { color: var(--text-secondary); font-size: var(--fs-label); }
+.start-steps { display: grid; gap: 1.5rem; margin-top: 1.25rem; counter-reset: step; }
+.start-steps li { position: relative; display: flex; gap: 1.125rem; counter-increment: step; }
+.start-steps li::before { display: grid; width: 2.25rem; height: 2.25rem; flex: none; place-items: center; border: 1px solid var(--area); border-radius: 999px; background: var(--surface-raised); color: var(--area); font-weight: 600; content: counter(step); }
+.start-steps li:not(:last-child)::after { position: absolute; top: 2.25rem; bottom: -1.5rem; inset-inline-start: 1.125rem; border-inline-start: 1px solid color-mix(in srgb, var(--area) 28%, transparent); content: ""; }
+.start-steps b { display: block; font-size: 1.125rem; font-weight: 600; line-height: 1.625rem; }
+.start-steps p { color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; }
+.start-steps small { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; font-size: var(--fs-label); line-height: 1.375rem; }
+.start-steps svg { flex: none; color: var(--area); }
+
+.start-examples { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .625rem; margin-top: 1.125rem; color: var(--text-secondary); font-size: var(--fs-label); }
+.start-chip { min-height: 2.75rem; padding-inline: 1rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: 999px; background: var(--surface-raised); color: var(--foreground); font-weight: 500; }
+.start-chip:hover { border-color: var(--area); }
+
+.start-panel { border: 1px solid var(--border); border-radius: 1.5rem; background: var(--surface-raised); padding: 1.625rem 2rem 1rem; }
+.start-panel h2 { font-size: 1.25rem; font-weight: 600; line-height: 1.75rem; letter-spacing: -.015em; }
+
+@media (max-width: 60rem) {
+  .start-top { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+}
+@media (max-width: 43rem) {
+  .start { gap: 1.25rem; padding: 1.25rem .875rem 1.5rem; }
+  .start-top { gap: 1.25rem; }
+  .start-box { margin-top: 1.25rem; border-radius: 1.25rem; }
+  .start-box textarea { min-height: 6.5rem; padding: 1.125rem 1.125rem .75rem; font-size: 1.125rem; line-height: 1.6875rem; }
+  .start-foot { padding: 1rem 1.125rem 1.125rem; }
+  .start-go { flex-direction: column; align-items: stretch; }
+  .start-aside, .start-panel { padding: 1.25rem 1.125rem; border-radius: 1.25rem; }
+}

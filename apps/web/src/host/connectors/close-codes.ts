@@ -61,6 +61,15 @@ export const START_AT_MOST_EVERY_MS = 10 * 60_000
 /** A connection that stays up this long ends a run of closes (as `WsRpcClient` resets its backoff). */
 export const STABLE_AFTER_MS = 10_000
 
+/**
+ * Whether a connection that failed is worth the client's next attempt before the first one was accepted: the runner starts,
+ * or still gets its repositories, and takes none until then.
+ */
+export function isStillComing(state: { lastClose?: { code?: number; reason?: string } }): boolean {
+  return state.lastClose !== undefined && COMING.has(closeVerdict(state.lastClose, false).handling)
+}
+const COMING: ReadonlySet<CloseHandling> = new Set(['waking', 'reconnect_now', 'reconnect_quietly', 'limited'])
+
 export interface CloseVerdict {
   handling: CloseHandling
   /** The gateway's key, or null for a code of no gateway row. */

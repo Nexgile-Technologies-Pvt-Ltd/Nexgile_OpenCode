@@ -3,10 +3,14 @@
  * (`params['*']`), which reads it with `matchStudioRoute`:
  *
  *   ''                             the start page with the projects, of which `?search=` finds some
+ *   start                          a new agent, begun with its procedure or a few words (docs/cloud/home.md)
  *   runtimes                       the connected Runtimes (STU-12)
  *   agents                         every agent of every project (#1770), of which `?search=`, `?does=` and `?stage=` find some
  *   store                          the app store (#1775), of which `?search=`, `?area=` and `?needs=` find some
  *   store/ready/:readyId           one of the ready projects that come with Nexgile
+ *   texts                          the shared texts (#1771)
+ *   texts/new                      the form for a new one
+ *   texts/:textId                  one of them
  *   store/:entryId                 one that the organisation put in, in its newest version or in `?version=`
  *   projects/:projectId            a project, seen as a picture (STU-4)
  *   projects/:projectId/:view      the same project in another view, one of `PROJECT_VIEWS`, such as its business map (ONT-6) or the assistant (STU-3)
@@ -18,7 +22,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'runtimes' } | { page: 'agents' } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'agents' } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -29,6 +33,7 @@ const isView = (name: string): name is ProjectView => (PROJECT_VIEWS as readonly
 export function matchStudioRoute(rest: string): StudioRoute {
   const parts = rest.split('/').filter(part => part !== '')
   if (parts.length === 0) return { page: 'home' }
+  if (rest === 'start' || rest === 'start/') return { page: 'start' }
   if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
   if (rest === 'agents' || rest === 'agents/') return { page: 'agents' }
   if (parts[0] === 'store') {
@@ -36,6 +41,12 @@ export function matchStudioRoute(rest: string): StudioRoute {
     if (parts.length === 1) return { page: 'store' }
     if (parts.length === 2 && isId(first!)) return { page: 'storeEntry', entryId: first!.toLowerCase() }
     if (parts.length === 3 && first === 'ready' && READY_ID.test(second!)) return { page: 'ready', readyId: second! }
+    return { page: 'notFound' }
+  }
+  if (parts[0] === 'texts') {
+    if (parts.length === 1) return { page: 'texts' }
+    if (parts.length === 2 && parts[1] === 'new') return { page: 'newText' }
+    if (parts.length === 2 && isId(parts[1]!)) return { page: 'text', textId: parts[1]!.toLowerCase() }
     return { page: 'notFound' }
   }
   const [area, projectId = '', view = PROJECT_VIEWS[0], ...more] = parts
@@ -46,6 +57,7 @@ export function matchStudioRoute(rest: string): StudioRoute {
 export const studioPath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/studio`
 /** The start page with the projects that `search` finds. */
 export const studioSearchPath = (orgSlug: string, search: string): string => `${studioPath(orgSlug)}${search.trim() && `?${new URLSearchParams({ search: search.trim() })}`}`
+export const studioStartPath = (orgSlug: string): string => `${studioPath(orgSlug)}/start`
 export const studioRuntimesPath = (orgSlug: string): string => `${studioPath(orgSlug)}/runtimes`
 
 type Place = Readonly<Record<string, string | null | undefined>>
@@ -59,6 +71,9 @@ export const studioStorePath = (orgSlug: string, place: Place = {}): string => `
 /** `place`: the step or the file that is open there, and for an entry its version. */
 export const studioReadyPath = (orgSlug: string, readyId: string, place: Place = {}): string => `${studioPath(orgSlug)}/store/ready/${readyId}${queryOf(place)}`
 export const studioStoreEntryPath = (orgSlug: string, entryId: string, place: Place = {}): string => `${studioPath(orgSlug)}/store/${entryId}${queryOf(place)}`
+export const studioTextsPath = (orgSlug: string): string => `${studioPath(orgSlug)}/texts`
+export const studioNewTextPath = (orgSlug: string): string => `${studioTextsPath(orgSlug)}/new`
+export const studioTextPath = (orgSlug: string, textId: string): string => `${studioTextsPath(orgSlug)}/${textId}`
 
 /** `place` names what is open in the view, such as the workflow and the step, so that a link and the way back open it again. */
 export function studioProjectPath(orgSlug: string, projectId: string, view: ProjectView = PROJECT_VIEWS[0], place: Place = {}): string {

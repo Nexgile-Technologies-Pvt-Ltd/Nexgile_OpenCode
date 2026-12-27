@@ -303,7 +303,10 @@ test('an Owner names the columns of a SharePoint library, and its files have the
 
   await test.step('after the next run the file has its day, which a person can change and give back to the source', async () => {
     await openShown(page, team, knowledge, page.locator('[data-knowledge-sync-now]'))
+    // Answered first: a reload right after the press takes the request back in Firefox, and nothing is synced
+    const synced = page.waitForResponse((answer) => answer.request().method() === 'POST' && /\/knowledge-sources\/[^/]+\/sync$/.test(new URL(answer.url()).pathname))
     await page.locator('[data-knowledge-sync-now]').click()
+    expect((await synced).ok()).toBe(true)
     const lamps = row(page, 'Lamps.md')
     await expect(async () => {
       await page.reload()

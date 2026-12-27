@@ -99,7 +99,7 @@ its crash reports.
 
 | Path | Page | Built by | Area |
 |---|---|---|---|
-| `/` | Signed out: `/sign-in`; no organisation: `/welcome`; else the current (or first) organisation's Agents home, or its Specs home when the person last used Specs there in this browser and Specs is on (ACC-1) | WEB-03, ACC-1 | shell |
+| `/` | Signed out: `/sign-in`; no organisation: `/welcome`; else the first page of the current (or first) organisation, `/o/:orgSlug/home` | WEB-03, ACC-1 | shell |
 | `/sign-in`, `/sign-up` | Sign-in and first sign-up (`SignInPage.tsx`, `SignUpPage.tsx`) | WEB-03 | auth |
 | `/welcome`, `/orgs/new` | No organisation yet; create one (`WelcomePage.tsx`, `CreateOrgPage.tsx`) | WEB-03 | auth |
 | `/invite` | An invitation link, `#token=…` (`InvitePage.tsx`) | WEB-03 | auth |
@@ -108,6 +108,8 @@ its crash reports.
 | `/unsubscribe` | An email's unsubscribe link, `#t=…`, public (`notifications/UnsubscribePage.tsx`) | WEB-15 | account |
 | `/oauth/done` | Placeholder | WEB-16 | auth |
 | `/oauth/consent`, `/oauth/error` | Placeholder | HND-06 | auth |
+| `/o/:orgSlug/home` | What waits for the person, the box to start something, what goes on (`home/HomePage.tsx`, [home.md](../../docs/cloud/home.md)) | Home | home |
+| `/o/:orgSlug/agents/start` | A chat that begins before there is a workspace (`cloud/agents/StartChatPage.tsx`) | Home | agents |
 | `/o/:orgSlug/agents` | Agents home (`cloud/agents/AgentsHomePage.tsx`) | WEB-04 | agents |
 | `/o/:orgSlug/agents/new` | New workspace (`cloud/agents/NewWorkspacePage.tsx`; flag `cloud.workspace.create`) | WEB-04 | agents |
 | `/o/:orgSlug/agents/w/:workspaceId` | The shared app on the workspace's runner, through the platform's gateway (`cloud/agents/WorkspacePage.tsx`) | WEB-05 | workspace |

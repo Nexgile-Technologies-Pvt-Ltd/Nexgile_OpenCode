@@ -33,7 +33,7 @@ const over = (changes: Changes, draft: Changes = [], files = REFUND) => propose(
 describe('what a model proposes', () => {
   test('is laid over the newest version, and the whole package is checked', () => {
     const done = over(change(WORKFLOW, 'title: Read the letter', 'title: Read what the customer wrote'))
-    expect(done).toEqual({ draft: [[WORKFLOW, expect.stringContaining('Read what the customer wrote')]], same: [], refused: [], check: { ok: true, errors: 0, warnings: 0, findings: [], rest: 0, waiting: [] } })
+    expect(done).toEqual({ draft: [[WORKFLOW, expect.stringContaining('Read what the customer wrote')]], same: [], tests: [], refused: [], check: { ok: true, errors: 0, warnings: 0, findings: [], rest: 0, waiting: [] } })
     // a mistake in this file shows although only this file came
     const wrong = over(change(WORKFLOW, 'agent: letter-reader', 'agent: letter-writer'))
     for (const finding of wrong.check.findings) StudioFinding.parse(finding)
@@ -57,7 +57,7 @@ describe('what a model proposes', () => {
   test('comes on top of what it proposed before, also taking it back', () => {
     const first = over([...change(WORKFLOW, 'title: Read the letter', 'title: Read it'), ['agents/second.yaml', 'id: second\n']])
     const second = over([['agents/second.yaml', null], [WORKFLOW, fileOf(REFUND, WORKFLOW)]], first.draft)
-    expect([first.draft.map(([path]) => path), second]).toEqual([['agents/second.yaml', WORKFLOW], { draft: [], same: [], refused: [], check: expect.objectContaining({ ok: true }) }])
+    expect([first.draft.map(([path]) => path), second]).toEqual([['agents/second.yaml', WORKFLOW], { draft: [], same: [], tests: [], refused: [], check: expect.objectContaining({ ok: true }) }])
     // a file of the project is deleted by the draft, not by the call
     const gone = over([['tests/small-refund.yaml', null]])
     expect(gone.draft).toEqual([['tests/small-refund.yaml', null]])
@@ -170,6 +170,37 @@ describe('what stays with a person', () => {
     const after = layOver(REFUND, done.draft)
     expect(fileOf(after, ACTION)).toBe(fileOf(REFUND, ACTION))
     expect(done.draft.map(([path, content]) => said(content, path).state)).toEqual(done.draft.map(() => 'draft'))
+  })
+})
+
+describe('the tests of the project (#1767)', () => {
+  const [SMALL, LARGE] = ['tests/small-refund.yaml', 'tests/large-refund-refused.yaml']
+  const twice = change(SMALL, 'times: 1', 'times: 2')
+  const stay = (changes: Changes, draft: Changes = []) => propose({ package: REFUND, draft, changes, testsStay: true })
+
+  test('stay as they are when nobody says why they have to be others', () => {
+    for (const changes of [twice, [[SMALL, null]], change(SMALL, /^ {2}systems:[\s\S]*$/m, '')] as Changes[]) {
+      const done = stay([...changes, ...change(WORKFLOW, 'title: Read the letter', 'title: Read it')])
+      expect([done.draft.map(([path]) => path), done.refused, done.tests]).toEqual([[WORKFLOW], [{ file: SMALL, message: expect.stringContaining('say in tests_because why') }], []])
+    }
+  })
+
+  test('are named when there is a reason: which ask for something else, and which go', () => {
+    const done = over([...twice, [LARGE, null], ['tests/new.yaml', fileOf(REFUND, SMALL).replace('id: small-refund', 'id: new')]])
+    expect([done.refused, done.tests]).toEqual([[], [{ path: LARGE, change: 'deleted' }, { path: SMALL, change: 'changed' }]])
+    // what the draft has already is not asked for again, and putting a test back needs no reason
+    expect(stay([...twice, [LARGE, null]], done.draft).refused).toEqual([])
+    expect(stay([[SMALL, fileOf(REFUND, SMALL)], [LARGE, fileOf(REFUND, LARGE)]], done.draft)).toMatchObject({ refused: [], tests: [], draft: [['tests/new.yaml', expect.any(String)]] })
+    // but the reason of one change is none for the next one
+    expect(stay(change(SMALL, 'times: 1', 'times: 0'), done.draft).refused).toHaveLength(1)
+  })
+
+  test('a new test, one that the draft has made, and another form need no reason', () => {
+    const fresh: Changes = [['tests/new.yaml', fileOf(REFUND, SMALL).replace('id: small-refund', 'id: new')]]
+    const first = stay([...fresh, [SMALL, `# read by hand\n${fileOf(REFUND, SMALL)}`]])
+    expect([first.refused, first.tests, first.same]).toEqual([[], [], [SMALL]])
+    expect(stay([['tests/new.yaml', fresh[0]![1]!.replace('times: 1', 'times: 3')]], first.draft).refused).toEqual([])
+    expect(stay([['tests/new.yaml', null]], first.draft).refused).toEqual([])
   })
 })
 

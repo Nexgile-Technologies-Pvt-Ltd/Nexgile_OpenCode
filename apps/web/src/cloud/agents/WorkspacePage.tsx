@@ -6,10 +6,10 @@
  *    it to run; meanwhile WEB-04's start-up view shows the platform phase. A workspace this person may not open (none,
  *    another organisation's, an admin's `manage` row) is the not-found page, and no WebSocket is opened.
  * 2. Once running, the page makes the web host once (`createWebHost` with a `CloudRpcClient`) and connects. The
- *    start-up view's checkout and trust phases use that same client, and stay on screen until every repository is
- *    ready and trusted, or the person presses Open workspace (RUN-05 queues threads until trust). With `?returnTo=`
- *    (HND-02's Run in cloud, a new workspace or one whose repository is not trusted yet) the person goes back there
- *    then, and the shared app does not open.
+ *    start-up view's checkout phase uses that same client, and stays on screen until every repository is there, or the
+ *    person presses Open workspace. Whether a repository is trusted is asked in the app (RUN-05 queues threads until
+ *    then). With `?returnTo=` (HND-02's Run in cloud, a new workspace or one whose repository is not trusted yet) the
+ *    view waits for trust too; then the person goes back there, and the shared app does not open.
  * 3. The shared app mounts on that host (`WorkspaceAppPage` with `host`), on the project of the main repository
  *    unless the address names a screen (`first-screen.ts`). The switcher lists the organisation's workspaces with
  *    Account and Sign out.

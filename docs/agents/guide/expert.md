@@ -69,7 +69,7 @@ More: [Test sets](../test-sets.md), [Tests out of past cases](../make-tests.md).
 
 Open **Releases**. The page lists what is still missing, each with a link: errors, entries that nobody approved, the report of the tests.
 
-Press **Run the tests**. A Runtime of your company runs each case three times, and the report comes back to this page. You can leave it meanwhile. A case has failed? Its line says what was expected and what happened. Change the project, or the case when it was wrong, and run them again.
+Press **Run the tests**. A Runtime of your company runs each case three times, and the report comes back to this page. You can leave it meanwhile. A case has failed? Its line says what was expected and what happened. Press **Propose a fix**, and the assistant looks for the cause and proposes a change. Or change the project yourself, or the case when it was wrong. Then run them again: nothing is proved before that.
 
 The page says that no Runtime is set up for it? Then ask the administrator, who finds what to do in [Connect it with Studio](../connect-studio.md#the-tests-of-a-draft). Until then an engineer can run them with the command `nexgile-agents test`, and you press **Add a report** and choose the file.
 

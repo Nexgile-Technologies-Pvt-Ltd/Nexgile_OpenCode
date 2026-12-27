@@ -12,6 +12,7 @@ import { writersSinceRelease } from '../releases/service.ts'
 import { createProject, knownVersion, openProject, type StudioActor, type StudioEnv } from './service.ts'
 import { readFiles } from './store.ts'
 import { findOrigin, setOrigin } from '../store/store.ts'
+import { copyUses } from '../texts/store.ts'
 
 export async function copyProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, from: { projectId: string; version: number }, about: { title: string; description: string; message: string }): Promise<StudioProject> {
   await openProject(tx, from.projectId)
@@ -22,5 +23,7 @@ export async function copyProject(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   // a newer version in the app store is news for the copy too
   const origin = await findOrigin(tx, from.projectId)
   if (origin) await setOrigin(tx, copy.id, origin, new Date(env.now()))
+  // and so is a newer version of a shared text that somebody changed in the first project
+  await copyUses(tx, from.projectId, copy.id, new Date(env.now()))
   return copy
 }

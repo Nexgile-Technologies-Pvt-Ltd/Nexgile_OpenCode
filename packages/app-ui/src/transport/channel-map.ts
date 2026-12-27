@@ -356,6 +356,8 @@ export const CHANNEL_MAP = {
   isFolderTrusted: invoke(RPC_CHANNELS.trust.CHECK),
   getTrustRefusal: invoke(RPC_CHANNELS.trust.REFUSAL),
   onTrustChanged: listener(RPC_CHANNELS.trust.CHANGED),
+  getRepositoryTrust: invoke(RPC_CHANNELS.cloudWorkspace.GET_TRUST_SUMMARY),
+  trustRepository: invoke(RPC_CHANNELS.cloudWorkspace.TRUST_REPOSITORY),
 
   // Session content search
   searchSessionContent: invoke(RPC_CHANNELS.sessions.SEARCH_CONTENT),

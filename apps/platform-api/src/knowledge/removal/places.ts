@@ -119,7 +119,7 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(d.name, d.content)) from studio_chat_documents d where d.org_id = c.org_id and d.chat_id = c.id),
         (select jsonb_agg(r.answer) from studio_chat_readings r where r.org_id = c.org_id and r.chat_id = c.id),
         (select jsonb_agg(jsonb_build_array(m.text, m.questions, m.answers)) from studio_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id),
-        (select jsonb_build_array(d.summary, d.files) from studio_drafts d where d.org_id = c.org_id and d.chat_id = c.id)) as text
+        (select jsonb_build_array(d.summary, d.files, d.tests_because) from studio_drafts d where d.org_id = c.org_id and d.chat_id = c.id)) as text
       from studio_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },
   {
@@ -432,6 +432,20 @@ export const SCANS: readonly Scan[] = [
       select v.entry_id::text as id, v.entry_id::text as object, null::uuid as "projectId", null::uuid as "documentId",
         jsonb_agg(jsonb_build_array(v.title, v.description, v.note, v.reason, v.summary, v.files::jsonb)) as text
       from studio_store_versions v where v.org_id = ${tx.orgId} and v.entry_id > ${after}::uuid group by v.entry_id order by v.entry_id limit ${limit}`,
+  },
+  {
+    // #1771: the text for all projects. What a project took of it stands in the files of the project
+    kind: 'studio_text',
+    tables: ['studio_texts', 'studio_text_versions'],
+    rows: 20,
+    read: (tx, after, limit) => tx.named('knowledge.places.studio_texts')<ScanRow>`
+      select t.id::text as id, t.id::text as object, null::uuid as "projectId", null::uuid as "documentId", v.text, v.old
+      from studio_texts t cross join lateral (
+        select jsonb_agg(v.words) filter (where not v.has_newer) as text, jsonb_agg(v.words) filter (where v.has_newer) as old
+        from (select jsonb_build_array(v.title, v.description, v.note, v.file) as words,
+            exists (select 1 from studio_text_versions n where n.org_id = v.org_id and n.text_id = v.text_id and n.version > v.version) as has_newer
+          from studio_text_versions v where v.org_id = t.org_id and v.text_id = t.id) v) v
+      where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
   },
   {
     kind: 'project_request',

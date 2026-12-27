@@ -3,11 +3,12 @@
  * service.ts. Every function runs in the caller's organisation transaction.
  */
 import type { OrgTx } from '@nexgile/db'
+import { digestOfSums } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_LIMITS, type StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RELEASE_LIMITS as L, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidList } from '../lists.ts'
-import { person } from '../projects/store.ts'
+import { filesOf, person, type ProjectRow } from '../projects/store.ts'
 import type { CameBack, ChangedBy } from './editors.ts'
 
 // ── releases ─────────────────────────────────────────────────────────────────
@@ -280,6 +281,20 @@ export async function newestReport(tx: OrgTx, projectId: string, digest: string)
   const [row] = await tx.named('studio.test_reports.newest')<ReportRow>`
     select ${reportsWith(tx)} where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.digest = ${digest} order by r.id desc limit 1`
   return reportOf(row)
+}
+
+/** The digest of the files of a version, as a report and a release name it. */
+export const digestOf = async (tx: OrgTx, project: Pick<ProjectRow, 'id' | 'version'>): Promise<string> =>
+  digestOfSums((await filesOf(tx, project.id, project.version)).map(({ path, sizeBytes, sha256 }) => ({ path, bytes: sizeBytes, sha256 })))
+
+/** The report about the newest version, or the last one of an earlier version when nobody has tested the newest one. */
+export async function lastReport(tx: OrgTx, project: Pick<ProjectRow, 'id' | 'version'>): Promise<{ report: ReportRow; isNewest: boolean } | null> {
+  const newest = await newestReport(tx, project.id, await digestOf(tx, project))
+  if (newest) return { report: newest, isNewest: true }
+  const [row] = await tx.named('studio.test_reports.last_of_all')<ReportRow>`
+    select ${reportsWith(tx)} where r.org_id = ${tx.orgId} and r.project_id = ${project.id} order by r.id desc limit 1`
+  const report = reportOf(row)
+  return report && { report, isNewest: false }
 }
 
 export async function findReport(tx: OrgTx, projectId: string, id: string): Promise<ReportRow | null> {

@@ -14,10 +14,12 @@ import { conflictJson, holdProject, saveVersion, type StudioActor, type StudioEn
 import { filesOf, readFiles, type ProjectRow } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import type { Texts } from '../reading/tasks.ts'
-import { layOver, type Changes } from './propose.ts'
+import { isTest, layOver, type Changes } from './propose.ts'
 import { insertMessage, isStreaming, lastAnswer, lockChat, readDraft, touchChat, writeDraft, type DraftRow } from './store.ts'
 
 type Lying = Pick<DraftRow, 'baseVersion' | 'files'>
+/** What the assistant says about a draft goes with its last file. */
+const NOTHING_SAID = { summary: '', testsBecause: '' }
 
 export interface OntoNewest {
   /** The draft over the newest version. */
@@ -82,7 +84,7 @@ export async function bringUpToDate(tx: OrgTx, project: Pick<ProjectRow, 'id' | 
   const draft = await readDraft(tx, chatId)
   if (draft?.baseVersion === project.version) return { draft, moved: [], outdated: [] }
   const { files, moved, outdated } = draft ? await ontoNewest(tx, project.id, draft, project.version) : { files: [], moved: [], outdated: [] }
-  const next = { baseVersion: project.version, summary: files.length > 0 ? draft!.summary : '', files }
+  const next = { baseVersion: project.version, ...(files.length > 0 ? { summary: draft!.summary, testsBecause: draft!.testsBecause } : NOTHING_SAID), files }
   await writeDraft(tx, chatId, draft?.revision ?? null, next, at)
   return { draft: { ...next, revision: (draft?.revision ?? 0) + 1 }, moved, outdated }
 }
@@ -106,12 +108,15 @@ export async function viewDraft(tx: OrgTx, userId: string, project: ProjectRow, 
   const proposed = await packageReading().propose({ package: before, draft: files, changes: [] })
   const compared = await packageReading().compare({ before, after: layOver(before, files), histories: [], backwards: false })
   const known = new Map(before)
+  // of a package that is too large to look into, each test that has other words
+  const touched = proposed?.tests ?? files.flatMap(([path, content]) => (isTest(path) && known.has(path) ? [{ path, change: content === null ? 'deleted' : 'changed' }] : []))
   return {
     revision: draft.revision,
     version: project.version,
     summary: draft.summary,
     files: files.map((file) => fileJson(known, file)),
     conflicts: conflicts.slice(0, STUDIO_PROJECT_LIMITS.conflicts).map(conflictJson),
+    tests: { changed: touched.filter(({ change }) => change === 'changed').map(({ path }) => path), deleted: touched.filter(({ change }) => change === 'deleted').map(({ path }) => path), because: draft.testsBecause },
     check: proposed?.check ?? null,
     comparison: compared && { ...compared, changes: await withoutClosedQuotes(tx, userId, compared.changes) },
   }
@@ -175,7 +180,7 @@ export async function acceptDraft(
   const at = new Date(env.now())
   // the map knows a rule from the moment it is taken: when a person takes it out later, it stays out
   if (taken.some(([path]) => entryOfFile(path))) await currentMap(tx, { id: projectId, version: saved.version.version, updatedBy: actor.userId, updatedAt: at })
-  await writeDraft(tx, chatId, draft.revision, { baseVersion: saved.version.version, summary: left.length > 0 ? draft.summary : '', files: left }, at)
+  await writeDraft(tx, chatId, draft.revision, { baseVersion: saved.version.version, ...(left.length > 0 ? { summary: draft.summary, testsBecause: draft.testsBecause } : NOTHING_SAID), files: left }, at)
   await insertMessage(tx, { id: Bun.randomUUIDv7(), chatId, role: 'note', note: { kind: 'accepted', version: saved.version.version, files: taken.map(([path]) => path) }, at })
   await noteOutdated(tx, chatId, outdated, at)
   await touchChat(tx, chatId, at)
@@ -188,7 +193,7 @@ export async function refuseDraft(env: Pick<StudioEnv, 'now'>, tx: OrgTx, chatId
   const chosen = chosenOf(draft, choice.files)
   const files = draft.files.filter(([path]) => !chosen.has(path))
   const at = new Date(env.now())
-  await writeDraft(tx, chatId, draft.revision, { baseVersion: draft.baseVersion, summary: files.length > 0 ? draft.summary : '', files }, at)
+  await writeDraft(tx, chatId, draft.revision, { baseVersion: draft.baseVersion, ...(files.length > 0 ? { summary: draft.summary, testsBecause: draft.testsBecause } : NOTHING_SAID), files }, at)
   await insertMessage(tx, { id: Bun.randomUUIDv7(), chatId, role: 'note', note: { kind: 'refused', files: [...chosen] }, at })
   await touchChat(tx, chatId, at)
   return { left: files.length }

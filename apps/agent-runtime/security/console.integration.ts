@@ -108,9 +108,11 @@ test('R4 the numbers of things of another area, on every route: they are not the
     // and the answer is the one for a thing that is nowhere
     const [place = '', query = ''] = path.replace('/areas/finance', '/areas/sales').split(/(?=\?)/)
     const parts = place.split('/')
-    const thing = parts[names.at(-1)!]!
+    // the thing itself, and not the number of an entry in it
+    const at = names.findLast((name) => !/^\d+$/.test(parts[name]!))!
+    const thing = parts[at]!
     const [foreign, missing] = await Promise.all([thing, crypto.randomUUID()].map(async (name) => {
-      const answer = await call(program, neighbour, method, `${parts.with(names.at(-1)!, name).join('/')}${query}`, body)
+      const answer = await call(program, neighbour, method, `${parts.with(at, name).join('/')}${query}`, body)
       return { status: answer.status, said: JSON.stringify(answer.body).replaceAll(name, '#').replace(/"requestId":"[^"]*"/, '') }
     }))
     expect([id, foreign]).toEqual([id, missing])

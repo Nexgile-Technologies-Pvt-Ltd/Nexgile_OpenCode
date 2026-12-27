@@ -172,6 +172,12 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_store_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_store_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
+    // each up to a fifth of a megabyte
+    table: 'studio_text_versions', rows: 100,
+    go: (tx, rows) => tx.named('studio.org.purge_texts')`
+      delete from studio_text_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_text_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_release_files', rows: 20,
     go: (tx, rows) => tx.named('studio.org.purge_release_files')`
       delete from studio_release_files where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_release_files where org_id = ${tx.orgId} limit ${rows})) returning 1`,

@@ -14,15 +14,18 @@ export class RunnerConnectionError extends Error {
   }
 }
 
-/** Connects and resolves once the handshake is accepted; rejects on the first failure. */
-export function connectRunner(client: Pick<WsRpcClient, 'connect' | 'onConnectionStateChanged'>): Promise<void> {
+/**
+ * Connects and resolves once the handshake is accepted; rejects on the first failure, except one that `passes`: then the
+ * client's own next attempt counts.
+ */
+export function connectRunner(client: Pick<WsRpcClient, 'connect' | 'onConnectionStateChanged'>, passes: (state: TransportConnectionState) => boolean = () => false): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     let done = false
     let unsubscribe: (() => void) | undefined
     const settle = (state: TransportConnectionState) => {
       if (done) return
       if (state.status === 'connected') resolve()
-      else if (state.status === 'failed') reject(new RunnerConnectionError(state))
+      else if (state.status === 'failed' && !passes(state)) reject(new RunnerConnectionError(state))
       else return
       done = true
       unsubscribe?.()

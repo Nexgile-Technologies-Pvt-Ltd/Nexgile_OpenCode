@@ -2,7 +2,8 @@
  * What becomes of the files that a model proposes (STU-3): they are laid over the newest version of the project, and the whole package is
  * checked (PKG-4). Nothing here saves. Pure: it runs in a process of its own (`../reading`).
  *
- * Three things stay with a person, whatever a model writes or was told in a document:
+ * Whatever a model writes or was told in a document, a test of the project is changed or taken out only with a reason, which the person reads
+ * beside the draft (#1767). And three things stay with a person:
  *
  * - **A limit of "none".** A file that sets one where there was a limit is not taken.
  * - **The approval of an entry of the map.** What the assistant changes is a draft again, and an approval that it wrote is taken out.
@@ -24,6 +25,8 @@ export interface ProposeTask {
   /** What the assistant proposed before, over that version. */
   draft: Changes
   changes: Changes
+  /** Nobody said why a test of the project has to be another one, so those that it has stay as they are. */
+  testsStay?: boolean
 }
 
 export interface Refused {
@@ -48,6 +51,8 @@ export interface Proposed {
   draft: Changes
   /** Files of the draft that say the same as in the project: only comments or the form are different. */
   same: string[]
+  /** Tests of the project that ask for something else with the draft, or that go. A new test is not one of them. */
+  tests: Array<{ path: string; change: 'changed' | 'deleted' }>
   refused: Refused[]
   check: DraftCheck
 }
@@ -62,6 +67,9 @@ const fieldsOf = (value: unknown): Fields | null => (typeof value === 'object' &
 const read = (path: string, content: string | null | undefined): Fields | null => (typeof content === 'string' ? fieldsOf(valueOfFile(path, encoder.encode(content))) : null)
 
 const hasNoLimit = (action: Fields | null): boolean => [action?.limit].flat().some((limit) => fieldsOf(limit)?.max === 'none')
+export const isTest = (path: string): boolean => partOfPath(path)?.part === 'tests'
+const TEST_STAYS =
+  'This is a test of the project, and it says what the person wants. Leave it as it is, and put right what it tests. Only when the test itself is wrong, propose it again and say in tests_because why: the person reads that beside the draft.'
 const NO_LIMIT = 'Only a person may set a limit to "none", by hand and with a reason. Write a limit. When you do not know which one, ask the person.'
 
 /** The facts of the file, each a draft again unless a person has approved the same one: with the same words, about the same things. Null: nothing is different. */
@@ -112,8 +120,13 @@ export function layOver(files: Texts, draft: Changes): Texts {
   return [...all]
 }
 
-export function propose({ package: files, draft: before, changes }: ProposeTask): Proposed {
+export function propose({ package: files, draft: before, changes, testsStay = false }: ProposeTask): Proposed {
   const project = new Map(files)
+  /** It says the same as in the project, whatever its form. */
+  const isSame = (path: string, content: string | null): boolean => {
+    const is = read(path, content)
+    return is !== null && Bun.deepEquals(read(path, project.get(path)), is)
+  }
   const draft = new Map(before)
   const refused: Refused[] = []
   for (const [path, content] of changes) {
@@ -126,6 +139,11 @@ export function propose({ package: files, draft: before, changes }: ProposeTask)
       refused.push(...taken.refused)
       continue
     }
+    const isAsBefore = taken.content === project.get(path) || taken.content === draft.get(path) || isSame(path, taken.content)
+    if (testsStay && isTest(path) && project.has(path) && !isAsBefore) {
+      refused.push({ file: path, message: TEST_STAYS })
+      continue
+    }
     const had = draft.get(path)
     if (taken.content === (project.get(path) ?? null)) draft.delete(path)
     else draft.set(path, taken.content)
@@ -135,11 +153,9 @@ export function propose({ package: files, draft: before, changes }: ProposeTask)
     else draft.set(path, had)
   }
   const kept: Changes = [...draft].sort(([a], [b]) => (a < b ? -1 : 1))
-  const isSame = ([path, content]: Changes[number]): boolean => {
-    const is = read(path, content)
-    return is !== null && Bun.deepEquals(read(path, project.get(path)), is)
-  }
-  return { draft: kept, same: kept.filter(isSame).map(([path]) => path), refused, check: checkDraft(layOver(files, kept)) }
+  const same = kept.filter(([path, content]) => isSame(path, content)).map(([path]) => path)
+  const tests = kept.filter(([path]) => isTest(path) && project.has(path) && !same.includes(path)).map(([path, content]) => ({ path, change: content === null ? 'deleted' as const : 'changed' as const }))
+  return { draft: kept, same, tests, refused, check: checkDraft(layOver(files, kept)) }
 }
 
 export function checkDraft(files: Texts): DraftCheck {

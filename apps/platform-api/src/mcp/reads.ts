@@ -40,6 +40,9 @@ export interface McpItemRow {
   phaseName: string | null
   /** WI-2: the keys of the items it waits for, by number. */
   waitsFor: string[]
+  /** #1118: the roadmap's dates of the item, as `YYYY-MM-DD` (null: not set). */
+  startDate: string | null
+  dueDate: string | null
 }
 
 export interface McpItemFilter {
@@ -67,7 +70,7 @@ export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: Org
            w.assignee_user_id as "assigneeId", ua.display_name as "assigneeName",
            s.slug as "specSlug", s.title as "specTitle", w.updated_at as "updatedAt",
            (extract(epoch from w.updated_at) * 1000000)::bigint::text as us,
-           ph.id as "phaseId", ph.name as "phaseName",
+           ph.id as "phaseId", ph.name as "phaseName", w.start_date::text as "startDate", w.due_date::text as "dueDate",
            coalesce((select array_agg(p.key || '-' || wd.number order by wd.number)
                      from work_item_dependencies d join work_items wd on wd.id = d.waits_for_id and wd.org_id = d.org_id
                      where d.org_id = w.org_id and d.item_id = w.id), '{}') as "waitsFor"

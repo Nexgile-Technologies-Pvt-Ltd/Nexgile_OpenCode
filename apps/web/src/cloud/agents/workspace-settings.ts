@@ -21,7 +21,7 @@ import { agentsProblem, type AgentsProblem } from './agents-errors'
 
 type Translate = (key: string, values?: Record<string, string | number>) => string
 
-const SIZE_NAME_KEYS: Readonly<Record<ResourceClassName, string>> = {
+export const SIZE_NAME_KEYS: Readonly<Record<ResourceClassName, string>> = {
   small: 'cloud.workspace.size.small',
   medium: 'cloud.workspace.size.medium',
   large: 'cloud.workspace.size.large',

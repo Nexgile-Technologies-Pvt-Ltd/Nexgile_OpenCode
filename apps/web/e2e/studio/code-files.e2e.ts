@@ -50,7 +50,7 @@ test('a new file of each kind lands in its folder, names what the package has, a
   await newButton(page).click()
   await expect(page.locator('[data-new-kind]')).toHaveValue('workflows')
   const kinds = await page.locator('[data-new-kind] option').evaluateAll((all) => all.map((one) => (one as HTMLOptionElement).value))
-  expect(kinds.sort()).toEqual(['actions', 'agents', 'links', 'objects', 'policies', 'reads', 'rules', 'skills', 'tests', 'workflows'])
+  expect(kinds.sort()).toEqual(['actions', 'agents', 'documents', 'facts', 'links', 'objects', 'policies', 'reads', 'rules', 'skills', 'tests', 'workflows'])
   await page.keyboard.press('Escape')
 
   const places: Record<string, string> = {}
@@ -63,10 +63,10 @@ test('a new file of each kind lands in its folder, names what the package has, a
     await expect(listed(page, file)).toHaveAttribute('data-mark', 'new')
   }
   expect(places).toEqual({
-    actions: 'ontology/actions/new-actions.yaml', agents: 'agents/new-agents.yaml', links: 'ontology/links/new-links.yaml', objects: 'ontology/objects/new-objects.yaml', policies: 'policies/new-policies.cedar',
+    actions: 'ontology/actions/new-actions.yaml', agents: 'agents/new-agents.yaml', documents: 'documents/new-documents.md', facts: 'facts/new-facts.yaml', links: 'ontology/links/new-links.yaml', objects: 'ontology/objects/new-objects.yaml', policies: 'policies/new-policies.cedar',
     reads: 'ontology/reads/new-reads.yaml', rules: 'ontology/rules/new-rules.yaml', skills: 'skills/new-skills/SKILL.md', tests: 'tests/new-tests.yaml', workflows: 'workflows/new-workflows.yaml',
   })
-  await expect(bar(page)).toHaveAttribute('data-save-bar', '10')
+  await expect(bar(page)).toHaveAttribute('data-save-bar', String(kinds.length))
   await bar(page).locator('[data-save-code]').click()
   await saved(page, 2)
   const { files } = await filesOf(page, org, project)

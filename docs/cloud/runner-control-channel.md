@@ -345,7 +345,7 @@ and such a field is `invalid_data`). Each event is judged on its own:
 | `repository.trusted`, `repository.untrusted`, `repository.trust_files_changed` | RUN-05's trust record (repository, path, commit, files) | the first two become audit rows (PLT-10's `auditRunnerEventSink`) |
 | `thread.finished`, `thread.failed` | counts and an error code | activity rows (PLT-10's `activityRunnerEventSink`); PLT-12 will notify |
 | `thread.needs_you`, `thread.turn_finished`, `thread.coordinator_posted`, `thread.reminder`, `thread.resume_limit` | a reason, counts or a time | stored; PLT-12 will notify |
-| `session.turn_finished` | model, counts | stored; PLT-11 counts turns |
+| `session.turn_finished` | model, counts; with the person who started the turn, the event's `title` is the chat's | stored; PLT-11 counts turns; the first page lists a person's last chats from it ([home.md](home.md)) |
 | `task.finished` | task id, outcome, duration | activity rows |
 | `usage.ai_tokens` | model, `connectionKind`, the four token counts, `costUsd` | stored; PLT-11 bills from it |
 | `runner.warning` | a `code`; for `org_ai_connection_error` also `connectionSlug`, `errorCode` and `settingsVersion` | stored, for on-call; `org_ai_connection_error` sets the shared connection's last error (WEB-17's `aiConnectionErrorSink`, [organisation-ai.md](organisation-ai.md)) |

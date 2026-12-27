@@ -1,5 +1,5 @@
 /** The report of a version's tests in words (STU-8, docs/agents/test-report.md): what the rules say to it, what did not pass, how old it is and who added it. */
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, CircleHelp, CircleX, ShieldQuestion } from 'lucide-react'
 import { STUDIO_RELEASE_LIMITS, STUDIO_RULES_WITHOUT_EXCEPTION, type StudioTestReport, type StudioTestRule } from '@nexgile/platform-client'
@@ -25,7 +25,8 @@ const RULES: Readonly<Record<StudioTestRule, string>> = {
 const DAY_MS = 86_400_000
 const dayAfter = (days: number): string => new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10)
 
-export function Report({ report, onAllow }: { report: StudioTestReport; onAllow: ((rule: StudioTestRule, words: string, until: string, idempotencyKey: string) => Promise<void>) | null }) {
+/** `fix`: what helps with the cases that did not pass. It stands beside them. */
+export function Report({ report, onAllow, fix }: { report: StudioTestReport; fix?: ReactNode; onAllow: ((rule: StudioTestRule, words: string, until: string, idempotencyKey: string) => Promise<void>) | null }) {
   const { t } = useTranslation()
   const { rules, counts, models, reserves, comparedWith, exceptions, notPassed, countsDays, ageDays } = report
   const days = [countsDays.report, countsDays.organization].filter((one) => one !== null).sort((a, b) => a - b)[0]
@@ -78,6 +79,7 @@ export function Report({ report, onAllow }: { report: StudioTestReport; onAllow:
           </ul>
         </details>
       )}
+      {fix}
       {onAllow && broken.length > 0 && <Exception key={report.id} report={report} rules={broken.map(({ rule }) => rule)} onAllow={onAllow} />}
     </div>
   )

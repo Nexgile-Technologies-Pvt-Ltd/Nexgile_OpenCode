@@ -48,10 +48,10 @@ test('another organisation is created once and opens Cowork, and a duplicate slu
   await page.getByLabel(en('web.orgs.create.name'), { exact: true }).fill(`Example Team ${hex}`)
   await expect(page.getByLabel(en('web.orgs.create.slug'), { exact: true })).toHaveValue(`example-team-${hex}`)
   await page.getByRole('button', { name: en('web.orgs.create.submit') }).dblclick()
-  await expect(page).toHaveURL(`${stack.web}/o/example-team-${hex}/agents/open`)
+  await expect(page).toHaveURL(`${stack.web}/o/example-team-${hex}/home`)
   expect(creates.count, 'a double click sends one POST /api/v1/orgs').toBe(1)
   await expect(page.getByRole('button', { name: `Organisation: Example Team ${hex}, Owner` })).toContainText(`Example Team ${hex} · Owner`)
-  await expect(page.locator('[data-workspace-app]')).toBeVisible()
+  await expect(page.locator('[data-home]')).toBeVisible()
   const me = (await (await page.request.get('/api/v1/me')).json()) as { currentOrgId: string; memberships: Array<{ orgId: string; slug: string }> }
   const created = me.memberships.find(m => m.slug === `example-team-${hex}`)!
   expect(me.currentOrgId).toBe(created.orgId)
@@ -173,7 +173,7 @@ test('with two organisations, the switcher changes the URL and the current organ
   for (let i = 0; i < 40 && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('ArrowDown')
   await expect(target).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/agents/open`)
+  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/home`)
   await expect(page.getByRole('button', { name: `Organisation: ${org.name}, Owner` })).toBeVisible()
   await expect.poll(async () => ((await (await page.request.get('/api/v1/me')).json()) as { currentOrgId: string }).currentOrgId).toBe(org.id)
 
@@ -204,13 +204,13 @@ test('beside a long organisation name the switcher still shows the role of each 
   expect(cutOff).toEqual([])
 })
 
-test('the short addresses of an organisation lead on: its own to the product last used there, its settings to the first page', async ({ page, org, signInAs }) => {
+test('the short addresses of an organisation lead on: its own to its first page, its settings to the first of theirs', async ({ page, org, signInAs }) => {
   await signInAs(page, 'owner@acme.test', `/o/${org.slug}`)
-  await expect(page).toHaveURL(url => url.pathname === `/o/${org.slug}/agents/open`)
+  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/home`)
   await page.goto(`/o/${org.slug}/specs`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await page.goto(`/o/${org.slug}/`)
-  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/specs`)
+  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/home`)
   await page.goto(`/o/${org.slug}/settings`)
   await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/general`)
   await page.goto('/o/no-such-organisation')

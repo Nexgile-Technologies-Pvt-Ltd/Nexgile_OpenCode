@@ -462,6 +462,22 @@ describe('insertTask', () => {
     expect(tasksOf(cleared.markdown).map((task) => task.id)).toEqual(parseTasksMd(cleared.markdown).tasks.map((task) => task.id))
   })
 
+  it('#1815: writes the detail lines of a task under it, as the Markdown they are, before its meta lines', () => {
+    const details = ['Create `src/` and **test/**, see [the layout](https://example.test/layout)', '', 'Keep <b>every</b> old path 📁\nof the list']
+    const out = editMarkdown(PLAN, 'tasks', (tr) => insertTask(tr, { title: 'Set up', details, meta: [['Requirements', '1.1'], ['Item', 'NEX-9']] }))
+    expect(out.markdown).toContain('5. Set up\n  - Create `src/` and **test/**, see [the layout](https://example.test/layout)\n  - Keep <b>every</b> old path 📁 of the list\n  - _Requirements: 1.1_\n  - _Item: NEX-9_\n')
+    const task = tasksOf(out.markdown).find((entry) => entry.id === '5')!
+    expect(task.details).toEqual([details[0]!, 'Keep <b>every</b> old path 📁 of the list'])
+    expect(task.requirements).toEqual(['1.1'])
+    expect(task.itemKey).toBe('NEX-9')
+  })
+
+  it('#1815: a title that is the Markdown of a line is written as it is, when the caller says so', () => {
+    const title = 'Wire `GET /v1/items` to the *new* API_v2 [docs]'
+    expect(editMarkdown(PLAN, 'tasks', (tr) => insertTask(tr, { title, titleMarkdown: true })).markdown).toContain(`5. ${title}\n`)
+    expect(editMarkdown(PLAN, 'tasks', (tr) => insertTask(tr, { title })).markdown).toContain('5. Wire \\`GET /v1/items\\` to the \\*new\\* API\\_v2 \\[docs\\]\n')
+  })
+
   it('writes a title that would read as markup as text', () => {
     const out = editMarkdown(PLAN, 'tasks', (tr) => insertTask(tr, { title: '_Requirements: 1.1_ **not** a [link](javascript:x)\nsecond line' }))
     const task = tasksOf(out.markdown).find((entry) => entry.id === '5')!

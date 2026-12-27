@@ -261,6 +261,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   sources: 'specs',
   sourcesToCheck: 'specs',
   sourceQuestions: 'specs',
+  // The page where a spec begins with one question (docs/cloud/home.md).
+  start: 'specs',
   // Specs product: DBR epic (imported databases, DBR-1.2).
   database: 'specs',
   // Specs product: DSI epic (API contracts of a spec, DSI-1).
@@ -520,6 +522,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.edit.parts.*': 'apps/web/src/studio/edit/PartsPanel.tsx',
   'studio.edit.questions.ask.*': 'apps/web/src/studio/edit/FourQuestions.tsx',
   'studio.edit.allow.*': 'apps/web/src/studio/edit/AllowIt.tsx',
+  'studio.texts.question.*': 'apps/web/src/studio/texts/ProjectTextsDialog.tsx',
   'studio.form.type.*': 'apps/web/src/studio/form/ValueChoice.tsx',
   'studio.code.kinds.*': 'apps/web/src/studio/code/FileList.tsx',
   'studio.code.mark.*': 'apps/web/src/studio/code/FileList.tsx',

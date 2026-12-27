@@ -4,6 +4,7 @@
  * with `matchSpecsRoute`:
  *
  *   ''                                   Specs home: the organisation's projects
+ *   'start'                              a new spec, begun with one question (docs/cloud/home.md)
  *   'new'                                a new project
  *   'new-programme'                      a new programme of several projects (SGN-4)
  *   'connect-agent'                      how to connect a coding agent to the Specs MCP endpoint (HND-04); a project
@@ -133,6 +134,7 @@ export const ITEM_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}-\d{1,6}$/
 
 export type SpecsRoute =
   | { page: 'home' }
+  | { page: 'start' }
   | { page: 'newProject' }
   /** SGN-4: a new programme, the projects of one, its releases and its weekly states. */
   | { page: 'newProgramme' }
@@ -364,6 +366,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   // DSI-1: `<KEY>/s/<spec>/contract/<id>` is the only address of five parts
   const contractId = second === 's' && fourth === CONTRACT_SEGMENT && more.length === 1 ? more[0]! : undefined
   if (more.length > 0 && contractId === undefined) return NOT_FOUND
+  if (first === 'start' && parts.length === 1) return { page: 'start' }
   if (first === 'new' && parts.length === 1) return { page: 'newProject' }
   if (first === 'new-programme' && parts.length === 1) return { page: 'newProgramme' }
   if (first === 'my-work' && parts.length === 1) return { page: 'myWork' }
@@ -645,6 +648,10 @@ export function isDocumentId(value: string): boolean {
 
 export function myWorkPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/my-work`
+}
+
+export function specStartPath(orgSlug: string): string {
+  return `${specsHomePath(orgSlug)}/start`
 }
 
 export function newProjectPath(orgSlug: string): string {

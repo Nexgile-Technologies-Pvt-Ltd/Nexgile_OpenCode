@@ -22,6 +22,7 @@ import { DocumentFileDialogHost } from './doc-files/DocumentFileDialog'
 
 // Each page loads when it is first opened, so that no page waits for the code of all the others. Only the area's home
 // comes with this file.
+const SpecStartPage = lazy(() => import('./start/SpecStartPage'))
 const SearchPage = lazy(() => import('./search/SearchPage'))
 const AskAgentPage = lazy(() => import('./agent/chat/AskAgentPage'))
 const AutomationPage = lazy(() => import('./automations/AutomationPage'))
@@ -134,7 +135,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
  */
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
-  const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'newProgramme' || route.page === 'myWork'
+  const hasOwnSearch = route.page === 'home' || route.page === 'start' || route.page === 'search' || route.page === 'newProject' || route.page === 'newProgramme' || route.page === 'myWork'
     || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || route.page === 'orgTopics' || route.page === 'orgControls' || route.page === 'compareSystems' || route.page === 'comparison' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
@@ -158,6 +159,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
   switch (route.page) {
     case 'home':
       return <SpecsHomePage />
+    case 'start':
+      return <SpecStartPage />
     case 'search':
       return <SearchPage />
     case 'newProject':

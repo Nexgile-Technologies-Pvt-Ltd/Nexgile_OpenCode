@@ -1,0 +1,50 @@
+/**
+ * Which product fits what a person typed in the box of the first page (docs/cloud/home.md). It only turns the button:
+ * the three cards below the box stay links, and take the words along to whichever product the person prefers.
+ *
+ * It reads the words in the browser and sends nothing. A routine ("every Monday", "whenever a letter arrives") is Studio's,
+ * something to build or change ("customers should …") is Specs', and everything else is a question or a task for now.
+ */
+import type { ProductArea } from '../shell/product-area'
+
+export type HomeProduct = Exclude<ProductArea, 'home'>
+
+/** Whole words or phrases, in small letters; more than one of them makes the choice surer. */
+const ROUTINE = [
+  'every (?:day|morning|evening|night|week|month|quarter|year|hour|time|monday|tuesday|wednesday|thursday|friday|new|incoming)', 'each (?:day|week|month|time|new|incoming)',
+  'daily', 'weekly', 'monthly', 'whenever', 'automatically', 'automate', 'routine', 'procedure', 'recurring', 'take over', 'on its own',
+  'an agent (?:that|which|to|who)', 'when (?:a|an|the|somebody|someone) [^.?!]{0,60}(?:arrives|comes in|writes|is received|sends)',
+]
+const BUILD = [
+  'should', 'must', 'shall', 'needs? to', 'have to', 'be able to', 'as an? [^.?!]{0,40} i (?:want|need|can)',
+  'feature', 'requirements?', 'user stor(?:y|ies)', 'epics?', 'specs?', 'specification', 'acceptance criteria', 'mvp', 'redesign', 'rebuild', 'migrate', 'migration', 'replace the',
+  'build (?:a|an|the|us|our)', 'develop', 'implement', 'introduce', 'launch', 'let (?:customers|users|people|members|colleagues)', 'add (?:a|an|the|support)', 'new (?:page|screen|app|api|version|service|portal)',
+]
+/** Asked now, answered now: it takes back what the words above said about building. */
+const NOW = ['^(?:who|what|which|why|where|how|when (?:is|are|was|do|does|did|will|can)|is|are|do|does|did|can you|could you|please)\\b', 'explain', 'compare', 'summari[sz]e', 'find', 'look up', 'translate', 'draft (?:a|an|the)', 'write (?:a|an|the|me)', 'what is', 'review', 'run the', 'show me', '\\?$']
+
+/** Work on code: the chat asks where it is. Words that are said of other things too ("test", "react") are left out. */
+const CODE = [
+  'bugs?', 'fix(?:es|ed)?', 'debug', 'code(?:base)?', 'repo(?:sitor(?:y|ies))?', 'pull requests?', 'merge requests?', 'commits?', 'refactor(?:ing)?', 'unit tests?', 'failing tests?', 'test suite',
+  'stack ?trace', 'compil(?:e|es|er)', 'end ?points?', 'api', 'typescript', 'javascript', 'python', 'java', 'kotlin', 'golang', 'rust', 'c#', '\\.net', 'sql', 'dockerfile',
+]
+
+const hits = (text: string, words: readonly string[]): number =>
+  words.reduce((sum, word) => sum + (new RegExp(/^\^|\$$/.test(word) ? word : `(?<![\\p{L}\\p{N}])(?:${word})(?![\\p{L}\\p{N}])`, 'u').test(text) ? 1 : 0), 0)
+
+const plain = (typed: string): string => typed.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 4000)
+
+/** Whether the words are about work on code. */
+export const isAboutCode = (typed: string): boolean => hits(plain(typed), CODE) > 0
+
+/** The product for these words among the ones that are on; Cowork while nothing speaks for another one. Null for no words. */
+export function suggestProduct(typed: string, offered: readonly HomeProduct[]): HomeProduct | null {
+  const text = plain(typed)
+  if (text === '') return null
+  const routine = offered.includes('studio') ? hits(text, ROUTINE) * 2 : 0
+  const build = offered.includes('specs') ? hits(text, BUILD) : 0
+  const now = hits(text, NOW)
+  if (routine > 0 && routine >= build && routine > now) return 'studio'
+  if (build > now) return 'specs'
+  return 'agents'
+}

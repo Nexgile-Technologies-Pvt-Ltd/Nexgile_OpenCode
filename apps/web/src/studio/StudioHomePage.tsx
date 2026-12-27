@@ -10,7 +10,7 @@
 import { LoadingRows } from '../shell/LoadingState'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Check, Info, Minus, Plus, Server, Store, type LucideIcon } from 'lucide-react'
+import { Bot, Check, Info, Minus, Plus, ScrollText, Server, Store, type LucideIcon } from 'lucide-react'
 import { roleAllows, type StudioAction, type StudioHome } from '@nexgile/platform-client'
 import { PrimaryButton } from '../pages/page-parts'
 import { settingsPath } from '../settings/registry'
@@ -27,7 +27,7 @@ import { Problem } from './changes/parts'
 import { DeletedProjects } from './project/DeletedProjects'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
-import { studioAgentsPath, studioRuntimesPath, studioSearchPath, studioStorePath } from './paths'
+import { studioAgentsPath, studioRuntimesPath, studioSearchPath, studioStorePath, studioTextsPath } from './paths'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
 
@@ -128,6 +128,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, s
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3 lg:max-w-[50%] lg:justify-end">
           <WayTo href={studioStorePath(orgSlug)} icon={Store} name="store">{t('studio.home.store')}</WayTo>
           <WayTo href={studioAgentsPath(orgSlug)} icon={Bot} name="agents">{t('studio.home.agents')}</WayTo>
+          <WayTo href={studioTextsPath(orgSlug)} icon={ScrollText} name="texts">{t('studio.texts.title')}</WayTo>
           <WayTo href={studioRuntimesPath(orgSlug)} icon={Server} name="runtimes">{t('studio.home.runtimes')}</WayTo>
           {projects.length > 0 && newProject}
         </div>

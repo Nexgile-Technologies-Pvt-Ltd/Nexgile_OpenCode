@@ -9,7 +9,7 @@ import { deleteOrg, expect, type TestOrg } from './fixtures.ts'
 import { recordOrg } from './people.ts'
 import { en } from './session-checks.ts'
 import { stack } from './stack.ts'
-import { addConnectionThroughForm, deleteWorkspaces } from './workspace.ts'
+import { addConnectionThroughForm, deleteWorkspaces, trustRepositories } from './workspace.ts'
 
 /** The fake GitHub's HTTPS listener as a runner container reaches it (PLT-07's `DEV_GH_HOST`): `gh` makes PR links on it. */
 export const DEV_GH_HOST = 'host.docker.internal:4112'
@@ -28,20 +28,16 @@ export interface Golden {
 }
 
 /** Step 1: a new person signs up and creates "Golden <hex>"; recorded, so the global teardown checks it is deleted. */
-export async function signUp(page: Page, signInNew: (page: Page, email: string) => Promise<unknown>): Promise<{ org: TestOrg; hex: string }> {
+export async function signUp(page: Page, signInNew: (page: Page, email: string, returnTo?: string) => Promise<unknown>): Promise<{ org: TestOrg; hex: string }> {
   const hex = randomBytes(4).toString('hex')
   const email = `golden-${hex}@example.test`
   const slug = `golden-${hex}`
-  await signInNew(page, email)
-  await expect(page).toHaveURL(/\/o\/personal-[^/]+\/agents\/open$/)
-  await expect(page.locator('[data-workspace-app]')).toBeVisible()
-  await page.locator('[data-org-switcher]').click()
-  await page.getByRole('menuitem', { name: en('web.orgs.switcher.create') }).click()
+  await signInNew(page, email, '/orgs/new')
   await page.getByLabel(en('web.orgs.create.name'), { exact: true }).fill(`Golden ${hex}`)
   await expect(page.getByLabel(en('web.orgs.create.slug'), { exact: true })).toHaveValue(slug)
   await page.getByRole('button', { name: en('web.orgs.create.submit') }).click()
-  await expect(page).toHaveURL(`${stack.web}/o/${slug}/agents/open`)
-  await expect(page.locator('[data-workspace-app]')).toBeVisible()
+  await expect(page).toHaveURL(`${stack.web}/o/${slug}/home`)
+  await expect(page.locator('[data-home]')).toBeVisible()
   const me = (await (await page.request.get('/api/v1/me')).json()) as { id: string; memberships: Array<{ orgId: string; slug: string }> }
   const org: TestOrg = { id: me.memberships.find(m => m.slug === slug)!.orgId, slug, name: `Golden ${hex}`, owner: { email, userId: me.id } }
   recordOrg(org)
@@ -52,6 +48,7 @@ export async function signUp(page: Page, signInNew: (page: Page, email: string) 
 export async function createWorkspace(page: Page, org: TestOrg, hex: string): Promise<Golden> {
   const account = `golden-${hex}`
   const repo = `${account}/hello-world`
+  await page.goto(`/o/${org.slug}/agents/open`)
   await page.getByRole('link', { name: en('cloud.cowork.repository') }).click()
   await page.getByRole('button', { name: en('cloud.github.install') }).click()
   await expect(page).toHaveURL(url => url.origin === new URL(stack.fakeGithub).origin && url.pathname.endsWith('/installations/new'))
@@ -67,10 +64,8 @@ export async function createWorkspace(page: Page, org: TestOrg, hex: string): Pr
   await page.getByRole('button', { name: en('cloud.newWorkspace.create') }).click()
   await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/[0-9a-f-]{36}$`))
   const workspaceUrl = page.url()
-  const trust = page.getByRole('button', { name: en('cloud.trust.trust') })
-  await expect(trust).toBeVisible({ timeout: 180_000 })
-  await trust.click()
-  await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 180_000 })
+  await trustRepositories(page)
   const projectRoute = new URL(page.url()).searchParams.get('route')
   expect(projectRoute).toMatch(/^projects\/project\/[a-z0-9-]+$/)
   return { org, repo, workspaceUrl, workspaceId: workspaceUrl.split('/').at(-1)!, projectRoute: projectRoute! }

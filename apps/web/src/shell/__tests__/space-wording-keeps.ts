@@ -451,4 +451,6 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // TRC-9: how many of the others may read a file: in a personal space there is nobody else
   'specs.restricted.says.organisation_one': 'team',
   'specs.restricted.says.organisation_other': 'team',
+  // shown to who may not connect a Git account, and in a personal space everybody may
+  'cloud.start.code.noneAsk': 'team',
 }

@@ -96,6 +96,8 @@ export interface Session {
   memoryEnabled?: boolean
   /** Supervised mode (#35): pause after each step that edits files until the user reviews */
   supervised?: boolean
+  /** What this chat may cost, in US dollars: the agent stops there. Absent, or null after it was taken away = no limit of its own. */
+  costLimitUsd?: number | null
   /** Sub-agent: reads the parent's memory, read-only */
   memoryReadOnly?: boolean
   /** Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent). Undefined = default. */
@@ -207,6 +209,8 @@ export interface CreateSessionOptions {
   memoryEnabled?: boolean
   /** Sub-agent: read the parent's memory, read-only (spawn_session children). */
   memoryReadOnly?: boolean
+  /** What the chat may cost, in US dollars: the agent stops there until somebody raises it. Absent = no limit of its own. */
+  costLimitUsd?: number
   /** Agent the session runs as (agents/builtin.ts, e.g. 'spec'). Omitted/'default' = the default agent. */
   agentId?: string
   /** Mode the session starts in (MSH-01, modes/builtin.ts). Omitted = Code. */
@@ -688,7 +692,7 @@ export type SessionEvent =
   /** Its effort changed (the app's model choice, picked in any chip) */
   | { type: 'session_thinking_level_changed'; sessionId: string; thinkingLevel: ThinkingLevel }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'additionalDirectories' | 'modeLocked'>> }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'additionalDirectories' | 'modeLocked'>> }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }
@@ -825,6 +829,8 @@ export type SessionCommand =
   | { type: 'planExitChoice'; messageId: string; choice: 'implement' | 'refine' | 'fresh'; review?: { feedback?: string; comments?: Array<{ quote: string; comment: string }> } }
   | { type: 'planPreviewEdit'; messageId: string; action: 'apply' | 'undo' | 'cancel' | 'status' | 'save'; quote?: string; instruction?: string; annotationId?: string; document?: { filePath: string; content: string; replacement?: string } }
   | { type: 'setSupervised'; enabled: boolean }
+  /** What the chat may cost, in US dollars; null takes the limit away. */
+  | { type: 'setCostLimit'; usd: number | null }
   /** Answer an Agent Stop hook's confirm card (E7-5): the chosen option's value, or null to skip. */
   | { type: 'respondHookConfirm'; messageId: string; value: string | null }
   /** A skill suggestion's buttons (SKL-08): Review returns the draft; Save writes it (scope: where); Dismiss; Don't suggest skills. */

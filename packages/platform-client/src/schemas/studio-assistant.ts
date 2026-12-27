@@ -43,6 +43,8 @@ export const STUDIO_ASSISTANT_LIMITS = {
   answerChars: 100_000,
   /** What a draft is for, in the assistant's words. */
   summaryChars: 2_000,
+  /** Why it changes a test of the project. */
+  testsBecauseChars: 1_000,
   titleChars: 100,
   /** Messages of one chat, and the person's chats of one project that are listed. */
   messages: 200,
@@ -229,6 +231,8 @@ export const StudioDraft = z.strictObject({
   files: z.array(StudioDraftFile).max(L.draftFiles),
   /** Places that somebody changed too since the assistant wrote its files. Their files stay out until the assistant writes them anew. */
   conflicts: z.array(StudioConflict).max(STUDIO_PROJECT_LIMITS.conflicts),
+  /** Tests of the project that ask for something else with this draft, or that it takes out, and why, in the assistant's words. New tests are not named. */
+  tests: z.strictObject({ changed: z.array(z.string()).max(L.draftFiles), deleted: z.array(z.string()).max(L.draftFiles), because: z.string() }),
   /** Null: the package is too large to be checked here. */
   check: StudioDraftCheck.nullable(),
   /** The same as sentences (docs/agents/changes.md). Null: the package is too large to compare. */

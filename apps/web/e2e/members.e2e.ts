@@ -80,7 +80,7 @@ test('invite a new person as editor: a copyable link; they accept in a second br
   const them = await signInNew(guest, email, '/welcome')
   await guest.goto(acceptUrl)
   await guest.getByRole('button', { name: en('web.invite.accept') }).click()
-  await expect(guest).toHaveURL(url => url.pathname === `/o/${org.slug}/agents/open`)
+  await expect(guest).toHaveURL(url => url.pathname === `/o/${org.slug}/home`)
   await guestContext.close()
 
   // The owner's tables, without a reload: the periodic refresh (20 s) brings the new member and drops the invitation

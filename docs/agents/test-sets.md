@@ -104,5 +104,7 @@ cannot find every name, so the page also asks the person to read the texts.
 The page names the rules, the rows of their tables, the actions, the agents, the workflows and the steps that no test touches, with the tests
 of the package and the cases together ([how it is found](make-tests.md#what-no-test-touches)). It also names the made tests whose rule says
 something else now, and makes them again as a new version of the package. A test that a person changed stays as it is.
+"Approved" is here what the file of the rule says. Whether somebody approved it in this project is a question of
+[the map](map-review.md): a made test approves nothing, and a release waits for the map all the same.
 
 The limits are in [limits.md](../cloud/limits.md).

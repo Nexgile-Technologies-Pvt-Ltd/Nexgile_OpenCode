@@ -12,7 +12,7 @@ import {
   type WorkItemContextTargetKind,
 } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
-import { feedbackItemPath, knowledgePath, ownDocPath, specPartPath, specPath, themePath } from '../paths'
+import { feedbackItemPath, knowledgeFilePath, ownDocPath, specPartPath, specPath, themePath } from '../paths'
 import { workItemProblem, type WorkItemProblem } from './errors'
 
 /** The most links an item's Context holds (documents, knowledge files, feedback and themes together). */
@@ -51,7 +51,7 @@ type Linkable = Pick<WorkItemContextLink, 'kind' | 'key' | 'targetId'> & { docum
 
 /**
  * Where a link leads in the app: a spec's document (at its heading: the editor goes to `#<slug>`), a product,
- * steering or system design document, the project's knowledge files, a feedback item or a theme. Null when it cannot
+ * steering or system design document, a knowledge file's page, a feedback item or a theme. Null when it cannot
  * be named (a feedback item without its key).
  */
 export function contextHref(orgSlug: string, projectKey: string, link: Linkable): string | null {
@@ -65,7 +65,8 @@ export function contextHref(orgSlug: string, projectKey: string, link: Linkable)
       return `${ownDocPath(orgSlug, projectKey, { kind: d.kind, name: d.name })}${hash}`
     }
     case 'knowledge_file':
-      return knowledgePath(orgSlug, projectKey)
+      // the file's own page (its text, its sources and what links it)
+      return knowledgeFilePath(orgSlug, projectKey, link.targetId)
     case 'feedback_item':
       return link.key ? feedbackItemPath(orgSlug, projectKey, link.key) : null
     case 'theme':

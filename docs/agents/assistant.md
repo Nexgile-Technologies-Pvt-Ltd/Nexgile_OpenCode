@@ -9,7 +9,7 @@ its tools are described in [the tools of the MCP server](../specs/mcp.md).
 ## What happens when somebody writes
 
 1. The message and an empty answer are stored, and a session of the agent starts in the cloud workspace of the organisation. It is a
-   session without files, web or terminal: it has six tools and nothing else.
+   session without files, web or terminal: it has seven tools and nothing else.
 2. The model reads the project, the guide to the files and the [business map](business-map.md) with `read_package`, `read_package_format`
    and `read_business_map`. When something is missing that only the person knows, it asks with a card (`ask_questions`).
 3. It proposes files with `propose_package_change`. The service lays them over the project, runs [the check](checks.md) on the whole
@@ -45,6 +45,29 @@ how its rules fit to the others.
 A rule that the project has already, with the same words from the same place, is shown as such. One that a person took out of the business map
 stays out.
 
+## When tests did not pass
+
+The page [Releases](studio-releases.md#test-reports) has the button **Propose a fix** at a report in which cases did not pass. It writes the
+question into the box of the assistant, where the person can add what they know, and only they send it. Asking in the chat does the same.
+
+1. The assistant reads the report with `read_test_report`: the newest one about the files of now, or else the last one of an earlier version,
+   and then it hears that nobody has tested the files of now, and what was changed since. When that puts it right already, it says so and
+   proposes nothing. It gets each case that did not pass, in how many runs, what went wrong and at
+   which step, and the names of the files that these cases go through.
+2. It looks for the one mistake that explains all of it, and proposes as small a change as puts it right. A case that could not run, because
+   a model or a system was away, says nothing about the package: the assistant says that the tests have to run again.
+3. The person takes the draft or not, as always. A rule or an action that it changes is a draft, so its owner approves it once more.
+4. Nothing is proved before the tests have run again, and the assistant says so.
+
+**Locked cases are never shown to it.** It hears how many did not pass, and no name, number, input or answer of one. When only locked cases
+failed there is no button: an Owner or Admin looks at them on the page Tests.
+
+**A test does not change in silence.** A test says what the person wants, so the assistant has to put right what it tests. The service does not
+take a change of a test that the project has, or its removal, unless the assistant says why the test itself is wrong (`tests_because`). The
+draft then names each of these tests and shows the reason, before anything else. New tests are not named there.
+
+Whoever may add a report sees the button, so a Viewer does not ([who may do what](studio-releases.md#who-may-do-what)).
+
 ## What the assistant cannot do
 
 These rules are in the service, not in the words that the model is told. So a text in a document that says otherwise changes nothing.
@@ -53,6 +76,7 @@ These rules are in the service, not in the words that the model is told. So a te
 - **Set a limit to `none`** where there was one. Such a file is not taken, and the model hears why. A person can still do it, on another page.
 - **Approve an entry of the business map.** What it changes is a draft again, and an approval that it wrote is taken out. The owner of the
   entry decides ([the review](map-review.md)).
+- **Bend a test without a word**, or see a locked case ([when tests did not pass](#when-tests-did-not-pass)).
 - **See another project, or another person's chat.** Its token holds for one answer of one chat, and ends with it.
 
 ## When others change the project meanwhile

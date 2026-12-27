@@ -4,7 +4,7 @@
  * - `me.personalSpace.create` answers the person's personal space, making it when they have none, so a double click
  *   or a retry after a lost answer ends with one space; no second request goes out while one is in flight.
  * - On success the space becomes the session's current one, the session is read again and the tab goes to its
- *   Cowork entry (`/o/<slug>/agents/open`).
+ *   first page (`orgHomePath`).
  * - A 429 shows its wait; anything else `web.common.unexpected` with the `requestId`. A 401 is the session's.
  */
 import type { PlatformClient } from '@nexgile/platform-client'
@@ -33,11 +33,6 @@ export function personalSpaceProblem(error: unknown): PersonalSpaceProblem {
   if (codeOf(error) === 'rate_limited') return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
   const requestId = requestIdOf(error)
   return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
-}
-
-/** Where a space's pages start. */
-export function spaceHomePath(slug: string): string {
-  return `/o/${encodeURIComponent(slug)}/agents/open`
 }
 
 export class PersonalSpaceStarter {

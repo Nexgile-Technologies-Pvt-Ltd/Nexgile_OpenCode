@@ -48,6 +48,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, re
 import { createHash, randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import type { RunnerEventEntry } from '../events-outbox.ts'
+import { redact } from '../log.ts'
 import type { MetricsRegistry } from './metrics.ts'
 import type { OperatorTracer } from './operator-otel.ts'
 import type { TurnLedger } from './turn-ledger.ts'
@@ -174,6 +175,8 @@ export interface UsageMeterOptions {
   tracer?: OperatorTracer | null
   /** The session's backend (`claude` or `pi`), for the turn metrics. */
   backendOf?: (sessionId: string) => string
+  /** The chat's title, for the list of a person's last chats on their first page; none for a chat that nobody sees. */
+  titleOf?: (sessionId: string) => string | undefined
   /** ACC-5: whose key the session's connection holds (`platform` for Nexgile's own model); default `byok`. */
   connectionKindOf?: (sessionId: string) => 'byok' | 'platform'
   /** OPS-04's task durability: told of every turn start and end (turn-ledger.ts). */
@@ -490,12 +493,14 @@ export class UsageMeter {
     const before = this.marks.sessions[sessionId] ?? ZERO_MARK
     const mark: UsageMark = { ...before, turns: before.turns + 1 }
     const userId = turn?.starter
+    const title = userId ? redact(this.options.titleOf?.(sessionId) ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) : ''
     const event: RunnerEventEntry = {
       id: uuidV5(`${this.marks.epoch}:${sessionId}:turn:${mark.turns}`, USAGE_EVENT_NAMESPACE),
       type: 'session.turn_finished',
       at: new Date(this.now()).toISOString(),
       sessionId,
       ...(userId ? { userId } : {}),
+      ...(title ? { title } : {}),
       data: {
         ...(turn?.model ? { model: turn.model } : {}),
         ...(turn ? { toolCalls: turn.toolCalls } : {}),

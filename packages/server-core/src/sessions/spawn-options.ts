@@ -36,6 +36,8 @@ export interface SpawnParent {
   workingDirectory?: string
   codingMode?: boolean
   memoryEnabled?: boolean
+  costLimitUsd?: number
+  tokenUsage?: { costUsd: number }
 }
 
 /**
@@ -72,6 +74,8 @@ export function spawnedSessionOptions(request: SpawnOverrides, parent: SpawnPare
     // parent with memory off passes that on.
     memoryReadOnly: true,
     ...(parent.memoryEnabled === false ? { memoryEnabled: false } : {}),
+    // A chat with a limit hands on what is left of it (a cent at least: a limit of nothing would be none)
+    ...(parent.costLimitUsd !== undefined ? { costLimitUsd: Math.max(0.01, parent.costLimitUsd - (parent.tokenUsage?.costUsd ?? 0)) } : {}),
   }
 }
 

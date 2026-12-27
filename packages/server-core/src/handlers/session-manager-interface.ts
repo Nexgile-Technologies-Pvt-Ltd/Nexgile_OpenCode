@@ -162,6 +162,8 @@ export interface ISessionManager {
   /** Keep a project's thread (or coordinator) in the mode its project chose, from now on (no mode picker, no switch_mode). */
   lockSessionMode(sessionId: string): void
   setSessionSupervised(sessionId: string, enabled: boolean): void
+  /** What the chat may cost, in US dollars; null takes the limit away. */
+  setSessionCostLimit(sessionId: string, usd: number | null): void
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }>
   /** Coding mode: PRs pinned to a session (chat-header PR carousel, in addedAt order). */
   getSessionBoundPrs(sessionId: string): BoundPr[]

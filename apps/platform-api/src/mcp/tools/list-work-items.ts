@@ -93,17 +93,21 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
       updatedAt: r.updatedAt.toISOString(),
       ...(r.phaseId && r.phaseName !== null ? { phase: { id: r.phaseId, name: r.phaseName } } : {}),
       ...(r.waitsFor.length > 0 ? { waitsFor: r.waitsFor } : {}),
+      ...(r.startDate ? { startDate: r.startDate } : {}),
+      ...(r.dueDate ? { dueDate: r.dueDate } : {}),
     }
   })
-  const plan = (i: (typeof items)[number]) => `${i.phase ? `, phase ${i.phase.name}` : ''}${i.waitsFor ? `, waits for ${i.waitsFor.join(', ')}` : ''}`
+  // #1118: the dates stand in the text too, because an agent that reads only the text would say that an item has none
+  const dates = (i: (typeof items)[number]) => `${i.startDate ? `, starts ${i.startDate}` : ''}${i.dueDate ? `, due ${i.dueDate}` : ''}`
+  const plan = (i: (typeof items)[number]) => `${i.phase ? `, phase ${i.phase.name}` : ''}${dates(i)}${i.waitsFor ? `, waits for ${i.waitsFor.join(', ')}` : ''}`
   const lines = items.map((i) => `- **${i.key}** ${i.title} (${statusText(i)}${i.assignee ? `, ${i.assignee.name ?? 'assigned'}` : ', unassigned'}${plan(i)})`)
   const head = items.length === 0 ? 'No work items match.' : `${items.length} work item${items.length === 1 ? '' : 's'}, newest change first:`
   const more = page.nextCursor ? `\n\nMore items follow: call again with cursor ${page.nextCursor}.` : ''
   // WI-2: the project's phases, the current ones by today's date in UTC (as the views' "Current phase" without a time zone)
   const current = new Set(relativePhaseIds(phases.map((p) => ({ ...p, projectId: projectId ?? '' })), new Date(deps.app.now()).toISOString().slice(0, 10), ['current']))
   const listedPhases = phases.map((p) => ({ id: p.id, name: p.name, startDate: p.startDate, targetDate: p.targetDate, current: current.has(p.id) }))
-  const dates = (p: (typeof listedPhases)[number]) => (p.startDate || p.targetDate ? ` (${p.startDate ?? '…'} to ${p.targetDate ?? '…'})` : '')
-  const phaseLines = listedPhases.length > 0 ? `\n\nPhases, in order: ${listedPhases.map((p) => `${p.name}${dates(p)}${p.current ? ', current' : ''}`).join('; ')}.` : ''
+  const phaseDates = (p: (typeof listedPhases)[number]) => (p.startDate || p.targetDate ? ` (${p.startDate ?? '…'} to ${p.targetDate ?? '…'})` : '')
+  const phaseLines = listedPhases.length > 0 ? `\n\nPhases, in order: ${listedPhases.map((p) => `${p.name}${phaseDates(p)}${p.current ? ', current' : ''}`).join('; ')}.` : ''
   return {
     result: { items, nextCursor: page.nextCursor, ...(listedPhases.length > 0 ? { phases: listedPhases } : {}) },
     text: `${[head, ...lines].join('\n')}${more}${phaseLines}`,

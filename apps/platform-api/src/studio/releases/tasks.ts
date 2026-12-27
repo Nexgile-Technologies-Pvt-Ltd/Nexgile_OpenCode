@@ -9,6 +9,7 @@ import { packPackage, prepareRelease, sha256, verifyRelease } from '@nexgile/age
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import { checkReport, comparedWithOneAgent, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { STUDIO_ASSISTANT_LIMITS, STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReportRefusal, type StudioTestReport } from '@nexgile/platform-client'
+import { failuresOf, type Failures } from './failures.ts'
 
 export type Texts = Array<[path: string, content: string]>
 
@@ -17,6 +18,8 @@ export type ReleaseTask =
   | { task: 'look'; files: Texts; digest: string; report: Uint8Array | null; locked: unknown[]; now: number }
   /** What a report says, for one that was used already. */
   | { task: 'show'; report: Uint8Array; now: number }
+  /** What the assistant reads of a report: the cases that did not pass, and why (#1767). */
+  | { task: 'failures'; files: Texts; report: Uint8Array }
   /** What has to be signed. */
   | { task: 'prepare'; files: Texts; report: Uint8Array | null; releasedBy: string; now: number }
   /** The one file, read again as somebody else reads it who has only the public key. */
@@ -48,13 +51,13 @@ export type Prepared = { ok: true; envelope: Uint8Array; toSign: Uint8Array } | 
 export type Packed = { ok: true; archive: Uint8Array; digest: string } | { ok: false; message: string }
 export type Allowed = { ok: true; report: Uint8Array } | { ok: false; message: string }
 
-export type ReleaseResult<T extends ReleaseTask> = T extends { task: 'look' } ? Looked : T extends { task: 'show' } ? ShownReport | null : T extends { task: 'prepare' } ? Prepared : T extends { task: 'pack' } ? Packed : Allowed
+export type ReleaseResult<T extends ReleaseTask> = T extends { task: 'look' } ? Looked : T extends { task: 'show' } ? ShownReport | null : T extends { task: 'failures' } ? Failures | null : T extends { task: 'prepare' } ? Prepared : T extends { task: 'pack' } ? Packed : Allowed
 
 const encoder = new TextEncoder()
 const bytesOf = (files: Texts): Map<string, Uint8Array> => new Map(files.map(([path, content]) => [path, encoder.encode(content)]))
 
 export async function runReleaseTask<T extends ReleaseTask>(task: T): Promise<ReleaseResult<T>>
-export async function runReleaseTask(task: ReleaseTask): Promise<Looked | ShownReport | Prepared | Packed | Allowed | null> {
+export async function runReleaseTask(task: ReleaseTask): Promise<Looked | ShownReport | Failures | Prepared | Packed | Allowed | null> {
   switch (task.task) {
     case 'look':
       return look(task)
@@ -62,6 +65,8 @@ export async function runReleaseTask(task: ReleaseTask): Promise<Looked | ShownR
       const read = readReport(task.report)
       return read.ok ? showReport(read.report, task.now) : null
     }
+    case 'failures':
+      return failuresOf(task.report, readPackage(bytesOf(task.files)).package.model)
     case 'prepare': {
       const made = await prepareRelease({ files: bytesOf(task.files), ...(task.report && { report: task.report }), released_by: task.releasedBy, time: new Date(task.now) })
       return made.ok ? { ok: true, envelope: made.envelope, toSign: made.to_sign } : { ok: false, message: sayProblems(made.problems) }

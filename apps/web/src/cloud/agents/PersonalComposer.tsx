@@ -8,7 +8,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import { agentsProblem } from './agents-errors'
 import { newWorkspacePath, workspacePath } from './agents-model'
-import { startPersonalChat } from './start-personal-chat'
+import { sendFirstMessage } from './first-message'
 
 interface ComposerProps {
   workspace: Workspace
@@ -39,7 +39,7 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
     // Fly allows five minutes for cold provisioning, followed by the RPC handshake.
     const timer = setTimeout(() => controller.abort(), 330_000)
     try {
-      const href = await startPersonalChat({
+      const href = await sendFirstMessage({
         client: platform, workspaceId: workspace.id, orgId, slug, userId, text, signal: controller.signal,
       })
       // Finishing a send while another product is visible must not take it over.

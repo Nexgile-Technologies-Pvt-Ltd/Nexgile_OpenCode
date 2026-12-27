@@ -1015,7 +1015,7 @@ test.describe('the code index of a workspace', () => {
 
     const model = await scriptedModel(() => undefined, { reply: 'RPO11 answered.' })
     await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
-    await trustAndOpen(page, model, { repositories: 2 })
+    await trustAndOpen(page, model)
     await page.getByTestId('project-threads-button').click()
     await page.getByTestId('threads-panel-new-chat').click()
     const composer = page.locator('[contenteditable="true"]').first()

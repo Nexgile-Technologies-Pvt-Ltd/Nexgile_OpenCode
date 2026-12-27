@@ -2,11 +2,12 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
-import { STUDIO_GIT_DECISIONS, type StudioConflict, type StudioGitConnection, type StudioGitDecide, type StudioGitProblem, type StudioGitTake } from '@nexgile/platform-client'
+import { STUDIO_GIT_DECISIONS, type StudioGitConnection, type StudioGitDecide, type StudioGitProblem, type StudioGitTake } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
+import { BothChanged, type BothSides } from '../changes/BothChanged'
 import { comparisonPath } from '../changes/comparison'
 import { FOCUS, LINK } from '../changes/parts'
 import { usePress, type ProblemOf } from '../meanwhile'
@@ -14,30 +15,7 @@ import type { StudioProblem } from '../studio-errors'
 import { decideProblem, decisionOf, filesInConflict, PROBLEM_WORDS, takeWords } from './model'
 
 const TAKES = ['studio', 'git'] as const
-const SIDES = [['base', 'studio.git.conflict.before'], ['theirs', 'studio.git.conflict.studio'], ['mine', 'studio.git.conflict.git']] as const
-
-/** One place that both changed: what stood there before, and what each of the two says. */
-function Place({ conflict }: { conflict: StudioConflict }) {
-  const { t } = useTranslation()
-  const text = (value: unknown): string => (value === undefined ? t('studio.git.conflict.nothing') : typeof value === 'string' ? value : JSON.stringify(value))
-  return (
-    <li className="flex min-w-0 flex-col gap-1" data-conflict={conflict.what}>
-      <p dir="ltr" className="font-mono text-label-sm wrap-anywhere">{conflict.path.length > 0 ? conflict.path.join(' › ') : t('studio.git.conflict.wholeFile')}</p>
-      {conflict.long
-        ? <p className="text-label-sm text-secondary">{t('studio.git.conflict.long')}</p>
-        : (
-            <dl className="grid min-w-0 gap-2 sm:grid-cols-3">
-              {SIDES.map(([side, label]) => (
-                <div key={side} className="flex min-w-0 flex-col gap-0.5" data-side={side}>
-                  <dt className="text-label-sm text-secondary">{t(label)}</dt>
-                  <dd dir="auto" tabIndex={0} className={`max-h-40 min-w-0 overflow-auto rounded-md border border-border bg-sunken px-2 py-1 text-label-sm whitespace-pre-wrap wrap-anywhere ${conflict[side] === undefined ? 'text-secondary italic' : ''} ${FOCUS}`}>{text(conflict[side])}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-    </li>
-  )
-}
+const SIDES: BothSides = [['base', 'studio.git.conflict.before'], ['theirs', 'studio.git.conflict.studio'], ['mine', 'studio.git.conflict.git']]
 
 function FileChoice({ file, take, onTake }: { file: string; take: StudioGitTake | null; onTake(take: StudioGitTake): void }) {
   const { t } = useTranslation()
@@ -106,7 +84,7 @@ function Decide({ problem, takes, onDecide }: { problem: StudioGitProblem; takes
           {files.map(([file, conflicts]) => (
             <li key={file} className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-background p-3" data-conflict-file={file}>
               <h4 dir="ltr" className="font-mono text-label-sm font-semibold wrap-anywhere">{file}</h4>
-              <ul role="list" className="flex min-w-0 flex-col gap-3">{conflicts.map((conflict, index) => <Place key={index} conflict={conflict} />)}</ul>
+              <ul role="list" className="flex min-w-0 flex-col gap-3">{conflicts.map((conflict, index) => <BothChanged key={index} conflict={conflict} sides={SIDES} />)}</ul>
               {files.length > 1 && <FileChoice file={file} take={ofFile.get(file) ?? take} onTake={(one) => setOfFile(new Map([...ofFile, [file, one]]))} />}
             </li>
           ))}

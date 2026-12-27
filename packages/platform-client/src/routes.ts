@@ -23,6 +23,7 @@ import { KNOWLEDGE_SHARED_ROUTES } from './schemas/knowledge-shared.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
 import { GUEST_ROUTES } from './schemas/guests.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
+import { HOME_ROUTES } from './schemas/home.ts'
 import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { KEY_ROUTES } from './schemas/keys.ts'
 import { LEGAL_ROUTES } from './schemas/legal.ts'
@@ -45,6 +46,7 @@ import { STUDIO_ASSISTANT_ROUTES } from './schemas/studio-assistant.ts'
 import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
 import { STUDIO_AGENT_ROUTES } from './schemas/studio-agents.ts'
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
+import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
 import { STUDIO_GIT_ROUTES } from './schemas/studio-git.ts'
 import { STUDIO_MAP_ROUTES } from './schemas/studio-map.ts'
 import { STUDIO_LINK_ROUTES } from './schemas/studio-link.ts'
@@ -171,6 +173,7 @@ export const ROUTES = {
   ...AUTH_ROUTES,
   ...ME_ROUTES,
   ...COMPANY_ROUTES,
+  ...HOME_ROUTES,
   ...ORG_ROUTES,
   ...MEMBER_ROUTES,
   ...INVITATION_ROUTES,
@@ -317,6 +320,7 @@ export const ROUTES = {
   ...STUDIO_ASSISTANT_ROUTES,
   ...STUDIO_DOCUMENT_ROUTES,
   ...STUDIO_STORE_ROUTES,
+  ...STUDIO_TEXT_ROUTES,
   ...STUDIO_AGENT_ROUTES,
   ...STUDIO_GIT_ROUTES,
   ...STUDIO_MAP_ROUTES,

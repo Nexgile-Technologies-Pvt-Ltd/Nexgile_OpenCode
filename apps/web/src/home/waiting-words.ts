@@ -1,0 +1,127 @@
+/**
+ * What the first page says of something that waits for the person: whose product it is, the question in one line, what
+ * helps to decide, and the page where it is done. Without React, so that a test reads every kind.
+ */
+import type { OrgHomeWaitingEntry, SpecPhase } from '@nexgile/platform-client'
+import { routes } from '@nexgile/app-ui/shared/routes'
+import { workspacePath } from '../cloud/agents/agents-model'
+import { formatDay, formatRelative } from '../format'
+import { automationRunPath, isDocumentKind, ownDocPath, projectPath, specPath } from '../specs/paths'
+import { studioProjectPath } from '../studio/paths'
+import type { HomeProduct } from './suggest-product'
+
+export interface Words {
+  key: string
+  values?: Record<string, string | number>
+}
+
+export interface WaitingWords {
+  product: HomeProduct
+  title: Words
+  /** `good` and `bad`: a check that passed, and one that did not. */
+  lines: (Words & { mark?: 'good' | 'bad' })[]
+  action: Words & { href: string; external?: true }
+}
+
+export const PHASE_TITLES: Readonly<Record<SpecPhase, string>> = {
+  requirements: 'web.home.waiting.approval.requirements',
+  bugfix: 'web.home.waiting.approval.bugfix',
+  design: 'web.home.waiting.approval.design',
+  tasks: 'web.home.waiting.approval.tasks',
+}
+
+const CHECKS = {
+  passing: { key: 'web.home.waiting.pull.passing', mark: 'good' },
+  failing: { key: 'web.home.waiting.pull.failing', mark: 'bad' },
+  pending: { key: 'web.home.waiting.pull.pending' },
+  none: { key: 'web.home.waiting.pull.none' },
+} as const
+const REVIEWS = {
+  approved: { key: 'web.home.waiting.pull.approved', mark: 'good' },
+  changes_requested: { key: 'web.home.waiting.pull.changes', mark: 'bad' },
+  review_required: { key: 'web.home.waiting.pull.review' },
+  none: null,
+} as const
+
+/** The chat in the workspace it belongs to. */
+export function chatPath(orgSlug: string, chat: { workspaceId: string; runnerProjectId: string | null; sessionId?: string | null }): string {
+  const path = workspacePath(orgSlug, chat.workspaceId)
+  if (chat.sessionId) return `${path}?route=${encodeURIComponent(routes.view.allSessions(chat.sessionId))}`
+  return chat.runnerProjectId ? `${path}?route=${encodeURIComponent(`projects/project/${chat.runnerProjectId}`)}` : path
+}
+
+export function waitingWords(entry: OrgHomeWaitingEntry, orgSlug: string, now: number): WaitingWords {
+  const when = formatRelative(entry.at, now)
+  switch (entry.kind) {
+    case 'approval':
+      return {
+        product: 'specs',
+        title: { key: PHASE_TITLES[entry.phase], values: { name: entry.specName } },
+        lines: [
+          entry.askedBy ? { key: 'web.home.waiting.askedBy', values: { person: entry.askedBy, when } } : { key: 'web.home.waiting.asked', values: { when } },
+          ...(entry.standsInFor ? [{ key: 'web.home.waiting.standsIn', values: { person: entry.standsInFor } }] : []),
+          { key: 'web.home.waiting.place', values: { place: entry.projectName } },
+        ],
+        action: { key: 'web.home.waiting.approval.action', href: specPath(orgSlug, entry.projectKey, entry.specSlug, entry.phase) },
+      }
+    case 'release':
+      return {
+        product: 'studio',
+        title: { key: entry.step === 'approve' ? 'web.home.waiting.release.approve' : 'web.home.waiting.release.sign', values: { name: entry.name } },
+        lines: [
+          entry.askedBy && entry.step === 'approve' ? { key: 'web.home.waiting.askedBy', values: { person: entry.askedBy, when } } : { key: 'web.home.waiting.since', values: { when } },
+          { key: 'web.home.waiting.release.version', values: { version: entry.version } },
+        ],
+        action: { key: entry.step === 'approve' ? 'web.home.waiting.release.look' : 'web.home.waiting.release.signAction', href: studioProjectPath(orgSlug, entry.studioProjectId, 'releases') },
+      }
+    case 'run':
+      return {
+        product: 'agents',
+        title: { key: 'web.home.waiting.run.title', values: { title: entry.title } },
+        lines: [{ key: 'web.home.waiting.run.stopped', values: { when } }, { key: 'web.home.waiting.place', values: { place: entry.projectName } }],
+        action: { key: 'web.home.waiting.answer', href: chatPath(orgSlug, entry) },
+      }
+    case 'chat':
+      return {
+        product: 'agents',
+        title: entry.title ? { key: 'web.home.waiting.chat.title', values: { title: entry.title } } : { key: 'web.home.waiting.chat.untitled' },
+        lines: [{ key: 'web.home.waiting.run.stopped', values: { when } }],
+        action: { key: 'web.home.waiting.answer', href: chatPath(orgSlug, entry) },
+      }
+    case 'pull_request': {
+      const review = REVIEWS[entry.review ?? 'none']
+      return {
+        product: 'agents',
+        title: { key: 'web.home.waiting.pull.title', values: { title: entry.title } },
+        lines: [CHECKS[entry.checks ?? 'none'], ...(review ? [review] : []), { key: 'web.home.waiting.pull.finished', values: { place: entry.projectName, when } }],
+        action: { key: 'web.home.waiting.pull.action', href: entry.url, external: true },
+      }
+    }
+    case 'questions':
+      return {
+        product: 'specs',
+        title: { key: 'web.home.waiting.questions.title', values: { title: entry.title } },
+        lines: [{ key: 'web.home.waiting.questions.count', values: { count: entry.waiting } }, { key: 'web.home.waiting.questions.due', values: { date: formatDay(entry.dueOn) } }],
+        action: { key: 'web.home.waiting.answer', href: `/answer/${encodeURIComponent(orgSlug)}/${entry.setId}` },
+      }
+    case 'automation':
+      return {
+        product: 'specs',
+        title: { key: 'web.home.waiting.automation.title', values: { name: entry.name } },
+        lines: [{ key: 'web.home.waiting.automation.tool', values: { tool: entry.tool } }, { key: 'web.home.waiting.automation.until', values: { when: formatRelative(entry.expiresAt, now) } }],
+        action: { key: 'web.home.waiting.automation.action', href: automationRunPath(orgSlug, entry.projectKey, entry.runId) },
+      }
+    case 'comments': {
+      const { specSlug, documentKind: kind, documentName, projectKey, threadId } = entry
+      const href = specSlug !== null
+        ? specPath(orgSlug, projectKey, specSlug, isDocumentKind(kind) ? kind : null, threadId)
+        : documentName !== null ? ownDocPath(orgSlug, projectKey, { kind, name: documentName }, threadId) : projectPath(orgSlug, projectKey)
+      return {
+        product: 'specs',
+        title: { key: 'web.home.waiting.comments.title', values: { title: entry.title } },
+        lines: [{ key: 'web.home.waiting.comments.count', values: { count: entry.threads } }, { key: 'web.home.waiting.place', values: { place: entry.projectName } }],
+        action: { key: 'web.home.waiting.comments.action', href },
+      }
+    }
+  }
+}

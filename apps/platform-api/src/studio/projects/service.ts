@@ -48,8 +48,10 @@ export interface Change {
   deleted: readonly string[]
   /** What the changed files said before the change, when that is no version: Git's folder at an earlier commit (STU-11). */
   before?: TextFiles
-  /** Whose text a file has when both changes cannot be joined, where a person decided. */
+  /** Whose text a whole file has when both changes cannot be joined, where a person decided by file. */
   decided?: (path: string) => 'theirs' | 'mine' | null
+  /** Whose words stand in each place that both changed, where a person decided that for all of them. All other changes of both sides stay. */
+  prefer?: 'theirs' | 'mine'
 }
 
 function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, actor: StudioActor, action: A, projectId: string, details: AuditDetailsOf<A>): Promise<void> {
@@ -238,14 +240,14 @@ async function nextVersion(
 
 /** The files that this save and a save after `base` changed both, with both changes in them. 409 if one of them cannot be joined. */
 async function joinBoth(
-  tx: OrgTx, project: ProjectRow, { base, before, decided }: Pick<Change, 'base' | 'before' | 'decided'>, changed: ReadonlyArray<{ path: string; file: PackageFile | null }>,
+  tx: OrgTx, project: ProjectRow, { base, before, decided, prefer }: Pick<Change, 'base' | 'before' | 'decided' | 'prefer'>, changed: ReadonlyArray<{ path: string; file: PackageFile | null }>,
 ): Promise<{ files: PackageFile[]; deleted: string[] }> {
   const paths = changed.map(({ path }) => path)
   const texts = async (version: number): Promise<TextFiles> => new Map((await readFiles(tx, project.id, version, paths)).map((file) => [file.path, file.content]))
   const mine: TextFiles = new Map(changed.flatMap(({ path, file }) => (file ? [[path, file.content] as const] : [])))
   const old: TextFiles = before ? new Map(paths.flatMap((path) => (before.has(path) ? [[path, before.get(path)!] as const] : []))) : await texts(base)
   const theirs = await texts(project.version)
-  let joined = await packageReading().join(old, theirs, mine)
+  let joined = await packageReading().join(old, theirs, mine, prefer)
   const chosen = new Map<string, string>()
   const open = new Set(paths)
   if (joined.kind === 'conflict' && decided) {

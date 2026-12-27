@@ -15,7 +15,7 @@ import { DISPLAY_NAME_MAX_LENGTH, type Company, type LegalRequirement, type Work
 import { LoadingScreen } from '../../shell/LoadingScreen'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
-import { sessionStore } from '../../shell/session'
+import { orgHomePath, sessionStore } from '../../shell/session'
 import { slugFromName, SLUG_MAX_CHARS } from '../../shell/slug'
 import { isHandledBySession } from '../../shell/errors'
 import { AuthCard } from '../AuthCard'
@@ -23,7 +23,7 @@ import { checkName, checkSlug, CreateOrgForm, ORG_NAME_MAX, type CreateOrgProble
 import { NAME_FAULT_KEYS, SLUG_FAULT_KEYS } from '../create-org-messages'
 import { NAME_PROBLEM_KEYS, nameProblem } from '../display-name'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../page-parts'
-import { PersonalSpaceStarter, spaceHomePath } from '../personal-space'
+import { PersonalSpaceStarter } from '../personal-space'
 import { firstWay, FirstRun, NO_COMPANY, otherWays, type FirstRunProblem, type Way } from './first-run'
 import { FirstRunAside } from './FirstRunAside'
 import { TermsBox } from './TermsBox'
@@ -123,7 +123,7 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
     setBusy(true)
     const outcome = await run.start(way, { name, area, company: { name: orgName, slug } }, { name: person.displayName, area: person.workArea ?? null }, documents)
     setBusy(false)
-    if (outcome.kind === 'opened') navigateShell(spaceHomePath(outcome.slug), { replace: true })
+    if (outcome.kind === 'opened') navigateShell(orgHomePath(outcome.slug), { replace: true })
     else if (outcome.kind === 'failed') setProblem(outcome.problem)
     else if (outcome.kind === 'company') {
       setOrgProblem(outcome.problem)

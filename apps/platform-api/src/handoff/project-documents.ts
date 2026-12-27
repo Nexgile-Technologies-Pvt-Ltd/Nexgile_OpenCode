@@ -10,7 +10,9 @@
  *
  * Those named come first. Each is cut at `WORK_ITEM_SPEC_DOCUMENT_MAX`; what does not fit in
  * `WORK_ITEM_PROJECT_DOCUMENTS_MAX` documents and `WORK_ITEM_PROJECT_DOCUMENTS_MAX_CHARS` characters is named instead.
- * None goes when an export with the project's documents was merged to the branch: then the branch has them.
+ * When an export with the project's documents was merged to the branch, the branch has them: then only those go that
+ * were written, changed or added since (#1816: a merged export leaves each document's text as the repository's sync
+ * state), and the task says that the branch's copy is older.
  */
 import type { OrgTx } from '@nexgile/db'
 import { WORK_ITEM_PROJECT_DOCUMENTS_MAX, WORK_ITEM_PROJECT_DOCUMENTS_MAX_CHARS, WORK_ITEM_SPEC_DOCUMENT_MAX, type WorkItemThreadInput } from '@nexgile/shared/threads/work-items'
@@ -45,13 +47,13 @@ export function holdsAlways(kind: string, head: string): boolean {
 
 type Input = WorkItemThreadInput
 
-export async function runProjectDocuments(tx: OrgTx, run: Pick<RunRow, 'projectId' | 'repositoryId'>, input: { specId: string | null; baseBranch: string | null; texts: readonly string[] }): Promise<Pick<Input, 'projectDocuments' | 'projectDocumentsLeftOut'>> {
-  const exported = await tx.named('handoff.project_documents_exported')<{ id: string }>`
-    select e.id from spec_exports e join spec_project_repositories c on c.id = e.repository_id and c.org_id = e.org_id
+export async function runProjectDocuments(tx: OrgTx, run: Pick<RunRow, 'projectId' | 'repositoryId'>, input: { specId: string | null; baseBranch: string | null; texts: readonly string[] }): Promise<Pick<Input, 'projectDocuments' | 'projectDocumentsNewer' | 'projectDocumentsLeftOut'>> {
+  const exported = await tx.named('handoff.project_documents_exported')<{ connectionId: string }>`
+    select e.repository_id as "connectionId" from spec_exports e join spec_project_repositories c on c.id = e.repository_id and c.org_id = e.org_id
     where e.org_id = ${tx.orgId} and e.project_id = ${run.projectId} and c.git_repository_id = ${run.repositoryId} and e.status = 'merged'
       and e.include_project_documents and (${input.baseBranch}::text is null or e.base_branch = ${input.baseBranch})
     limit 1`
-  if (exported.length > 0) return {}
+  const connectionId = exported[0]?.connectionId ?? null
   const all = await tx.named('handoff.project_documents')<{ id: string; kind: string; name: string | null; title: string; head: string; linked: boolean }>`
     select d.id, d.kind, d.name, d.title, left(d.markdown, ${HEAD_CHARS}) as head,
            exists (select 1 from spec_document_links l join spec_documents f on f.id = l.document_id and f.org_id = l.org_id
@@ -59,6 +61,8 @@ export async function runProjectDocuments(tx: OrgTx, run: Pick<RunRow, 'projectI
     from spec_documents d
     where d.org_id = ${tx.orgId} and d.project_id = ${run.projectId} and d.spec_id is null and d.kind in ('steering', 'system_design', 'product')
       and d.deleted_at is null and d.retired_at is null and d.markdown ~ '[^[:space:]]'
+      and (${connectionId}::uuid is null or not exists (select 1 from spec_sync_states s
+             where s.org_id = d.org_id and s.document_id = d.id and s.repository_id = ${connectionId}::uuid and s.base_markdown = d.markdown))
     order by lower(d.title), d.id`
   const named = all.filter((d) => d.linked || input.texts.some((text) => namesDocument(text, d)))
   const chosen = [...named, ...all.filter((d) => !named.includes(d) && holdsAlways(d.kind, d.head))]
@@ -76,5 +80,5 @@ export async function runProjectDocuments(tx: OrgTx, run: Pick<RunRow, 'projectI
     room -= size
     documents.push({ kind: d.kind, title: d.title, markdown: row.markdown })
   }
-  return { projectDocuments: documents, ...(leftOut.length > 0 ? { projectDocumentsLeftOut: leftOut } : {}) }
+  return { projectDocuments: documents, ...(connectionId ? { projectDocumentsNewer: true } : {}), ...(leftOut.length > 0 ? { projectDocumentsLeftOut: leftOut } : {}) }
 }

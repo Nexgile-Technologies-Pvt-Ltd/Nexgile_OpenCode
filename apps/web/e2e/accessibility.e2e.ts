@@ -378,7 +378,7 @@ test.describe('the Agents and a workspace', () => {
     }, { reply: 'OK.' })
     const report = new AccessibilityReport(page)
 
-    // New workspace with the fake installation's repositories, then its start-up view at the trust step
+    // New workspace with the fake installation's repositories, then its start-up view
     const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
     await page.goto(`/o/${org.slug}/agents/new`)
     const repo = page.getByRole('checkbox', { name: `${installed.account}/hello-world` })
@@ -388,8 +388,6 @@ test.describe('the Agents and a workspace', () => {
     await page.getByRole('button', { name: en('cloud.newWorkspace.create') }).click()
     await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/[0-9a-f-]{36}$`))
     const workspaceId = new URL(page.url()).pathname.split('/').pop()!
-    await expect(page.locator('[data-trust]').first().getByRole('button', { name: en('cloud.trust.trust') })).toBeVisible({ timeout: 120_000 })
-    await report.scan('Start-up: trust the repository')
     const route = await trustAndOpen(page, model)
     await startThreadsWithoutAsking(page, route)
     await expect(page.locator('[data-testid="project-name-menu"]')).toBeVisible({ timeout: 60_000 })

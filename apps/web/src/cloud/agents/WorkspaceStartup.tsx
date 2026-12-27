@@ -1,12 +1,12 @@
 /**
- * The start-up view (WEB-04 step 4): what WEB-05's workspace page shows before it mounts the shared app. Three steps,
- * announced in order: the platform starts the workspace, the runner checks out its repositories (RUN-03), and the
- * workspace's owner trusts each one (RUN-05). The rules are in `startup-phases.ts`.
+ * The start-up view (WEB-04 step 4): what WEB-05's workspace page shows before it mounts the shared app. Its steps are
+ * announced in order: the platform starts the workspace, and the runner checks out its repositories (RUN-03). The rules
+ * are in `startup-phases.ts`.
  *
- * WEB-05 passes the runner connection once it is open (`runner`), `onOpen` to open the workspace before every
- * repository is trusted (RUN-05 queues threads until then), and `onReady` for when every repository is ready and
- * trusted. With `goesBack` the person is only here to trust the repositories (HND-02's Run in cloud): the view says that
- * they go back then, and does not offer to open the workspace. Everything the runner or other people wrote (names, paths, Git's message, hook commands) is React text.
+ * WEB-05 passes the runner connection once it is open (`runner`), `onOpen` to open the workspace although a checkout
+ * failed, and `onReady` for when every repository is there. Whether one is trusted (RUN-05) is asked in the app, where a
+ * chat or a thread waits for it. With `goesBack` the person is only here to trust the repositories (HND-02's Run in
+ * cloud): that is a third step, the view says that they go back then, and does not offer to open the workspace. Everything the runner or other people wrote (names, paths, Git's message, hook commands) is React text.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
 import { LoadingScreen } from '../../shell/LoadingScreen'
@@ -25,7 +25,7 @@ import type { AgentsProblem } from './agents-errors'
 import { ProblemNotice } from './ProblemNotice'
 import { CopyLinkButton } from './CopyLinkButton'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
-import { allReady, needsTrust, openedAsItIs, rememberOpened, WorkspaceStartup as StartupModel, type StartupBreadcrumbs, type StartupRunner, type TrustView } from './startup-phases'
+import { allCheckedOut, allReady, needsTrust, openedAsItIs, rememberOpened, WorkspaceStartup as StartupModel, type StartupBreadcrumbs, type StartupRunner, type TrustView } from './startup-phases'
 import { REPOSITORY_STATE_KEYS, repositoryProblemKeys, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
@@ -41,7 +41,7 @@ export interface WorkspaceStartupProps {
   runner?: StartupRunner | null
   /** Opens the workspace (WEB-05); shown once it is running. */
   onOpen?: () => void
-  /** Every repository is ready and trusted. */
+  /** Every repository is checked out; with `goesBack`, trusted too. */
   onReady?: (personalReady: boolean) => void
   /** The workspace runs (a page that waits behind this view connects again). */
   onRunning?: () => void
@@ -282,7 +282,7 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
   // Only a marked personal workspace with no checkouts on either side can skip trust.
   const personal = !!snap.workspace?.cowork && snap.workspace.repositories.length === 0 && !snap.repositories?.length
   const personalReady = running && personal && snap.repositories?.length === 0
-  const ready = personalReady || allReady(snap.repositories) || (!goesBack && openedAsItIs(tabStorage(), workspaceId, snap.repositories))
+  const ready = personalReady || (goesBack ? allReady(snap.repositories) : allCheckedOut(snap.repositories)) || (!goesBack && openedAsItIs(tabStorage(), workspaceId, snap.repositories))
   useEffect(() => {
     if (ready) onReady?.(personalReady)
   }, [ready, personalReady, onReady])
@@ -299,7 +299,7 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
   const steps = [
     { label: t('cloud.workspace.startup.step.platform'), icon: Power },
     { label: t('cloud.workspace.startup.step.checkout'), icon: GitFork },
-    { label: t('cloud.workspace.startup.step.trust'), icon: ShieldCheck },
+    ...(goesBack ? [{ label: t('cloud.workspace.startup.step.trust'), icon: ShieldCheck }] : []),
   ]
   const waitingTrust = (snap.repositories ?? []).filter(needsTrust)
 

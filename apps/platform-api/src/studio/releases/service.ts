@@ -12,7 +12,7 @@
  * Every change writes its audit row in its own transaction. No row and no log line holds a sentence of a person, a file or a key.
  */
 import type { OrgTx } from '@nexgile/db'
-import { bytesToSign, digestOfSums, withSignature } from '@nexgile/agent-spec/release'
+import { bytesToSign, withSignature } from '@nexgile/agent-spec/release'
 import {
   STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type StudioReleaseDetails, type StudioReleaseEditors, type StudioReleaseList, type StudioReleaseNeed, type StudioReleasePage, type StudioReleaseStatement,
   type StudioReportSource, type StudioReviewRefusal, type StudioTestReport, type StudioTestRule,
@@ -24,7 +24,7 @@ import { ApiError } from '../../http/errors.ts'
 import { approvedHere } from '../ontology/catch-up.ts'
 import { callerOf, nameInPackage } from '../ontology/view.ts'
 import { holdProject, openProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
-import { filesOf, person, readFiles, type ProjectRow } from '../projects/store.ts'
+import { person, readFiles, type ProjectRow } from '../projects/store.ts'
 import { releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { releasesChanged } from '../runtimes/releases.ts'
 import { casesAsTests } from '../tests/service.ts'
@@ -34,7 +34,7 @@ import { signWith } from './keys.ts'
 import { missingFor, needsFor, type ReleaseFacts } from './needs.ts'
 import { tellDecided, tellOthers } from './notices.ts'
 import {
-  activeKey, cameBack, changedBy, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, nextReportId, numbersOf, openReleases, othersOf, publishedOf, readArchive, releaseJson, reportDays, setPublished,
+  activeKey, cameBack, changedBy, digestOf, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, nextReportId, numbersOf, openReleases, othersOf, publishedOf, readArchive, releaseJson, reportDays, setPublished,
   setReviewed, setTakenBack, setWithdrawn, statementOf, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
@@ -57,9 +57,6 @@ function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, actor: StudioA
 }
 
 // ── what is known about the newest version ───────────────────────────────────
-
-const digestOf = async (tx: OrgTx, project: Pick<ProjectRow, 'id' | 'version'>): Promise<string> =>
-  digestOfSums((await filesOf(tx, project.id, project.version)).map(({ path, sizeBytes, sha256 }) => ({ path, bytes: sizeBytes, sha256 })))
 
 const textsOf = async (tx: OrgTx, project: Pick<ProjectRow, 'id' | 'version'>): Promise<Texts> => (await readFiles(tx, project.id, project.version)).map(({ path, content }) => [path, content])
 
@@ -90,6 +87,13 @@ async function editorsOf(tx: OrgTx, projectId: string, upTo: number): Promise<Ed
   const names = await namesOf(tx, ids)
   const people = ids.map((id) => ({ person: person(id, names.get(id) ?? null)!, versions: by.get(id)!.length })).sort((a, b) => b.versions - a.versions)
   return { json: { people: people.slice(0, L.editors), unknown: unknown.slice(-L.editors) }, ids, before: published.at(-1) ?? null }
+}
+
+/** Whether this person may approve the release of this version, as `approve` decides it, apart from what is missing for it. For their list of what waits. */
+export async function mayApproveVersion(tx: OrgTx, actor: { userId: string; role: OrgRole }, projectId: string, release: Pick<ReleaseRow, 'projectVersion' | 'askedBy'>): Promise<boolean> {
+  if (!mayApprove(actor.role)) return false
+  const editors = await editorsOf(tx, projectId, release.projectVersion)
+  return !editors.ids.includes(actor.userId) && (editors.json.unknown.length === 0 || release.askedBy !== actor.userId)
 }
 
 interface Situation {

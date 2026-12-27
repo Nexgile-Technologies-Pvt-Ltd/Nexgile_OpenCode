@@ -1,0 +1,35 @@
+/* The parts that only Studio's start page has (the others: home/start-page.css). */
+.studio-start-drop { display: flex; align-items: center; gap: 1.5rem; margin: .875rem .875rem 0; padding: 1.875rem 1.5rem; border: 2px dashed color-mix(in srgb, var(--area) 45%, transparent); border-radius: 1rem; background: color-mix(in srgb, var(--tint) 45%, var(--surface-raised)); }
+.studio-start-drop[data-over] { border-color: var(--area); background: var(--tint); }
+.studio-start-drop > span { display: grid; width: 3.75rem; height: 3.75rem; flex: none; place-items: center; border-radius: .875rem; background: var(--area); color: var(--on-product); }
+.studio-start-drop > div { min-width: 0; flex: 1; }
+.studio-start-drop b { display: block; font-size: 1.25rem; font-weight: 600; line-height: 1.625rem; letter-spacing: -.015em; }
+.studio-start-drop p { color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; }
+[data-studio-start] textarea { min-height: 5.5rem; padding-top: .5rem; font-size: 1.125rem; line-height: 1.6875rem; }
+.studio-start-files { display: grid; gap: .5rem; margin: .75rem .875rem 0; }
+.studio-start-files li { display: flex; align-items: center; gap: .625rem; padding: .375rem .375rem .375rem .875rem; border: 1px solid var(--border); border-radius: .75rem; font-size: var(--fs-label); }
+.studio-start-files svg { color: var(--area); }
+.studio-start-files button { display: grid; width: 2.25rem; height: 2.25rem; flex: none; place-items: center; border-radius: .5rem; }
+.studio-start-files button:hover { background: var(--surface-sunken); }
+.studio-start-files button:focus-visible { outline: 2px solid var(--accent-text); }
+
+.studio-start-picture { overflow: hidden; margin-top: 1rem; border-radius: 1.125rem; background: var(--surface-raised); }
+.studio-start-picture > div { padding: 1.625rem; font-family: Georgia, 'Times New Roman', serif; font-size: 1.0625rem; line-height: 1.8125rem; }
+.studio-start-picture mark { background: color-mix(in srgb, var(--area) 24%, transparent); color: inherit; }
+.studio-start-picture ul { display: grid; gap: .5rem; padding: 1.125rem 1.25rem 1.25rem; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface-sunken) 60%, var(--surface-raised)); }
+.studio-start-picture li { padding: .625rem .9375rem; border: 1px solid var(--border-control); border-radius: .75rem; background: var(--surface-raised); }
+.studio-start-picture li[data-on] { border-color: var(--area); background: color-mix(in srgb, var(--tint) 45%, var(--surface-raised)); outline: 1px solid var(--area); }
+.studio-start-picture li b { display: block; font-size: var(--fs-label); font-weight: 600; }
+.studio-start-picture li small { color: var(--text-secondary); font-size: var(--fs-label-sm); }
+
+.studio-start-who { padding-bottom: 1.625rem; }
+.studio-start-who ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.25rem 2rem; }
+.studio-start-who li { display: flex; gap: 1rem; }
+.studio-start-who li > span { display: grid; width: 2.625rem; height: 2.625rem; flex: none; place-items: center; border-radius: .75rem; background: var(--tint); color: var(--area); }
+.studio-start-who b { font-weight: 600; }
+.studio-start-who p { color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; }
+@media (max-width: 43rem) {
+  .studio-start-drop { flex-wrap: wrap; gap: .875rem; padding: 1.125rem; }
+  .studio-start-drop > span { width: 2.75rem; height: 2.75rem; }
+  .studio-start-drop > button { width: 100%; }
+}
