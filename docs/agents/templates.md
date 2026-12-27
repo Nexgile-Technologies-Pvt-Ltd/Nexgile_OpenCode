@@ -124,7 +124,8 @@ checks the proposal, and code books.
 - **Take it** when the second one has other rights, or when another team is responsible for its instructions and its tests.
 - **Do not take it** to give one agent "less to do". Two agents with the same rights are one agent with a longer way.
 - **What is fixed:** the case has one owner at a time, and what is handed over has a form. Finance gets the form and not the message, so an
-  order that somebody hid in the message does not reach the agent that proposes money. A form with a gap goes to a person.
+  order that somebody hid in the message does not reach the agent that proposes money. A test of the front desk alone looks at the form for
+  that. A form with a gap goes to a person.
 
 ## What each of them costs beside one agent
 

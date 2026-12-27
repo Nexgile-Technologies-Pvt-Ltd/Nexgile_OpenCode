@@ -9,7 +9,7 @@
  * - Refused, taken out, brought back and deleted: what each person sees, and that the projects made from it stay.
  */
 import type { Browser, Page } from '@playwright/test'
-import { READY } from '@nexgile/agent-spec/app-store'
+import { filesOfReady, READY } from '@nexgile/agent-spec/app-store'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -85,7 +85,8 @@ test('a ready project: found by words and by area, looked at, and used as a proj
   await expect(page).toHaveURL(/\/store\/ready\/leave-request$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Leave request' })).toBeFocused()
   await expect(page.locator('[data-workflow-canvas]')).toBeVisible()
-  await expect(page.locator('[data-store-part="tests"] details')).toHaveCount(11)
+  const tests = [...(await filesOfReady('leave-request')).keys()].filter((path) => path.startsWith('tests/')).length
+  await expect(page.locator('[data-store-part="tests"] details')).toHaveCount(tests)
   const agent = page.locator('[data-store-fold="agent request-reader"]')
   await agent.locator('summary').click()
   await expect(agent.getByText(en('studio.store.agent.instructions'))).toBeVisible()
@@ -107,7 +108,7 @@ test('a ready project: found by words and by area, looked at, and used as a proj
   await expect(page.locator('[data-workflow-canvas]')).toBeVisible()
   await expect(page.locator('[data-package-findings]')).toHaveCount(0)
   const { files } = await filesOf(page.request, org, { id: idOf(page) })
-  expect(files.filter(({ path }) => path.startsWith('tests/'))).toHaveLength(11)
+  expect(files.filter(({ path }) => path.startsWith('tests/'))).toHaveLength(tests)
   expect(files.find(({ path }) => path === 'agent-package.yaml')!.content).toContain('name: holidays-at-acme')
 })
 
