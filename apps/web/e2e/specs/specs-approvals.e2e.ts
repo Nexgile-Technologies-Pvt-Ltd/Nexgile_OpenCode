@@ -121,14 +121,19 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await dialog.locator('[data-approve-confirm]').click()
   await expect(dialog).toBeHidden()
   const approvedAt = Date.now()
-  await expect(step(owner, 'requirements')).toHaveAttribute('data-state', 'approved')
-  await expect(step(owner, 'design')).toHaveAttribute('data-state', 'current')
   const today = new Date().toLocaleDateString('en', { dateStyle: 'medium' })
-  await expect(stepWords(owner, 'requirements')).toHaveText(en('specs.approvals.step.approvedBy', { names: ownerName, date: today }))
+  // both pages at once: a browser that takes a second to draw the owner's page does not count against the editor's
+  const [lockedAfter] = await Promise.all([
+    editor.locator('[data-approved-banner]').waitFor({ timeout: 15_000 }).then(() => Date.now() - approvedAt),
+    (async () => {
+      await expect(step(owner, 'requirements')).toHaveAttribute('data-state', 'approved')
+      await expect(step(owner, 'design')).toHaveAttribute('data-state', 'current')
+      await expect(stepWords(owner, 'requirements')).toHaveText(en('specs.approvals.step.approvedBy', { names: ownerName, date: today }))
+    })(),
+  ])
 
   // E7: the Editor's page within 2 s: read-only, Suggesting only, the banner names the owner
-  await expect(editor.locator('[data-approved-banner]')).toBeVisible({ timeout: 2_000 })
-  expect(Date.now() - approvedAt, 'the lock reached the Editor within 2 s').toBeLessThanOrEqual(2_000)
+  expect(lockedAfter, 'the lock reached the Editor within 2 s').toBeLessThanOrEqual(2_000)
   await expect(step(owner, 'design')).toBeInViewport()
   await owner.setViewportSize(size)
   await expect(editor.locator('[data-approved-banner]')).toHaveText(en('specs.editor.approvedByBanner', { names: ownerName, date: today }))
