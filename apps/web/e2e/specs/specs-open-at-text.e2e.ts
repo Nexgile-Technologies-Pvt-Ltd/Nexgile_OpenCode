@@ -57,6 +57,8 @@ test('a spec and a design open at their first line: under the title on a desktop
   await page.mouse.move(195, 420)
   await page.mouse.wheel(0, -4_000)
   await expect(title(page).first()).toBeInViewport()
+  // WebKit is still on the way when the title comes into the window
+  await expect.poll(() => fromTop(page)).toBeGreaterThanOrEqual(0)
   await holds(async () => (await fromTop(page)) >= 0, true, 1_000, 'the top of the page')
 
   // an address with a place of its own is not moved
