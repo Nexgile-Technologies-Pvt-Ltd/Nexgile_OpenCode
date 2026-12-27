@@ -12,7 +12,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DISPLAY_NAME_MAX_LENGTH, type Company, type LegalRequirement, type WorkArea } from '@nexgile/platform-client'
+import { DISPLAY_NAME_MAX_LENGTH, JOIN_REQUEST_NOTE_MAX, type Company, type LegalRequirement, type WorkArea } from '@nexgile/platform-client'
 import { LoadingScreen } from '../../shell/LoadingScreen'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -25,12 +25,12 @@ import { AuthCard } from '../AuthCard'
 import { checkName, checkSlug, CreateOrgForm, ORG_NAME_MAX, type CreateOrgProblem } from '../create-org'
 import { NAME_FAULT_KEYS, SLUG_FAULT_KEYS } from '../create-org-messages'
 import { NAME_PROBLEM_KEYS, nameProblem } from '../display-name'
+import { NoteField } from '../NoteField'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../page-parts'
 import { PersonalSpaceStarter } from '../personal-space'
 import { firstWay, FirstRun, NO_COMPANY, otherWays, type FirstRunProblem, type Way } from './first-run'
 import { askLine } from './ask-line'
 import { FirstRunAside } from './FirstRunAside'
-import { NoteField } from './NoteField'
 import { TermsBox } from './TermsBox'
 import { WorkAreaField } from './WorkAreaField'
 
@@ -250,7 +250,7 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
           onChange={event => setName(event.target.value)}
         />
         <WorkAreaField value={area} onChange={setArea} disabled={busy} />
-        {way.kind === 'ask' && <NoteField id="first-run-note" value={note} onChange={setNote} readOnly={busy} />}
+        {way.kind === 'ask' && <NoteField id="first-run-note" label={t('web.firstRun.ask.note')} example={t('web.firstRun.ask.noteExample')} maxLength={JOIN_REQUEST_NOTE_MAX} value={note} onChange={setNote} readOnly={busy} />}
         {documents.length > 0 && (
           <TermsBox documents={documents} checked={accepted} onChange={setAccepted} disabled={busy} problem={asked && !accepted ? t('web.firstRun.terms.needed') : null} />
         )}

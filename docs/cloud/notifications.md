@@ -37,6 +37,9 @@ an agent said or a credential.
 | `invitation.received` | organization | PLT-04 | the invited address | off | on | Mandatory: the email cannot be turned off. Sent to an address that is not a member. |
 | `setup.step_received` | organization | PLT-04 | the address a step of the setup was handed to | off | on | Mandatory. That person is no member ([setup.md](setup.md)). |
 | `member.joined` | organization | PLT-04 | owners and admins | on | off | Batched. |
+| `setup.step_ending` | organization | PLT-04 | the same address | off | on | Mandatory. Two days before the step closes, while it is not done. |
+| `setup.handover_finished` | organization | PLT-04 | whoever handed the step over; every owner or admin who may do it when that person may not any more | on | on | The colleague says that they are done. |
+| `setup.handover_ending` | organization | PLT-04 | the same | on | on | Two days before the step closes, while it is not done. |
 | `join_request.made` | organization | PLT-04 | owners and admins | on | on | Batched: somebody at a confirmed domain asks to be let in ([organisations-and-roles.md](organisations-and-roles.md#asking-to-be-let-in)). |
 | `join_request.accepted` | organization | PLT-04 | the person who was let in | on | on | |
 | `thread.needs_you` | agents | PLT-15 | the workspace's owner and editors | on | on | Not its viewers: they cannot answer the agent. |

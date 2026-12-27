@@ -10,7 +10,7 @@ import { budgetBounds } from '../../handoff/service.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { hostedModelGate, hostedModelState } from '../ai-settings/hosted-model.ts'
 import { handoverJson } from '../setup-handovers/handlers.ts'
-import { openHandovers } from '../setup-handovers/store.ts'
+import { listedHandovers, stepsDone } from '../setup-handovers/store.ts'
 import { SSO_FEATURE } from '../sso/service.ts'
 
 type SetupDeps = Pick<AppDeps, 'config' | 'flags' | 'usage'>
@@ -42,22 +42,20 @@ export async function factsFor(tx: OrgTx, deps: SetupDeps, userId: string): Prom
 }
 
 export async function setupOf(tx: OrgTx, deps: SetupDeps, now: Date): Promise<OrgSetup> {
-  const [row] = await tx.named('home.setup')<{ members: number; invited: number; signsIn: boolean; hasDomain: boolean; policySaved: boolean }>`
+  const [row] = await tx.named('home.setup')<{ members: number; invited: number; hasDomain: boolean }>`
     select (select count(*)::int from memberships where org_id = ${tx.orgId}) as members,
       (select count(*)::int from invitations where org_id = ${tx.orgId} and accepted_at is null and revoked_at is null and expires_at > ${now}) as invited,
-      exists (select 1 from org_identity_providers where org_id = ${tx.orgId} and state = 'active') as "signsIn",
-      exists (select 1 from org_domains where org_id = ${tx.orgId} and state = 'verified') as "hasDomain",
-      exists (select 1 from org_ai_policies where org_id = ${tx.orgId} and version > 0 and updated_by is not null)
-        or exists (select 1 from org_agent_limits where org_id = ${tx.orgId}) as "policySaved"`
-  const { members, invited, signsIn, hasDomain, policySaved } = row!
+      exists (select 1 from org_domains where org_id = ${tx.orgId} and state = 'verified') as "hasDomain"`
+  const { members, invited, hasDomain } = row!
+  const done = await stepsDone(tx)
   const handoff = await handoffConfigOf(tx, deps.config.handoff)
   const inPlan = (await deps.usage.quotas.planOf(tx)).features[SSO_FEATURE] === true
   return {
     aiModel: await aiModelOf(tx, deps),
     people: { members, invited },
-    signIn: signsIn ? 'on' : hasDomain ? 'domain' : inPlan ? 'off' : 'not_in_plan',
+    signIn: done.sign_in ? 'on' : hasDomain ? 'domain' : inPlan ? 'off' : 'not_in_plan',
     git: await repositoriesOf(tx),
-    limits: { policySaved, taskLimitUsd: budgetBounds(handoff).defaultBudgetUsd, dayLimitUsd: handoff.orgDailyBudgetUsd },
-    handovers: (await openHandovers(tx, now)).map(handoverJson),
+    limits: { policySaved: done.limits, taskLimitUsd: budgetBounds(handoff).defaultBudgetUsd, dayLimitUsd: handoff.orgDailyBudgetUsd },
+    handovers: (await listedHandovers(tx, now)).map(handoverJson),
   }
 }

@@ -871,6 +871,18 @@ export const AUDIT_ACTIONS = {
     description: 'The colleague opened the step that was handed over to them.',
     sample: { step: 'sign_in' },
   },
+  'setup.handover_extended': {
+    targetType: 'setup_handover',
+    details: z.strictObject({ step: z.enum(SETUP_HANDOVER_STEPS) }),
+    description: 'A colleague got 7 more days for a step of the setup, also after it had ended for them. Their link is a new one.',
+    sample: { step: 'sign_in' },
+  },
+  'setup.handover_finished': {
+    targetType: 'setup_handover',
+    details: z.strictObject({ step: z.enum(SETUP_HANDOVER_STEPS), with_note: z.boolean() }),
+    description: 'The colleague said that they are done with the step that was handed over to them, which ended their access to it.',
+    sample: { step: 'sign_in', with_note: true },
+  },
   'setup.handover_revoked': {
     targetType: 'setup_handover',
     details: z.strictObject({ step: z.enum(SETUP_HANDOVER_STEPS) }),

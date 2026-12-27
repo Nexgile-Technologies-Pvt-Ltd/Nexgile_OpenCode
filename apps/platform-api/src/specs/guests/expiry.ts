@@ -3,8 +3,8 @@
  * gives nothing from that moment (`guest_documents()` asks the clock); the job writes that it ended, ends the stays that
  * have nothing left, and has the open documents look at their people's rights, so an open page closes. With a role on a whole
  * project (SGN-10) their tokens stop and what they looked after is listed (`leave.ts`). The same job ends the memberships whose
- * last day is over (`../../modules/orgs/ending.ts`), asks before the end of either, and has the projects' Owners confirm their
- * guests (`review.ts`): one organisation after the other, each in a transaction of its own. Once a day,
+ * last day is over (`../../modules/orgs/ending.ts`), asks before the end of either, tells of the last days of a step of the setup
+ * that a colleague has (`../../modules/setup-handovers/ending.ts`), and has the projects' Owners confirm their guests (`review.ts`): one organisation after the other, each in a transaction of its own. Once a day,
  * `guests.cleanup` deletes the notes of who read what on which day (the audit log keeps them), and every invitation 7
  * days after its link stopped working, as `privacy.retention` does with members' invitations.
  */
@@ -13,6 +13,7 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { askBeforeMembershipEnds, endMemberships } from '../../modules/orgs/ending.ts'
+import { handoverEndsSoon, tellBeforeHandoversEnd } from '../../modules/setup-handovers/ending.ts'
 import type { OrgLimits } from '../../modules/orgs/store.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -69,11 +70,12 @@ async function expireIn(env: GuestExpiryEnv, tx: OrgTx, now: Date): Promise<numb
 }
 
 /** What one organisation has to do this minute, in the order it is done. */
-const STEPS: ReadonlyArray<{ name: 'ended' | 'asked' | 'reviews' | 'paused' | 'members' | 'membersAsked'; run(env: GuestExpiryEnv, tx: OrgTx, now: Date): Promise<number> }> = [
+const STEPS: ReadonlyArray<{ name: 'ended' | 'asked' | 'reviews' | 'paused' | 'members' | 'membersAsked' | 'steps'; run(env: GuestExpiryEnv, tx: OrgTx, now: Date): Promise<number> }> = [
   { name: 'ended', run: expireIn },
   { name: 'members', run: (env, tx, now) => endMemberships(env, tx, now) },
   { name: 'asked', run: askBeforeEnd },
   { name: 'membersAsked', run: (env, tx, now) => askBeforeMembershipEnds(env, tx, now) },
+  { name: 'steps', run: tellBeforeHandoversEnd },
   { name: 'paused', run: pauseUnconfirmed },
   { name: 'reviews', run: askToConfirm },
 ]
@@ -95,7 +97,9 @@ export async function expireGuests(env: GuestExpiryEnv): Promise<EndingCounts> {
           where gr.guest_id is not null and gr.ended_at is null and (gr.ends_at <= ${now} or (gr.question_person_id is null and (${askNow(tx, now, tx.fragment`gr`)}
             or (p.archived_at is null and gr.paused_at is null and (gr.review_asked_at < ${pauseBefore(now)} or (gr.review_asked_at is null and ${reviewDue(tx, now)}))))))
           union all
-          select m.org_id from memberships m where m.ends_at is not null and (m.ends_at <= ${now} or ${askNow(tx, now, tx.fragment`m`)})) o
+          select m.org_id from memberships m where m.ends_at is not null and (m.ends_at <= ${now} or ${askNow(tx, now, tx.fragment`m`)})
+          union all
+          select h.org_id from setup_handovers h where ${handoverEndsSoon(tx, now, tx.fragment`h`)}) o
         where ${after}::uuid is null or o."orgId" > ${after}::uuid order by o."orgId" limit ${BATCH}`,
       { name: 'guests.expired_orgs' },
     )

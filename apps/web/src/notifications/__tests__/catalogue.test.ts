@@ -39,8 +39,8 @@ describe('the catalogue and its words', () => {
     }
   })
 
-  test('invitation.received, setup.step_received (a step of the setup handed over), guest.invitation_received (SGN-2), guest.questions (SCP-6) and org.deletion_scheduled (OPS-07) are the email-only types; mandatory types are read from the catalogue', () => {
-    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'setup.step_received', 'guest.invitation_received', 'guest.questions', 'org.deletion_scheduled'])
+  test('invitation.received, setup.step_received and setup.step_ending (a step of the setup handed over), guest.invitation_received (SGN-2), guest.questions (SCP-6) and org.deletion_scheduled (OPS-07) are the email-only types; mandatory types are read from the catalogue', () => {
+    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'setup.step_received', 'setup.step_ending', 'guest.invitation_received', 'guest.questions', 'org.deletion_scheduled'])
     expect(notificationTypeInfo('api_token.expiring')?.mandatory).toBe(true)
     expect(notificationTypeInfo('nope')).toBeUndefined()
   })
@@ -116,7 +116,7 @@ describe('linesOf', () => {
   }
 
   test('every type says what it is about, except the ones about the space itself, which the row names', () => {
-    const alone = ['guest.questions', 'invitation.received', 'guest.invitation_received', 'join_request.accepted', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'setup.step_received']
+    const alone = ['guest.questions', 'invitation.received', 'guest.invitation_received', 'join_request.accepted', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'setup.step_ending', 'setup.step_received']
     const silent = NOTIFICATION_TYPES_PUBLIC.map(info => info.type).filter(type => {
       const { subject, detail } = linesOf({ type, payload: SAMPLE_PAYLOADS[type] }, { somebody: 'somebody', locale: 'en' })
       return !subject && !detail
@@ -155,6 +155,8 @@ describe('linesOf', () => {
     expect(said('handover.passed_on', no)).toEqual([null, 'email.handover.declined.subject', { count: 1, actorName: 'Alex' }])
     expect(said('handover.left', { projectKey: null, personName: 'Kim', count: 2 })).toEqual([null, 'email.handover.left.subject', { count: 2, name: 'Kim' }])
     expect(said('guest.access_ending', { projectKey: 'PAY', guestName: null, domain: 'auditor.test', endsOn: '2027-01-07', days: 14 })).toEqual(['auditor.test', 'email.guest.access_ending.subject', { name: 'auditor.test', projectKey: 'PAY', date: 'Jan 7, 2027' }])
+    expect(said('setup.handover_finished', { step: 'sign_in', personName: 'Kim', hasNote: true })).toEqual([null, 'inbox.stepDone.sign_in', { name: 'Kim' }])
+    expect(said('setup.handover_ending', { step: 'git', personName: 'Kim', opened: true, expiresAt: '2027-01-15T10:00:00.000Z' })).toEqual([null, 'inbox.stepEnds.git', { name: 'Kim', date: 'Jan 15, 2027' }])
     expect(said('member.access_ending', { memberName: 'Eli', endsOn: '2027-01-15' })).toEqual(['Eli', 'inbox.lastDay', { date: 'Jan 15, 2027' }])
     expect(said('specs.programme.joined', { projectId: 'p1', projectKey: 'PAY', programmeId: 'g1', programme: 'Tax 2027' })).toEqual(['Tax 2027', 'email.specs.programme.joined.subject', { projectKey: 'PAY' }])
     expect(said('specs.standards.exception_decided', { projectKey: 'PAY', ruleNumber: '2.1', until: '2027-01-15', decision: 'approved' })).toEqual([null, 'email.specs.standards.exception_approved.subject', { ruleNumber: '2.1', projectKey: 'PAY', until: 'Jan 15, 2027' }])

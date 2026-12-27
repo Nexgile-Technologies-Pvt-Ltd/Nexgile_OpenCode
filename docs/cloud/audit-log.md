@@ -316,6 +316,8 @@ audit rows until retention or OPS-07 removes them.
 | `join_request.declined` | `join_request` | `user_id` |  | Somebody who had asked to be let in was declined. They can ask again after 7 days. |
 | `setup.handed_over` | `setup_handover` | `step`, `email_sha256`, `replaced_handover_id` |  | A step of the setup was handed over to a colleague for 7 days (the address is stored only as its SHA-256). |
 | `setup.handover_accepted` | `setup_handover` | `step` |  | The colleague opened the step that was handed over to them. |
+| `setup.handover_extended` | `setup_handover` | `step` |  | A colleague got 7 more days for a step of the setup, also after it had ended for them. Their link is a new one. |
+| `setup.handover_finished` | `setup_handover` | `step`, `with_note` |  | The colleague said that they are done with the step that was handed over to them, which ended their access to it. |
 | `setup.handover_revoked` | `setup_handover` | `step` |  | A step of the setup that was handed over was taken back. |
 | `secret.created` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces` |  | A secret was created (its label, scope and kind; never its value). |
 | `secret.updated` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces` |  | A secret's value was replaced (its label, scope and kind; never the value). |

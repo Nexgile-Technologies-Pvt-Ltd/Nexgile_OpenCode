@@ -7,7 +7,8 @@
  * - Signed in with another address: it says so and offers to change the account.
  *
  * The step is the ordinary settings page at its ordinary address, without the rest of the settings (`HandedStep.tsx`). The
- * link opens it again for as long as the step is theirs.
+ * link opens it again for as long as the step is theirs. Who says there that they are done comes back here without a link and
+ * is thanked.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -26,8 +27,11 @@ import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
+import { shortName } from '../shell/display'
 import { sessionStore, useSession } from '../shell/session'
+import { ShellLink } from '../shell/ShellLink'
 import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
+import { finishedStep, rememberFinished } from './finished'
 import { setupHandovers } from './handovers'
 import { SETUP_STEP_PATH, STEP_PAGES } from './steps'
 import { ASK_KEYS } from './words'
@@ -53,15 +57,20 @@ export default function SetupStepPage() {
   const [opening, setOpening] = useState(false)
   const [refusal, setRefusal] = useState<InviteProblem | null>(null)
   const [leaving, setLeaving] = useState(false)
+  const [finished, setFinished] = useState(finishedStep)
   const running = useRef(false)
   const wellFormed = token !== null && isInvitationToken(token)
 
   // Another link opened in this tab: that one from here on
   useFragmentLinks(() => {
     setTaken(takeToken())
+    setFinished(null)
     setRefusal(null)
     setRound(n => n + 1)
   })
+
+  // once: another visit to this address is not about that step
+  useEffect(() => rememberFinished(null), [])
 
   // Signed out: straight on to the sign-in, with the token kept here
   useEffect(() => {
@@ -127,6 +136,17 @@ export default function SetupStepPage() {
   )
   const words = (problem: InviteProblem) => t(wordsOf(problem), problem.kind === 'rateLimited' ? { seconds: problem.seconds } : problem.kind === 'unexpected' ? { requestId: problem.requestId } : undefined)
 
+  if (!token && finished) {
+    const { askedBy, orgName } = finished
+    return (
+      <PageColumn>
+        <h1 ref={heading} tabIndex={-1} className="break-words text-title font-semibold outline-none" data-step-finished="">{t('web.setupStep.finished.title')}</h1>
+        <p className="break-words text-label">{t(askedBy ? 'web.setupStep.finished.named' : 'web.setupStep.finished.anonymous', { name: shortName(askedBy ?? '', 80), org: shortName(orgName, 80) })}</p>
+        <p className="text-label-sm text-secondary">{t('web.setupStep.finished.again')}</p>
+        <ShellLink href="/" className="text-label text-accent underline-offset-4 hover:underline">{t('web.shell.notFound.home')}</ShellLink>
+      </PageColumn>
+    )
+  }
   if (!wellFormed) {
     return (
       <PageColumn>

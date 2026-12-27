@@ -24,7 +24,7 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { Authorizer } from '../../authz/authorize.ts'
 import { invitationTokenHash } from '../../modules/orgs/invitation-token.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { isNotificationType, notificationTypeSpec, type NotificationType } from '../catalogue.ts'
+import { isNotificationType, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../catalogue.ts'
 import { unpackEncrypted, type DecryptForOrg } from '../email-data.ts'
 import { guestReceives } from '../guests.ts'
 import { partMayReceive } from '../parts.ts'
@@ -223,12 +223,19 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         if (!decision.allow && !(await partMayReceive(tx, row.user_id, type, payload))) return { ok: false, status: 'cancelled', reason: 'no_access' }
       }
     }
+    if (type === 'setup.step_ending') {
+      // taken back, finished, or given 7 more days since
+      const { handoverId, expiresAt } = data as NotificationPayload<'setup.step_ending'>
+      const [step] = await tx.named('email.setup_step')<{ expiresAt: Date }>`select expires_at as "expiresAt" from setup_handovers where id = ${handoverId}::uuid and org_id = ${tx.orgId} and revoked_at is null and expires_at > ${now}`
+      if (step?.expiresAt.getTime() !== Date.parse(expiresAt)) return { ok: false, status: 'cancelled', reason: 'step_closed' }
+    }
     if (isInvitationEmail(type)) {
       const sent = data as { invitationId?: string; acceptUrl?: string; handoverId?: string; url?: string }
       const p = type === 'setup.step_received' ? { invitationId: sent.handoverId, acceptUrl: sent.url } : sent
       const table = type === 'invitation.received' ? tx.fragment`invitations` : type === 'setup.step_received' ? tx.fragment`setup_handovers` : tx.fragment`guest_invitations`
+      // a step that they have open gets a new link with 7 more days; an invitation is over once it was accepted
       const [inv] = await tx.named('email.invitation')<{ open: boolean; token_hash: Uint8Array }>`
-        select (accepted_at is null and revoked_at is null and expires_at > ${now}) as open, token_hash
+        select (${type === 'setup.step_received' ? tx.fragment`true` : tx.fragment`accepted_at is null`} and revoked_at is null and expires_at > ${now}) as open, token_hash
         from ${table} where id = ${p.invitationId ?? null}::uuid and org_id = ${tx.orgId}`
       if (!inv || !inv.open) return { ok: false, status: 'cancelled', reason: 'invitation_closed' }
       // A resend makes a new token: an email still queued with the old link is not sent.

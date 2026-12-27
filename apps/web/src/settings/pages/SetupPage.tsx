@@ -1,19 +1,21 @@
 /**
  * `/o/<slug>/settings/setup` (docs/cloud/setup.md): what is left to set up, in any order, for owners and administrators.
- * The company sign-in, the Git host and the limits can be handed over to a colleague, who gets an email with a link that
- * opens that step and nothing else for 7 days: the panel shows what the email will say before it is sent, and the link after.
+ * The company sign-in, the Git host and the limits can be handed over to colleagues, who get an email with a link that opens
+ * that step and nothing else for 7 days: the panel shows what the email will say before it is sent, and the link after. Under
+ * the step are those who have it, and, until it is done, those whose days are over: whoever is done says so with a note.
  */
-import { Check } from 'lucide-react'
+import { Check, CircleCheck, Clock, HandHelping, Mail } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SETUP_HANDOVER_DAYS, type OrgSetup, type SetupHandover } from '@nexgile/platform-client'
+import { SETUP_HANDOVER_COLLEAGUES, SETUP_HANDOVER_DAYS, type OrgSetup, type SetupHandover } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { formatDate } from '../../format'
 import { SETUP_ICONS } from '../../home/SetupList'
-import { setupSteps, type SetupStep } from '../../home/setup-steps'
+import { handedWords, handoverState, hasRoom, setupSteps, type SetupStep } from '../../home/setup-steps'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
 import { ASK_KEYS } from '../../setup-step/words'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { reasonOf } from '../../shell/errors'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
@@ -32,7 +34,10 @@ import { checkInviteEmail, membersProblem, type MembersProblem } from './members
 const REFRESH_MS = 30_000
 
 type Handable = SetupStep & { handStep: NonNullable<SetupStep['handStep']> }
-const isHandable = (step: SetupStep): step is Handable => step.handStep !== null && !step.done && step.handover === null
+const isHandable = (step: SetupStep): step is Handable => step.handStep !== null && !step.done && hasRoom(step, Date.now())
+const DAY_MS = 86_400_000
+/** 7 more days count from now, so they are offered once a day of the first ones is over. */
+const mayExtend = (handover: SetupHandover, now: number) => Date.parse(handover.expiresAt) - now < (SETUP_HANDOVER_DAYS - 1) * DAY_MS
 
 export default function SetupPage() {
   const { t } = useTranslation()
@@ -51,10 +56,19 @@ export default function SetupPage() {
 }
 
 interface Sent {
-  step: Handable
+  step: SetupStep
   handover: SetupHandover
   url: string
   emailed: boolean
+  /** 7 more days, not the first ones. */
+  again?: true
+}
+
+/** A colleague of a step, and what is asked about them. */
+interface Asked {
+  what: 'extend' | 'takeBack'
+  step: SetupStep
+  handover: SetupHandover
 }
 
 function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
@@ -64,11 +78,25 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
   const done = steps.filter(step => step.done).length
   const [chosen, setChosen] = useState<SetupStep['id'] | null>(null)
   const [sent, setSent] = useState<Sent | null>(null)
-  const [takingBack, setTakingBack] = useState<SetupStep | null>(null)
+  const [asked, setAsked] = useState<Asked | null>(null)
   const handable = steps.filter(isHandable)
-  const step = handable.find(one => one.id === chosen) ?? handable[0]
+  // by itself the panel is about a step that nobody has yet
+  const step = handable.find(one => one.id === chosen) ?? handable.find(one => one.handovers.length === 0)
   const panelId = useId()
   const emailRef = useRef<HTMLInputElement>(null)
+
+  async function takeBack(handover: SetupHandover) {
+    try {
+      await platform.call('orgs.setup.handovers.revoke', { params: { orgId: org.orgId, handoverId: handover.id } })
+    } catch (error) {
+      // gone already: nothing is left to take back
+      if (!settingsProblem(error).gone) throw error
+    }
+    setSent(was => (was?.handover.id === handover.id ? null : was))
+    setAsked(null)
+    onChange()
+  }
+
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
@@ -98,7 +126,11 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
                         requestAnimationFrame(() => emailRef.current?.focus())
                       }
                     : undefined}
-                  onTakeBack={one.handover ? () => setTakingBack(one) : undefined}
+                  onAsk={(what, handover) => {
+                    // over for them already: only the line goes
+                    if (what === 'takeBack' && ['finished', 'unopened', 'unfinished'].includes(handoverState(handover, Date.now()))) return void takeBack(handover).catch(() => onChange())
+                    setAsked({ what, step: one, handover })
+                  }}
                 />
               ))}
             </ul>
@@ -120,22 +152,28 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
             )}
         </div>
       </div>
-      {takingBack?.handover && (
+      {asked?.what === 'takeBack' && (
         <ConfirmDialog
-          title={t('web.setup.takeBack.title', { step: t(takingBack.name) })}
-          description={t('web.setup.takeBack.description', { email: takingBack.handover.email })}
+          title={t('web.setup.takeBack.title', { step: t(asked.step.name) })}
+          description={t('web.setup.takeBack.description', { email: asked.handover.email })}
           confirmLabel={t('web.setup.takeBack.confirm')}
           busyLabel={t('web.setup.takeBack.busy')}
-          onClose={() => setTakingBack(null)}
+          onClose={() => setAsked(null)}
+          onConfirm={() => takeBack(asked.handover)}
+        />
+      )}
+      {asked?.what === 'extend' && (
+        <ConfirmDialog
+          title={t('web.setup.extend.title', { count: SETUP_HANDOVER_DAYS, step: t(asked.step.name) })}
+          description={t('web.setup.extend.description', { email: asked.handover.email })}
+          confirmLabel={t('web.setup.extend.action', { count: SETUP_HANDOVER_DAYS })}
+          busyLabel={t('web.setup.extend.busy')}
+          describe={handoverProblem}
+          onClose={() => setAsked(null)}
           onConfirm={async () => {
-            try {
-              await platform.call('orgs.setup.handovers.revoke', { params: { orgId: org.orgId, handoverId: takingBack.handover!.id } })
-            } catch (error) {
-              // over already: nothing is left to take back
-              if (!settingsProblem(error).gone) throw error
-            }
-            setSent(was => (was?.handover.id === takingBack.handover?.id ? null : was))
-            setTakingBack(null)
+            const made = await platform.call('orgs.setup.handovers.extend', { params: { orgId: org.orgId, handoverId: asked.handover.id } })
+            setSent({ step: asked.step, ...made, again: true })
+            setAsked(null)
             onChange()
           }}
         />
@@ -144,14 +182,16 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
   )
 }
 
-function StepRow({ step, panelId, isChosen, onHandOver, onTakeBack }: { step: SetupStep; panelId: string; isChosen: boolean; onHandOver?: () => void; onTakeBack?: () => void }) {
+const QUIET = 'inline-flex min-h-10 items-center rounded-md px-3 text-label font-semibold text-accent hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-accent'
+
+function StepRow({ step, panelId, isChosen, onHandOver, onAsk }: { step: SetupStep; panelId: string; isChosen: boolean; onHandOver?: () => void; onAsk(what: Asked['what'], handover: SetupHandover): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const Icon = step.done ? Check : SETUP_ICONS[step.id]
   const name = t(step.name)
-  const quiet = 'inline-flex min-h-10 items-center rounded-md px-3 text-label font-semibold text-accent hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-accent'
+  const giveKey = step.handovers.length > 0 ? 'web.setup.addColleague' : 'web.setup.handOver'
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4" data-setup-step={step.id} data-done={step.done || undefined} data-handed={step.handover ? (step.handover.acceptedAt ? 'opened' : 'sent') : undefined}>
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4" data-setup-step={step.id} data-done={step.done || undefined}>
       <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-full ${step.done ? 'bg-accent-solid text-on-accent' : 'bg-sunken text-secondary'}`}>
         <Icon className="size-4.5" strokeWidth={step.done ? 2.5 : 1.75} />
       </span>
@@ -161,13 +201,8 @@ function StepRow({ step, panelId, isChosen, onHandOver, onTakeBack }: { step: Se
       </div>
       <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:ps-14">
         {onHandOver && (
-          <button type="button" className={`${quiet} ${isChosen ? 'bg-accent-tint' : ''}`} aria-pressed={isChosen} aria-controls={panelId} aria-label={t('web.home.setup.openOf', { action: t('web.setup.handOver'), name })} onClick={onHandOver} data-hand-over="">
-            {t('web.setup.handOver')}
-          </button>
-        )}
-        {onTakeBack && (
-          <button type="button" className={quiet} aria-label={t('web.home.setup.openOf', { action: t('web.setup.takeBack.action'), name })} onClick={onTakeBack} data-take-back="">
-            {t('web.setup.takeBack.action')}
+          <button type="button" className={`${QUIET} ${isChosen ? 'bg-accent-tint' : ''}`} aria-pressed={isChosen} aria-controls={panelId} aria-label={t('web.home.setup.openOf', { action: t(giveKey), name })} onClick={onHandOver} data-hand-over="">
+            {t(giveKey)}
           </button>
         )}
         <ShellLink
@@ -178,8 +213,47 @@ function StepRow({ step, panelId, isChosen, onHandOver, onTakeBack }: { step: Se
           {t(step.action)}
         </ShellLink>
       </div>
+      {step.handovers.length > 0 && (
+        <ul aria-label={t('web.setup.handed.list', { step: name })} className="flex basis-full flex-col gap-3 sm:ps-14">
+          {step.handovers.map(handover => <ColleagueRow key={handover.id} handover={handover} stepName={name} onAsk={what => onAsk(what, handover)} />)}
+        </ul>
+      )}
     </li>
   )
+}
+
+const STATE_ICONS = { sent: Mail, opened: HandHelping, finished: CircleCheck, unopened: Clock, unfinished: Clock } as const
+
+/** One colleague of a step: how far they are, what they wrote, and what whoever handed it over can do now. */
+function ColleagueRow({ handover, stepName, onAsk }: { handover: SetupHandover; stepName: string; onAsk(what: Asked['what']): void }) {
+  const { t } = useTranslation()
+  const now = Date.now()
+  const state = handoverState(handover, now)
+  const Icon = STATE_ICONS[state]
+  const words = handedWords(handover, now)
+  const button = (what: Asked['what'], label: string) => (
+    <button type="button" className={QUIET} aria-label={t('web.setup.handed.of', { action: label, email: handover.email, step: stepName })} onClick={() => onAsk(what)} {...{ [what === 'extend' ? 'data-extend' : 'data-take-back']: '' }}>
+      {label}
+    </button>
+  )
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-sunken px-3 py-2" data-handover={state}>
+      <Icon aria-hidden="true" className={`size-4 shrink-0 ${state === 'finished' ? 'text-accent' : 'text-secondary'}`} strokeWidth={1.75} />
+      <div className="min-w-0 flex-1 basis-56 text-label-sm [overflow-wrap:anywhere]">
+        <p>{t(words.key, words.values)}</p>
+        {handover.note && <blockquote className="mt-1 whitespace-pre-line border-s-2 border-border ps-3 text-secondary">{handover.note}</blockquote>}
+      </div>
+      <div className="ms-4 flex flex-wrap items-center gap-1">
+        {mayExtend(handover, now) && button('extend', t('web.setup.extend.action', { count: SETUP_HANDOVER_DAYS }))}
+        {button('takeBack', t(state === 'sent' || state === 'opened' ? 'web.setup.takeBack.action' : 'web.setup.remove'))}
+      </div>
+    </li>
+  )
+}
+
+/** The words for a refusal: as many colleagues have the step as may. */
+function handoverProblem(failure: unknown): MembersProblem {
+  return reasonOf(failure) === 'too_many_colleagues' ? { key: 'web.setup.full', values: { max: SETUP_HANDOVER_COLLEAGUES } } : membersProblem(failure)
 }
 
 const PANEL = 'flex min-w-0 flex-col gap-4 rounded-xl bg-sunken p-5 sm:p-6'
@@ -208,7 +282,7 @@ function HandOverPanel({ id, step, emailRef, onSent }: { id: string; step: Handa
       const made = await platform.call('orgs.setup.handovers.create', { params: { orgId: org.orgId }, body: { step: step.handStep, email: email.trim() } })
       onSent({ step, ...made })
     } catch (failure) {
-      setProblem(membersProblem(failure))
+      setProblem(handoverProblem(failure))
       setBusy(false)
     }
   }
@@ -242,7 +316,7 @@ function SentPanel({ id, sent, onDone }: { id: string; sent: Sent; onDone(): voi
     <section id={id} aria-labelledby={`${id}-title`} className={PANEL} data-hand-over-sent={sent.handover.id}>
       <div className="flex flex-col gap-0.5">
         <p className="text-label-sm text-secondary">{t('web.setup.panel.eyebrow')}</p>
-        <h2 ref={heading} tabIndex={-1} id={`${id}-title`} className="text-title font-semibold outline-none">{t('web.setup.sent.title', { step: t(sent.step.name) })}</h2>
+        <h2 ref={heading} tabIndex={-1} id={`${id}-title`} className="text-title font-semibold outline-none">{sent.again ? t('web.setup.extend.sent', { count: SETUP_HANDOVER_DAYS, step: t(sent.step.name) }) : t('web.setup.sent.title', { step: t(sent.step.name) })}</h2>
       </div>
       {sent.emailed
         ? <p className="text-label [overflow-wrap:anywhere]">{t('web.setup.sent.emailed', values)}</p>

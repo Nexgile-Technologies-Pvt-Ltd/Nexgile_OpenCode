@@ -49,6 +49,13 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const step of SETUP_HANDOVER_STEPS) {
     for (const askedBy of ['Sam Rivera', null]) one('setup.step_received', { ...SAMPLE_PAYLOADS['setup.step_received'], step, askedBy }, ctx)
   }
+  for (const step of SETUP_HANDOVER_STEPS) {
+    for (const opened of [true, false]) one('setup.step_ending', { ...SAMPLE_PAYLOADS['setup.step_ending'], step, opened }, ctx)
+    for (const personName of ['Kim Admin', null]) {
+      one('setup.handover_finished', { ...SAMPLE_PAYLOADS['setup.handover_finished'], step, personName, hasNote: personName !== null }, ctx)
+      one('setup.handover_ending', { ...SAMPLE_PAYLOADS['setup.handover_ending'], step, personName, opened: personName !== null }, ctx)
+    }
+  }
   one('join_request.made', { ...SAMPLE_PAYLOADS['join_request.made'], personName: null }, ctx)
   one('member.joined', { ...SAMPLE_PAYLOADS['member.joined'], memberName: null }, ctx)
   one('specs.knowledge_source.asked', { ...SAMPLE_PAYLOADS['specs.knowledge_source.asked'], actorName: null }, ctx)
@@ -327,7 +334,7 @@ describe('every type', () => {
 describe("a person's personal space (ADR 0014)", () => {
   // Nobody is invited to a personal space, joins it, leaves it on a day somebody set or is its guest, it has no single sign-on and it is not deleted by itself
   // (PERSONAL_SPACE_BLOCKED_ACTIONS), and who asks for documents there would ask themselves, so these emails are never about one and keep the organisation's wording
-  const neverPersonal = (type: string) => type === 'invitation.received' || type.startsWith('join_request.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type.startsWith('sso.') || type.startsWith('guest.')
+  const neverPersonal = (type: string) => type === 'invitation.received' || type.startsWith('join_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type.startsWith('sso.') || type.startsWith('guest.')
   const STORED = 'Stored-Name-Of-The-Space'
   const VARIANT = /_personalSpace(_(?:one|other))?$/
   const personal = (o: Partial<RenderContext> = {}) => ctxRecording({ personal: true, orgName: STORED, orgSlug: 'personal-abcdefghijkl', ...o }).ctx

@@ -213,7 +213,7 @@ async function aInvitation(ctx: TwoOrgContext): Promise<{ id: string; token: str
   return { id, token, email }
 }
 
-/** A step of A's setup, handed to a colleague who has not opened the link: the one before it, if there was one, is taken back. */
+/** A step of A's setup, handed to a colleague who has not opened the link: those before it are taken back, so there is always room. */
 async function aHandover(ctx: TwoOrgContext): Promise<{ id: string; token: string }> {
   const { token, hash } = newInvitationToken()
   const id = Bun.randomUUIDv7()
@@ -3914,6 +3914,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'orgs.setup.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   // A step of A's setup: B's members hand none over and take none back; the link's token is the invitations' case, and the list the caller's own
   'orgs.setup.handovers.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { step: 'git', email: 'intruder@b.test' } }, ids: [] }) },
+  'orgs.setup.handovers.extend': {
+    setup: async (ctx) => {
+      const { id } = await aHandover(ctx)
+      return { input: { params: { orgId: A(ctx), handoverId: id } }, ids: [id], mixed: { params: { orgId: B(ctx), handoverId: id } } }
+    },
+  },
   'orgs.setup.handovers.revoke': {
     setup: async (ctx) => {
       const { id } = await aHandover(ctx)
@@ -3931,6 +3937,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   'setupHandovers.mine': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
+  // it is the colleague's to finish: for anybody else the step is not there
+  'setupHandovers.finish': {
+    setup: async (ctx) => {
+      const { id } = await aHandover(ctx)
+      return { input: { params: { handoverId: id }, body: { note: null } }, ids: [id], expect: 404 }
+    },
+  },
   'me.company.get': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'me.company.join': { setup: async (ctx) => ({ input: { body: { orgId: A(ctx) } }, ids: [] }) },
   'me.company.ask': { setup: async () => ({ input: { body: {} }, ids: [], expect: 404 }) },

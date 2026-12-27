@@ -6,16 +6,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Building2, LoaderCircle } from 'lucide-react'
-import type { Company, CompanyOrg } from '@nexgile/platform-client'
+import { JOIN_REQUEST_NOTE_MAX, type Company, type CompanyOrg } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { isHandledBySession } from '../../shell/errors'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { orgHomePath, sessionStore } from '../../shell/session'
+import { NoteField } from '../NoteField'
 import { Notice, PrimaryButton, SecondaryButton } from '../page-parts'
 import { askLine } from './ask-line'
 import { askCompany, joinCompany, unexpected, type FirstRunProblem } from './first-run'
-import { NoteField } from './NoteField'
 
 const LOOK_MS = 60_000
 const KEY = 'nexgile.company.hidden.'
@@ -114,7 +114,7 @@ export function CompanyCard({ userId, mayHide = false }: { userId: string; mayHi
       </div>
       {writes && ask?.state === 'open' && (
         <form className="flex flex-col gap-3 sm:ps-14" onSubmit={event => { event.preventDefault(); void press() }}>
-          <NoteField id="company-card-note" value={note} onChange={setNote} readOnly={busy} />
+          <NoteField id="company-card-note" label={t('web.firstRun.ask.note')} example={t('web.firstRun.ask.noteExample')} maxLength={JOIN_REQUEST_NOTE_MAX} value={note} onChange={setNote} readOnly={busy} />
           <div className="flex flex-wrap gap-2">
             <PrimaryButton type="submit" disabled={busy} className="min-h-10 gap-2" data-company-press="">
               {busy && <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />}

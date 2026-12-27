@@ -31,12 +31,13 @@ export function SetupList({ steps, orgSlug, personal, onHide }: { steps: readonl
       <ul>
         {steps.map((step) => {
           const Icon = step.done ? Check : SETUP_ICONS[step.id]
+          const line = step.handed ?? step.state
           return (
             <li key={step.id} data-home-step={step.id} data-done={step.done || undefined}>
               <span className="home-step-mark" aria-hidden="true"><Icon className="size-4" strokeWidth={step.done ? 3 : 1.75} /></span>
               <span className="min-w-0 flex-1">
                 <b>{t(step.name)}{step.done && <span className="sr-only"> {t('web.home.setup.done')}</span>}</b>
-                <small>{t(step.state.key, step.state.values)}</small>
+                <small>{t(line.key, line.values)}</small>
               </span>
               <ShellLink href={settingsPath(orgSlug, step.page, step.part)} className="home-act" aria-label={t('web.home.setup.openOf', { action: t(step.action), name: t(step.name) })}>{t(step.action)}</ShellLink>
             </li>

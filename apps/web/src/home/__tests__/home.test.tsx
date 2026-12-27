@@ -7,13 +7,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import type { OrgHome, OrgHomeWaitingEntry } from '@nexgile/platform-client'
+import type { OrgHome, OrgHomeWaitingEntry, OrgSetup } from '@nexgile/platform-client'
 import { errorAnswer, fakeFetch, IDS, meBody } from '../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../shell/platform'
 import { matchShellRoute } from '../../shell/router'
 import { HomeView, orderOf, type HomeViewProps } from '../HomePage'
 import { HomeStore } from '../home-store'
-import { setupSteps } from '../setup-steps'
+import { hasRoom, setupSteps } from '../setup-steps'
 import { waitingId } from '../WaitingCards'
 import { chatPath, waitingWords, type Words } from '../waiting-words'
 import { ago, home, id, NOW, RECENT, RUNNING, setup, TODAY, WAITING } from './fixtures'
@@ -190,14 +190,32 @@ describe('the setup list', () => {
     expect(said({}, 'limits')).toEqual(['Safe defaults are on: up to $5.00 a task and $200.00 a day.', 'Review'])
   })
   test('a step that a colleague has says who and until when; it can be handed over only where there are colleagues', () => {
-    const handover = { id: id(70), step: 'git' as const, email: 'it@acme.test', createdAt: ago(5), expiresAt: '2026-12-30T10:00:00.000Z', acceptedAt: null }
-    const git = (part: Parameters<typeof setup>[0], who = {}) => steps(part, who).find(step => step.id === 'git')!
-    expect(say(git({ handovers: [handover] }).state)).toBe('it@acme.test has the link until Dec 30, 2026.')
-    expect(say(git({ handovers: [{ ...handover, acceptedAt: ago(5) }] }).state)).toBe('it@acme.test is on it. The step stays open to them until Dec 30, 2026.')
-    // done is said as done, whoever did it
-    expect(say(git({ handovers: [handover], git: { connections: 1, repositories: 12 } }).state)).toBe('12 repositories are connected.')
-    expect(steps({ handovers: [handover] }).map(step => [step.id, step.handStep, step.handover !== null])).toEqual([['ai', null, false], ['people', null, false], ['signIn', 'sign_in', false], ['git', 'git', true], ['limits', 'limits', false]])
+    const handover = { id: id(70), step: 'git' as const, email: 'it@acme.test', createdAt: ago(5), expiresAt: '2026-12-30T10:00:00.000Z', acceptedAt: null, finishedAt: null, note: null }
+    const at = Date.parse('2026-12-28T10:00:00.000Z')
+    const git = (handovers: OrgSetup['handovers'], part = {}, now = at) => setupSteps({ ...setup(), handovers, ...part }, { personal: false, role: 'owner' }, now).find(step => step.id === 'git')!
+    const line = (...handovers: OrgSetup['handovers']) => say(git(handovers).handed!)
+    const opened = { ...handover, acceptedAt: ago(5) }
+    expect(line(handover)).toBe('it@acme.test has the link until Dec 30, 2026.')
+    expect(line(opened)).toBe('it@acme.test is on it. The step stays open to them until Dec 30, 2026.')
+    expect(line(opened, { ...handover, id: id(71), email: 'dns@acme.test' })).toBe('2 colleagues have this step.')
+    // whoever is done comes before whoever still works: the step waits for the reader
+    const finished = { ...opened, id: id(72), email: 'kim@acme.test', finishedAt: '2026-12-28T09:00:00.000Z', expiresAt: '2026-12-28T09:00:00.000Z' }
+    expect(line(opened, finished)).toBe('kim@acme.test is done, since Dec 28, 2026.')
+    // over, and said so
+    const late = Date.parse('2026-12-31T10:00:00.000Z')
+    expect([say(git([opened], {}, late).handed!), say(git([handover], {}, late).handed!)]).toEqual(['it@acme.test had the step until Dec 30, 2026 and did not say that it is done.', 'it@acme.test did not open the link. It worked until Dec 30, 2026.'])
+    // done is said as done, whoever did it; who still has it can be taken off
+    const connected = git([opened, finished], { git: { connections: 1, repositories: 12 } })
+    expect([say(connected.state), connected.handed, connected.handovers.map(one => one.email)]).toEqual(['12 repositories are connected.', null, ['it@acme.test']])
+    expect(steps({ handovers: [handover] }).map(step => [step.id, step.handStep, step.handovers.length])).toEqual([['ai', null, 0], ['people', null, 0], ['signIn', 'sign_in', 0], ['git', 'git', 1], ['limits', 'limits', 0]])
     expect(steps({}, { personal: true }).every(step => step.handStep === null)).toBe(true)
+  })
+  test('a step has room for five colleagues at a time', () => {
+    const one = (n: number, over = false) => ({ id: id(70 + n), step: 'git' as const, email: `it${n}@acme.test`, createdAt: ago(5), expiresAt: over ? '2026-12-27T10:00:00.000Z' : '2026-12-30T10:00:00.000Z', acceptedAt: null, finishedAt: null, note: null })
+    const at = Date.parse('2026-12-28T10:00:00.000Z')
+    expect(hasRoom({ handovers: [1, 2, 3, 4].map(n => one(n)) }, at)).toBe(true)
+    expect(hasRoom({ handovers: [1, 2, 3, 4, 5].map(n => one(n)) }, at)).toBe(false)
+    expect(hasRoom({ handovers: [one(1), one(2), one(3), one(4), one(5, true)] }, at)).toBe(true)
   })
   test('shows while something is left, and leads to the settings', () => {
     const html = render({ setup: setup() })

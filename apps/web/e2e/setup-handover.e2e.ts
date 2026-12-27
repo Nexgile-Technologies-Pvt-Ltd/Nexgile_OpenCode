@@ -2,10 +2,12 @@
  * Handing one step of an organisation's setup to a colleague who is no member (docs/cloud/setup.md), in a browser: the owner
  * enters an address on the Setup page, the colleague gets one email, signs in with that address, gets the page of the step
  * and nothing else of the organisation, and loses it when the owner takes it back. Another account that opens the link is
- * asked to change to the right one, and a member whose role is too low for a step gets it beside what their role gives.
+ * asked to change to the right one, and a member whose role is too low for a step gets it beside what their role gives. Two
+ * colleagues have one step at once; one says that they are done, with a note, and gets 7 more days when it was too early.
  */
 import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
+import { SETUP_HANDOVER_DAYS } from '@nexgile/platform-client'
 import { platformScript } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
@@ -60,8 +62,7 @@ test('the Git host goes to a colleague outside: one email, a sign-in, the page o
 
   await handOver(page, 'git', email)
   const row = page.locator('[data-setup-step="git"]')
-  await expect(row).toHaveAttribute('data-handed', 'sent')
-  await expect(row).toContainText(email)
+  await expect(row.locator('[data-handover="sent"]')).toContainText(email)
   await expectNoSeriousViolations(page)
 
   // The email's own link, in a browser where nobody is signed in: through the sign-in and straight to the step
@@ -96,7 +97,7 @@ test('the Git host goes to a colleague outside: one email, a sign-in, the page o
   expect((await theirs.request.get(`${stack.web}/api/v1/orgs/${org.id}/members`)).status()).toBe(404)
   // The owner sees that they are on it, and nobody new among the members
   await page.reload()
-  await expect(row).toHaveAttribute('data-handed', 'opened')
+  await expect(row.locator('[data-handover="opened"]')).toContainText(email)
   expect(((await (await page.request.get(`${stack.web}/api/v1/orgs/${org.id}/members`)).json()) as { items: unknown[] }).items).toHaveLength(1)
 
   // Taken back: the page is gone for them, and the link says so
@@ -104,7 +105,7 @@ test('the Git host goes to a colleague outside: one email, a sign-in, the page o
   await expect(page.getByRole('dialog')).toContainText(email)
   await expectNoSeriousViolations(page)
   await page.getByRole('dialog').getByRole('button', { name: en('web.setup.takeBack.confirm') }).click()
-  await expect(row).not.toHaveAttribute('data-handed', /./)
+  await expect(row.locator('[data-handover]')).toHaveCount(0)
   await theirs.goto(`/o/${org.slug}/settings/git`)
   await expect(theirs.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
   await theirs.goto(link!)
@@ -191,5 +192,67 @@ test('a link opened with another account asks for the right one; a member with a
   await expect(theirs.getByText(en('web.settings.ai.policySaved'))).toBeVisible()
   await page.reload()
   await expect(page.locator('[data-setup-step="limits"]')).toHaveAttribute('data-done', /./)
+  await context.close()
+})
+
+test('two colleagues have one step; one is done, too early, and gets 7 more days; the owner reads the note', async ({ page, browser, org, signInNew }, testInfo) => {
+  const [dns, identity] = [colleague(), colleague()]
+  await page.goto(`/o/${org.slug}/settings/setup`)
+  const row = page.locator('[data-setup-step="git"]')
+  const first = await handOver(page, 'git', dns)
+  await page.getByRole('button', { name: en('web.settings.members.done'), exact: true }).click()
+  await expect(row.locator('[data-hand-over]')).toHaveText(en('web.setup.addColleague'))
+  await handOver(page, 'git', identity)
+  await expect(row.locator('[data-handover="sent"]')).toHaveCount(2)
+
+  const context = await browser.newContext()
+  const theirs = await context.newPage()
+  await signInNew(theirs, dns, '/account')
+  await theirs.goto(first)
+  await theirs.locator('[data-setup-step-open]').click()
+  await expect(theirs.locator('[data-handed-step="git"]')).toBeVisible()
+  await expectNoSeriousViolations(theirs)
+  await theirs.screenshot({ path: testInfo.outputPath('colleague-step.png') })
+
+  // done, with a note: the step closes, and the page says so
+  await theirs.locator('[data-step-done]').click()
+  const dialog = theirs.getByRole('dialog')
+  await expect(dialog).toContainText('Olivia Owner')
+  await dialog.getByLabel(en('web.setupStep.finish.note')).fill('The staging host is still missing.')
+  await expectNoSeriousViolations(theirs)
+  await theirs.screenshot({ path: testInfo.outputPath('colleague-done.png') })
+  await dialog.getByRole('button', { name: en('web.setupStep.finish.confirm') }).click()
+  await expect(theirs.locator('[data-step-finished]')).toHaveText(en('web.setupStep.finished.title'))
+  await expectNoSeriousViolations(theirs)
+  await theirs.screenshot({ path: testInfo.outputPath('colleague-thanked.png') })
+  await theirs.goto(`/o/${org.slug}/settings/git`)
+  await expect(theirs.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
+
+  // the owner hears it, opens Setup from the notice, and reads what they wrote; the other colleague goes on
+  await page.goto('/inbox')
+  await page.getByText(en('web.notifications.types.setup.handover_finished.title')).first().click()
+  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/setup`)
+  const done = row.locator('[data-handover="finished"]')
+  await expect(done).toContainText(dns)
+  await expect(done).toContainText('The staging host is still missing.')
+  await expect(row.locator('[data-handover="sent"]')).toContainText(identity)
+  await expectNoSeriousViolations(page)
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await page.screenshot({ path: testInfo.outputPath(`setup-${width}.png`), fullPage: true })
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // too early: 7 more days, with a new link by email; what they had is theirs again
+  await done.locator('[data-extend]').click()
+  await expect(page.getByRole('dialog')).toContainText(dns)
+  await expectNoSeriousViolations(page)
+  await page.getByRole('dialog').getByRole('button', { name: en('web.setup.extend.action_other', { count: SETUP_HANDOVER_DAYS }) }).click()
+  await expect(page.locator('[data-hand-over-sent]')).toContainText(dns)
+  expect(await page.locator('[data-setup-link]').inputValue()).not.toBe(first)
+  await expect(row.locator('[data-handover="opened"]')).toContainText(dns)
+  await theirs.goto(`/o/${org.slug}/settings/git`)
+  await expect(theirs.locator('[data-handed-step="git"]')).toBeVisible()
   await context.close()
 })

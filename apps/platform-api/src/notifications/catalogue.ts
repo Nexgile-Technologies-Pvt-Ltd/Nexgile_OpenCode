@@ -356,6 +356,29 @@ export const NOTIFICATION_TYPES = {
     allowExternalRecipient: true,
     sensitive: true,
   },
+  // Its last days (modules/setup-handovers/ending.ts), to the same address. `opened`: they have the step open, at its page; else
+  // the link is in the email of `sentOn`, because only its hash was kept.
+  'setup.step_ending': {
+    category: 'organization',
+    owner: 'PLT-04',
+    payload: z.strictObject({ handoverId: Id, orgName: Display, step: z.enum(SETUP_HANDOVER_STEPS), opened: z.boolean(), sentOn: z.iso.datetime(), expiresAt: z.iso.datetime() }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
+  },
+  // To whoever handed the step over: the colleague is done, or has it for two more days. Never what the colleague wrote (`hasNote`).
+  'setup.handover_finished': {
+    category: 'organization',
+    owner: 'PLT-04',
+    payload: z.strictObject({ handoverId: Id, step: z.enum(SETUP_HANDOVER_STEPS), personName: Display.nullable(), hasNote: z.boolean() }),
+    defaults: { inApp: true, email: true },
+  },
+  'setup.handover_ending': {
+    category: 'organization',
+    owner: 'PLT-04',
+    payload: z.strictObject({ handoverId: Id, step: z.enum(SETUP_HANDOVER_STEPS), personName: Display.nullable(), opened: z.boolean(), expiresAt: z.iso.datetime() }),
+    defaults: { inApp: true, email: true },
+  },
   // PLT-04: someone accepted an invitation (to owners and admins).
   'member.joined': {
     category: 'organization',

@@ -114,7 +114,7 @@ The base tables:
   member: `me.company.*` reads and writes their own row in a `withOrg` transaction of the organisation of their domain.
 - `org_directory_people`, `org_directory_groups` and `org_directory_members`: who works at the company, as its directory says
   ([directory.md](directory.md)), on the tenant convention. An entry is not an account: `user_id` points at one once it is known.
-- `setup_handovers`: one step of an organisation's setup handed over to a colleague ([setup.md](setup.md)), on the tenant
+- `setup_handovers`: one step of an organisation's setup handed over to one colleague ([setup.md](setup.md)), on the tenant
   convention. The colleague is no member, so what was handed to them is read with the function `my_setup_handovers()` in a
   `withUser` transaction; finding one by the token of its link is the system task `invitations.lookup`.
 - `audit_events` and `jobs`: `org_id` may be null for platform rows. Their `with check` also accepts
@@ -1647,13 +1647,17 @@ The base tables:
   `idempotency_keep()` (0381).
 - `0408_org_agent_limits.sql` ([what agents may spend](organisation-ai.md#what-agents-may-spend)) adds `org_agent_limits`: the
   numbers an organisation set for its agents, null where the service's own holds. Expand only.
+- `0409_org_directory.sql` ([directory.md](directory.md)) adds three tables on the tenant convention for what the company's directory
+  sends. `org_directory_people`: a person, whether they are switched on, and their account once it is known. `org_directory_groups` and
+  `org_directory_members`: the groups, and who is in them. Expand only.
+- `0410_studio_approvers.sql` ([organisations-and-roles.md](organisations-and-roles.md#studio-approvers)) adds
+  `memberships.studio_approver`. Expand only.
+- `0411_setup_handover_colleagues.sql` ([setup.md](setup.md)) adds `setup_handovers.finished_at`, `note` and `ending_told_at`, and
+  `0412_setup_handover_indexes.sql` allows one open handover of a step for each address instead of one for each step. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
 
-- `0409_org_directory.sql` ([directory.md](directory.md)) adds three tables on the tenant convention for what the company's directory
-  sends. `org_directory_people`: a person, whether they are switched on, and their account once it is known. `org_directory_groups` and
-  `org_directory_members`: the groups, and who is in them. Expand only.
 - a table with `org_id` lacks RLS enabled and forced, the `org_isolation` policy on `app.org_id`, an index starting
   with `org_id`, `org_id not null`, or one of the four `nexgile_app` grants;
 - `nexgile_app` holds `UPDATE` or `DELETE` on `audit_events`;

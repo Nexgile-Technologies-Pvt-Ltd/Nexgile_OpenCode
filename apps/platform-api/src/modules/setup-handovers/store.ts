@@ -4,9 +4,12 @@
  * A link works like an invitation's (modules/orgs/invitation-token.ts): 32 random bytes after `#`, stored as their SHA-256,
  * for 7 days, and only for whoever confirmed the address it was sent to. It makes nobody a member: what it opens are the
  * routes of its step (authz/handover-routes.ts).
+ *
+ * A step is open while `expires_at` lies ahead and it was not taken back (`revoked_at`), and nothing else is asked anywhere.
+ * So a colleague who says that they are done (`finish`) ends it by moving `expires_at` to that moment.
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
-import { SETUP_HANDOVER_DAYS, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { roleAllows, SETUP_HANDOVER_COLLEAGUES, SETUP_HANDOVER_DAYS, SETUP_HANDOVER_KEPT_DAYS, SETUP_HANDOVERS_SHOWN, type OrgRole, type SetupHandoverStepName } from '@nexgile/platform-client'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
@@ -14,7 +17,11 @@ import { ApiError } from '../../http/errors.ts'
 import { randomToken, sha256 } from '../identity/tokens.ts'
 import { emailHash, maskEmail } from '../orgs/invitation-token.ts'
 
-export const HANDOVER_TTL_MS = SETUP_HANDOVER_DAYS * 86_400_000
+const DAY_MS = 86_400_000
+export const HANDOVER_TTL_MS = SETUP_HANDOVER_DAYS * DAY_MS
+
+/** The action each step needs; the routes of handover-routes.ts ask for the same. */
+export const STEP_ACTIONS = { sign_in: 'org.sso.manage', git: 'git.installation.manage', limits: 'org.update' } as const satisfies Record<SetupHandoverStepName, string>
 
 export interface HandoverActor {
   userId: string
@@ -30,6 +37,8 @@ export interface HandoverRow {
   createdAt: Date
   expiresAt: Date
   acceptedAt: Date | null
+  finishedAt: Date | null
+  note: string | null
 }
 
 /** The link the colleague opens: the token after `#`, so no server and no `Referer` header sees it. */
@@ -37,12 +46,33 @@ export function handoverUrl(publicUrl: string, token: string): string {
   return `${publicUrl.replace(/\/+$/, '')}/setup-step#token=${token}`
 }
 
-const COLUMNS = (tx: Tx) => tx.fragment`id, step, email::text as email, created_at as "createdAt", expires_at as "expiresAt", accepted_at as "acceptedAt"`
+const COLUMNS = (tx: Tx) => tx.fragment`id, step, email::text as email, created_at as "createdAt", expires_at as "expiresAt", accepted_at as "acceptedAt", finished_at as "finishedAt", note`
 
-/** The steps somebody has now, or has a link to. */
-export async function openHandovers(tx: OrgTx, now: Date): Promise<HandoverRow[]> {
+const keptSince = (now: Date) => new Date(now.getTime() - SETUP_HANDOVER_KEPT_DAYS * DAY_MS)
+
+/** The steps that colleagues have now or have a link to, then those that ended or were finished in the last days. */
+export async function listedHandovers(tx: OrgTx, now: Date): Promise<HandoverRow[]> {
   return tx.named('setup.handovers')<HandoverRow>`
-    select ${COLUMNS(tx)} from setup_handovers where org_id = ${tx.orgId} and revoked_at is null and expires_at > ${now} order by step`
+    select ${COLUMNS(tx)} from setup_handovers where org_id = ${tx.orgId} and revoked_at is null and expires_at > ${keptSince(now)}
+    order by expires_at <= ${now}, step, created_at, id limit ${SETUP_HANDOVERS_SHOWN}`
+}
+
+/** Who hears about a step: whoever handed it over, while they may still decide about it; else everybody who may. */
+export async function decidersOf(tx: OrgTx, step: SetupHandoverStepName, handedBy: string | null): Promise<string[]> {
+  const rows = await tx.named('setup.handover_deciders')<{ userId: string; role: OrgRole }>`
+    select user_id::text as "userId", role from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin') order by user_id`
+  const may = rows.filter((m) => roleAllows(m.role, STEP_ACTIONS[step])).map((m) => m.userId)
+  return handedBy !== null && may.includes(handedBy) ? [handedBy] : may
+}
+
+/** Which steps are done, whoever did them: what each settings page changed. */
+export async function stepsDone(tx: OrgTx): Promise<Record<SetupHandoverStepName, boolean>> {
+  const [row] = await tx.named('setup.steps_done')<Record<SetupHandoverStepName, boolean>>`
+    select exists (select 1 from org_identity_providers where org_id = ${tx.orgId} and state = 'active') as sign_in,
+      exists (select 1 from git_installations where org_id = ${tx.orgId} and removed_at is null) as git,
+      exists (select 1 from org_ai_policies where org_id = ${tx.orgId} and version > 0 and updated_by is not null)
+        or exists (select 1 from org_agent_limits where org_id = ${tx.orgId}) as limits`
+  return row!
 }
 
 export class HandoverStore {
@@ -69,13 +99,26 @@ export class HandoverStore {
     )
   }
 
-  /** Hands a step over (`setup.handed_over`). Whoever had it before has it no more. */
+  /** One change of the organisation's handovers at a time, so the count of `requireRoom` holds. */
+  private async lock(tx: OrgTx): Promise<void> {
+    await tx.named('setup.handover_lock')`select 1 from organizations where id = ${tx.orgId} for no key update`
+  }
+
+  /** 409 when as many colleagues have the step as may at the same time. */
+  private async requireRoom(tx: OrgTx, step: SetupHandoverStepName, now: Date): Promise<void> {
+    const [row] = await tx.named('setup.handover_count')<{ n: number }>`
+      select count(*)::int as n from setup_handovers where org_id = ${tx.orgId} and step = ${step} and revoked_at is null and expires_at > ${now}`
+    if (row!.n < SETUP_HANDOVER_COLLEAGUES) return
+    throw new ApiError('conflict', `${SETUP_HANDOVER_COLLEAGUES} colleagues have this step already. Take it back from one of them first.`, { details: { reason: 'too_many_colleagues', max: SETUP_HANDOVER_COLLEAGUES } })
+  }
+
+  /** Hands a step over (`setup.handed_over`), beside whoever has it already. The same address again gets a new link instead of its old one. */
   async create(tx: OrgTx, actor: HandoverActor, input: { step: SetupHandoverStepName; email: string }): Promise<{ row: HandoverRow; token: string; tokenHash: Uint8Array }> {
     const now = new Date(this.now())
-    // one change of a step at a time: the unique index allows one open handover of it
-    await tx.named('setup.handover_lock')`select 1 from organizations where id = ${tx.orgId} for no key update`
+    await this.lock(tx)
     const [replaced] = await tx.named('setup.handover_replace')<{ id: string }>`
-      update setup_handovers set revoked_at = ${now} where org_id = ${tx.orgId} and step = ${input.step} and revoked_at is null returning id`
+      update setup_handovers set revoked_at = ${now} where org_id = ${tx.orgId} and step = ${input.step} and email = ${input.email} and revoked_at is null returning id`
+    await this.requireRoom(tx, input.step, now)
     const token = randomToken()
     const tokenHash = sha256(token)
     const id = Bun.randomUUIDv7()
@@ -86,7 +129,27 @@ export class HandoverStore {
     return { row: row!, token, tokenHash }
   }
 
-  /** The step of an open handover, for the right that taking it back needs; 404 for any other. */
+  /**
+   * 7 days from now for a step that is open, that ended, or that its colleague said is done (`setup.handover_extended`): what they
+   * had open they have again. The link is a new one, as with an invitation that is sent again: only its hash was kept.
+   */
+  async extend(tx: OrgTx, actor: HandoverActor, id: string): Promise<{ row: HandoverRow; token: string; tokenHash: Uint8Array }> {
+    const now = new Date(this.now())
+    await this.lock(tx)
+    const [found] = await tx.named('setup.handover_extend_of')<{ step: SetupHandoverStepName; isOpen: boolean }>`
+      select step, expires_at > ${now} as "isOpen" from setup_handovers where org_id = ${tx.orgId} and id = ${id} and revoked_at is null and expires_at > ${keptSince(now)} for update`
+    if (!found) throw new ApiError('not_found')
+    if (!found.isOpen) await this.requireRoom(tx, found.step, now)
+    const token = randomToken()
+    const tokenHash = sha256(token)
+    const [row] = await tx.named('setup.handover_extend')<HandoverRow>`
+      update setup_handovers set token_hash = ${Buffer.from(tokenHash)}, expires_at = ${new Date(now.getTime() + HANDOVER_TTL_MS)}, handed_by = ${actor.userId}, finished_at = null, note = null, ending_told_at = null
+      where org_id = ${tx.orgId} and id = ${id} returning ${COLUMNS(tx)}`
+    await this.record(tx, actor, 'setup.handover_extended', id, { step: found.step })
+    return { row: row!, token, tokenHash }
+  }
+
+  /** The step of a handover that is listed, for the right that changing it needs; 404 for any other. */
   async stepOf(tx: OrgTx, id: string): Promise<SetupHandoverStepName> {
     const [row] = await tx.named('setup.handover_step')<{ step: SetupHandoverStepName }>`select step from setup_handovers where org_id = ${tx.orgId} and id = ${id} and revoked_at is null`
     if (!row) throw new ApiError('not_found')
@@ -145,6 +208,26 @@ export class HandoverStore {
         await this.record(tx, actor, 'setup.handover_accepted', found.id, { step: row.step })
       },
       { userId: actor.userId, name: 'setup.handover_accept' },
+    )
+  }
+
+  /** The colleague is done (`setup.handover_finished`): the step closes for them, and `told` hears it in the same transaction. */
+  async finish(actor: HandoverActor, id: string, note: string | null, told: (tx: OrgTx, h: { id: string; step: SetupHandoverStepName; handedBy: string | null; note: string | null; at: Date }) => Promise<unknown>): Promise<void> {
+    const mine = (await this.mine(actor.userId)).find((h) => h.id === id)
+    if (!mine) throw new ApiError('not_found')
+    await this.db.withOrg(
+      mine.orgId,
+      async (tx) => {
+        const now = new Date(this.now())
+        const [row] = await tx.named('setup.handover_finish')<{ step: SetupHandoverStepName; handedBy: string | null }>`
+          update setup_handovers set finished_at = ${now}, expires_at = least(${now}, now()), note = ${note}
+          where org_id = ${tx.orgId} and id = ${id} and accepted_by = ${actor.userId} and revoked_at is null and expires_at > now() returning step, handed_by::text as "handedBy"`
+        // taken back, or finished in another tab, at this very moment
+        if (!row) throw new ApiError('not_found')
+        await this.record(tx, actor, 'setup.handover_finished', id, { step: row.step, with_note: note !== null })
+        await told(tx, { id, ...row, note, at: now })
+      },
+      { userId: actor.userId, name: 'setup.handover_finish' },
     )
   }
 

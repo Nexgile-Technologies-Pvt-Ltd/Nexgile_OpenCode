@@ -35,6 +35,10 @@ an owner the company sign-in, and that needs a sign-in within the last 5 minutes
 The link holds 32 random bytes after `#`, so no server log and no `Referer` header has them; the database keeps their SHA-256.
 It opens nothing by itself: the colleague signs in, and their confirmed address has to be the one it was sent to.
 
+One step is often the work of two teams: one looks after the DNS records, another after the identity provider. **Add a
+colleague** hands the same step to one more person, up to five at the same time, each with a link and seven days of their own.
+The same address again gets a new link instead of its old one.
+
 ## What the colleague can do
 
 They do **not** become a member: they take no seat, they are in no list of people, and nothing else of the organisation is
@@ -55,12 +59,20 @@ app they connected gets nothing from it.
 
 ## How it ends
 
-- After 7 days, for the link and for what it opened.
+- The colleague presses **I'm done** above the page of their step, with a note if there is something to say. Whoever handed the
+  step over is told in Nexgile and by email. This matters most for the company sign-in, which only an owner turns on.
+- After 7 days, for the link and for what it opened. Two days before, while the step is not done, the colleague gets an email and
+  whoever handed it over is told, so nobody finds out from a link that no longer works. The job `guests.expire` sends both, once
+  for each seven days.
 - **Take back** on the Setup page, at once.
-- Handing the same step to somebody else takes it from the first. One person at a time has a step.
 - When the organisation is suspended or deleted.
 
-What they set up stays. The rows are deleted 7 days after they ended ([retention](../privacy/data-inventory.md)).
+**7 more days** on the Setup page starts the seven days again. It is offered once the first of them is over, and also for a step
+that ended or that the colleague called done too early: what they had open they have again. They get a new email with a new link,
+and the old link stops working. It takes the same right as handing over.
+
+What they set up stays. A step that ended stays on the Setup page, with the note, until the step is done, for at most 7 days. Then
+its row is deleted ([retention](../privacy/data-inventory.md)).
 
 ## Routes
 
@@ -68,18 +80,22 @@ What they set up stays. The rows are deleted 7 days after they ended ([retention
 |---|---|---|
 | `GET /api/v1/orgs/:orgId/setup` (`orgs.setup.get`) | `org.update` | How far each step is, and who has which |
 | `POST /api/v1/orgs/:orgId/setup/handovers` (`orgs.setup.handovers.create`) | `org.update` and the right of the step | Hands it over; answers the link |
+| `POST /api/v1/orgs/:orgId/setup/handovers/:handoverId/extend` (`orgs.setup.handovers.extend`) | the same | 7 days from now; answers the new link |
 | `DELETE /api/v1/orgs/:orgId/setup/handovers/:handoverId` (`orgs.setup.handovers.revoke`) | the same | Takes it back |
 | `POST /api/v1/setup-handovers/lookup` (`setupHandovers.lookup`) | signed in, with the token | What the link is about |
 | `POST /api/v1/setup-handovers/accept` (`setupHandovers.accept`) | signed in with the address it was sent to | Opens the step |
 | `GET /api/v1/me/setup-handovers` (`setupHandovers.mine`) | signed in | The steps the person has now |
+| `POST /api/v1/me/setup-handovers/:handoverId/finish` (`setupHandovers.finish`) | the colleague | They are done: closes the step to them and tells whoever handed it over |
 
-At most 30 a day for each organisation. The email counts with the invitations: an address gets at most three such emails a
+At most 30 a day for each organisation, 7 more days counted. A sixth colleague for a step is refused (409 `conflict`,
+`too_many_colleagues`). The email counts with the invitations: an address gets at most three such emails a
 day from all organisations together ([notifications.md](notifications.md)); the answer then says `emailed: false`, and the
 page shows the link to send another way.
 
 ## Records
 
-- Audit: `setup.handed_over`, `setup.handover_accepted`, `setup.handover_revoked`, the address only as its SHA-256. What the
+- Audit: `setup.handed_over`, `setup.handover_accepted`, `setup.handover_extended`, `setup.handover_finished` (never the note),
+  `setup.handover_revoked`, the address only as its SHA-256. What the
   colleague changes writes the usual rows (`sso.domain.added`, `git.connection.created`, …) with the colleague as the actor.
 - The table `setup_handovers` ([database.md](database.md)).
 

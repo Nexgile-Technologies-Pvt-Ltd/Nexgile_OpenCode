@@ -110,6 +110,7 @@ describe('above the page', () => {
     expect(text).toContain('Olivia Owner handed you this step of setting up Acme.')
     expect(text).toContain('Jan 3, 2027')
     expect(text).toContain('the page')
+    expect(text).toContain('I’m done')
   })
   test('nobody is named when whoever handed it over has no name', () => {
     expect(textOf(render(<HandedStep handover={handed({ askedBy: null })}><p>the page</p></HandedStep>))).toContain('This step of setting up Acme was handed to you.')

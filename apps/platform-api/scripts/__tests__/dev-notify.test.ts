@@ -59,7 +59,7 @@ describe('dev-notify types', () => {
   })
 
   test('the known types are the catalogue without the invitations, a step of the setup handed over and the questions to a guest, which go to an address with a link', () => {
-    expect(devNotifyTypes()).toEqual((Object.keys(NOTIFICATION_TYPES) as NotificationType[]).filter((t) => !['invitation.received', 'setup.step_received', 'guest.invitation_received', 'guest.questions'].includes(t)))
+    expect(devNotifyTypes()).toEqual((Object.keys(NOTIFICATION_TYPES) as NotificationType[]).filter((t) => !['invitation.received', 'setup.step_received', 'setup.step_ending', 'guest.invitation_received', 'guest.questions'].includes(t)))
     expect(() => parseDevNotifyArgs(['--org', 'acme-dev', '--user', 'owner@acme.test', '--type', 'invitation.received'])).toThrow('invitation.received is not sent by this script')
   })
 

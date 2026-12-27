@@ -18,6 +18,7 @@ export const DEV_NOTIFY_REFUSED: Readonly<Partial<Record<NotificationType, strin
   'guest.questions': 'it is sent to the email address of a guest who is asked questions; ask one from a question set of a project',
   'invitation.received': 'it is sent to an email address with an invitation link; invite through the Members page or the invitations route',
   'setup.step_received': 'it is sent to an email address with a link to one step of the setup; hand a step over on the Setup page',
+  'setup.step_ending': 'it is sent to the email address that a step of the setup was handed to, two days before it ends',
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -49,6 +50,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', byName: 'A development admin' }
     case 'member.joined':
       return { memberId: crypto.randomUUID(), memberName: 'A development member', role: 'editor' }
+    case 'setup.handover_finished':
+      return { handoverId: crypto.randomUUID(), step: 'git', personName: 'A development colleague', hasNote: true }
+    case 'setup.handover_ending':
+      return { handoverId: crypto.randomUUID(), step: 'git', personName: 'A development colleague', opened: true, expiresAt: at(2 * day) }
     case 'join_request.made':
       return { requestId: crypto.randomUUID(), personName: 'A development colleague', domain: 'acme.test' }
     case 'join_request.accepted':

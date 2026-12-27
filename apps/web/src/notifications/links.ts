@@ -90,6 +90,8 @@ registerNotificationLink('workspace.', workspaceLink)
 registerNotificationLink('api_token.expiring', (item, org) => (item.payload.directory === true ? orgPath(org, '/settings/sso') : payloadString(item, 'kind') === 'service' ? orgPath(org, '/settings/api-tokens') : '/account/api-tokens'))
 registerNotificationLink('quota.warning', (_item, org) => orgPath(org, '/settings/usage'))
 registerNotificationLink('member.joined', (_item, org) => orgPath(org, '/settings/members'))
+registerNotificationLink('setup.handover_finished', (_item, org) => orgPath(org, '/settings/setup'))
+registerNotificationLink('setup.handover_ending', (_item, org) => orgPath(org, '/settings/setup'))
 registerNotificationLink('join_request.made', (_item, org) => orgPath(org, '/settings/members'))
 registerNotificationLink('join_request.accepted', (_item, org) => orgPath(org, '/home'))
 // SGN-10: a member whose last day comes near

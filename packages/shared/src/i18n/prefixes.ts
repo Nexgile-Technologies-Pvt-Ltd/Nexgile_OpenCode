@@ -472,6 +472,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.controls.result.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
   // SRC-3: the groups of types a person can leave out, by the group's id (`groupKey`).
   'specs.knowledge.places.types.*': 'apps/web/src/specs/knowledge/filters-model.ts',
+  // docs/cloud/setup.md: how far a colleague is with a step of the setup, and the notices about it, by the step.
+  'web.setup.handed.*': 'apps/web/src/home/setup-steps.ts',
+  'web.notifications.inbox.stepDone.*': 'apps/web/src/notifications/catalogue.ts',
+  'web.notifications.inbox.stepEnds.*': 'apps/web/src/notifications/catalogue.ts',
   // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
   // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.

@@ -187,6 +187,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.restore` (POST /api/v1/orgs/:orgId/restore) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `orgs.setup.get` (GET /api/v1/orgs/:orgId/setup) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.setup.handovers.create` (POST /api/v1/orgs/:orgId/setup/handovers) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.setup.handovers.extend` (POST /api/v1/orgs/:orgId/setup/handovers/:handoverId/extend) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.setup.handovers.revoke` (DELETE /api/v1/orgs/:orgId/setup/handovers/:handoverId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.specsWebSearch.get` (GET /api/v1/orgs/:orgId/settings/specs-web-search) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-8 |
 | `orgs.specsWebSearch.set` (PUT /api/v1/orgs/:orgId/settings/specs-web-search) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-8 |
@@ -248,6 +249,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `secrets.workspace.put` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `setupHandovers.finish` (POST /api/v1/me/setup-handovers/:handoverId/finish) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.lookup` (POST /api/v1/setup-handovers/lookup) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.lookup` (POST /api/v1/setup-handovers/lookup) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.mine` (GET /api/v1/me/setup-handovers) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |

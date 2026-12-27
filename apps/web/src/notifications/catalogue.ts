@@ -31,7 +31,7 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.release.decided', 'studio.release.waits'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.release.decided', 'studio.release.waits'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not). */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean } | null | undefined): readonly T[] {
@@ -225,6 +225,9 @@ const studioReleaseDetail = (what: unknown, payload: Record<string, unknown>, { 
   return key && version ? { key, values: { version, actorName: personName(payload.actorName, somebody) } } : null
 }
 
+/** A step of the setup that can be handed over (`SETUP_HANDOVER_STEPS`). */
+const isStep = (step: unknown): step is string => step === 'sign_in' || step === 'git' || step === 'limits'
+
 /** Items whose payload has a number or a person and neither a name nor a key: their title alone does not say what happened. */
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
@@ -241,6 +244,11 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'join_request.made': (payload, { somebody }) => {
     const domain = textOf(payload, 'domain')
     return domain ? { key: 'web.notifications.inbox.asksToJoin', values: { name: textOf(payload, 'personName') ?? somebody, domain } } : null
+  },
+  'setup.handover_finished': (payload, { somebody }) => isStep(payload.step) ? { key: `web.notifications.inbox.stepDone.${payload.step}`, values: { name: personName(payload.personName, somebody) } } : null,
+  'setup.handover_ending': (payload, { somebody, locale }) => {
+    const date = day(typeof payload.expiresAt === 'string' ? payload.expiresAt.slice(0, 10) : null, locale)
+    return date && isStep(payload.step) ? { key: `web.notifications.inbox.stepEnds.${payload.step}`, values: { name: personName(payload.personName, somebody), date } } : null
   },
   'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: 'web.notifications.email.handover.left.subject', values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
   // the programme is the item's subject: a person who runs several projects must read which one it is about

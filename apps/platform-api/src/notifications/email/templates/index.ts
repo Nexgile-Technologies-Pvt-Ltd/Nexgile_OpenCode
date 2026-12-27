@@ -5,7 +5,7 @@
  * payload and the organisation's slug, never a URL from the payload (the invitation's `acceptUrl` is PLT-04's and is
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
-import { WORKSPACE_FAILURE_REASONS, type RecoveryPause } from '@nexgile/platform-client'
+import { WORKSPACE_FAILURE_REASONS, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
 import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
@@ -107,6 +107,13 @@ function longTime(iso: string): string {
   return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
 }
 
+/** The settings page of each step of the setup that can be handed over (apps/web/src/setup-step/steps.ts). */
+const STEP_PAGES = { sign_in: 'sso', git: 'git', limits: 'ai' } as const satisfies Record<SetupHandoverStepName, string>
+
+/** What became of a step, with the colleague's name where it is known. */
+const ofStep = (type: 'setup.handover_finished' | 'setup.handover_ending', data: { step: SetupHandoverStepName; personName: string | null }, params: Record<string, string>): Msg =>
+  data.personName ? { key: `${P}.${type}.subject_${data.step}`, params: { ...params, name: data.personName } } : { key: `${P}.${type}.subject_${data.step}_anonymous`, params }
+
 const roleMsg = (role: 'admin' | 'editor' | 'viewer'): string => `${P}.roles.${role}`
 
 export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
@@ -138,6 +145,43 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       ],
       action: { label: { key: `${P}.setup.step_received.action` }, href: data.url },
       reason: { key: `${P}.setup.step_received.reason` },
+    }
+  },
+  'setup.step_ending': (data, ctx) => {
+    const subject: Msg = { key: `${P}.setup.step_ending.subject_${data.step}`, params: { orgName: data.orgName, date: longDate(data.expiresAt) } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        data.opened ? { key: `${P}.setup.step_ending.body_opened` } : { key: `${P}.setup.step_ending.body_unopened`, params: { date: longDate(data.sentOn) } },
+        { key: `${P}.setup.step_ending.after` },
+      ],
+      action: data.opened ? { label: { key: `${P}.setup.step_received.action` }, href: `${orgPath(ctx)}/settings/${STEP_PAGES[data.step]}` } : null,
+      reason: { key: `${P}.setup.step_received.reason` },
+    }
+  },
+  'setup.handover_finished': (data, ctx) => {
+    const subject = ofStep('setup.handover_finished', data, { orgName: ctx.orgName })
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        { key: `${P}.setup.handover_finished.body_${data.step}` },
+        ...(data.hasNote ? [{ key: `${P}.setup.handover_finished.note` }] : []),
+        { key: `${P}.setup.handover_finished.over` },
+      ],
+      action: { label: { key: `${P}.setup.handover_finished.action` }, href: `${orgPath(ctx)}/settings/setup` },
+      reason: reason(ctx),
+    }
+  },
+  'setup.handover_ending': (data, ctx) => {
+    const subject = ofStep('setup.handover_ending', data, { orgName: ctx.orgName, date: longDate(data.expiresAt) })
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.setup.handover_ending.body_${data.opened ? 'opened' : 'unopened'}` }, { key: `${P}.setup.handover_ending.more` }],
+      action: { label: { key: `${P}.setup.handover_finished.action` }, href: `${orgPath(ctx)}/settings/setup` },
+      reason: reason(ctx),
     }
   },
   'member.joined': (data, ctx) => {

@@ -11,6 +11,8 @@
  *   admins;
  * - `notifyInvitation`: PLT-04's invitation and its resend → an email to the invited address;
  * - `notifySetupHandover`: a step of the setup handed over → an email to the colleague's address;
+ * - `notifySetupStepEnding` and `notifyHandoverEnding`: its last days → the colleague's address, and whoever handed it over;
+ * - `notifyHandoverFinished`: the colleague is done → whoever handed it over;
  * - `notifyMemberJoined`: PLT-04's accepted invitation → the organisation's owners and admins (batched);
  * - `notifyJoinRequested` and `notifyJoinAccepted`: somebody asks to be let in, and was (modules/join-requests/);
  * - `notifyOrgDeletionScheduled`: OPS-07's organisation deletion → an email to every owner with the restore deadline;
@@ -115,6 +117,46 @@ export async function notifySetupHandover(
     payload: { handoverId: h.handoverId, orgName: (org?.name ?? '').slice(0, 200), askedBy: asker?.display_name ? asker.display_name.slice(0, 200) : null, step: h.step, url: h.url, expiresAt: h.expiresAt.toISOString() },
     actorId: h.handedBy,
     dedupeKey: `setup.handover:${h.handoverId}:${h.sendKey}`,
+  })
+}
+
+/** Two days are left of a step: an email to the address it was sent to, whose person may be no member and may have no account. */
+export async function notifySetupStepEnding(notifier: Notifier, tx: OrgTx, h: { id: string; step: SetupHandoverStepName; email: string; sentOn: Date; expiresAt: Date; acceptedBy: string | null }): Promise<NotifyResult> {
+  const [org] = await tx.named('notifications.org_name')<{ name: string }>`select name from organizations where id = ${tx.orgId}`
+  return notifier.notify(tx, {
+    type: 'setup.step_ending',
+    orgId: tx.orgId,
+    recipients: { email: h.email },
+    payload: { handoverId: h.id, orgName: (org?.name ?? '').slice(0, 200), step: h.step, opened: h.acceptedBy !== null, sentOn: h.sentOn.toISOString(), expiresAt: h.expiresAt.toISOString() },
+    dedupeKey: `setup.step_ending:${h.id}:${h.expiresAt.getTime()}`,
+  })
+}
+
+const nameOf = async (tx: OrgTx, userId: string | null): Promise<string | null> => {
+  if (userId === null) return null
+  const [person] = await tx.named('notifications.colleague_name')<{ name: string | null }>`select left(nullif(btrim(display_name), ''), 200) as name from users where id = ${userId} and deleted_at is null`
+  return person?.name ?? null
+}
+
+export async function notifyHandoverEnding(notifier: Notifier, tx: OrgTx, h: { id: string; step: SetupHandoverStepName; expiresAt: Date; acceptedBy: string | null; recipients: string[] }): Promise<NotifyResult> {
+  return notifier.notify(tx, {
+    type: 'setup.handover_ending',
+    orgId: tx.orgId,
+    recipients: h.recipients,
+    payload: { handoverId: h.id, step: h.step, personName: await nameOf(tx, h.acceptedBy), opened: h.acceptedBy !== null, expiresAt: h.expiresAt.toISOString() },
+    dedupeKey: `setup.handover_ending:${h.id}:${h.expiresAt.getTime()}`,
+  })
+}
+
+export async function notifyHandoverFinished(notifier: Notifier, tx: OrgTx, h: { handoverId: string; step: SetupHandoverStepName; hasNote: boolean; doneBy: string; at: Date; recipients: string[] }): Promise<NotifyResult> {
+  return notifier.notify(tx, {
+    type: 'setup.handover_finished',
+    orgId: tx.orgId,
+    recipients: h.recipients,
+    payload: { handoverId: h.handoverId, step: h.step, personName: await nameOf(tx, h.doneBy), hasNote: h.hasNote },
+    actorId: h.doneBy,
+    // after 7 more days it can be finished again
+    dedupeKey: `setup.handover_finished:${h.handoverId}:${h.at.getTime()}`,
   })
 }
 

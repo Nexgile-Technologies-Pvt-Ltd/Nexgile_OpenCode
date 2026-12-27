@@ -59,9 +59,9 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   setup_handovers: {
-    columns: ['id', 'org_id', 'step', 'email', 'handed_by', 'created_at', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at'],
+    columns: ['id', 'org_id', 'step', 'email', 'handed_by', 'created_at', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at', 'finished_at', 'note'],
     page: (tx, after, limit) => tx.named('privacy.export_t_setup_handovers')<Row>`
-      select id, org_id, step, email::text as email, handed_by, created_at, expires_at, accepted_at, accepted_by, revoked_at
+      select id, org_id, step, email::text as email, handed_by, created_at, expires_at, accepted_at, accepted_by, revoked_at, finished_at, note
       from setup_handovers where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },

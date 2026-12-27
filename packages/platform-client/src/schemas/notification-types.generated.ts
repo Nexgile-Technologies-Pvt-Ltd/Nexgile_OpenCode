@@ -14,6 +14,9 @@ export interface PublicNotificationTypeEntry {
 export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] = [
   { type: 'invitation.received', category: 'organization', defaults: { inApp: false, email: true }, mandatory: true, titleKey: 'web.notifications.types.invitation.received.title' },
   { type: 'setup.step_received', category: 'organization', defaults: { inApp: false, email: true }, mandatory: true, titleKey: 'web.notifications.types.setup.step_received.title' },
+  { type: 'setup.step_ending', category: 'organization', defaults: { inApp: false, email: true }, mandatory: true, titleKey: 'web.notifications.types.setup.step_ending.title' },
+  { type: 'setup.handover_finished', category: 'organization', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.setup.handover_finished.title' },
+  { type: 'setup.handover_ending', category: 'organization', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.setup.handover_ending.title' },
   { type: 'member.joined', category: 'organization', defaults: { inApp: true, email: false }, mandatory: false, titleKey: 'web.notifications.types.member.joined.title' },
   { type: 'join_request.made', category: 'organization', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.join_request.made.title' },
   { type: 'join_request.accepted', category: 'organization', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.join_request.accepted.title' },

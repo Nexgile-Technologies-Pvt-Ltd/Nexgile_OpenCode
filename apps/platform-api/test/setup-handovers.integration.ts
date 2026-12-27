@@ -1,16 +1,19 @@
 /**
  * A step of the setup handed over to a colleague (docs/cloud/setup.md) on PostgreSQL: who may hand which step over, the
- * link and its email, what the colleague may do with it and what not, and how it ends (7 days, taken back, handed to
- * somebody else). Which routes a step opens at all is in handover-routes.integration.ts. Run by `bun run test:platform handovers`.
+ * link and its email, what the colleague may do with it and what not, several colleagues at once, and how it ends (they are
+ * done, 7 days, taken back) or goes on (7 more days). Which routes a step opens at all is in handover-routes.integration.ts. Run by `bun run test:platform handovers`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { AiPolicyAnswer, CreatedSetupHandover, MySetupHandovers, OrgSetupResponse, SETUP_HANDOVER_DAYS, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { AiPolicyAnswer, CreatedSetupHandover, MySetupHandovers, OrgSetupResponse, SETUP_HANDOVER_COLLEAGUES, SETUP_HANDOVER_DAYS, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
+import { tellBeforeHandoversEnd } from '../src/modules/setup-handovers/ending.ts'
 import type { DomainTxtResolver } from '../src/modules/sso/dns.ts'
 import { createSsoMetrics } from '../src/modules/sso/metrics.ts'
 import { PlansFile } from '../src/modules/usage/limits.ts'
 import { assignPlan, upsertPlans } from '../src/modules/usage/plans.ts'
+import { expireGuests, guestExpiryEnv } from '../src/specs/guests/expiry.ts'
+import { createNotifier } from '../src/notifications/notify.ts'
 import { MetricsRegistry } from '../src/observability/metrics.ts'
 import devPlans from './fixtures/plans/dev-plans.json'
 import { guardedValue } from './helpers/secret-guard.ts'
@@ -81,7 +84,6 @@ describe('handing a step over', () => {
     const c = await company()
     for (const step of ['sign_in', 'git', 'limits'] as const) await given(c, c.owner, step, uniqueEmail(`it-${step}`, c.domain))
     expect((await setup(c)).handovers.map((h) => h.step)).toEqual(['git', 'limits', 'sign_in'])
-    await given(c, c.admin, 'git', uniqueEmail('other', c.domain))
     expect(why(await give(c, c.admin, 'sign_in', uniqueEmail('it', c.domain))).slice(0, 2)).toEqual([403, 'forbidden'])
     expect((await give(c, c.editor, 'git', uniqueEmail('it', c.domain))).status).toBe(403)
     const elsewhere = await company()
@@ -231,25 +233,6 @@ describe('how it ends', () => {
     expect((await setup(c)).handovers).toEqual([])
   })
 
-  test('handed to somebody else, the first has it no more', async () => {
-    const c = await company()
-    const [first, second] = [await app.signIn(uniqueEmail('first', c.domain)), await app.signIn(uniqueEmail('second', c.domain))]
-    await open(first, (await given(c, c.owner, 'git', first.email)).url)
-    const { url, handover } = await given(c, c.admin, 'git', second.email)
-    expect((await setup(c)).handovers).toEqual([{ ...handover, acceptedAt: null }])
-    expect((await app.call(first, 'GET', `/api/v1/orgs/${c.org.id}/git/installations`)).status).toBe(404)
-    await open(second, url)
-    expect((await app.call(second, 'GET', `/api/v1/orgs/${c.org.id}/git/installations`)).status).toBe(200)
-    expect((await setup(c)).handovers[0]?.acceptedAt).not.toBeNull()
-  })
-
-  test('two at once leave one', async () => {
-    const c = await company()
-    const made = await Promise.all(['a', 'b', 'c'].map((name) => give(c, c.owner, 'limits', uniqueEmail(name, c.domain))))
-    expect(made.map((r) => r.status)).toEqual([201, 201, 201])
-    expect((await setup(c)).handovers).toHaveLength(1)
-  })
-
   test('after 7 days, or when the organisation is suspended or deleted, nothing is open', async () => {
     const c = await company()
     const it = await app.signIn(uniqueEmail('it', c.domain))
@@ -262,6 +245,164 @@ describe('how it ends', () => {
     await w.t.admin`update organizations set suspended_at = null, suspended_reason = null, suspended_by = null where id = ${c.org.id}`
     expect(await list()).toBe(200)
     await w.t.admin`update setup_handovers set expires_at = now() - interval '1 second' where id = ${made.handover.id}`
-    expect([await list(), (await mine(it)).length, (await setup(c)).handovers.length]).toEqual([404, 0, 0])
+    expect([await list(), (await mine(it)).length]).toEqual([404, 0])
+    // whoever handed it over still sees it, for 7 days
+    expect((await setup(c)).handovers.map((h) => h.id)).toEqual([made.handover.id])
+    await w.t.admin`update setup_handovers set expires_at = now() - interval '7 days' where id = ${made.handover.id}`
+    expect((await setup(c)).handovers).toEqual([])
+  })
+})
+
+describe('several colleagues, more time, and "I am done"', () => {
+  const git = async (c: Company, who: Person) => (await app.call(who, 'GET', `/api/v1/orgs/${c.org.id}/git/installations`)).status
+  const extend = (c: Company, who: Person, id: string) => app.call(who, 'POST', `/api/v1/orgs/${c.org.id}/setup/handovers/${id}/extend`, undefined)
+  const finish = (who: Person, id: string, note: string | null = null) => app.call(who, 'POST', `/api/v1/me/setup-handovers/${id}/finish`, { note })
+  const notices = async (c: Company, type: string) =>
+    ((await w.t.admin`select user_id, payload from notifications where org_id = ${c.org.id} and type = ${type} order by created_at, user_id`) as Array<{ user_id: string; payload: Record<string, unknown> }>).map((n) => ({ to: n.user_id, ...n.payload }))
+  const mails = async (c: Company, to: string) => ((await w.t.admin`select template from email_outbox where org_id = ${c.org.id} and to_address = ${to} order by created_at, id`) as Array<{ template: string }>).map((m) => m.template)
+
+  test('two teams have one step side by side; taken back from one, the other goes on', async () => {
+    const c = await company()
+    const [dnsTeam, idpTeam] = [await app.signIn(uniqueEmail('dns', c.domain)), await app.signIn(uniqueEmail('idp', c.domain))]
+    const first = await given(c, c.owner, 'git', dnsTeam.email)
+    await open(dnsTeam, first.url)
+    const second = await given(c, c.admin, 'git', idpTeam.email)
+    await open(idpTeam, second.url)
+    expect([await git(c, dnsTeam), await git(c, idpTeam)]).toEqual([200, 200])
+    expect((await setup(c)).handovers.map((h) => [h.email, h.acceptedAt !== null])).toEqual([[dnsTeam.email, true], [idpTeam.email, true]])
+    expect((await app.call(c.owner, 'DELETE', `/api/v1/orgs/${c.org.id}/setup/handovers/${first.handover.id}`)).status).toBe(204)
+    expect([await git(c, dnsTeam), await git(c, idpTeam)]).toEqual([404, 200])
+  })
+
+  test('the same address again gets a new link instead of its old one', async () => {
+    const c = await company()
+    const it = await app.signIn(uniqueEmail('it', c.domain))
+    const old = await given(c, c.owner, 'git', it.email)
+    const fresh = await given(c, c.owner, 'git', it.email.toUpperCase())
+    expect((await setup(c)).handovers.map((h) => h.id)).toEqual([fresh.handover.id])
+    expect([(await open(it, old.url)).status, (await open(it, fresh.url)).status]).toEqual([404, 200])
+  })
+
+  test('at most five at the same time, also of those handed over at once', async () => {
+    const c = await company()
+    const made = await Promise.all(Array.from({ length: SETUP_HANDOVER_COLLEAGUES + 2 }, (_, i) => give(c, c.owner, 'limits', uniqueEmail(`c${i}`, c.domain))))
+    expect(made.map((r) => r.status).sort()).toEqual([...Array<number>(SETUP_HANDOVER_COLLEAGUES).fill(201), 409, 409])
+    expect(why(made.find((r) => r.status === 409)!)).toEqual([409, 'conflict', 'too_many_colleagues'])
+    // another step has room of its own, and one that ended makes room
+    await given(c, c.owner, 'git', uniqueEmail('other', c.domain))
+    const one = (await setup(c)).handovers.find((h) => h.step === 'limits')!
+    await w.t.admin`update setup_handovers set expires_at = ${new Date(w.clock.now - 1000)} where id = ${one.id}`
+    await given(c, c.owner, 'limits', uniqueEmail('late', c.domain))
+    expect(why(await extend(c, c.owner, one.id))).toEqual([409, 'conflict', 'too_many_colleagues'])
+  })
+
+  test('done: the step closes to them at once, and whoever handed it over hears it and reads the note', async () => {
+    const c = await company()
+    const [it, other] = [await app.signIn(uniqueEmail('it', c.domain)), await app.signIn(uniqueEmail('other', c.domain))]
+    const { url, handover } = await given(c, c.admin, 'git', it.email)
+    // not before they opened it, and nobody else
+    expect((await finish(it, handover.id)).status).toBe(404)
+    await open(it, url)
+    expect([(await finish(other, handover.id)).status, (await finish(c.owner, handover.id)).status, await git(c, it)]).toEqual([404, 404, 200])
+    expect((await finish(it, handover.id, 'x'.repeat(501))).status).toBe(400)
+    const done = await finish(it, handover.id, '  The staging host is still missing.  ')
+    expect([done.status, done.text]).toEqual([204, ''])
+    expect([await git(c, it), (await mine(it)).length, (await open(it, url)).status, (await finish(it, handover.id)).status]).toEqual([404, 0, 404, 404])
+    expect((await setup(c)).handovers).toMatchObject([{ id: handover.id, note: 'The staging host is still missing.', finishedAt: expect.any(String) }])
+    // the administrator who asked, not every administrator; what the colleague wrote stays on the page
+    expect(await notices(c, 'setup.handover_finished')).toMatchObject([{ to: c.admin.userId, handoverId: handover.id, step: 'git', hasNote: true }])
+    expect(await mails(c, c.admin.email)).toContain('setup.handover_finished')
+    const log = await audits(c)
+    expect(log.map((a) => [a.action, a.details])).toContainEqual(['setup.handover_finished', { step: 'git', with_note: true }])
+    for (const place of [log, await notices(c, 'setup.handover_finished')]) expect(JSON.stringify(place)).not.toContain('staging host')
+  })
+
+  test('whoever handed it over may not decide about it any more: those who may hear it, for the company sign-in the owners', async () => {
+    const c = await company()
+    const it = await app.signIn(uniqueEmail('it', c.domain))
+    const { url, handover } = await given(c, c.owner, 'sign_in', it.email)
+    await open(it, url)
+    const next = await app.signIn(uniqueEmail('next', c.domain))
+    await addMember(w, c.org.id, next, 'owner')
+    await w.t.admin`update memberships set role = 'editor' where org_id = ${c.org.id} and user_id = ${c.owner.userId}`
+    expect((await finish(it, handover.id)).status).toBe(204)
+    expect((await notices(c, 'setup.handover_finished')).map((n) => n.to)).toEqual([next.userId])
+  })
+
+  test('7 more days: a new link and a new email, and what they had open goes on, also after the end or an early "done"', async () => {
+    const c = await company()
+    const it = await app.signIn(uniqueEmail('it', c.domain))
+    const { url, handover } = await given(c, c.owner, 'git', it.email)
+    await open(it, url)
+    w.clock.now += 60_000
+    const more = await extend(c, c.admin, handover.id)
+    expect([more.status, more.text]).toEqual([200, more.text])
+    const again = CreatedSetupHandover.parse(more.body)
+    expect(again.handover).toMatchObject({ id: handover.id, email: handover.email, acceptedAt: expect.any(String) })
+    expect(Date.parse(again.handover.expiresAt)).toBe(w.clock.now + SETUP_HANDOVER_DAYS * DAY)
+    expect([await git(c, it), (await open(it, url)).status, (await open(it, again.url)).status]).toEqual([200, 404, 200])
+    expect(await mails(c, it.email)).toEqual(['setup.step_received', 'setup.step_received'])
+
+    // over
+    await w.t.admin`update setup_handovers set expires_at = now() - interval '1 hour' where id = ${handover.id}`
+    expect(await git(c, it)).toBe(404)
+    expect((await extend(c, c.owner, handover.id)).status).toBe(200)
+    expect(await git(c, it)).toBe(200)
+    // done too early
+    await finish(it, handover.id, 'Ready.')
+    expect(await git(c, it)).toBe(404)
+    const back = CreatedSetupHandover.parse((await extend(c, c.owner, handover.id)).body).handover
+    expect([await git(c, it), back.finishedAt, back.note]).toEqual([200, null, null])
+    expect((await audits(c)).filter((a) => a.action === 'setup.handover_extended').map((a) => a.actor_id)).toEqual([c.admin.userId, c.owner.userId, c.owner.userId])
+
+    // by nobody who may not do the step, in no other organisation, and not once it was taken back
+    expect((await extend(c, c.editor, handover.id)).status).toBe(403)
+    const elsewhere = await company()
+    expect((await extend(elsewhere, elsewhere.owner, handover.id)).status).toBe(404)
+    await app.call(c.owner, 'DELETE', `/api/v1/orgs/${c.org.id}/setup/handovers/${handover.id}`)
+    expect((await extend(c, c.owner, handover.id)).status).toBe(404)
+  })
+
+  test('7 more days of the company sign-in take an owner and a recent sign-in, as handing it over does', async () => {
+    const c = await company()
+    const { handover } = await given(c, c.owner, 'sign_in', uniqueEmail('it', c.domain))
+    expect((await extend(c, c.admin, handover.id)).status).toBe(403)
+    w.clock.now += 6 * 60_000
+    expect(why(await extend(c, c.owner, handover.id)).slice(0, 2)).toEqual([401, 'reauth_required'])
+  })
+
+  test('two days before the end both are told, once for each 7 days, and nobody about a step that is done', async () => {
+    const c = await company()
+    const it = await app.signIn(uniqueEmail('it', c.domain))
+    const opened = await given(c, c.owner, 'git', it.email)
+    await open(it, opened.url)
+    const unopened = await given(c, c.admin, 'git', uniqueEmail('late', c.domain))
+    const limits = await given(c, c.owner, 'limits', uniqueEmail('lee', c.domain))
+    expect((await app.call(c.owner, 'PUT', `/api/v1/orgs/${c.org.id}/ai-policy`, await policyOf(c, c.owner))).status).toBe(200)
+    const nobody = async () => ({ allow: false }) as never
+    const notifier = createNotifier({ authorizer: { check: nobody, checkGuest: nobody }, encryptForOrg: async () => { throw new Error('nothing secret is sent') }, now: () => w.clock.now })
+    const env = { ...guestExpiryEnv(w.deps), notifier, now: () => w.clock.now + 5.5 * DAY }
+    const tell = (days: number) => w.t.db.withOrg(c.org.id, (tx) => tellBeforeHandoversEnd({ notifier }, tx, new Date(w.clock.now + days * DAY)), { name: 'handover-test' })
+
+    expect(await tell(4)).toBe(0)
+    // the job of every minute finds the organisation, and does it once
+    expect(await expireGuests(env)).toMatchObject({ failed: 0, steps: expect.any(Number) })
+    expect(await tell(5.6)).toBe(0)
+    expect((await notices(c, 'setup.handover_ending')).sort((a, b) => Number('opened' in b && b.opened) - Number('opened' in a && a.opened))).toMatchObject([
+      { to: c.owner.userId, handoverId: opened.handover.id, step: 'git', opened: true, expiresAt: opened.handover.expiresAt },
+      { to: c.admin.userId, handoverId: unopened.handover.id, step: 'git', personName: null, opened: false, expiresAt: unopened.handover.expiresAt },
+    ])
+    expect(await mails(c, it.email)).toEqual(['setup.step_received', 'setup.step_ending'])
+    expect(await mails(c, unopened.handover.email)).toEqual(['setup.step_received', 'setup.step_ending'])
+    expect(await mails(c, limits.handover.email)).toEqual(['setup.step_received'])
+    // 7 more days are told of again
+    w.clock.now += 1000
+    expect((await extend(c, c.owner, opened.handover.id)).status).toBe(200)
+    expect([await tell(4), await tell(5.5)]).toEqual([0, 1])
+    // done, there is nothing to tell
+    w.clock.now += 1000
+    await extend(c, c.owner, opened.handover.id)
+    await finish(it, opened.handover.id)
+    expect(await tell(5.5)).toBe(0)
   })
 })

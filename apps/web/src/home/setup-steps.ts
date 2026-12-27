@@ -1,5 +1,5 @@
 /** What an owner or administrator may set up, and how far it is (docs/cloud/home.md). Without React. */
-import type { OrgRole, OrgSetup, SetupHandover, SetupHandoverStepName } from '@nexgile/platform-client'
+import { SETUP_HANDOVER_COLLEAGUES, type OrgRole, type OrgSetup, type SetupHandover, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { formatDate, formatMoney } from '../format'
 import type { Words } from './waiting-words'
 
@@ -18,16 +18,40 @@ export interface SetupStep {
   action: string
   /** What it is called when it is handed over to a colleague (docs/cloud/setup.md); null for a step that stays here. */
   handStep: SetupHandoverStepName | null
-  /** Who has it now, or has the link to it. */
-  handover: SetupHandover | null
+  /** The colleagues who have it now or have the link to it, and, while it is not done, those who had it in the last days. */
+  handovers: readonly SetupHandover[]
+  /** What the colleagues are doing, in one line. */
+  handed: Words | null
 }
 
 const HAND_STEPS: Readonly<Record<SetupStepId, SetupHandoverStepName | null>> = { ai: null, people: null, signIn: 'sign_in', git: 'git', limits: 'limits' }
 
-/** What a step says while a colleague has it. */
-export function handedWords(handover: SetupHandover): Words {
-  return { key: handover.acceptedAt ? 'web.setup.handed.opened' : 'web.setup.handed.sent', values: { email: handover.email, date: formatDate(handover.expiresAt) } }
+/** `sent`: the link is with them. `opened`: they are on it. `finished`: they said that they are done. `unopened`, `unfinished`: their days are over. */
+export type HandoverState = 'sent' | 'opened' | 'finished' | 'unopened' | 'unfinished'
+
+export function handoverState(handover: SetupHandover, now: number): HandoverState {
+  if (handover.finishedAt) return 'finished'
+  const isOver = Date.parse(handover.expiresAt) <= now
+  return handover.acceptedAt ? (isOver ? 'unfinished' : 'opened') : isOver ? 'unopened' : 'sent'
 }
+
+const isOpen = (handover: SetupHandover, now: number) => handover.finishedAt === null && Date.parse(handover.expiresAt) > now
+
+/** What a step says of one colleague. */
+export function handedWords(handover: SetupHandover, now: number): Words {
+  return { key: `web.setup.handed.${handoverState(handover, now)}`, values: { email: handover.email, date: formatDate(handover.finishedAt ?? handover.expiresAt) } }
+}
+
+/** The line about all of them: somebody who is done comes first, because the step waits for whoever reads it then. */
+function handedLine(handovers: readonly SetupHandover[], now: number): Words | null {
+  const open = handovers.filter(one => isOpen(one, now))
+  if (open.length > 1) return { key: 'web.setup.handed.several', values: { count: open.length } }
+  const one = handovers.find(handover => handover.finishedAt) ?? open[0] ?? handovers[0]
+  return one ? handedWords(one, now) : null
+}
+
+/** Whether one more colleague may get it. */
+export const hasRoom = (step: Pick<SetupStep, 'handovers'>, now: number): boolean => step.handovers.filter(one => isOpen(one, now)).length < SETUP_HANDOVER_COLLEAGUES
 
 const usd = (amount: number) => formatMoney(Math.round(amount * 100), 'USD')
 
@@ -35,9 +59,9 @@ const usd = (amount: number) => formatMoney(Math.round(amount * 100), 'USD')
  * The steps for this person. A personal space has nobody to invite and no company sign-in. A plan without a company sign-in
  * leaves that step out: nobody can finish it. Company sign-in is the owner's (`org.sso.manage`).
  */
-export function setupSteps(setup: OrgSetup, { personal, role }: { personal: boolean; role: OrgRole }): SetupStep[] {
+export function setupSteps(setup: OrgSetup, { personal, role }: { personal: boolean; role: OrgRole }, now = Date.now()): SetupStep[] {
   const { people, git, limits } = setup
-  const steps: (Omit<SetupStep, 'handStep' | 'handover'> | null)[] = [
+  const steps: (Omit<SetupStep, 'handStep' | 'handovers' | 'handed'> | null)[] = [
     {
       id: 'ai', name: 'web.home.setup.ai.name', page: 'ai', done: setup.aiModel !== 'none',
       state: { key: setup.aiModel === 'own' ? 'web.home.setup.ai.own' : setup.aiModel === 'starter' ? 'web.home.setup.ai.starter' : 'web.home.setup.ai.none' },
@@ -68,7 +92,7 @@ export function setupSteps(setup: OrgSetup, { personal, role }: { personal: bool
   ]
   return steps.filter(step => step !== null).map((step) => {
     const handStep = personal ? null : HAND_STEPS[step.id]
-    const handover = setup.handovers.find(one => one.step === handStep) ?? null
-    return { ...step, handStep, handover, state: handover && !step.done ? handedWords(handover) : step.state }
+    const handovers = setup.handovers.filter(one => one.step === handStep && (!step.done || isOpen(one, now)))
+    return { ...step, handStep, handovers, handed: step.done ? null : handedLine(handovers, now) }
   })
 }
