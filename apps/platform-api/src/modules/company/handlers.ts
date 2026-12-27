@@ -100,7 +100,7 @@ export function companyHandlers(deps: AppDeps): {
               await letIntoStart(tx, specsContext(deps, ctx), specsActorOf(ctx), { ...m, start })
               await notifyMemberJoined(deps.notifier, tx, { ...m, invitationId: invitation.id })
             })
-          : await orgs.joinByDomain(actor, body.orgId, address.domain!, (tx, m) => notifyMemberJoined(deps.notifier, tx, { ...m, invitationId: crypto.randomUUID() }).then(() => undefined))
+          : await orgs.joinByDomain(actor, body.orgId, { email: address.email, domain: address.domain! }, (tx, m) => notifyMemberJoined(deps.notifier, tx, { ...m, invitationId: crypto.randomUUID() }).then(() => undefined))
         const org = (await orgs.meOrganisations(actor.userId, actor.sessionId)).memberships.find((m) => m.orgId === joined.orgId)
         // Removed between the two reads.
         if (!org) throw new ApiError('not_found')

@@ -68,6 +68,7 @@
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
  * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
  * - what the agents of an organisation may spend and do at once (`AGENT_LIMITS_ROUTES`);
+ * - the people and groups of a company's directory, over SCIM 2.0 (`DIRECTORY_ROUTES`);
  * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17);
  * - Studio, where teams of business agents are built (`STUDIO_ROUTES`, `STUDIO_ACTIONS`, STU-1);
  * - the Specs MCP endpoint (`MCP_ROUTES`, HND-01); its tools' schemas are in `@nexgile/platform-client/mcp-tools`.
@@ -85,6 +86,7 @@ export * from './route-rules.ts'
 export * from './routes.ts'
 export * from './schemas/activity.ts'
 export * from './schemas/agent-limits.ts'
+export * from './schemas/directory.ts'
 export * from './schemas/ai-settings.ts'
 export * from './schemas/studio-assistant.ts'
 export * from './schemas/studio-documents.ts'

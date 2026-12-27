@@ -65,6 +65,27 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from setup_handovers where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  org_directory_people: {
+    columns: ['id', 'org_id', 'external_id', 'user_name', 'email', 'display_name', 'given_name', 'family_name', 'active', 'active_at', 'user_id', 'kept_out', 'last_role', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_directory_people')<Row>`
+      select id, org_id, external_id, user_name::text as user_name, email::text as email, display_name, given_name, family_name, active, active_at, user_id, kept_out, last_role, created_at, updated_at
+      from org_directory_people where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  org_directory_groups: {
+    columns: ['id', 'org_id', 'external_id', 'display_name', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_directory_groups')<Row>`
+      select id, org_id, external_id, display_name::text as display_name, created_at, updated_at
+      from org_directory_groups where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  org_directory_members: {
+    columns: ['org_id', 'group_id', 'person_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_directory_members')<Row>`
+      select org_id, group_id, person_id from org_directory_members
+      where org_id = ${tx.orgId} and (${afterId(after, 'group_id')}::uuid is null or (group_id, person_id) > (${afterId(after, 'group_id')}::uuid, ${afterId(after, 'person_id')}::uuid))
+      order by group_id, person_id limit ${limit}`,
+  },
   org_identity_providers: {
     columns: [
       'id',

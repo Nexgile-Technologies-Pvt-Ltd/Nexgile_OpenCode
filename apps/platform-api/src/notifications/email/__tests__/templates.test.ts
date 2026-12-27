@@ -63,6 +63,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     }
   }
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service' }, ctx)
+  one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service', directory: true }, ctx)
   one('billing.payment_failed', { ...SAMPLE_PAYLOADS['billing.payment_failed'], reminder: true }, ctx)
   for (const decision of ['accepted', 'rejected'] as const) {
     for (const count of [1, 3]) one('specs.suggestion.decided', { ...SAMPLE_PAYLOADS['specs.suggestion.decided'], decision, count, deciderName: null }, ctx)

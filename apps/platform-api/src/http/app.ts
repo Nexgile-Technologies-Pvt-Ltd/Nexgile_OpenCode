@@ -12,6 +12,7 @@ import { isDbUnavailable } from '@nexgile/db'
 import { isKeyUnavailable } from '../modules/keys/provider.ts'
 import { isPageLoad, toErrorPage } from './error-page.ts'
 import { ApiError, toErrorResponse, unstorableText } from './errors.ts'
+import { SCIM_PATH, scimErrorOf } from '../modules/directory/scim.ts'
 import { bindRoutes, type BoundRoute, type Listener } from './bind-routes.ts'
 import { bearerToken } from './middleware/authenticate.ts'
 import { clientIpMiddleware } from './middleware/client-ip.ts'
@@ -149,8 +150,9 @@ function onError(deps: AppDeps) {
   }
 }
 
-/** The JSON of an error, or a page with words when a person's browser shows the answer in its tab. */
+/** The JSON of an error, or a page with words when a person's browser shows the answer in its tab. A company's directory reads SCIM's own form. */
 function refused(c: Context<AppEnv>, err: ApiError, requestId: string): Response {
+  if (SCIM_PATH.test(c.req.path)) return scimErrorOf(err)
   return isPageLoad(c.req.method, c.req.raw.headers) ? toErrorPage(err, requestId) : toErrorResponse(err, requestId)
 }
 
@@ -162,7 +164,7 @@ function notFound(bound: BoundRoute[]) {
     const requestId = c.get('requestId') ?? Bun.randomUUIDv7()
     if (methods.length > 0) {
       if (methods.includes('GET')) methods.push('HEAD')
-      return toErrorResponse(new ApiError('method_not_allowed', undefined, { headers: { Allow: methods.join(', ') } }), requestId)
+      return refused(c, new ApiError('method_not_allowed', undefined, { headers: { Allow: methods.join(', ') } }), requestId)
     }
     return refused(c, new ApiError('not_found'), requestId)
   }

@@ -47,6 +47,9 @@ const WITHOUT: Record<string, string> = {
   storage_usage: 'how much is stored, checked with each upload',
   usage_daily: 'what is used, checked with each answer of the agent',
   usage_events: 'what is used, written with each answer of the agent',
+  org_directory_people: "the people of the company's directory: no route that a guest may call reads them",
+  org_directory_groups: "the groups of the company's directory: the same",
+  org_directory_members: 'who is in them: the same',
   // the agent of a guest, where the organisation allows it, answers with them; the routes about them are closed
   org_agent_limits: 'what the agents may spend, which holds for what a guest asks for, too',
   org_ai_connection_workspaces: 'which AI connection answers',

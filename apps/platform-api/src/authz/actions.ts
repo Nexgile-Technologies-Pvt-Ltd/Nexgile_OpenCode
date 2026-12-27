@@ -34,6 +34,8 @@ export const ROLE_ACTION_NAMES = [
   'billing.manage',
   // Single sign-on: verified domains, identity providers and enforcement (PLT-18).
   'org.sso.manage',
+  // The people and groups of the company's directory over SCIM (src/modules/directory/): a service token of the scope `directory:sync` only.
+  'directory.sync',
   'workspace.list',
   'workspace.create',
   'workspace.manage',

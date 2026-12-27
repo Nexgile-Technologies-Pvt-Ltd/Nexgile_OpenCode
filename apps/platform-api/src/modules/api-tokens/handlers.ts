@@ -14,7 +14,7 @@
  * The secret is in the 201 answer only (`Cache-Control: no-store`); `Idempotency-Key` is refused on both create
  * routes. Every create and revoke is audited (`api_token.created`, `api_token.revoked`) in the change's transaction.
  */
-import { API_TOKEN_EXPIRY_DAYS, ORG_ROLES, PERSONAL_TOKENS_MAX, type OrgRole, type ROUTES } from '@nexgile/platform-client'
+import { API_TOKEN_EXPIRY_DAYS, ORG_ROLES, PERSONAL_TOKENS_MAX, type ApiTokenScope, type OrgRole, type ROUTES } from '@nexgile/platform-client'
 import type { OrgTx, Tx } from '@nexgile/db'
 import { auditActor } from '../../audit/route-hook.ts'
 import { orgScope } from '../../authz/authorize.ts'
@@ -96,7 +96,7 @@ function tokenJson(r: TokenRow, extra: { ownerName: string | null; creatorName: 
   } as const
 }
 
-const listedJson = (r: ListedRow, now: number) =>
+export const listedJson = (r: ListedRow, now: number) =>
   tokenJson(rowOf(r), { ownerName: r.owner_name, creatorName: r.creator_name, creatorIsMember: r.creator_is_member }, now)
 
 /** A page position: the newest first, by creation time and id. */
@@ -124,14 +124,8 @@ function signedInUserId(ctx: RequestContext): string {
 const notFound = () => new ApiError('not_found', 'There is no such API token.')
 const conflict = (reason: 'token_limit' | 'name_taken' | 'sso_enforced', message: string) => new ApiError('conflict', message, { details: { reason } })
 
-export function apiTokenHandlers(deps: AppDeps): {
-  'me.apiTokens.list': HandlerDef<Routes['me.apiTokens.list']>
-  'me.apiTokens.create': HandlerDef<Routes['me.apiTokens.create']>
-  'me.apiTokens.revoke': HandlerDef<Routes['me.apiTokens.revoke']>
-  'orgs.apiTokens.list': HandlerDef<Routes['orgs.apiTokens.list']>
-  'orgs.apiTokens.create': HandlerDef<Routes['orgs.apiTokens.create']>
-  'orgs.apiTokens.revoke': HandlerDef<Routes['orgs.apiTokens.revoke']>
-} {
+/** Makes a token with its limits, its name and its audit row; also for the token of the company's directory (modules/directory/). */
+export function tokenMaker(deps: AppDeps) {
   const audit = (ctx: RequestContext, tx: OrgTx, action: 'api_token.created' | 'api_token.revoked', row: { id: string; kind: 'personal' | 'service' }, details: Record<string, unknown>) => {
     const a = auditActor(ctx.principal)
     return deps.auditSink.record(
@@ -176,6 +170,31 @@ export function apiTokenHandlers(deps: AppDeps): {
     const displayName = names[0]?.name ?? null
     return { token, apiToken: tokenJson(row, { ownerName: row.userId ? displayName : null, creatorName: displayName, creatorIsMember: true }, now.getTime()) }
   }
+
+  return { audit, lockFor, create }
+}
+
+/** The service tokens with this scope, those that work first, then those that ended by themselves: a page of its own shows them (modules/directory/). */
+export async function tokensWithScope(tx: OrgTx, scope: ApiTokenScope, limit: number, now: number) {
+  const rows = await tx.named('api_tokens.with_scope')<ListedRow>`
+    select t.id, t.org_id, t.kind, t.user_id, t.name, t.display_prefix, t.scopes, t.service_role, t.created_by, t.created_at, t.expires_at,
+      t.last_used_at, t.revoked_at, t.revoked_reason, null as owner_name, creator.display_name as creator_name,
+      exists (select 1 from memberships m where m.org_id = t.org_id and m.user_id = t.created_by) as creator_is_member
+    from api_tokens t left join users creator on creator.id = t.created_by
+    where t.org_id = ${tx.orgId} and t.kind = 'service' and t.revoked_at is null and ${scope}::text = any(t.scopes)
+    order by t.expires_at > ${new Date(now)} desc, t.created_at desc, t.id desc limit ${limit}`
+  return rows.map((r) => listedJson(r, now))
+}
+
+export function apiTokenHandlers(deps: AppDeps): {
+  'me.apiTokens.list': HandlerDef<Routes['me.apiTokens.list']>
+  'me.apiTokens.create': HandlerDef<Routes['me.apiTokens.create']>
+  'me.apiTokens.revoke': HandlerDef<Routes['me.apiTokens.revoke']>
+  'orgs.apiTokens.list': HandlerDef<Routes['orgs.apiTokens.list']>
+  'orgs.apiTokens.create': HandlerDef<Routes['orgs.apiTokens.create']>
+  'orgs.apiTokens.revoke': HandlerDef<Routes['orgs.apiTokens.revoke']>
+} {
+  const { audit, lockFor, create } = tokenMaker(deps)
 
   async function revoke(ctx: RequestContext, tx: OrgTx, where: { id: string; userId?: string }): Promise<void> {
     const by = (ctx.principal as { userId?: string }).userId ?? null

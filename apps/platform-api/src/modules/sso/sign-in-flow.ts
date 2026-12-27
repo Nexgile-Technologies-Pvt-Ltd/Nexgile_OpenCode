@@ -174,7 +174,8 @@ export function signInFlows(deps: AppDeps) {
       const jitDeps = { db: deps.db, auditSink: deps.auditSink, notifier: deps.notifier, defaultMaxMembers: config.orgs.defaultMaxMembers, now: deps.now }
       const jitProvider = { id: row.id, jitEnabled: row.jitEnabled, defaultRole: row.defaultRole, groupRoles: row.groupRoles }
       const known = await store.personFor(person, domainVerified)
-      if ((await applyJit(jitDeps, org.orgId, jitProvider, known, { dryRun: true, groups: identity.groups })) === 'seats_full') return fail('seats_full', 'seats_full', { userId: known })
+      const who = { email: identity.email, subject: identity.subject }
+      if ((await applyJit(jitDeps, org.orgId, jitProvider, known, { dryRun: true, groups: identity.groups, person: who })) === 'seats_full') return fail('seats_full', 'seats_full', { userId: known })
 
       const previous = readCookie(ctx.headers.get('cookie'), names.session)
       const result = await store.finishSignIn({
@@ -186,7 +187,7 @@ export function signInFlows(deps: AppDeps) {
       })
       if (result.kind !== 'ok') return fail(result.kind, result.kind, { userId: result.userId })
 
-      const jit: JitOutcome = await applyJit(jitDeps, org.orgId, jitProvider, result.userId, { dryRun: false, groups: identity.groups, request: info })
+      const jit: JitOutcome = await applyJit(jitDeps, org.orgId, jitProvider, result.userId, { dryRun: false, groups: identity.groups, person: who, request: info })
       if (jit === 'seats_full') {
         // a seat was taken between the check and now: the new session ends at once
         await store.revokeSession(result.userId, result.sessionId, 'seats_full', info)

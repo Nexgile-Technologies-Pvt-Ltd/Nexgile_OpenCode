@@ -27,6 +27,8 @@ and `break-glass.ts` records an owner's way past it. The routes' schemas are
 `packages/platform-client/src/schemas/sso.ts`. The web app's page is `apps/web/src/settings/pages/SsoPage.tsx`, with
 its rules in `sso-model.ts`.
 
+The [company's directory](directory.md) (SCIM) adds people, gives roles by group and takes away the access of those who leave.
+
 Setup guides: [Okta](single-sign-on-okta.md), [Microsoft Entra ID](single-sign-on-entra-id.md) and
 [Google Workspace](single-sign-on-google-workspace.md).
 
@@ -248,7 +250,8 @@ start such a sign-in by hand: `GET /api/v1/auth/sso/:orgSlug?prompt=login&maxAge
   removed) lands on `/welcome`, which says that nobody has added them yet and whom to ask, instead of on the organisation's
   home, which is not found for them, or on the start page, when they have no other organisation.
 - **Sessions** made through the provider record it (`user_sessions.identity_provider_id`) and end at most
-  `sessionMaxHours` after they start, so a person removed at the company's provider loses access within that time.
+  `sessionMaxHours` after they start, so a person removed at the company's provider loses access within that time. With the
+  [company's directory](directory.md) connected they lose it at once, and their membership and API tokens with it.
 
 ## Roles from groups
 
@@ -269,9 +272,10 @@ signs in:
 - **A name counts exactly as the provider sends it**, capital letters included. Microsoft Entra ID sends the ids of groups unless it is told
   otherwise. After a **Test**, the settings page offers the groups that the provider sent for the owner (`lastTest.groups`), to add with one
   press.
-- **When it takes effect.** At the sign-in, in every session the person has. Somebody taken out of a group at the company keeps the role here until they
-  sign in again, which is at most `sessionMaxHours` later for sessions made through the provider. To take a right away at once, change the
-  role on the members page: that holds until their next sign-in. Remove the person to keep them out.
+- **When it takes effect.** At the sign-in, in every session the person has. With the [company's directory](directory.md) connected, also when the
+  group changes there. Without it, somebody taken out of a group at the company keeps the role here until they sign in again, which is at most
+  `sessionMaxHours` later for sessions made through the provider. To take a right away at once, change the role on the members page: that holds
+  until their next sign-in. Remove the person to keep them out.
 - **Where the groups are.** OpenID Connect: a claim of the ID token, or of userinfo when the token has none. SAML: an attribute of the
   assertion. It is called `groups` unless the owner names another (**Claim or attribute with the groups**). A list of names counts, and so does a single
   name. Nexgile asks for the scope `groups` when an organisation has groups with a role (or named the claim), and at an owner's **Test**, where the
@@ -354,6 +358,8 @@ sessions made afterwards.
   Turn on, Turn off and Remove (both confirmed). A SAML provider has **Update metadata** too, for its next signing certificate
   ([certificates](#certificates)). While it is on, the metadata has to be of the same identity provider: its entity id and
   sign-in address.
+- **People from your directory** ([directory.md](directory.md)): the address and the tokens for Entra ID, Okta or Google Workspace, who came from there and where
+  they stand, the groups with the role each gives, and disconnecting it.
 - **Enforcement and sign-in**: the enforcement switch with its warning and the break-glass explanation, "Add people on
   their first sign-in" with the role for new members, [Roles from groups](#roles-from-groups), and the session length in hours. Only what an
   owner changed is sent, so two owners who change different settings at the same time both keep theirs. While enforcement is on and no

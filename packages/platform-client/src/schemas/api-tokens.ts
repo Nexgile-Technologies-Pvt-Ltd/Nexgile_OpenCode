@@ -16,7 +16,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import type { OrgRole } from './roles.ts'
 
-export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write'] as const
+export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'directory:sync'] as const
 export type ApiTokenScope = (typeof API_TOKEN_SCOPE_NAMES)[number]
 
 export interface ApiTokenScopeInfo {
@@ -27,6 +27,8 @@ export interface ApiTokenScopeInfo {
   descriptionKey: string
   /** The lowest role the scope is for (an editor's `members:write` token gets 403 on every members route). */
   minRole: OrgRole
+  /** Made on a page of its own and never offered with the others: a token with it can end the membership of an owner. */
+  madeElsewhere?: true
 }
 
 export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
@@ -46,9 +48,12 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   // SRC-1: knowledge files (the spec project's role decides, as for `specs:*`; the organisation's own files: owners and admins write)
   { scope: 'knowledge:read', area: 'specs', descriptionKey: 'web.apiTokens.scopes.knowledgeRead', minRole: 'viewer' },
   { scope: 'knowledge:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.knowledgeWrite', minRole: 'viewer' },
+  // the company's directory over SCIM (directory.ts): the owners make its token under Single sign-on
+  { scope: 'directory:sync', area: 'members', descriptionKey: 'web.apiTokens.scopes.directorySync', minRole: 'admin', madeElsewhere: true },
 ]
 
-export const ApiTokenScopeSchema = z.enum(API_TOKEN_SCOPE_NAMES)
+/** The scopes somebody may choose for a token. */
+export const ApiTokenScopeSchema = z.enum(API_TOKEN_SCOPE_NAMES).refine((s) => !API_TOKEN_SCOPES.some((info) => info.scope === s && info.madeElsewhere), { message: 'is made under Single sign-on' })
 export const API_TOKEN_KINDS = ['personal', 'service'] as const
 export const API_TOKEN_ROLES = ['admin', 'editor', 'viewer'] as const
 export const API_TOKEN_REVOKE_REASONS = ['revoked', 'member_removed', 'org_deleted', 'user_disabled'] as const
@@ -57,7 +62,7 @@ export const API_TOKEN_EXPIRY_DAYS = { min: 1, max: 366, default: 90 } as const
 /** Active personal tokens of one person in one organisation; service tokens follow the plan's `api_tokens.service.max` (PLT-11). */
 export const PERSONAL_TOKENS_MAX = 20
 
-const ApiTokenName = z.string().trim().min(1).max(80).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+export const ApiTokenName = z.string().trim().min(1).max(80).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 const ApiTokenScopes = z
   .array(ApiTokenScopeSchema)
   .min(1)

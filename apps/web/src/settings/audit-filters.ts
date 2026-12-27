@@ -48,6 +48,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'work_item',
   'runner',
   'sso',
+  'directory',
   'keys',
   'admin',
   'notification',

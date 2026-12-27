@@ -153,6 +153,11 @@ as it is, and the test says that the groups were left out. Only direct members o
 This follows Microsoft's pages on [group claims](https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-fed-group-claims) and
 [optional claims](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims) (read on 2026-12-26) and was not tried with a real tenant yet.
 
+## People who join and leave
+
+Once the sign-in works, connect Entra ID as your [directory](directory.md#microsoft-entra-id): it then adds the people you assign and takes away the access of
+those who leave, without anybody doing it here.
+
 ## Signatures
 
 Only if your specs ask for [signatures](../specs/signatures.md): Entra ID then has to ask the person to sign in again, and say when it did

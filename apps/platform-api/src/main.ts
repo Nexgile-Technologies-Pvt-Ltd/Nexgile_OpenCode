@@ -256,6 +256,7 @@ import { registerSubprocessorListJobs } from './legal/subprocessor-list.ts'
 import { registerAccountEmailJob } from './privacy/account-email.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
+import { registerDirectoryHooks } from './modules/directory/service.ts'
 import { registerSsoHooks } from './modules/sso/hooks.ts'
 import { registerApiTokenJobs } from './modules/api-tokens/jobs.ts'
 import { fakeBillingHandlers, fakeBillingRoutes } from './modules/billing/dev-pages.ts'
@@ -542,6 +543,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     }),
   )
   deps.lifecycle.onShutdown('sso.hooks', async () => removeSsoHooks())
+  // The company's directory: whom an administrator removes here stays out, and a deleted organisation's people and groups are forgotten.
+  const removeDirectoryHooks = once(() => registerDirectoryHooks())
+  deps.lifecycle.onShutdown('directory.hooks', async () => removeDirectoryHooks())
   if (config.roles.has('api')) {
     if (!deps.identityProvider && !config.identity.emailSignIn) {
       logger.warn('Sign-in is off: PLATFORM_OIDC_CLIENT_ID is not set and PLATFORM_EMAIL_SIGNIN is off, so every sign-in ends at /sign-in?error=provider_unavailable (run bun apps/platform-api/scripts/dev-oidc.ts for the development identity)', {

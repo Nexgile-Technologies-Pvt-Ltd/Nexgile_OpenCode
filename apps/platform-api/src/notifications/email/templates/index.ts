@@ -325,6 +325,16 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   },
   'api_token.expiring': (data, ctx) => {
     const params = { name: data.name, orgName: ctx.orgName, date: longDate(data.expiresAt) }
+    if (data.directory) {
+      const subject: Msg = { key: `${P}.api_token.expiring.subject_directory`, params }
+      return {
+        subject,
+        heading: subject,
+        paragraphs: [{ key: `${P}.api_token.expiring.body_directory`, params }],
+        action: { label: { key: `${P}.api_token.expiring.action_directory` }, href: `${orgPath(ctx)}/settings/sso` },
+        reason: reason(ctx),
+      }
+    }
     const personal = data.kind === 'personal'
     const subject: Msg = { key: personal ? `${P}.api_token.expiring.subject_personal` : `${P}.api_token.expiring.subject_service`, params }
     return {

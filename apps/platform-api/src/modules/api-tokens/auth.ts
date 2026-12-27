@@ -16,12 +16,14 @@
  *   `WWW-Authenticate: Bearer error="invalid_token"`; the reason goes only to the log (`api_token_auth_failed`, with
  *   `actor_id` the token's id when it is known) and to `api_token_auth_failures_total{reason}`;
  * - a known token that is expired or revoked is audited `auth.api_token_rejected`, at most once per token an hour;
- * - a valid token counts against 600 requests a minute for itself and 3000 a minute for all of its organisation's
- *   tokens (429 with `Retry-After`).
+ * - a valid token counts against 600 requests a minute for itself (1800 for the token of the company's directory, which
+ *   sends every person and group of a large company one by one) and 3000 a minute for all of its organisation's tokens
+ *   (429 with `Retry-After`).
  *
  * `last_used_at` and `last_used_ip` are written at most once every 5 minutes per token.
  */
 import type { Db } from '@nexgile/db'
+import { DIRECTORY_SCOPE } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { hashApiToken, parseApiToken } from '../../auth/api-token-format.ts'
 import type { ApiTokenPrincipal } from '../../http/context.ts'
@@ -36,6 +38,7 @@ export type ApiTokenFailure = 'malformed' | 'unknown' | 'expired' | 'revoked'
 export type ApiTokenCheck = { ok: true; principal: ApiTokenPrincipal } | { ok: false; reason: ApiTokenFailure; tokenId?: string }
 
 export const TOKEN_LIMIT_PER_MINUTE = 600
+export const DIRECTORY_TOKEN_LIMIT_PER_MINUTE = 1800
 export const ORG_TOKEN_LIMIT_PER_MINUTE = 3000
 export const FAILED_AUTH_PER_IP_PER_MINUTE = 30
 
@@ -168,8 +171,9 @@ export function withApiTokens(inner: Authenticator, auth: ApiTokenAuth, deps: Pi
         throw invalidToken()
       }
       const p = check.principal
-      const own = await deps.rateLimitStore.hit(`api_token|token:${p.tokenId}`, TOKEN_LIMIT_PER_MINUTE, 60)
-      if (!own.allowed) throw limited(own, TOKEN_LIMIT_PER_MINUTE, now)
+      const perToken = p.scopes.includes(DIRECTORY_SCOPE) ? DIRECTORY_TOKEN_LIMIT_PER_MINUTE : TOKEN_LIMIT_PER_MINUTE
+      const own = await deps.rateLimitStore.hit(`api_token|token:${p.tokenId}`, perToken, 60)
+      if (!own.allowed) throw limited(own, perToken, now)
       const org = await deps.rateLimitStore.hit(`api_token|org:${p.orgId}`, ORG_TOKEN_LIMIT_PER_MINUTE, 60)
       if (!org.allowed) throw limited(org, ORG_TOKEN_LIMIT_PER_MINUTE, now)
       deps.metrics.requests.inc({ kind: p.tokenKind })

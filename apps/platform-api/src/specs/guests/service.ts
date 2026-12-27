@@ -368,18 +368,29 @@ export async function endEmptyStays(env: Pick<GuestsEnv, 'audit'>, tx: OrgTx, re
   return rows.length
 }
 
+/** Somebody left the company, as its directory says: their stay as a guest ends, with the invitations to their addresses. */
+export async function endGuestsOfPerson(env: Pick<GuestsEnv, 'audit' | 'now'>, tx: OrgTx, who: { userId: string | null; emails: readonly string[] }): Promise<void> {
+  const [found] = await tx.named('guests.of_person')<{ ids: string[] }>`
+    select coalesce(array_agg(id::text), '{}') as ids from (
+      select id from org_guests where org_id = ${tx.orgId} and ended_at is null and user_id = ${who.userId}::uuid
+      union all
+      select id from guest_invitations where org_id = ${tx.orgId} and accepted_at is null and revoked_at is null
+        and lower(email::text) in (select lower(value) from jsonb_array_elements_text(${JSON.stringify(who.emails)}::text::jsonb))) of_person`
+  if (found && found.ids.length > 0) await endGuests(env, tx, null, { guestIds: found.ids })
+}
+
 /** End the stay of guests, by id or of a whole mail domain; a domain's open invitations are withdrawn with them. */
-export async function endGuests(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, which: { guestIds?: readonly string[] | undefined; domain?: string | undefined }): Promise<{ ended: number; invitations: number }> {
+export async function endGuests(env: Pick<GuestsEnv, 'audit' | 'now'>, tx: OrgTx, actor: Doer, which: { guestIds?: readonly string[] | undefined; domain?: string | undefined }): Promise<{ ended: number; invitations: number }> {
   await lockGuests(tx)
   const now = new Date(env.now())
   const ids = which.guestIds ? uuidArray(which.guestIds) : null
   const domain = which.domain ?? null
   const rows = await tx.named('guests.end')<{ id: string }>`
-    update org_guests set ended_at = ${now}, end_reason = 'ended', ended_by = ${actor.userId}
+    update org_guests set ended_at = ${now}, end_reason = 'ended', ended_by = ${actor?.userId ?? null}
     where org_id = ${tx.orgId} and ended_at is null and (${ids}::uuid[] is null or id = any(${ids}::uuid[])) and (${domain}::text is null or email_domain = ${domain}::text) returning id`
   if (rows.length > 0) {
     const over = await tx.named('guests.end_grants')<{ guestId: string; projectId: string; whole: boolean }>`
-      update org_guest_grants set ended_at = ${now}, ended_by = ${actor.userId} where org_id = ${tx.orgId} and ended_at is null and guest_id = any(${uuidArray(rows.map((r) => r.id))}::uuid[])
+      update org_guest_grants set ended_at = ${now}, ended_by = ${actor?.userId ?? null} where org_id = ${tx.orgId} and ended_at is null and guest_id = any(${uuidArray(rows.map((r) => r.id))}::uuid[])
       returning guest_id as "guestId", project_id as "projectId", spec_id is null and document_id is null and question_person_id is null as whole`
     await leaveProjects(env, tx, over.filter((g) => g.whole), now, actor)
   }
@@ -387,7 +398,7 @@ export async function endGuests(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeAct
     update guest_invitations set revoked_at = ${now}
     where org_id = ${tx.orgId} and accepted_at is null and revoked_at is null and (id = any(${ids}::uuid[]) or lower(split_part(email::text, '@', 2)) = ${domain}::text) returning id`
   if (invitations.length > 0) await tx.named('guests.end_invitation_grants')`
-    update org_guest_grants set ended_at = ${now}, ended_by = ${actor.userId}
+    update org_guest_grants set ended_at = ${now}, ended_by = ${actor?.userId ?? null}
     where org_id = ${tx.orgId} and ended_at is null and guest_id is null and invitation_id = any(${uuidArray(invitations.map((r) => r.id))}::uuid[])`
   if (rows.length + invitations.length > 0) await stopAsking(tx, now)
   for (const r of rows) await recordGuest(env, tx, actor, 'guest.ended', { type: 'guest', id: r.id }, { reason: 'ended' })

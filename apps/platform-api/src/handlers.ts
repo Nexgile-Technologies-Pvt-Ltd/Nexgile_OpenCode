@@ -29,6 +29,7 @@ import { storageHandlers } from './modules/storage/handlers.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
 import { ssoAuthHandlers } from './modules/sso/auth-handlers.ts'
+import { directoryHandlers } from './modules/directory/handlers.ts'
 import { ssoHandlers } from './modules/sso/handlers.ts'
 import { ssoProviderHandlers } from './modules/sso/provider-handlers.ts'
 import { ssoSamlHandlers } from './modules/sso/saml-handlers.ts'
@@ -155,6 +156,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...flagHandlers(deps),
     ...ssoHandlers(deps),
     ...ssoProviderHandlers(deps),
+    ...directoryHandlers(deps),
     ...ssoAuthHandlers(deps),
     ...ssoSamlHandlers(deps),
     ...privacyHandlers(deps),

@@ -91,10 +91,11 @@ export function addressWithPlace(address: { pathname: string; search: string; ha
   return `${address.pathname}${query.size > 0 ? `?${query}` : ''}${address.hash}`
 }
 
-/** The scopes by area, in PLT-14's order. */
+/** The scopes by area, in PLT-14's order, without those whose token is made on a page of its own (the company's directory). */
 export function scopeGroups(scopes: readonly ApiTokenScopeInfo[] = API_TOKEN_SCOPES): Array<{ area: ApiTokenScopeInfo['area']; scopes: ApiTokenScopeInfo[] }> {
   const groups: Array<{ area: ApiTokenScopeInfo['area']; scopes: ApiTokenScopeInfo[] }> = []
   for (const info of scopes) {
+    if (info.madeElsewhere) continue
     const group = groups.find(g => g.area === info.area)
     if (group) group.scopes.push(info)
     else groups.push({ area: info.area, scopes: [info] })

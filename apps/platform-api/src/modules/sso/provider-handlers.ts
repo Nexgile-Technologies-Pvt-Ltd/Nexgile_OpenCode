@@ -48,6 +48,7 @@ import { requireUnchanged } from '../../http/unchanged.ts'
 import { ProviderUnavailableError } from '../identity/provider.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { IdentityStore } from '../identity/store.ts'
+import { followDirectory } from '../directory/service.ts'
 import { forgetGroups } from './group-roles.ts'
 import { READS, SSO_RECENT_AUTH_SECONDS, ssoCounters, userIdOf, WRITES } from './handlers.ts'
 import { localProvidersAllowed } from './outbound.ts'
@@ -389,6 +390,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
         }
         const updated = await updateProvider(tx, row.id, changes, connection, new Date(deps.now()))
         if (row.state === 'active' && row.groupRoles.length > 0 && updated.groupRoles.length === 0) await forgetGroups(tx)
+        else if (row.state === 'active' && changes.groupRoles) await followDirectory(deps, tx, null)
         await audit(ctx, tx, 'sso.provider.updated', row.id, { fields, reset: connection && row.state === 'tested' })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return json(updated)
@@ -471,6 +473,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
               }
               const updated = await setState(tx, current.id, 'active', new Date(deps.now()))
               await audit(ctx, tx, 'sso.provider.activated', current.id, {})
+              await followDirectory(deps, tx, null)
               return updated
             },
             { userId: userIdOf(ctx), name: 'sso.providers.activate' },
@@ -538,6 +541,8 @@ export function ssoProviderHandlers(deps: AppDeps): {
         if (fields.length === 0) return settingsJson(active)
         const updated = (await updateSettings(tx, active.id, changes, new Date(deps.now()))) ?? active
         if (changes.groupRoles?.length === 0) await forgetGroups(tx)
+        // whom the directory put into a group has the new role now, not only at their next sign-in
+        else if (changes.groupRoles) await followDirectory(deps, tx, null)
         await audit(ctx, tx, 'sso.settings.changed', active.id, { fields, enforced: updated.enforced })
         if (changes.enforced !== undefined) {
           ctx.log.info(changes.enforced ? 'Single sign-on enforcement turned on' : 'Single sign-on enforcement turned off', {

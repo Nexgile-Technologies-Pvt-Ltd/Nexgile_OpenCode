@@ -383,6 +383,9 @@ async function internalCall(app: PassInput['app'], who: Pick<Person, 'cookie' | 
   }
 }
 
+/** The code of a refusal. A company's directory reads SCIM's own form, which has the status and no code (modules/directory/scim.ts). */
+const codeOf = (body: any): string | undefined => body?.error?.code ?? (body?.schemas?.[0] === 'urn:ietf:params:scim:api:messages:2.0:Error' && body.status === '401' ? 'unauthenticated' : undefined)
+
 /**
  * Every route that is not public answers 401 `unauthenticated` without a cookie and with a revoked session's cookie (a
  * webhook whose fixture declares `signedOut`: that answer instead; a route whose setup declares `signedOutRedirect`:
@@ -412,8 +415,8 @@ export async function signedOutPass(input: PassInput, revoked: Pick<Person, 'coo
         if (answer.status !== redirect.status || answer.headers?.get('location') !== redirect.location) {
           problems.push(`${id} [${label}]: ${method} ${path} answered ${answer.status} ${answer.headers?.get('location') ?? ''}, expected ${redirect.status} ${redirect.location}`)
         }
-      } else if (answer.status !== want.status || answer.body?.error?.code !== want.code) {
-        problems.push(`${id} [${label}]: ${method} ${path} answered ${answer.status} ${answer.body?.error?.code ?? ''}, expected ${want.status} ${want.code}`)
+      } else if (answer.status !== want.status || codeOf(answer.body) !== want.code) {
+        problems.push(`${id} [${label}]: ${method} ${path} answered ${answer.status} ${codeOf(answer.body) ?? ''}, expected ${want.status} ${want.code}`)
       }
     }
   }

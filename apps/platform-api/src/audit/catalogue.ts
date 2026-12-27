@@ -763,9 +763,9 @@ export const AUDIT_ACTIONS = {
   },
   'member.removed': {
     targetType: 'user',
-    details: z.strictObject({ role: Role, reason: z.literal('last_day').optional() }),
+    details: z.strictObject({ role: Role, reason: z.enum(['last_day', 'directory']).optional() }),
     activity: { verb: 'member.removed', visibility: 'org' },
-    description: 'A member was removed by an owner or admin, or by the system because the last day of the membership was over (`last_day`, SGN-10).',
+    description: "A member was removed by an owner or admin, by the system because the last day of the membership was over (`last_day`, SGN-10), or because the company's directory switched them off (`directory`).",
     sample: { role: 'viewer' },
   },
   'member.work_passed_on': {
@@ -5621,6 +5621,38 @@ export const AUDIT_ACTIONS = {
     description:
       "At a sign-in through the organisation's identity provider a member got the role that their `group` there has here, or, with no group that gives one any more (null), the default role.",
     sample: { from: 'viewer', to: 'admin', group: 'nexgile-admins', provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d' },
+  },
+  // The company's directory over SCIM (src/modules/directory/). No address and no name of a person: the target is their entry or their account.
+  'directory.member_added': {
+    targetType: 'user',
+    details: z.strictObject({ role: z.enum(SSO_GROUP_ROLES), group: z.string().max(200).optional() }),
+    activity: { verb: 'member.joined', visibility: 'org' },
+    description: "The company's directory switched on somebody who has an account here, and they became a member, with the role of their `group`, the one they had before, or the default role.",
+    sample: { role: 'viewer' },
+  },
+  'directory.person_changed': {
+    targetType: 'directory_person',
+    details: z.strictObject({ change: z.enum(['added', 'changed', 'switched_on', 'switched_off', 'removed']), fields: z.array(Code).max(10), user_id: Uuid.nullable() }),
+    description: "The company's directory added, changed, switched on or off, or removed a person: the names of the fields, and their account here when it is known. What it did to their membership has a row of its own.",
+    sample: { change: 'switched_off', fields: ['active'], user_id: '01a2273d-97a2-7000-9e62-918f72541c7c' },
+  },
+  'directory.group_changed': {
+    targetType: 'directory_group',
+    details: z.strictObject({ change: z.enum(['added', 'changed', 'removed']), group: z.string().max(200), joined: z.number().int(), left: z.number().int() }),
+    description: "The company's directory added, changed or removed a group: its name, and how many people were put into it and taken out.",
+    sample: { change: 'changed', group: 'nexgile-admins', joined: 1, left: 0 },
+  },
+  'directory.refused': {
+    targetType: 'directory_person',
+    details: z.strictObject({ reason: z.enum(['last_owner']), user_id: Uuid.nullable() }),
+    description: "The company's directory wanted to switch off the only owner of the organisation. Nothing changed: somebody else has to become an owner first.",
+    sample: { reason: 'last_owner', user_id: '01a2273d-97a2-7000-9e62-918f72541c7c' },
+  },
+  'directory.forgotten': {
+    targetType: 'organization',
+    details: z.strictObject({ people: z.number().int(), groups: z.number().int(), connections: z.number().int() }),
+    description: 'An owner disconnected the directory: what it had sent was deleted and its tokens (`connections`) were revoked. Memberships stayed as they were.',
+    sample: { people: 240, groups: 6, connections: 1 },
   },
   // PLT-18 M4: enforcement.
   'sso.settings.changed': {

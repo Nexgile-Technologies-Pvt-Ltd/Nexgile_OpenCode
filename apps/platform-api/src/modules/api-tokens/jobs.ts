@@ -5,11 +5,12 @@
  * - `api_tokens.expiry`, hourly:
  *   - a token that expires within 7 days gets one `api_token.expiring` notice: to its owner for a personal token,
  *     and to the creator (while a member) and the owners and admins for a service token. A token made for 7 days or
- *     less is warned at the next run.
+ *     less is warned at the next run. For the token of the company's directory it goes to the owners, who alone can make a new one.
  *   - a token that has expired is audited `api_token.expired` once.
  * - `api_tokens.cleanup`, daily: rows revoked or expired more than 30 days ago are deleted, in batches of 1000.
  */
 import type { Db } from '@nexgile/db'
+import { DIRECTORY_SCOPE } from '@nexgile/platform-client'
 import { recordedTargets } from '../../audit/recorded.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
@@ -33,6 +34,7 @@ interface DueRow {
   user_id: string | null
   created_by: string
   name: string
+  directory: boolean
   expires_at: Date
 }
 
@@ -41,7 +43,7 @@ export async function runTokenExpiry(deps: ApiTokenJobDeps, now: Date): Promise<
   const out = { notices: 0, expired: 0 }
   const warn = await deps.db.system('api_tokens.sweep', (tx) =>
     tx.named('api_tokens.expiring')<DueRow>`
-      select id, org_id, kind, user_id, created_by, name, expires_at from api_tokens
+      select id, org_id, kind, user_id, created_by, name, ${DIRECTORY_SCOPE}::text = any(scopes) as directory, expires_at from api_tokens
       where revoked_at is null and expiry_notified_at is null and expires_at > ${now} and expires_at <= ${new Date(now.getTime() + EXPIRY_NOTICE_MS)}
       order by expires_at limit ${BATCH}`,
   )
@@ -56,7 +58,7 @@ export async function runTokenExpiry(deps: ApiTokenJobDeps, now: Date): Promise<
         if (t.kind === 'personal') recipients = t.user_id ? [t.user_id] : []
         else {
           const rows = await tx.named('api_tokens.service_recipients')<{ user_id: string }>`
-            select user_id from memberships where org_id = ${tx.orgId} and (role in ('owner', 'admin') or user_id = ${t.created_by})`
+            select user_id from memberships where org_id = ${tx.orgId} and (role = 'owner' or (not ${t.directory}::boolean and (role = 'admin' or user_id = ${t.created_by})))`
           recipients = rows.map((r) => r.user_id)
         }
         if (recipients.length === 0) return
@@ -64,7 +66,7 @@ export async function runTokenExpiry(deps: ApiTokenJobDeps, now: Date): Promise<
           type: 'api_token.expiring',
           orgId: tx.orgId,
           recipients,
-          payload: { id: t.id, name: t.name, kind: t.kind, expiresAt: new Date(t.expires_at).toISOString() },
+          payload: { id: t.id, name: t.name, kind: t.kind, expiresAt: new Date(t.expires_at).toISOString(), ...(t.directory ? { directory: true as const } : {}) },
           dedupeKey: `api_token.expiring:${t.id}`,
         })
         out.notices += 1

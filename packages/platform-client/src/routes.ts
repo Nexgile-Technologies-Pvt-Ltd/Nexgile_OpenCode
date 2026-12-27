@@ -4,6 +4,7 @@
  */
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
+import { DIRECTORY_ROUTES } from './schemas/directory.ts'
 import { AI_SETTINGS_ROUTES } from './schemas/ai-settings.ts'
 import { API_TOKEN_ROUTES } from './schemas/api-tokens.ts'
 import { OPENAPI_ROUTES } from './schemas/openapi.ts'
@@ -329,6 +330,7 @@ export const ROUTES = {
   ...LEGAL_ROUTES,
   ...AI_SETTINGS_ROUTES,
   ...AGENT_LIMITS_ROUTES,
+  ...DIRECTORY_ROUTES,
   ...STUDIO_ROUTES,
   ...STUDIO_ASSISTANT_ROUTES,
   ...STUDIO_DOCUMENT_ROUTES,

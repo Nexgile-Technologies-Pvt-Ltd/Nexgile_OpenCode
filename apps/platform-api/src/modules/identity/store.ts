@@ -36,7 +36,7 @@ export const SESSION_RETENTION_MS = 30 * 86_400_000
 /** Most sessions the session list shows. */
 export const SESSION_LIST_LIMIT = 100
 
-export type RevokeReason = 'sign_out' | 'user' | 'others' | 'reauth' | 'replaced' | 'user_disabled' | 'user_suspended' | 'sso_provider_disabled' | 'seats_full'
+export type RevokeReason = 'sign_out' | 'user' | 'others' | 'reauth' | 'replaced' | 'user_disabled' | 'user_suspended' | 'sso_provider_disabled' | 'directory_off' | 'seats_full'
 
 /** Cut a provider or browser value to `max` UTF-16 units without splitting a character. */
 export function cut(value: string | null | undefined, max: number): string | null {
@@ -786,7 +786,7 @@ export class IdentityStore {
    * its `auth.session.revoked` row (actor the owner) and `session_revoked` notification. As the system task
    * `sso.sessions`, since the sessions belong to many people. Returns how many.
    */
-  async revokeProviderSessions(providerId: string, reason: RevokeReason, by: { userId: string | null; ip: string | null; userAgent: string | null; requestId: string | null }): Promise<number> {
+  async revokeProviderSessions(providerId: string, reason: RevokeReason, by: { userId: string | null; ip: string | null; userAgent: string | null; requestId: string | null }, only: string | null = null): Promise<number> {
     const now = new Date(this.now())
     const ended: Ended = []
     const count = await this.db.system(
@@ -794,7 +794,7 @@ export class IdentityStore {
       async (tx) => {
         const rows = await tx.named('sso.sessions.revoke')<RevokedRow>`
           update user_sessions set revoked_at = ${now}, revoked_reason = ${reason}
-          where identity_provider_id = ${providerId} and revoked_at is null returning id, user_id`
+          where identity_provider_id = ${providerId} and revoked_at is null and (${only}::uuid is null or user_id = ${only}::uuid) returning id, user_id`
         const who: AuditWho = { orgId: null, actor: by.userId ? { type: 'user', id: by.userId } : { type: 'system', id: null }, ip: by.ip, userAgent: by.userAgent, requestId: by.requestId }
         for (const row of rows) await this.revoked(tx, row, reason, who, ended)
         return rows.length

@@ -337,4 +337,12 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'and brings the answers, each request signed with its own key. It is counted for itself (LINK_REQUESTS_PER_MINUTE), and over that it ' +
       'answers 429 with Retry-After: the program tries again, and nothing that it tells is lost.',
   })),
+  // The company's directory sends its people and groups one by one, thousands on the first day: no person calls these routes, only a
+  // service token of its own scope, which has 1,800 requests a minute (modules/api-tokens/auth.ts). An organisation keeps at most
+  // 50,000 people and 2,000 groups of it.
+  ...(['scim.users.create', 'scim.users.replace', 'scim.users.update', 'scim.users.remove', 'scim.groups.create', 'scim.groups.replace', 'scim.groups.update', 'scim.groups.remove'] as const).map((route) => ({
+    route,
+    bound: 'state_changing' as const,
+    reason: "Called by the company's directory only, which sends each person and group by itself: 1,800 a minute for its token.",
+  })),
 ]

@@ -85,6 +85,11 @@ Nexgile.
 This follows Google's page on [group membership mapping](https://knowledge.workspace.google.com/admin/apps/about-group-membership-mapping) (read on 2026-12-26) and
 was not tried with a real Google Workspace yet.
 
+## People who join and leave
+
+Once the sign-in works, connect Google Workspace as your [directory](directory.md#google-workspace): it then adds the people you assign and takes away the access of
+those who leave, without anybody doing it here.
+
 ## Signatures
 
 Only if your specs ask for [signatures](../specs/signatures.md): Google then has to ask the person to sign in again, and say when it did

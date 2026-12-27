@@ -111,6 +111,8 @@ The base tables:
 - `join_requests`: somebody with an address at a confirmed domain asks to be let in
   ([organisations-and-roles.md](organisations-and-roles.md#asking-to-be-let-in)), on the tenant convention. The person is no
   member: `me.company.*` reads and writes their own row in a `withOrg` transaction of the organisation of their domain.
+- `org_directory_people`, `org_directory_groups` and `org_directory_members`: who works at the company, as its directory says
+  ([directory.md](directory.md)), on the tenant convention. An entry is not an account: `user_id` points at one once it is known.
 - `setup_handovers`: one step of an organisation's setup handed over to a colleague ([setup.md](setup.md)), on the tenant
   convention. The colleague is no member, so what was handed to them is read with the function `my_setup_handovers()` in a
   `withUser` transaction; finding one by the token of its link is the system task `invitations.lookup`.
@@ -1648,6 +1650,9 @@ The base tables:
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
 
+- `0409_org_directory.sql` ([directory.md](directory.md)) adds three tables on the tenant convention for what the company's directory
+  sends. `org_directory_people`: a person, whether they are switched on, and their account once it is known. `org_directory_groups` and
+  `org_directory_members`: the groups, and who is in them. Expand only.
 - a table with `org_id` lacks RLS enabled and forced, the `org_isolation` policy on `app.org_id`, an index starting
   with `org_id`, `org_id not null`, or one of the four `nexgile_app` grants;
 - `nexgile_app` holds `UPDATE` or `DELETE` on `audit_events`;

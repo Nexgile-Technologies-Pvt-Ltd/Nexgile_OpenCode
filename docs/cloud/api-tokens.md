@@ -60,6 +60,7 @@ of the token's scopes.
 | `skills:write` | `POST …/skills` publishes one for review; `…/me/skills/:skillId/install` installs and removes one for whoever the token acts as. Reviewing is session only | editor |
 | `knowledge:read` | Knowledge files of a spec project (`…/spec-projects/:projectId/knowledge`) and of the organisation (`…/knowledge`; SRC-1): `GET` of the lists, a file with its versions, the folders (`…/knowledge-folders`) and the sources (`…/knowledge-sources`), search, and a version's download | viewer (the spec project's role decides) |
 | `knowledge:write` | The same places, `…/knowledge`, `…/knowledge-folders` and `…/knowledge-sources` (SRC-1): upload and push, complete an upload, notes, rename, describe, file, move, retry and delete; folders; sources and their full run. Also the lists it needs (files, a file, folders, sources), but not search or a download | viewer (the spec project's role decides) |
+| `directory:sync` | `…/scim/v2/…`: the people and groups of the company's directory ([directory.md](directory.md)), and nothing else. Only an owner makes such a token, under Settings, **Single sign-on**; it is always a service token | admin |
 
 In a spec project (its tests, releases, feedback and knowledge) a service token's own role counts, as an organisation role
 without a role on any project, and never the rights of the person who made it: an `admin` token is an Admin of every
@@ -184,7 +185,7 @@ no CORS headers unless its origin is allowed. With any cookie the `Origin` check
 
 ## Limits
 
-- **Per token:** 600 requests a minute.
+- **Per token:** 600 requests a minute; 1,800 for the token of the [company's directory](directory.md), which sends people one by one.
 - **Per organisation:** 3000 a minute across all its tokens; sessions are not counted.
 - **Per address:** after 30 failed bearer authentications in a minute, every bearer request from it answers 429,
   even with a valid token.

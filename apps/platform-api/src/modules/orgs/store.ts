@@ -27,6 +27,7 @@ import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
 import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
+import { isSwitchedOff } from '../directory/store.ts'
 import { MEMBERSHIP_ENDS, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsFull } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { lastDayOf, toldAtStart } from './last-day.ts'
@@ -59,6 +60,14 @@ export interface Actor {
    * job removing a deleted person's memberships).
    */
   auditActor?: { type: AuditActorType; id: string }
+}
+
+/** The company's directory, by the token it calls with. */
+export interface DirectoryActor {
+  requestId: string | null
+  ip: string | null
+  userAgent: string | null
+  auditActor: { type: 'api_token'; id: string }
 }
 
 export interface OrgRow {
@@ -718,6 +727,17 @@ export class OrgStore {
    * (409 `last_owner`). `actor` null: the last day of the membership is over (SGN-10).
    */
   async removeMember(tx: OrgTx, actor: Actor | null, callerRole: OrgRole, targetId: string): Promise<'left' | 'removed'> {
+    return this.endMembership(tx, actor, callerRole, targetId)
+  }
+
+  /** The company's directory says that somebody is gone (modules/directory/); the last owner stays here too (409 `last_owner`). */
+  async removeByDirectory(tx: OrgTx, by: DirectoryActor, targetId: string): Promise<void> {
+    await this.endMembership(tx, by, 'owner', targetId)
+  }
+
+  private async endMembership(tx: OrgTx, by: Actor | DirectoryActor | null, callerRole: OrgRole, targetId: string): Promise<'left' | 'removed'> {
+    const actor = by && 'userId' in by ? by : null
+    const directory = by && !('userId' in by) ? by : null
     const owners = await this.lockOwners(tx)
     const self = targetId === actor?.userId
     const target = await this.memberForUpdate(tx, targetId)
@@ -729,6 +749,7 @@ export class OrgStore {
     const name = (await this.member(tx, targetId))?.displayName ?? null
     await tx.named('orgs.member_delete')`delete from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
     if (actor) await this.record(tx, actor, self ? 'member.left' : 'member.removed', { type: 'user', id: targetId }, { role: target.role })
+    else if (directory) await this.record(tx, { ...directory, userId: '' }, 'member.removed', { type: 'user', id: targetId }, { role: target.role, reason: 'directory' })
     else await this.record(tx, OVER, 'member.removed', { type: 'user', id: targetId }, { role: target.role, reason: 'last_day' })
     await notifyMembershipChanged(tx, targetId)
     await runMemberRemovedHooks(tx, {
@@ -737,7 +758,8 @@ export class OrgStore {
       name,
       role: target.role,
       reason: self ? 'left' : 'removed',
-      actor: { userId: actor?.userId ?? null, requestId: actor?.requestId ?? null, ip: actor?.ip ?? null, userAgent: actor?.userAgent ?? null },
+      actor: { userId: actor?.userId ?? null, requestId: by?.requestId ?? null, ip: by?.ip ?? null, userAgent: by?.userAgent ?? null },
+      ...(directory ? { byDirectory: { tokenId: directory.auditActor.id } } : {}),
       at: this.clock(),
       audit: this.audit,
     })
@@ -830,6 +852,15 @@ export class OrgStore {
       update invitations set revoked_at = ${now} where org_id = ${tx.orgId} and id = ${invitationId} and accepted_at is null and revoked_at is null returning id`
     if (rows.length === 0) throw new ApiError('not_found')
     await this.record(tx, actor, 'invitation.revoked', { type: 'invitation', id: invitationId })
+  }
+
+  /** The open invitations to these addresses, of somebody whom the company's directory switched off (`invitation.revoked`). */
+  async withdrawInvitations(tx: OrgTx, by: DirectoryActor, emails: readonly string[]): Promise<number> {
+    const open = await tx.named('orgs.invitations_of')<{ id: string }>`
+      update invitations set revoked_at = ${this.clock()}
+      where org_id = ${tx.orgId} and lower(email::text) in (select lower(value) from jsonb_array_elements_text(${JSON.stringify(emails)}::text::jsonb)) and accepted_at is null and revoked_at is null returning id::text as id`
+    for (const { id } of open) await this.record(tx, { ...by, userId: '' }, 'invitation.revoked', { type: 'invitation', id })
+    return open.length
   }
 
   /** A new token and 7 more days for an open invitation (`invitation.resent`); the old token stops working. */
@@ -957,7 +988,7 @@ export class OrgStore {
   async joinByDomain(
     actor: Actor & { sessionId: string },
     orgId: string,
-    domain: string,
+    { email, domain }: { email: string; domain: string },
     onJoined: (tx: OrgTx, member: { userId: string; role: DomainJoinRoleName }) => Promise<void>,
   ): Promise<{ orgId: string; role: DomainJoinRoleName }> {
     return this.db.withOrg(
@@ -971,7 +1002,7 @@ export class OrgStore {
         const confirmed = await tx.named('orgs.join_domain')`
           select 1 from org_domains d join organizations o on o.id = d.org_id
           where d.org_id = ${tx.orgId} and d.domain = ${domain}::citext and d.state = 'verified' and o.suspended_at is null and not o.personal`
-        if (!role || confirmed.length === 0 || (await removedByOthersSinceJoined(tx, actor.userId))) throw new ApiError('not_found')
+        if (!role || confirmed.length === 0 || (await removedByOthersSinceJoined(tx, actor.userId)) || (await isSwitchedOff(tx, { userId: actor.userId, email }))) throw new ApiError('not_found')
         await this.checkSeats(tx, {})
         await tx.named('orgs.join_insert')`insert into memberships (org_id, user_id, role) values (${tx.orgId}, ${actor.userId}, ${role})`
         await tx.named('orgs.join_current')`update user_sessions set current_org_id = ${tx.orgId} where id = ${actor.sessionId} and user_id = ${actor.userId}`

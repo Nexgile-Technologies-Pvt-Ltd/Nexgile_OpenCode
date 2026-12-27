@@ -39,6 +39,8 @@ const ADMINS = [
   'audit.read',
   'usage.read',
   'api_token.service.manage',
+  // the company's directory over SCIM: its token has this role; a person never calls it
+  'directory.sync',
   'workspace.manage',
   'org.export',
   'automations.pause',
@@ -74,7 +76,7 @@ export function roleAllows(role: OrgRole, action: string): boolean {
  * Studio (STU-1), and it is deleted with its owner's account, not by itself. The server refuses these with 403 `forbidden`, `details.reason: 'personal_space'` (`decide()` reads
  * this list; `role-actions.test.ts` checks every name is an action); the web app hides their pages and buttons.
  */
-export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'studio.release.approve']
+export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['directory.sync', 'guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'studio.release.approve']
 
 /** True when `action` is possible in a personal space at all (the role still has to allow it). */
 export function personalSpaceAllows(action: string): boolean {

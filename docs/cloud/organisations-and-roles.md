@@ -29,7 +29,8 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `skills.publish` (publish a skill or a new version to the Skills Library; SAG-03) | ✓ | ✓ | ✓ | |
 | `skills.review` (approve, reject and deprecate library skills, For everyone, the library settings; weakening review also needs an owner and a recent sign-in; SAG-03) | ✓ | ✓ | | |
 | `billing.manage` | ✓ | | | |
-| `org.sso.manage` (verified domains, identity providers, enforcement and the settings page `/o/<slug>/settings/sso`, [single-sign-on.md](single-sign-on.md)) | ✓ | | | |
+| `org.sso.manage` (verified domains, identity providers, enforcement and the settings page `/o/<slug>/settings/sso`, [single-sign-on.md](single-sign-on.md); connecting the company's directory, [directory.md](directory.md)) | ✓ | | | |
+| `directory.sync` (the people and groups of the company's directory; only its own service token, never a person, [directory.md](directory.md)) | ✓ | ✓ | | |
 | `studio.project.view` (see Studio, its projects, results, runs and releases; STU-1, [ADR 0033](../adr/0033-studio-runtime-and-adk.md)) | ✓ | ✓ | ✓ | ✓ |
 | `studio.project.create`, `studio.package.edit` (make a Studio project, write business agents and their tests, run the tests and a trial; STU-1) | ✓ | ✓ | ✓ | |
 | `studio.entry.approve` (approve an entry of the ontology for use in agents; STU-1) | ✓ | ✓ | | |

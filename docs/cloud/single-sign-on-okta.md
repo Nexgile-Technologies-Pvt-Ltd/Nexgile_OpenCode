@@ -124,6 +124,11 @@ choose it, and save. The provider has to be turned on first.
 This follows Okta's pages on [the groups claim](https://developer.okta.com/docs/guides/customize-tokens-groups-claim/main/) (read on 2026-12-26) and was not
 tried with a real Okta organisation yet.
 
+## People who join and leave
+
+Once the sign-in works, connect Okta as your [directory](directory.md#okta): it then adds the people you assign and takes away the access of
+those who leave, without anybody doing it here.
+
 ## Signatures
 
 Only if your specs ask for [signatures](../specs/signatures.md): Okta then has to ask the person to sign in again, and say when it did

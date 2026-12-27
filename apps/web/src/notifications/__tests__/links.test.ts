@@ -32,6 +32,7 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'api_token.expiring', payload: {} }), ORG)).toBe('/account/api-tokens')
     expect(linkFor(item(1, { type: 'api_token.expiring', payload: { kind: 'personal' } }), ORG)).toBe('/account/api-tokens')
     expect(linkFor(item(1, { type: 'api_token.expiring', payload: { kind: 'service' } }), ORG)).toBe('/o/acme-dev/settings/api-tokens')
+    expect(linkFor(item(1, { type: 'api_token.expiring', payload: { kind: 'service', directory: true } }), ORG)).toBe('/o/acme-dev/settings/sso')
     expect(linkFor(item(1, { type: 'member.joined', payload: {} }), ORG)).toBe('/o/acme-dev/settings/members')
     expect(linkFor(item(1, { type: 'join_request.made', payload: {} }), ORG)).toBe('/o/acme-dev/settings/members')
     expect(linkFor(item(1, { type: 'join_request.accepted', payload: {} }), ORG)).toBe('/o/acme-dev/home')

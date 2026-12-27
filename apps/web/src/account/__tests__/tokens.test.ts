@@ -121,7 +121,8 @@ describe('the form', () => {
   test('scope groups follow the areas, each scope once', () => {
     const groups = scopeGroups()
     expect(groups.map(g => g.area)).toEqual(['organization', 'members', 'repositories', 'workspaces', 'audit', 'usage', 'specs'])
-    expect(groups.flatMap(g => g.scopes).length).toBe(API_TOKEN_SCOPES.length)
+    // the token of the company's directory is made under Single sign-on, not here
+    expect(groups.flatMap(g => g.scopes).map(info => info.scope).sort()).toEqual(API_TOKEN_SCOPES.map(info => info.scope).filter(scope => scope !== 'directory:sync').sort())
   })
 })
 

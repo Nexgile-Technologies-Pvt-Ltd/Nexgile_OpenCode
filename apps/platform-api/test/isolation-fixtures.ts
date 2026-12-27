@@ -325,6 +325,28 @@ async function aProvider(ctx: TwoOrgContext): Promise<{ id: string; name: string
   return { id, name }
 }
 
+/** Somebody of A's directory, and a group they are in. */
+async function aDirectory(ctx: TwoOrgContext): Promise<{ person: string; group: string; ids: string[] }> {
+  const [person, group, at] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(ctx.world.clock.now)]
+  const [name, groupName] = [`iso-directory-${++n}@a.test`, `iso directory group ${n}`]
+  const { admin } = ctx.world.t
+  await admin`insert into org_directory_people (id, org_id, user_name, email, active, active_at, created_at, updated_at) values (${person}, ${ctx.orgA.id}, ${name}, ${name}, true, ${at}, ${at}, ${at})`
+  await admin`insert into org_directory_groups (id, org_id, display_name, created_at, updated_at) values (${group}, ${ctx.orgA.id}, ${groupName}, ${at}, ${at})`
+  await admin`insert into org_directory_members (org_id, group_id, person_id) values (${ctx.orgA.id}, ${group}, ${person})`
+  return { person, group, ids: [person, group, name, groupName] }
+}
+
+/** A route of the directory's own (SCIM): one person or group of A, or none. */
+function directoryFixture(of: 'person' | 'group' | null, body?: unknown): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const made = await aDirectory(ctx)
+      const params: Record<string, string> = of ? { orgId: A(ctx), id: made[of] } : { orgId: A(ctx) }
+      return { input: { params, ...(body === undefined ? {} : { body }) }, ids: made.ids }
+    },
+  }
+}
+
 /** A route on A's provider, and the same with B's organisation (the mixed-ids pass). */
 function providerFixture(): IsolationFixture {
   return {
@@ -5999,6 +6021,25 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   // PLT-18 M4: A's settings as B's owner: 404 before the plan or the active provider is looked at.
+  'sso.directory.get': directoryFixture(null),
+  'sso.directory.people': directoryFixture(null),
+  'sso.directory.token': directoryFixture(null, { name: 'made by B' }),
+  'sso.directory.forget': directoryFixture(null),
+  'scim.config': directoryFixture(null),
+  'scim.resourceTypes': directoryFixture(null),
+  'scim.schemas': directoryFixture(null),
+  'scim.users.list': directoryFixture(null),
+  'scim.users.create': directoryFixture(null, { userName: 'new-by-b@a.test' }),
+  'scim.users.get': directoryFixture('person'),
+  'scim.users.replace': directoryFixture('person', { userName: 'changed-by-b@a.test', active: false }),
+  'scim.users.update': directoryFixture('person', { Operations: [{ op: 'replace', path: 'active', value: false }] }),
+  'scim.users.remove': directoryFixture('person'),
+  'scim.groups.list': directoryFixture(null),
+  'scim.groups.create': directoryFixture(null, { displayName: 'new by B' }),
+  'scim.groups.get': directoryFixture('group'),
+  'scim.groups.replace': directoryFixture('group', { displayName: 'changed by B', members: [] }),
+  'scim.groups.update': directoryFixture('group', { Operations: [{ op: 'remove', path: 'members' }] }),
+  'scim.groups.remove': directoryFixture('group'),
   'sso.settings.update': {
     setup: async (ctx) => {
       const p = await aProvider(ctx)

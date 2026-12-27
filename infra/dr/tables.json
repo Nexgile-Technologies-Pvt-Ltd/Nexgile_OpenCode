@@ -869,6 +869,15 @@
   "join_requests": {
     "optional": true
   },
+  "org_directory_groups": {
+    "optional": true
+  },
+  "org_directory_members": {
+    "optional": true
+  },
+  "org_directory_people": {
+    "optional": true
+  },
   "setup_handovers": {
     "optional": true
   },

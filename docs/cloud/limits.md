@@ -225,6 +225,21 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.secrets` (GET /internal/v1/runner/secrets) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.sourceSignIns.create` (POST /internal/v1/runner/source-sign-ins) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `runner.workspace` (GET /internal/v1/runner/workspace) | runner instance | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `scim.config` (GET /api/v1/orgs/:orgId/scim/v2/ServiceProviderConfig) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.groups.create` (POST /api/v1/orgs/:orgId/scim/v2/Groups) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.groups.get` (GET /api/v1/orgs/:orgId/scim/v2/Groups/:id) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.groups.list` (GET /api/v1/orgs/:orgId/scim/v2/Groups) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.groups.remove` (DELETE /api/v1/orgs/:orgId/scim/v2/Groups/:id) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.groups.replace` (PUT /api/v1/orgs/:orgId/scim/v2/Groups/:id) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.groups.update` (PATCH /api/v1/orgs/:orgId/scim/v2/Groups/:id) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.resourceTypes` (GET /api/v1/orgs/:orgId/scim/v2/ResourceTypes) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.schemas` (GET /api/v1/orgs/:orgId/scim/v2/Schemas) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.users.create` (POST /api/v1/orgs/:orgId/scim/v2/Users) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.users.get` (GET /api/v1/orgs/:orgId/scim/v2/Users/:id) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.users.list` (GET /api/v1/orgs/:orgId/scim/v2/Users) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.users.remove` (DELETE /api/v1/orgs/:orgId/scim/v2/Users/:id) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.users.replace` (PUT /api/v1/orgs/:orgId/scim/v2/Users/:id) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `scim.users.update` (PATCH /api/v1/orgs/:orgId/scim/v2/Users/:id) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `secrets.org.delete` (DELETE /api/v1/orgs/:orgId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.org.list` (GET /api/v1/orgs/:orgId/secrets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.org.put` (PUT /api/v1/orgs/:orgId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
@@ -1386,6 +1401,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sso.auth.samlContinue` (POST /api/v1/auth/sso/saml/acs/continue) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.samlMetadata` (GET /api/v1/auth/sso/saml/metadata/:providerId) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.start` (GET /api/v1/auth/sso/:orgSlug) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.directory.forget` (DELETE /api/v1/orgs/:orgId/directory) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.directory.get` (GET /api/v1/orgs/:orgId/directory) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.directory.people` (GET /api/v1/orgs/:orgId/directory/people) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.directory.token` (POST /api/v1/orgs/:orgId/directory/tokens) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.create` (POST /api/v1/orgs/:orgId/domains) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.delete` (DELETE /api/v1/orgs/:orgId/domains/:domainId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.list` (GET /api/v1/orgs/:orgId/domains) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -1672,6 +1691,12 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.refresh` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.register` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.sourceSignIns.create` | request | 1 MiB | — | 413 `payload_too_large` | WEB-16 |
+| A request body of `scim.groups.create` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
+| A request body of `scim.groups.replace` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
+| A request body of `scim.groups.update` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
+| A request body of `scim.users.create` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
+| A request body of `scim.users.replace` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
+| A request body of `scim.users.update` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `secrets.org.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `skills.library.publish` | request | 10 MiB | — | 413 `payload_too_large` | SAG-03 |

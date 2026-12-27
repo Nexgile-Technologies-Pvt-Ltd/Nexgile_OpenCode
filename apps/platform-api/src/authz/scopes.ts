@@ -52,6 +52,8 @@ export const SCOPES = {
   // their text, search and download, name `knowledge:read` only)
   'knowledge:read': ['knowledge.read'],
   'knowledge:write': ['knowledge.read', 'knowledge.manage'],
+  // the company's directory over SCIM; its token is made under Single sign-on, by an owner
+  'directory:sync': ['directory.sync'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>
 
 export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/

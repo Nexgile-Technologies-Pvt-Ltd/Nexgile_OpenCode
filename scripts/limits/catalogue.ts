@@ -652,6 +652,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['plan.*', 'PLT-11'],
   ['billing.*', 'PLT-16'],
   ['sso.*', 'PLT-18'],
+  ['scim.*', 'PLT-18'],
   ['oauth.*', 'HND-06'],
   ['mcp.*', 'HND-01'],
   ['ops.*', 'OPS-10'],
