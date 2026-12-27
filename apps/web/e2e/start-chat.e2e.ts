@@ -5,6 +5,7 @@
  * - In runner containers: one press brings the message, the file and the code to the agent, with nothing else asked. The
  *   repository's own commands wait for the question above the message box, which one press answers for good. A second
  *   chat goes on in the same workspace, and a chat stops at what it may cost.
+ * - An answer goes on as a spec, and as a routine where Studio is on: its words are in the box there.
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -152,6 +153,52 @@ test.describe('from the box to the answer', () => {
     await expect(trust(page)).toHaveCount(0)
     const { items } = await asOwner(org, client => client.call('workspaces.list', { params: { orgId: org.id }, query: {} }))
     expect(items).toHaveLength(1)
+  })
+
+  test('an answer goes on: its words are in the box of Specs, one that is too long comes as a document, and a short one offers nothing', async ({ page, org, scriptedModel }) => {
+    test.setTimeout(300_000)
+    const plan = `# Refunds\n\nUp to 100 euros the shop pays back at once. ${'Above that somebody in Finance decides within two days. '.repeat(6)}`.trim()
+    const long = `# The whole plan\n\n${'Every step of the plan is written down here, with who does it. '.repeat(220)}`.trim()
+    const model = await scriptedModel(body => {
+      const asked = JSON.stringify(body)
+      return { text: asked.includes('Tell me all of it') ? long : asked.includes('How do refunds work') ? plan : 'Hello! How can I help?' }
+    })
+    await shareModel(org, model)
+    const steps = page.locator('[data-next-steps]')
+    const ask = async (text: string) => {
+      const box = page.locator('[contenteditable="true"]').first()
+      await box.fill(text)
+      await box.press('Enter')
+    }
+
+    await page.goto(`/o/${org.slug}/agents/start`)
+    await words(page).fill('Hello')
+    await send(page).click()
+    await expect(page.getByText('Hello! How can I help?').first()).toBeVisible({ timeout: 180_000 })
+    await expect(steps).toHaveCount(0)
+    await ask('How do refunds work?')
+    await expect(steps).toBeVisible({ timeout: 60_000 })
+    // Studio is off here, so an answer does not go there
+    await expect(steps.getByRole('button')).toHaveText([en('artifacts.save.action'), en('cloud.answer.toSpec')])
+    await expectNoSeriousViolations(page)
+    await shot(page, 'next-steps')
+    const chat = page.url()
+    await steps.getByRole('button', { name: en('cloud.answer.toSpec') }).click()
+    await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/specs/start$`))
+    await expect(page.getByRole('textbox', { name: en('specs.start.title') })).toHaveValue(plan)
+    await shot(page, 'next-steps-spec')
+
+    // Back in the chat it is as it was; a long answer is a document of the spec
+    await page.goBack()
+    await expect(page).toHaveURL(chat)
+    await expect(steps).toBeVisible({ timeout: 60_000 })
+    await ask('Tell me all of it')
+    await expect(page.getByText('The whole plan').first()).toBeVisible({ timeout: 60_000 })
+    await expect(steps).toBeVisible({ timeout: 60_000 })
+    await expect(steps).toHaveCount(1)
+    await steps.getByRole('button', { name: en('cloud.answer.toSpec') }).click()
+    await expect(page.getByText(`${en('cloud.answer.file')}.md`)).toBeVisible()
+    await expect(page.getByRole('textbox', { name: en('specs.start.title') })).toHaveValue('')
   })
 
   test('put off, the question stays away in this chat and the agent works without the commands', async ({ page, org, fakeGithub, fakeModel }) => {

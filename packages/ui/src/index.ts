@@ -99,6 +99,9 @@ export {
   type InlineExecutionProps,
   type InlineExecutionStatus,
   type InlineActivityItem,
+  // The ways on below the newest answer
+  AnswerHandoffsContext,
+  type AnswerHandoff,
 } from './components/chat'
 
 // Markdown

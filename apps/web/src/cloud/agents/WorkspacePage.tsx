@@ -61,6 +61,7 @@ import { ShellFrame } from '../../shell/ShellFrame'
 import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
 import { useWholeTitle } from '../../shell/titles'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
+import { answerHandoffs } from './answer-handoffs'
 import { agentsGonePath, agentsPath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
@@ -338,6 +339,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const featureFlags = useMemo(() => hostFeatureFlags(org.orgId), [org.orgId])
   // SAG-03: a skill page publishes to this organisation's Skills Library, for people who may publish
   const libraryOrganisation = useMemo(() => (roleAllows(org.role, 'skills.publish') ? { id: org.orgId, name: org.name } : undefined), [org.orgId, org.name, org.role])
+  const useAnswerHandoffs = useMemo(() => answerHandoffs({ orgId: org.orgId, slug: org.slug, role: org.role }), [org.orgId, org.slug, org.role])
   const openApp = useCallback(() => {
     // Whoever opens the workspace here stays in it: a reload does not send them back
     if (backTo) window.history.replaceState(window.history.state, '', window.location.pathname)
@@ -427,6 +429,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
             memberId={memberId}
             featureFlags={featureFlags}
             libraryOrganisation={libraryOrganisation}
+            useAnswerHandoffs={useAnswerHandoffs}
           />
         </AppBox>
         {overlay}

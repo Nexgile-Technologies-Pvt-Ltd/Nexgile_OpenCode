@@ -15,6 +15,7 @@ export { TurnCardActionsMenu, type TurnCardActionsMenuProps } from './TurnCardAc
 export { SessionViewer, type SessionViewerProps, type SessionViewerMode } from './SessionViewer'
 export { UserMessageBubble, UserMessageAction, USER_MESSAGE_ACTION, type UserMessageBubbleProps, type UserMessageActionProps, type UserMessageEdit } from './UserMessageBubble'
 export { ChatReplyContext, ReplyButton, ReplyComposerBar, ReplyQuote, SelectionReply, useReplyAuthorLabel, type ChatReply, type ReplyComposerBarProps, type ReplyQuoteProps, type SelectionReplyProps } from './reply'
+export { AnswerHandoffsContext, HANDOFF_CHARS, NextSteps, type AnswerHandoff } from './next-steps'
 export { MessageTime, formatMessageTime, type MessageTimeProps } from './MessageTime'
 export { SystemMessage, type SystemMessageProps, type SystemMessageType } from './SystemMessage'
 

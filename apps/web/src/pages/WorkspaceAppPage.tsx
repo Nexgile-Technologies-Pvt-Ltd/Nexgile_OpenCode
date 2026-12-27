@@ -27,7 +27,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { HostFeatureFlags, HostOrganisation, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
+import type { AppHost, HostFeatureFlags, HostOrganisation, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
 import { mountApp } from '@/mount'
 import { i18n } from '@nexgile/shared/i18n'
 import { loadAppStrings } from '../app-strings'
@@ -87,11 +87,13 @@ export interface WorkspaceAppPageProps {
   featureFlags?: HostFeatureFlags
   /** The organisation a skill page publishes to (SAG-03); unset where the person may not publish. */
   libraryOrganisation?: HostOrganisation
+  /** Where an answer can go on: Specs and Studio. */
+  useAnswerHandoffs?: AppHost['useAnswerHandoffs']
 }
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, memberId, featureFlags, libraryOrganisation, cowork }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, memberId, featureFlags, libraryOrganisation, useAnswerHandoffs, cowork }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   // What this page reads its words from: under a personal space's route it asks for the personal wording
   const wording = usePageWording()
@@ -112,8 +114,8 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
     return () => observer.disconnect()
   }, [])
   // Read at each attempt, so a new callback from the parent never reconnects by itself
-  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation, wording })
-  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation, wording }
+  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation, useAnswerHandoffs, wording })
+  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation, useAnswerHandoffs, wording }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
@@ -174,6 +176,7 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
         memberId: props.current.memberId,
         featureFlags: props.current.featureFlags,
         libraryOrganisation: props.current.libraryOrganisation,
+        useAnswerHandoffs: props.current.useAnswerHandoffs,
         // Cowork and the connected workspace already have the shell's bell.
         ...(!props.current.workspaceMenu || creation ? { topBarEnd: TopBarNotificationBell } : {}),
       })

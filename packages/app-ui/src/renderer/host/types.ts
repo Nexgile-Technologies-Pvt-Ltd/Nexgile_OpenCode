@@ -166,6 +166,14 @@ export interface HostOrganisation {
   name: string
 }
 
+/** Where an answer of a chat can go on: another part of the product takes its text (the web host's Specs and Studio). */
+export interface HostAnswerHandoff {
+  id: string
+  label: string
+  Icon: ComponentType<{ 'aria-hidden'?: boolean | 'true' | 'false' }>
+  run(text: string): void
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -213,6 +221,8 @@ export interface AppHost {
    * of the signed-in cloud account instead.
    */
   libraryOrganisation?: HostOrganisation
+  /** A React hook: where the newest answer can go on, for this person now. Not set on desktop, which has no such place in its window. */
+  useAnswerHandoffs?: () => readonly HostAnswerHandoff[]
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

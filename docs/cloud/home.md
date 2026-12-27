@@ -151,6 +151,20 @@ each command. The question stands above the message box and names the commands a
 Tasks that agents do on their own in a project (threads) wait until the repository is allowed. The project's page asks for
 it ([Connect a repository](connect-a-repository.md#starting-checking-out-and-trusting)).
 
+### An answer goes on
+
+Below the newest answer of a chat, when it is more than a sentence or two, stands what you can do with it:
+
+| Button | What it does |
+| --- | --- |
+| **Save as creation** | Keeps the answer as a document of the workspace, under **Creations** |
+| **Turn into a spec** | Opens [the start page of Specs](#specs-begin-with-one-question) with the answer in the box |
+| **Make it a routine** | Opens [the start page of Studio](#studio-begins-with-the-procedure) with the answer in the box, where the organisation has Studio |
+
+Nothing begins before you press the button there, and the chat stays as it is. An answer that is longer than the box takes comes as a
+document, **Answer from a chat.md**. A Viewer, who can begin neither, does not see the last two. The desktop app has none of the three
+below the answer; **Save as creation** is in the answer's menu there.
+
 ## Specs begin with one question
 
 `/o/<short name>/specs/start`. "What do you want to build or change?" One or two sentences are enough. Choose a project, or

@@ -53,6 +53,7 @@ import { TaskUpdateStatusBar } from '@/components/app-shell/update-status/TaskUp
 import { ArtifactSidePanel } from '@/components/artifacts/ArtifactSidePanel'
 import { ArtifactPanelContext } from '@/components/artifacts/artifact-open'
 import { SaveAsArtifactProvider } from '@/components/artifacts/SaveAsArtifact'
+import { AnswerHandoffsProvider } from '@/components/chat/AnswerHandoffs'
 import { useArtifactSidePanel } from '@/components/artifacts/useArtifactSidePanel'
 import { artifactToBringBack, nextDisplacedArtifact, sidePaneToClose, type DisplacedArtifact, type SidePaneTurnsState } from '@/components/artifacts/side-pane-turns'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
@@ -849,6 +850,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     <OpenSpecPreviewContext.Provider value={specPreviewPath}>
     <ArtifactPanelContext.Provider value={artifactPanel.opener}>
     <SaveAsArtifactProvider>
+    <AnswerHandoffsProvider>
     <div ref={setPageEl} className="h-full flex flex-col @container/chatpage">
       {!topBesideBrowser && transcriptTop}
       {!hideHeader && (
@@ -1019,6 +1021,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       )}
       </div>
     </div>
+    </AnswerHandoffsProvider>
     </SaveAsArtifactProvider>
     </ArtifactPanelContext.Provider>
     </OpenSpecPreviewContext.Provider>
