@@ -14,7 +14,7 @@ export const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-accen
 /** For the lines of a list that scrolls: it cuts off a ring that lies outside them. */
 export const FOCUS_INSIDE = `${FOCUS} focus-visible:ring-inset`
 /** What scrolls in the window of a project. On a phone the whole page does. */
-export const SCROLLS = 'min-w-0 flex-1 bg-background p-3 sm:p-6 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto'
+export const SCROLLS = 'min-w-0 flex-1 bg-background px-4 py-3 sm:px-8 sm:py-6 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto'
 
 const MADE_BY: Readonly<Record<StudioMadeBy, string>> = {
   person: 'studio.changes.maker.person', assistant: 'studio.changes.maker.assistant', git: 'studio.changes.maker.git', review: 'studio.changes.maker.review',

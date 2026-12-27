@@ -185,6 +185,7 @@ describe("prefix registry", () => {
       "studio.map.check.*": "apps/web/src/studio/ontology/EntryView.tsx",
       "studio.map.checked.*": "apps/web/src/studio/ontology/entry-words.ts",
       "studio.map.did.*": "apps/web/src/studio/ontology/map-words.ts",
+      "studio.map.does.*": "apps/web/src/studio/ontology/EntryView.tsx",
       "studio.map.done.*": "apps/web/src/studio/ontology/MapView.tsx",
       "studio.map.drafts.count.*": "apps/web/src/studio/ontology/FilePage.tsx",
       "studio.map.field.*": "apps/web/src/studio/ontology/entry-words.ts",

@@ -59,6 +59,7 @@
   --product-specs-tint: #ebf0fb;
   --product-studio: #774588;
   --product-studio-tint: #f4edf8;
+  --product-studio-mark: #ead6f3;
   --on-product: #ffffff;
 }
 .dark {
@@ -68,6 +69,7 @@
   --product-specs-tint: #1a2640;
   --product-studio: #d3a8e6;
   --product-studio-tint: #2f1f38;
+  --product-studio-mark: #583a68;
   --on-product: #101820;
 }
 

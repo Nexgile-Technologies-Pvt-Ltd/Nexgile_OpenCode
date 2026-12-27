@@ -1,7 +1,7 @@
 /** Everything about one entry of the map (ONT-6): what it says, where that comes from, what is open, what changed, and who uses it. */
-import { forwardRef, useMemo, useRef, type ReactNode } from 'react'
+import { forwardRef, useId, useMemo, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileText, ListChecks, ShieldCheck, Workflow } from 'lucide-react'
+import { Bot, FileText, ListChecks, ShieldCheck, Workflow } from 'lucide-react'
 import { SUMMARY } from '../layout'
 import { usesOf, type Use } from '@nexgile/agent-spec/changes'
 import type { PackageModel } from '@nexgile/agent-spec/files'
@@ -17,6 +17,7 @@ import { checkWords, entryName, fieldLabel, ownerWords, rowsOf, sourceWords, val
 import { EntryHistory, type EntryHistoryProps } from './EntryHistory'
 import { Changes, LABEL, LINK, Marks, Problem, Section } from './parts'
 import { keyText } from './place'
+import './rule-pair.css'
 
 /** More lines than this in one field are folded in, so that an object with 60 fields does not hide what comes behind them. */
 const MOST_LINES = 15
@@ -55,7 +56,7 @@ function Row({ row: { field, label, lines, ordered } }: { row: EntryRow }) {
   const shown = isWhole || lines.length <= MOST_LINES ? lines : lines.slice(0, MOST_LINES)
   const List = ordered ? 'ol' : 'ul'
   return (
-    <div className="grid min-w-0 gap-1 py-3 first:pt-0 last:pb-0 @[32rem]:grid-cols-[minmax(9rem,24%)_minmax(0,1fr)] @[32rem]:gap-4" data-entry-field={field}>
+    <div className="grid min-w-0 gap-1 py-3 first:pt-0 last:pb-0 @[27rem]:grid-cols-[minmax(8.5rem,24%)_minmax(0,1fr)] @[27rem]:gap-4" data-entry-field={field}>
       <dt className="font-semibold wrap-anywhere">{label}</dt>
       <dd className="min-w-0">
         {lines.length === 1 ? <p dir="auto" className="whitespace-pre-line wrap-anywhere">{lines[0]}</p> : (
@@ -80,27 +81,30 @@ export function Origin({ source }: { source: StudioMapSource }) {
     : foundBy.method === 'match' && foundBy.share !== null ? t('studio.map.found.matchShare', { share: formatPercent(foundBy.share) })
     : foundBy.method === 'model' && foundBy.model ? t('studio.map.found.modelNamed', { model: foundBy.model })
     : t(`studio.map.found.${foundBy.method}`)
-  const where = sourceWords(t, `${kind} ${ref}`)
+  // the name of a document says what it is, and the others need the word before it
+  const where = kind === 'document' ? written(ref) : sourceWords(t, `${kind} ${ref}`)
   return (
     <li className="flex min-w-0 flex-col gap-1.5" data-entry-source={access}>
-      <p dir="auto" className="wrap-anywhere">{place ? t('studio.changes.value.sourcePlace', { source: where, place: written(place) }) : where}</p>
+      <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{place ? t('studio.changes.value.sourcePlace', { source: where, place: written(place) }) : where}</p>
       {access === 'closed' ? <p className="text-secondary" data-source-closed="">{t('studio.map.sourceClosed')}</p>
-        : quote && <blockquote dir="auto" className="min-w-0 border-s-2 border-accent bg-sunken px-3 py-2 whitespace-pre-line wrap-anywhere">{written(quote)}</blockquote>}
+        : quote && <blockquote dir="auto" className="rule-paper"><mark>{written(quote)}</mark></blockquote>}
       {(how || readAt) && <p className="text-label-sm text-secondary">{[how, readAt && t('studio.map.readAt', { time: formatDate(readAt) })].filter(Boolean).join(' ')}</p>}
     </li>
   )
 }
 
-export function Points({ points, entry }: { points: readonly StudioMapPoint[]; entry: Pick<StudioMapEntry, 'kind'> }) {
+/** What nobody knows yet stands out, because the agent does not guess it. `onAnswer`: where the person can write the answer, at the field that it is about. */
+export function Points({ points, entry, onAnswer }: { points: readonly StudioMapPoint[]; entry: Pick<StudioMapEntry, 'kind'>; onAnswer?: (field: string | null) => void }) {
   const { t } = useTranslation()
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-2">
       {points.map(({ kind, field, text, value, reason, risk }, index) => (
-        <li key={index} className={`min-w-0 rounded-md border p-3 ${risk === 'high' ? 'border-destructive' : 'border-[color:var(--border-control)]'}`} data-entry-point={kind}>
+        <li key={index} className="rule-point" data-risk={risk} data-entry-point={kind}>
           <p className={LABEL}>{[t(`studio.map.point.${kind}`), field && fieldLabel(t, entry.kind, field.split('.')[0]!)].filter(Boolean).join(', ')}</p>
           <p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(text)}</p>
           {value !== undefined && <p dir="auto" className="wrap-anywhere">{t('studio.map.point.value', { value: valueWords(t, value) })}</p>}
           {reason && <p dir="auto" className="whitespace-pre-line text-secondary wrap-anywhere">{t('studio.map.point.reason', { reason: written(reason) })}</p>}
+          {onAnswer && kind !== 'warning' && <SecondaryButton onClick={() => onAnswer(field?.split('.')[0] ?? null)} className="mt-2" data-answer-point={field ?? ''}>{t(kind === 'question' ? 'studio.map.point.answer' : 'studio.map.point.correct')}</SecondaryButton>}
         </li>
       ))}
     </ul>
@@ -159,12 +163,15 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'client' | 'para
   tableHref?: string
   onDecide(body: StudioMapDecide): void
   onSeen(): void
+  /** Opens the form to change the entry, at this field. */
+  onAnswer?(field: string | null): void
   children?: ReactNode
 }
 
 /** The reference is its heading, which gets the focus when the entry opens. */
-export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ client, params, entry, was, refused, busy, mayDecide, model, hrefOf, tableHref, onDecide, onSeen, children }, heading) {
+export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ client, params, entry, was, refused, busy, mayDecide, model, hrefOf, tableHref, onDecide, onSeen, onAnswer, children }, heading) {
   const { t } = useTranslation()
+  const id = useId()
   const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content) : null), [t, was, entry])
   const sinceApproval = useMemo(() => (entry.approved && entry.approved.changes.length > 0 ? changeLines(t, entry.kind, withSide(entry.content, entry.approved.changes, 'before'), entry.content) : null), [t, entry])
   const proposals = useMemo(() => entry.proposals.map((one) => ({ ...one, lines: changeLines(t, entry.kind, entry.content, withSide(entry.content, one.changes, 'after')) })), [t, entry])
@@ -186,7 +193,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
   const hasFailed = failedChecks(entry).length > 0
   return (
     <article aria-label={name} className="flex min-w-0 flex-col" data-map-entry={`${entry.kind}/${entry.id}`} data-entry-revision={entry.revision}>
-      <div className="flex min-w-0 flex-col gap-4 p-3 text-label sm:p-5">
+      <div className="@container flex min-w-0 flex-col gap-4 p-3 text-label sm:p-5">
         <header className="flex min-w-0 flex-col gap-1.5">
           <Marks item={entry} />
           <h2 ref={heading} tabIndex={-1} dir="auto" className="text-title font-semibold outline-none wrap-anywhere">{name}</h2>
@@ -227,14 +234,22 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
             </ul>
           </Section>
         )}
-        {entry.open.length > 0 && <Section title={t('studio.map.part.open')} name="open"><Points points={entry.open} entry={entry} /></Section>}
-
         {hasFailed && checks}
 
-        <Section title={t('studio.map.part.says')} name="says">
-          <Says entry={entry} />
-          {tableHref && <p><ShellLink href={tableHref} className={LINK} data-entry-table="">{t('studio.map.openTable')}</ShellLink></p>}
-        </Section>
+        <div className="rule-pair">
+          <section aria-labelledby={`${id}-source`} data-entry-part="source">
+            <h3 id={`${id}-source`}>{t(entry.origins.some(({ kind }) => kind === 'document') ? 'studio.map.part.procedure' : 'studio.map.part.source')}</h3>
+            {entry.origins.length > 0 ? <ul role="list" className="flex min-w-0 flex-col gap-4">{entry.origins.map((source, index) => <Origin key={index} source={source} />)}</ul> : <p>{t('studio.map.refused.no_source')}</p>}
+          </section>
+          <section aria-labelledby={`${id}-says`} className="rule-card" data-entry-part="says">
+            <h3 id={`${id}-says`}><Bot aria-hidden="true" className="size-4.5 shrink-0" strokeWidth={1.75} />{t(`studio.map.does.${entry.kind}`)}</h3>
+            <div>
+              {entry.open.length > 0 && <div data-entry-part="open"><Points points={entry.open} entry={entry} {...(onAnswer && { onAnswer })} /></div>}
+              <Says entry={entry} />
+              {tableHref && <p><ShellLink href={tableHref} className={LINK} data-entry-table="">{t('studio.map.openTable')}</ShellLink></p>}
+            </div>
+          </section>
+        </div>
         {entry.names.length > 0 && (
           <Section title={t('studio.map.part.names')} name="names">
             <ul role="list" className="flex min-w-0 flex-col gap-1">
@@ -246,9 +261,6 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
             </ul>
           </Section>
         )}
-        <Section title={t('studio.map.part.source')} name="source">
-          {entry.origins.length > 0 ? <ul role="list" className="flex min-w-0 flex-col gap-3">{entry.origins.map((source, index) => <Origin key={index} source={source} />)}</ul> : <p>{t('studio.map.refused.no_source')}</p>}
-        </Section>
 
         {entry.approved && (
           <Section title={t('studio.map.part.approved')} name="approved">

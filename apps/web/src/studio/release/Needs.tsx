@@ -1,16 +1,17 @@
 /** What a release still needs (STU-8): each thing with what to do about it, and the way to where it is done. */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, CircleDashed, KeyRound } from 'lucide-react'
-import type { StudioReleaseNeed } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
+import { Check, KeyRound, Minus, Server, Users } from 'lucide-react'
+import type { StudioReleaseNeed, StudioTestPlace } from '@nexgile/platform-client'
+import { formatList, formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { FindingLine } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
 import { LINK } from '../changes/parts'
-import { studioProjectPath } from '../paths'
+import { studioProjectPath, studioRuntimesPath } from '../paths'
 import { SUMMARY } from './parts'
 import { elsewhereWords } from './words'
+import './release.css'
 
 const TITLES: Readonly<Record<StudioReleaseNeed['code'], string>> = {
   check: 'studio.releases.need.check.title', map: 'studio.releases.need.map.title', tests: 'studio.releases.need.tests.title',
@@ -27,6 +28,8 @@ export interface NeedsProps {
   keyHref: string
   /** Below the check. The page of a request has a part of its own for them. */
   warnings?: ReactNode
+  /** The areas in which a release can work for real. Left out: it is not a question here, as for a release that is only for tests. */
+  places?: readonly StudioTestPlace[] | undefined
 }
 
 /** Where something is done, and what stands there besides the sentence. */
@@ -75,7 +78,7 @@ export function Warnings({ needs, orgSlug, projectId, isOpen = false }: Pick<Nee
   )
 }
 
-export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref, warnings }: NeedsProps) {
+export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref, warnings, places }: NeedsProps) {
   const { t } = useTranslation()
   const elsewhere = elsewhereWords(t, needs, named?.name ?? '')
   const sentence = (need: StudioReleaseNeed): string => {
@@ -97,19 +100,34 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref, w
     }
   }
   return (
-    <ul role="list" className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-release-needs={needs.filter(({ ok }) => !ok).length}>
-      {needs.map((need) => (
-        <li key={need.code} className="flex min-w-0 gap-2.5 rounded-lg border border-border bg-sunken p-3.5" data-need={need.code} data-ok={need.ok}>
-          {need.ok ? <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[color:var(--success-text)]" /> : need.code === 'key' ? <KeyRound aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" /> : <CircleDashed aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />}
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <p className="font-semibold wrap-anywhere"><span className="sr-only">{t(need.ok ? 'studio.releases.need.isThere' : 'studio.releases.need.isMissing')} </span>{t(TITLES[need.code])}</p>
-            <p dir="auto" className={`text-label-sm wrap-anywhere ${need.ok ? 'text-secondary' : ''}`}>{sentence(need)}</p>
-            {need.code === 'number' && elsewhere !== null && <p dir="auto" className="wrap-anywhere" data-elsewhere="">{elsewhere}</p>}
-            {!need.ok && <More need={need} orgSlug={orgSlug} projectId={projectId} keyHref={keyHref} />}
-            {need.code === 'check' && warnings}
+    <ul role="list" className="release-needs" data-release-needs={needs.filter(({ ok }) => !ok).length}>
+      {needs.map((need) => {
+        // somebody can say yes, and nobody has: that is the next step, and not a gap
+        const isNext = need.code === 'second_person' && need.ok && need.people > 0
+        const Icon = isNext ? Users : need.ok ? Check : need.code === 'key' ? KeyRound : Minus
+        return (
+          <li key={need.code} data-need={need.code} data-ok={need.ok} data-look={isNext || (!need.ok && need.code === 'key') ? 'next' : need.ok ? 'there' : 'missing'}>
+            <span aria-hidden="true"><Icon className="size-4.5" strokeWidth={need.ok && !isNext ? 2.5 : 1.75} /></span>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p className="font-semibold wrap-anywhere"><span className="sr-only">{t(need.ok ? 'studio.releases.need.isThere' : 'studio.releases.need.isMissing')} </span>{t(TITLES[need.code])}</p>
+              <p dir="auto" className={`text-label-sm wrap-anywhere ${need.ok ? 'text-secondary' : ''}`}>{sentence(need)}</p>
+              {need.code === 'number' && elsewhere !== null && <p dir="auto" className="wrap-anywhere" data-elsewhere="">{elsewhere}</p>}
+              {!need.ok && <More need={need} orgSlug={orgSlug} projectId={projectId} keyHref={keyHref} />}
+              {need.code === 'check' && warnings}
+            </div>
+          </li>
+        )
+      })}
+      {places && (
+        <li data-release-places={places.length} data-look={places.length > 0 ? 'there' : 'next'}>
+          <span aria-hidden="true">{places.length > 0 ? <Check className="size-4.5" strokeWidth={2.5} /> : <Server className="size-4.5" strokeWidth={1.75} />}</span>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <p className="font-semibold wrap-anywhere">{t('studio.releases.need.place.title')}</p>
+            <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{places.length === 0 ? t('studio.releases.need.place.none') : formatList(places.slice(0, 3).map(({ name, area }) => t('studio.releases.need.place.one', { area, runtime: name })))}</p>
+            {places.length === 0 && <ShellLink href={studioRuntimesPath(orgSlug)} className={`${LINK} mt-auto w-fit pt-1`}>{t('studio.releases.need.place.link')}</ShellLink>}
           </div>
         </li>
-      ))}
+      )}
     </ul>
   )
 }

@@ -66,6 +66,7 @@ const FEW: Readonly<Record<string, string>> = {
   parity_plans: 'a project has a plan or two',
   publish_targets: 'a project publishes to a few places',
   question_sets: 'a project asks some hundred times',
+  tracker_projects: 'a project copies a few projects of trackers',
   studio_runtimes: 'an organisation has 50 Runtimes at most',
   studio_signing_keys: 'an organisation has a new key once in a while',
 }

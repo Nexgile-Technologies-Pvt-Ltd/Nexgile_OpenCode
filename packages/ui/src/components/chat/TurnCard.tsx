@@ -71,6 +71,7 @@ import { AcceptPlanDropdown } from './AcceptPlanDropdown'
 import { CompactAcceptPlanDrawer } from './CompactAcceptPlanDrawer'
 import { PlanDocumentReview, PlanExitChoices, PlanExitDecision, PlanExitReviewEcho, PlanExitReviewPanel, type PlanExitChoice, type PlanExitComment, type PlanExitReview } from './PlanExitChoices'
 import { ResponseFooter } from './turn/ResponseFooter'
+import { NextSteps } from './next-steps'
 import { ChatReplyContext } from './reply'
 import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { WorkLog } from './turn/WorkLog'
@@ -1703,6 +1704,7 @@ export function ResponseCard({
           {body}
           {isSettled && beforeFooter}
           {isSettled && reactions?.bar}
+          {isSettled && isLastResponse && <NextSteps text={text} onSave={saveAnswer} />}
           {footer}
         </div>
       )}

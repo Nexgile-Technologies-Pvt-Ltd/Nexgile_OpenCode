@@ -4,12 +4,12 @@ A Runtime works with a package only when it is [signed](release.md). In Studio, 
 approved. This page says how a project becomes a release, who decides what, and how a release is taken back.
 
 The code is in `apps/platform-api/src/studio/releases`, the schemas and routes are in
-`packages/platform-client/src/schemas/studio-releases.ts`, the tables in migration `0365_studio_releases.sql`. The page is the view
-**Releases** of a project (`apps/web/src/studio/release`).
+`packages/platform-client/src/schemas/studio-releases.ts`, the tables in migration `0365_studio_releases.sql`. The page is the step
+**Release** of a project (`apps/web/src/studio/release`).
 
 ## The page
 
-- **Releases** shows what the newest version still needs, each thing with what to do and a link to where it is done. When nothing is missing,
+- **The step Release** shows what the newest version still needs, each thing with what to do and a link to where it is done. When nothing is missing,
   one sentence and one press ask for the release. Below are the test report, with a press that [runs the tests](#started-from-here) in a
   connected Runtime, a release for tests only, and all releases so far. The page reads again every 15 seconds, and every 3 while tests run.
 - **One release** has everything that the second person decides about: who wrote it, what is different since the release before in words (and a
@@ -45,6 +45,24 @@ signed before all of it is there, and the server looks again at every step.
 | `number` | The package has a number of three parts that no other files have. A number lower than the newest release is possible, and the page says so: 1.9.1 can come after 1.10.0 |
 | `second_person` | Somebody can approve it who changed nothing in it, or a second person has approved exactly these files already |
 | `key` | The organisation has a key. Only the signature needs it |
+
+The same answer has two lists for whoever asks:
+
+- `approvers`: every Owner and Admin, each with the number of `versions` since the last release that they changed. Whoever has 0 can approve
+  it. The page lists the others too, with a lock and the reason, so that nobody waits for somebody who may not decide. It is empty in a
+  personal space, where nobody approves.
+- `places`: the areas of the connected Runtimes that can take the release for the real work. Without one, somebody can still ask, and the
+  page says that a release would wait.
+
+**Ask everybody who can approve, or one person by name.** `POST …/releases` takes `to`, the id of one of the `approvers` with 0 versions.
+Then only this person gets the notice. Everybody else who can approve it still sees the request on the page and can decide, because the
+person may be on holiday. Somebody who may not approve it is refused with the reason `cannot_approve`, and so is any `to` in a request that is
+only for tests. If nobody but the person who asks could approve it, the page says so: they ask first, and then approve it themselves. When nobody knows who
+wrote some of it, somebody else has to ask or to approve, and the page says that instead.
+
+**The page begins with what the agent did.** When every case passed in every run, it shows up to three cases in words: what the case is,
+what has to come out, and that it came out every time. Whole pieces of work come before tests of one rule, and tests by hand before those that
+a program made. When a case failed, the report below says which.
 
 **A change after the approval makes it invalid.** A release is about the digest of the files. One changed byte gives another digest: the
 page says so, nobody can sign it, and the next request takes the place of the old one. When somebody restores exactly the approved files,
@@ -112,7 +130,7 @@ Everybody hears in the app and by email, and can switch each of the two off in t
 
 | What happened | Who hears it | Notice |
 | --- | --- | --- |
-| Somebody asked for a release | every Owner and Admin who can approve exactly this one, because they changed nothing in it | `studio.release.waits`. The email goes out at once |
+| Somebody asked for a release | every Owner and Admin who can approve exactly this one, because they changed nothing in it. When the request names one of them, only that person | `studio.release.waits`. The email goes out at once |
 | It was approved, or signed | whoever asked for it | `studio.release.decided`. The email waits ten minutes, so that the approval and the signature are often one email |
 | It was refused | whoever asked for it, and whoever had approved it | the same |
 | It was taken back | whoever asked for it, approved it and signed it | the same |

@@ -1,0 +1,44 @@
+/* The page of the next release: what the agent did and what is still missing on one side, and the request on the other. */
+.release-next { display: grid; min-width: 0; gap: 1.5rem 2rem; }
+@media (min-width: 68rem) {
+  .release-next:has(> .ask-card) { grid-template-columns: minmax(0, 1fr) 24.5rem; align-items: start; }
+}
+
+.release-cases { width: 100%; margin-top: .5rem; border-collapse: collapse; font-size: var(--fs-label); }
+.release-cases th, .release-cases td { padding: .875rem 1rem .875rem 0; border-top: 1px solid var(--border); text-align: start; font-weight: 400; vertical-align: top; overflow-wrap: anywhere; }
+.release-cases thead th { padding-block: .5rem; border-top: 0; color: var(--text-secondary); font-size: var(--fs-label-sm); }
+.release-cases td:last-child { color: var(--success-text); font-weight: 600; }
+.release-cases td:last-child svg { display: inline; margin-inline-end: .5rem; vertical-align: -.1875rem; }
+@media (max-width: 43rem) {
+  .release-cases thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .release-cases tr { display: grid; gap: .125rem; padding-block: .75rem; border-top: 1px solid var(--border); }
+  .release-cases tbody th, .release-cases td { padding: 0; border: 0; }
+  .release-cases tbody th { font-weight: 600; }
+}
+
+.release-needs { display: grid; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0 2rem; }
+.release-needs > li { display: flex; min-width: 0; gap: .875rem; padding-block: 1rem; border-top: 1px solid var(--border); }
+.release-needs > li > span { display: grid; width: 2.25rem; height: 2.25rem; flex: none; place-items: center; border-radius: 999px; }
+.release-needs > [data-look='there'] > span { background: var(--accent-solid); color: var(--on-accent); }
+.release-needs > [data-look='next'] > span { background: var(--info-tint); color: var(--info-text); }
+.release-needs > [data-look='missing'] > span { border: 1.5px dashed var(--destructive-text); color: var(--destructive-text); }
+
+.ask-card { overflow: hidden; border: 1px solid color-mix(in srgb, var(--product-studio) 30%, var(--border)); border-radius: 1.125rem; background: var(--surface-raised); box-shadow: var(--shadow-lift-1); }
+.ask-card > h3 { display: flex; align-items: center; gap: .625rem; padding: .6875rem 1.25rem; background: var(--product-studio-tint); color: var(--product-studio); font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; }
+.ask-card > div { padding: 1.125rem 1.25rem 1.25rem; }
+.ask-people { min-width: 0; }
+.ask-people > div { display: grid; max-height: 21rem; gap: .375rem; margin-top: .5rem; overflow-y: auto; }
+.ask-people label, .ask-people div > p { position: relative; display: flex; align-items: center; gap: .75rem; padding: .75rem .875rem; border: 1px solid var(--border); border-radius: .75rem; }
+.ask-people label { cursor: pointer; }
+.ask-people label:hover { border-color: var(--border-control); }
+.ask-people label:has(:checked) { border-color: var(--product-studio); background: color-mix(in srgb, var(--product-studio-tint) 45%, var(--surface-raised)); box-shadow: inset 0 0 0 1px var(--product-studio); }
+.ask-people label:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.ask-people input { order: 3; width: 1.125rem; height: 1.125rem; flex: none; accent-color: var(--product-studio); outline: none; }
+.ask-people div > p { border-color: transparent; color: var(--text-secondary); }
+.ask-people strong { display: block; font-size: var(--fs-label); font-weight: 600; overflow-wrap: anywhere; }
+.ask-people small { display: block; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.25rem; }
+.ask-face { display: grid; width: 2.5rem; height: 2.5rem; flex: none; place-items: center; border-radius: 999px; background: var(--product-studio-tint); color: var(--product-studio); font-size: var(--fs-label-sm); font-weight: 600; }
+.ask-people div > p .ask-face { background: var(--surface-sunken); color: var(--text-secondary); }
+@media (forced-colors: active) {
+  .ask-people label:has(:checked) { outline: 2px solid Highlight; outline-offset: -2px; }
+}

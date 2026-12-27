@@ -181,7 +181,7 @@ test('an approval that waits comes first, and is gone once it is given; a viewer
 
   const viewer = team.people['viewer@acme.test']!
   await viewer.page.goto(homePath(team.orgSlug))
-  await expect(viewer.page.locator('[data-home-line]')).toHaveText(en('web.home.line.look'))
+  await expect(viewer.page.locator('[data-home-line]')).toContainText(en('web.home.line.look'))
   await expect(box(viewer.page)).toHaveCount(0)
   await expect(viewer.page.locator('[data-home-product]')).toHaveCount(0)
   await expect(viewer.page.locator('[data-home-setup]')).toHaveCount(0)
@@ -230,7 +230,7 @@ test('a page that does not load says so and is there again after one press', asy
 
 test('a chat that cannot begin keeps its message, and another page can be looked at meanwhile', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/status of 503/)
-  const mine = workspace({ name: 'Personal Workspace', repositories: [], owner: { userId: org.owner.userId, displayName: 'Olivia Owner', left: false }, lastActiveAt: null, cowork: { canRun: true } })
+  const mine = workspace({ name: 'Chats', repositories: [], owner: { userId: org.owner.userId, displayName: 'Olivia Owner', left: false }, lastActiveAt: null, cowork: { canRun: true } })
   let release!: () => void
   const held = new Promise<void>((resolve) => { release = resolve })
   const starts: string[] = []

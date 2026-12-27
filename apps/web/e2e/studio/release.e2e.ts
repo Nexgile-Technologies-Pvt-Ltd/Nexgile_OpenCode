@@ -6,7 +6,7 @@
  * - A change after the approval, a request that is old, whoever wrote something, in a file or in the map, and cannot approve, two people at once,
  *   tests that failed.
  * - Whoever approved it leaves the organisation before the signature.
- * - Whoever can approve it hears of it in their inbox, and whoever asked hears the answer (#1580).
+ * - Whoever can approve it hears of it in their inbox, and whoever asked hears the answer (#1580). One person asked by name hears it alone.
  * - A key that stays with the customer: a private key does not leave the browser, a wrong signature, the right one.
  * - A team of agents beside one agent alone: the numbers, and a reason when it is not better (TMS-2).
  * - Two projects with one package name: both pages say from which project the release came that this one replaces (#1483).
@@ -414,6 +414,52 @@ test('a second person hears that it waits, opens it from the inbox and approves 
   await page.goto('/account/notifications')
   for (const type of ['waits', 'decided']) await expect(page.getByText(en(`web.notifications.types.studio.release.${type}.title`), { exact: true }).first()).toBeVisible()
   await expectNoSidewaysScroll(page, 'the settings of the notifications')
+})
+
+test('the request goes to one person by name: whoever changed something cannot be chosen, and the others hear nothing', async ({ page, org, addMember, browser }) => {
+  const MIA = 'member@acme.test'
+  const waits = (on: Page): Locator => on.locator('[data-inbox-item]').filter({ hasText: en('web.notifications.types.studio.release.waits.title') })
+  const project = await readyProject(page, org, addMember)
+  await addMember(org, MIA, 'admin')
+  // the owner changes a sentence, so the report is about the files after that
+  await save(page.request, org, project, (now) => changed(now, 'agent-package.yaml', 'the refund is booked.', 'the refund is booked the same day.'))
+  await addReport(page.request, org, project)
+  await pageOf(browser, EDITOR, releasesPath(org, project), async (theirs) => {
+    const card = theirs.locator('[data-ask-card]')
+    const [adam, mia] = ['Adam Admin', 'Mia Member'].map((name) => card.locator('[data-approver]').filter({ hasText: name }))
+    // what the agent did stands above, in words
+    await expect(part(theirs, 'cases').locator('[data-release-case]')).toHaveCount(2)
+    await expect(part(theirs, 'cases')).toContainText('The result is “booked”. “Book a refund” runs once.')
+    await expect(theirs.locator('[data-release-places="0"]')).toContainText('No Runtime is connected yet')
+    // whoever comes first, unless somebody is chosen
+    await expect(card.locator('[data-approver="any"] input')).toBeChecked()
+    await expect(card.locator('[data-approver]')).toHaveCount(3)
+    await expect(card.locator('[data-cannot-approve]')).toHaveCount(1)
+    await expect(card.locator('[data-cannot-approve]')).toContainText('Cannot approve: changed one version of it.')
+    await expect(card.locator('[data-cannot-approve] input')).toHaveCount(0)
+    await card.locator('[data-approver="any"] input').focus()
+    await theirs.keyboard.press('ArrowDown')
+    await expect(adam!.locator('input')).toBeChecked()
+    await expect(card.getByRole('button')).toHaveText('Ask Adam Admin')
+    await mia!.click()
+    await expect(card.getByLabel('What should Mia Member know?')).toBeVisible()
+    await words(theirs, 'ask').fill('Only the text about the project is new.')
+    await expectAccessible(theirs)
+    await shot(theirs, 'ask-one')
+    await theirs.setViewportSize({ width: 320, height: 700 })
+    await expectNoSidewaysScroll(theirs, 'the request for a release')
+    await shot(theirs, 'ask-one-phone')
+    await card.getByRole('button', { name: 'Ask Mia Member' }).click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'asked')
+  })
+  await pageOf(browser, MIA, '/inbox', async (hers) => {
+    await expect(waits(hers).filter({ hasText: 'Refund a customer' }).first()).toBeVisible({ timeout: 15_000 })
+    await waits(hers).filter({ hasText: 'Refund a customer' }).first().getByRole('link').click()
+    await expect(state(hers)).toHaveAttribute('data-state', 'asked')
+    await expect(hers.locator('[data-approve]')).toBeVisible()
+  })
+  const { items } = await as(ADMIN, (admin) => platformClient(admin).call('me.notifications.list', { query: { orgId: org.id } }))
+  expect(items.filter(({ type }) => type === 'studio.release.waits')).toEqual([])
 })
 
 test('a team that is not better than one agent: both beside each other, and a reason from a second person', async ({ page, org, addMember, browser }) => {

@@ -128,6 +128,28 @@ describe('an entry', () => {
     for (const method of ['key', 'match', 'description', 'model', 'person']) for (const share of [null, 0.976]) expect(textOf(view(entry({ origins: [{ ...origin, foundBy: { method, share, model: null } }] }))), method).not.toMatch(RAW)
   })
 
+  test('the words of the procedure stand beside what the agent makes of them, and each kind says what that is', () => {
+    const origin = { kind: 'document', ref: 'Handbook.pdf', place: 'page 4', quote: 'Two people decide.', access: 'open' as const, file: null, readAt: null, foundBy: null }
+    const markup = view(entry({ origins: [origin] }))
+    const pair = markup.slice(markup.indexOf('class="rule-pair"'))
+    expect(pair.indexOf('data-entry-part="source"')).toBeLessThan(pair.indexOf('data-entry-part="says"'))
+    expect(textOf(pair)).toContain('Your procedure says Handbook.pdf, page 4 Two people decide.')
+    // what no document says has no procedure
+    const service = textOf(view(entry({ origins: [{ ...origin, kind: 'service', ref: 'shop' }] })))
+    expect(service).toContain('Where it comes from the service shop, page 4')
+    expect(service).not.toContain('Your procedure says')
+    const says = Object.fromEntries((['object', 'link', 'read', 'rule', 'action'] as const).map((kind) => [kind, textOf(view(entry({ kind }))).match(/The agent (?:will|may) [a-z ]+?(?= [A-Z])/)?.[0]]))
+    expect(says).toEqual({ object: 'The agent will know this', link: 'The agent will know this', read: 'The agent may look this up', rule: 'The agent will decide like this', action: 'The agent will do this' })
+  })
+
+  test('a question and a guess lead to the field that they are about, for who decides; a warning is only read', () => {
+    const point = (kind: 'question' | 'guess' | 'warning', field?: string) => ({ kind, code: kind, risk: 'high' as const, text: 'How much in a day?', ...(field && { field }) })
+    const one = entry({ open: [point('question', 'limit.max'), point('guess'), point('warning', 'limit')] })
+    const asked = view(one, { onAnswer: () => {} })
+    expect([...asked.matchAll(/data-answer-point="([^"]*)"[^>]*>([^<]+)</g)].map(([, field, words]) => [field, words])).toEqual([['limit.max', 'Answer it'], ['', 'Change it']])
+    expect(view(one)).not.toContain('data-answer-point')
+  })
+
   test('who uses it, and that nothing does', () => {
     expect(view(entry({ inPackage: true }))).toMatch(/data-entry-uses="[1-9]/)
     expect(textOf(view(entry({ inPackage: true })))).toContain('Workflow Refund a customer')

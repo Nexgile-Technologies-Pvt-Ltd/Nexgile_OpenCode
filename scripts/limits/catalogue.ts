@@ -505,6 +505,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.git.*', 'STU-11'],
   ['studio.home.get', 'STU-1'],
   ['studio.map.*', 'ONT-6'],
+  ['studio.progress.*', 'STU-1'],
   ['studio.store.*', '#1775'],
   ['studio.texts.*', '#1771'],
   ['studio.agents.*', '#1770'],

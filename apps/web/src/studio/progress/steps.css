@@ -1,0 +1,41 @@
+/* The five steps from a procedure to a release: in the header of a project, and as a line of five parts in a list. */
+.studio-steps ol { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .625rem; }
+.studio-steps a { display: flex; min-width: 0; min-height: 2.75rem; align-items: center; gap: .625rem; padding: .25rem .25rem .625rem 0; border-bottom: 3px solid color-mix(in srgb, var(--product-studio) 20%, var(--product-studio-tint)); color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.25rem; }
+.studio-steps a > span:first-child { display: grid; width: 1.75rem; height: 1.75rem; flex: none; place-items: center; border: 1px solid var(--border-control); border-radius: 999px; background: var(--surface-raised); font-size: var(--fs-label-sm); font-weight: 600; }
+.studio-steps a svg { width: .875rem; height: .875rem; }
+.studio-steps b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.studio-steps a:hover { color: var(--foreground); }
+.studio-steps [data-done='true'] a { border-bottom-color: var(--product-studio); color: var(--foreground); }
+.studio-steps [data-done='true'] a > span:first-child, .studio-steps a[aria-current] > span:first-child { border-color: var(--product-studio); background: var(--product-studio); color: var(--on-product); }
+.studio-steps a[aria-current] { border-bottom-color: var(--product-studio); color: var(--foreground); }
+.studio-steps a[aria-current] b { font-weight: 650; }
+.studio-steps a:focus-visible { border-radius: .375rem; outline: 2px solid var(--product-studio); outline-offset: 2px; }
+@media (max-width: 40rem) {
+  .studio-steps ol { gap: .25rem; }
+  .studio-steps a { flex-direction: column; gap: .25rem; padding: .125rem 0 .375rem; font-size: .75rem; line-height: 1rem; text-align: center; }
+}
+
+.studio-step-line { display: grid; max-width: 18.5rem; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem; }
+.studio-step-line i { height: .3125rem; border-radius: 999px; background: color-mix(in srgb, var(--border-control) 35%, var(--surface-raised)); }
+.studio-step-line i[data-done='true'] { background: var(--product-studio); }
+
+/* The header of a project: on the tint of Studio, low enough to leave the room to the work below. */
+.studio-head { display: flex; min-width: 0; flex-shrink: 0; flex-direction: column; gap: .625rem; padding: .75rem clamp(1rem, 3vw, 2rem) 0; background: var(--product-studio-tint); }
+.studio-head-top { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+.studio-also { display: flex; min-width: 0; flex-wrap: wrap; margin-inline-start: auto; }
+.studio-also a { display: inline-flex; min-height: 2.25rem; align-items: center; gap: .375rem; padding-inline: .625rem; border-radius: .5rem; color: var(--text-secondary); font-size: var(--fs-label-sm); font-weight: 500; }
+.studio-also a:hover { background: color-mix(in srgb, var(--product-studio) 9%, transparent); color: var(--foreground); }
+.studio-also a[aria-current] { background: var(--surface-raised); color: var(--foreground); font-weight: 600; }
+.studio-also a[aria-current] svg { color: var(--product-studio); }
+.studio-also a:focus-visible { outline: 2px solid var(--product-studio); outline-offset: -1px; }
+@media (max-width: 40rem) {
+  .studio-head-top > :last-child { margin-inline-start: auto; }
+  .studio-also { order: 3; width: calc(100% + .8rem); margin-inline: -.4rem; justify-content: space-between; }
+  .studio-also a { padding-inline: .4rem; }
+  .studio-also svg { display: none; }
+}
+@media (forced-colors: active) {
+  .studio-steps a[aria-current], .studio-also a[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .studio-steps [data-done='true'] a > span:first-child, .studio-step-line i { border: 1px solid CanvasText; }
+  .studio-step-line i[data-done='true'] { background: Highlight; forced-color-adjust: none; }
+}

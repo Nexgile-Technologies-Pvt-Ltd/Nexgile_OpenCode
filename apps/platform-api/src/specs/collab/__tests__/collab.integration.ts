@@ -23,7 +23,7 @@ import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember,
 import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
 import { applyServerChange, notifyRightsChanged, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
-import { compactDocument, loadDocument, readStoredAfter, storeUpdates } from '../persistence.ts'
+import { compactDocument, loadDocument, loadDocumentInTx, readStoredAfter, storeUpdates } from '../persistence.ts'
 import { registerCollabRightsHooks } from '../rights.ts'
 import { setActiveCollabService } from '../service.ts'
 import { issueTicket, ticketHash } from '../tickets.ts'
@@ -495,6 +495,21 @@ describe('storage', () => {
     expect([x?.seeded, y?.seeded].filter(Boolean).length).toBe(1)
     const markdown = ((await w.t.admin`select markdown as content from spec_documents where id = ${doc.id}`) as Array<{ content: string }>)[0]!.content
     expect(await storedMarkdown(doc.id, doc.kind)).toBe(markdown)
+  })
+
+  test('a version of a document nobody opened yet, while somebody opens it: both go through', async () => {
+    const { spec, documents } = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, ownerActor, projectId, { name: 'Opened meanwhile', type: 'feature', description: 'Approve' }), { userId: P.owner.userId })
+    // another test counts on being the newest
+    await w.t.admin`update specs set updated_at = now() - interval '1 day' where id = ${spec.id}`
+    const { id } = documents[0]!
+    let opened: ReturnType<typeof loadDocument> | undefined
+    await w.t.db.withOrg(A, async (tx) => {
+      await tx.named('test.hold')`select 1 from spec_documents where id = ${id} for update`
+      opened = loadDocument(w.t.db, A, id)
+      await until(async () => (await scalar(w.t.admin`select count(*)::int as n from pg_locks where not granted and pid in (select pid from pg_stat_activity where datname = current_database())`)) > 0, 'the other one waits')
+      expect(await loadDocumentInTx(tx, id)).toMatchObject({ documentId: id, seeded: true })
+    })
+    expect(await opened).toMatchObject({ documentId: id, seeded: false })
   })
 
   test('an approved document stores nothing (locked); a deleted one is gone', async () => {

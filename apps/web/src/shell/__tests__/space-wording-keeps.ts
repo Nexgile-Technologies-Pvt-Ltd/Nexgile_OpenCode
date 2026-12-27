@@ -111,6 +111,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.releases.key.noneView': 'team',
   'studio.releases.need.person.alone': 'organisations',
   'studio.releases.need.person.missing': 'team',
+  'studio.releases.need.place.none': 'team',
+  'studio.releases.refused.cannotApprove': 'team',
   'studio.releases.review.not.role': 'team',
   'studio.releases.sign.notForRole': 'team',
 

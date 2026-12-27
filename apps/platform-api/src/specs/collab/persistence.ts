@@ -78,6 +78,8 @@ export async function loadDocumentInTx(tx: OrgTx, documentId: string): Promise<L
   let snapshot = await latestSnapshot(tx, documentId)
   let seeded = false
   if (!snapshot) {
+    // The row first: a version holds it when it comes here (`writeDocumentVersion`), and the snapshot below needs it to stay
+    await tx.named('specs.collab.seed.document')`select 1 from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for key share`
     await tx.named('specs.collab.seed.lock')`select pg_advisory_xact_lock(hashtextextended(${lockKey('seed', documentId)}, 0))`
     snapshot = await latestSnapshot(tx, documentId)
     if (!snapshot) {

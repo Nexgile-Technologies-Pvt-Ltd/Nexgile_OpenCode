@@ -77,7 +77,7 @@ async function expectAccessible(page: Page): Promise<void> {
 
 test('from the start page to a new project, and from the list to the refund example, which says who decides', async ({ page, org }) => {
   await page.goto(studioPaths.home(org.slug))
-  await page.getByRole('button', { name: en('studio.projects.new') }).click()
+  await page.locator('[data-studio-new]').click()
   const dialog = page.getByRole('dialog', { name: en('studio.projects.new') })
   await dialog.getByRole('button', { name: en('studio.projects.make') }).click()
   await expect(dialog.getByText(en('studio.projects.titleMissing'))).toBeVisible()

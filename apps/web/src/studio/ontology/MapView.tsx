@@ -20,7 +20,7 @@ import { studioProjectPath } from '../paths'
 import { keptCount, useKeepPlace } from '../kept-place'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
-import { Decisions } from './Decisions'
+import { Decisions, type DecisionsHandle } from './Decisions'
 import { EntryStore } from './entry-store'
 import { entryName } from './entry-words'
 import { EntryView } from './EntryView'
@@ -83,6 +83,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
   // --- The focus follows what the person does, and stays where it is when a page opens by its address ---------------------------------------
 
   const heading = useRef<HTMLHeadingElement>(null)
+  const decisions = useRef<DecisionsHandle>(null)
   /** Of the last press, until the page shows what it was for. */
   const moving = useRef<TakeFocus | null>(null)
   const move = (focus = focusLater()) => { moving.current = focus }
@@ -205,8 +206,9 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
                 ref={heading} client={client} params={params} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={mayDecide} model={read.package.model} hrefOf={hrefOf}
                 tableHref={tableHrefOf(shown.entry!)}
                 onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
+                {...(mayDecide && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
               >
-                {mayDecide && <Decisions key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} projectId={params.projectId} roles={roles} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
+                {mayDecide && <Decisions ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} projectId={params.projectId} roles={roles} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
               </EntryView>
             )}
           </>
@@ -233,6 +235,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
           <EmptyState icon={MapIcon} data-map-start={waiting}>
             <h2 ref={finished} tabIndex={-1} className="text-label-lg font-semibold outline-none">{done ? done.words : t('studio.map.start.title')}</h2>
             <p className="max-w-md text-label text-secondary">{waiting > 0 ? t(mayDecide ? 'studio.map.start.waiting' : 'studio.map.start.waitingView', { count: waiting, number: formatNumber(waiting) }) : t('studio.map.start.nothing')}</p>
+            {!done && <p className="max-w-md text-label-sm text-secondary">{t('studio.map.start.about')}</p>}
             {first && waiting > 0 && filters.state === 'open' && <PrimaryButton onClick={() => { move(); setDone(null); navigateShell(hrefOf(first)) }} data-map-begin="">{t(mayDecide ? 'studio.map.start.begin' : 'studio.map.start.look')}</PrimaryButton>}
             {isFinished && <p className="min-[50rem]:hidden">{back}</p>}
           </EmptyState>

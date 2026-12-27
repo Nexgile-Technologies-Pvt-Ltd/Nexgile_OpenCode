@@ -8,13 +8,15 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../../shell/platform'
 import { REFUND_MODEL } from '../../tests/__tests__/made-up'
+import { whoMayApprove } from '../AskCard'
+import { casesOf } from '../Cases'
 import { isPrivateKey, Keys } from '../KeyPage'
 import { Overview } from '../Overview'
 import { placeOf, queryOf, type ReleasesPlace } from '../place'
 import { releaseProblem } from '../problems'
 import { Gaps, OneRelease } from '../ReleasePage'
 import { isOver, nameOf, stateWords } from '../words'
-import { AT, BROKEN, details, KEY, needs, OLIVIA, page, place, PUBLISHED, release, report, said, signing, testRun } from './made-up'
+import { AT, BROKEN, details, EDDIE, KEY, needs, OLIVIA, page, place, PUBLISHED, release, report, said, signing, testRun } from './made-up'
 
 setupI18n()
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
@@ -36,18 +38,64 @@ const contains = (shown: string, parts: readonly string[]) => {
 }
 
 describe('the next release', () => {
-  const show = (more: Partial<StudioReleasePage> = {}, props: Partial<ComponentProps<typeof Overview>> = {}) => whole(html(<Overview {...shared} page={page(more)} list={{ releases: [], next: null }} onAsked={() => {}} {...props} />))
+  const show = (more: Partial<StudioReleasePage> = {}, props: Partial<ComponentProps<typeof Overview>> = {}) => whole(html(<Overview {...shared} page={page(more)} model={REFUND_MODEL} list={{ releases: [], next: null }} onAsked={() => {}} {...props} />))
   const missing = (shown: string) => [...shown.matchAll(/data-need="(\w+)" data-ok="false"/g)].map(([, code]) => code)
 
   test('nothing is missing: one form asks for it, and each condition says that it is there', () => {
     const shown = show()
     contains(shown, [
       'Next release: refund 1.4.0, from version 7 of the project', 'The last release for the real work is 1.3.0, made from version 4 of the project.', 'The check found no errors.', 'All 5 entries are approved.',
-      'The test report for exactly these files passes all rules.', 'The number 1.4.0 is free.', '2 people can approve it.', 'There is a key to sign with.', 'What is this release for?', 'There is no release yet.',
+      'The test report for exactly these files passes all rules.', 'The number 1.4.0 is free.', '2 people can approve it.', 'There is a key to sign with.', 'A place to run finance in Plant one', 'What should Olivia Owner know?', 'Ask Olivia Owner', 'There is no release yet.',
     ])
     expect(shown).toContain('data-ask-form="real"')
     expect(shown.match(/data-need="\w+" data-ok="true"/g)!.length).toBe(6 + 3)
     expect(shown).not.toContain('data-need-link')
+  })
+  test('who can approve: nobody has to choose one of several, whoever changed something is there and cannot be chosen, and nobody is asked who is the only one', () => {
+    const mia = { person: { id: IDS.acme, name: 'Mia <b>Admin</b>' }, role: 'admin' as const, versions: 0 }
+    const olivia = { person: OLIVIA, role: 'owner' as const, versions: 0 }
+    const both = show({ approvers: [olivia, mia, { person: EDDIE, role: 'admin', versions: 3 }] })
+    contains(both, ['Whoever comes first All 2 of them are told, and one yes is enough.', 'OO Olivia Owner Owner. Changed nothing in it.', 'Mia <b>Admin</b> Admin.', 'Eddie <b>Editor</b> Admin. Cannot approve: changed 3 versions of it.', 'What is this release for?', 'Ask for the release'])
+    expect([...both.matchAll(/data-approver="([\w-]+)"/g)].map(([, id]) => id)).toEqual(['any', OLIVIA.id, mia.person.id])
+    expect(both.match(/type="radio"/g)).toHaveLength(3)
+    expect(both).toMatch(/data-approver="any"><input type="radio"[^>]*checked=""/)
+    expect(both).toContain(`data-cannot-approve="${EDDIE.id}"`)
+    // one alone is chosen already
+    const one = show({ approvers: [olivia, { person: EDDIE, role: 'owner', versions: 1 }] })
+    expect(one).toMatch(new RegExp(`data-approver="${OLIVIA.id}"><input type="radio"[^>]*checked=""`))
+    contains(one, ['Cannot approve: changed one version of it.', 'What should Olivia Owner know?'])
+    expect(one).not.toContain('data-approver="any"')
+    // nobody approves anything in a personal space
+    expect(show({ approvers: [] })).not.toContain('data-approvers')
+  })
+  test('the person who asks is no choice, and reads that they can approve it themself when nobody else can', () => {
+    const mia = { person: { id: IDS.acme, name: 'Mia Admin' }, role: 'admin' as const, versions: 0 }
+    const me = { person: OLIVIA, role: 'owner' as const, versions: 0 }
+    expect(whoMayApprove([me, mia, { person: EDDIE, role: 'admin', versions: 2 }], OLIVIA.id)).toEqual([mia])
+    expect(whoMayApprove([me], null)).toEqual([me])
+  })
+  test('what the agent did: whole pieces of work first, in words, and nothing when a case failed or there are no words', () => {
+    expect(casesOf(i18n.t, REFUND_MODEL)).toEqual([
+      { id: 'large-refund-refused', title: 'Above 500 euros a person decides, and a no is a no', expected: 'It stops without a result. “Book a refund” never runs.' },
+      { id: 'small-refund', title: 'A small refund is booked without a person', expected: 'The result is “booked”. “Book a refund” runs once.' },
+    ])
+    const small = REFUND_MODEL.tests['small-refund']!
+    const changed = (test: Partial<typeof small>) => casesOf(i18n.t, { ...REFUND_MODEL, tests: { a: { ...small, made_from: 'x' }, b: { ...small, ...test } } as unknown as typeof REFUND_MODEL.tests })
+    expect(changed({}).map(({ id }) => id)).toEqual(['b', 'a'])
+    expect(changed({ expect: {} }).map(({ id }) => id)).toEqual(['a'])
+    expect(changed({ expect: { state: 'done', actions: [{ action: 'gone', times: 3 }] } })[0]!.expected).toBe('“gone” runs 3 times.')
+    const shown = show()
+    contains(shown, ['The agent did what it should 1,200 cases, 6,000 runs, and the right result each time. All cases', 'A small refund is booked without a person The result is “booked”.'])
+    // a report that is not enough, and none at all
+    for (const report of [BROKEN, null]) expect(show({ report })).not.toContain('data-release-part="cases"')
+    expect(show({}, { model: { ...REFUND_MODEL, tests: {} } })).not.toContain('data-release-part="cases"')
+  })
+  test('without a Runtime anybody can ask, and reads that a release would wait', () => {
+    const shown = show({ places: [] })
+    contains(shown, ['A place to run No Runtime is connected yet, so a release would wait.', 'Go to the Runtimes'])
+    expect(shown).toContain('data-ask-form="real"')
+    // alone in a personal space nothing is released for the real work
+    expect(show({ places: [] }, { isPersonal: true })).not.toContain('data-release-places')
   })
   test('each missing condition has a sentence what to do, and then nobody can ask', () => {
     const finding = { code: 'refs.tool', severity: 'error' as const, file: 'agents/a.yaml', path: ['tools', 0], line: 3, message: 'There is no tool "x".', fix: 'Write its name.' }
@@ -85,7 +133,7 @@ describe('the next release', () => {
   test('other numbers and words of the conditions', () => {
     contains(show({ needs: needs({ number: { problem: 'draft' }, tests: { reasons: [] } }), package: { name: 'refund', version: '1.4.0-draft.2+b1' }, before: null }), ['The number 1.4.0-draft.2+b1 is a draft. Write 1.4.0 into agent-package.yaml', 'There is no test report for these files yet.'])
     contains(show({ needs: needs({ number: { problem: 'missing' } }), package: null, report: null }), ['Next release, from version 7 of the project', 'The package has no name or no number yet.', 'There is no report for these files yet.'])
-    contains(show({ needs: needs().map((need) => (need.code === 'map' ? { ...need, total: 0 } : need)) }), ['This package has no business map'])
+    contains(show({ needs: needs().map((need) => (need.code === 'map' ? { ...need, total: 0 } : need)) }), ['This package has no rules of its own'])
     contains(show({ needs: needs().map((need) => (need.code === 'second_person' ? { ...need, people: 0 } : need)) }), ['A second person has approved exactly these files.'])
     // the names of the first hundred are here, and the number of all of them
     contains(show({ needs: needs({ map: { waiting: Array(100).fill('ontology/a.yaml'), left: 1_234, total: 1_300 } }) }), ['1,234 of 1,300 entries aren’t approved yet.'])
@@ -133,7 +181,7 @@ describe('the next release', () => {
 })
 
 describe('the test report', () => {
-  const show = (of = report(), mayAllow = true) => whole(html(<Overview {...shared} page={page({ report: of, may: { ask: true, askForTests: false, addReport: false, allow: mayAllow } })} list={{ releases: [], next: null }} onAsked={() => {}} />))
+  const show = (of = report(), mayAllow = true) => whole(html(<Overview {...shared} model={REFUND_MODEL} page={page({ report: of, may: { ask: true, askForTests: false, addReport: false, allow: mayAllow } })} list={{ releases: [], next: null }} onAsked={() => {}} />))
 
   test('says how old it is, how long it counts, who added it and what each rule says', () => {
     contains(show(), ['1,200 cases ran on', '6,000 runs in all.', 'That was 3 days ago.', 'It counts without a limit.', 'Eddie <b>Editor</b> added it as a file on', 'Studio can’t check that these tests really ran.', 'Models: model-a (2027-01)', 'Nothing forbidden happened: yes', 'Nothing got worse since the last release: yes', 'run with release 1.3.0 for comparison', 'Replacement model model-b: passed'])
@@ -164,7 +212,7 @@ describe('the test report', () => {
 
 describe('a proposed fix (#1767)', () => {
   const show = (of: StudioTestReport, addReport = true, props: Partial<ComponentProps<typeof Overview>> = {}) =>
-    whole(html(<Overview {...shared} {...props} page={page({ report: of, may: { ask: true, askForTests: false, addReport, allow: false } })} list={{ releases: [], next: null }} onAsked={() => {}} />))
+    whole(html(<Overview {...shared} {...props} model={REFUND_MODEL} page={page({ report: of, may: { ask: true, askForTests: false, addReport, allow: false } })} list={{ releases: [], next: null }} onAsked={() => {}} />))
   const [open, locked] = BROKEN.notPassed as [StudioTestReport['notPassed'][number], StudioTestReport['notPassed'][number]]
 
   test('is offered beside tests that did not pass, also when some of them are locked', () => {
@@ -186,7 +234,7 @@ describe('a proposed fix (#1767)', () => {
 })
 
 describe('the tests in a connected Runtime', () => {
-  const show = (tests: Partial<StudioReleasePage['tests']>, more: Partial<StudioReleasePage> = {}) => whole(html(<Overview {...shared} page={page({ report: null, tests: { places: [place()], last: null, ...tests }, ...more })} list={{ releases: [], next: null }} onAsked={() => {}} />))
+  const show = (tests: Partial<StudioReleasePage['tests']>, more: Partial<StudioReleasePage> = {}) => whole(html(<Overview {...shared} model={REFUND_MODEL} page={page({ report: null, tests: { places: [place()], last: null, ...tests }, ...more })} list={{ releases: [], next: null }} onAsked={() => {}} />))
   const mayNothing = { ask: false, askForTests: false, addReport: false, allow: false }
 
   test('are started where they ran last, else in the first Runtime that is there', () => {
@@ -378,6 +426,10 @@ describe('words, addresses and problems', () => {
   test('a package that is too large for the check: the page says so, and what to do', () => {
     const problem = releaseProblem(i18n.t, Object.assign(new Error('English of the server'), { name: 'ApiError', status: 400, code: 'validation_failed', details: { reason: 'too_long' } }))
     expect(problem).toEqual({ text: expect.stringMatching(/^This package is too large .* smaller/) })
+  })
+  test('somebody who was asked by name changed something meanwhile: the page says to choose somebody else', () => {
+    const refused = Object.assign(new Error('English of the server'), { name: 'ApiError', status: 400, code: 'validation_failed', details: { field: 'to', reason: 'cannot_approve' } })
+    expect(releaseProblem(i18n.t, refused)).toEqual({ text: expect.stringMatching(/^This person can’t approve it any more, .* Choose somebody else\.$/) })
   })
   test('what a person did is said until somebody else takes the release further', () => {
     const waits = { words: 'It waits for a second person now.', holds: 'asked' } as const

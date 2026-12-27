@@ -17,6 +17,29 @@ and by whom.
 The code is in `apps/platform-api/src/studio/projects`, the schemas are in `packages/platform-client/src/schemas/studio-projects.ts`, and
 the names come from [ADR 0033](../adr/0033-studio-runtime-and-adk.md).
 
+## The five steps
+
+Every project goes the same way, and the header of its page shows it: **Procedure**, **Rules**, **Try it**, **Tests**, **Release**. Each step
+is a link to the view where it is done, and nobody has to take them in this order. Everything else about the project ([the assistant](assistant.md),
+the documents, the tables, the code, the versions, Git) stands as a quiet link above them.
+
+| Step | It is done when |
+| --- | --- |
+| Procedure | The package has an agent or a workflow |
+| Rules | Every entry of the [business map](map-review.md) is approved, for exactly what its file says |
+| Try it | Somebody tried it, in the newest version or an earlier one. Passed tests count as well |
+| Tests | There is a [test report](test-report.md) about exactly these files, it passes, and it is not too old |
+| Release | The newest release is signed, not taken back, and is about exactly these files |
+
+So a change can open a step again: with other files, the tests have to run again and the release is an older one. The line beside the title
+says in words what comes next, such as "3 of 5 rules checked" or "Waits for the yes of a second person", and once it runs, where:
+"At work in Finance". An area that is only for tests counts as a trial, not as work.
+
+The first page of Studio shows the same for the projects that changed last, under **Agents at** and the name of the organisation. Both come from
+one route, `GET /api/v1/orgs/:orgId/studio/progress` (`apps/platform-api/src/studio/progress`). It reads what the [releases](studio-releases.md),
+the review and the [list of agents](agents-list.md) already know and keeps nothing of its own. Every member may ask it. `project` asks about one
+project, `limit` about up to 12.
+
 ## Versions
 
 - A version has a number that counts up in its project, who made it and when, one sentence, and the version it is based on. `madeBy` says

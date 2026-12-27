@@ -102,7 +102,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
         <h1 ref={heading} tabIndex={-1}>{name ? t(greeting.named, { name }) : t(greeting.plain)}</h1>
         <p data-home-line="">
           {waits ? t('web.home.waiting.count', { count: home.waitingTotal })
-            : invited ? invited
+            : invited ? <>{invited}{!mayStart && !start && ` ${t('web.home.line.look')}`}</>
             : !mayStart ? t('web.home.line.look')
               : order.current === 'first' && list && !org.personal ? t('web.home.line.open', { name: org.name }) : t('web.home.line.start')}
         </p>

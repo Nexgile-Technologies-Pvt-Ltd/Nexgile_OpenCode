@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoadingRows } from '../../shell/LoadingState'
 import { PAGE_STACK } from '../layout'
+import type { PackageModel } from '@nexgile/agent-spec/files'
 import type { StudioReleaseState } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -29,7 +30,7 @@ import { isOver, type Said } from './words'
 const LOOK_AGAIN_MS = 15_000
 const TESTS_AGAIN_MS = 3_000
 
-function All({ version, onOpen, ...shared }: ReleasesProps & { version: number; onOpen(id: string, words: string, holds: StudioReleaseState, focus: TakeFocus): void }) {
+function All({ version, model, onOpen, ...shared }: ReleasesProps & { version: number; model: PackageModel; onOpen(id: string, words: string, holds: StudioReleaseState, focus: TakeFocus): void }) {
   const { t } = useTranslation()
   const { client, params, onSay } = shared
   const read = useCallback(async (signal: AbortSignal) => {
@@ -54,7 +55,7 @@ function All({ version, onOpen, ...shared }: ReleasesProps & { version: number; 
     <>
       {error !== null && <Problem error={error} onRetry={again} />}
       {!value && error === null && <LoadingRows label={t('studio.releases.reading')} />}
-      {value && <Overview {...shared} {...value} onChanged={again} onAsked={({ id, forTests }, focus) => (forTests ? onOpen(id, t('studio.releases.done.askedForTests'), 'approved', focus) : onOpen(id, t('studio.releases.done.asked'), 'asked', focus))} />}
+      {value && <Overview {...shared} {...value} model={model} onChanged={again} onAsked={({ id, forTests }, focus) => (forTests ? onOpen(id, t('studio.releases.done.askedForTests'), 'approved', focus) : onOpen(id, t('studio.releases.done.asked'), 'asked', focus))} />}
     </>
   )
 }
@@ -96,7 +97,7 @@ export default function ReleasesView({ project, version, read, client = platform
         : place.page === 'key' ? <KeyPage {...shared} />
         : (
           <All
-            {...shared} version={version}
+            {...shared} version={version} model={read.package.model}
             onOpen={(id, words, holds, focus) => {
               if (!isStillThere()) return
               moving.current = focus

@@ -2,6 +2,7 @@
 import { LoadingRows } from '../../shell/LoadingState'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Check } from 'lucide-react'
 import { STUDIO_MAP_KINDS, STUDIO_MAP_LIMITS, STUDIO_MAP_RISKS, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SUMMARY } from '../layout'
@@ -12,6 +13,7 @@ import { useTypedSearch } from '../../shell/use-typed-search'
 import { entryName, kindWord, ownerWords, sourceWords } from './entry-words'
 import { waits, type MapSnapshot } from './map-store'
 import { FIELD, Marks, Problem } from './parts'
+import './rule-pair.css'
 import { filterCount, keyText, MAP_STATES, NO_FILTERS, sameKey, type MapFilters, type MapState } from './place'
 
 /** An entry that may be approved together with others: nothing that acts, no rule about money and no guess. */
@@ -88,6 +90,11 @@ export function MapFiltersBar({ snapshot: { about, filters }, onFilters }: Pick<
   )
 }
 
+/** Approved, or still to decide: what the state says in words beside it, or what the filter above the list says. */
+function Sign({ item }: { item: StudioMapItem }) {
+  return item.state === 'approved' ? <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" strokeWidth={2.5} /> : <span aria-hidden="true" className="map-row-sign" />
+}
+
 export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onRetry, chosen, onChoose, onLookAtChosen }: MapListProps): ReactNode {
   const { t } = useTranslation()
   const { about, entries, next, error, reading, filters } = snapshot
@@ -107,22 +114,22 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
             {entries.length === 0 && !reading && (
               <p className="rounded-lg border border-dashed border-border bg-sunken p-4 text-label-sm text-secondary" data-map-empty="">{t(isWhole ? 'studio.map.empty.map' : filters.state === 'open' && filterCount(filters) === 0 && filters.search === '' ? 'studio.map.empty.open' : 'studio.map.empty.filter')}</p>
             )}
-            <ul role="list" aria-label={t('studio.map.listLabel')} className="flex min-w-0 flex-col gap-1.5">
+            <ul role="list" aria-label={t('studio.map.listLabel')} className="flex min-w-0 flex-col gap-1">
               {entries.map((item) => {
                 const key = keyText(item)
                 const isOpen = sameKey(open, item)
                 const name = entryName(item)
                 return (
-                  <li key={key} className={`flex min-w-0 items-start gap-2 rounded-lg border p-2.5 ${isOpen ? 'border-accent bg-accent-tint' : 'border-border bg-raised hover:border-accent hover:bg-sunken'}`} data-map-row={key}>
-                    {onChoose && (mayGoTogether(item) ? (
+                  <li key={key} className="map-row" data-row-open={isOpen || undefined} data-map-row={key}>
+                    {onChoose !== null && mayGoTogether(item) ? (
                       // The whole edge of the row, so that a finger beside the box does not open the entry
-                      <label className="-my-2.5 -ms-2.5 -me-2 flex shrink-0 items-start self-stretch py-2.5 ps-2.5 pe-2">
+                      <label className="-my-2.5 -ms-3 -me-2 flex shrink-0 items-start self-stretch py-2.5 ps-3 pe-2">
                         <input type="checkbox" checked={chosen.has(key)} disabled={isFull && !chosen.has(key)} onChange={(event) => onChoose([item], event.target.checked)} aria-label={t('studio.map.together.choose', { name })} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" />
                       </label>
-                    ) : <span aria-hidden="true" className="size-4 shrink-0" />)}
+                    ) : <Sign item={item} />}
                     <ShellLink href={hrefOf(item)} onClick={onOpen} aria-current={isOpen ? 'true' : undefined} className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <Marks item={item} withState={withState && item.state !== 'draft'} />
                       <span dir="auto" className="text-label font-semibold wrap-anywhere">{name}</span>
+                      <Marks item={item} withState={withState && item.state !== 'draft'} />
                       <span dir="auto" className="text-label-sm text-secondary wrap-anywhere">{[ownerWords(t, item.owner), ...item.sources.slice(0, 2).map((source) => sourceWords(t, source))].join(', ')}</span>
                     </ShellLink>
                   </li>

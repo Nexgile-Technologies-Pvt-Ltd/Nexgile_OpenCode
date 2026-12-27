@@ -111,7 +111,7 @@ test('on for one organisation: the start page, the second approver, and the swit
       await expect(invite).toBeFocused({ timeout: 100 })
     }).toPass({ timeout: 15_000 })
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/members`)
+    await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/members#invite`)
     await expect(products.locator('[aria-current]')).toHaveCount(0)
 
     // A second admin: a release could be approved now

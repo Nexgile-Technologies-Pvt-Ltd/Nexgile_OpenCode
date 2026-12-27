@@ -6,7 +6,7 @@ You are the second person. Somebody made or changed an agent, and it works for r
 
 ## Approve entries of the business map
 
-Open the project, then **Business map**, and press **Begin with the first one**. You get the entries that wait for you, such as a refund that cannot be taken back. For each, ask:
+Open the project, then the step **Rules**, and press **Begin with the first one**. You get the entries that wait for you, such as a refund that cannot be taken back. For each, ask:
 
 1. Does the sentence beside it really say this?
 2. Is the limit one that you would defend?
@@ -16,7 +16,7 @@ Open the project, then **Business map**, and press **Begin with the first one**.
 
 ## Approve the release
 
-Open the address that you were sent, or **Releases** and the open request. Read from top to bottom:
+Open the address that you were sent, or the step **Release** and the open request. Read from top to bottom:
 
 | Part of the page | What to look for |
 | --- | --- |
@@ -32,7 +32,7 @@ More: [Releases in Studio](../studio-releases.md), [What a version changes](../c
 
 Press **Sign and publish**. The signature says to every Runtime that your company stands behind exactly these files. From then on nobody can change them, and a repair is a new number.
 
-**The first time:** your organisation needs a key. **Releases** says so and leads to **Signing key**. Give it a name, such as the one of your company. Then:
+**The first time:** your organisation needs a key. The step **Release** says so and leads to **Signing key**. Give it a name, such as the one of your company. Then:
 
 - Studio keeps the key, or your company keeps it and signs with its own tool. For real money, keep it yourself.
 - The administrator of the Runtime needs the *public* part of the key, which stands on this page. Their Runtime installs nothing that is signed with a key it does not know.

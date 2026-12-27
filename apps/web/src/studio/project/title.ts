@@ -9,7 +9,7 @@ import { shortName } from '../../shell/display'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { shellTitle, useWholeTitle } from '../../shell/titles'
 
-/** "Business map · Refund a customer": the view and its project. */
+/** "Rules · Refund a customer": the view and its project. */
 const OfView = createContext<string | null>(null)
 export const TitleOfView = OfView.Provider
 export const titleOfView = (view: string, project: string): string => `${view} · ${shortName(written(project))}`

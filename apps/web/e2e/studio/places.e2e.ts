@@ -46,7 +46,7 @@ async function goDownTo(page: Page, name: string, selector: string): Promise<num
   return top
 }
 async function goTo(page: Page, view: string): Promise<void> {
-  await page.getByRole('navigation', { name: en('studio.project.views.label') }).getByRole('link', { name: en(`studio.project.views.${view}`), exact: true }).click()
+  await page.locator(`[data-project-view="${view}"]`).click()
 }
 const twoDigits = (index: number) => String(index).padStart(2, '0')
 const things = (count: number) => [...Array.from({ length: count }, (_, index) => objectDraft(`thing-${twoDigits(index)}`, `Thing number ${twoDigits(index)}`)), ruleDraft('late-rule', 'A late rule')]

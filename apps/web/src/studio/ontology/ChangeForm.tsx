@@ -19,6 +19,8 @@ export interface ChangeFormProps {
   busy: boolean
   /** What the person wrote before and did not save. */
   first?: UnsavedChange | null
+  /** The field that the person came for, which gets the focus. */
+  about?: { field: string | null } | null
   /** The entry says something else than when they wrote it. */
   isOlder?: boolean
   /** What stands in the form and not in the entry. Null: nothing. */
@@ -32,7 +34,7 @@ export interface ChangeFormProps {
 const keyOf = (path: ValuePath) => path.map((name) => encodeURIComponent(String(name).toWellFormed())).join('/')
 const NOTHING: UnsavedChange = { whole: null, values: [], text: null }
 
-export function ChangeForm({ entry, busy, first, isOlder = false, onWrite, onSave, onCancel }: ChangeFormProps) {
+export function ChangeForm({ entry, busy, first, about = null, isOlder = false, onWrite, onSave, onCancel }: ChangeFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const fits = (one: NewValue) => hasPlace(first?.whole ?? entry.content, one)
@@ -52,6 +54,17 @@ export function ChangeForm({ entry, busy, first, isOlder = false, onWrite, onSav
     shownAs.current = isText
     form.current?.querySelector<HTMLElement>('input, textarea')?.focus()
   }, [isText])
+
+  useEffect(() => {
+    if (about === null || form.current === null) return
+    const { field } = about
+    const place = field === null ? null : [...form.current.querySelectorAll<HTMLElement>('[data-change-group], [data-change-value]')].find(({ dataset }) => dataset.changeGroup === field || dataset.changeValue?.split('.')[0] === field)
+    if (place instanceof HTMLDetailsElement) place.open = true
+    // a field that is not there yet can only be written as text, and the way to that stands below the others
+    const input = place?.matches('input, textarea, select') ? place : place?.querySelector<HTMLElement>('input, textarea, select') ?? form.current.querySelector<HTMLElement>(field === null ? 'input, textarea' : '[data-change-as-text], textarea')
+    input?.focus()
+    input?.scrollIntoView({ block: 'center' })
+  }, [about])
 
   const textOf = (one: Content) => new TextDecoder().decode(bytesOfDraft(file, one))
   const write = (next: UnsavedChange) => {

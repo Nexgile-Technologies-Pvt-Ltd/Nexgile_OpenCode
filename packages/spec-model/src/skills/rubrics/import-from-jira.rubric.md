@@ -1,6 +1,6 @@
 ---
 skill: builtin/import-from-jira
-version: 6
+version: 7
 points: 20
 pass: 15
 ---

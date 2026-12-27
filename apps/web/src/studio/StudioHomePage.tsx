@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } fr
 import { useTranslation } from 'react-i18next'
 import { Bot, Check, Info, Minus, Plus, ScrollText, Server, Store, type LucideIcon } from 'lucide-react'
 import { roleAllows, type StudioAction, type StudioHome } from '@nexgile/platform-client'
-import { PrimaryButton } from '../pages/page-parts'
+import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../pages/page-parts'
 import { settingsPath } from '../settings/registry'
 import { FeatureDisabledPage } from '../shell/FlagGate'
 import { flagsStore } from '../shell/flags'
@@ -27,7 +27,7 @@ import { Problem } from './changes/parts'
 import { DeletedProjects } from './project/DeletedProjects'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
-import { studioAgentsPath, studioRuntimesPath, studioSearchPath, studioStorePath, studioTextsPath } from './paths'
+import { studioAgentsPath, studioRuntimesPath, studioSearchPath, studioStartPath, studioStorePath, studioTextsPath } from './paths'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
 
@@ -92,7 +92,7 @@ function ApprovalNote({ home, orgSlug, mayInvite }: { home: StudioHome; orgSlug:
         {home.releaseApproval === 'personal_space' ? t('studio.home.approval.personalSpace') : t('studio.home.approval.oneApprover')}
       </p>
       {home.releaseApproval === 'one_approver' && mayInvite && (
-        <ShellLink href={settingsPath(orgSlug, 'members')} className="rounded-lg border border-border bg-raised px-3 py-2 font-medium text-accent hover:bg-accent-tint">{t('studio.home.approval.invite')}</ShellLink>
+        <ShellLink href={settingsPath(orgSlug, 'members', '#invite')} className="rounded-lg border border-border bg-raised px-3 py-2 font-medium text-accent hover:bg-accent-tint">{t('studio.home.approval.invite')}</ShellLink>
       )}
     </div>
   )
@@ -113,11 +113,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, s
   const heading = usePageHeadingFocus()
   const { home, projects, error, reading } = snapshot
   const mayCreate = home?.actions.includes('studio.project.create') === true
-  const newProject = mayCreate && (
-    <PrimaryButton onClick={onNew} className={HEADER_ACTION} data-studio-new="">
-      <Plus className="size-4 shrink-0" aria-hidden="true" />{t('studio.projects.new')}
-    </PrimaryButton>
-  )
+  const begin = mayCreate && <ShellLink href={studioStartPath(orgSlug)} className={`${PRIMARY_BUTTON_CLASS} ${HEADER_ACTION} inline-flex items-center`} data-studio-begin="">{t('studio.home.begin')}</ShellLink>
   return (
     <div className={STUDIO_PAGE} data-studio-home="" data-ready={home ? '' : undefined}>
       <header className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:gap-6">
@@ -130,7 +126,12 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, s
           <WayTo href={studioAgentsPath(orgSlug)} icon={Bot} name="agents">{t('studio.home.agents')}</WayTo>
           <WayTo href={studioTextsPath(orgSlug)} icon={ScrollText} name="texts">{t('studio.texts.title')}</WayTo>
           <WayTo href={studioRuntimesPath(orgSlug)} icon={Server} name="runtimes">{t('studio.home.runtimes')}</WayTo>
-          {projects.length > 0 && newProject}
+          {projects.length > 0 && mayCreate && (
+            <SecondaryButton onClick={onNew} className={HEADER_ACTION} data-studio-new="">
+              <Plus className="size-4 shrink-0" aria-hidden="true" />{t('studio.projects.new')}
+            </SecondaryButton>
+          )}
+          {projects.length > 0 && begin}
         </div>
       </header>
       {error !== null && <Problem error={error} reading={reading} onRetry={onRetry} />}
@@ -151,7 +152,8 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, s
                 <h2 id="studio-empty-heading" className="text-label-lg font-semibold">{t('studio.home.emptyTitle')}</h2>
                 <p className="text-label text-muted-foreground">{mayCreate ? t('studio.home.emptyCreate') : t('studio.home.emptyView')}</p>
               </div>
-              {newProject}
+              {begin}
+              {mayCreate && <button type="button" onClick={onNew} className="text-label-sm font-medium text-accent underline underline-offset-2" data-studio-new="">{t('studio.home.beginEmpty')}</button>}
               <p className="max-w-md text-label-sm text-muted-foreground">{mayCreate ? t('studio.home.emptyStore') : t('studio.home.emptyStoreView')} <ShellLink href={studioStorePath(orgSlug)} className="font-medium text-accent underline underline-offset-2" data-studio-empty-store="">{t('studio.home.toStore')}</ShellLink></p>
             </section>
           )}

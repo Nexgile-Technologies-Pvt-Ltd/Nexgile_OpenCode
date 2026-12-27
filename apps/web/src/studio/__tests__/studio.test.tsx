@@ -107,7 +107,7 @@ describe('the start page', () => {
     const one = homeOf('owner', { releaseApproval: 'one_approver' })
     const owner = render({ snapshot: ready(one), orgSlug: 'a b' })
     expect(owner).toContain('data-studio-approval="one_approver"')
-    expect(owner).toContain('href="/o/a%20b/settings/members"')
+    expect(owner).toContain('href="/o/a%20b/settings/members#invite"')
     const editor = render({ snapshot: ready(homeOf('editor', { releaseApproval: 'one_approver' })), mayInvite: false })
     expect(textOf(editor)).toContain('This organisation has only one owner or admin')
     expect(editor).not.toContain('settings/members')
