@@ -190,7 +190,7 @@ export async function recordUrgentFix(tx: OrgTx, w: UrgentFixWrites, actor: Spec
   const workItemId = body.workItemId ? await workItemOf(tx, projectId, body.workItemId) : undefined
   const { open } = await countFixes(tx, projectId, dayOf(w.now()))
   if (isBlocked(settings, open)) {
-    throw new ApiError('limit_reached', `${open} urgent fixes of this project still owe their spec.`, { details: { limit: 'open_urgent_fixes', max: settings.blockAt! } })
+    throw new ApiError('limit_reached', open === 1 ? '1 urgent fix of this project still owes its spec.' : `${open} urgent fixes of this project still owe their spec.`, { details: { limit: 'open_urgent_fixes', max: settings.blockAt! } })
   }
   const ownerId = body.ownerId?.toLowerCase() ?? actor.userId
   if (!(await mayOwn(tx, projectId, ownerId))) throw invalid('body.ownerId', 'must be a member of the project who may edit work items')

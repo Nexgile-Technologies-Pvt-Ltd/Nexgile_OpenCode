@@ -71,19 +71,34 @@ export interface UrgentFixRow {
 
 export const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
 
+/** The kind of the agent job that writes a draft (`URGENT_FIX_KIND` of draft.ts, which imports this file). */
+const DRAFT_KIND = 'urgent_fix'
+
 /**
  * The rows `where` picks (`f` is the fix; `tail` orders and limits them), newest first, each with the names a page shows
- * and the suggestions of its draft, counted in one read of the project's suggestions. `reports: false` leaves out what
+ * and the suggestions of its drafts, counted in one read of the project's suggestions. `reports: false` leaves out what
  * the agent wrote (the list does not show it).
+ *
+ * The suggestions of every draft count, not only those of the last one (#1827): a second draft reads the documents as they
+ * are and suggests nothing where the first one's suggestions were accepted, and the page and the export for an audit would
+ * then say that none was accepted. The drafts are the agent jobs that name the fix; the last one is on the row itself, so
+ * that it still counts when its job row is gone after a year.
  */
 export function fixesOf(tx: OrgTx, where: ReturnType<OrgTx['fragment']>, opts: { tail?: ReturnType<OrgTx['fragment']>; reports?: boolean } = {}): Promise<UrgentFixRow[]> {
   return tx.named('specs.urgent_fixes.read')<UrgentFixRow>`
     with picked as materialized (select f.* from urgent_fixes f where f.org_id = ${tx.orgId} and ${where} ${opts.tail ?? tx.fragment``}),
+    drafts as (
+      select f.id::text as fix, f.draft_job_id::text as job from picked f where f.draft_job_id is not null
+      union
+      select j.result ->> 'urgentFixId', j.id::text from agent_jobs j
+      where j.org_id = ${tx.orgId} and j.kind = ${DRAFT_KIND} and j.project_id in (select project_id from picked) and j.result ->> 'urgentFixId' in (select id::text from picked)
+    ),
     decided as (
-      select s.source_ref ->> 'agentRunId' as job, (count(*) filter (where s.status = 'pending'))::int as pending,
+      select b.fix, (count(*) filter (where s.status = 'pending'))::int as pending,
         (count(*) filter (where s.status = 'accepted'))::int as accepted, (count(*) filter (where s.status = 'rejected'))::int as rejected
-      from spec_suggestions s join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.deleted_at is null
-      where s.org_id = ${tx.orgId} and s.project_id in (select project_id from picked) and s.source_ref ->> 'agentRunId' in (select draft_job_id::text from picked where draft_job_id is not null)
+      from drafts b
+      join spec_suggestions s on s.org_id = ${tx.orgId} and s.project_id in (select project_id from picked) and s.source_ref ->> 'agentRunId' = b.job
+      join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.deleted_at is null
       group by 1
     )
     select f.id, f.project_id as "projectId", p.key as "projectKey", f.body as text, f.origin, f.recorded_by as "recordedBy", rb.display_name as "recordedByName",
@@ -104,7 +119,7 @@ export function fixesOf(tx: OrgTx, where: ReturnType<OrgTx['fragment']>, opts: {
     left join work_items w on w.org_id = f.org_id and w.id = f.work_item_id
     left join repositories r on r.org_id = f.org_id and r.id = f.repository_id
     left join test_cases t on t.org_id = f.org_id and t.id = f.test_case_id
-    left join decided g on g.job = f.draft_job_id::text
+    left join decided g on g.fix = f.id::text
     order by f.recorded_at desc, f.id desc`
 }
 

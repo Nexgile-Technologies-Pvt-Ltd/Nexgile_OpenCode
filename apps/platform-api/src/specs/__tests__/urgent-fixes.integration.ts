@@ -498,8 +498,13 @@ describe('a person records an urgent fix', () => {
     expect(await list(project.id)).toMatchObject({ blocked: true, counts: { open: 2 } })
     const third = await record(project.id, { text: 'Three' })
     expect([third.status, third.body.error.code, third.body.error.details]).toEqual([422, 'limit_reached', { limit: 'open_urgent_fixes', max: 2 }])
+    expect(third.body.error.message).toBe('2 urgent fixes of this project still owe their spec.')
     expect((await post(first.id, 'close', { as: 'withdrawn', version: 1, note: 'It could wait' })).status).toBe(200)
     await recorded(project.id, { text: 'Three' })
+    // one that is open reads as one
+    const single = await aProject({ settings: { blockAt: 1 } })
+    await recorded(single.id, { text: 'One' })
+    expect((await record(single.id, { text: 'Two' })).body.error.message).toBe('1 urgent fix of this project still owes its spec.')
   })
 })
 
@@ -849,21 +854,28 @@ describe('after the merge the agent writes the draft', () => {
     const { fix, featureId } = await drafted({ reply })
     expect(fix.report!.changes.map((c) => c.action)).toEqual(['change', 'remove', 'add'])
     await decide(featureId, 'accept')
+    const accepted = (await get(fix.id)).draft!.accepted
+    expect(accepted).toBeGreaterThan(0)
     script = () => answer({ behaviour: ['Buyers pay up to 500 euros by card.'], changes: [], tests: [] })
     expect((await post(fix.id, 'draft', { version: (await get(fix.id)).version })).status).toBe(200)
     await settle()
     const again = await get(fix.id)
     expect(again).toMatchObject({ draft: { state: 'ready', pending: 0 }, report: { behaviour: ['Buyers pay up to 500 euros by card.'], changes: fix.report!.changes } })
+    // #1827: what was accepted of the first draft still counts, on the page and in the export for an audit
+    expect(again.draft).toMatchObject({ accepted, rejected: 0 })
     // the third try finds a further change: it stands after what is there
     script = () => answer({ behaviour: ['Buyers pay up to 600 euros by card.'], changes: [{ action: 'change', rule: 'REQ-PAY-001', text: 'The system shall take card payments up to 600 euros.', why: 'the difference' }], tests: [] })
     expect((await post(fix.id, 'draft', { version: again.version })).status).toBe(200)
     await settle()
     expect((await get(fix.id)).report!.changes.map((c) => [c.action, c.after])).toEqual([...fix.report!.changes.map((c) => [c.action, c.after]), ['change', 'The system shall take card payments up to 600 euros.']])
     await decide(featureId, 'reject')
+    const rejected = (await get(fix.id)).draft!.rejected
+    expect(rejected).toBeGreaterThan(0)
     script = () => answer({ behaviour: ['Nothing more.'], changes: [], tests: [] })
     expect((await post(fix.id, 'draft', { version: (await get(fix.id)).version })).status).toBe(200)
     await settle()
     expect((await get(fix.id)).report!.changes).toEqual(fix.report!.changes)
+    expect((await get(fix.id)).draft).toMatchObject({ pending: 0, accepted, rejected })
     // a try that fails takes nothing away
     script = () => ({ reply: 'I could not decide.' })
     expect((await post(fix.id, 'draft', { version: (await get(fix.id)).version })).status).toBe(200)
