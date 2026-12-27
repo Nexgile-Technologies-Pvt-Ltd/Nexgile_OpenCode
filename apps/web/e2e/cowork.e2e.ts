@@ -1,8 +1,14 @@
 /** The first visit of Cowork reserves a private workspace without a Git connection or running machine; signing up and Home reserve none. */
-import { expect, test, type Page } from '@playwright/test'
+import { test as base, expect, type Browser, type Page } from '@playwright/test'
 import { ACME, errorAnswer, meBody } from '../src/shell/__tests__/fake-fetch'
 import { workspace } from '../src/cloud/agents/__tests__/fixtures'
 import { home } from '../src/home/__tests__/fixtures'
+import { withSizeShown } from './support/window-size'
+
+/** Playwright's own, because the server is made up here. A new size of the window is shown before the test goes on. */
+const test = base.extend<object, { browser: Browser }>({
+  browser: [async ({ browser }, use) => use(withSizeShown(browser)), { scope: 'worker' }],
+})
 
 test('sign-in layout fits the viewport and product previews share the sign-in accent', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
