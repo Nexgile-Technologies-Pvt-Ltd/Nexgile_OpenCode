@@ -99,8 +99,11 @@ function StoryNow({ story, run, alone, place }: { story: WorkPlanStory; run: Wor
       {/* #1834: what it waits for belongs to no story and nobody builds it, so the agent would never start */}
       {word === 'waits' && alone.length > 0 && (
         <p className="plan-run" data-plan-run-nobody="">
-          {t('specs.plan.run.nobody', { count: alone.length })}{' '}
-          {alone.slice(0, 5).map((task, n) => <span key={task.key}>{n > 0 && ', '}<ShellLink href={workItemPath(place.orgSlug, place.projectKey, task.key)}>{task.key}</ShellLink></span>)}
+          {/* one piece of text: the line is a row of pieces, and the keys would stand beside the sentence */}
+          <span>
+            {t('specs.plan.run.nobody', { count: alone.length })}{' '}
+            {alone.slice(0, 5).map((task, n) => <span key={task.key}>{n > 0 && ', '}<ShellLink href={workItemPath(place.orgSlug, place.projectKey, task.key)}>{task.key}</ShellLink></span>)}
+          </span>
         </p>
       )}
     </>

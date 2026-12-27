@@ -106,6 +106,8 @@ describe('which stories', () => {
     expect(stuck).toContain('An agent starts when NEX-1 is done')
     expect(stuck).toContain('data-plan-run-nobody')
     expect(stuck).toContain('Nobody builds that task yet, and it belongs to no story. Hand it over on its page:')
+    // the sentence and its keys are one piece of the line, or the keys stand beside the sentence and break
+    expect(stuck).toMatch(/data-plan-run-nobody=""><span>Nobody builds that task yet[^<]*<span><a [^>]*href="\/o\/acme-dev\/specs\/NEX\/items\/NEX-1"/)
     expect(tree(plan([other(1)], [queued, run({ id: 'run2', storyId: null, itemKeys: ['NEX-1'] })]))).not.toContain('data-plan-run-nobody')
     expect(tree(plan([other(1, { status: 'in_review' })], [queued]))).not.toContain('data-plan-run-nobody')
     // a story that runs waits for nothing
