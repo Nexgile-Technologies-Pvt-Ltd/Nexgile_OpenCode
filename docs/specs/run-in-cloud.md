@@ -69,6 +69,9 @@ A story, which is a requirement of a spec, can be handed over as a whole from th
   branch that has their merged code. If the story was finished in the meantime the run ends, and after 30 days it ends
   too. Two stories that wait for each other would never start: the later one starts, and its thread is told what may be
   missing.
+- **Tasks that a tracker moves.** A task whose ticket sets its status ([jira.md](jira.md#who-decides)) is not moved by
+  the run or by the merged pull request. A story that waits for it starts when the ticket is done in the tracker, and the card
+  on the Plan page says so before you start.
 - **All of them or none.** When one of the stories cannot start (a limit, a task that has a run already, a task of somebody
   else), none does, and the card says why. The budget is for each story. The limits below count each story as a run, also
   while it waits.

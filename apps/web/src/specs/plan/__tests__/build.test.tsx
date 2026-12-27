@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { SpecWorkPlan, StoryRunOptions, WorkPlanItem, WorkPlanRun, WorkPlanStory } from '@nexgile/platform-client'
 import { render as html } from '../../__tests__/fixtures'
-import { buildProblem, BuilderChoice, CloudFields, ColleagueFields } from '../BuildCard'
-import { askedStories, choosable, desktopItemHref, firstChosen, firstCloudChoice, forgetBuild, holders, keepBuild, KEPT_FOR_MS, keptBuild, knowsBest, leftOf, limitChoices, planWithWorkspace, runOf, runWord, storyRunsBody, waitsOutside, type CloudChoice } from '../build-model'
+import { buildProblem, BuilderChoice, CloudFields, ColleagueFields, TicketNotes } from '../BuildCard'
+import { askedStories, choosable, desktopItemHref, firstChosen, firstCloudChoice, forgetBuild, holders, keepBuild, KEPT_FOR_MS, keptBuild, knowsBest, leftOf, limitChoices, planWithWorkspace, runOf, runWord, setByTicket, storyRunsBody, waitsOutside, type CloudChoice } from '../build-model'
 import { WorkPlanTree } from '../WorkPlanTree'
 
 const item = (n: number, over: Partial<WorkPlanItem> = {}): WorkPlanItem => ({ id: `item${n}`, key: `NEX-${n}`, title: `Step ${n}`, status: 'ready', statusName: null, type: 'feature', version: 1, assigneeId: null, assigneeName: null, waitsFor: [], ...over })
@@ -55,6 +55,26 @@ describe('which stories', () => {
     expect(holders([begun, next], 'u2')).toEqual([])
     expect(knowsBest(planOf([begun, next, story('7', [item(8, { assigneeId: 'u3' }), item(9, { assigneeId: 'u3' })])]), new Set(['u2', 'u3']))).toEqual({ id: 'u3', tasks: 2 })
     expect(knowsBest(planOf([next]), new Set(['u2']))).toBeNull()
+  })
+
+  test('tasks whose ticket sets the status or the person: the card says that nothing here moves them', () => {
+    const jira = (sets: Array<'status' | 'assignee'>, key: string): Pick<WorkPlanItem, 'ticket'> => ({ ticket: { kind: 'jira', key, sets } })
+    const one = story('1', [item(1, { status: 'done', ...jira(['status'], 'SHOP-1') }), item(2, { assigneeId: 'u2', assigneeName: 'Eddie', ...jira(['status', 'assignee'], 'SHOP-2') })])
+    const two = story('2', [item(3, jira(['status'], 'SHOP-3')), item(4)])
+    // what is done is left out; a task without such a ticket is not counted
+    expect(setByTicket([one], 'status')).toEqual({ kind: 'jira', keys: ['NEX-2'] })
+    expect(setByTicket([one, two], 'status')).toEqual({ kind: 'jira', keys: ['NEX-2', 'NEX-3'] })
+    expect(setByTicket([one, two], 'assignee')).toEqual({ kind: 'jira', keys: ['NEX-2'] })
+    expect(setByTicket([story('3', [item(5), item(6, { status: 'canceled', ...jira(['status'], 'SHOP-6') })])], 'status')).toBeNull()
+
+    const single = html(<TicketNotes stories={[one]} takeOver />)
+    expect(single).toContain('data-build-ticket-status')
+    expect(single).toContain('Jira sets the status of NEX-2. An agent&#x27;s work and a merged pull request do not move it here: it is done when its ticket is, and what waits for it starts then.')
+    expect(single).toContain('Jira sets who has NEX-2: it stays with its person there, also after a take-over.')
+    const both = html(<TicketNotes stories={[one, two]} takeOver={false} />)
+    expect(both).toContain('Jira sets the status of 2 of these tasks.')
+    expect(both).not.toContain('data-build-ticket-assignee')
+    expect(html(<TicketNotes stories={[story('3', [item(5)])]} takeOver />)).toBe('')
   })
 
   test('the words of a run', () => {

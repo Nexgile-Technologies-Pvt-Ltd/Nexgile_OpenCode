@@ -18,7 +18,7 @@ import { parseTasksMd } from '@nexgile/spec-model/tasks-md'
 import { workPlanOf, type PlanTask } from '@nexgile/spec-model/work-plan'
 import type { z } from 'zod'
 import { NOTHING_NOT_NOW, notNowOfSpec } from '../scope/not-now.ts'
-import { keyOf } from './records.ts'
+import { keyOf, pairsNow, ticketJson, type WorkItemRow } from './records.ts'
 import { uuidArray } from './rules.ts'
 import { titleOf } from './tasks-doc.ts'
 
@@ -42,6 +42,7 @@ interface ItemRow {
   requirementIds: string[] | null
   taskId: string | null
   waitsFor: string[] | null
+  ticket: WorkItemRow['ticket']
 }
 
 /** The items of the specs, each with the keys of those it waits for that are not finished. */
@@ -51,7 +52,9 @@ async function itemsOfSpecs(tx: OrgTx, specIds: readonly string[]): Promise<Item
            i.parent_id as "parentId", i.requirement_ids::text[] as "requirementIds", i.task_ref->>'taskId' as "taskId",
            (select array_agg(p.key || '-' || w.number order by w.number)
             from work_item_dependencies d join work_items w on w.org_id = d.org_id and w.id = d.waits_for_id
-            where d.org_id = i.org_id and d.item_id = i.id and w.status not in ('done', 'canceled')) as "waitsFor"
+            where d.org_id = i.org_id and d.item_id = i.id and w.status not in ('done', 'canceled')) as "waitsFor",
+           (select json_build_object('trackerId', tl.tracker_id, 'kind', tp.kind, 'key', tl.key, 'address', tp.address, 'state', tl.state, 'owners', ts.owners, 'sending', ts.sending = 'on', 'problems', tl.problems, 'sendProblems', tl.send_problems)
+            from ${pairsNow(tx)} where tl.org_id = i.org_id and tl.item_id = i.id) as ticket
     from work_items i join spec_projects p on p.org_id = i.org_id and p.id = i.project_id
       left join spec_work_item_statuses s on s.org_id = i.org_id and s.id = i.status_id
       left join users u on u.id = i.assignee_user_id
@@ -59,7 +62,22 @@ async function itemsOfSpecs(tx: OrgTx, specIds: readonly string[]): Promise<Item
     order by (i.status = 'canceled'), i.number limit ${WORK_PLAN_LIMITS.tasks}`
 }
 
-const itemView = (row: ItemRow): NonNullable<Task['item']> => ({
+/** The fields of an item that a run and a take-over would set, and that its ticket may set instead. */
+const RUN_FIELDS: ReadonlySet<string> = new Set(['status', 'assignee'])
+
+/** The item's ticket while it sets the status or who has the item: a run and a merged pull request then do not move the item. */
+function ticketOf(row: ItemRow): NonNullable<Task['item']>['ticket'] {
+  const ticket = ticketJson({ ticket: row.ticket, taskRef: null, detachedAt: null, status: row.status })
+  const sets = ticket?.sets.filter((field) => RUN_FIELDS.has(field)) ?? []
+  return ticket && sets.length > 0 ? { kind: ticket.kind, key: ticket.key, sets } : undefined
+}
+
+const itemView = (row: ItemRow): NonNullable<Task['item']> => {
+  const ticket = ticketOf(row)
+  return { ...itemFields(row), ...(ticket ? { ticket } : {}) }
+}
+
+const itemFields = (row: ItemRow): Omit<NonNullable<Task['item']>, 'ticket'> => ({
   id: row.id,
   key: keyOf(row),
   title: row.title,
@@ -208,7 +226,7 @@ export async function storiesOfItems(tx: OrgTx, specIds: readonly string[]): Pro
   for (const spec of specs) {
     const plan = levelsOf(spec, documents.filter((d) => d.specId === spec.id), items.filter((i) => i.specId === spec.id))
     for (const { requirement, tasks } of plan.stories) {
-      const own = tasks.flatMap(({ step }) => (step.item ? [itemView(step.item)] : []))
+      const own = tasks.flatMap(({ step }) => (step.item ? [itemFields(step.item)] : []))
       const story: StoryOfItem = { id: requirement.id, title: nameOf(requirement.title || requirement.text) || (own[0]?.title ?? ''), specSlug: spec.slug, items: own }
       for (const item of own) out.set(item.id, story)
     }

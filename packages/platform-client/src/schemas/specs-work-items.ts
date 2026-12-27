@@ -1084,6 +1084,11 @@ export const WorkPlanItem = WorkItemRefView.extend({
   assigneeName: z.string().max(200).nullable(),
   /** The items it waits for that are not finished. */
   waitsFor: z.array(WorkItemKey).max(WORK_ITEM_LIMITS.dependenciesPerItem),
+  /**
+   * JSY-2: its ticket, when the ticket sets the item's status or who has it (`sets` holds only these two). A cloud run and a
+   * merged pull request then do not move the item, and a take-over does not give it to somebody else. Left out otherwise.
+   */
+  ticket: WorkItemTicket.pick({ kind: true, key: true, sets: true }).optional(),
 })
 export type WorkPlanItem = z.infer<typeof WorkPlanItem>
 

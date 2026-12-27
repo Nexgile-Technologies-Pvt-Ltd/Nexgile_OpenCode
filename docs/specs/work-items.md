@@ -355,6 +355,11 @@ the next one nobody has begun is checked already. The card beside them asks who 
 
 Tasks that belong to somebody else are taken over only after you said so on the card.
 
+**When your tracker sets the status.** Where a task has a ticket and [the tracker sets its status](jira.md#who-decides),
+neither an agent's work nor a merged pull request moves the task here: it is done when its ticket is. The card says for how
+many of the chosen tasks that is so, because a story that waits for them starts only then. Where the tracker sets who has a
+task, a take-over leaves it with its person, and the card says that too.
+
 A story whose tasks wait for tasks of another story starts by itself when those are done, which is when a person merged
 their pull request. Until then the plan says what it waits for. A story that an agent works on, or that is built and waits for
 its review, cannot be chosen.

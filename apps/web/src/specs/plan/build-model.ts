@@ -51,6 +51,16 @@ export function waitsOutside(stories: readonly WorkPlanStory[]): string[] {
   return [...new Set(stories.flatMap(leftOf).flatMap(item => item.waitsFor))].filter(key => !own.has(key))
 }
 
+/**
+ * The tasks left of these stories whose ticket sets `field` (docs/specs/jira.md, "Who sets which field"), with the tracker of the
+ * first: nothing here moves them then. A run and a merged pull request leave their status, and a take-over leaves them with
+ * their person, so what waits for them starts only when their tickets are done there.
+ */
+export function setByTicket(stories: readonly WorkPlanStory[], field: 'status' | 'assignee'): { kind: string; keys: string[] } | null {
+  const items = stories.flatMap(leftOf).filter(item => item.ticket?.sets.includes(field))
+  return items[0]?.ticket ? { kind: items[0].ticket.kind, keys: items.map(item => item.key) } : null
+}
+
 /** Who has tasks of these stories now, besides `me`. */
 export function holders(stories: readonly WorkPlanStory[], me: string): Array<{ id: string; name: string | null }> {
   const found = new Map<string, string | null>()
