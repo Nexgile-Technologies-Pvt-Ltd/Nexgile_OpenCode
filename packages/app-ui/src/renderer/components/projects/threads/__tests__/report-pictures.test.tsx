@@ -8,6 +8,7 @@ import * as React from 'react'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { I18nextProvider } from 'react-i18next'
+import { PlatformProvider, type PlatformActions } from '@nexgile/ui'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { ThreadReport } from '@nexgile/shared/threads/types'
 import { installAppHost, resetAppHostForTests } from '../../../../host'
@@ -112,5 +113,22 @@ describe('desktop-only thread actions', () => {
     expect(asked).toContain('threads.openTrace')
     expect(html).not.toContain('data-testid="thread-recording-trace"')
     expect(html).toContain('data-testid="thread-recording-watch"')
+  })
+
+  test('the button says what it does: Watch in the video app of the computer, Download in the browser', () => {
+    const button = (actions: PlatformActions) => {
+      resetAppHostForTests()
+      const host = createTestHost({ logger: quiet })
+      g.window = { electronAPI: host.api }
+      installAppHost(host)
+      const html = renderToStaticMarkup(
+        <I18nextProvider i18n={i18n}>
+          <PlatformProvider actions={actions}><ReportPictures report={recorded} threadId="t1" workspaceId="w1" projectSlug="p" /></PlatformProvider>
+        </I18nextProvider>,
+      )
+      return /data-testid="thread-recording-watch"[^>]*>([^<]*)</.exec(html)?.[1]
+    }
+    expect(button({ onOpenFileExternal: () => {} })).toBe('Watch')
+    expect(button({ onOpenFileExternal: () => {}, openFileLabel: 'Download' })).toBe('Download')
   })
 })

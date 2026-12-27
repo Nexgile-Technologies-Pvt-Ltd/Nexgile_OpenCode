@@ -151,20 +151,24 @@ function ReportScreenshotThumbnail({ path }: { path: string }) {
     : <span className="block h-20 w-28 bg-fill-hover" aria-label={path.split(/[\\/]/).pop() ?? ''} role="img" data-testid="thread-report-screenshot-pending" />
 }
 
-/** Opens a report's screenshot or recording in its own app, through the platform's opener. */
-function useOpenReportFile(): (path: string) => void {
-  const { onOpenFileExternal, onOpenFile } = usePlatform()
-  const open = onOpenFileExternal ?? onOpenFile
-  return useCallback((path: string) => { open?.(path) }, [open])
+/**
+ * Opens a report's screenshot or recording in its own app, through the platform's opener. In the browser there is no
+ * such app: a screenshot opens in the preview here, a recording is downloaded, and its button says so (`openFileLabel`).
+ */
+function useOpenReportFile(): { open: (path: string) => void; watchLabel: string } {
+  const { t } = useTranslation()
+  const { onOpenFileExternal, onOpenFile, openFileLabel } = usePlatform()
+  const opener = openFileLabel ? (onOpenFile ?? onOpenFileExternal) : (onOpenFileExternal ?? onOpenFile)
+  const open = useCallback((path: string) => { opener?.(path) }, [opener])
+  return { open, watchLabel: openFileLabel ?? t('threads.report.watch') }
 }
 
 /**
  * A recording's animation, playing on the report card as its thumbnail (muted, looped); a click
- * opens it as Watch does. Nothing shows while it loads, or when it is too large to play here.
+ * opens it as the button beside it does. Nothing shows while it loads, or when it is too large to play here.
  */
 function RecordingThumbnail({ video, threadId, workspaceId, projectSlug }: { video: string; threadId: string; workspaceId: string; projectSlug: string }) {
-  const { t } = useTranslation()
-  const openReportFile = useOpenReportFile()
+  const { open: openReportFile, watchLabel } = useOpenReportFile()
   const [preview, setPreview] = useState<{ url: string; image: boolean } | null>(null)
   useEffect(() => {
     let url: string | undefined
@@ -189,7 +193,7 @@ function RecordingThumbnail({ video, threadId, workspaceId, projectSlug }: { vid
       type="button"
       className="basis-full overflow-hidden rounded inset-ring inset-ring-border hover:opacity-90 sm:basis-auto"
       title={name}
-      aria-label={t('threads.report.watch')}
+      aria-label={watchLabel}
       onClick={() => openReportFile(video)}
       data-testid="thread-recording-preview"
     >
@@ -203,7 +207,7 @@ function RecordingThumbnail({ video, threadId, workspaceId, projectSlug }: { vid
 /** A report's screenshots (thumbnails) and recordings (an animated thumbnail, Watch, Open trace). */
 export function ReportPictures({ report, threadId, workspaceId, projectSlug }: { report: ThreadReport; threadId: string; workspaceId: string; projectSlug: string }) {
   const { t } = useTranslation()
-  const openReportFile = useOpenReportFile()
+  const { open: openReportFile, watchLabel } = useOpenReportFile()
   // Open trace runs the trace viewer on the person's computer: not in the web app (WEB-05)
   const canOpenTrace = useThreadDesktopActions().openTrace
   const shots = report.screenshots ?? []
@@ -247,7 +251,7 @@ export function ReportPictures({ report, threadId, workspaceId, projectSlug }: {
                   )}
                   {(recording.copy ?? recording.video) && (
                     <Button size="sm" variant="ghost" onClick={() => openReportFile((recording.copy ?? recording.video)!)} data-testid="thread-recording-watch">
-                      {t('threads.report.watch')}
+                      {watchLabel}
                     </Button>
                   )}
                   {recording.trace && canOpenTrace && (
