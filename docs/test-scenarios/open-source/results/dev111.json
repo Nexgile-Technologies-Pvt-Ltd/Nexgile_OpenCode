@@ -918,9 +918,15 @@
     },
     "specs/spec-folders": {
       "outcome": "fixed",
-      "checked": "Contents, full index and place of a spec on the real screens: keyboard, drag, several at once, live for two people, roles, phone, print, plus the API",
-      "commit": "45ea5e055",
-      "at": "2026-12-27T20:12:18.906Z"
+      "checked": "Folders by mouse, keyboard, drag, menu and several at once, for two people, viewer, phone and print, full index with search and depths; one wording repaired",
+      "commit": "408084b9e",
+      "at": "2026-12-27T21:00:32.194Z"
+    },
+    "cloud/directory": {
+      "outcome": "fixed",
+      "checked": "Whole page as Entra ID and Okta would call it and on the owner's screen: connect, tokens, first sign-in, groups and roles, off and on, removed here, guest, last owner, sessions, phone, dark, keyboard, disconnect; closed for admin, editor, viewer. Repaired: an older role came back",
+      "commit": "3894218be",
+      "at": "2026-12-27T21:00:31.054Z"
     }
   },
   "unreachable": {
@@ -1215,6 +1221,21 @@
       "repositories.branches.list",
       "repositories.list",
       "repositories.sync",
+      "scim.config",
+      "scim.groups.create",
+      "scim.groups.get",
+      "scim.groups.list",
+      "scim.groups.remove",
+      "scim.groups.replace",
+      "scim.groups.update",
+      "scim.resourceTypes",
+      "scim.schemas",
+      "scim.users.create",
+      "scim.users.get",
+      "scim.users.list",
+      "scim.users.remove",
+      "scim.users.replace",
+      "scim.users.update",
       "secrets.org.delete",
       "secrets.org.list",
       "secrets.org.put",
@@ -2337,6 +2358,10 @@
       "sso.auth.samlContinue",
       "sso.auth.samlMetadata",
       "sso.auth.start",
+      "sso.directory.forget",
+      "sso.directory.get",
+      "sso.directory.people",
+      "sso.directory.token",
       "sso.domains.create",
       "sso.domains.delete",
       "sso.domains.list",
