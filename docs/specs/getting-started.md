@@ -50,6 +50,7 @@ Then tick what to copy; everything is ticked at first:
 | Product documents | The product documents as they are now, without their history |
 | Steering documents | The steering documents the agent follows, with their settings |
 | Design documents | The design documents and their categories. Mentions of their components (`#BillingService`) name the copy's |
+| Folders of the specification | The [folders](spec-folders.md) in their order, each with the line that says what belongs in it, and in them the product, steering and design documents that are copied too. A team gets the same structure for its next specification |
 | Feature documents | What each feature of the product does today, without the specs that change it |
 | Skills | The agent's skills, with any changes your team made to the writing rules |
 | Templates | The templates new documents start from |

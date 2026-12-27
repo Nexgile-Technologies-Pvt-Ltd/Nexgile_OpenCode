@@ -16,6 +16,8 @@
  *   search. A feature comes without the specs that change it (`spec_feature_links`: specs are never copied), and with
  *   its place in the feature tree (DOC-2.1: its parent's copy and its key). A `#Name` mention of a component names the
  *   new project's when the design documents are copied, as they define it there (`mentionsInCopy`).
+ * - **Folders** (DOC-7): the folders of the specification in their order, and in them the product, steering and design documents that were
+ *   copied; the places of its specs stay behind with them.
  * - **Skills**: every live skill, with its source and versions when it is a copy of a built-in skill, so a team's
  *   edited writing rules come along; the new project is then made without its own built-in copies, and a writing
  *   rule the old project lacks is added.
@@ -51,6 +53,7 @@ import { rewriteLinks } from './design-docs/moved-links.ts'
 import { documentAtPath, rebuildDocumentLinks } from './design-docs/store.ts'
 import { addCopiedFiles, dropFiles, filesInCopy, roomForFiles, storeFilesAgain, type CopiedFiles, type CopyFilesEnv } from './project-copy-files.ts'
 import { checkRoom, designPlace, documentCounts, lockProject } from './project-docs.ts'
+import { copyContents } from './folders/service.ts'
 import { copyMarks } from './restricted/marks.ts'
 import { indexDocument } from './search/indexer.ts'
 import { createProject, getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
@@ -359,6 +362,11 @@ function documentsCopier(part: 'product' | 'steering' | 'features') {
     })
 }
 
+/** DOC-7: after the documents, which keep their names in the copy: each goes to the copy of its folder. */
+async function copyFolders(c: Copying): Promise<void> {
+  await inPart(c, 'folders', async (tx) => ({ copied: await copyContents(tx, c.sourceId, c.projectId, c.actor.userId, new Date(c.env.specs.now())), skipped: 0 }))
+}
+
 async function copyDesign(c: Copying): Promise<void> {
   await inDocumentPart(c, 'design', 'system_design', async (tx, files) => {
     await lockProject(tx, c.projectId)
@@ -545,6 +553,7 @@ const COPIERS: Record<ProjectCopyPart, (c: Copying) => Promise<void>> = {
   product: documentsCopier('product'),
   steering: documentsCopier('steering'),
   design: copyDesign,
+  folders: copyFolders,
   features: documentsCopier('features'),
   skills: copySkills,
   templates: copyTemplates,

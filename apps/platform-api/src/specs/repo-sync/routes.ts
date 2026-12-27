@@ -21,6 +21,7 @@ import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext,
 import type { TermsEnv } from '../terms.ts'
 import type { RequestContext } from '../../http/context.ts'
 import { buildArchive, type ArchiveEnv } from './archive.ts'
+import { FOLDERS_FLAG } from '../folders/service.ts'
 import { requireVariants } from '../variants/flag.ts'
 import { buildCombinedDownload, combinedParts } from './combined.ts'
 import { startExport, type ExportEnv } from './export.ts'
@@ -95,6 +96,7 @@ export function importEnv(deps: AppDeps, ctx: RequestContext, orgId: string): Im
     onVersionWritten: (kind) => m.specsVersionsWritten.inc({ kind }),
     objects: deps.objects,
     contractsOpen: deps.flags.isEnabled('specs.contracts', { orgId, userId: actorOf(ctx).userId }),
+    foldersOpen: deps.flags.isEnabled(FOLDERS_FLAG, { orgId, userId: actorOf(ctx).userId }),
     sources: sourcesEnv(deps),
   }
 }

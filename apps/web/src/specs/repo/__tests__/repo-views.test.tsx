@@ -350,6 +350,15 @@ describe('the import plan', () => {
     expect(plan([files[0]!])).toContain(en('specs.repo.import.nothing'))
   })
 
+  test('DOC-7: the folders of the specification say how much of them is new', () => {
+    const contents = (over: Partial<SpecImportFile>) => file({ path: '.nexgile/specs/contents.json', spec: null, kind: 'contents', ...over })
+    const text = (list: SpecImportFile[]) => textOf(render(createElement(Plan, { plan: anImport(list), files: list, choices: {}, onChoice: noop, busy: false, changes: true })))
+    expect(text([contents({ status: 'fast_forward', places: 6 })])).toContain('6 changes to the folders')
+    expect(text([contents({ status: 'fast_forward', places: 1 })])).toContain('1 change to the folders')
+    expect(text([contents({ status: 'unchanged', places: 0 })])).not.toContain('to the folders')
+    expect(text([contents({ status: 'refused', reason: 'invalid_contents' })])).toContain('contents.json does not hold the folders of a specification')
+  })
+
   test("SSK-1: a skill's refusals say its own size limit and a name a deleted skill still holds; every reason has words", () => {
     const skills = [
       file({ path: '.nexgile/skills/huge/SKILL.md', status: 'refused', reason: 'too_large', spec: null, kind: 'skill' }),
@@ -367,6 +376,7 @@ describe('the import plan', () => {
     expect(en(refusalKey(file({ status: 'refused', reason: 'invalid_name', kind: 'feature' }))!)).toBe('a name the layout does not allow')
     // DSI-1: an API contract's own limit, also of one named as a spec's file of sources
     expect(refusalKey(file({ status: 'refused', reason: 'too_large', kind: 'contract', path: '.nexgile/specs/login/api/sources.json' }))).toBe('specs.repo.import.refusal.tooLargeContract')
+    expect(refusalKey(file({ status: 'refused', reason: 'too_large', kind: null, path: '.nexgile/specs/contents.json' }))).toBe('specs.repo.import.refusal.invalidContents')
     for (const reason of SPEC_IMPORT_REFUSALS) expect(en(refusalKey(file({ status: 'refused', reason }))!)).not.toBe(refusalKey(file({ status: 'refused', reason })))
   })
 })

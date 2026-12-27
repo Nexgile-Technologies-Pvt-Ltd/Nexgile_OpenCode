@@ -222,6 +222,7 @@ export const SPEC_IMPORT_REFUSALS = [
   'invalid_text',
   'invalid_workflow',
   'invalid_sources',
+  'invalid_contents',
   'type_changed',
   'document_locked',
   'name_reserved',
@@ -258,10 +259,10 @@ export const SpecImportFile = z.strictObject({
   /** The spec folder (its slug) of a spec's file; null for a steering file. */
   spec: z.string().max(64).nullable(),
   /**
-   * The document kind it holds, `workflow` for a spec's `workflow.json`, `sources` for its `sources.json` (TRC-1), `asset` for an image of the spec's `assets/`
+   * The document kind it holds, `workflow` for a spec's `workflow.json`, `sources` for its `sources.json` (TRC-1), `contents` for the folders of the specification (`contents.json`, DOC-7), `asset` for an image of the spec's `assets/`
    * that a document links to (SPC-17); null for a refused file of no kind.
    */
-  kind: z.union([SpecDocumentKindSchema, z.literal('workflow'), z.literal('sources'), z.literal('asset')]).nullable(),
+  kind: z.union([SpecDocumentKindSchema, z.literal('workflow'), z.literal('sources'), z.literal('contents'), z.literal('asset')]).nullable(),
   /** The document it is imported into (for an `asset`, the first document that links to it); null for a new document, for `workflow.json` and for `sources.json`. */
   documentId: Id.nullable(),
   /** The document's revision the plan was made against. */
@@ -276,6 +277,8 @@ export const SpecImportFile = z.strictObject({
   approvalsHeld: z.array(z.enum(SPEC_PHASES)).min(1).optional(),
   /** For `sources.json` (TRC-1): how many of its sources are not here yet. */
   sources: z.number().int().min(0).optional(),
+  /** For `contents.json` (DOC-7): how many folders it adds, and specs and documents that get their place in one. */
+  places: z.number().int().min(0).optional(),
   /** For the features' `sources.json` (RUL-2): how many rules it says a person confirmed, that are not confirmed here. */
   confirmations: z.number().int().min(1).optional(),
   /**

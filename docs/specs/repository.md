@@ -27,6 +27,7 @@ where an export writes nothing, and the steering folder cannot be the specs fold
 | Feature documents | `.nexgile/features/<name>.md`, whatever the two folders are ([features](features.md)) |
 | Where the spec's requirements come from | `<specs folder>/<slug>/sources.json`, only for a spec with [sources](sources.md) ([below](#sources)) |
 | Who signed the spec's approvals | `<specs folder>/<slug>/signatures.md`, only for a spec with [signatures](signatures.md), with the SHA-256 of each text that was signed. An import leaves it alone: a signature is given in Nexgile and nowhere else |
+| The project's folders ([spec folders](spec-folders.md)) | `<specs folder>/contents.md`, the index with links, and `<specs folder>/contents.json`, the same for programs; only for a project with folders ([below](#folders)) |
 | The images of a spec's documents | `<specs folder>/<slug>/assets/<attachment id>-<name>` ([attachments.md](attachments.md)) |
 
 Each Markdown file is the document's text byte for byte, without pending suggestions: a suggestion becomes part of the
@@ -47,6 +48,32 @@ document's own export path, a `.md` file outside the specs folder, a skill's `.n
 feature's `.nexgile/features/<name>.md`) is refused (`path_not_allowed`) before anything
 reaches the repository, whatever the folders were set to. An export to a repository writes the system design documents
 of that repository and those that belong to none.
+
+### Folders
+
+Spec folders stay where they are, one for each spec right under the specs folder, whatever folder of the
+[specification](spec-folders.md) a spec is in: branches, links and coding agents name those paths. The structure is written beside them:
+
+- **`contents.md`** is the index for people: the folders with their numbers and lines, and in them every spec and document as a
+  link that works on the Git server. What this export does not take and the repository does not have yet is named without a link.
+- **`contents.json`** is the same for programs. A spec is named by its folder, a document by its path in the repository:
+
+```json
+{
+  "version": 1,
+  "contains": [
+    {
+      "folder": "Shop",
+      "about": "What a buyer sees.",
+      "contains": [{ "spec": "cart" }, { "folder": "Money", "contains": [{ "spec": "payments" }] }]
+    }
+  ]
+}
+```
+
+An export with the project documents, and the download of the whole project, write both; an export of chosen specs without them does
+not. The folders are changed in Nexgile: the next export writes the two files again. A `contents.md` or `contents.json` that an
+export did not write is never written over without asking (`repository_changed`).
 
 ### Sources
 
@@ -210,7 +237,8 @@ folder or file name the layout does not allow (`invalid_name`: spec folders are 
 symlink or submodule (`not_a_file`), another file inside a spec folder (`unknown_file`), not UTF-8 text
 (`invalid_text`), a `workflow.json` that does not parse (`invalid_workflow`), a spec folder whose type differs from the
 spec here (`type_changed`), or a document approved here that the import would change (`document_locked`: reopen its
-phase first), or a `sources.json` that is not a list of sources (`invalid_sources`) or is larger than 8 MB. A file of the steering folder is matched with the document last synced from that path first, then with
+phase first), or a `sources.json` that is not a list of sources (`invalid_sources`) or is larger than 8 MB, or a `contents.json` that does not hold
+folders as an export writes them, or more or deeper ones than a project can have (`invalid_contents`). A file of the steering folder is matched with the document last synced from that path first, then with
 the system design document exported to it (or the older `design-<name>.md` of the system design document `<name>`),
 then with the product or steering document of its name. A new file whose front matter says `kind: system-design`
 becomes a system design document (its scope from `scope:`, overview when there is none) exported to that path; any
@@ -255,6 +283,12 @@ person took the source away meanwhile.
 - Lines of code come in as not checked yet and are compared with the repository soon after.
 - `.nexgile/features/sources.json` is read after the features, in the same way.
 - While `specs.requirement_sources` is off, an export writes no `sources.json` and an import leaves the file alone.
+
+**Folders.** `contents.json` is read last, when everything it names is here. It only adds: a folder that is not here is made, one with
+the same name in the same place is used, and a spec or document that is in no folder here goes into the one the file names. What
+has a place here keeps it, no folder is deleted, and importing the same file twice changes nothing. The preview says how many
+folders, specs and documents would get a place. Entries that are not here are passed over. `contents.md` is made for each
+export and never read. While `specs.folders` is off, an import leaves both alone.
 
 **Applying.** Every conflict needs a resolution: "Keep ours" or "Take theirs" for the whole file, a side for each
 region, or the file's text edited by hand (without conflict markers). Each document changed gets an **Import** version

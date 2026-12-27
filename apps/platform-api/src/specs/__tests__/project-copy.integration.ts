@@ -11,12 +11,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ProjectCopy, PROJECT_COPY_PARTS } from '@nexgile/platform-client'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
+import { arrangeContents } from '@nexgile/spec-model/spec-contents'
 import { ApiError } from '../../http/errors.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { automationsEnvOf } from '../../automations/routes.ts'
 import { addImportedImage } from '../attachments.ts'
 import { createCategory } from '../design-docs/categories.ts'
 import { createProjectDoc } from '../project-docs.ts'
+import { readFolders, readItems } from '../folders/store.ts'
 import { copyProject } from '../project-copy.ts'
 import { DEFAULT_SPECS_LIMITS, type SpecsContext } from '../store.ts'
 import { png } from './attachment-fixtures.ts'
@@ -141,6 +143,18 @@ async function aSource(): Promise<Source> {
   expect((await call(P.owner, 'PUT', `${org()}/specs/${spec.body.id}/features`, { documentIds: [checkout.id] })).status).toBe(200)
   expect((await call(P.owner, 'POST', `${org()}/documents/${productIds[0]}/versions`, { name: 'Before review' })).status).toBe(201)
   expect((await call(P.owner, 'POST', `${org()}/documents/${productIds[0]}/comment-threads`, { anchor: { type: 'document' }, body: 'Who signs this off?' })).status).toBe(201)
+  // DOC-7: folders with a spec, documents and a folder in them; one document in none
+  const documents = await w.t.admin`select id, name from spec_documents where project_id = ${projectId} and kind in ('product', 'steering', 'system_design')` as Array<{ id: string; name: string }>
+  const document = (name: string) => ({ kind: 'document', id: documents.find((d) => d.name === name)!.id })
+  const arranged = await call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/contents/arrange`, {
+    to: null,
+    folders: [
+      { name: 'Foundations', description: 'What everything rests on.', parent: null, entries: [document('roadmap'), document('product'), document('tech')], specs: [] },
+      { name: 'Shop', parent: null, entries: [{ kind: 'spec', id: spec.body.id }], specs: [] },
+      { name: 'Money', parent: 1, entries: [document('payments')], specs: [] },
+    ],
+  })
+  expect([arranged.status, arranged.body?.error]).toEqual([200, undefined])
   return { projectId, key, specId: spec.body.id, productIds }
 }
 
@@ -158,6 +172,9 @@ interface DocRow {
   skillSource: string | null
   skillSourceVersion: number | null
 }
+/** What is in the folders of a project, as its index numbers it. */
+const contentsOf = (projectId: string): Promise<string[]> =>
+  w.t.db.withOrg(A, async (tx) => arrangeContents(await readFolders(tx, projectId), (await readItems(tx, projectId)).filter((i) => i.live)).filter((r) => r.number !== '').map((r) => `${r.number} ${r.folder ? r.folder.name + (r.folder.description ? `: ${r.folder.description}` : '') : r.item!.title}`), { userId: P.owner.userId })
 const docsOf = async (projectId: string): Promise<DocRow[]> =>
   (await w.t.admin`
     select d.kind, d.name, d.title, d.markdown, d.design_scope as "designScope", c.name as category, d.export_path as "exportPath", d.skill_source as "skillSource", d.skill_source_version as "skillSourceVersion"
@@ -176,6 +193,7 @@ describe('Copy project', () => {
       { part: 'product', copied: 4, skipped: 0 },
       { part: 'steering', copied: 4, skipped: 0 },
       { part: 'design', copied: 4, skipped: 0 },
+      { part: 'folders', copied: 3, skipped: 0 },
       { part: 'features', copied: 2, skipped: 0 },
       // the team's 5 and the built-in skills (the writing rules among them)
       { part: 'skills', copied: 5 + BUILTIN_SKILLS.length, skipped: 0 },
@@ -240,6 +258,10 @@ describe('Copy project', () => {
     const termsOf = (id: string) => w.t.admin`select term, term_key, language, meaning, allowed, avoid, exceptions, code_name, state, source, revision from spec_terms where project_id = ${id} order by term_key` as Promise<Array<{ term: string }>>
     expect((await termsOf(project.id)).map((t) => t.term)).toEqual(['Auftrag', 'customer'])
     expect(await termsOf(project.id)).toEqual(await termsOf(source.projectId))
+
+    // DOC-7: the folders in their order with the copied documents in them; the place of the spec stays behind with it
+    expect(await contentsOf(project.id)).toEqual(['1 Foundations: What everything rests on.', '1.1 Product roadmap', '1.2 Product product', '1.3 Steering tech', '2 Shop', '2.1 Money', '2.1.1 Design payments'])
+    expect(await contentsOf(source.projectId)).toEqual(['1 Foundations: What everything rests on.', '1.1 Product roadmap', '1.2 Product product', '1.3 Steering tech', '2 Shop', '2.1 Login flow', '2.2 Money', '2.2.1 Design payments'])
 
     // never copied: specs, work items, comments, members (only the person), repositories, feedback
     for (const table of ['specs', 'work_items', 'spec_comment_threads', 'spec_project_repositories', 'feedback_items', 'spec_suggestions', 'spec_attachments', 'knowledge_files', 'spec_feature_links']) {

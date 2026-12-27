@@ -68,6 +68,7 @@ import { FEATURES_ROOT } from '@nexgile/spec-model/features'
 import { SKILLS_ROOT } from '@nexgile/spec-model/skills'
 import { isExportedGlossary } from '@nexgile/spec-model/terms'
 import { branchToContinue } from './open-branch.ts'
+import { isExportedContents } from './contents-file.ts'
 import { exportedDocuments, layoutOf, LayoutClashError, SPEC_FILE_KINDS, specFilePath, type LayoutFile, type LayoutSpec } from './layout.ts'
 import { assertExportPath, type ExportRoots } from './paths.ts'
 import type { SourcesFileEnv } from './sources-file.ts'
@@ -153,9 +154,9 @@ const tooManyFiles = () => new ApiError('limit_reached', `An export holds at mos
  * The files of `sel` at the repository's roots; 422 `path_not_allowed`, 409 `conflict` for two documents on one path.
  * With `images`, each spec document's links to a known image point at its `assets/` file.
  */
-export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'> & Partial<Pick<Selection, 'glossary' | 'featureSources'>>, images?: ExportImages<Pick<AssetAttachment, 'name'>>): LayoutFile[] {
+export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'> & Partial<Pick<Selection, 'glossary' | 'featureSources' | 'contents'>>, images?: ExportImages<Pick<AssetAttachment, 'name'>>): LayoutFile[] {
   try {
-    const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs, sel.glossary ?? null, sel.featureSources ?? null)
+    const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs, sel.glossary ?? null, sel.featureSources ?? null, sel.contents ?? null)
     if (files.length > REPO_SYNC_LIMITS.filesPerTransfer) throw tooManyFiles()
     if (!images || images.known.size === 0) return files
     return files.map((f) => (f.specId !== null && f.documentId !== null && !f.contract ? { ...f, content: toAssetLinks(f.content, images.orgId, images.known).markdown } : f))
@@ -259,7 +260,7 @@ export async function changedInRepository(
   host: GitHostClient,
   ref: RepoRef,
   treeSha: string,
-  files: readonly Pick<LayoutFile, 'path' | 'content' | 'documentId' | 'glossary'>[],
+  files: readonly Pick<LayoutFile, 'path' | 'content' | 'documentId' | 'glossary' | 'contents'>[],
   states: ReadonlyMap<string, { baseBlobSha: string }>,
   ours: ReadonlySet<string> = new Set(),
   roots?: readonly string[],
@@ -280,6 +281,11 @@ export async function changedInRepository(
     // DSI-4: a glossary.md with the export's own line is the export's, whoever changed it; the team's own is not
     if (f.glossary) {
       if (!isExportedGlossary(new TextDecoder().decode(await host.readBlob(ref, there.sha)))) changed.push(f.path)
+      continue
+    }
+    // DOC-7: the same for the files of the folders
+    if (f.contents) {
+      if (!isExportedContents(f.path, new TextDecoder().decode(await host.readBlob(ref, there.sha)))) changed.push(f.path)
       continue
     }
     if (!f.documentId) continue // workflow.json and sources.json: the export owns them (the import reads what they add separately)

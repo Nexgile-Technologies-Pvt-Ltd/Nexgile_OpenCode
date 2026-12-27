@@ -299,6 +299,7 @@ export function Plan({ plan, files, choices, onChoice, busy, changes }: { plan: 
                 {f.approvals.length > 0 && <> · {t('specs.repo.import.approves', { files: f.approvals.map((p) => SPEC_DOC_FILE_NAMES[p]).join(', ') })}</>}
                 {f.approvalsHeld && <> · {t('specs.repo.import.approvalsHeld', { files: f.approvalsHeld.map((p) => SPEC_DOC_FILE_NAMES[p]).join(', ') })}</>}
                 {!f.reason && (f.sources ?? 0) > 0 && <> · {t('specs.repo.import.sources', { count: f.sources })}</>}
+                {!f.reason && (f.places ?? 0) > 0 && <> · {t('specs.repo.import.places', { count: f.places })}</>}
                 {!f.reason && (f.confirmations ?? 0) > 0 && <> · {t('specs.repo.import.confirmations', { count: f.confirmations })}</>}
                 {applied.has(f.path) && <> · {t('specs.repo.import.done')}</>}
               </td>

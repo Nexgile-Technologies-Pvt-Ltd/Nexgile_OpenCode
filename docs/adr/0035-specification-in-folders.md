@@ -39,7 +39,7 @@ D. It is the only one that gives an order, levels, numbers and an index and leav
 - **The rules are one package.** `@nexgile/spec-model/spec-contents` says what a move changes and what is refused. The server decides by it and the browser
   shows the result at once by the same code.
 - **The repository keeps its flat folders.** `.nexgile/specs/<slug>/` stays, because coding agents, links and open pull requests name those
-  paths. The structure goes beside them, in files of its own.
+  paths. The structure goes beside them, in files of its own (`contents.md` and `contents.json`). An import of them only adds.
 - **Deleting a folder deletes nothing in it.** What it holds moves up.
 - **A structure is applied whole or not at all** (`arrange`), and twice gives the same result. The agent, the starting structures and an import all go
   through it, so there is one place that checks limits and names.

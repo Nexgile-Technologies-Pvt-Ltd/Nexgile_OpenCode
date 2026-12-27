@@ -9,7 +9,7 @@
  *   (SSK-1, `<name>` of the project document name rule), a feature's `.nexgile/features/<name>.md` (DOC-1.3, the same
  *   name rule, nothing deeper) and `.nexgile/features/sources.json` (RUL-1), or a spec's `workflow.json` or `sources.json` (TRC-1)
  *   (`<specs root>/<slug>/workflow.json`), or a system design document's own export path (SPC-09, a `.md` file outside
- *   the specs root), or an image of a spec's document (SPC-17): `<specs root>/<slug>/assets/<attachment id>-<safe name>`,
+ *   the specs root), or the folders of the specification (DOC-7), `contents.md` and `contents.json` right under the specs root, or an image of a spec's document (SPC-17): `<specs root>/<slug>/assets/<attachment id>-<safe name>`,
  *   the name made only of `A-Z a-z 0-9 . _ -` (`safeAssetName`), so it can never leave the spec's folder;
  * - or an API contract of a spec (DSI-1): `<specs root>/<slug>/api/<file name>`, a `.yaml`, `.yml` or `.json` name of the
  *   same characters (`isContractName`), nothing deeper.
@@ -27,6 +27,9 @@ import { attachmentIdOfAssetPath } from '../attachment-names.ts'
 
 /** The file of a spec's sources (TRC-1), and of the features' (RUL-1). Here, since the layout and the sources both name it. */
 export const SOURCES_FILE = 'sources.json'
+/** DOC-7: the folders of the specification and their index, beside the spec folders. */
+export const CONTENTS_FILE = 'contents.json'
+export const INDEX_FILE = 'contents.md'
 /** SGN-11: who signed the approvals of a spec, in its folder. It is made for each export, and an import passes it over. */
 export const SIGNATURES_FILE = 'signatures.md'
 
@@ -71,6 +74,7 @@ export function exportPathAllowed(path: string, roots: ExportRoots): boolean {
   }
   if (under(roots.specsRoot, path)) {
     const rest = path.slice(roots.specsRoot.length + 1).split('/')
+    if (rest.length === 1) return rest[0] === CONTENTS_FILE || rest[0] === INDEX_FILE
     if (!SPEC_NAME_REGEX.test(rest[0]!)) return false
     // <specs root>/<slug>/assets/<id>-<safe name>: an image of the spec's documents (SPC-17)
     if (rest.length === 3 && rest[1] === 'assets') return attachmentIdOfAssetPath(`assets/${rest[2]}`) !== null

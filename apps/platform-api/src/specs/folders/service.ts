@@ -26,6 +26,7 @@ import {
 import { specFinished, type FinishItemStatus } from '@nexgile/spec-model/spec-finish'
 import {
   applyContentsChanges,
+  arrangeContents,
   contentsKey,
   planContentsMove,
   planFolderDeletion,
@@ -43,6 +44,7 @@ import { documentHeadings } from '../search/chunking.ts'
 import { limitReached, touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import {
+  copiedDocuments,
   deleteFolderRow,
   insertFolder,
   readFolders,
@@ -173,6 +175,19 @@ class Contents {
     return id
   }
 
+  /** Gives a folder that has no line of its own yet `description`. */
+  async describe(folder: FolderRow, description: string | null, at: Date): Promise<void> {
+    if (!description || folder.description) return
+    await updateFolder(this.tx, folder.id, { name: folder.name, description }, at)
+    this.folders = this.folders.map((f) => (f.id === folder.id ? { ...f, description, updatedAt: at } : f))
+  }
+
+  /** Whether a spec or document is here and in no folder. */
+  isLoose(entry: ContentsEntry): boolean {
+    const item = this.items.find((i) => i.live && contentsKey(i) === contentsKey(entry))
+    return item !== undefined && !this.folders.some((f) => f.id === item.folderId)
+  }
+
   /** Taken in: a spec that was made after the items were read. */
   added(spec: { id: string; title: string }): void {
     this.items = [...this.items, { kind: 'spec', id: spec.id, folderId: null, position: null, title: spec.title, live: true }]
@@ -287,6 +302,73 @@ export async function placeNewSpec(tx: OrgTx, projectId: string, specId: string,
   await contents.move({ entries: [{ kind: 'spec', id: specId }], to: folderId })
 }
 
+/**
+ * The folders of a project in the one that **Copy project** just made from it (project-copy.ts), with the copies of its documents in them;
+ * how many folders. No event of its own: the copy has one.
+ */
+export async function copyContents(tx: OrgTx, from: string, to: string, by: string, at: Date): Promise<number> {
+  await lockProject(tx, to)
+  // from the top down: a folder names the one above it
+  const folders = arrangeContents(await readFolders(tx, from), []).map((row) => ({ ...row.folder!, parentId: row.parentId }))
+  const ids = new Map(folders.map((f) => [f.id, Bun.randomUUIDv7()]))
+  for (const f of folders) await insertFolder(tx, to, { ...f, id: ids.get(f.id)!, parentId: f.parentId === null ? null : ids.get(f.parentId)! }, by, at)
+  const copies = await copiedDocuments(tx, from, to)
+  const items = new Map<string, { folderId: string; position: string }>()
+  for (const item of await readItems(tx, from)) {
+    const id = item.kind === 'document' && item.live ? copies.get(item.id) : undefined
+    const folderId = item.folderId === null ? undefined : ids.get(item.folderId)
+    if (id && folderId && item.position !== null) items.set(contentsKey({ kind: 'document', id }), { folderId, position: item.position })
+  }
+  await writeChanges(tx, to, { folders: new Map(), items })
+  return folders.length
+}
+
+/** A folder of an imported file, with what it holds in its order (repo-sync/contents-file.ts). */
+export interface PlaceFolder {
+  name: string
+  description: string | null
+  contains: Array<{ folder: PlaceFolder } | { entry: ContentsEntry }>
+}
+
+/**
+ * The folders of a repository's `contents.json` (repo-sync/import.ts). It adds: a folder that is not here is made after those that
+ * are, and what is in no folder here goes into its folder. What has a place keeps it. Past the most folders a project can have, what a
+ * folder holds goes into the one above it.
+ */
+export async function placeImported(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, folders: readonly PlaceFolder[]): Promise<void> {
+  const contents = await Contents.lock(tx, projectId)
+  const at = new Date(ctx.now())
+  const placed: ContentsEntry[] = []
+  let made = 0
+  const place = async (contains: PlaceFolder['contains'], parent: string | null): Promise<void> => {
+    let together: ContentsEntry[] = []
+    const move = async () => {
+      if (together.length > 0) await contents.move({ entries: together, to: parent })
+      placed.push(...together)
+      together = []
+    }
+    for (const child of contains) {
+      if ('entry' in child) {
+        if (parent !== null && contents.isLoose(child.entry) && !together.some((e) => e.id === child.entry.id)) together.push(child.entry)
+        continue
+      }
+      await move()
+      const { name, description, contains: inside } = child.folder
+      const there = contents.folders.find((f) => f.parentId === parent && sameFolderName(f.name, name))
+      let id = there?.id ?? null
+      if (there) await contents.describe(there, description, at)
+      else if (contents.folders.length < SPEC_CONTENTS_LIMITS.folders) {
+        id = await contents.addFolder({ name, description }, { to: parent }, actor.userId, at)
+        made++
+      }
+      await place(inside, id ?? parent)
+    }
+    await move()
+  }
+  await place(folders.map((folder) => ({ folder })), null)
+  if (made + placed.length > 0) await record(tx, ctx, actor, projectId, 'arranged', { ...(made ? { folders: made } : {}), ...countsOf(placed) })
+}
+
 /** Makes a spec of the structure; the routes pass the way New spec makes one. */
 export type SpecMaker = (spec: ArrangeSpec) => Promise<{ id: string; title: string }>
 
@@ -311,10 +393,7 @@ export async function arrangeProject(
     const description = wanted.description || null
     const there = contents.folders.find((f) => f.parentId === parent && sameFolderName(f.name, wanted.name))
     let id = there?.id
-    if (there && description && !there.description) {
-      await updateFolder(tx, there.id, { name: there.name, description }, at)
-      contents.folders = contents.folders.map((f) => (f.id === there.id ? { ...f, description, updatedAt: at } : f))
-    }
+    if (there) await contents.describe(there, description, at)
     if (!id) {
       requireRoom(ctx, contents)
       id = await contents.addFolder({ name: wanted.name, description }, { to: parent }, actor.userId, at)

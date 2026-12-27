@@ -17,6 +17,7 @@ export const COPY_PART_KEYS: Readonly<Record<ProjectCopyPart, { label: string; h
   product: { label: 'specs.project.copy.parts.product', hint: 'specs.project.copy.parts.productHint' },
   steering: { label: 'specs.project.copy.parts.steering', hint: 'specs.project.copy.parts.steeringHint' },
   design: { label: 'specs.project.copy.parts.design', hint: 'specs.project.copy.parts.designHint' },
+  folders: { label: 'specs.project.copy.parts.folders', hint: 'specs.project.copy.parts.foldersHint' },
   features: { label: 'specs.project.copy.parts.features', hint: 'specs.project.copy.parts.featuresHint' },
   skills: { label: 'specs.project.copy.parts.skills', hint: 'specs.project.copy.parts.skillsHint' },
   templates: { label: 'specs.project.copy.parts.templates', hint: 'specs.project.copy.parts.templatesHint' },

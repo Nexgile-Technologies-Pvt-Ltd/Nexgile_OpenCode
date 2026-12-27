@@ -46,6 +46,10 @@
  * `unknown_file`. A spec folder's `signatures.md` (SGN-11), which an export writes, is passed over. While `specs.requirement_sources` is off the file is left alone. `.nexgile/features/sources.json` (RUL-1)
  * holds those of the features in the same way, and is read after them.
  *
+ * The `contents.json` beside the spec folders (DOC-7, contents-file.ts) holds the folders of the specification. It is read last: folders that
+ * are not here are made, and what is in no folder here goes into its own; nothing that has a place is moved. One that is not such a file is
+ * `invalid_contents`. While `specs.folders` is off it is left alone. `contents.md` beside it is made for each export and passed over.
+ *
  * Activity and audit: `specs.repo.import_previewed`, `specs.repo.imported`, `specs.repo.import_failed` (counts and
  * codes, never text).
  *
@@ -107,12 +111,15 @@ import { categoryIdByName } from '../design-docs/categories.ts'
 import { createProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
 import { countImportable, importConfirmations } from '../rule-confirmations.ts'
 import { createSpec, getProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { placeImported } from '../folders/service.ts'
+import { readFolders, readItems } from '../folders/store.ts'
+import { CONTENTS_FILE_MAX_BYTES, foldersToPlace, parseContentsFile, placesOf, type ContentsInput } from './contents-file.ts'
 import { ofDefaultBranch, refusalOf, repoRefOf } from './export.ts'
 import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNamesIn, checkAssetFile, documentImages, fromAssetLinks, imageCounts, imagesOfSpecs, sha256OfFile, toAddedAssets } from './assets.ts'
 import type { GitHostClient, GitTreeEntry, RepoRef } from './git-host.ts'
 import { CONTRACTS_FOLDER, FEATURE_SOURCES_PATH, projectDocumentText, SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
 import { conflictCount, planFile, resolveConflict, unresolved } from './plan.ts'
-import { SIGNATURES_FILE, SOURCES_FILE } from './paths.ts'
+import { CONTENTS_FILE, SIGNATURES_FILE, SOURCES_FILE } from './paths.ts'
 import { entriesOfKind, importSources, parseFeatureSources, parseSourcesFile, planSources, SOURCES_FILE_MAX_BYTES, type FeatureSources, type SourcesDocument, type SourcesFileEnv } from './sources-file.ts'
 import {
   connectedRepository,
@@ -162,6 +169,8 @@ export interface ImportEnv {
   objects?: Pick<ObjectsService, 'putFromServer'>
   /** DSI-1: whether API contracts can be added and changed (the kill switch `specs.contracts`); when left out they can. */
   contractsOpen?: boolean
+  /** DOC-7: whether folders can be made (the kill switch `specs.folders`); when left out they can. */
+  foldersOpen?: boolean
   /** TRC-1: whether `sources.json` is read; without it the file is left alone. */
   sources?: SourcesFileEnv
 }
@@ -175,7 +184,7 @@ const isContractFile = (file: string) => file.startsWith(CONTRACT_PREFIX)
 /** One of a spec folder's Markdown documents (not `workflow.json`, `sources.json` or an API contract, whose text is left as it is). */
 const isDocumentFile = (name: string) => name.endsWith('.md')
 /** The largest file that is read, by its name in its spec's folder: a `sources.json` holds the sources of every document of its spec. */
-const maxBytesOf = (name: string) => (name === SOURCES_FILE ? SOURCES_FILE_MAX_BYTES : isContractFile(name) ? MAX_CONTRACT_BYTES : SPEC_DOCUMENT_MAX_BYTES)
+const maxBytesOf = (name: string) => (name === CONTENTS_FILE ? CONTENTS_FILE_MAX_BYTES : name === SOURCES_FILE ? SOURCES_FILE_MAX_BYTES : isContractFile(name) ? MAX_CONTRACT_BYTES : SPEC_DOCUMENT_MAX_BYTES)
 type BlobHost = Pick<GitHostClient, 'readBlob' | 'readBlobUpTo'>
 /** Blobs read at once. */
 const READ_CONCURRENCY = 8
@@ -204,6 +213,8 @@ export interface Listing {
   features: Map<string, ListedFile>
   /** RUL-1: the features' `sources.json`. */
   featureSources: ListedFile | null
+  /** DOC-7: the folders of the specification, `<specs root>/contents.json`. */
+  contents: ListedFile | null
   /** The files of each spec folder's `assets/` (SPC-17), by slug and file name: read only when a document links to one. */
   assets: Map<string, Map<string, ListedFile>>
   /** Files refused before anything was read. */
@@ -233,7 +244,7 @@ const blobShaOf = (e: GitTreeEntry) => (e.type === 'blob' && SHA.test(e.sha) ? e
  */
 export function listRepository(entries: readonly GitTreeEntry[], roots: { specsRoot: string; steeringRoot: string }, paths?: readonly string[]): Listing {
   const wanted = (path: string) => !paths || paths.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`))
-  const out: Listing = { specs: new Map(), steering: new Map(), skills: new Map(), features: new Map(), featureSources: null, assets: new Map(), refused: [] }
+  const out: Listing = { specs: new Map(), steering: new Map(), skills: new Map(), features: new Map(), featureSources: null, contents: null, assets: new Map(), refused: [] }
   const badFolders = new Set<string>()
   let files = 0
   let bytes = 0
@@ -295,6 +306,11 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
       }
       if (!wanted(entry.path)) continue
       if (rest.length < 2) {
+        if (rest[0] === CONTENTS_FILE) {
+          const f = { path: entry.path, entry }
+          if (take(f, CONTENTS_FILE_MAX_BYTES)) out.contents = f
+          continue
+        }
         // a submodule where a spec folder would be; a file beside the folders (a README) is left alone
         if (entry.type === 'commit') out.refused.push(refusedFile(entry.path, 'not_a_file'))
         continue
@@ -380,6 +396,7 @@ async function readTexts(host: GitHostClient, ref: ReturnType<typeof repoRefOf>,
   const all = [
     ...[...listing.specs.values()].flatMap((m) => [...m].map(([name, f]) => ({ ...f, name }))),
     ...[...listing.steering.values(), ...listing.skills.values(), ...listing.features.values(), ...(listing.featureSources ? [listing.featureSources] : [])].map((f) => ({ ...f, name: '' })),
+    ...(listing.contents ? [{ ...listing.contents, name: CONTENTS_FILE }] : []),
   ]
   const out = new Map<string, string | null>()
   let bytes = 0
@@ -535,6 +552,12 @@ export interface PlanTargets {
   sources?: ReadonlyMap<string, SourcesTarget>
   /** RUL-1: how many sources of the features' `sources.json` the features here do not have. */
   featureSources?: FeatureSourcesTarget
+  /** DOC-7: the folders here, with what is in them, and the ids of the live specs by their folder's name in a repository. */
+  contents?: PlacesHere | null
+}
+
+interface PlacesHere extends ContentsInput {
+  specIds: ReadonlyMap<string, string>
 }
 
 /** How many sources of a file are not here yet (or find their file now), and whether one of them is of an approved document. */
@@ -800,7 +823,35 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
       out.push({ ...refusedFile(f.path, 'invalid_sources'), status: sources + confirmations > 0 ? 'fast_forward' : 'unchanged', reason: null, kind: 'sources', blobSha, sources, ...(confirmations > 0 ? { confirmations } : {}) })
     }
   }
+  if (listing.contents) {
+    const f = listing.contents
+    const blobSha = blobShaOf(f.entry)
+    const file = parseContentsFile(texts.get(f.path))
+    if (!file) out.push(refusedFile(f.path, 'invalid_contents', { kind: 'contents', blobSha }))
+    else {
+      const added = new Set(out.filter((o) => o.status === 'new').map((o) => (o.spec === null ? `document:${o.path}` : `spec:${o.spec}`)))
+      const found = placesOf(file, targets.contents ?? { folders: [], items: [] }, (entry) =>
+        'spec' in entry
+          ? (targets.contents?.specIds.get(entry.spec) ?? (added.has(`spec:${entry.spec}`) ? 'new' : null))
+          : (documentAt(entry.document, targets) ?? (added.has(`document:${entry.document}`) ? 'new' : null)),
+      )
+      const places = found.folders + found.entries
+      out.push({ ...refusedFile(f.path, 'invalid_contents'), status: places > 0 ? 'fast_forward' : 'unchanged', reason: null, kind: 'contents', blobSha, places })
+    }
+  }
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+}
+
+/** DOC-7: the project document that a path of `contents.json` is here; its folder has a place for some kinds only. */
+function documentAt(path: string, targets: Pick<PlanTargets, 'projectDocs' | 'states' | 'repositoryId'>): string | null {
+  const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+  return steeringTarget(path, name, targets)?.id ?? null
+}
+
+async function placesHere(tx: OrgTx, projectId: string): Promise<PlacesHere> {
+  const specs = await tx.named('specs.repo_sync.import.spec_slugs')<{ id: string; slug: string }>`
+    select id, slug from specs where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null`
+  return { folders: await readFolders(tx, projectId), items: await readItems(tx, projectId), specIds: new Map(specs.map((s) => [s.slug, s.id])) }
 }
 
 // ── the preview ─────────────────────────────────────────────────────────────
@@ -925,13 +976,14 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
     const listing = listRepository(await host.readTree(ref, head.treeSha, importRoots(repo)), repo, input.body.paths)
     const sources = env.sources?.flagEnabled({ orgId: input.orgId, ...(input.actor.userId ? { userId: input.actor.userId } : {}) }) === true
     if (!sources) leaveSourcesOut(listing)
+    if (env.foldersOpen === false) listing.contents = null
     const read = await readTexts(host, ref, listing)
     const targets = await env.db.withOrg(
       input.orgId,
       async (tx) => {
         const found = await importTargets(tx, input.projectId, [...listing.specs.keys()])
         const documentIds = [...found.specs.values()].flatMap((s) => s.documents.map((d) => d.id))
-        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds), held: await imagesOfSpecs(tx, input.projectId, [...found.specs.keys()]), approves: await importApprovals(tx, input.actor, input.projectId, [...found.specs.values()].map((s) => s.id)), sources: await sourcesTargets(tx, input, listing, read, found.specs), featureSources: await featureSourcesTarget(tx, input, listing, read, env.sources) }
+        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds), held: await imagesOfSpecs(tx, input.projectId, [...found.specs.keys()]), approves: await importApprovals(tx, input.actor, input.projectId, [...found.specs.values()].map((s) => s.id)), sources: await sourcesTargets(tx, input, listing, read, found.specs), featureSources: await featureSourcesTarget(tx, input, listing, read, env.sources), contents: listing.contents ? await placesHere(tx, input.projectId) : null }
       },
       { userId: input.actor.userId, name: 'specs.repo_sync.import.targets' },
     )
@@ -1310,6 +1362,25 @@ async function applySources(c: ApplyContext, f: SpecImportFile): Promise<void> {
   )
 }
 
+/** DOC-7: `contents.json`, once everything it names is here. */
+async function applyContents(c: ApplyContext, f: SpecImportFile): Promise<void> {
+  // switched off since the preview: the rest of the import goes on, and applying another one takes the folders
+  if (c.env.foldersOpen === false) return
+  await c.env.db.withOrg(
+    c.row.orgId,
+    async (tx) => {
+      const file = parseContentsFile(c.texts.get(f.path))
+      if (!file) return
+      const { specIds } = await placesHere(tx, c.row.projectId)
+      const targets = { ...(await importTargets(tx, c.row.projectId, [])), states: await syncStates(tx, c.repo.id), repositoryId: c.repo.id }
+      await placeImported(tx, c.env.specs, c.actor, c.row.projectId, foldersToPlace(file, (entry) => ('spec' in entry ? (specIds.get(entry.spec) ?? null) : documentAt(entry.document, targets))))
+      c.applied.push(f.path)
+      await updateImport(tx, c.row.id, { applied: c.applied })
+    },
+    { userId: c.actor.userId, name: 'specs.repo_sync.import.contents' },
+  )
+}
+
 /** The phases the repository approved, in the flow's order, up to the first that this import may not approve here. */
 async function importApprovedPhases(c: ApplyContext, tx: OrgTx, specId: string, phases: readonly SpecPhase[]): Promise<void> {
   for (const phase of phases) {
@@ -1444,10 +1515,10 @@ async function failImport(c: ApplyContext, err: ApiError): Promise<void> {
   c.env.logger.warn('specs.repo.import_failed', { event: 'specs.repo.import_failed', import_id: c.row.id, error: err.code, applied: c.applied.length })
 }
 
-/** The files still to apply, in order: each spec's documents, then its `sources.json`, then its `workflow.json`; then the steering files, skills and features, and the features' `sources.json`. */
+/** The files still to apply, in order: each spec's documents, then its `sources.json`, then its `workflow.json`; then the steering files, skills and features, the features' `sources.json`, and last the folders (`contents.json`). */
 function applyOrder(plan: readonly SpecImportFile[], applied: ReadonlySet<string>): SpecImportFile[] {
   const todo = plan.filter((f) => f.status !== 'refused' && !applied.has(f.path))
-  const rank = (f: SpecImportFile) => (f.spec === null ? (f.kind === 'sources' ? 4 : 3) : f.kind === 'workflow' ? 2 : f.kind === 'sources' ? 1 : 0)
+  const rank = (f: SpecImportFile) => (f.spec === null ? (f.kind === 'contents' ? 5 : f.kind === 'sources' ? 4 : 3) : f.kind === 'workflow' ? 2 : f.kind === 'sources' ? 1 : 0)
   return todo.sort((a, b) => (a.spec ?? '￿').localeCompare(b.spec ?? '￿') || rank(a) - rank(b) || (a.path < b.path ? -1 : 1))
 }
 
@@ -1555,6 +1626,7 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
           }
           else if (f.kind === 'workflow') await applyWorkflow(c, f)
           else if (f.kind === 'sources') await applySources(c, f)
+          else if (f.kind === 'contents') await applyContents(c, f)
           else if (f.status === 'new') await (f.kind === 'skill' ? applyNewSkill(c, f) : f.kind === 'feature' ? applyNewFeature(c, f) : applyNewSteering(c, f))
           else await applyDocument(c, f)
           for (const m of c.after.splice(0)) await runMaterializedHandlers(m, env.logger)

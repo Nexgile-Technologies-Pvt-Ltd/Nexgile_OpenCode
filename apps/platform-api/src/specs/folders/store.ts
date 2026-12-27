@@ -34,6 +34,15 @@ export async function readItems(tx: OrgTx, projectId: string): Promise<ItemRow[]
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = any(${KINDS}::text[]) and (d.deleted_at is null or i.id is not null)`
 }
 
+/** The documents of `from` that a copy of it, `to`, has under the same name: by the old id, the new one. */
+export async function copiedDocuments(tx: OrgTx, from: string, to: string): Promise<Map<string, string>> {
+  const rows = await tx.named('specs.folders.copied_documents')<{ id: string; copy: string }>`
+    select d.id, c.id as copy from spec_documents d join spec_documents c on c.org_id = d.org_id and c.kind = d.kind and c.name = d.name
+    where d.org_id = ${tx.orgId} and d.project_id = ${from} and c.project_id = ${to} and d.spec_id is null and c.spec_id is null and d.deleted_at is null and c.deleted_at is null
+      and d.kind = any(${KINDS}::text[])`
+  return new Map(rows.map((r) => [r.id, r.copy]))
+}
+
 export async function insertFolder(tx: OrgTx, projectId: string, folder: ContentsFolder & { description: string | null }, by: string, at: Date): Promise<void> {
   await tx.named('specs.folders.insert')`
     insert into spec_folders (id, org_id, project_id, parent_id, position, name, description, created_by, created_at, updated_at)

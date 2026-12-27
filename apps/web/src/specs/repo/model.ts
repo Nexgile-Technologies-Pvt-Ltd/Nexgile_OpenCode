@@ -189,6 +189,7 @@ export const REFUSAL_KEYS: Readonly<Record<SpecImportRefusal, string>> = {
   invalid_text: 'specs.repo.import.refusal.invalidText',
   invalid_workflow: 'specs.repo.import.refusal.invalidWorkflow',
   invalid_sources: 'specs.repo.import.refusal.invalidSources',
+  invalid_contents: 'specs.repo.import.refusal.invalidContents',
   type_changed: 'specs.repo.import.refusal.typeChanged',
   document_locked: 'specs.repo.import.refusal.documentLocked',
   name_reserved: 'specs.repo.import.refusal.nameReserved',
@@ -213,6 +214,8 @@ export function refusalKey(file: Pick<SpecImportFile, 'reason' | 'kind' | 'path'
   // before `sources.json`: an API contract may have that name in its spec's `api` folder (DSI-1)
   if (file.reason === 'too_large' && file.kind === 'contract') return 'specs.repo.import.refusal.tooLargeContract'
   if (file.reason === 'too_large' && file.path.endsWith('/sources.json')) return 'specs.repo.import.refusal.tooLargeSources'
+  // DOC-7: no project has folders that fill one
+  if (file.reason === 'too_large' && file.path.endsWith('/contents.json')) return 'specs.repo.import.refusal.invalidContents'
   if (file.reason === 'too_large' && file.kind === 'feature') return 'specs.repo.import.refusal.tooLargeFeature'
   if (file.reason === 'name_reserved' && file.kind === 'feature') return 'specs.repo.import.refusal.nameReservedFeature'
   return REFUSAL_KEYS[file.reason]

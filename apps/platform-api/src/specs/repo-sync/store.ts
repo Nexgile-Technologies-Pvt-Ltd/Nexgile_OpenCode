@@ -29,13 +29,14 @@ import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } f
 import { specsResolver } from '../authz.ts'
 import { attachmentIdsIn, documentImages, toAssetLinks } from './assets.ts'
 import { deciderName } from '../decider-names.ts'
+import { readFolders, readItems } from '../folders/store.ts'
 import { registerExportedDocumentCheck } from '../project-docs.ts'
 import { loadSignatureFiles } from '../signatures/print.ts'
 import { usableTerms, type TermsEnv } from '../terms.ts'
 import { loadFeatureSources, loadSourcesFiles, type SourcesFileEnv } from './sources-file.ts'
 import { gitBlobSha } from './git-host.ts'
 import { HOST_NAMES, isConnectedHost, type ConnectedHost } from './host-error-types.ts'
-import { CONTRACTS_FOLDER, projectDocumentText, type LayoutDocument, type LayoutSpec } from './layout.ts'
+import { CONTRACTS_FOLDER, projectDocumentText, type LayoutContents, type LayoutDocument, type LayoutSpec } from './layout.ts'
 
 // ── the connected repository ────────────────────────────────────────────────
 
@@ -96,6 +97,8 @@ export interface Selection {
   glossary: string | null
   /** RUL-1: the text of the features' `sources.json`; null without any, or when not asked for. */
   featureSources: string | null
+  /** DOC-7: the folders of the specification; null without any, or when not asked for. */
+  contents: LayoutContents | null
 }
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
@@ -106,7 +109,7 @@ const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
  * features (DOC-1.3): with `repositoryId`, only the system design documents of that repository and of none (SPC-09).
  * With `projectDocuments` and `terms` (the kill switch `specs.terms`), its agreed terms as `glossary.md` too (DSI-4).
  * With `sources` (the kill switch `specs.requirement_sources`), each spec with its `sources.json` (TRC-1), and with
- * `projectDocuments` the features' (RUL-1). A spec with signed approvals has its `signatures.md` (SGN-11).
+ * `projectDocuments` the features' (RUL-1) and the folders of the specification (DOC-7). A spec with signed approvals has its `signatures.md` (SGN-11).
  */
 export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean; repositoryId?: string | null; terms?: TermsEnv; sources?: SourcesFileEnv}): Promise<Selection> {
   const projects = await tx.named('specs.repo_sync.project')<{ id: string; key: string; name: string; orgSlug: string }>`
@@ -146,9 +149,27 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
     project,
     specs: specs.map((s) => ({ ...s, sources: sources?.get(s.id) ?? null, signatures: signatures.get(s.id) ?? null, documents: docs.filter((d) => d.specId === s.id).map(({ specId: _s, ...d }) => d) })),
     projectDocs: docs.filter((d) => d.specId === null).map(({ specId: _s, ...d }) => d),
+    contents: opts.projectDocuments ? await loadContents(tx, projectId, repositoryId) : null,
     featureSources: withSources && opts.projectDocuments ? await loadFeatureSources(tx, projectId, opts.sources?.confirmations?.keys[0] ?? null) : null,
     glossary: opts.projectDocuments && opts.terms ? glossaryMarkdown(await usableTerms(tx, opts.terms, projectId)) : null,
   }
+}
+
+/** DOC-7: the folders of the project, every live spec's folder name, and the documents that `repositoryId` has already. */
+async function loadContents(tx: OrgTx, projectId: string, repositoryId: string | null): Promise<LayoutContents | null> {
+  const folders = await readFolders(tx, projectId)
+  if (folders.length === 0) return null
+  const slugs = await tx.named('specs.repo_sync.contents.slugs')<{ id: string; slug: string }>`
+    select id, slug from specs where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null`
+  const inRepository =
+    repositoryId === null
+      ? []
+      : await tx.named('specs.repo_sync.contents.in_repository')<LayoutContents['inRepository'][number]>`
+          select d.id, d.spec_id as "specId", d.kind, s.path from spec_sync_states s join spec_documents d on d.org_id = s.org_id and d.id = s.document_id
+          where s.org_id = ${tx.orgId} and s.repository_id = ${repositoryId} and d.project_id = ${projectId} and d.deleted_at is null
+            and d.kind in ('product', 'steering', 'system_design', 'requirements', 'bugfix', 'design', 'tasks')
+          order by array_position(array['requirements', 'bugfix', 'design', 'tasks']::text[], d.kind), d.id`
+  return { folders, items: await readItems(tx, projectId), slugs: new Map(slugs.map((s) => [s.id, s.slug])), inRepository }
 }
 
 // ── sync states ─────────────────────────────────────────────────────────────

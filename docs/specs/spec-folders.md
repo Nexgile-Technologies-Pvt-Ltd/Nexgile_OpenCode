@@ -19,7 +19,7 @@ The web side is `apps/web/src/specs/contents/`; the API is the section "The spec
   write such a number into a text: link the spec instead.
 - **The index** lists all of it, down to the headings inside each document. It is made from the documents each time, so it cannot be out of date.
 
-A folder is a place and nothing else. It gives nobody a right, it changes no approval, no branch and no file name in a repository, and a spec that
+A folder is a place and nothing else. It gives nobody a right, it changes no approval, no branch and no spec's path in a repository, and a spec that
 moves keeps its address, its history, its work items and its links.
 
 ## The Contents view
@@ -82,6 +82,14 @@ shows that part alone, with the numbers it has in the whole.
 and its line, the project's documents, and every spec with its documents. It is Markdown, or [Word or PDF](word-and-pdf.md) through **Download as
 Word or PDF** beside it. The menu (⋯) of a folder, and **Download** on the page of the index, do the same for one folder, such as the part that a
 supplier or a review gets. What each file holds is in [Download as one file](repository.md#download-as-one-file).
+
+The structure goes along wherever the specification goes:
+
+- **Into a repository** and into the zip of the whole project: `contents.md`, an index with links that people read on the Git server, and
+  `contents.json` for programs, beside the spec folders. An import into another project makes the same folders there. It only adds, and
+  what has a place keeps it ([Folders](repository.md#folders)).
+- **With Copy project**: the folders in their order, with the documents that are copied. The specs stay behind, so a team starts its next
+  specification with the structure that worked ([Copy project](getting-started.md#start-from-another-project-copy-project)).
 
 ## On the page of a spec or document
 

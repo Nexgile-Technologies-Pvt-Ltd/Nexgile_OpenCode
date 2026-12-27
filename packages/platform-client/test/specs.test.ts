@@ -178,7 +178,7 @@ describe('specs routes', () => {
 describe('SPJ-1 copy project', () => {
   const body = { name: 'Checkout copy', key: 'NC2', visibility: 'private' as const }
   test('one to ten parts, each named once, from the list; the rest as New project', () => {
-    expect(PROJECT_COPY_PARTS).toEqual(['product', 'steering', 'design', 'features', 'skills', 'templates', 'terms', 'labels', 'phases', 'settings', 'automations'])
+    expect(PROJECT_COPY_PARTS).toEqual(['product', 'steering', 'design', 'folders', 'features', 'skills', 'templates', 'terms', 'labels', 'phases', 'settings', 'automations'])
     expect(CopySpecProjectBody.parse({ ...body, name: '  Checkout copy ', parts: ['labels'] })).toEqual({ ...body, parts: ['labels'] })
     expect(CopySpecProjectBody.safeParse({ ...body, parts: [...PROJECT_COPY_PARTS] }).success).toBe(true)
     for (const parts of [[], ['labels', 'labels'], ['specs'], ['members'], ['work_items'], 'labels', [...PROJECT_COPY_PARTS, 'labels']]) {
