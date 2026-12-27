@@ -4,6 +4,7 @@
  * - "What is there already?" by keyboard, at 320 px and with axe: the idea, code, documents, or both of these; a file of
  *   another type is named and left out; the files and the repository of Home's box are here already.
  * - A person who may not connect a repository to the project reads who can, and starts all the same.
+ * - The same idea twice: the page names the spec that is there, and opens it or begins another one beside it.
  * - A page of the made-up Confluence is chosen for a project that is only named here: the project is made, and the place is
  *   copied before the agent begins.
  * - With runner containers: the first draft is written from the documents that were given; the spec opens on the Agent tab,
@@ -18,7 +19,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const RULES = { name: 'Basket rules.md', mimeType: 'text/markdown', buffer: Buffer.from('# Basket rules\n\nA basket is kept for 30 days after the last change.\n') }
@@ -114,6 +115,41 @@ test('what is there already: code and documents, by keyboard and on a phone, and
   await box(editor).fill('A return without a receipt. The shop looks it up.')
   await go(editor).click()
   await opened(editor, /\/RET\/s\/a-return-without-a-receipt/)
+})
+
+test('the same idea twice: the spec that is there is opened, or another one begins beside it, by keyboard', async ({ page, browser, specsTeam, consoleGuard }) => {
+  // The refusal itself, and an agent without an AI model
+  consoleGuard.allow(/\/specs$/)
+  consoleGuard.allow(/\/agent-jobs$/)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Checkout', key: 'CHK' })
+  const spec = await createSpec(team, project.id, { name: 'A basket that stays', type: 'feature' })
+  const twin = page.locator('[data-spec-start-twin]')
+  const askAgain = async () => {
+    await openShown(page, team, start(team), page.locator('[data-spec-start-project]:enabled'))
+    await box(page).fill('A basket that stays. On every device.')
+    await go(page).click()
+    await expect(twin).toContainText(en('specs.start.twin.there', { project: 'Checkout', name: 'A basket that stays' }))
+  }
+  await askAgain()
+  await expectNoSeriousViolations(page)
+  // Other words, and the notice is gone
+  await box(page).fill('A basket that never empties')
+  await expect(twin).toHaveCount(0)
+  await box(page).fill('A basket that stays. On every device.')
+  await go(page).click()
+  await twin.getByRole('link', { name: en('specs.start.twin.open') }).click()
+  await expect(page).toHaveURL(url => url.pathname.includes(`/specs/CHK/s/${spec.slug}`))
+
+  await askAgain()
+  await page.setViewportSize({ width: 320, height: 900 })
+  await noOverflow(page)
+  const another = twin.getByRole('button', { name: en('specs.start.twin.another') })
+  await another.focus()
+  await page.keyboard.press('Enter')
+  await opened(page, /\/specs\/CHK\/s\/a-basket-that-stays-2\//)
+  const made = await clientOf(team).call('specs.specs.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })
+  expect(made.items.map(one => one.title).sort()).toEqual(['A basket that stays', 'A basket that stays (2)'])
 })
 
 test('a page of Confluence is chosen while the project is only a name, and is copied before the agent begins', async ({ page, browser, specsTeam, consoleGuard }) => {

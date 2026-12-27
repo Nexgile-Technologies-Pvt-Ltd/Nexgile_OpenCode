@@ -186,6 +186,9 @@ name a new one: only you see it until you add people. Then the spec is made, nam
 agent writes the first draft of its requirements while you watch: the document opens with the **Agent** tab beside it. If no
 AI model can answer now the spec is there all the same, and its page says what is missing.
 
+When the project has a spec of the same name already, the page says so and lets you choose: **Open it**, or **Start another
+one**, which gets a number after its name, such as "Basket (2)".
+
 ### What is there already?
 
 Three choices below the box. The last two can both be chosen:
