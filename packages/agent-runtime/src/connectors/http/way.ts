@@ -40,7 +40,8 @@ export interface HttpWayOptions {
 /** What the settings of every kind of connection over HTTP say. */
 type WaySettings = Pick<HttpSettings, 'url' | 'sign_in' | 'at_once' | 'per_second'>
 
-type Take<T> = (response: Response, at: Date) => Promise<T>
+/** `secrets`: what must not stand in a message that quotes the answer. */
+type Take<T> = (response: Response, at: Date, secrets: readonly string[]) => Promise<T>
 
 /** The system during one call. */
 export interface OpenSystem<S> {
@@ -237,7 +238,7 @@ export class HttpWay<S extends WaySettings> {
         tell('sent')
         const response = await follow(this.fetch, { ...request, headers }, { way, signal, system, takesRedirects })
         const failure = takesRedirects && isMoved(response) ? null : await failureIn(response, system, at, secrets)
-        if (failure === null) return await take(response, at)
+        if (failure === null) return await take(response, at, secrets)
         if (failure.kind === 'refused') tell('refused')
         if (failure.waitMs !== null) gate.pause(failure.waitMs)
         if (response.status !== 401 || !access?.isRenewable || refused !== null) throw failure

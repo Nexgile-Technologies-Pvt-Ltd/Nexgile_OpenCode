@@ -3322,6 +3322,330 @@
    "expected": "All 7 come, the newest first, each once. The wrong questions are refused with 400."
   },
   {
+   "id": "RTM-001",
+   "area": "runtime",
+   "kind": "Concurrency",
+   "priority": "P0",
+   "title": "The same case thirty times at the same moment",
+   "steps": "Thirty programs start \"book\" with the same reference at once.",
+   "expected": "All get the same run, and the finance system has one refund."
+  },
+  {
+   "id": "RTM-002",
+   "area": "runtime",
+   "kind": "Data integrity",
+   "priority": "P0",
+   "title": "The same case comes again with another amount",
+   "steps": "Start \"book\" with 10.00. When it is done, start the same reference with 9,000.00.",
+   "expected": "The run of before is the answer. Nothing more is booked."
+  },
+  {
+   "id": "RTM-003",
+   "area": "runtime",
+   "kind": "Negative",
+   "priority": "P0",
+   "title": "Inputs that do not fit",
+   "steps": "Leave a field out, add one, send a number for a text, a text for an amount, three digits behind the point, 0.00, -5, 1e3, an empty and a too long reference, a list and nothing at all.",
+   "expected": "Each is refused with 400 and names the field. No run begins."
+  },
+  {
+   "id": "RTM-004",
+   "area": "runtime",
+   "kind": "Boundary",
+   "priority": "P1",
+   "title": "Amounts at the edge",
+   "steps": "Book 0.01, the whole invoice of 999,999.99, and then ask for 0.00, for a negative amount and for three digits behind the point.",
+   "expected": "The first two are booked to the cent, the large one after a yes. Nothing is booked for the others."
+  },
+  {
+   "id": "RTM-005",
+   "area": "runtime",
+   "kind": "Compatibility",
+   "priority": "P1",
+   "title": "References in every script",
+   "steps": "Use emoji of several signs, Arabic, Japanese, quotes, a path, HTML, SQL and spaces as the reference of a refund.",
+   "expected": "Each is one case, and the finance system gets the reference sign for sign."
+  },
+  {
+   "id": "RTM-006",
+   "area": "runtime",
+   "kind": "Performance",
+   "priority": "P0",
+   "title": "Two hundred runs at once",
+   "steps": "Start 200 runs at the same moment. Each reads its invoice.",
+   "expected": "All are done, within a minute. No start answers with an error."
+  },
+  {
+   "id": "RTM-007",
+   "area": "runtime",
+   "kind": "Boundary",
+   "priority": "P0",
+   "title": "A list of none, of a thousand and of one more",
+   "steps": "Give \"many\" an empty list, 1,000 numbers and 1,001 numbers. It does twenty at a time, and at most 1,000.",
+   "expected": "The empty one gives an empty list. The 1,000 come back in their order. With 1,001 the run fails, says why, and does none of them."
+  },
+  {
+   "id": "RTM-008",
+   "area": "runtime",
+   "kind": "Negative",
+   "priority": "P1",
+   "title": "What there is not",
+   "steps": "Start a workflow, a package and a way in that do not exist. Look at a run, an approval, a release and an area that do not exist, and at ids that are none.",
+   "expected": "Always 400, 404 or 409 with a sentence, never 500, and nothing about what else there is."
+  },
+  {
+   "id": "RTM-011",
+   "area": "runtime",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The answer to a booking is lost",
+   "steps": "The finance system books a refund, and its answer never comes. It takes no key.",
+   "expected": "The Runtime looks, sees the refund and goes on. There is one refund."
+  },
+  {
+   "id": "RTM-012",
+   "area": "runtime",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The system says \"timeout\" and books three seconds later",
+   "steps": "The finance system answers 504 at once and does the work after three seconds.",
+   "expected": "The Runtime waits, sees the refund and goes on. There is one refund."
+  },
+  {
+   "id": "RTM-013",
+   "area": "runtime",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The system fails and does nothing",
+   "steps": "The finance system answers 500 and books nothing. The action says that late work is over after eight seconds.",
+   "expected": "Only when it is sure that nothing has happened, it is booked again. There is one refund."
+  },
+  {
+   "id": "RTM-014",
+   "area": "runtime",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The system takes no more calls for now",
+   "steps": "The finance system answers 429 and says when it takes calls again.",
+   "expected": "The refund is booked after that. There is one."
+  },
+  {
+   "id": "RTM-015",
+   "area": "runtime",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The system books and answers with nonsense",
+   "steps": "The finance system books the refund and answers with half a JSON.",
+   "expected": "The Runtime looks, sees the refund and goes on. There is one refund."
+  },
+  {
+   "id": "RTM-016",
+   "area": "runtime",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The system does the work twice",
+   "steps": "The finance system books one call two times, as it happens when a network repeats it.",
+   "expected": "The Runtime cannot prevent it, and it does not hide it: the operators see that it was done more than once."
+  },
+  {
+   "id": "RTM-017",
+   "area": "runtime",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The answer is lost, and the system takes our key",
+   "steps": "Order a lost answer for the newer way in, which takes a key, and book until a call meets it.",
+   "expected": "The Runtime sends it again with the same key. There is one refund."
+  },
+  {
+   "id": "RTM-018",
+   "area": "runtime",
+   "kind": "Negative",
+   "priority": "P0",
+   "title": "The system refuses",
+   "steps": "Ask for 100.00 back of an invoice of 50.00, by both ways in, and for an invoice that there is not.",
+   "expected": "The runs fail with the words of the system. Nothing is booked, and nothing is asked again."
+  },
+  {
+   "id": "RTM-019",
+   "area": "runtime",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "A run that failed goes on",
+   "steps": "The finance system is away for one invoice. When the run has failed, an operator lets the step run again.",
+   "expected": "The failed run is in the list of those that can go on. It goes on at its step and is done."
+  },
+  {
+   "id": "RTM-021",
+   "area": "runtime",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "Nobody approves what they started",
+   "steps": "The lead of finance starts a refund of 900.00 and says yes to it. Then somebody who is only the stand-in says yes before the deadline.",
+   "expected": "Both are told why not. Nothing is booked."
+  },
+  {
+   "id": "RTM-022",
+   "area": "runtime",
+   "kind": "Concurrency",
+   "priority": "P0",
+   "title": "Twenty times yes at the same moment",
+   "steps": "The lead of finance presses yes twenty times at once. Then they say no.",
+   "expected": "One yes counts, and one refund is booked. The no comes too late and changes nothing."
+  },
+  {
+   "id": "RTM-023",
+   "area": "runtime",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "No, with a reason",
+   "steps": "The lead of finance says no without a reason, and then with one.",
+   "expected": "Without a reason the no is not taken. With one the run ends, nothing is booked, and the reason is in the record."
+  },
+  {
+   "id": "RTM-024",
+   "area": "runtime",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The run is stopped while somebody thinks about the yes",
+   "steps": "A refund waits for the yes. An operator ends the run. Then the lead of finance says yes.",
+   "expected": "The run is canceled with the reason. The yes books nothing."
+  },
+  {
+   "id": "RTM-025",
+   "area": "runtime",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "An action is taken back",
+   "steps": "Book a refund. An operator takes it back, twice, and at the same moment. Somebody without the role tries it first.",
+   "expected": "The refund is canceled once. The second time says that it was taken back before."
+  },
+  {
+   "id": "RTM-026",
+   "area": "runtime",
+   "kind": "Negative",
+   "priority": "P0",
+   "title": "Answers that do not fit the question",
+   "steps": "Answer with a field missing, with a note of 21 signs, with a way that is not offered, with a field too many and with a number. Then answer right, and once more.",
+   "expected": "Each wrong answer names its field, and the question stays open. The right one counts, and the run goes on with it."
+  },
+  {
+   "id": "RTM-027",
+   "area": "runtime",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "An event for the right case",
+   "steps": "Two runs wait for a payment. Bring the event with another key, with a wrong shape, and twice with the right key at the same moment.",
+   "expected": "Only the right one is heard, once, and only its run goes on. An event with a wrong shape ends its run with a sentence that says so, and nothing of it is used."
+  },
+  {
+   "id": "RTM-028",
+   "area": "runtime",
+   "kind": "Function",
+   "priority": "P1",
+   "title": "The deadline of a case",
+   "steps": "Start a workflow that sleeps for an hour and has three seconds.",
+   "expected": "After three seconds the run is overdue. It does not go on later."
+  },
+  {
+   "id": "RTM-031",
+   "area": "runtime",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "A workflow is paused and goes on",
+   "steps": "Pause a workflow. Start five runs. Take the pause away.",
+   "expected": "The five wait and read nothing. Afterwards all of them are done."
+  },
+  {
+   "id": "RTM-032",
+   "area": "runtime",
+   "kind": "Data integrity",
+   "priority": "P0",
+   "title": "The record shows when somebody changes it",
+   "steps": "Run a case and check its record. Past the program, in the database: change one letter of an event, one byte of what is kept encrypted, and take an event away. Check after each, and put it back.",
+   "expected": "At first the record is whole. After each change the check names the event. Afterwards it is whole again."
+  },
+  {
+   "id": "RTM-041",
+   "area": "runtime",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "Files that are no release",
+   "steps": "Install nothing, random bytes, the first half of a release, a release with one changed byte, a release that somebody else signed, a package without a signature, and a small file that becomes 2 GB.",
+   "expected": "Each is refused with a reason, within ten seconds. None is installed."
+  },
+  {
+   "id": "RTM-042",
+   "area": "runtime",
+   "kind": "Data integrity",
+   "priority": "P0",
+   "title": "One version is one content",
+   "steps": "Install version 1.0.0 of a package, the same file again, and other files as 1.0.0.",
+   "expected": "The same file is the same release. Other files with this version are refused."
+  },
+  {
+   "id": "RTM-043",
+   "area": "runtime",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "A new release, open runs, and back again",
+   "steps": "Start a run with release 1.0.0. Activate 2.0.0 and start another run. Activate 1.0.0 again and start a third one. Then retire it, and try to delete it.",
+   "expected": "Each run ends with the release with which it began. A retired release starts nothing, and one with runs cannot be deleted."
+  },
+  {
+   "id": "RTM-044",
+   "area": "runtime",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "No tests, no real work",
+   "steps": "Install a signed release without a test report in the area \"Work\", which is not for tests. Install one with a mistake that the check finds.",
+   "expected": "Both are refused with the reason."
+  },
+  {
+   "id": "RTM-051",
+   "area": "runtime",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "Without a sign-in, and without a role",
+   "steps": "Ask for the runs, the inbox, the releases, the people, the keys, the costs and the connections, and start a run: without a session, with an invented one, and as somebody who has signed in and has no role here.",
+   "expected": "Without a session 401, without a role 403 or 404. No answer has a word of what there is."
+  },
+  {
+   "id": "RTM-052",
+   "area": "runtime",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "A page of somebody else sends a request",
+   "steps": "With the session of an operator, start a run from another site: with its origin, with \"null\", with a lookalike, and as a form.",
+   "expected": "Each is refused. No run begins."
+  },
+  {
+   "id": "RTM-053",
+   "area": "runtime",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "The life of an access key",
+   "steps": "An administrator makes a key for an operator. A program starts a run with it, looks into another area, tries to approve and to make another key. Then the key is ended.",
+   "expected": "It can do what an operator may, in this area alone, and never decides for a person. The key is shown once. After its end it is refused at once."
+  },
+  {
+   "id": "RTM-054",
+   "area": "runtime",
+   "kind": "Negative",
+   "priority": "P1",
+   "title": "Requests that no program should send",
+   "steps": "Send half a JSON, JSON 100,000 deep, 30 MB, no type, an unknown method, an address with \"..\", a NUL and a broken percent sign, a number of -1 for the page, and a header of 60 KB.",
+   "expected": "Each gets an answer from 400 to 499, never 500, and the service goes on."
+  },
+  {
+   "id": "RTM-055",
+   "area": "runtime",
+   "kind": "Security",
+   "priority": "P1",
+   "title": "What a browser is told, and where the sign-in leads",
+   "steps": "Look at the headers of the Console, of the API and of the cookie. Ask the sign-in to lead to another site in six ways.",
+   "expected": "No page can put the Console into a frame or run foreign scripts. The API is not kept in a cache. The cookie is for this service alone. The sign-in never leads away."
+  },
+  {
    "id": "RUN-001",
    "area": "runtimes",
    "kind": "Function",
@@ -6944,6 +7268,258 @@
    "actual": "7 on 4 pages",
    "ms": 1928,
    "at": "2026-12-27T03:26:11.876Z"
+  },
+  {
+   "id": "RTM-001",
+   "status": "pass",
+   "actual": "1 run, new for 1 of 30",
+   "ms": 5068,
+   "at": "2026-12-27T04:15:30.580Z"
+  },
+  {
+   "id": "RTM-002",
+   "status": "pass",
+   "actual": "the first run",
+   "ms": 5847,
+   "at": "2026-12-27T04:15:31.360Z"
+  },
+  {
+   "id": "RTM-003",
+   "status": "pass",
+   "actual": "11 refused",
+   "ms": 1143,
+   "at": "2026-12-27T04:17:49.615Z"
+  },
+  {
+   "id": "RTM-004",
+   "status": "pass",
+   "actual": "0.00: failed, -5.00: failed, 1.005: failed",
+   "ms": 11538,
+   "at": "2026-12-27T04:15:37.050Z"
+  },
+  {
+   "id": "RTM-005",
+   "status": "pass",
+   "actual": "8 references",
+   "ms": 1106,
+   "at": "2026-12-27T04:18:22.589Z"
+  },
+  {
+   "id": "RTM-006",
+   "status": "pass",
+   "actual": "started in 1.3 s, all done after 9.7 s",
+   "ms": 9713,
+   "at": "2026-12-27T04:15:35.226Z"
+  },
+  {
+   "id": "RTM-007",
+   "status": "pass",
+   "actual": "a thousand after 14.0 s",
+   "ms": 14478,
+   "at": "2026-12-27T04:15:39.991Z"
+  },
+  {
+   "id": "RTM-008",
+   "status": "pass",
+   "actual": "404 404 409 404 404 400 404 404 404 404 404",
+   "ms": 1295,
+   "at": "2026-12-27T04:17:49.768Z"
+  },
+  {
+   "id": "RTM-011",
+   "status": "pass",
+   "actual": "done after 6.3 s",
+   "ms": 6341,
+   "at": "2026-12-27T04:15:33.066Z"
+  },
+  {
+   "id": "RTM-012",
+   "status": "pass",
+   "actual": "done after 9.4 s",
+   "ms": 9428,
+   "at": "2026-12-27T04:15:37.369Z"
+  },
+  {
+   "id": "RTM-013",
+   "status": "pass",
+   "actual": "done after 11.5 s",
+   "ms": 11496,
+   "at": "2026-12-27T04:15:42.076Z"
+  },
+  {
+   "id": "RTM-014",
+   "status": "pass",
+   "actual": "done after 11.9 s",
+   "ms": 11952,
+   "at": "2026-12-27T04:15:43.307Z"
+  },
+  {
+   "id": "RTM-015",
+   "status": "pass",
+   "actual": "done after 3.9 s",
+   "ms": 3911,
+   "at": "2026-12-27T04:15:35.271Z"
+  },
+  {
+   "id": "RTM-016",
+   "status": "pass",
+   "actual": "done after 2.2 s",
+   "ms": 2240,
+   "at": "2026-12-27T04:17:50.713Z"
+  },
+  {
+   "id": "RTM-017",
+   "status": "pass",
+   "actual": "other scenarios took the fault, and each booking was right all the same",
+   "ms": 8963,
+   "at": "2026-12-27T04:15:44.189Z"
+  },
+  {
+   "id": "RTM-018",
+   "status": "pass",
+   "actual": "3 refused",
+   "ms": 3132,
+   "at": "2026-12-27T04:17:51.605Z"
+  },
+  {
+   "id": "RTM-019",
+   "status": "pass",
+   "actual": "failed, then done",
+   "ms": 3108,
+   "at": "2026-12-27T04:15:39.554Z"
+  },
+  {
+   "id": "RTM-021",
+   "status": "pass",
+   "actual": "own, not_yet",
+   "ms": 2127,
+   "at": "2026-12-27T04:15:39.177Z"
+  },
+  {
+   "id": "RTM-022",
+   "status": "pass",
+   "actual": "taken, late",
+   "ms": 1227,
+   "at": "2026-12-27T04:15:38.596Z"
+  },
+  {
+   "id": "RTM-023",
+   "status": "pass",
+   "actual": "nothing booked",
+   "ms": 1031,
+   "at": "2026-12-27T04:15:39.627Z"
+  },
+  {
+   "id": "RTM-024",
+   "status": "pass",
+   "actual": "the yes: late",
+   "ms": 2352,
+   "at": "2026-12-27T04:15:41.529Z"
+  },
+  {
+   "id": "RTM-025",
+   "status": "pass",
+   "actual": "done and done",
+   "ms": 2548,
+   "at": "2026-12-27T04:17:51.021Z"
+  },
+  {
+   "id": "RTM-026",
+   "status": "pass",
+   "actual": "six refused, one taken",
+   "ms": 509,
+   "at": "2026-12-27T04:15:40.136Z"
+  },
+  {
+   "id": "RTM-027",
+   "status": "pass",
+   "actual": "heard 1 and 1; a wrong shape: 200, the run is failed",
+   "ms": 2483,
+   "at": "2026-12-27T04:17:52.098Z"
+  },
+  {
+   "id": "RTM-028",
+   "status": "pass",
+   "actual": "3.3 s",
+   "ms": 3280,
+   "at": "2026-12-27T04:15:43.329Z"
+  },
+  {
+   "id": "RTM-031",
+   "status": "pass",
+   "actual": "five waited and went on",
+   "ms": 3142,
+   "at": "2026-12-27T04:18:24.625Z"
+  },
+  {
+   "id": "RTM-032",
+   "status": "pass",
+   "actual": "event 2: changed, event 1: changed, event 3 taken away: missing",
+   "ms": 1213,
+   "at": "2026-12-27T04:18:22.696Z"
+  },
+  {
+   "id": "RTM-041",
+   "status": "pass",
+   "actual": "nothing: not_a_release; random bytes: not_a_release; half: not_a_release; a changed byte: not_a_release; a bomb: not_a_release; the key of somebody else: unknown_key",
+   "ms": 385,
+   "at": "2026-12-27T04:17:51.098Z"
+  },
+  {
+   "id": "RTM-042",
+   "status": "pass",
+   "actual": "the same: 200, others: 409 version_taken",
+   "ms": 1458,
+   "at": "2026-12-27T04:15:43.534Z"
+  },
+  {
+   "id": "RTM-043",
+   "status": "pass",
+   "actual": "one, two, one; then 404 and 409",
+   "ms": 3154,
+   "at": "2026-12-27T04:15:45.275Z"
+  },
+  {
+   "id": "RTM-044",
+   "status": "pass",
+   "actual": "test_report_missing, and the mistake is named",
+   "ms": 1047,
+   "at": "2026-12-27T04:15:43.207Z"
+  },
+  {
+   "id": "RTM-051",
+   "status": "pass",
+   "actual": "12 addresses",
+   "ms": 66,
+   "at": "2026-12-27T04:15:42.325Z"
+  },
+  {
+   "id": "RTM-052",
+   "status": "pass",
+   "actual": "five refused",
+   "ms": 16,
+   "at": "2026-12-27T04:15:42.341Z"
+  },
+  {
+   "id": "RTM-053",
+   "status": "pass",
+   "actual": "one run, four refusals",
+   "ms": 1495,
+   "at": "2026-12-27T04:18:22.978Z"
+  },
+  {
+   "id": "RTM-054",
+   "status": "pass",
+   "actual": "half a JSON: 400; very deep: 400; 30 MB: 413; no type: 415; another method: 405; /runs/..%2f..%2fme: 404; /runs/%00: 400; /runs/%zz: 400; /runs?limit=-1: 400; /runs?limit=999999999: 400; /runs?before=nope: 400; a long header: 431",
+   "ms": 155,
+   "at": "2026-12-27T04:15:42.501Z"
+  },
+  {
+   "id": "RTM-055",
+   "status": "pass",
+   "actual": "headers and six addresses",
+   "ms": 20,
+   "at": "2026-12-27T04:15:42.520Z"
   },
   {
    "id": "RUN-001",

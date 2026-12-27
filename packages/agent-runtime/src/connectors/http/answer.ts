@@ -75,8 +75,13 @@ async function wordsOf(response: Response, system: string, secrets: readonly str
     // what is known stands in the first line of the answer already
     return ''
   }
+  return saidBy(readJson(text), secrets)
+}
+
+/** The words of an answer that says no, as a sentence behind our own; nothing when it has none. */
+export function saidBy(value: Json | undefined, secrets: readonly string[]): string {
   // before anything is cut: half of a secret is found by nobody any more
-  const said = withoutSecrets(saidIn(readJson(text)), secrets).replaceAll(/[\s\p{Cc}]+/gu, ' ').trim()
+  const said = withoutSecrets(saidIn(value), secrets).replaceAll(/[\s\p{Cc}]+/gu, ' ').trim()
   return said === '' ? '' : ` It says: "${said.length > MOST_WORDS ? `${said.slice(0, MOST_WORDS).toWellFormed()}…` : said}"`
 }
 

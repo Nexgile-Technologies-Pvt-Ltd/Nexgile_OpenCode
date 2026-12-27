@@ -13,7 +13,7 @@ import { CallFailure } from '../failure.ts'
 import { textOf } from '../json.ts'
 import { numbersFor } from '../numbers.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
-import { valueIn, type Answer } from './answer.ts'
+import { saidBy, valueIn, type Answer } from './answer.ts'
 import { isSameAddress, operationOf, requestOf, type HttpRequest } from './request.ts'
 import { HttpSettingsSchema } from './settings.ts'
 import { HttpWay, type HttpWayOptions } from './way.ts'
@@ -40,13 +40,14 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
     const isError = operation.is_error === undefined ? null : errorTest(operation.is_error, schema)
     return way.run(kind, call, (system) => {
       const request = requestOf(kind, operation, call, system.settings.url)
-      return system.ask(request, async (response, at) => {
+      return system.ask(request, async (response, at, secrets) => {
         const turns = new Turns()
         const read = await valueIn(response, system.name)
         await turns.rest()
         const answer = withNumbers(schema, read)
         await turns.rest()
-        return done(kind, call, schema, isError, answer, response, at, system.name)
+                if (answer.value !== undefined && isError?.(answer.value, system.name)) throw new CallFailure('refused', 'error_in_answer', `${system.name} answered with an error in place of a result.${saidBy(read.value, secrets)}`)
+        return done(kind, call, schema, answer, response, at, system.name)
       }, { hasKey: call.key !== null })
     }, signal)
   }
@@ -83,9 +84,8 @@ function withNumbers(schema: DataSchema | null, answer: Answer): Answer {
   return { value, notes: [...answer.notes, ...notes] }
 }
 
-/** What a good status means: that it was done, unless the answer itself says no. */
-function done(way: 'read' | 'write', call: ToolCall, schema: DataSchema | null, isError: ErrorTest | null, { value, notes }: Answer, { status, headers }: Response, at: Date, system: string): ToolOutcome {
-  if (value !== undefined && isError?.(value, system)) throw new CallFailure('refused', 'error_in_answer', `${system} answered with an error in place of a result.`)
+/** What a good status means when the answer itself does not say no. */
+function done(way: 'read' | 'write', call: ToolCall, schema: DataSchema | null, { value, notes }: Answer, { status, headers }: Response, at: Date, system: string): ToolOutcome {
   const said = { kind: 'done', at: at.toISOString(), version: headers.get('etag'), more: /;\s*rel="?next"?/i.test(headers.get('link') ?? '') } as const
   if (way === 'write' && (value === undefined || status === 202)) {
     const fits = schema === null || value === undefined ? null : fitData(schema, value)

@@ -136,7 +136,9 @@ describe('an error behind a good status', () => {
     const say = (body: string) => read(answer(200, body), { outputSchema: schema }, { ...GET, is_error })
     expect(await say('{"ok":true,"left":5.5,"id":"r-1"}')).toMatchObject({ kind: 'done', output: { ok: true, left: '5.5', id: 'r-1' } })
     expect(await say('{"ok":true,"left":-1,"id":"r-1"}')).toMatchObject({ kind: 'refused', code: 'error_in_answer' })
-    expect(await say('{"ok":false,"message":"closed"}')).toMatchObject({ kind: 'refused', code: 'error_in_answer', message: 'The system "ledger" answered with an error in place of a result.' })
+    expect(await say('{"ok":false,"message":"closed"}')).toMatchObject({ kind: 'refused', code: 'error_in_answer', message: 'The system "ledger" answered with an error in place of a result. It says: "closed"' })
+    expect(await say(`{"ok":false,"error":{"message":"closed\\n for ${'x'.repeat(400)}"}}`)).toMatchObject({ message: `The system "ledger" answered with an error in place of a result. It says: "closed for ${'x'.repeat(289)}…"` })
+    expect(await say('{"ok":false}')).toMatchObject({ kind: 'refused', message: 'The system "ledger" answered with an error in place of a result.' })
     expect(await say('{"ok":true}')).toMatchObject({ kind: 'refused', code: 'bad_answer' })
   })
   test('an expression that cannot be used is a mistake of the program, and nothing is called', async () => {
