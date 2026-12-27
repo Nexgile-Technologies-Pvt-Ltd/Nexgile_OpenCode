@@ -5285,6 +5285,8 @@
   "settings.agents.emptyHint": "Make one with New agent. Spec, Bug Fix and Quick Spec are modes: type / in a chat and choose one under Modes.",
   "settings.agents.issues": "Some agent files could not be loaded:",
   "settings.agents.newChats.description": "The agent a new chat in this workspace starts with.",
+  "settings.agents.newChats.folderOnly": "{{name}} belongs to this folder. Chats in other folders start with the Default agent.",
+  "settings.agents.newChats.notHere": "{{name}} is not in this folder, so a new chat here starts with the Default agent. Another choice is for the whole workspace.",
   "settings.agents.newChats.title": "New chats",
   "settings.agents.title": "Agents",
   "settings.agents.yours.description": "Each agent is a file with its own instructions, model and tools. Use one in a chat by typing /its-name.",

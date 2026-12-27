@@ -22,6 +22,7 @@ import { useCustomAgents } from '@/hooks/useCustomAgents'
 import { NewCustomAgentDialog } from '@/components/app-shell/input/NewCustomAgentDialog'
 import { BUGFIX_AGENT_ID, DEFAULT_AGENT_ID, QUICK_SPEC_AGENT_ID, RESERVED_AGENT_IDS, SPEC_AGENT_ID } from '@nexgile/shared/agents'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { defaultAgentReach } from './default-agent-reach'
 import {
   SettingsPage,
   SettingsSection,
@@ -78,6 +79,10 @@ export default function AgentsSettingsPage() {
       })),
     ...custom.map(agent => ({ value: agent.id, label: `${agent.icon ? `${agent.icon} ` : ''}${agent.name}`, description: agent.description })),
   ]
+  const reach = defaultAgentReach(listing.agents, listing.defaultAgentId)
+  // Named by its id: the chosen agent's file is in another folder
+  if (reach === 'notHere') defaultOptions.push({ value: listing.defaultAgentId, label: listing.defaultAgentId, description: '' })
+  const defaultName = defaultOptions.find(option => option.value === listing.defaultAgentId)?.label ?? listing.defaultAgentId
 
   const setDefault = async (id: string) => {
     if (!workspaceId || id === listing.defaultAgentId) return
@@ -146,7 +151,11 @@ export default function AgentsSettingsPage() {
           <div data-testid="settings-default-agent" data-agent={listing.defaultAgentId}>
             <SettingsMenuSelectRow
               label={t('agents.picker.defaultHint')}
-              description={t('settings.agents.newChats.description')}
+              description={reach === 'folderOnly'
+                ? t('settings.agents.newChats.folderOnly', { name: defaultName })
+                : reach === 'notHere'
+                  ? t('settings.agents.newChats.notHere', { name: defaultName })
+                  : t('settings.agents.newChats.description')}
               value={listing.defaultAgentId}
               onValueChange={(id) => { void setDefault(id) }}
               options={defaultOptions}
