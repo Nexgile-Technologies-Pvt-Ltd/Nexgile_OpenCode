@@ -776,6 +776,11 @@ export function specPath(orgSlug: string, key: string, specSlug: string, documen
   return documentKind && threadId ? `${base}?thread=${enc(threadId)}` : base
 }
 
+/** A new spec whose first draft the agent writes now: the page opens with the Agent tab. */
+const AGENT_PANEL = 'agent'
+export const newSpecPath = (orgSlug: string, key: string, specSlug: string): string => `${specPath(orgSlug, key, specSlug, 'requirements')}?panel=${AGENT_PANEL}`
+export const asksForAgentPanel = (search: string): boolean => new URLSearchParams(search).get('panel') === AGENT_PANEL
+
 /** The suggestions of one drift check, and only those, in the first document that has one (the Suggestions tab reads `?drift=`). */
 export const driftSuggestionsPath = (orgSlug: string, key: string, driftCheckId: string, toReview: { specSlug: string; document: string }): string =>
   `${specPath(orgSlug, key, toReview.specSlug)}/${enc(toReview.document)}?drift=${enc(driftCheckId)}`

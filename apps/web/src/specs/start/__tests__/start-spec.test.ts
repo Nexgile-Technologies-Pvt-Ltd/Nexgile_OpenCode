@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, SPEC_PROJECT_KEY_PATTERN, type SpecProjectListItem } from '@nexgile/platform-client'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
-import { matchSpecsRoute, specStartPath } from '../../paths'
+import { asksForAgentPanel, matchSpecsRoute, newSpecPath, specPath, specStartPath } from '../../paths'
 import { matchShellRoute } from '../../../shell/router'
 import { projectKeys, SpecStarter, startableProjects } from '../start-spec'
 
@@ -28,7 +28,7 @@ function starter(answer: (call: Call, index: number) => unknown = () => undefine
 describe('SpecStarter', () => {
   test('in a project that is there: the spec is named after the first sentence and holds all the words, and the agent drafts', async () => {
     const { calls, starter: start } = starter()
-    expect(await start.start({ text: ' Companies pay by invoice. Within 30 days. ', project: { id: 'p1', key: 'CHK' } })).toEqual({ projectKey: 'CHK', spec: { id: 's1', slug: 'pay-by-invoice' }, drafting: true })
+    expect(await start.start({ text: ' Companies pay by invoice. Within 30 days. ', project: { id: 'p1', key: 'CHK' } })).toEqual({ projectKey: 'CHK', spec: { id: 's1', slug: 'pay-by-invoice' }, drafting: true, missing: { late: [], unreadable: [] } })
     expect(calls.map(call => [call.id, call.params.projectId])).toEqual([['specs.specs.create', 'p1'], ['specs.agentJobs.create', 'p1']])
     expect(calls[0]!.body).toMatchObject({ name: 'Companies pay by invoice', type: 'feature', flow: 'requirements-first', description: 'Companies pay by invoice. Within 30 days.' })
     expect(calls[1]!.body).toEqual({ kind: 'draft', target: 'requirements', specId: 's1' })
@@ -60,6 +60,66 @@ describe('SpecStarter', () => {
   })
 })
 
+describe('what is there already', () => {
+  const file = (name: string) => new File(['words'], name)
+  /** The files are read at the second look; `connected` answers for the repository. */
+  function withDocuments(connected: () => unknown = () => ({ id: 'r1' })) {
+    const calls: Call[] = []
+    const looks = new Map<string, number>()
+    const known = (id: string, status: string) => ({ id, name: id, status })
+    const client = {
+      async call(id: string, { body, params }: { body?: Record<string, unknown>; params: Record<string, string> }, options?: { idempotencyKey?: string }) {
+        calls.push({ id, body: body ?? {}, params, key: options?.idempotencyKey ?? '' })
+        const names = ((body?.files ?? []) as Array<{ name: string }>).map(one => one.name)
+        if (id === 'specs.knowledge.project.upload') return { files: names.map(name => known(name, 'uploading')), uploads: names.map(name => ({ fileId: name, objectId: name, url: 'https://store.test', headers: {} })) }
+        if (id === 'specs.knowledge.get') {
+          const look = (looks.get(params.fileId!) ?? 0) + 1
+          looks.set(params.fileId!, look)
+          return { file: known(params.fileId!, look === 1 ? 'processing' : params.fileId === 'secret.md' ? 'refused' : 'ready') }
+        }
+        if (id === 'specs.repositories.connect') {
+          const answer = connected()
+          if (answer instanceof Error) throw answer
+          return answer
+        }
+        if (id === 'specs.knowledge.project.sources.list') return { sources: [{ id: 'place', sync: { run: { finishedAt: '2027-01-01T00:00:00Z' } } }], shared: [], ask: null }
+        return { 'specs.projects.create': { id: 'p-new', key: 'SHO' }, 'specs.specs.create': { id: 's1', slug: 'basket' }, 'specs.agentJobs.create': { id: 'j1' } }[id]
+      },
+    } as unknown as SpecsClient
+    let time = 0
+    return { calls, starter: new SpecStarter(client, 'org', { hash: async () => 'a'.repeat(64), put: async () => {}, sleep: async (ms: number) => { time += ms }, now: () => time } as never) }
+  }
+
+  test('the code is connected and the documents are read before the spec is made, and the agent is given them', async () => {
+    const { calls, starter: start } = withDocuments()
+    const steps: string[] = []
+    const started = await start.start({ text: 'A basket', project: { name: 'Shop' }, repositoryId: 'repo', files: [file('rules.docx'), file('secret.md')], sourceIds: ['place'] }, step => steps.push(step.at === 'documents' ? `${step.at} ${step.read}/${step.total}` : step.at))
+    expect(started).toMatchObject({ drafting: true, missing: { late: [], unreadable: ['secret.md'] } })
+    expect(steps).toEqual(['project', 'code', 'documents 0/2', 'documents 0/2', 'documents 2/2', 'places', 'spec'])
+    const order = calls.map(call => call.id)
+    expect(order.indexOf('specs.repositories.connect')).toBeLessThan(order.indexOf('specs.knowledge.project.upload'))
+    expect(order.lastIndexOf('specs.knowledge.get')).toBeLessThan(order.indexOf('specs.specs.create'))
+    expect(calls.find(call => call.id === 'specs.repositories.connect')).toMatchObject({ params: { projectId: 'p-new' }, body: { gitRepositoryId: 'repo' } })
+    expect(calls.at(-1)!.body).toEqual({ kind: 'draft', target: 'requirements', specId: 's1', sources: [{ kind: 'knowledgeFile', id: 'rules.docx' }] })
+  })
+  test('a repository that is connected already is no mistake; another refusal stops before anything else is made', async () => {
+    const refusal = (reason: string) => new PlatformApiError({ status: 409, code: 'conflict' as never, message: 'conflict', routeId: 'specs.repositories.connect', details: { reason } })
+    const there = withDocuments(() => refusal('repository_connected'))
+    expect((await there.starter.start({ text: 'A basket', project: { id: 'p1', key: 'SHO' }, repositoryId: 'repo' })).spec.id).toBe('s1')
+    const other = withDocuments(() => refusal('connect_first'))
+    await expect(other.starter.start({ text: 'A basket', project: { id: 'p1', key: 'SHO' }, repositoryId: 'repo' })).rejects.toThrow()
+    expect(other.calls.map(call => call.id)).toEqual(['specs.repositories.connect'])
+  })
+  test('pressing again does not send the same documents again', async () => {
+    const { calls, starter: start } = withDocuments()
+    const files = [file('rules.docx')]
+    const wanted = { text: 'A basket', project: { id: 'p1', key: 'SHO' }, files }
+    await start.start(wanted)
+    await start.start({ ...wanted, files: [...files] })
+    expect(calls.filter(call => call.id === 'specs.knowledge.project.upload')).toHaveLength(1)
+  })
+})
+
 test('the keys tried for a project', () => {
   expect(projectKeys('Checkout Revamp').slice(0, 3)).toEqual(['CR', 'CR2', 'CR3'])
   expect(projectKeys('結帳')[0]).toBe('PRJ')
@@ -72,6 +132,12 @@ test('a spec begins in a project the person may write in, the one with the lates
     project('Old', 'editor', '2026-01-01T00:00:00Z'), project('Read only', 'viewer', '2026-12-01T00:00:00Z'),
     project('Programme', 'admin', '2026-12-02T00:00:00Z', 'programme'), project('New', 'admin', '2026-12-03T00:00:00Z'),
   ]).map(({ name }) => name)).toEqual(['New', 'Old'])
+})
+
+test('the page of a new spec opens with the Agent tab, and any other address of it does not', () => {
+  const path = newSpecPath('acme', 'SHO', 'basket')
+  expect(path).toBe(`${specPath('acme', 'SHO', 'basket', 'requirements')}?panel=agent`)
+  expect([path.slice(path.indexOf('?')), '', '?panel=history', '?thread=1'].map(asksForAgentPanel)).toEqual([true, false, false, false])
 })
 
 test('the address of the page', () => {

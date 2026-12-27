@@ -19,6 +19,16 @@ import { recordingTypeOf } from './recordings-model'
 /** Why a picked file is refused before anything is sent. */
 export type KnowledgePickReason = 'type' | 'empty' | 'name' | 'count' | 'imageSize' | 'busy'
 
+/** The words for a pick refused before anything is sent. */
+export const PICK_KEYS: Record<KnowledgePickReason, string> = {
+  type: 'specs.knowledge.pick.type',
+  empty: 'specs.knowledge.pick.empty',
+  name: 'specs.knowledge.pick.name',
+  count: 'specs.knowledge.pick.count',
+  imageSize: 'specs.knowledge.pick.imageSize',
+  busy: 'specs.knowledge.pick.busy',
+}
+
 export class KnowledgePickError extends Error {
   constructor(
     readonly reason: KnowledgePickReason,

@@ -41,6 +41,7 @@ import { i18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
 import { sessionStore } from '../../shell/session'
 import { wordingOfSpace } from '../../shell/space-wording'
+import { asksForAgentPanel } from '../paths'
 import { registerSpecDocumentAction, registerSpecDocumentBar, registerSpecSidePanel, showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { AgentJobPanel } from './AgentJobPanel'
 import { DocumentAgentBar } from './DocumentAgentBar'
@@ -258,6 +259,7 @@ if (typeof window !== 'undefined') {
       order: 110,
       component: ({ ctx }) => createElement(AgentJobPanel, { ctx, deps }),
       visible: (ctx) => agentTargetOf(ctx) !== null,
+      openOnLoad: asksForAgentPanel,
     }),
     // SAG-09: everyone with a role on the project may ask, in every mode; AGT-1: in the drawer, which the tab opens
     registerSpecSidePanel({

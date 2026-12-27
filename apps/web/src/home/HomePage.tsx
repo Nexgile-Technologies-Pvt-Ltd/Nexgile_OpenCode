@@ -3,12 +3,14 @@
  * something, and what is going on. Everybody has one page, and its order follows what there is: things that wait come before
  * the box; somebody's first day shows what the products are for; whoever may set the organisation up sees what is left.
  *
- * The order does not change below a person's hands: while there are words in the box, the parts stay where they are.
+ * The order does not change below a person's hands: while there is something in the box, the parts stay where they are.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { roleAllows, type OrgHome, type OrgSetup } from '@nexgile/platform-client'
-import { canCreateWorkspace } from '../cloud/agents/agents-model'
+import { canCreateWorkspace, canInstallApp } from '../cloud/agents/agents-model'
+import type { ChatRepository } from '../cloud/agents/repository-search'
+import { useChatFiles } from '../cloud/agents/use-chat-files'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { ErrorScreen } from '../shell/ErrorScreen'
 import { useProductFlags } from '../shell/flags'
@@ -18,7 +20,7 @@ import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { sessionStore, useKnownSession } from '../shell/session'
 import { serverNow } from '../server-clock'
-import { forgetDraft } from './draft'
+import { forgetDraft, type HomeDraft } from './draft'
 import { greetingKey } from './greeting'
 import { HOME_REFRESH_MS, HomeStore } from './home-store'
 import { ProductCards } from './ProductCards'
@@ -27,7 +29,7 @@ import { isSetupHidden, setSetupHidden } from './setup-hidden'
 import { setupSteps } from './setup-steps'
 import { SetupList } from './SetupList'
 import { StartBox } from './StartBox'
-import { suggestProduct } from './suggest-product'
+import { isAboutCode, suggestProduct } from './suggest-product'
 import { WaitingCards } from './WaitingCards'
 import { AgentsAtWork, Facts, Recent, Today } from './WorkParts'
 import './home.css'
@@ -65,12 +67,18 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const [text, setText] = useState('')
+  const files = useChatFiles()
+  const [repository, setRepository] = useState<ChatRepository | null>(null)
   const [hidden, setHidden] = useState(() => isSetupHidden(org.orgId, person.id))
   const mayStart = canCreateWorkspace(org.role)
   const products = productsFor(person.workArea, on)
-  const fits = suggestProduct(text, products)
+  const hasCode = home.facts.repositories > 0
+  const mayConnect = canInstallApp(org.role)
+  const draft: HomeDraft = { text, files: files.files, repository, isWhereAsked: !repository && hasCode && isAboutCode(text) }
+  const isEmpty = text.trim() === '' && files.files.length === 0 && !repository
+  const fits = suggestProduct(text, products, { files: files.files.length > 0, repository: repository !== null })
   const order = useRef<Order>('quiet')
-  if (text.trim() === '') order.current = orderOf(home)
+  if (isEmpty) order.current = orderOf(home)
   const steps = setup ? setupSteps(setup, org) : []
   const left = steps.filter(step => !step.done).length
   const hide = (next: boolean) => {
@@ -92,8 +100,13 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
         </p>
       </header>
       {waits && <WaitingCards entries={home.waiting} total={home.waitingTotal} orgSlug={org.slug} now={now} />}
-      {mayStart && <StartBox orgSlug={org.slug} text={text} onText={setText} product={fits} slim={waits} hasCode={home.facts.repositories > 0} />}
-      {mayStart && !waits && <ProductCards orgSlug={org.slug} products={products} fits={fits} text={text} pictures={order.current === 'first' && !list} hasCode={home.facts.repositories > 0} />}
+      {mayStart && (
+        <StartBox
+          orgSlug={org.slug} draft={draft} onText={setText} files={files} product={fits} slim={waits}
+          code={hasCode || mayConnect ? { orgId: org.orgId, userId: person.id, mayConnect, onChoose: setRepository } : null}
+        />
+      )}
+      {mayStart && !waits && <ProductCards orgSlug={org.slug} products={products} fits={fits} draft={draft} pictures={order.current === 'first' && !list} />}
       {(home.running.length > 0 || home.recent.length > 0) && (
         <div className="home-panel home-now" data-alone={home.running.length === 0 || home.recent.length === 0 || undefined}>
           {home.running.length > 0 && <AgentsAtWork runs={home.running} orgSlug={org.slug} now={now} />}

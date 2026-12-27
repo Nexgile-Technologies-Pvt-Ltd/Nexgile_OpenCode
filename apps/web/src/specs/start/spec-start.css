@@ -1,0 +1,41 @@
+/* What only the start of a spec has; the page itself is home/start-page.css, the pickers cloud/agents/chat-parts.css. */
+.spec-already legend { margin-bottom: .5rem; font-size: var(--fs-label); font-weight: 600; line-height: 1.25rem; }
+.spec-already > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .625rem; }
+.spec-already button { display: flex; min-height: 4.5rem; align-items: flex-start; gap: .625rem; padding: .75rem .875rem; border: 1px solid var(--border-control); border-radius: .875rem; background: var(--surface-raised); text-align: start; }
+.spec-already button:hover:not(:disabled) { border-color: var(--area); }
+.spec-already button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.spec-already button[aria-pressed='true'] { border-color: var(--area); background: var(--tint); box-shadow: inset 0 0 0 1px var(--area); }
+.spec-already svg { flex: none; margin-top: .1875rem; color: var(--area); }
+.spec-already span { display: grid; min-width: 0; }
+.spec-already b { font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; }
+.spec-already small { color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.125rem; }
+
+.spec-there { display: grid; min-width: 0; gap: .75rem; }
+.spec-there .chat-files { padding-inline: 0; }
+.spec-row { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem 1rem; }
+.spec-row .chat-note { flex: 1 1 14rem; }
+.spec-places { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .625rem; font-size: var(--fs-label); line-height: 1.375rem; }
+.spec-places > p { flex: 1 0 100%; font-weight: 600; }
+.spec-copying { display: grid; gap: .375rem; }
+.spec-copying li { display: flex; align-items: center; gap: .5rem; font-size: var(--fs-label); line-height: 1.375rem; }
+.spec-copying small { color: var(--text-secondary); font-size: var(--fs-label-sm); }
+
+.spec-rows { margin-top: .5rem; }
+.spec-rows li { display: grid; grid-template-columns: 2.75rem minmax(0, 1.6fr) minmax(0, 1fr); align-items: center; gap: .5rem 1.25rem; padding-block: 1rem; border-top: 1px solid var(--border); }
+.spec-rows li:first-child { border-top: 0; }
+.spec-rows li > span { display: grid; width: 2.75rem; height: 2.75rem; place-items: center; border-radius: .75rem; background: var(--tint); color: var(--area); }
+.spec-rows p { display: grid; min-width: 0; gap: .25rem; font-size: var(--fs-label); line-height: 1.375rem; overflow-wrap: anywhere; }
+.spec-rows a { font-size: var(--fs-copy); font-weight: 600; }
+.spec-rows a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.spec-rows small { color: var(--text-secondary); font-size: var(--fs-label-sm); }
+.spec-bars { display: flex; max-width: 14rem; gap: .25rem; }
+.spec-bars i { height: .25rem; flex: 1; border-radius: 999px; background: color-mix(in srgb, var(--border-control) 45%, transparent); }
+.spec-bars i[data-done] { background: var(--area); }
+.spec-rows-more { padding-block: .5rem .75rem; font-size: var(--fs-label); }
+
+@media (max-width: 43rem) {
+  .spec-already > div { grid-template-columns: minmax(0, 1fr); }
+  .spec-already button { min-height: 3.5rem; }
+  .spec-rows li { grid-template-columns: 2.75rem minmax(0, 1fr); }
+  .spec-rows li > p:last-child { grid-column: 2; }
+}

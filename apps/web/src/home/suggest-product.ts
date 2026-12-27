@@ -37,11 +37,14 @@ const plain = (typed: string): string => typed.toLowerCase().replace(/\s+/g, ' '
 /** Whether the words are about work on code. */
 export const isAboutCode = (typed: string): boolean => hits(plain(typed), CODE) > 0
 
-/** The product for these words among the ones that are on; Cowork while nothing speaks for another one. Null for no words. */
-export function suggestProduct(typed: string, offered: readonly HomeProduct[]): HomeProduct | null {
+/**
+ * The product for these words among the ones that are on; Cowork while nothing speaks for another one. Null while there is
+ * nothing to start with. Studio works from documents and tables: with a repository chosen it is no choice.
+ */
+export function suggestProduct(typed: string, offered: readonly HomeProduct[], { files = false, repository = false } = {}): HomeProduct | null {
   const text = plain(typed)
-  if (text === '') return null
-  const routine = offered.includes('studio') ? hits(text, ROUTINE) * 2 : 0
+  if (text === '') return files || repository ? 'agents' : null
+  const routine = offered.includes('studio') && !repository ? hits(text, ROUTINE) * 2 : 0
   const build = offered.includes('specs') ? hits(text, BUILD) : 0
   const now = hits(text, NOW)
   if (routine > 0 && routine >= build && routine > now) return 'studio'

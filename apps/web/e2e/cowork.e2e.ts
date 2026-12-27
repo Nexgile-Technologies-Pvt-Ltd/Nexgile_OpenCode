@@ -324,7 +324,8 @@ for (const [who, role, items, reason] of [
 test('the address of a stopped personal workspace offers Start, without the steps of repositories it does not have (#1812)', async ({ page }) => {
   for (const [ws, steps] of [
     [workspace({ name: 'Personal Workspace', repositories: [], state: 'stopped', desiredState: 'stopped', cowork: { canRun: true } }), 0],
-    [workspace({ name: 'price-match', state: 'stopped', desiredState: 'stopped' }), 3],
+    // whether a repository is trusted is asked in the chat, so there are the start and the checkout
+    [workspace({ name: 'price-match', state: 'stopped', desiredState: 'stopped' }), 2],
   ] as const) {
     await page.unrouteAll()
     await page.route('**/api/**', async route => {
@@ -337,7 +338,7 @@ test('the address of a stopped personal workspace offers Start, without the step
     await page.goto('/o/acme-dev/agents/w/' + ws.id)
     const startup = page.locator('[data-startup=stopped]')
     await expect(startup.getByRole('button', { name: 'Start', exact: true })).toBeVisible()
-    await expect(startup.getByText(/^Step \d of 3/)).toHaveCount(steps)
+    await expect(startup.getByText(/^Step \d of 2/)).toHaveCount(steps)
   }
 })
 

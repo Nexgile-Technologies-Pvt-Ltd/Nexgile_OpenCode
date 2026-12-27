@@ -368,7 +368,9 @@ test.describe('on the workspace page', () => {
     // Another workspace is a full page load of its own workspace page
     await menu.locator(`[data-workspace-item="${other.id}"]`).click()
     await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/${other.id}$`))
-    await expect(page.locator('[data-startup] h2')).toHaveText('<img src=x onerror=alert(1)>')
+    // its start-up view opens it by itself, and what comes next (no AI provider yet) has the name in the tab's title
+    await expect(page).toHaveTitle(/<img src=x onerror=alert\(1\)>/, { timeout: 60_000 })
+    await expect(page.locator('img[src="x"]')).toHaveCount(0)
   })
 
   test('a workspace of another organisation is the not-found page, with no name and no WebSocket', async ({ page, org, addMember, signInAs, consoleGuard }) => {

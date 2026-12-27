@@ -19,7 +19,8 @@ export interface HomeDraft {
 let waiting: { product: HomeProduct; orgSlug: string; draft: HomeDraft } | null = null
 
 export function handOver(product: HomeProduct, orgSlug: string, draft: HomeDraft): void {
-  waiting = draft.text.trim() === '' ? null : { product, orgSlug, draft }
+  const isEmpty = draft.text.trim() === '' && !draft.files?.length && !draft.repository
+  waiting = isEmpty ? null : { product, orgSlug, draft }
 }
 
 /** The draft for this product in this organisation, if one is on its way. */

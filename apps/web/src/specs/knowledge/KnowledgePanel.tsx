@@ -112,19 +112,9 @@ import { addedByWords, arrivals, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCE
 import { isBeingWrittenDown, KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingStatus, recordingTypeOf, recordingUploadProblem, refusedFileProblem, speakersProblem } from './recordings-model'
 import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
 import { SpeakersDialog } from './SpeakersDialog'
-import { KnowledgePickError, sortPick, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
+import { KnowledgePickError, PICK_KEYS, sortPick, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
-
-/** The words for a pick refused before anything is sent. */
-export const PICK_KEYS: Record<KnowledgePickReason, string> = {
-  type: 'specs.knowledge.pick.type',
-  empty: 'specs.knowledge.pick.empty',
-  name: 'specs.knowledge.pick.name',
-  count: 'specs.knowledge.pick.count',
-  imageSize: 'specs.knowledge.pick.imageSize',
-  busy: 'specs.knowledge.pick.busy',
-}
 
 /** The files of a pick that were not sent, each with its reason; the others of the pick are uploaded. */
 export function LeftOutFiles({ problems, others }: { problems: readonly SpecsProblem[]; others: boolean }) {

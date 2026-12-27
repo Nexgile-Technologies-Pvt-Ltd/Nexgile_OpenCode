@@ -21,7 +21,9 @@ import './chat-parts.css'
 const placeKey = (provider: ChatRepository['provider']): string =>
   provider === 'generic' ? 'cloud.start.code.gitServer' : provider === 'import' ? 'cloud.start.code.uploaded' : hostNameKey(provider)
 
-export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect }: {
+const NONE: readonly string[] = []
+
+export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect, without, leftOut = NONE }: {
   orgId: string
   orgSlug: string
   userId: string
@@ -29,6 +31,10 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
   onChange(repository: ChatRepository | null): void
   /** Whether this person may connect a Git account. */
   mayConnect: boolean
+  /** The words of the last choice, where it is another than to go on without code. */
+  without?: { name: string; does: string }
+  /** Repositories, by id, that are no choice here. */
+  leftOut?: readonly string[]
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -38,9 +44,9 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
   const uploads = useWorkspaceUploads(platform, orgId, true)
   const uploaded = useMemo<ChatRepository[]>(() => {
     const words = query.trim().toLowerCase()
-    return (uploads.items ?? []).filter(one => `${one.name} ${one.fullName}`.toLowerCase().includes(words)).map(one => ({ id: one.repositoryId, fullName: one.fullName, provider: 'import' }))
-  }, [uploads.items, query])
-  const choices = useMemo(() => choicesOf(items, workspaces, userId), [items, workspaces, userId])
+    return (uploads.items ?? []).filter(one => !leftOut.includes(one.repositoryId) && `${one.name} ${one.fullName}`.toLowerCase().includes(words)).map(one => ({ id: one.repositoryId, fullName: one.fullName, provider: 'import' }))
+  }, [uploads.items, query, leftOut])
+  const choices = useMemo(() => choicesOf(items, workspaces, userId).filter(one => !leftOut.includes(one.id)), [items, workspaces, userId, leftOut])
   const none = status === 'ready' && answered === '' && query === '' && choices.length === 0 && uploaded.length === 0
   const found = choices.length + uploaded.length
   // The one that is chosen stays in sight, also when a search does not name it
@@ -100,8 +106,8 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
         <input type="radio" name={id} checked={value === null} onChange={() => onChange(null)} />
         <CircleSlash aria-hidden="true" className="size-4 shrink-0" />
         <span>
-          <b>{t('cloud.start.code.without')}</b>
-          <small>{t('cloud.start.code.withoutDoes')}</small>
+          <b>{without?.name ?? t('cloud.start.code.without')}</b>
+          <small>{without?.does ?? t('cloud.start.code.withoutDoes')}</small>
         </span>
       </label>
       <p role="status" className={status === 'ready' && query.trim() !== '' && found === 0 ? 'chat-note' : 'sr-only'}>

@@ -80,6 +80,10 @@ Write what you want to get done. The button changes with your words:
 The words are read in your browser and sent nowhere for this. The three cards below the box take the same words to another
 product. Your words stay in the memory of the tab until the product has them: they are in no address and no log.
 
+**Attach files** and **Repository** stand below the words, and go with them to the product you choose: Cowork reads the files
+with your first message, Specs keeps them as documents of the project, and Studio reads them as the procedure. Files alone,
+or a repository alone, are enough to go on. With a repository the button leads to Cowork unless your words fit Specs.
+
 Enter starts, Shift+Enter is a new line. Only products that are on for your organisation are offered, the one of your work
 first (**Your area** on the first page after signing up, and in your account).
 
@@ -142,8 +146,31 @@ it ([Connect a repository](connect-a-repository.md#starting-checking-out-and-tru
 
 `/o/<short name>/specs/start`. "What do you want to build or change?" One or two sentences are enough. Choose a project, or
 name a new one: only you see it until you add people. Then the spec is made, named after your first sentence, and the
-agent writes the first draft of its requirements. If no AI model can answer now the spec is there all the same, and its
-page says what is missing.
+agent writes the first draft of its requirements while you watch: the document opens with the **Agent** tab beside it. If no
+AI model can answer now the spec is there all the same, and its page says what is missing.
+
+### What is there already?
+
+Three choices below the box. The last two can both be chosen:
+
+| Choice | What it does |
+| --- | --- |
+| **Only the idea** | Nothing more is asked |
+| **Existing code** | The repositories your organisation connected and code that somebody uploaded, in one list with a search. The chosen one is connected to the project, and the agent reads it before it writes |
+| **Documents** | Files from your computer (Word, PDF, PowerPoint, Excel and others). They are kept as [knowledge](../specs/knowledge.md) of the project, and the first draft is written from them |
+
+- **A project that has code already** says which repository its agent reads, and does not ask again. Only an Owner or Admin of
+  the project connects one; an Editor reads whom to ask and starts without it.
+- **Pages of Confluence, SharePoint, Google Drive or Notion.** Where your organisation uses
+  [connected places](../specs/knowledge-sources.md), **Documents** lists its connections too. You choose the space, folder or
+  pages there, and they are copied into the project before the agent begins. This is off until an operator turns
+  `specs.knowledge_connected_sources` on for the organisation; the page speaks of files alone until then.
+- **A file that cannot be read**, because of its type, its size or a secret in it, is named, and the agent goes on without it.
+  When the documents are not all read after a minute and a half, the agent begins without the rest, and the page says so.
+- The page shows each step: the project, the code, the documents, the spec. When one fails, everything you gave is still
+  there, and **Write the first draft** goes on where it stopped: nothing is made twice.
+
+The specs of the project you chose stand below, with what each waits for.
 
 ## Studio begins with the procedure
 
@@ -166,9 +193,12 @@ before you have checked every rule and a second person has approved a release.
 - The page is `apps/web/src/home/HomePage.tsx`; which product fits the words is `suggest-product.ts`, and the draft on its
   way is `draft.ts`. The three start pages are `cloud/agents/StartChatPage.tsx`, `specs/start/SpecStartPage.tsx` and
   `studio/start/StudioStartPage.tsx`.
+- A spec begins in `apps/web/src/specs/start/start-spec.ts` (`SpecStarter`: the project, the code, the documents, the spec, the
+  first draft). `documents.ts` beside it sends files to the project's knowledge and waits until they are read.
 - A chat begins in `cloud/agents/chat-start.ts` (the steps and their problems), `chat-workspace.ts` (which workspace) and
   `first-message.ts` (the files and the message). The limit is `costLimitUsd` of a session: the engine checks it in
   `packages/server-core/src/sessions/session-manager/chat-cost-limit.ts` before a message and after each answer of the
   model. The question about a repository is `RepositoryTrustCard.tsx` in `packages/app-ui`.
 - Tests: `apps/platform-api/src/modules/home/__tests__/home.integration.ts`, `apps/web/src/home/__tests__/`, and in a
-  browser `apps/web/e2e/home.e2e.ts` and `start-chat.e2e.ts` (its second half needs runner containers).
+  browser `apps/web/e2e/home.e2e.ts`, `specs/specs-start.e2e.ts` and `start-chat.e2e.ts` (the last tests of both need runner
+  containers).
