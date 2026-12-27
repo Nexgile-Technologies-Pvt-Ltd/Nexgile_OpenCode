@@ -7,4 +7,4 @@ input:
   known_iban: DE02120300000000202051
   iban: DE89370400440532013000
 expect:
-  output: ["${output.verdict} == 'right'"]
+  output: ["${output.verdict} == 'right'", "${output.found} == 'DE89370400440532013000'"]

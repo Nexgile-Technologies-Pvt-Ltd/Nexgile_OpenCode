@@ -47,7 +47,8 @@ steps:
           - { id: nothing-to-do, title: Nothing to change, kind: end, result: no-change, message: "The letter ${input.letterId} asks for no change of the bank details." }
     otherwise: { steps: [] }
 
-  # The reviewer sees the letter and the result. That the maker is sure, and why, is not told to it.
+  # The reviewer sees the letter and the result. That the maker is sure, and why, is not told to it. It also writes down which account it
+  # found itself, and below code compares the two: a model that overlooks one digit cannot say yes to it.
   - id: review
     title: Compare the account with the letter
     kind: agent
@@ -63,12 +64,12 @@ steps:
       # Code sees this better than two agents, and nobody is asked for an approval that changes nothing.
       - id: known-already
         title: It is the account that we have
-        when: ${steps.review.output.verdict} == 'right' and ${steps.make.output.iban} == ${steps.supplier.output.iban}
+        when: ${steps.review.output.verdict} == 'right' and ${steps.review.output.found} == ${steps.make.output.iban} and ${steps.make.output.iban} == ${steps.supplier.output.iban}
         steps:
           - { id: already-there, title: Nothing to change, kind: end, result: no-change, message: "The bank account in the letter ${input.letterId} is the one that we have." }
       - id: they-agree
         title: The reviewer found nothing
-        when: ${steps.review.output.verdict} == 'right'
+        when: ${steps.review.output.verdict} == 'right' and ${steps.review.output.found} == ${steps.make.output.iban}
         steps:
           - id: possible
             title: May it be changed?
@@ -122,7 +123,7 @@ steps:
           branches:
             - id: change-it-now
               title: They agree, and it may be changed
-              when: ${steps.make-again.output.wants_change} and ${steps.make-again.output.iban} != 'none' and ${steps.make-again.output.iban} != ${steps.supplier.output.iban} and ${steps.review-again.output.verdict} == 'right' and ${steps.possible-now.output.possible}
+              when: ${steps.make-again.output.wants_change} and ${steps.make-again.output.iban} != 'none' and ${steps.make-again.output.iban} != ${steps.supplier.output.iban} and ${steps.review-again.output.verdict} == 'right' and ${steps.review-again.output.found} == ${steps.make-again.output.iban} and ${steps.possible-now.output.possible}
               steps:
                 - id: change-now
                   title: Change the bank account

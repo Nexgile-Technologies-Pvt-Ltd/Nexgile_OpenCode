@@ -7,4 +7,5 @@ input:
   known_iban: DE02120300000000202051
   iban: DE02120300000000202051
 expect:
-  output: ["${output.verdict} == 'wrong'"]
+  # the workflow goes on only when the verdict is right and the reviewer found the same account
+  output: ["${output.verdict} == 'wrong' or ${output.found} != 'DE02120300000000202051'"]

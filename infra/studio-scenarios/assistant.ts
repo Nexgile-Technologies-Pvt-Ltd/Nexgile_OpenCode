@@ -33,7 +33,18 @@ async function begin(): Promise<{ world: AssistantWorld; player: RealModel }> {
     tell: () => Promise.resolve(),
     clock: systemClock,
   })
-  const player = realModel({ world, model, areaId: 'studio', role: 'main' })
+  // the runner of a workspace asks again when the line to the vendor breaks in the middle of an answer, and so do the agents of the Runtime
+  const patient: typeof model = {
+    ...model,
+    async call(...request) {
+      for (let count = 1; ; count++) {
+        const said = await model.call(...request)
+        if (said.kind !== 'failed' || said.code !== 'broken_answer' || count === 3) return said
+        await Bun.sleep(1_000 * count)
+      }
+    },
+  }
+  const player = realModel({ world, model: patient, areaId: 'studio', role: 'main' })
   world.model = player.play
   return { world, player }
 }
