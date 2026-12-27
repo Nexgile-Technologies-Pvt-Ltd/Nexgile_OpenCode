@@ -181,7 +181,7 @@ test('an approval that waits comes first, and is gone once it is given; a viewer
 
   const viewer = team.people['viewer@acme.test']!
   await viewer.page.goto(homePath(team.orgSlug))
-  await expect(viewer.page.locator('[data-home-line]')).toHaveText(en('web.home.line.look'))
+  await expect(viewer.page.locator('[data-home-line]')).toContainText(en('web.home.line.look'))
   await expect(box(viewer.page)).toHaveCount(0)
   await expect(viewer.page.locator('[data-home-product]')).toHaveCount(0)
   await expect(viewer.page.locator('[data-home-setup]')).toHaveCount(0)

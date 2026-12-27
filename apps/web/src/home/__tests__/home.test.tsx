@@ -154,6 +154,8 @@ describe('the first week of somebody who was invited', () => {
     const invited = { invitedBy: 'Marco Ruiz', start: null }
     expect([line(page(invited)), page(invited).includes('data-welcome=')]).toEqual(['Marco Ruiz invited you to Acme.', false])
     expect(line(page(invited, {}, { recent: RECENT }))).toBe(en['web.home.line.start'])
+    // a viewer has no box, so the page says what they may do
+    expect(line(page(invited, { org: { ...ORG, role: 'viewer' } }))).toBe(`Marco Ruiz invited you to Acme. ${en['web.home.line.look']}`)
     for (const none of [null, undefined]) expect(line(page(none))).toBe(en['web.home.line.start'])
   })
   test('what waits is counted in the line, and the card says who invited them', () => {

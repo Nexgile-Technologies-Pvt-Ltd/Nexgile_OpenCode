@@ -107,7 +107,7 @@ test('a ready project: found by words and by area, looked at, and used as a proj
   await expect(page.locator('[data-workflow-canvas]')).toBeVisible()
   await expect(page.locator('[data-package-findings]')).toHaveCount(0)
   const { files } = await filesOf(page.request, org, { id: idOf(page) })
-  expect(files.filter(({ path }) => path.startsWith('tests/'))).toHaveLength(10)
+  expect(files.filter(({ path }) => path.startsWith('tests/'))).toHaveLength(11)
   expect(files.find(({ path }) => path === 'agent-package.yaml')!.content).toContain('name: holidays-at-acme')
 })
 
