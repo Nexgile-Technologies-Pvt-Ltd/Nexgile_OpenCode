@@ -12,9 +12,9 @@ import { useTranslation } from 'react-i18next'
 import { safeReturnTo } from '../shell/return-to'
 import { useSession } from '../shell/session'
 import { AuthCard } from './AuthCard'
-import { EmailSignIn, type EmailSignInStep } from './EmailSignIn'
+import { EMAIL_STEP, EmailSignIn, useAuthFrame, type EmailSignInStep } from './EmailSignIn'
 import { PrimaryButton, SecondaryButton } from './page-parts'
-import { goTo, OrDivider, signInStartUrl, useSignInMethods } from './SignInPage'
+import { goTo, signInStartUrl, useSignInMethods } from './SignInPage'
 
 /** An http(s) address from the build's settings, or null. */
 export function publicUrl(value: string | undefined): string | null {
@@ -33,8 +33,9 @@ export default function SignUpPage() {
   const returnTo = safeReturnTo(new URLSearchParams(window.location.search).get('returnTo'))
   const accountSignUp = publicUrl(import.meta.env.NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL)
   const methods = useSignInMethods()
-  const [emailStep, setEmailStep] = useState<EmailSignInStep>('email')
-  const atCode = emailStep === 'code'
+  const [emailStep, setEmailStep] = useState<EmailSignInStep>(EMAIL_STEP)
+  const isLater = emailStep.at !== 'email'
+  const frame = useAuthFrame(emailStep, t('web.signUp.title'), methods?.email ? t('web.signUp.descriptionEmail') : t('web.signUp.description'))
   const AccountButton = methods?.email ? SecondaryButton : PrimaryButton
 
   useEffect(() => {
@@ -43,20 +44,19 @@ export default function SignUpPage() {
   }, [state, returnTo])
 
   return (
-    <AuthCard title={t('web.signUp.title')} description={methods?.email ? t('web.signUp.descriptionEmail') : t('web.signUp.description')} verifying={atCode}>
+    <AuthCard {...frame}>
       {methods?.email && <EmailSignIn returnTo={returnTo} primary hint={t('web.signUp.email.hint')} onStep={setEmailStep} />}
-      {methods?.email && methods.account && !atCode && <OrDivider>{t('web.signIn.or')}</OrDivider>}
-      {methods?.account && !atCode && (
+      {methods?.account && !isLater && (
         <AccountButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo, 'login'))}>
           {t('web.signUp.continue')}
         </AccountButton>
       )}
-      {methods?.account && !atCode && accountSignUp && (
+      {methods?.account && !isLater && accountSignUp && (
         <a href={accountSignUp} rel="noopener noreferrer" className="text-center text-label-sm text-accent underline-offset-4 hover:underline">
           {t('web.signUp.createAccount')}
         </a>
       )}
-      {!atCode && (
+      {!isLater && (
         <p className="auth-alternate text-label-sm">
           {t('web.signUp.haveAccount')}{' '}
           <a href={returnTo === '/' ? '/sign-in' : `/sign-in?returnTo=${encodeURIComponent(returnTo)}`} className="font-semibold text-accent underline-offset-4 hover:underline">

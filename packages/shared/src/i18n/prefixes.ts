@@ -499,6 +499,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.changes.inside.*': 'apps/web/src/studio/changes/places.ts',
   // STU-5: the fields, the choices and the forms of the package format, by their names in the file, and what the canvas says about a save.
   'studio.form.label.*': 'apps/web/src/studio/form/labels.ts',
+  // The documents and the facts of a package say who asks for them in words of their own, by the words the page hands over.
+  'studio.documents.did.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
+  'studio.documents.who.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
+  'studio.facts.did.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
+  'studio.facts.who.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
+  'studio.documents.errors.*': 'apps/web/src/studio/documents/reading-store.ts',
+  'studio.tables.dmn.left.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
+  'studio.tables.dmn.note.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
+  'studio.tables.dmn.refused.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
   'studio.form.way.*': 'apps/web/src/studio/form/labels.ts',
   'studio.form.choice.*': 'apps/web/src/studio/form/labels.ts',
   'studio.form.nameForm.*': 'apps/web/src/studio/form/FieldForm.tsx',

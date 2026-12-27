@@ -22,10 +22,10 @@ the start page).
 
 ### With your email address
 
-Where the page has an **Email** field ([ADR 0013](../adr/0013-email-sign-in.md)), you need no other account and no
+Where the page has a **Work email** field ([ADR 0013](../adr/0013-email-sign-in.md)), you need no other account and no
 password:
 
-1. Type your email address and press **Continue with email**. A sign-in code of 8 digits comes by email. On the local
+1. Type your email address and press **Continue**. A sign-in code of 8 digits comes by email. On the local
    stack no email leaves the machine: read it in Mailpit at `http://localhost:8025`, or, without Docker, in the newest
    file of `infra/.data/local-mail/` ([local-stack.md](local-stack.md#without-docker)).
 2. Type the code on the page and press **Sign in**, or press the button in the email, which opens the page with the
@@ -33,8 +33,13 @@ password:
 
 The code is good for 10 minutes, for one sign-in, and only in the browser where you asked for it; after 5 wrong tries
 it stops working. **Send a new code** sends another one (earlier codes then no longer work), and **Use another email**
-goes back to the first step. An address of an organisation that uses its own sign-in is taken there instead. The
-account buttons above show only where the site also signs in with the Nexgile account.
+goes back to the first step. The account buttons above show only where the site also signs in with the Nexgile account.
+
+An address of an organisation that uses its own sign-in is taken there instead: the page says "northwind.example signs you
+in", with the domain that was typed, and goes on by itself. It never names the organisation, because it answers people who
+are not signed in yet. Whoever is back within 10 minutes chooses: **Continue to your company's sign-in**, or **Email me a
+code instead** for an owner whose company sign-in is broken. **Use company single sign-on** asks for the company's sign-in
+alone: for an address without one the page says so and sends no code.
 
 If the sign-in did not complete, the sign-in page says why (cancelled, took too long, started in another tab, the
 account service could not be reached, the account is turned off, the email domain is not allowed) and offers the

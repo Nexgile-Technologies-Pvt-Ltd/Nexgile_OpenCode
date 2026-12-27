@@ -3,9 +3,12 @@
  * code of 8 digits the email brings, "Send a new code" and "Use another email". A first sign-in makes the account, so
  * both pages use this form.
  *
- * - An address of an organisation that signs in through its own identity provider goes there (PLT-18).
- *   Back here within minutes they did not get in there: then the form offers the code as well, for the owners' way in
- *   past a broken provider (PLT-18's break-glass).
+ * - An address of an organisation that signs in through its own identity provider goes there (PLT-18). The company step
+ *   shows meanwhile, with the domain that was typed: the server never names the organisation of a domain to somebody who
+ *   is not signed in. Back here within minutes they did not get in there: then the step waits and offers the code as
+ *   well, for the owners' way in past a broken provider (PLT-18's break-glass).
+ * - "Use company single sign-on" asks the same question about the typed address and sends no code: an address without a
+ *   company sign-in is told so.
  * - The email's button opens `/sign-in#code=<code>`: the form takes the code out of the address bar and signs in at
  *   once. A link opened in another browser than the one that asked says so and asks for a new code here.
  * - A sign-in that is refused (the beta list, sign-ups closed, a suspended account) goes to `/sign-in?error=<code>`,
@@ -18,16 +21,37 @@
  * problems are read out (`role="alert"`), and it works with the keyboard alone.
  */
 import { EMAIL_SIGN_IN_CODE_LENGTH } from '@nexgile/platform-client'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { KeyRound } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFragmentLinks } from '../shell/fragment-link'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { useSession } from '../shell/session'
-import { cleanCode, codeProblemKey, companySignInAgain, isCompleteCode, looksLikeEmail, refusalPath, startEmailSignIn, takeCodeFromHash, verifyEmailCode, type StartOutcome, type VerifyOutcome } from './email-sign-in'
-import { Notice, PrimaryButton, SecondaryButton, TextField } from './page-parts'
+import { cleanCode, codeProblemKey, companySignInAgain, domainOf, findCompanySignIn, isCompleteCode, looksLikeEmail, refusalPath, startEmailSignIn, takeCodeFromHash, verifyEmailCode, type StartOutcome, type VerifyOutcome } from './email-sign-in'
+import { Notice, OrDivider, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 
-export type EmailSignInStep = 'email' | 'code'
+/** What the form shows now. The page around it takes its heading from here (`useAuthFrame`). */
+export type EmailSignInStep =
+  | { at: 'email' }
+  /** `email` is null at the code of the email's button, which names no address. */
+  | { at: 'code'; email: string | null }
+  /** `again`: they were there a moment ago and did not get in. */
+  | { at: 'company'; email: string; url: string; again: boolean }
+
+export const EMAIL_STEP: EmailSignInStep = { at: 'email' }
+
+/** The heading and the text under it for a step; `title` and `description` are the page's own, for its first step. */
+export function useAuthFrame(step: EmailSignInStep, title: string, description: string): { title: string; description: ReactNode; step: 'start' | 'next' } {
+  const { t } = useTranslation()
+  if (step.at === 'email') return { title, description, step: 'start' }
+  if (step.at === 'company') return { title: t('web.signIn.company.title', { domain: domainOf(step.email) }), description: t('web.signIn.company.description'), step: 'next' }
+  return {
+    title: t('web.entry.verify'),
+    description: step.email ? <>{t('web.signIn.code.sentTo', { digits: EMAIL_SIGN_IN_CODE_LENGTH })} <strong>{step.email}</strong></> : t('web.signIn.code.fromLink'),
+    step: 'next',
+  }
+}
 
 export interface EmailSignInProps {
   returnTo: string
@@ -37,12 +61,12 @@ export interface EmailSignInProps {
   hint: string
   /** The address of whoever signs in again: in the field until they type another. */
   knownEmail?: string | null
-  /** Told when the form shows the email or the code step, so the page hides its other ways in at the code. */
+  /** Told which step the form shows, so the page takes its heading from it and hides its other ways in after the first. */
   onStep?: (step: EmailSignInStep) => void
   client?: Parameters<typeof startEmailSignIn>[0]
 }
 
-type Busy = 'sending' | 'resending' | 'checking' | 'sso' | 'leaving' | null
+type Busy = 'sending' | 'finding' | 'resending' | 'checking' | 'sso' | 'leaving' | null
 
 const LINK = 'text-label-sm text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm'
 
@@ -50,7 +74,7 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
   const { t } = useTranslation()
   const id = useId()
   const { refresh } = useSession()
-  const [step, setStep] = useState<EmailSignInStep>('email')
+  const [step, setStep] = useState<EmailSignInStep>(EMAIL_STEP)
   const [typed, setEmail] = useState<string | null>(null)
   const email = typed ?? knownEmail ?? ''
   /** The address the code went to; null at the code step of the email's button, which names none. */
@@ -61,11 +85,10 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
   const [codeError, setCodeError] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
-  /** The company's sign-in an address belongs to, while the person chooses between it and a code. */
-  const [company, setCompany] = useState<{ url: string; email: string } | null>(null)
   const emailField = useRef<HTMLInputElement>(null)
   const codeField = useRef<HTMLInputElement>(null)
   const tookHash = useRef(false)
+  const companyButton = useRef<HTMLButtonElement>(null)
   const focusNext = useRef<EmailSignInStep | null>(null)
 
   const show = (next: EmailSignInStep) => {
@@ -74,11 +97,12 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
     onStep?.(next)
   }
 
-  // The field of the step that just appeared takes the focus (and a field with a problem keeps it)
+  // The field or button of the step that just appeared takes the focus (and a field with a problem keeps it)
   useEffect(() => {
     if (focusNext.current !== step) return
     focusNext.current = null
-    ;(step === 'code' ? codeField : emailField).current?.focus()
+    const first = { email: emailField, code: codeField, company: companyButton }[step.at]
+    first.current?.focus()
   }, [step])
 
   const unexpectedText = (requestId: string | undefined) => (requestId ? t('web.common.unexpectedWithId', { requestId }) : t('web.common.unexpected'))
@@ -90,7 +114,7 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
     setCodeError(null)
     setInfo(null)
     setProblem(message)
-    show('email')
+    show(EMAIL_STEP)
   }
 
   const refuse = (error: Extract<StartOutcome, { kind: 'refused' }>['error']) => {
@@ -113,26 +137,32 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
     return () => window.removeEventListener('pageshow', onShow)
   }, [busy])
 
-  async function ask(address: string, again: boolean, byCode = again) {
-    setBusy(again ? 'resending' : 'sending')
-    setCompany(null)
+  /** The company step for `address`; the first time in a while it goes on by itself. */
+  const showCompany = (url: string, address: string) => {
+    const again = companySignInAgain()
+    show({ at: 'company', email: address.trim(), url, again })
+    if (again) setBusy(null)
+    else goToCompany(url)
+  }
+
+  const clear = () => {
     setProblem(null)
     setInfo(null)
     setEmailError(null)
     setCodeError(null)
+  }
+
+  async function ask(address: string, again: boolean, byCode = again) {
+    setBusy(again ? 'resending' : 'sending')
+    clear()
     const out = await startEmailSignIn(client, address, returnTo, { byCode })
-    if (out.kind === 'sso') {
-      if (!companySignInAgain()) return goToCompany(out.url)
-      setBusy(null)
-      setCompany({ url: out.url, email: address })
-      return
-    }
+    if (out.kind === 'sso') return showCompany(out.url, address)
     setBusy(null)
     if (out.kind === 'sent') {
       setSentTo({ email: out.email, minutes: Math.max(1, Math.ceil(out.expiresInSeconds / 60)) })
       setCode('')
       if (again) setInfo(t('web.signIn.code.resent'))
-      show('code')
+      show({ at: 'code', email: out.email })
     } else if (out.kind === 'invalidEmail') {
       if (again) startOver(null)
       setEmailError(t('web.signIn.email.invalid'))
@@ -140,6 +170,24 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
     } else if (out.kind === 'refused') refuse(out.error)
     else if (out.kind === 'rateLimited') setProblem(t('web.common.rateLimited', { seconds: out.seconds }))
     else if (out.kind === 'sendFailed') setProblem(t('web.signIn.email.sendFailed'))
+    else setProblem(unexpectedText(out.requestId))
+  }
+
+  /** "Use company single sign-on": the typed address decides which company, and no code is sent. */
+  async function askCompany() {
+    if (busy) return
+    clear()
+    if (!looksLikeEmail(email)) {
+      setEmailError(t('web.signIn.company.needsEmail'))
+      emailField.current?.focus()
+      return
+    }
+    setBusy('finding')
+    const out = await findCompanySignIn(client, email, returnTo)
+    if (out.kind === 'sso') return showCompany(out.url, email)
+    setBusy(null)
+    if (out.kind === 'none') setProblem(t('web.signIn.company.none', { domain: domainOf(email) }))
+    else if (out.kind === 'rateLimited') setProblem(t('web.common.rateLimited', { seconds: out.seconds }))
     else setProblem(unexpectedText(out.requestId))
   }
 
@@ -179,7 +227,7 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
     const fromLink = takeCodeFromHash()
     if (!fromLink || busy === 'checking') return
     setCode(fromLink)
-    show('code')
+    show({ at: 'code', email: null })
     void check(fromLink, true)
   }
   useEffect(() => {
@@ -193,7 +241,7 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
 
   // Signed in through the email's button in another tab: this one notices when it is looked at again
   useEffect(() => {
-    if (step !== 'code') return
+    if (step.at !== 'code') return
     const onVisible = () => {
       if (document.visibilityState === 'visible') void refresh()
     }
@@ -224,18 +272,44 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
   }
 
   const Submit = primary ? PrimaryButton : SecondaryButton
+  const isLooking = busy === 'sending' || busy === 'finding'
 
-  if (step === 'code') {
+  if (step.at === 'company') {
+    const domain = domainOf(step.email)
+    return (
+      <div className="flex flex-col gap-4" data-sign-in-company="">
+        {step.again && <Notice tone="info">{t('web.signIn.company.again')}</Notice>}
+        {problem && <Notice>{problem}</Notice>}
+        <div className="overflow-hidden rounded-xl border border-border">
+          <div className="flex items-center gap-3.5 px-4 py-3.5">
+            <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-solid text-copy font-semibold text-on-accent">{domain.charAt(0).toUpperCase()}</span>
+            <div className="min-w-0">
+              <p className="wrap-anywhere text-copy font-semibold">{domain}</p>
+              <p className="text-label text-secondary-foreground/80">{t('web.signIn.company.own')}</p>
+            </div>
+          </div>
+          <p className="wrap-anywhere border-t border-border bg-sunken px-4 py-2.5 text-label">{step.email}</p>
+        </div>
+        <PrimaryButton ref={companyButton} className="auth-button" disabled={busy !== null} aria-busy={busy === 'sso' || undefined} onClick={() => goToCompany(step.url)}>
+          {busy === 'sso' ? t('web.signIn.company.going') : t('web.signIn.company.go')}
+        </PrimaryButton>
+        {step.again && <SecondaryButton className="auth-button" disabled={busy !== null} onClick={() => void ask(step.email, false, true)}>{t('web.signIn.company.code')}</SecondaryButton>}
+        <button type="button" className={`${LINK} w-fit`} disabled={busy !== null && busy !== 'sso'} onClick={() => { setBusy(null); startOver(null) }}>{t('web.signIn.code.changeEmail')}</button>
+        <p className="border-t border-border pt-4 text-label text-foreground/70">{t('web.signIn.company.help')}</p>
+      </div>
+    )
+  }
+
+  if (step.at === 'code') {
     return (
       <form noValidate onSubmit={submitCode} className="flex flex-col gap-3" data-sign-in-code="">
-        <Notice tone="info">{sentTo ? t('web.signIn.code.sent', { email: sentTo.email, minutes: sentTo.minutes }) : t('web.signIn.code.fromLink')}</Notice>
         {info && <Notice tone="info">{info}</Notice>}
         {problem && <Notice>{problem}</Notice>}
         <TextField
           ref={codeField}
           id={`${id}-code`}
           label={t('web.signIn.code.label')}
-          hint={t('web.signIn.code.hint', { digits: EMAIL_SIGN_IN_CODE_LENGTH })}
+          hint={sentTo ? t('web.signIn.code.lasts', { minutes: sentTo.minutes }) : t('web.signIn.code.hint', { digits: EMAIL_SIGN_IN_CODE_LENGTH })}
           inputMode="numeric"
           autoComplete="one-time-code"
           autoCapitalize="off"
@@ -245,7 +319,7 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
           maxLength={EMAIL_SIGN_IN_CODE_LENGTH + 4}
           required
           aria-required="true"
-          className="font-mono tracking-[0.3em]"
+          className="auth-code tabular-nums tracking-[0.12em]"
           value={code}
           error={codeError}
           onChange={event => setCode(cleanCode(event.target.value))}
@@ -253,7 +327,7 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
         <PrimaryButton type="submit" disabled={busy !== null} aria-busy={busy === 'checking' || busy === 'leaving' || undefined}>
           {busy === 'checking' || busy === 'leaving' ? t('web.signIn.code.checking') : t('web.signIn.code.submit')}
         </PrimaryButton>
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           {sentTo && (
             <button type="button" className={LINK} disabled={busy !== null} onClick={() => void ask(sentTo.email, true)}>
               {busy === 'resending' ? t('web.signIn.email.sending') : t('web.signIn.code.resend')}
@@ -268,7 +342,7 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
   }
 
   return (
-    <form noValidate onSubmit={submitEmail} className="flex flex-col gap-2" data-sign-in-email="">
+    <form noValidate onSubmit={submitEmail} className="flex flex-col gap-4" data-sign-in-email="">
       {problem && <Notice>{problem}</Notice>}
       <TextField
         ref={emailField}
@@ -287,21 +361,16 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
         onChange={event => {
           setEmail(event.target.value)
           if (emailError) setEmailError(null)
-          setCompany(null)
         }}
       />
-      {busy === 'sso' && <Notice tone="info">{t('web.signIn.workEmail.sso')}</Notice>}
-      {company ? (
-        <div className="flex flex-col gap-2" data-sign-in-company="">
-          <Notice tone="info">{t('web.signIn.company.again')}</Notice>
-          <Submit type="button" disabled={busy !== null} onClick={() => goToCompany(company.url)}>{t('web.signIn.company.go')}</Submit>
-          <SecondaryButton disabled={busy !== null} onClick={() => void ask(company.email, false, true)}>{t('web.signIn.company.code')}</SecondaryButton>
-        </div>
-      ) : (
-        <Submit type="submit" disabled={busy !== null} aria-busy={busy === 'sending' || undefined}>
-          {busy === 'sending' ? t('web.signIn.email.sending') : t('web.signIn.email.continue')}
-        </Submit>
-      )}
+      <Submit type="submit" disabled={busy !== null} aria-busy={busy === 'sending' || undefined}>
+        {busy === 'sending' ? t('web.signIn.email.sending') : t('web.signIn.email.continue')}
+      </Submit>
+      <OrDivider>{t('web.signIn.or')}</OrDivider>
+      <SecondaryButton className="auth-button" disabled={isLooking} aria-busy={busy === 'finding' || undefined} onClick={() => void askCompany()} data-sign-in-company-ask="">
+        <KeyRound aria-hidden="true" size={17} strokeWidth={1.8} />
+        {busy === 'finding' ? t('web.signIn.company.finding') : t('web.signIn.company.ask')}
+      </SecondaryButton>
     </form>
   )
 }

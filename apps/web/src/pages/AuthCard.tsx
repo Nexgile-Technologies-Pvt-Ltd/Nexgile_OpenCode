@@ -1,45 +1,45 @@
+/**
+ * The frame of `/sign-in` and `/sign-up`: the form on the left on the page's own white, the products on the right on a
+ * very light grey (`AuthProducts`), the links to the legal pages at the bottom of the form's side. While the frame
+ * shows, the shell's header stands over the form's side alone, without its line (`auth-card.css`). On a page narrower
+ * than 64rem the products follow the form, one line each.
+ */
 import type { ReactNode } from 'react'
-import { Bot, FileText, MessagesSquare } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { usePageHeadingFocus } from '../shell/page-heading'
+import { AuthProducts } from './AuthProducts'
 import { AuthFooter } from './page-parts'
 import './auth-card.css'
 
-const products = [
-  ['agents', MessagesSquare, 'web.entry.cowork'],
-  ['specs', FileText, 'web.entry.specs'],
-  ['studio', Bot, 'web.entry.studio'],
-] as const
-
-export function AuthCard({ title, description, verifying, children }: { title: string; description: string; verifying?: boolean; children: ReactNode }) {
+export function AuthCard({ title, description, step = 'start', children }: {
+  title: string
+  description: ReactNode
+  /** `start` also says who decides about access; the steps after it have one thing to do and leave that out. */
+  step?: 'start' | 'next'
+  children: ReactNode
+}) {
   const heading = usePageHeadingFocus()
   const { t } = useTranslation()
 
   return (
-    <div className="auth-page font-sans text-foreground">
-      <div className="auth-layout">
-        <aside className="auth-intro" aria-label={t('web.shell.products.label')}>
-          <p className="auth-slogan">{t('web.entry.signIn')} <span>{t('web.entry.headline')}</span></p>
-          <ul>
-            {products.map(([area, Icon, descriptionKey]) => (
-              <li key={area}>
-                <span className="auth-icon" data-area={area}><Icon aria-hidden="true" size={23} strokeWidth={1.75} /></span>
-                <div><strong>{t(`web.shell.products.${area}`)}</strong><p>{t(descriptionKey)}</p></div>
-              </li>
-            ))}
-          </ul>
-        </aside>
+    <div className="auth-page font-sans text-foreground" data-auth-step={step}>
+      <div className="auth-side">
         <div className="auth-card">
           <div className="auth-heading">
-            <span className="auth-mark" aria-hidden="true">
-              <img src="/favicon.svg" alt="" width="30" height="30" />
-            </span>
-            <h1 ref={heading} tabIndex={-1} className="auth-title outline-none">{verifying ? t('web.entry.verify') : title}</h1>
-            {!verifying && <p className="auth-description">{description}</p>}
+            <h1 ref={heading} tabIndex={-1} className="auth-title outline-none">{title}</h1>
+            <p className="auth-description">{description}</p>
           </div>
           {children}
+          {step === 'start' && (
+            <p className="auth-promise">
+              <ShieldCheck aria-hidden="true" size={18} strokeWidth={1.8} />
+              <span>{t('web.entry.promise')}</span>
+            </p>
+          )}
         </div>
       </div>
+      <AuthProducts />
       <AuthFooter />
     </div>
   )

@@ -13,7 +13,9 @@ import {
   companySignInAgain,
   codeFromHash,
   codeProblemKey,
+  domainOf,
   FALLBACK_METHODS,
+  findCompanySignIn,
   isCompleteCode,
   loadSignInMethods,
   looksLikeEmail,
@@ -115,6 +117,19 @@ describe('asking for a code', () => {
     const { c, requests } = client(r => (r.path === DISCOVER ? { status: 200, body: { method: 'sso' } } : { status: 200, body: { expiresInSeconds: 600 } }))
     expect((await startEmailSignIn(c, 'ada@acme.example', '/', { byCode: true })).kind).toBe('sent')
     expect(requests.map(r => r.path)).toEqual([START])
+  })
+
+  test('looking for a company’s sign-in alone: where it is, that there is none, or why nobody knows; never a code', async () => {
+    const found = client(() => ({ status: 200, body: { method: 'sso' } }))
+    expect(await findCompanySignIn(found.c, ' ada@acme.example ', '/o/acme/specs')).toEqual({ kind: 'sso', url: '/api/v1/auth/sign-in?returnTo=%2Fo%2Facme%2Fspecs&loginHint=ada%40acme.example' })
+    expect(found.requests.map(r => [r.path, r.body])).toEqual([[DISCOVER, { email: 'ada@acme.example' }]])
+    expect(await findCompanySignIn(client(() => ({ status: 200, body: { method: 'default' } })).c, 'ada@acme.example', '/')).toEqual({ kind: 'none' })
+    expect(await findCompanySignIn(client(() => errorAnswer(429, 'rate_limited', undefined, { 'retry-after': '30' })).c, 'ada@acme.example', '/')).toEqual({ kind: 'rateLimited', seconds: 30 })
+    expect((await findCompanySignIn(client(() => errorAnswer(500, 'internal')).c, 'ada@acme.example', '/')).kind).toBe('unexpected')
+  })
+
+  test('the domain of an address, for the page to name', () => {
+    expect([' Ada@Acme.Example ', '"a@b"@acme.example'].map(domainOf)).toEqual(['acme.example', 'acme.example'])
   })
 
   test('a discovery that fails still sends the code', async () => {

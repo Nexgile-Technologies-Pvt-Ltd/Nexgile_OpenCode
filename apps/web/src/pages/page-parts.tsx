@@ -109,6 +109,17 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
   )
 })
 
+/** "or" between two ways in. */
+export function OrDivider({ children }: { children: string }) {
+  return (
+    <div className="flex items-center gap-3 text-label-sm text-foreground/65" role="separator">
+      <span className="h-px flex-1 bg-border" aria-hidden="true" />
+      {children}
+      <span className="h-px flex-1 bg-border" aria-hidden="true" />
+    </div>
+  )
+}
+
 /** A message about the page: `alert` for a problem (read out when it appears), `status` otherwise. */
 export function Notice({ tone = 'error', children, id }: { tone?: 'error' | 'info'; children: ReactNode; id?: string }) {
   return (
