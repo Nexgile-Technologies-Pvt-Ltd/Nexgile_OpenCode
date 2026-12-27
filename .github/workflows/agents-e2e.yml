@@ -44,7 +44,8 @@ jobs:
   console:
     name: Agents end-to-end, Console (${{ matrix.browser }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 389 tests: 17 minutes in Chromium, and with 20 Firefox and WebKit were stopped at the last ones (27 December 2026)
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
