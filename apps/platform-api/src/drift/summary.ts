@@ -58,13 +58,16 @@ function itemsLine(c: Pick<DriftCounts, 'items' | 'matches' | 'heldChanges'>): s
 /**
  * The check's title. A host's list of checks shows no more than this, so when every item matches and the check is not a
  * success all the same, it says why: "1 of 1 work item matches the spec, but 1 spec section would change".
+ * `contractFilesGone`: API files of a contract that the pull request removes or leaves unreadable (they count for the
+ * conclusion without a difference to count).
  */
-export function verdictTitle(c: Pick<DriftCounts, 'items' | 'matches'> & Partial<DriftCounts>): string {
+export function verdictTitle(c: Pick<DriftCounts, 'items' | 'matches'> & Partial<DriftCounts>, contractFilesGone = 0): string {
   if (c.heldChanges || c.matches < c.items) return itemsLine(c)
   const others = [
     ...(c.specUpdates ? [plural(c.specUpdates, 'spec section would change', 'spec sections would change')] : []),
     ...(c.unexpected ? [plural(c.unexpected, 'change is covered by no linked item', 'changes are covered by no linked item')] : []),
     ...(c.contractChanges ? [plural(c.contractChanges, 'breaking difference from an API contract', 'breaking differences from an API contract')] : []),
+    ...(contractFilesGone ? [plural(contractFilesGone, 'API file of a contract is gone or cannot be read', 'API files of a contract are gone or cannot be read')] : []),
   ]
   return others.length > 0 ? `${itemsLine(c)}, but ${others.length > 2 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : others.join(' and ')}` : itemsLine(c)
 }
@@ -148,7 +151,12 @@ export interface VerdictSummaryInput {
 /** The completed check run's output (and the comment's body without its marker). */
 export function verdictOutput(input: VerdictSummaryInput): CheckOutput {
   const { counts, verdict } = input
-  const title = verdictTitle(counts)
+  // #1118: only what the pull request changes of an API file is part of the conclusion (`contractDiffers`), so only that
+  // is a reason in the title: a file it leaves alone is information, and a successful check gave "but 3 breaking differences"
+  const counting = verdict?.contracts?.items.filter(contractDiffers)
+  const title = counting
+    ? verdictTitle({ ...counts, contractChanges: counting.reduce((sum, c) => sum + c.breaking, 0) }, new Set(counting.filter((c) => c.state !== 'compared').map((c) => c.path)).size)
+    : verdictTitle(counts)
   const details = `[Details in Nexgile](${input.detailsUrl})`
   if (!input.repositoryPrivate || !verdict) {
     return { title, summary: [countsLine(counts), '', details].join('\n') }
