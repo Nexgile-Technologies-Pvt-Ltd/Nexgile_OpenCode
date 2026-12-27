@@ -16930,7 +16930,7 @@
   "specs.knowledge.notePage.back": "Back to the knowledge files",
   "specs.knowledge.notePage.backProject": "Knowledge of {{project}}",
   "specs.knowledge.notePage.ended": "This note was deleted, or you can no longer open it.",
-  "specs.knowledge.notePage.intro": "Everyone who can read this note sees each change as it is made. Searches and agents find its text as it is now, a few seconds after each change.",
+  "specs.knowledge.notePage.intro": "Collaborators see changes live. Search and agents update within a few seconds.",
   "specs.knowledge.notePage.loading": "Opening the note…",
   "specs.knowledge.notePage.orgNote": "The organisation's own knowledge",
   "specs.knowledge.notePage.orgNote_personalSpace": "Your personal space's own knowledge",

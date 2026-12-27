@@ -7,7 +7,7 @@
   min-width: 0;
 }
 
-/* The band under the application's header, on the light blue of Specs, from edge to edge of the page (`SPECS_PAGE`).
+/* The band under the application's header, on the Specs tint, from edge to edge of the page (`SPECS_PAGE`).
    Its container follows the space left by the Specs drawer, including when it is resized. */
 .specs-project-header {
   container: project-header / inline-size;
@@ -37,12 +37,12 @@
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 .75rem;
+  gap: .375rem 1rem;
   font-size: var(--fs-label-sm);
 
   & > nav { min-width: 0; }
   & > nav:first-child { max-width: 100%; }
-  & > nav:last-child { flex: 1 1 24rem; overflow-x: auto; scrollbar-width: none; }
+  & > [data-project-tabs] { flex: 1 1 24rem; }
 
   & ol, & ul {
     display: flex;
@@ -62,17 +62,66 @@
     white-space: nowrap;
   }
 
-  & a:hover { color: var(--foreground); }
   & a:focus-visible { border-radius: .375rem; outline: 2px solid var(--product-specs); outline-offset: -2px; }
 
   & ol > li + li::before { content: "/"; content: "/" / ""; margin-inline: .5rem; color: var(--text-secondary); }
   & ol > li + li { display: flex; align-items: center; }
   & ol > li + li > a { min-width: 0; color: var(--foreground); font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
 
-  & ul { gap: .125rem; }
-  & ul > li > a { padding-inline: .5625rem; border-block: 2px solid transparent; border-radius: 0; }
-  & ul > li > a[aria-current=page] { border-block-end-color: var(--product-specs); color: var(--foreground); font-weight: 600; }
-  & ul button { color: var(--text-secondary); }
+  & ol a:hover { color: var(--product-specs); }
+}
+
+[data-project-tabs] {
+  & > ul {
+    width: 100%;
+    gap: .25rem;
+    padding: .25rem;
+    border: 1px solid var(--border);
+    border-radius: .875rem;
+    background: var(--surface-raised);
+    box-shadow: var(--lift-1);
+  }
+
+  & li { display: flex; flex: 1 1 auto; align-items: center; }
+  & li > a { width: 100%; justify-content: center; }
+  & li:has(> button) { flex: none; }
+  & li:has(> button)::before {
+    content: "";
+    height: 1.125rem;
+    margin-inline: .125rem .375rem;
+    border-inline-start: 1px solid var(--border);
+  }
+
+  & li > :is(a, button) {
+    min-width: 0;
+    min-height: 2.125rem;
+    padding-inline: .625rem;
+    border-radius: .5625rem;
+    color: var(--text-secondary);
+    text-decoration: none;
+  }
+
+  & a > span { overflow: hidden; text-overflow: ellipsis; }
+  & li > :is(a, button):is(:hover, [aria-expanded=true]) {
+    background: var(--product-specs-tint);
+    color: var(--product-specs);
+  }
+  & li > a[aria-current=page] {
+    background: var(--accent-solid);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+  & li > :is(a, button):focus-visible {
+    outline: 2px solid var(--product-specs);
+    outline-offset: 1px;
+    box-shadow: none;
+  }
+  @media (forced-colors: active) {
+    & a[aria-current=page] { border: 2px solid Highlight; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    & li > :is(a, button) { transition: background-color 120ms, color 120ms; }
+  }
 }
 
 .specs-project-heading {
@@ -160,6 +209,11 @@
 }
 
 @container project-header (max-width: 30rem) {
+  [data-project-tabs] li > :is(a, button) {
+    min-height: 2.375rem;
+    padding-inline: .5rem;
+  }
+
   .specs-project-actions kbd {
     display: none;
   }

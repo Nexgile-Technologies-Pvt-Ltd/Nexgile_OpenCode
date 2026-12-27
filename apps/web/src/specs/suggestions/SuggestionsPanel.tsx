@@ -30,6 +30,7 @@
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { MessageSquarePlus } from 'lucide-react'
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 import type { DecideSuggestionsResult, PlatformClient, RequirementSource, Suggestion, SuggestionSource } from '@nexgile/platform-client'
@@ -88,6 +89,7 @@ export const VANISHED_REREADS_MS = [300, 3000, 8000] as const
 export type Decision = 'accept' | 'reject'
 
 export interface SuggestionsPanelViewProps {
+  compactEmpty?: boolean
   status: 'loading' | 'ready'
   now: number
   /** Pending suggestions, in document order. */
@@ -306,6 +308,8 @@ function Select({ id, label, value, onChange, children }: { id: string; label: s
 
 export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
   const { t } = useTranslation()
+  const empty = props.status === 'ready' && props.pending.length === 0
+  const compact = props.compactEmpty && empty && !props.error
   const drift = props.drift ?? null
   const chat = props.chat ?? null
   const shown = props.pending.filter((r) => matches(r, props.filter) && ofDriftCheck(r, drift?.id ?? null) && ofAgentChat(r, chat?.id ?? null))
@@ -316,8 +320,9 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
     linkName !== null ? t(decision === 'accept' ? 'specs.suggestions.panel.acceptAllFrom' : 'specs.suggestions.panel.rejectAllFrom', { name: linkName, count: shown.length }) : bulkLabel(props.filter, decision, shown.length, props.options, t)
   return (
     <section className="flex flex-col gap-2" aria-labelledby="spec-suggestions-heading" aria-busy={props.busy || props.status === 'loading'} data-suggestions-panel="">
-      <h2 id="spec-suggestions-heading" className="text-label-lg font-semibold">
-        {t('specs.suggestions.panel.pendingHeading', { count: props.pending.length })}
+      <h2 id="spec-suggestions-heading" className={compact ? 'flex flex-col items-center gap-3 py-5 text-center text-label font-medium' : 'text-label-lg font-semibold'}>
+        {compact && <MessageSquarePlus aria-hidden className="size-10 rounded-xl bg-accent-tint p-2.5 text-accent" />}
+        {compact ? t('specs.suggestions.panel.empty') : t('specs.suggestions.panel.pendingHeading', { count: props.pending.length })}
       </h2>
       <div className="sr-only" role="status" data-suggestions-outcome="">
         {props.outcome.map((o) => t(o.key, o.values)).join(' ')}
@@ -342,7 +347,7 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
         </div>
       )}
       {props.status === 'loading' && <LoadingStatus>{t('specs.suggestions.panel.loading')}</LoadingStatus>}
-      {props.status === 'ready' && props.pending.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.suggestions.panel.empty')}</p>}
+      {empty && !compact && <p className="text-label-sm text-foreground/70">{t('specs.suggestions.panel.empty')}</p>}
       {drift !== null && (
         <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-border px-2 py-1 text-label-sm" data-suggestions-drift={drift.id}>
           <span>{t('specs.suggestions.panel.driftShown', { name: driftName })}</span>
@@ -682,6 +687,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
 
   return (
     <SuggestionsPanelView
+      compactEmpty={ctx.kind === 'knowledge'}
       status={loaded ? 'ready' : 'loading'}
       now={now}
       pending={pending}

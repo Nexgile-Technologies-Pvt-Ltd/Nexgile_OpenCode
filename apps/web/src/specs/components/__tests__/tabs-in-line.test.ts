@@ -32,4 +32,9 @@ describe('the tabs of a project', () => {
     expect(shown(null, 60)).toEqual(['Specs'])
     expect(tabsInLine(tabs.slice(0, 3), 'Specs', 400).map(tab => tab.label)).toEqual(['Specs', 'Work items', 'Knowledge'])
   })
+
+  test('a small phone keeps Specs and the open Knowledge tab beside More', () => {
+    expect(shown('Knowledge', 288)).toEqual(['Specs', 'Knowledge'])
+    expect(shown('Knowledge', 240)).toEqual(['Knowledge'])
+  })
 })
