@@ -9,6 +9,7 @@ import { ExternalLink, Plus } from 'lucide-react'
 import type { WorkItemTicketKind } from '@nexgile/platform-client'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton } from '../../pages/page-parts'
+import { CardChoice } from '../components/CardChoice'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { connectionsPath } from '../paths'
@@ -16,7 +17,6 @@ import type { SpecsProblem } from '../specs-errors'
 import { trackerProblem } from './model'
 import { connectedHomes, TRACKER_HOMES } from './where-model'
 import { useTrackerWords } from './words'
-import './where.css'
 
 export interface WhereTicketsProps {
   orgId: string
@@ -64,15 +64,7 @@ export function WhereCard({ kind, onChoose, children }: { kind: WorkItemTicketKi
   return (
     <section className="where" aria-labelledby={id} data-trackers-where={kind}>
       <h3 id={id}>{t('specs.trackers.where.title')}</h3>
-      <div role="radiogroup" aria-labelledby={id} className="where-choices">
-        {TRACKER_HOMES.map((one) => (
-          <label key={one.kind} data-where={one.kind}>
-            <input type="radio" name={id} value={one.kind} checked={one.kind === kind} onChange={() => onChoose(one.kind)} aria-describedby={`${id}-${one.kind}`} />
-            <b>{t(one.name)}</b>
-            <small id={`${id}-${one.kind}`}>{t(one.hint)}</small>
-          </label>
-        ))}
-      </div>
+      <CardChoice label={{ by: id }} value={kind} options={TRACKER_HOMES.map((one) => ({ value: one.kind, name: t(one.name), hint: t(one.hint) }))} onPick={onChoose} />
       <p className="where-note">{t('specs.trackers.where.bitbucket')}</p>
       <dl>
         {home.levels.map(([level, type]) => (

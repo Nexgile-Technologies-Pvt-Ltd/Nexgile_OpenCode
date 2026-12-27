@@ -7,7 +7,8 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, ProjectPublishing, PUBLICATION_PROBLEMS, PUBLICATION_STATES, PUBLISH_TARGET_PROBLEMS, SpecPublication, type PublicationState } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { actionsOf, ATTENTION_KEYS, DOCUMENT_KEYS, PUBLICATION_STATE_KEYS, failureWords, isShown, publishingProblem } from '../model'
-import { PublishingNow } from '../PublishingSettings'
+import { ChangedThere, PublishedPageExample } from '../PublishedPage'
+import { PublishingNow, PublishingToLookAt } from '../PublishingSettings'
 import { PublicationView, type PublicationViewProps } from '../SpecPublicationLine'
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
@@ -105,20 +106,34 @@ describe('the line on the page of a spec', () => {
 
 describe('the settings of a project', () => {
   const publishing = (over: Partial<ProjectPublishing> = {}) => ProjectPublishing.parse({ enabled: true, target: PLACE, specs: 'all', published: 1, toLookAt: 0, attention: [], targets: [], allowed: [], ...over })
-  const now = (over: Partial<ProjectPublishing> = {}) => render(<PublishingNow publishing={publishing(over)} hrefOf={(slug) => `/s/${slug}`} locale="en" />)
+  const now = (over: Partial<ProjectPublishing> = {}) => render(<PublishingNow publishing={publishing(over)} locale="en" />)
+  const toLookAt = (over: Partial<ProjectPublishing> = {}) => render(<PublishingToLookAt publishing={publishing(over)} hrefOf={(slug) => `/s/${slug}`} locale="en" />)
 
   test('say where, which specs and how many are there', () => {
-    for (const part of ['Approved specs of this project are published to:', 'Approved specs', 'Every spec', '1 spec is there.']) expect(textOf(now())).toContain(part)
+    for (const part of ['Approved specs of this project are published to:', 'Approved specs', 'Every approved spec', '1 spec is there.']) expect(textOf(now())).toContain(part)
     expect(textOf(now({ specs: 'chosen', published: 1200 }))).toMatch(/Only chosen specs.*1,200 specs are there\./)
     expect(textOf(now({ target: null }))).toBe('Approved specs of this project are not published.')
     expect(textOf(now({ target: { ...PLACE, state: 'failing' } }))).toContain('Nexgile cannot write there now.')
   })
 
   test('name the specs that somebody should look at, with a link to each', () => {
-    const html = now({ toLookAt: 25, attention: [{ slug: 'pay', title: '<b>Pay</b>', state: 'failed' }, { slug: 'refund', title: 'Refunds', state: 'asks' }, { slug: 'post', title: 'Post', state: 'edited' }] })
+    const html = toLookAt({ toLookAt: 25, attention: [{ slug: 'pay', title: '<b>Pay</b>', state: 'failed' }, { slug: 'refund', title: 'Refunds', state: 'asks' }, { slug: 'post', title: 'Post', state: 'edited' }] })
     for (const part of ['25 specs to look at', 'Refunds', en(ATTENTION_KEYS.failed), en(ATTENTION_KEYS.asks), en(ATTENTION_KEYS.edited), 'These are the newest 3.']) expect(textOf(html)).toContain(part)
     expect(html).toContain('href="/s/pay"')
     expect(html).not.toContain('<b>Pay')
+  })
+
+  test('nothing to look at is no empty card', () => {
+    expect(toLookAt()).toBe('')
+  })
+
+  test('the example is a page of Confluence with its note, or a PDF, and says that it is one; so does what becomes of a change', () => {
+    const shown = (kind: ProjectPublishing['targets'][number]['kind']) => textOf(render(<><PublishedPageExample kind={kind} locale="en" /><ChangedThere kind={kind} /></>))
+    for (const kind of ['confluence_cloud', 'confluence_datacenter'] as const) {
+      for (const part of ['Example', 'The page in Confluence', 'Published from Specs, version 2, approved on ', 'Do not edit here.', 'comes back as a suggestion']) expect(shown(kind)).toContain(part)
+    }
+    for (const part of ['Example', 'The PDF in SharePoint', 'The next approval writes over it.']) expect(shown('sharepoint')).toContain(part)
+    expect(shown('sharepoint')).not.toContain('Confluence')
   })
 
   test('a refused change has a sentence', () => {

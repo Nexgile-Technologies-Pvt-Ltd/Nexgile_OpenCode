@@ -14,8 +14,9 @@ It is off until an Owner or Admin of the organisation adds a place to publish to
 2. **Add the place.** Under **Settings, Connections, Places to publish to**, press **Add a place**. Nexgile signs in, looks for the
    space or folder, and looks where else the account could write. When it could write anywhere else, nothing is saved, and the
    dialog names where.
-3. **Choose it in a project.** In the project's settings, under **Publishing**, choose the place, and whether **every spec** is
-   published or **only chosen specs**. With every spec, what is approved already is published at once.
+3. **Choose it in a project.** In the project's settings, under **Publishing**, choose the place, and whether **every approved spec** is
+   published or **only chosen specs**. With every spec, what is approved already is published at once. An example beside the choice
+   shows the page or the PDF as people will read it. Specs that somebody should look at are listed there, each with the reason.
 
 | | Needs |
 | --- | --- |

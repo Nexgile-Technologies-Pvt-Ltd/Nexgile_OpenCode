@@ -1,0 +1,24 @@
+/* "Where are your documents?" (WhereDocuments.tsx): the places and the next step, and an example beside them */
+.where-documents { container-type: inline-size; min-width: 0; font-size: var(--fs-label); line-height: 1.375rem; }
+.where-documents > div { display: grid; align-items: start; gap: 1rem 1.25rem; }
+.where-question { container-type: inline-size; display: grid; gap: 1rem; min-width: 0; }
+.where-question .where-next { padding-top: 0; border-top: 0; }
+.where-question .where-choices > label { align-content: start; }
+.where-example { display: grid; gap: .625rem; min-width: 0; padding: 1rem 1.125rem; border-radius: .875rem; background: var(--product-specs-tint); }
+.where-example > p, .where-example small { color: var(--text-secondary); font-size: var(--fs-label-sm); }
+.where-example > h3 { font-size: var(--fs-title); font-weight: 600; line-height: 1.625rem; text-wrap: balance; }
+.where-example > svg { justify-self: center; color: var(--product-specs); }
+.where-example > div { display: grid; gap: .25rem; padding: .75rem 1rem; border: 1px solid var(--border); border-radius: .625rem; }
+.where-example > div:last-of-type { background: var(--surface-raised); }
+.where-example > div > p { font-weight: 600; }
+.where-example blockquote { margin: .375rem 0; padding: .125rem 0 .125rem .75rem; border-left: 2px solid var(--product-specs); }
+.where-example small { display: flex; align-items: center; gap: .375rem; }
+@container (min-width: 17rem) {
+  .where-question .where-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 32rem) {
+  .where-question .where-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 54rem) {
+  .where-documents > div { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
+}

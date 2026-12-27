@@ -1,0 +1,36 @@
+/* Publishing, a tab of a project's settings: the choice, the page as people read it, and what waits for a decision */
+.publishing { container-type: inline-size; min-width: 0; font-size: var(--fs-label); line-height: 1.375rem; }
+.publishing > div { display: grid; align-items: start; gap: 1.25rem; }
+.publishing-choice { container-type: inline-size; display: grid; gap: .75rem; min-width: 0; padding: 1.25rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface-raised); }
+.publishing-choice h3 { font-size: var(--fs-title); font-weight: 600; line-height: 1.625rem; }
+.publishing-choice h3:not(:first-child) { margin-top: .5rem; }
+.publishing-choice .where-choices { grid-template-columns: minmax(0, 1fr); }
+.publishing-choice .where-choices > label { min-height: 3.25rem; }
+.publishing-note { color: var(--text-secondary); font-size: var(--fs-label-sm); }
+.publishing-draft { display: flex; align-items: center; gap: .5rem; }
+.published-example { display: grid; gap: .625rem; min-width: 0; }
+.published-example > figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .75rem; font-size: var(--fs-label-sm); }
+.published-example > figcaption > b { font-weight: 600; }
+.published-example > figcaption > span, .published-example > p { color: var(--text-secondary); font-size: var(--fs-label-sm); }
+.published-example > div { display: grid; gap: .5rem; padding: 1.5rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface-raised); box-shadow: 0 .75rem 1.5rem -1rem rgb(0 0 0 / 14%); }
+.published-example > div > p:first-child { font-size: 1.25rem; font-weight: 600; line-height: 1.625rem; text-wrap: balance; }
+.published-example > div > p:nth-child(2) { margin-block: .25rem .5rem; padding: .625rem .875rem; border-radius: .5rem; background: var(--product-specs-tint); font-size: var(--fs-label-sm); }
+.published-example > div > p:nth-child(odd):not(:first-child) { font-weight: 600; }
+.published-example u { color: var(--accent-text); text-underline-offset: 2px; }
+.published-changed, .publishing-look { display: grid; gap: .5rem; min-width: 0; padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface-raised); }
+.published-changed > h3 { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
+.published-changed > p { color: var(--text-secondary); }
+.publishing-look { padding: 0; overflow: hidden; border-color: var(--info-border); }
+.publishing-look > h3 { display: flex; align-items: center; gap: .5rem; padding: .625rem 1.25rem; background: var(--info-tint); color: var(--info-text); font-weight: 600; }
+.publishing-look > ul { display: grid; padding: 0 1.25rem .5rem; }
+.publishing-look > ul > li { display: grid; gap: .25rem; min-width: 0; padding: .625rem 0; }
+.publishing-look > ul > li + li { border-top: 1px solid var(--border); }
+.publishing-look a { width: fit-content; max-width: 100%; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.publishing-look span, .publishing-look > p { color: var(--text-secondary); font-size: var(--fs-label-sm); }
+.publishing-look > p { padding: 0 1.25rem .875rem; }
+/* what waits for a decision is the first thing on a phone, and the first beside the choice */
+@container (min-width: 44rem) {
+  .publishing > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); grid-template-rows: repeat(3, auto) 1fr; }
+  .publishing > div > * { grid-column: 2; }
+  .publishing > div > .publishing-choice { grid-column: 1; grid-row: 1 / -1; }
+}

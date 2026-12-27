@@ -533,19 +533,28 @@ test('a place that is too large, the same place again, a folder that is gone and
   await expectNoSeriousViolations(page)
 })
 
-test('without a connection the dialog leads to the connections, and that page leads back', async ({ page, browser, specsTeam }) => {
+test('without a connection the page asks where the documents are, leads to the form and the guide of that place, and that page leads back', async ({ page, browser, specsTeam }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [])
   await switchOn(team)
-  await openShown(page, team, `/o/${encodeURIComponent(team.orgSlug)}/settings/knowledge`, add(page))
-  await add(page).click()
-  await expect(dialog(page).locator('[data-choose-no-connection]')).toContainText(c('noConnection'))
+  const where = page.locator('[data-documents-where]')
+  await openShown(page, team, `/o/${encodeURIComponent(team.orgSlug)}/settings/knowledge`, where)
+  await expect(page.getByRole('heading', { level: 2, name: en('specs.knowledge.where.title') })).toBeVisible()
+  await expect(add(page)).toHaveCount(0)
+  // the organisation's own files are copied; only the agent of a project asks other systems
+  await expect(where.getByRole('radio')).toHaveCount(5)
+  await expect(where.getByRole('radio', { name: en('specs.knowledge.where.confluence') })).toBeChecked()
+  await where.getByRole('radio', { name: en('specs.knowledge.where.sharepoint') }).check()
+  await expect(where).toContainText(en('specs.knowledge.where.notYet', { system: 'SharePoint' }))
+  await expect(where.locator('[data-documents-guide]')).toHaveAttribute('href', '/guides/connect-sharepoint')
   await expectNoSeriousViolations(page)
-  await dialog(page).getByRole('link', { name: c('toConnections') }).click()
+  await where.locator('[data-documents-connect="sharepoint"]').click()
   await expect(page.getByRole('heading', { level: 1, name: en('web.settings.connections.title') })).toBeVisible()
+  // the form of a SharePoint connection is open already
+  await expect(page.locator('dialog[data-settings-dialog]')).toBeVisible()
 
   const sp = await connected(team)
-  await page.reload()
+  await page.goto(`/o/${encodeURIComponent(team.orgSlug)}/settings/connections`)
   await expect(page.locator(`[data-connection="${sp.connectionId}"]`)).toBeVisible()
   await page.locator('[data-connection-choose] a').click()
   await add(page).click()

@@ -1,4 +1,4 @@
-/* "Where do your tickets live?" (WhereTickets.tsx) */
+/* A question with a few places as cards, and the next step under them: tickets (WhereTickets.tsx) and documents (WhereDocuments.tsx) */
 .where { container-type: inline-size; display: grid; gap: .875rem; min-width: 0; padding: 1.25rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface-raised); font-size: var(--fs-label); line-height: 1.375rem; }
 .where > h3 { font-size: var(--fs-title); font-weight: 600; line-height: 1.625rem; }
 .where-choices { display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr); }
@@ -7,6 +7,7 @@
 .where-choices b { font-weight: 600; }
 .where-choices small { color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.25rem; }
 .where-choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.where-choices > label:has(:disabled) { cursor: default; opacity: .6; }
 .where-choices > label:has(:checked) { border-color: var(--product-specs); box-shadow: inset 0 0 0 1px var(--product-specs); background: var(--product-specs-tint); }
 .where-choices > label:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .where-note { color: var(--text-secondary); font-size: var(--fs-label-sm); }
