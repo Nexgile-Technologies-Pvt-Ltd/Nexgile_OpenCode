@@ -12,7 +12,8 @@ import type { SessionSnapshot } from '../../shell/session'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { DocumentList, GuestHomePage } from '../GuestHomePage'
 import { guestProblemKey, SharedAlready, takeGuestToken } from '../GuestInvitePage'
-import { GuestSigning, sendBackKeys } from '../GuestSigning'
+import { commentStoreFor } from '../../specs/comments/store'
+import { GuestSigning, sendBackAsGuest, sendBackKeys } from '../GuestSigning'
 import { blockedKey, guestApprovalProblem, guestInviteRefusal, guestInviteTitleKey, lastDay, LIST_STATE_KEYS, splitDocuments } from '../model'
 import { guestItemLink, guestNotificationLink } from '../notification-link'
 import { GuestOrgsStore, type GuestOrg } from '../orgs'
@@ -204,6 +205,24 @@ describe('the approval panel', () => {
       'Approvals given so far keep counting.',
     ])
     expect(said()[0]).toBe('The people who write the document read your reason and change it.')
+  })
+
+  test('the reason of a send-back is in the comments of the open page at once, not with the next look for new ones', async () => {
+    const written: { id: string }[] = []
+    const client = {
+      call: async (route: string, input: { body?: { reason: string } }) => {
+        if (route === 'specs.comments.listThreads') return { items: [...written], nextCursor: null }
+        written.push({ id: input.body!.reason })
+        return detail({ sentBackAt: AT })
+      },
+    } as unknown as PlatformClient
+    const comments = commentStoreFor(client, ACME.orgId, id(3))
+    await comments.refresh()
+    expect(comments.list()).toEqual([])
+
+    expect((await sendBackAsGuest(client, ACME.orgId, id(3), 'Which receipt?')).signing?.sentBackAt).toBe(AT)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(comments.list().map(thread => thread.id)).toEqual(['Which receipt?'])
   })
 
   test('who approved so far, a guest with the mail domain, an earlier text said; how many are needed; what is in the way', () => {

@@ -114,12 +114,16 @@ export const pointChangesKind: AgentJobKind = {
     const anchors = documents.map((d) => resting.filter((p) => p.documentId === d.id).map((p) => p.anchor))
     const places = fittingPlaces(documents.flatMap((d, i) => changePlacesOf(i, d, anchors[i]!)))
     if (places.length === 0) throw new AgentJobTargetGone('nothing_rests')
-    const finished = (await itemsOn(tx, resting)).filter((i) => i.category === 'done').slice(0, POINT_CHANGES_LIMITS.items)
+    const items = await itemsOn(tx, resting)
+    const finished = items.filter((i) => i.category === 'done').slice(0, POINT_CHANGES_LIMITS.items)
+    // a follow-up of an earlier job that somebody added is one of them: the agent is not to propose it again
+    const planned = items.filter((i) => i.category !== 'done').slice(0, POINT_CHANGES_LIMITS.items)
     const prompt = buildPointChangesPrompt({
       point: { key: openPointKey(point.number), title: point.title, assumed: point.assumed, ifWrong: point.ifWrong, holds: point.decision ?? '', reason: point.reason },
       documents,
       places,
       finished,
+      planned,
     })
     const context: JobPlaces = { point, documents, places, anchors, finished: finished.map(({ id, key, title }) => ({ id, key, title })) }
     return { prompt, context, noFiles: true }

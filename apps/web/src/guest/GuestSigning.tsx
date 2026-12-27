@@ -10,7 +10,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { APPROVAL_LIMITS, SPEC_PHASES, type GuestDocumentDetail } from '@nexgile/platform-client'
+import { APPROVAL_LIMITS, SPEC_PHASES, type GuestDocumentDetail, type PlatformClient } from '@nexgile/platform-client'
 import { formatDateTime } from '../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
@@ -20,6 +20,7 @@ import { useSession } from '../shell/session'
 import { approverName, approveRevision } from '../specs/approvals/model'
 import { nameWords } from '../specs/approvals/name-words'
 import { EARLIER_WORDS } from '../specs/approvals/SendBackDialog'
+import { commentStoreFor } from '../specs/comments/store'
 import { ShellLink, SpecsProblemNotice } from '../specs/components/parts'
 import type { SpecsClient } from '../specs/hooks/useSpecsProject'
 import { sharedFileName } from '../specs/shares/model'
@@ -290,6 +291,13 @@ function WithdrawAsGuest({ orgId, doc, file, client = platform, onClose, onDone,
 /** What sending back does, in two sentences: who reads the reason, and what the policy does to the approvals given before. */
 export const sendBackKeys = (signing: Pick<NonNullable<GuestDocumentDetail['signing']>, 'earlierApprovals'> | null) => ['web.guest.sendBack.description', EARLIER_WORDS[signing?.earlierApprovals ?? 'again_if_changed']]
 
+/** The server writes the reason as a comment. A guest's page is told of no change, so its comments are read again here: the reason is there to see at once. */
+export async function sendBackAsGuest(client: Pick<PlatformClient, 'call'>, orgId: string, documentId: string, reason: string): Promise<GuestDocumentDetail> {
+  const next = await client.call('guest.documents.sendBack', { params: { orgId, documentId }, body: { reason } })
+  void commentStoreFor(client, orgId, documentId).refresh()
+  return next
+}
+
 function SendBackAsGuest({ orgId, doc, file, client = platform, onClose, onDone, onReload }: DialogProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -308,7 +316,7 @@ function SendBackAsGuest({ orgId, doc, file, client = platform, onClose, onDone,
       onClose={onClose}
       onSubmit={() => {
         setTouched(true)
-        if (!fault) void run(() => client.call('guest.documents.sendBack', { params: { orgId, documentId: doc.documentId }, body: { reason: trimmed } }), onDone)
+        if (!fault) void run(() => sendBackAsGuest(client, orgId, doc.documentId, trimmed), onDone)
       }}
       actions={
         <>

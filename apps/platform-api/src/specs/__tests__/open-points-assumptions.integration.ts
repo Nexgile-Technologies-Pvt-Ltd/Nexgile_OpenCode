@@ -481,6 +481,8 @@ describe('what rests on an assumption that was wrong', () => {
     const prompt = requests.at(-1)!.prompt
     // the places that rest on it, and no other line of the document
     expect([prompt.includes('print a label'), prompt.includes('say why'), prompt.includes(SECRET.holds), prompt.includes(`- ${done}: Check the date`)]).toEqual([false, false, true, true])
+    // work that is not done yet is named, so that the agent does not propose it a second time
+    expect(prompt.slice(prompt.indexOf('<untrusted_planned_work>'), prompt.indexOf('</untrusted_planned_work>'))).toContain(': Refuse late ones')
     const after = await rests(wrong)
     expect(after.job).toMatchObject({ id: job.id, status: 'succeeded', followUps: [{ itemKey: done, title: 'Accept returns for 30 days', createdKey: null }] })
     expect(after.job!.documents.map((d) => [d.document.id, d.suggestions])).toEqual([[spec.documentId, after.job!.suggestions]])

@@ -93,6 +93,8 @@ export interface PointChangesInput {
   places: readonly ChangePlace[];
   /** Finished work items that built one of the places. */
   finished: readonly { key: string; title: string }[];
+  /** Work items of these places that are not finished: what they plan already needs no follow-up. */
+  planned?: readonly { key: string; title: string }[];
 }
 
 /** The places and items a prompt has room for; what is left out is told to the person, not to the agent. */
@@ -116,6 +118,7 @@ const cut = (s: string, max: number): string => {
 /** The prompt of a `point_changes` job. */
 export function buildPointChangesPrompt(input: PointChangesInput): string {
   const { point } = input;
+  const planned = input.finished.length > 0 ? (input.planned ?? []) : [];
   const lines: string[] = [
     '# Specs agent job: an assumption was wrong',
     '',
@@ -125,12 +128,13 @@ export function buildPointChangesPrompt(input: PointChangesInput): string {
     '## Task',
     '',
     '1. Read in <untrusted_assumption> what was assumed and what holds instead.',
-    '2. For each numbered place, decide whether what it says depends on the wrong assumption. If it does, write the place again, whole, with what holds. Keep everything else of it as it is: its number or id, its form (a criterion stays one criterion in the same sentence pattern), its other values, its language, and the marks around it.',
+    '2. For each numbered place, compare what it says with what holds. It does not agree when it follows the wrong assumption, nor when it gives an earlier answer to the question, such as another number of days. Then write the place again, whole, with what holds. Keep everything else of it as it is: its number or id, its form (a criterion stays one criterion in the same sentence pattern), its other values, its language, and the marks around it.',
     '3. A place that is still true with what holds is left out of your answer. Look at both sides of a limit: when one place says what is accepted and another what is refused, a new limit changes both, and one that refuses everything but what was assumed changes with it.',
     '4. Change only the numbered places. When something else would have to change too, do not write it: a person looks at the rest.',
     '5. Invent nothing. When what holds does not say what a place needs, keep the old words there and write the question at its end in brackets, for example `[open: which days count?]`.',
     ...(input.finished.length > 0
-      ? ['6. The work items in <untrusted_finished_work> are done: what they built follows the old assumption. For each one whose work is wrong now, propose one follow-up work item: a title that says what to change, and in one to three sentences what is different and why. When the work is wrong now because of what a numbered place says, that place changes too: write it in `places` as well.']
+      ? ['6. The work items in <untrusted_finished_work> are done: what they built follows the old assumption. For each one whose work is wrong now, propose one follow-up work item: a title that says what to change, and in one to three sentences what is different and why. When the work is wrong now because of what a numbered place says, that place changes too: write it in `places` as well.' +
+          (planned.length > 0 ? ' The work items in <untrusted_planned_work> are not done yet: propose nothing that one of them does already.' : '')]
       : []),
     '',
     '## Data',
@@ -158,6 +162,11 @@ export function buildPointChangesPrompt(input: PointChangesInput): string {
     lines.push('<untrusted_finished_work>');
     for (const item of input.finished) lines.push(`- ${escapeUntrustedData(oneLine(item.key))}: ${escapeUntrustedData(oneLine(item.title))}`);
     lines.push('</untrusted_finished_work>', '');
+  }
+  if (planned.length > 0) {
+    lines.push('<untrusted_planned_work>');
+    for (const item of planned) lines.push(`- ${escapeUntrustedData(oneLine(item.key))}: ${escapeUntrustedData(oneLine(item.title))}`);
+    lines.push('</untrusted_planned_work>', '');
   }
   lines.push(
     '## Answer',
