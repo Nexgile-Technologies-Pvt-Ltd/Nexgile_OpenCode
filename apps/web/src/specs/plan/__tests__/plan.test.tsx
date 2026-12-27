@@ -105,7 +105,7 @@ test('an epic of the list links to its plan and opens to its stories', () => {
   const epic = { specId: 'spec1', slug: 'returns', title: 'Returns in the shop', type: 'bugfix' as const, todo: 1, doing: 0, done: 1 }
   const closed = html(<EpicRow epic={epic} place={place} open={false} onToggle={() => {}}>stories</EpicRow>)
   expect(closed).toContain('href="/o/acme-dev/specs/NEX/s/returns/plan"')
-  expect(closed).toContain('1 of 2 done')
+  expect(closed).toContain('1 of 2 tasks done')
   expect(closed).toContain('aria-expanded="false"')
   expect(closed).not.toContain('>stories<')
   expect(html(<EpicRow epic={{ ...epic, todo: 0, done: 0 }} place={place} open onToggle={() => {}}>stories</EpicRow>)).toContain('No work items yet')

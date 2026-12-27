@@ -1,0 +1,45 @@
+/* A spec's header, below its title: one quiet line, then the four steps on the lower edge of the blue band. */
+.spec-line { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: .125rem .375rem; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.5; }
+.spec-line > p { color: var(--foreground); font-weight: 500; overflow-wrap: anywhere; }
+.spec-line > h2, .spec-line dl > div { display: inline-flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: .375rem; font-weight: 400; }
+.spec-line > h2::before, .spec-line dl > div::before { content: "·"; content: "·" / ""; }
+.spec-line dl { display: contents; }
+.spec-line dt svg { display: none; }
+.spec-line button { min-height: 1.75rem; color: var(--product-specs); font-weight: 500; }
+.spec-line > button { display: inline-flex; align-items: center; gap: .375rem; margin-inline-start: auto; padding-inline: .5rem; border-radius: .5rem; color: var(--text-secondary); }
+.spec-line > button:hover { background: color-mix(in srgb, var(--product-specs) 9%, transparent); color: var(--foreground); }
+.spec-line > button:focus-visible { outline: 2px solid var(--product-specs); outline-offset: -1px; }
+.spec-line > button svg { width: .9375rem; height: .9375rem; flex: none; }
+
+.spec-steps { display: grid; min-width: 0; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: .625rem; }
+.spec-steps > li { display: flex; min-width: 0; flex-direction: column; border-bottom: 3px solid color-mix(in srgb, var(--product-specs) 22%, var(--product-specs-tint)); }
+.spec-steps > li > a { display: flex; min-width: 0; min-height: 2.5rem; align-items: center; gap: .625rem; padding: .25rem .25rem .25rem 0; color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.25rem; }
+.spec-steps > li > a > span:first-child { display: grid; width: 1.75rem; height: 1.75rem; flex: none; place-items: center; border: 1px solid var(--border-control); border-radius: 999px; background: var(--surface-raised); font-size: var(--fs-label-sm); font-weight: 600; }
+.spec-steps > li > a svg { width: .875rem; height: .875rem; }
+.spec-steps > li > a > b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.spec-steps > li > a:hover { color: var(--foreground); }
+.spec-steps > li > a:focus-visible { border-radius: .375rem; outline: 2px solid var(--product-specs); outline-offset: 2px; }
+.spec-steps > :is([data-state="current"], [data-state="inReview"]) > a > span:first-child { border-color: var(--product-specs); color: var(--product-specs); }
+.spec-steps > li:is([data-done], :has(> a[aria-current])) { border-bottom-color: var(--product-specs); }
+.spec-steps > li:is([data-done], :has(> a[aria-current])) > a { color: var(--foreground); }
+.spec-steps > li:is([data-done], :has(> a[aria-current])) > a > span:first-child { border-color: var(--product-specs); background: var(--product-specs); color: var(--on-product); }
+.spec-steps > li > a[aria-current] > b { font-weight: 650; }
+
+.spec-step-more { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: .25rem; padding: 0 .5rem .625rem 2.375rem; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.4; overflow-wrap: anywhere; }
+.spec-step-actions { display: flex; flex-wrap: wrap; gap: .375rem; padding-block-start: .125rem; }
+.spec-step-actions > :is(button, a) { height: auto; min-width: 0; min-height: 2rem; max-width: 100%; padding: .3rem .625rem; font-size: .8125rem; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+
+/* Four columns stay on a phone too; what the open step waits for goes below all of them. The others say it once they are open. */
+@container project-header (max-width: 42rem) {
+  .spec-steps { display: flex; flex-wrap: wrap; gap: 0 .25rem; }
+  .spec-steps > li { display: contents; }
+  .spec-steps > li > a { order: 0; border-radius: 0; flex: 1 1 0; flex-direction: column; justify-content: start; gap: .25rem; padding: .125rem 0 .375rem; border-bottom: 3px solid color-mix(in srgb, var(--product-specs) 22%, var(--product-specs-tint)); font-size: .75rem; line-height: 1rem; text-align: center; }
+  .spec-steps > li:is([data-done], :has(> a[aria-current])) > a { border-bottom-color: var(--product-specs); }
+  .spec-steps > li > .spec-step-more { display: none; }
+  .spec-steps > li > a[aria-current] + .spec-step-more { order: 1; display: flex; flex: 1 0 100%; padding: .625rem 0; }
+}
+
+@media (forced-colors: active) {
+  .spec-steps > li > a[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .spec-steps > li[data-done] > a > span:first-child { border: 1px solid CanvasText; }
+}

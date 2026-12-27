@@ -4,62 +4,84 @@
   min-width: 0;
 }
 
-.spec-summary > dl {
-  grid-template-columns: .6fr 1fr 1.55fr;
-  padding: .875rem 1rem;
-}
-
-.spec-summary > dl:has(> div[data-spec-features-field]) {
-  grid-template-columns: .6fr 1fr 1.55fr 1.45fr;
-}
-
-.spec-summary > dl > div {
-  flex-direction: column;
-  align-items: stretch;
+/* One slim line between the header and the document: what else belongs to the spec, and what can be done with it. */
+.spec-tools {
+  display: flex;
   min-width: 0;
-  gap: .375rem;
-  overflow-wrap: anywhere;
-}
-
-.spec-summary dt {
-  display: flex;
-  align-items: center;
-  gap: .4rem;
-  color: var(--text-secondary);
-}
-
-.spec-summary dt svg {
-  flex: none;
-  width: .9rem;
-  height: .9rem;
-  color: var(--accent-text);
-}
-
-.spec-summary > dl dd {
-  line-height: 1.5;
-  font-weight: 500;
-}
-
-.spec-summary [data-spec-features-edit] {
-  color: var(--accent-text);
-  font-weight: 500;
-}
-
-.spec-summary-actions {
-  display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: .625rem 1rem;
-  padding: .625rem 1rem;
-  border-block-start: 1px solid var(--border);
+  align-items: center;
+  gap: .375rem .75rem;
+  font-size: var(--fs-label-sm);
 }
 
-.spec-summary-actions > div {
+.spec-tools > nav {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.spec-tools > nav > ul {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .125rem;
+}
+
+.spec-tools > nav :is(a, button) {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 2.25rem;
+  align-items: center;
+  padding-inline: .625rem;
+  border-radius: .5rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.spec-tools > nav button {
+  color: var(--product-specs);
+}
+
+.spec-tools > nav :is(a, button):hover {
+  background: var(--fill-hover);
+  color: var(--foreground);
+}
+
+.spec-tools > nav a[aria-current] {
+  background: var(--product-specs-tint);
+  color: var(--product-specs);
+  font-weight: 600;
+}
+
+.spec-tools :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--product-specs);
+  outline-offset: -1px;
+}
+
+.spec-tools-actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem;
   margin-inline-start: auto;
 }
 
-.spec-summary [data-spec-requests] {
-  column-gap: .75rem;
+.spec-tools [data-spec-requests] > dt {
+  color: var(--text-secondary);
+
+  & > svg { display: none; }
+}
+
+/* quiet until somebody looks for them: the document is what the page is about */
+.spec-tools-actions :is([data-item-rename], [data-item-delete], [data-request-ask], summary) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 500;
+
+  & > svg { color: inherit; }
+  &:hover { background: var(--fill-hover); color: var(--foreground); }
 }
 
 .design-document-header > div {
@@ -67,8 +89,7 @@
 }
 
 .design-document-header :is([data-item-rename], [data-item-delete]),
-.spec-summary-actions :is([data-item-rename], [data-item-delete], [data-request-ask], summary),
-[data-spec-page] :is([data-approval-policy-open], [data-step-action], [data-step-open]) {
+.spec-tools-actions :is([data-item-rename], [data-item-delete], [data-request-ask], summary) {
   height: auto;
   min-height: 2rem;
   max-width: 100%;
@@ -80,42 +101,12 @@
   font-size: .8125rem;
 }
 
-:is(.spec-summary-actions, .design-document-header) [data-item-delete] {
+.design-document-header [data-item-delete] {
   color: color-mix(in srgb, var(--destructive) 78%, var(--foreground));
 }
 
-:is(.spec-summary-actions, .design-document-header) [data-item-delete]:hover {
+:is(.spec-tools-actions, .design-document-header) [data-item-delete]:hover {
   background: color-mix(in srgb, var(--destructive) 7%, transparent);
-}
-
-@container spec (min-width: 56rem) {
-  .spec-summary > dl > div:not(:last-child) {
-    padding-inline-end: 1rem;
-  }
-
-  .spec-summary > dl > div + div {
-    padding-inline-start: 1rem;
-    border-inline-start: 1px solid var(--border);
-  }
-}
-
-@container spec (width < 56rem) {
-  .spec-summary > dl,
-  .spec-summary > dl:has(> div[data-spec-features-field]) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .875rem;
-  }
-}
-
-@container spec (width < 42rem) {
-  .spec-summary-actions > div {
-    width: 100%;
-  }
-
-  .spec-summary-actions details {
-    max-width: 100%;
-    margin-inline-start: auto;
-  }
 }
 
 @container spec (width < 30rem) {
@@ -126,58 +117,6 @@
   .design-document-header button {
     flex: 1;
   }
-
-  .spec-summary > dl > div:has(> dd[data-spec-phase]),
-  .spec-summary [data-spec-features-field] {
-    grid-column: 1 / -1;
-  }
-
-  .spec-summary-actions > div {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .spec-summary-actions details {
-    grid-column: 1 / -1;
-    margin: 0;
-  }
-}
-
-/* Keep the connection between approval steps visible with any number of phases. */
-[data-spec-page] [data-workflow-phase] + li::before {
-  content: "";
-  position: absolute;
-  inset-inline-end: 100%;
-  top: 50%;
-  width: calc(1rem + 2px);
-  border-top: 1px solid var(--border);
-}
-
-[data-spec-page] [data-workflow-bar] {
-  padding: .875rem 1rem 1rem;
-}
-
-[data-spec-page] [data-workflow-phase] {
-  overflow-wrap: anywhere;
-  border-radius: .625rem;
-}
-
-[data-spec-page] [data-step-actions] {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr));
-  align-items: stretch;
-  padding-block-start: .375rem;
-}
-
-[data-spec-page] [data-step-actions] > :is(button, a) {
-  min-width: 0;
-  padding-inline: .625rem;
-  line-height: 1.4;
-  text-align: center;
-}
-
-[data-spec-page] [data-workflow-phase] > p {
-  margin-inline-start: 2rem;
 }
 
 [data-grouped-editor] [data-editor-controls] {
@@ -412,24 +351,7 @@
   }
 }
 
-@container spec (width >= 40rem) {
-  [data-workflow-bar] > ol {
-    flex-direction: row;
-  }
-}
-
 @container spec (width < 40rem) {
-  [data-workflow-bar] > ol {
-    flex-direction: column;
-  }
-  [data-spec-page] [data-workflow-phase] + li::before {
-    inset-inline-end: 50%;
-    top: auto;
-    bottom: 100%;
-    width: 0;
-    height: calc(1rem + 2px);
-    border-inline-end: 1px solid var(--border);
-  }
   [data-grouped-editor] [data-document-toolbar] {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
@@ -477,36 +399,29 @@
   }
 }
 
-.spec-to-top {
-  min-width: 0;
-  margin-inline-start: auto;
-}
-
-/* on a phone the documents are one line that moves sideways, and the way up stays at its end: the text begins higher (#1324) */
+/* on a phone the links are one line that moves sideways, and what can be done stands below it (#1324) */
 @container spec (width < 42rem) {
-  [data-spec-documents] > ul {
-    flex-wrap: nowrap;
+  .spec-tools > nav {
+    flex: 1 1 100%;
     overflow-x: auto;
-    /* the way up lies over the end of the line: a tab that gets the focus stops beside it, not under it */
-    scroll-padding-inline-end: 3rem;
     scrollbar-width: none;
   }
 
-  [data-spec-documents] > ul > li {
+  .spec-tools > nav > ul {
+    flex-wrap: nowrap;
+  }
+
+  .spec-tools > nav li {
     flex: none;
   }
 
-  [data-spec-documents] > ul > .spec-to-top {
-    position: sticky;
-    inset-inline-end: 0;
-    background: var(--surface-raised);
+  .spec-tools-actions {
+    flex-basis: 100%;
+    gap: 0;
+    margin: 0;
   }
 
-  .spec-to-top button > :nth-child(2) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .spec-tools-actions :is(button, summary) {
+    padding-inline: .625rem;
   }
 }

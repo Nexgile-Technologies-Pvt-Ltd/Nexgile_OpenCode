@@ -209,7 +209,7 @@ test('New project: "Nexgile Checkout" suggests NC, a taken key is named before C
 
   const created = (await projectsOf(page, team.orgId)).find(p => p.key === 'NC')
   expect(created).toMatchObject({ name: 'Nexgile Checkout', myRole: 'owner', visibility: 'private', specsCount: 0 })
-  await page.getByRole('navigation', { name: en('specs.project.breadcrumb') }).getByRole('link', { name: en('specs.project.home.title') }).click()
+  await page.getByRole('navigation', { name: en('specs.project.breadcrumb') }).getByRole('link', { name: en('specs.project.home.listLabel') }).click()
   await expect(projectRow(page, 'NC')).toBeVisible()
   expect(await listedKeys(page)).toEqual(['NC', 'TK'])
   await expect(projectRow(page, 'NC').locator('[data-role]')).toHaveAttribute('data-role', 'owner')
@@ -263,7 +263,7 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   const waiting = en('specs.project.phaseWaiting', { file: 'requirements.md' })
   expect(waiting).toBe('Waiting for requirements.md approval')
   // the page tells a document nobody wrote yet from one that waits for approval; the list below does not
-  await expect(editor.page.locator('[data-spec-page] [data-spec-phase]')).toHaveText(en('specs.approvals.bar.starter', { file: 'requirements.md' }))
+  await expect(editor.page.locator('[data-workflow-status]')).toHaveText(en('specs.approvals.bar.starter', { file: 'requirements.md' }))
   await expect(editor.page.locator('[data-document-tab="requirements"]')).toHaveAttribute('aria-current', 'page')
   await editor.page.locator('[data-breadcrumb-project]').click()
   const row = editor.page.locator('[data-spec-row="dark-mode-toggle"]')
@@ -992,7 +992,7 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys')}`)
 
-  // The spec page's document tabs, after the project's own, which are many (until the page is there, Tab goes round the header)
+  // The spec's steps, after the project's own tabs, which are many (until the page is there, Tab goes round the header)
   await expect(page.locator('[data-document-tab="design"]')).toBeVisible()
   const toDesign = await tabTo(page, '[data-document-tab="design"]', { max: 60 })
   expect(toDesign.lastIndexOf('tabs'), `focus order ${toDesign.join(', ')}`).toBeLessThan(toDesign.length - 1)

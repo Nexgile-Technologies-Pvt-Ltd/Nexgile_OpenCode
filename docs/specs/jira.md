@@ -376,7 +376,7 @@ and then to the work item. The page says so before you press **Make a ticket**.
 
 ### Make a whole spec in Jira
 
-The **Plan** page of a spec shows it as an [epic with its stories and tasks](work-items.md#epic-story-and-task). While changes are sent
+The **Build** step of a spec shows it as an [epic with its stories and tasks](work-items.md#epic-story-and-task). While changes are sent
 to a Jira project, everybody who may change work items can make all of them there at once:
 [Make them in Jira, too](work-items.md#the-plan-in-your-tracker).
 

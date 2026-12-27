@@ -103,7 +103,7 @@ The levels are read from the documents each time, so the plan cannot say somethi
 the first requirement that its `_Requirements:` line names, or that a step above it names. One without any stands under
 **Tasks without a requirement**. A step with steps under it is a heading: its tasks say **Part of** it.
 
-- **On the spec**, **Plan** beside the documents shows the tree. Before `tasks.md` is approved it shows what the approval is
+- **On the spec**, the last step of its header, **Build**, shows the tree. Before `tasks.md` is approved it shows what the approval is
   going to make (**Approve and create**); afterwards how far each story is. A new step gets its work item there with
   **Create work items**, as in the document.
 - **On the project's Work items**, the view **Epics** lists the specs with how much of each is done, those with open work

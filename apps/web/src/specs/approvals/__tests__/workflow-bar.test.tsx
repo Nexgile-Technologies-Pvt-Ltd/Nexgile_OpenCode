@@ -12,6 +12,7 @@ import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
 import { approvalProblem, approveRevision, headerPhaseWords, historyOf, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords } from '../model'
 import { alsoReopened, reopenBody } from '../ReopenDialog'
+import { PlainSteps } from '../SpecSteps'
 import { WorkflowBar } from '../WorkflowBar'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
@@ -67,9 +68,12 @@ describe('the workflow bar', () => {
     expect([...html.matchAll(/data-workflow-phase="(\w+)" data-state="(\w+)"/g)].map((m) => `${m[1]}:${m[2]}`)).toEqual(['requirements:current', 'design:waiting', 'tasks:waiting'])
     expect(html).not.toContain('data-step-action')
     expect(html).not.toContain('data-approval-policy-open')
-    // each file links to its tab and says its state to a screen reader
+    // each step links to its document and says its state to a screen reader
     expect(html).toContain('href="/o/acme/specs/NEX/s/demo/design"')
-    expect(text).toContain('requirements.md waiting for approval')
+    expect(html).toMatch(/title="design.md"/)
+    expect(text).toContain('Requirements waiting for approval')
+    // an embed without a plan has the documents only
+    expect(html).not.toContain('data-plan-tab-link')
     expect(text).toContain('Waits for the phase before')
   })
 
@@ -147,11 +151,37 @@ describe('the workflow bar', () => {
     expect(textOf(withItems(0, 3))).toContain('Next, build it')
     expect(textOf(withItems(1, 3))).toContain('1 of 3 work items are done')
     expect(withItems(1, 3)).toMatch(/class="[^"]*bg-accent-solid[^"]*"[^>]*data-build-open/)
-    expect(textOf(withItems(3, 3))).toContain('all 3 work items are done')
+    expect(textOf(withItems(3, 3))).toContain('All 3 work items are done')
     expect(withItems(3, 3)).not.toMatch(/class="[^"]*bg-accent-solid[^"]*"[^>]*data-build-open/)
     expect(textOf(withItems(0, 0))).toContain('Next, build it')
     // without a list to lead to (an embed), nothing
     expect(bar(all)).not.toContain('data-build-next')
+  })
+
+  test('Build is the last step: the way to the plan, with the work items once every document is approved', () => {
+    const plan = (current: boolean) => ({ href: '/plan', current })
+    const show = (value: SpecApprovals, current: boolean) => render(<WorkflowBar approvals={value} hrefOf={(p) => `/${p}`} shown={current ? null : 'design'} plan={plan(current)} buildHref="/items" onAction={() => undefined} formatDate={date} />)
+    const links = (html: string) => [...html.matchAll(/<a[^>]*data-(?:document|plan)-tab[^>]*>/g)].map((m) => `${/href="([^"]+)"/.exec(m[0])![1]}${m[0].includes('aria-current="page"') ? ' current' : ''}`)
+    expect(links(show(approvals(), false))).toEqual(['/requirements', '/design current', '/tasks', '/plan'])
+    expect(links(show(approvals(), true))).toEqual(['/requirements', '/design', '/tasks', '/plan current'])
+    expect(textOf(show(approvals(), false))).toContain('4 Build Its stories and tasks, and who builds them')
+    const at = { approvedAt: LATER }
+    const all = approvals({ workflow: { version: 1, createdAt: AT, flow: 'requirements-first', approvals: { requirements: at, design: at, tasks: at }, updatedAt: LATER }, currentPhase: null, phases: (['requirements', 'design', 'tasks'] as const).map((p) => phase(p, { state: 'approved', approvedAt: LATER })) })
+    expect(links(show(all, true))).toEqual(['/requirements', '/design', '/tasks', '/plan current'])
+    expect(show(all, true)).toMatch(/href="\/items"[^>]*data-build-open/)
+  })
+
+  test('the same steps without the approvals: what the spec says is approved, and no words that nobody read yet', () => {
+    const steps = render(<PlainSteps kinds={['requirements', 'design', 'tasks']} approved={{ requirements: { approvedAt: AT } }} shown="design" hrefOf={(p) => `/${p}`} fileOf={(p) => `${p}.md`} plan={{ href: '/plan', current: false }} />)
+    expect(textOf(steps)).toBe('Requirements approved 2 Design 3 Tasks 4 Build Its stories and tasks, and who builds them')
+    expect(steps).toMatch(/href="\/design"[^>]*aria-current="page"[^>]*data-document-tab="design"/)
+    expect(steps).not.toContain('data-workflow-phase')
+    // a spec whose documents this person may not see has no steps, and one without tasks.md no plan
+    expect(render(<PlainSteps kinds={[]} hrefOf={String} fileOf={String} plan={{ href: '/plan', current: false }} />)).toBe('')
+    expect(render(<PlainSteps kinds={['design']} hrefOf={String} fileOf={String} />)).not.toContain('data-plan-tab-link')
+    // a Quick spec shows them in the bar
+    const quick = approvals({ gated: false, currentPhase: null, phases: [], workflow: { version: 1, createdAt: AT, flow: 'quick', approvals: {}, updatedAt: AT } })
+    expect(render(<WorkflowBar approvals={quick} hrefOf={(p) => `/${p}`} without={<p>the steps</p>} onAction={() => undefined} formatDate={date} />)).toContain('the steps')
   })
 
   test('required 2: "1 of 2 approvals", the approver sees Withdraw instead of Approve; after the approver is removed, "0 of 2" (AC3, AC12, C16)', () => {

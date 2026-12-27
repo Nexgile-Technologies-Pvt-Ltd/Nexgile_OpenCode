@@ -10,16 +10,18 @@ A Requirements-First spec goes through Requirements, Design and Tasks; a Design-
 Requirements and Tasks; a Bugfix spec through Bugfix, Design and Tasks. One phase at a time is current: the first one
 that is not approved yet. A Quick spec has no phases to approve and its documents never lock.
 
-The workflow bar above a spec's documents shows each phase: Waiting, Waiting for approval ("1 of 2 approvals" when it
-needs more than one), In review (with the people asked), or Approved by the people who approved it and the date. Its
-buttons are what you may do now; Owners and Admins of the project also see **Approval settings**. The **Approvals**
-tab beside the document shows the policy and the history.
+The header of a spec has its steps: one for each phase, **Requirements** (or **Bugfix**), **Design** and **Tasks**, and
+**Build** at the end. A step opens its document, and **Build** the spec's [stories and tasks](work-items.md#epic-story-and-task).
+The steps, which these pages call the workflow bar, say where each phase stands: Waiting, Waiting for approval ("1 of 2
+approvals" when it needs more than one), In review (with the people asked), or Approved by the people who approved it and
+the date. Their buttons are what you may do now; Owners and Admins of the project also see **Approval settings**. On a
+phone only the open step says this. The **Approvals** tab beside the document shows the policy and the history.
 
 A document that still holds its template says "Not written yet" and has no **Request review**: have the agent draft it,
 or write it. To pass a phase you do not need, press **Skip** there: it approves the document as it is, after a dialog
 that says nobody has written it. A document with suggestions says how many there are to review; once
-the last one is decided, the review bar above the document offers to approve it. When every phase is approved, the bar
-leads to the spec's work items.
+the last one is decided, the review bar above the document offers to approve it. When every phase is approved, **Build**
+says how many of the spec's work items are done and opens them.
 
 - **Approve** records your approval of the current phase's document as you see it. The dialog shows the revision you
   approve (read again as it opens, so text you just typed is part of it), how many approvals the phase has and needs,
