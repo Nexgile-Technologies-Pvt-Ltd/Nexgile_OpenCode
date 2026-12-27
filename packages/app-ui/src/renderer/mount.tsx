@@ -61,6 +61,7 @@ export async function mountApp(host: AppHost, root: HTMLElement, options: MountO
     void host.api?.changeLanguage?.(resolvedLanguage)
   }
 
+  host.workspaceMenu?.preloadComposer?.()
   const { AppRoot } = await import('./AppRoot')
   ReactDOM.createRoot(root).render(options.wrap ? options.wrap(<AppRoot />) : <AppRoot />)
 }

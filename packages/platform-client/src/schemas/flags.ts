@@ -20,6 +20,7 @@ export const FLAG_KEYS = [
   'cloud.signup',
   'cloud.beta_allowlist',
   'cloud.workspace.create',
+  'cloud.cowork.direct',
   'cloud.runner.wake',
   'cloud.tasks.start',
   'cloud.browser_tool',

@@ -118,6 +118,8 @@ export interface HostWorkspaceMenuItems {
 }
 
 export interface HostWorkspaceMenu {
+  /** Separate each member's cloud workspaces even when two runners use the same internal workspace ID. */
+  sessionScope?: string
   /** When another product owns the tab, leave its URL and shortcuts alone. */
   visibility?: {
     isActive(): boolean
@@ -126,6 +128,10 @@ export interface HostWorkspaceMenu {
   }
   /** A first prompt while the web host's personal workspace is asleep. */
   Composer?: ComponentType
+  /** Load the host composer in parallel with AppRoot after the host has been installed. */
+  preloadComposer?(): void
+  /** Private chats available while the execution host is disconnected. */
+  ChatHistory?: ComponentType
   /** The first transcript is ready, or the user needs to configure a provider first. */
   onSessionShown?(sessionId: string | null): void
   focusComposer?(): void

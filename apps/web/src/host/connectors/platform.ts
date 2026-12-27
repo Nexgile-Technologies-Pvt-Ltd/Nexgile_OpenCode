@@ -63,6 +63,8 @@ export interface ConnectArgs {
   origin?: string
   pollMs?: number
   failedPollMs?: number
+  /** An explicit chat submission can retry an earlier failure. Merely opening a page cannot. */
+  retryFailedOnEntry?: boolean
   /** Waits `ms` or until `signal` aborts (tests pass a fake clock). */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>
   /** Called with each answer of `workspaces.get` (the page's workspace cache). */
@@ -110,6 +112,7 @@ export async function connectToCloudWorkspace(args: ConnectArgs): Promise<CloudR
   const aborted = () => new CloudConnectError('aborted')
   const params = { orgId, workspaceId }
   let started = false
+  let canRetry = args.retryFailedOnEntry === true
   let refused: CloudConnectStatus | null = null
   let lastStatus = ''
   const tell = (status: CloudConnectStatus) => {
@@ -142,20 +145,25 @@ export async function connectToCloudWorkspace(args: ConnectArgs): Promise<CloudR
         tell({ kind: 'ready' })
         return { url: workspaceRpcUrl(args.origin ?? window.location.origin, orgId, workspaceId), label: ws.name, kind: 'cloud-runner', workspace: ws, platform: { orgId, workspaceId }, role: workspaceAccessOf(ws.myAccess) }
       }
-      if (ws.state === 'failed') {
+      // A successful Start first changes desiredState. The worker may still
+      // report the previous failure until it picks up that request.
+      const waking = ws.desiredState === 'running' && (ws.state === 'failed' || ws.state === 'stopped')
+      const retry = canRetry && ws.state === 'failed'
+      canRetry = false
+      if (ws.state === 'failed' && !waking && !retry) {
         tell({ kind: 'failed', code: ws.stateReason ?? 'failed' })
         await sleep(failedPollMs, signal)
         continue
       }
       // a refused start stays told while the workspace is stopped: the next read does not take the reason away
       if (ws.state !== 'stopped') refused = null
-      tell(refused ?? { kind: 'starting', state: ws.state })
-      if (ws.state === 'stopped' && !started) {
+      tell(refused ?? { kind: 'starting', state: waking || retry ? 'starting' : ws.state })
+      if ((ws.state === 'stopped' || retry) && !waking && !started) {
         started = true
         try {
           const answer = await client.call('workspaces.start', { params }, { signal })
           args.onWorkspace?.(answer.workspace)
-          tell({ kind: 'starting', state: answer.workspace.state })
+          tell({ kind: 'starting', state: answer.workspace.state === 'failed' ? 'starting' : answer.workspace.state })
         } catch (error) {
           if (signal.aborted) throw aborted()
           if (notFound(error)) throw new CloudConnectError('not_found', 'workspaces.start answered 404')
@@ -163,6 +171,8 @@ export async function connectToCloudWorkspace(args: ConnectArgs): Promise<CloudR
           if (error instanceof PlatformApiError) {
             refused = { kind: 'failed', code: error.code, message: error.message, refusedStart: error }
             tell(refused)
+          } else {
+            tell({ kind: 'failed', code: 'network' })
           }
         }
       }

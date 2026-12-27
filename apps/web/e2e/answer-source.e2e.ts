@@ -52,14 +52,16 @@ test.describe('the words behind a statement', () => {
     const brightpack = await contract(paper)
     await paper.close()
 
-    await page.goto(`/o/${org.slug}/agents/start`)
-    await page.getByRole('textbox', { name: en('cloud.start.title') }).fill('Which of these contracts ends first?')
-    await page.locator('[data-chat-files-input]').setInputFiles([
+    await page.goto(`/o/${org.slug}/agents/open`)
+    const chat = page.locator('[data-direct-chat]')
+    await chat.getByRole('textbox').fill('Which of these contracts ends first?')
+    await chat.locator('input[type=file]').setInputFiles([
       { name: 'Brightpack.pdf', mimeType: 'application/pdf', buffer: brightpack },
       { name: 'harbour.txt', mimeType: 'text/plain', buffer: Buffer.from(`Framework agreement\n\n11. Term\nThe contract runs until\n31 December 2027. Either party may end it on that date.\n`) },
       { name: 'report.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: readFileSync(REPORT) },
     ])
-    await page.getByRole('button', { name: en('cloud.start.go'), exact: true }).click()
+    await chat.getByRole('button', { name: en('cloud.cowork.direct.run'), exact: true }).click()
+    await chat.getByRole('link', { name: en('cloud.cowork.direct.openTask') }).click({ timeout: 180_000 })
     const statement = (words: string) => page.locator('[data-passage]', { hasText: words })
     await expect(statement('30 September 2027')).toBeVisible({ timeout: 240_000 })
     await expect(page.getByText(en('chat.source.hint'))).toBeVisible()

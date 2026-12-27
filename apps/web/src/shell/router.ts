@@ -95,6 +95,22 @@ function subscribe(onChange: () => void): () => void {
   }
 }
 
+/** Canonicalise old chat bookmarks before mounting the shell or binding its host. */
+export function canonicalChatUrl(url: string) {
+  return url.replace(/^(\/o\/[^/?#]+\/agents)\/start\/?(?=[?#]|$)/, '$1/open')
+}
+
+function replaceOldBookmark() {
+  const { pathname, search, hash } = window.location
+  const url = pathname + search + hash
+  const next = canonicalChatUrl(url)
+  if (url !== next) window.history.replaceState(window.history.state, '', next)
+}
+if (typeof window !== 'undefined' && window.location?.pathname) {
+  replaceOldBookmark()
+  window.addEventListener('popstate', replaceOldBookmark)
+}
+
 /** The current path, normalised (the same string while only the query changes). */
 export function currentPath(): string {
   return normalisePath(window.location.pathname)
@@ -106,11 +122,12 @@ export function currentPath(): string {
  * with words that are not stored yet is asked first (`guardLeaving`).
  */
 export function navigateShell(path: string, opts: { replace?: boolean } = {}): void {
+  path = canonicalChatUrl(path)
   if (pageAt(path) === currentPage()) move(path, opts)
   else leaving(() => move(path, opts))
 }
 
-// One workspace host per document. The first page, the start of a chat and the two sibling products can share its
+// One workspace host per document. The first page and the two sibling products can share its
 // shell, but switching accounts, organisations or workspace hosts cannot.
 let appPath: string | undefined
 let openingPath: string | undefined
@@ -129,7 +146,7 @@ export function trackWorkspaceEntry(path: string): () => void {
 export function sharesWorkspaceDocument(workspace: string, path: string): boolean {
   const match = /^(\/o\/[^/]+)\/agents\/(?:open|w\/[^/]+)$/.exec(workspace)
   if (!match || !path.startsWith(match[1] + '/')) return false
-  return /^(?:home|specs|studio|agents\/start)(?:\/|$)/.test(path.slice(match[1]!.length + 1))
+  return /^(?:home|specs|studio)(?:\/|$)/.test(path.slice(match[1]!.length + 1))
 }
 
 export function retainedWorkspacePath(path: string): string | undefined {

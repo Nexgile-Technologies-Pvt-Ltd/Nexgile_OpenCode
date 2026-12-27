@@ -2782,7 +2782,8 @@ function AppShellContent({
     onSetProjectId: handleSessionProjectChange,
   }), [effectiveSessionStatuses, displayLabelConfigs, projectMenuOptions, onFlagSession, onUnflagSession, handleArchiveWithToast, handleUnarchiveWithToast, onMarkSessionRead, onMarkSessionUnread, onSessionStatusChange, activeWorkspaceId, handleDeleteSession, handleSessionLabelsChange, handleSessionProjectChange])
 
-  const sidebarHistory = (
+  const ChatHistory = !activeWorkspaceId && peekAppHost()?.workspaceMenu?.ChatHistory
+  const sidebarHistory = ChatHistory ? <ChatHistory /> : (
     <SidebarHistory
       sessions={activeSessionMetas}
       projects={projects}

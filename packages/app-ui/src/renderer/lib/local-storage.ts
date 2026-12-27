@@ -93,6 +93,11 @@ export const KEYS = {
 
 export type StorageKey = typeof KEYS[keyof typeof KEYS]
 
+/** A desktop workspace is already unique. A cloud workspace also has a member and a platform workspace. */
+export function sessionSelectionKey(workspaceId: string, scope?: string): string {
+  return scope ? `${scope}/${workspaceId}` : workspaceId
+}
+
 /**
  * Build the full prefixed key.
  * Supports dynamic suffixes like 'panel-layout:chat' or 'tabs-workspace123'

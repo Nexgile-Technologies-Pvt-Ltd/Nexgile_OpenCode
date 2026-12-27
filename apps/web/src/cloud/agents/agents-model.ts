@@ -103,9 +103,13 @@ export function agentsPath(orgSlug: string): string {
   return `/o/${encodeURIComponent(orgSlug)}/agents`
 }
 
+export function coworkPath(orgSlug: string): string {
+  return `${agentsPath(orgSlug)}/open`
+}
+
 /** A server with no runner can still show the personal composer. */
 export function openWorkspacePath(orgSlug: string, ws: Workspace): string {
-  return ws.cowork && !ws.cowork.canRun ? `${agentsPath(orgSlug)}/open` : workspacePath(orgSlug, ws.id)
+  return ws.cowork && !ws.cowork.canRun ? coworkPath(orgSlug) : workspacePath(orgSlug, ws.id)
 }
 
 /** Where an owner or admin connects a Git host, GitHub or another one. */

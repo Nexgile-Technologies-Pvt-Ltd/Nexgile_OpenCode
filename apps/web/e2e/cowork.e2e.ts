@@ -476,6 +476,70 @@ function runnerAnswers(name: string, configured: boolean) {
   return { answers, session }
 }
 
+test('Back to Cowork and the Cowork tab resume the personal chat, keeping repository chats separate', async ({ page }) => {
+  const personal = workspace({ name: 'Renamed chats', state: 'running', repositories: [], cowork: { canRun: true } })
+  const repo = workspace({ name: 'Chats', state: 'running' })
+  const list = '/o/acme-dev/agents'
+  const nav = page.locator('[data-product-link=agents]')
+  const back = page.getByRole('link', { name: 'Back to Cowork' })
+  const transcript = (id: string) => page.getByText('Transcript ' + id, { exact: true }).first()
+  const writes: string[] = []
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    const send = (json: unknown) => route.fulfill({ json })
+    if (path.endsWith('/me')) return send(meBody({ memberships: [ACME] }))
+    if (path.endsWith('/flags')) return send({ flags: { 'cloud.workspace.create': true } })
+    if (path.includes('/workspaces') && route.request().method() !== 'GET') writes.push(path)
+    if (path.endsWith('/workspaces')) return send({ items: [repo, personal], nextCursor: null })
+    if (path.includes('/workspaces/')) return send({ workspace: path.includes(repo.id) ? repo : personal })
+    return send({ items: [], nextCursor: null })
+  })
+  // Deliberately reuse runner-local workspace and session IDs on both hosts.
+  await page.routeWebSocket(/\/workspaces\/[^/]+\/rpc/, socket => {
+    const repository = socket.url().includes(repo.id)
+    const { answers, session } = runnerAnswers(repository ? repo.name : personal.name, true)
+    const sessions = ['newest', 'private', 'code'].map(id => ({
+      ...session, id, name: 'Chat ' + id,
+      messages: [{ id: 'm-' + id, role: 'assistant', content: 'Transcript ' + id, timestamp: Date.now() }],
+    }))
+    answers['sessions:get'] = sessions
+    if (repository) {
+      answers['cloud-workspace:get-status'] = { repositories: [{ nameWithOwner: 'acme-dev/hello-world', path: '/code', state: 'ready', trusted: true }] }
+      answers['projects:get'] = [{ config: { slug: 'hello-world', workingDirectory: '/code' } }]
+    }
+    socket.onMessage(data => {
+      const { id, type, channel, args } = JSON.parse(String(data))
+      if (type === 'handshake') {
+        socket.send(JSON.stringify({ id, type: 'handshake_ack', clientId: 'cowork', registeredChannels: Object.keys(answers) }))
+      }
+      if (type !== 'request') return
+      const result = channel === 'sessions:getMessages' || channel === 'sessions:getMetadata'
+        ? sessions.find(item => item.id === args[0]) : Object.hasOwn(answers, channel) ? answers[channel] : []
+      socket.send(JSON.stringify({ id, type: 'response', channel, result }))
+    })
+  })
+  await page.goto(list + '/w/' + personal.id + '?route=allSessions/session/private')
+  await expect(transcript('private')).toBeVisible()
+  const origin = await page.evaluate(() => performance.timeOrigin)
+  await nav.click()
+  await expect(transcript('private')).toBeVisible()
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin)
+  await page.goto(list + '/w/' + repo.id + '?route=allSessions/session/code')
+  await expect(transcript('code')).toBeVisible()
+  await nav.click()
+  await expect(page).toHaveURL(url => url.pathname === list + '/w/' + personal.id)
+  await expect(transcript('private')).toBeVisible()
+  await page.locator('[data-host-menu]').first().click()
+  await page.getByRole('menuitem', { name: 'All workspaces' }).click()
+  await expect(back).toHaveAttribute('href', list + '/open')
+  await page.locator(`[data-workspace-id="${repo.id}"]`).getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(transcript('code')).toBeVisible()
+  await page.goto(list)
+  await back.press('Enter')
+  await expect(transcript('private')).toBeVisible()
+  expect(writes).toEqual([])
+})
+
 for (const initial of ['stopped', 'running'] as const) {
   test(`Home sends once inside Cowork and opens the conversation with the reply (runner ${initial})`, async ({ page }) => {
     await homeMessage(page, initial)
@@ -696,6 +760,185 @@ test('switching products while a running Cowork connects does not start or recon
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(start)
 })
 
+test('direct Cowork opens the full New chat from either Home link with zero workspaces', async ({ page }) => {
+  const writes: string[] = []
+  const sends: unknown[] = []
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('websocket', socket => { if (socket.url().includes('/workspaces/')) writes.push(socket.url()) })
+  await page.route('**/api/**', route => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    const send = (json: unknown) => route.fulfill({ json })
+    if (path.endsWith('/me')) return send(meBody({ memberships: [ACME] }))
+    if (path.endsWith('/flags')) return send({ flags: { 'cloud.cowork.direct': true, 'cloud.workspace.create': true } })
+    if (path.endsWith('/home')) return send(home())
+    if (path.endsWith('/setup')) return send(setup())
+    if (path.endsWith('/ai/cowork/models')) return send({ models: ['demo', 'second'], defaultModel: 'demo' })
+    if (path.endsWith('/ai/cowork')) {
+      sends.push(req.postDataJSON())
+      return route.fulfill({ contentType: 'application/x-ndjson', body: '{"model":"second","text":"Done"}\n{"done":true}\n' })
+    }
+    if (path.includes('/workspaces') && req.method() !== 'GET') writes.push(path)
+    return send({ items: [], nextCursor: null })
+  })
+  await page.goto('/o/acme-dev/home')
+  const card = page.locator('[data-home-product=agents]')
+  await expect(card).toHaveAttribute('href', '/o/acme-dev/agents/open')
+  await card.click()
+  const chat = page.locator('[data-direct-chat]')
+  const input = chat.getByRole('textbox')
+  const suggestions = chat.getByRole('group', { name: 'Suggestions' }).getByRole('button')
+  await expect(suggestions).toHaveCount(3, { timeout: 90000 })
+  await expect(chat.locator('[data-message-box]')).toBeVisible()
+  await expect(page.locator('[data-direct-history]')).toContainText('Recents')
+  await expect(page.locator('[data-host-menu]').first()).toContainText('Chats')
+  await expect(page.getByText('What should we work on?', { exact: true })).toHaveCount(0)
+  await expect(page).toHaveURL(/\/agents\/open(?:\?|$)/)
+  await chat.getByRole('button', { name: 'Terminal', exact: true }).click()
+  await expect(chat.getByRole('button', { name: 'Open workspace', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await suggestions.first().click()
+  await expect(chat.locator('[data-code-picker]')).toBeVisible()
+  await expect(input).not.toBeEmpty()
+  await page.keyboard.press('Escape')
+  await expect(chat.locator('[data-code-picker]')).toHaveCount(0)
+  await page.locator('[data-product-link=home]').click()
+  await page.locator('[data-product-link=agents]').click()
+  await expect(input).toBeVisible()
+  await chat.getByRole('button', { name: 'AI model' }).click()
+  await chat.getByRole('button', { name: 'second', exact: true }).click()
+  await chat.locator('input[type=file]').setInputFiles({ name: 'brief.txt', mimeType: 'text/plain', buffer: Buffer.from('demo document') })
+  await expect(chat.locator('[data-chat-file]')).toHaveText('brief.txt')
+  await input.fill('test message')
+  await input.press('Enter')
+  await expect(chat.locator('[data-direct-answer]')).toHaveText('Done')
+  expect(sends).toEqual([{ message: 'test message\n\nAttached document "brief.txt":\ndemo document', modelId: 'second', turns: [] }])
+  await expect(chat.locator('[data-chat-file]')).toHaveCount(0)
+  await page.goto('/o/acme-dev/agents/start')
+  await expect(page).toHaveURL(/\/agents\/open(?:\?|$)/)
+  await expect(chat.locator('[data-direct-answer]')).toHaveText('Done')
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('direct Cowork keeps Home and follow-ups in one chat even with no available runner', async ({ page }) => {
+  const flags = { 'cloud.cowork.direct': true, 'cloud.workspace.create': true, 'specs.enabled': true, 'studio.enabled': true }
+  const personal = workspace({ name: 'Chats', repositories: [], cowork: { canRun: true }, state: 'failed', stateReason: 'provider_error' })
+  const sends: { message: string; turns: { question: string; answer: string }[] }[] = []
+  const writes: string[] = []
+  const errors: string[] = []
+  let user: string = meBody().user.id
+  const { session, answers: rpc } = runnerAnswers(personal.name, true)
+  const commands: string[] = []
+  await page.routeWebSocket(/\/workspaces\/[^/]+\/rpc/, socket => {
+    socket.onMessage(data => {
+      const { id, type, channel, args } = JSON.parse(String(data))
+      if (type === 'handshake') {
+        socket.send(JSON.stringify({ id, type: 'handshake_ack', clientId: 'cowork', registeredChannels: Object.keys(rpc) }))
+      }
+      if (type !== 'request') return
+      if (channel === 'sessions:sendMessage') {
+        commands.push(args[1])
+        const emit = (event: object) => socket.send(JSON.stringify({ id: crypto.randomUUID(), type: 'event', channel: 'session:event', args: [event] }))
+        emit({ type: 'text_complete', sessionId: 'another-thread', text: 'wrong reply' })
+        emit({ type: 'text_complete', sessionId: session.id, text: 'scratch', isIntermediate: true })
+        emit({ type: 'text_complete', sessionId: session.id, text: 'Execution result' })
+      }
+      socket.send(JSON.stringify({ id, type: 'response', channel, result: Object.hasOwn(rpc, channel) ? rpc[channel] : [] }))
+    })
+  })
+  page.on('pageerror', e => errors.push(e.message))
+  await page.route('**/api/**', async route => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    const send = (json: unknown) => route.fulfill({ json })
+    if (path.endsWith('/me')) return send(meBody({ user: { ...meBody().user, id: user }, memberships: [ACME] }))
+    if (path.endsWith('/flags')) return send({ flags })
+    if (path.endsWith('/home')) return send(home())
+    if (path.endsWith('/setup')) return send(setup())
+    if (path.includes('/workspaces') && req.method() !== 'GET') writes.push(path)
+    if (path.endsWith('/workspaces')) return send({ items: [personal], nextCursor: null })
+    if (path.endsWith('/start')) {
+      if (writes.length === 1) return route.fulfill({ status: 503, json: errorAnswer(503, 'capacity_full').body })
+      personal.state = personal.desiredState = 'running'
+      personal.stateReason = null
+    }
+    if (path.includes('/workspaces/')) return send({ workspace: personal })
+    if (path.endsWith('/ai/cowork')) {
+      const body = req.postDataJSON()
+      sends.push(body)
+      const events = body.message === 'execute' ? [{ done: true, scope: 'personal' }]
+        : body.message === 'simulate outage' ? [{ error: 'provider' }]
+        : [{ model: 'demo' }, { text: 'Answer ' }, { text: String(sends.length) }, { done: true }]
+      return route.fulfill({ contentType: 'application/x-ndjson', body: events.map(e => JSON.stringify(e)).join('\n') + '\n' })
+    }
+    return send({ items: [], nextCursor: null })
+  })
+  await page.goto('/o/acme-dev/home')
+  const homeBox = page.locator('[data-home-box] textarea')
+  await homeBox.fill('hello')
+  await homeBox.press('Enter')
+  const chat = page.locator('[data-direct-chat]')
+  const input = chat.getByRole('textbox')
+  const answers = chat.locator('[data-direct-answer]')
+  await expect(answers).toHaveText(['Answer 1'], { timeout: 90000 })
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(input).toBeInViewport({ ratio: 1 })
+    expect((await input.boundingBox())!.y).toBeGreaterThan(590)
+  }
+  await input.fill('next')
+  await input.press('Enter')
+  await input.press('Enter')
+  await expect(answers).toHaveText(['Answer 1', 'Answer 2'])
+  expect(sends[1]?.turns).toEqual([{ question: 'hello', answer: 'Answer 1' }])
+  await input.fill('execute')
+  await input.press('Enter')
+  const run = chat.getByRole('button', { name: 'Run in workspace', exact: true })
+  await expect(run).toBeVisible()
+  expect(writes).toEqual([])
+  await run.click()
+  await expect(chat.getByRole('alert')).toContainText('at capacity')
+  await input.fill('still here')
+  await input.press('Enter')
+  await expect(answers.last()).toHaveText('Answer 4')
+  expect(writes).toHaveLength(1)
+  await input.fill('simulate outage')
+  await input.press('Enter')
+  await expect(chat.getByRole('alert')).toContainText('provider')
+  await expect(input).toHaveText('simulate outage')
+  await page.reload()
+  const saved = page.locator('[data-direct-history]').getByRole('button', { name: 'hello', exact: true })
+  await expect(answers).toHaveCount(3)
+  await saved.click()
+  await expect(answers).toHaveCount(3)
+  await input.fill('execute')
+  await input.press('Enter')
+  await run.click()
+  await expect(answers.last()).toHaveText('Execution result', { timeout: 20000 })
+  expect(commands).toHaveLength(1)
+  expect(commands[0]).toContain('still here')
+  await expect(chat.getByRole('link', { name: 'Open workspace conversation' })).toHaveAttribute('href', /chat-42/)
+  await input.fill('continue here')
+  await input.press('Enter')
+  await expect(answers.last()).toHaveText('Answer 7')
+  expect(sends.at(-1)?.turns.at(-1)).toEqual({ question: 'execute', answer: 'Execution result' })
+  await page.reload()
+  await expect(answers).toHaveCount(5)
+  expect(commands).toHaveLength(1)
+  await page.locator('[data-workspace-app]').getByText('New', { exact: true }).first().click()
+  await expect(answers).toHaveCount(0)
+  await expect(input).toBeFocused()
+  user = '00000000-0000-4000-8000-000000000003'
+  await page.reload()
+  await expect(page.locator('[data-direct-history]')).toBeVisible()
+  await expect(saved).toHaveCount(0)
+  expect(sends).toHaveLength(7)
+  expect(writes).toHaveLength(2)
+  expect(errors).toEqual([])
+})
+
 test('a configured deployment wakes on send and opens the new session without Git', async ({ page }) => {
   await firstMessage(page, true)
 })
@@ -704,8 +947,15 @@ test('an unconfigured workspace saves the first draft and shows provider setup o
   await firstMessage(page, false)
 })
 
-async function firstMessage(page: Page, configured: boolean) {
-  const ws = workspace({ name: 'Renamed', repositories: [], lastActiveAt: null, cowork: { canRun: true } })
+test('a failed personal runner can recover from capacity refusal and deliver a single first turn', async ({ page }) => {
+  await firstMessage(page, true, true)
+})
+
+async function firstMessage(page: Page, configured: boolean, recovering = false) {
+  const ws = workspace({
+    name: 'Renamed', repositories: [], cowork: { canRun: true },
+    ...(recovering ? { state: 'failed' as const, stateReason: 'provider_error' } : { lastActiveAt: null }),
+  })
   const path = '/api/v1/orgs/' + ACME.orgId + '/workspaces'
   const writes: string[] = []
   const messages: unknown[] = []
@@ -726,8 +976,17 @@ async function firstMessage(page: Page, configured: boolean) {
     if (url.endsWith('/flags')) return route.fulfill({ json: { flags: { 'cloud.workspace.create': true } } })
     if (url === path) return route.fulfill({ json: { items: [ws], nextCursor: null } })
     if (url === path + '/' + ws.id + '/start') {
+      if (recovering) {
+        if (writes.length === 1) return route.fulfill({ status: 503, json: { error: { code: 'capacity_full', message: 'full', requestId: 'request_1' } } })
+        ws.desiredState = 'running'
+        return route.fulfill({ json: { workspace: ws } })
+      }
       if (writes.length === 1) return route.fulfill({ status: 403, json: { error: { code: 'feature_disabled', message: 'off', requestId: 'request_1' } } })
       ws.state = ws.desiredState = 'running'
+    }
+    if (recovering && url === path + '/' + ws.id && ws.desiredState === 'running') {
+      ws.state = 'running'
+      ws.stateReason = null
     }
     if (url.startsWith(path + '/')) return route.fulfill({ json: { workspace: ws } })
     return route.fulfill({ json: { items: [], nextCursor: null } })
@@ -750,12 +1009,30 @@ async function firstMessage(page: Page, configured: boolean) {
   await page.goto('/o/acme-dev/agents/open')
   const input = page.getByRole('textbox', { name: 'Describe what you’d like to work on' })
   await input.fill('First private prompt')
+  if (recovering) {
+    for (const width of [390, 1366]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect(input).toBeInViewport({ ratio: 1 })
+      expect((await input.boundingBox())!.y).toBeGreaterThan(600)
+    }
+  }
   await expect(page.getByText('Choose your provider', { exact: true })).toHaveCount(0)
   expect(writes).toEqual([])
   await input.press('Enter')
   await expect(page.locator('form [role=alert]')).toBeVisible({ timeout: 12000 })
   await expect(input).toHaveValue('First private prompt')
-  await page.getByRole('button', { name: 'Send message', exact: true }).click()
+  if (recovering) {
+    await expect(page.locator('form [role=alert]')).toContainText('at capacity')
+    await page.getByRole('button', { name: 'Retry', exact: true }).click()
+    const chat = page.locator('[data-personal-chat]')
+    await expect(chat.getByRole('status')).toHaveText('Preparing your chat…')
+    await expect(chat.getByText('First private prompt', { exact: true })).toBeVisible()
+    await expect(input).toHaveValue('')
+    await input.press('Enter')
+    await expect(chat.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  } else {
+    await page.getByRole('button', { name: 'Send message', exact: true }).click()
+  }
   await expect.poll(() => messages.length + drafts.length ? 'saved' : JSON.stringify({ paths, writes, errors }), { timeout: 30000 }).toBe('saved')
   if (configured) expect(messages[0]).toEqual(expect.arrayContaining([session.id, 'First private prompt']))
   else expect(drafts[0]).toEqual(expect.arrayContaining([session.id, { text: 'First private prompt' }]))

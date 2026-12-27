@@ -109,7 +109,7 @@ describe('the products of the first page', () => {
     expect(productsFor('product', { specs: false, studio: false })).toEqual(['agents'])
   })
   test('each begins on a page of its own', () => {
-    expect(ALL.map(product => startPath('a b', product))).toEqual(['/o/a%20b/agents/start', '/o/a%20b/specs/start', '/o/a%20b/studio/start'])
+    expect(ALL.map(product => startPath('a b', product))).toEqual(['/o/a%20b/agents/open', '/o/a%20b/specs/start', '/o/a%20b/studio/start'])
   })
 })
 

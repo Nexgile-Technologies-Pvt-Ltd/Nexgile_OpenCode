@@ -10,8 +10,8 @@
  *    person presses Open workspace. Whether a repository is trusted is asked in the app (RUN-05 queues threads until
  *    then). With `?returnTo=` (HND-02's Run in cloud, a new workspace or one whose repository is not trusted yet) the
  *    view waits for trust too; then the person goes back there, and the shared app does not open.
- * 3. The shared app mounts on that host (`WorkspaceAppPage` with `host`), on the project of the main repository
- *    unless the address names a screen (`first-screen.ts`). The switcher lists the organisation's workspaces with
+ * 3. The shared app mounts on that host (`WorkspaceAppPage` with `host`). A link to a screen takes precedence,
+ *    then the last selected chat, then the main repository's project. The switcher lists the organisation's workspaces with
  *    Account and Sign out.
  * 4. `ConnectionWatch` handles every close of the connection by its code; its screens are drawn over the app.
  * 5. The person's role (`myAccess`) goes to the shared app as `workspaceAccess`. A viewer gets the "View only" banner
@@ -45,6 +45,7 @@ import { createWebHost, type WebHost } from '../../host/create-web-host'
 import { hostFeatureFlags } from '../../host/feature-flags'
 import { roleChanged, workspaceAccessOf } from '../../host/shared-app-host'
 import type { WorkspaceAccess } from '@/host/types'
+import * as storage from '@/lib/local-storage'
 import { webCrashReporter, webLogger } from '../../host/shell-host'
 import WorkspaceAppPage, { pickRunnerWorkspace } from '../../pages/WorkspaceAppPage'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
@@ -304,6 +305,18 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const name = workspace?.name ?? watchSnap.workspace?.name
   useWholeTitle(visible && name && !namedByCreation ? `${name} · ${org.name}` : null)
 
+  const memberId = useSyncExternalStore(sessionStore.subscribe, () => sessionStore.snapshot().session?.user.id)
+  const sessionScope = memberId ? `cloud/${org.orgId}/${memberId}/${workspaceId}` : undefined
+
+  useEffect(() => {
+    if (!appRan || !connected || !host || creation || !memberId || !workspace?.cowork || workspace.owner.userId !== memberId) return
+    const controller = new AbortController()
+    void import('./chat-books').then(({ watchTaskReply }) =>
+      watchTaskReply(host, memberId, org.orgId, workspacePath(org.slug, workspaceId), controller.signal),
+    ).catch(() => { /* The original result is always available in the workspace. */ })
+    return () => controller.abort()
+  }, [appRan, connected, host, creation, memberId, workspace?.cowork, workspace?.owner.userId, org.orgId, org.slug, workspaceId])
+
   // 3: the first screen, then the shared app (once the runner answered)
   useEffect(() => {
     if (!visible || !wantApp || !connected || !host || phase === 'app') return
@@ -321,6 +334,11 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         ])
         if (cancelled || !workspaceVisibility.isActive()) return
         const runnerWorkspaceId = pickRunnerWorkspace(runnerWorkspaces, window.location.search)
+        // Leave the URL unpinned so the app can restore the last chat after checking it against the live session list.
+        if (runnerWorkspaceId && sessionScope && storage.get<string | null>(storage.KEYS.lastSelectedSessionId, null, storage.sessionSelectionKey(runnerWorkspaceId, sessionScope))) {
+          setPhase('app')
+          return
+        }
         const projects = runnerWorkspaceId ? projectsOf(await host.api.getProjects(runnerWorkspaceId)) : []
         const route = firstScreenRoute({ search: window.location.search, workspace, repositories: isWorkspaceStatus(status) ? status.repositories : null, projects })
         if (route && !cancelled && workspaceVisibility.isActive()) window.history.replaceState(window.history.state, '', hrefWithRoute(window.location.href, route))
@@ -334,7 +352,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     return () => {
       cancelled = true
     }
-  }, [visible, wantApp, connected, host, phase, workspace, creation])
+  }, [visible, wantApp, connected, host, phase, workspace, creation, sessionScope])
 
   // 5: the role, as the platform last answered it here; a change after the shared app ran loads the page again
   const knownWorkspace = workspace ?? watchSnap.workspace
@@ -353,7 +371,6 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   }, [phase, access, knownWorkspace])
 
   // WEB-08: the runner names a cloud browser's holder by the platform user id
-  const memberId = useSyncExternalStore(sessionStore.subscribe, () => sessionStore.snapshot().session?.user.id)
   const chat = useHomeChatEntry()
   // WEB-08: the organisation's switches for the terminal and the browser (OPS-16)
   const featureFlags = useMemo(() => hostFeatureFlags(org.orgId), [org.orgId])
@@ -384,9 +401,10 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
       accountHref: '/account',
       signOut: () => void sessionStore.signOut(),
     })
+    menu.sessionScope = sessionScope
     menu.onSessionShown = sessionId => finishHomeChat(workspacePath(org.slug, workspaceId), sessionId)
     return menu
-  }, [org.orgId, org.slug, org.role, workspaceId, store])
+  }, [org.orgId, org.slug, org.role, workspaceId, store, sessionScope])
 
   if (phase === 'notFound' || (screen === 'notFound' && !appRan)) return <NotFoundPage />
 

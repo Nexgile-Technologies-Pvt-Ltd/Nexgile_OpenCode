@@ -9,19 +9,20 @@
 import { LoadingRows } from '../../shell/LoadingState'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FolderGit2, Plus } from 'lucide-react'
+import { ArrowLeft, FolderGit2, Plus } from 'lucide-react'
 import type { OrgRole, Workspace } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { PAGE_DESCRIPTION, PAGE_TITLE } from '../../pages/page-headings'
+import { ShellLink } from '../../shell/ShellLink'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
-import { canCreateWorkspace, groupWorkspaces, newWorkspacePath, openWorkspacePath, takeGoneNotice, workspaceActions, type WorkspaceAction } from './agents-model'
+import { canCreateWorkspace, coworkPath, groupWorkspaces, newWorkspacePath, openWorkspacePath, takeGoneNotice, workspaceActions, type WorkspaceAction } from './agents-model'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { ProblemNotice } from './ProblemNotice'
 import { relativeTime } from './relative-time'
@@ -233,15 +234,21 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   return (
     <div className="min-h-full bg-background font-sans text-foreground">
       <div className="flex w-full min-w-0 max-w-full flex-col gap-5 px-4 pt-3 pb-5 sm:gap-8 sm:px-8 sm:pt-6 sm:pb-12">
-        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
-          <div className="flex min-w-0 flex-col gap-2">
-            <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>
-              {t('cloud.agents.title')}
-            </h1>
-            <p className={PAGE_DESCRIPTION}>{t('cloud.agents.description')}</p>
+        <header className="flex flex-col gap-2">
+          <ShellLink href={coworkPath(org.slug)} className="inline-flex min-h-10 items-center gap-2 self-start text-label-sm font-medium text-accent underline-offset-4 hover:underline" data-back-to-cowork="">
+            <ArrowLeft aria-hidden className="size-4 rtl:rotate-180" />
+            {t('cloud.agents.backToCowork')}
+          </ShellLink>
+          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+            <div className="flex min-w-0 flex-col gap-2">
+              <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>
+                {t('cloud.agents.title')}
+              </h1>
+              <p className={PAGE_DESCRIPTION}>{t('cloud.agents.description')}</p>
+            </div>
+            {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
           </div>
-          {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
-        </div>
+        </header>
         {goneNotice && <div role="status"><Notice>{t('cloud.workspace.gone')}</Notice></div>}
         {notice && <div role="status"><Notice tone="info">{notice}</Notice></div>}
         {retrying && <p role="status" className="text-label-sm text-muted-foreground">{t('cloud.agents.retrying')}</p>}

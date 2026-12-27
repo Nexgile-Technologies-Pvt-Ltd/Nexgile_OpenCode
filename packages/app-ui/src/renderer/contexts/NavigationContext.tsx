@@ -228,7 +228,9 @@ export function NavigationProvider({
   // BROWSER HISTORY TRACKING
   // =========================================================================
 
-  const visibility = peekAppHost()?.workspaceMenu?.visibility
+  const workspaceMenu = peekAppHost()?.workspaceMenu
+  const visibility = workspaceMenu?.visibility
+  const selectionKey = workspaceId ? storage.sessionSelectionKey(workspaceId, workspaceMenu?.sessionScope) : undefined
   const active = useSyncExternalStore(visibility?.subscribe ?? noSubscription, visibility?.isActive ?? alwaysActive, alwaysActive)
   const [canGoBack, setCanGoBack] = useState(false)
   const [canGoForward, setCanGoForward] = useState(false)
@@ -568,17 +570,17 @@ export function NavigationProvider({
   useEffect(() => {
     if (isSessionsNavigation(navigationState) && navigationState.details) {
       setSession({ selected: navigationState.details.sessionId })
-      if (workspaceId) {
+      if (workspaceId && selectionKey) {
         // Only persist if the session belongs to this workspace (prevents cross-workspace
         // pollution during workspace switch, when workspaceId changed but navigationState
         // still reflects the old workspace's focused panel)
         const meta = store.get(sessionMetaMapAtom).get(navigationState.details.sessionId)
         if (meta && meta.workspaceId === workspaceId) {
-          storage.set(storage.KEYS.lastSelectedSessionId, navigationState.details.sessionId, workspaceId)
+          storage.set(storage.KEYS.lastSelectedSessionId, navigationState.details.sessionId, selectionKey)
         }
       }
     }
-  }, [navigationState, setSession, workspaceId, store])
+  }, [navigationState, setSession, workspaceId, selectionKey, store])
 
   // =========================================================================
   // HELPERS
@@ -630,17 +632,17 @@ export function NavigationProvider({
 
   const getLastSelectedSessionId = useCallback(
     (filter: SessionFilter): string | null => {
-      if (!workspaceId) return null
+      if (!selectionKey) return null
       const storedId = storage.get<string | null>(
         storage.KEYS.lastSelectedSessionId,
         null,
-        workspaceId
+        selectionKey
       )
       if (!storedId) return null
       const filtered = filterSessionsByFilter(filter)
       return filtered.some(session => session.id === storedId) ? storedId : null
     },
-    [workspaceId, filterSessionsByFilter]
+    [selectionKey, filterSessionsByFilter]
   )
 
   const getFirstSourceSlug = useCallback(
@@ -1013,8 +1015,8 @@ export function NavigationProvider({
         const finalRoute = buildRouteFromNavigationState(resolvedState) as ViewRoute
 
         // Persist last selected session for auto-select on next visit
-        if (isSessionsNavigation(resolvedState) && resolvedState.details && workspaceId) {
-          storage.set(storage.KEYS.lastSelectedSessionId, resolvedState.details.sessionId, workspaceId)
+        if (isSessionsNavigation(resolvedState) && resolvedState.details && selectionKey) {
+          storage.set(storage.KEYS.lastSelectedSessionId, resolvedState.details.sessionId, selectionKey)
         }
 
         // Update the focused panel's route (atom update is synchronous)
@@ -1028,7 +1030,7 @@ export function NavigationProvider({
         }
       }
     },
-    [isReady, handleActionNavigation, resolveAutoSelection, store, pushPanel, workspaceId, getSemanticHistoryKey, visibility]
+    [isReady, handleActionNavigation, resolveAutoSelection, store, pushPanel, workspaceId, selectionKey, getSemanticHistoryKey, visibility]
   )
 
   // =========================================================================

@@ -100,31 +100,40 @@ first (**Your area** on the first page after signing up, and in your account).
 
 ## Cowork begins with a chat
 
-When Home suggests **Start in Cowork**, press Enter to open Cowork with your message already visible.
-You can also click the **Cowork** card to send your message there. **Preparing your chat…** appears while
-Cowork opens your private workspace and wakes the runner. Keep the browser tab open. Once the runner is
-ready, the message and reply appear together in the new conversation. If the workspace still needs a
-model, Cowork saves your message as a draft while you configure it.
+When Home suggests **Start in Cowork**, press Enter or choose **Cowork**. Your message opens a new
+conversation. You can also open **Cowork** directly, type in the box at the bottom and press Enter.
+Use Shift+Enter to start a new line. Choose **New** for a separate conversation.
 
-You can switch to Home, Specs or Studio while the runner starts. Return to Cowork to see the conversation.
-For a repository task, `/o/<short name>/agents/start` handles repository selection and checkout.
+With direct chat enabled, owners, admins and editors can ask questions, draft text, discuss code and
+read small text files without setting up Git or starting a workspace. The organisation needs a shared
+DeepSeek connection available to all workspaces, with an allowed model and the standard provider URL.
+If the provider cannot answer, the message stays in the box. Check **Settings → AI** or ask an admin
+to check the connection, then try again.
 
-**Attach files** (or drop them on the box) sends up to 10 files with the message. They are checked before anything starts:
-an empty or a too large one says so at once.
+**Recents** shows direct conversations saved in this browser for your account and organisation.
+They include the text of attached documents. Clearing site data removes them. They do not sync to other
+devices. **Open previous workspace chats** takes you to conversations stored in your private workspace.
 
-When a step fails, your words, your files and the repository are still there: **Retry** sends the same message,
-**Change the message** gives it back to the box. The usual reasons are written out: no workspace runner on this server, no
-hours left in the plan, as many running workspaces as the plan allows, or no right to make a workspace.
+### Run a task
 
-**No AI model yet?** Before your first chat the page says so, with the way to connect one or the name of somebody who can.
-You can start all the same: your message and its files wait in the chat until a model is there.
+Choose **Run in workspace** to execute a command or work with files. Cowork can suggest this action.
+You decide when it starts. Cowork finds or creates your private workspace and starts it in the background.
+For a short task, the answer appears in your conversation. Choose **Open workspace conversation**
+to grant permission, finish setup or follow a longer task. If all runners are busy, you can keep chatting
+and try the task again later. Choose the folder below the box to select a repository.
+
+Direct chat accepts up to 10 text files with a combined file size of 64,000 bytes. The message,
+filenames and document text together must fit within 64,000 characters. Use a workspace for other files.
+
+When direct chat is disabled, Cowork uses the private workspace for messages too. Keep the tab open while
+the runner starts. If the workspace needs a model, Cowork saves the message as a draft during setup.
 
 ### Where is the code?
 
-Work on code asks one question more. **Repository** opens it below the box: the repositories of every Git account that your
-organisation connected, and code that somebody uploaded, in one list with a search. The ones you worked in last come first.
-**No repository** goes on without code. When Home sends you here with words about code ("fix the login test"), the question
-is open already and nothing starts before you answered it.
+The folder opens a list of connected and uploaded repositories above the box. Search for the code, select it and
+choose **Done**. Check the repository name before sending. When Home asks which code to use, Cowork opens the
+picker with your draft in place. Sending with a repository selected starts a workspace task. Remove the repository
+to return to ordinary chat.
 
 A repository gets a private workspace of yours that holds only this repository. Your next chat about it goes on in the same
 one, which is much faster. A chat with several repositories, or in a shared workspace, starts in that workspace instead:
@@ -136,7 +145,10 @@ What the platform chose stands below the question, and **Change these** changes 
 zone, and what the chat may cost. The size and the time zone belong to a new workspace; one that is there already keeps
 its own.
 
-### What a chat may cost
+### What a workspace chat may cost
+
+The limits below apply to workspace tasks. Direct chat uses your organisation's DeepSeek account.
+It records token usage and limits requests to 20 per minute per user and 4,096 output tokens per reply.
 
 A chat that begins here may cost 5 US dollars, or what you chose last: 1, 5, 10, 25 or no limit. When it has spent that, the
 agent stops, says so in the chat, and takes no message until somebody raises the limit. What it spent, the limit and the
@@ -240,11 +252,14 @@ before you have checked every rule and a second person has approved a release.
   "not found". A new kind of waiting entry needs a member in `OrgHomeWaiting`, its query in `waiting.ts`, and its words in
   `apps/web/src/home/waiting-words.ts`.
 - The page is `apps/web/src/home/HomePage.tsx`; which product fits the words is `suggest-product.ts`, and the draft on its
-  way is `draft.ts`. The three start pages are `cloud/agents/StartChatPage.tsx`, `specs/start/SpecStartPage.tsx` and
-  `studio/start/StudioStartPage.tsx`.
+  way is `draft.ts`. Cowork opens directly at `agents/open` in `cloud/agents/CoworkPage.tsx`. Specs and Studio
+  have their own start pages in `specs/start/SpecStartPage.tsx` and `studio/start/StudioStartPage.tsx`.
 - A spec begins in `apps/web/src/specs/start/start-spec.ts` (`SpecStarter`: the project, the code, the documents, the spec, the
   first draft). `documents.ts` beside it sends files to the project's knowledge and waits until they are read.
-- A chat begins in `cloud/agents/chat-start.ts` (the steps and their problems), `chat-workspace.ts` (which workspace) and
+- Direct chat uses `cloud/agents/DirectChat.tsx` with the shared renderer’s composer and suggestions. The signed-in
+  API serves permitted models at `ai.cowork.models` and streams replies at `ai.cowork`. Deploy the API and web app
+  together with `cloud.cowork.direct` enabled. The model and key come from the organisation’s AI settings.
+- A workspace task uses `cloud/agents/chat-start.ts` (the steps and their problems), `chat-workspace.ts` (which workspace) and
   `first-message.ts` (the files and the message). The limit is `costLimitUsd` of a session: the engine checks it in
   `packages/server-core/src/sessions/session-manager/chat-cost-limit.ts` before a message and after each answer of the
   model. The question about a repository is `RepositoryTrustCard.tsx` in `packages/app-ui`.

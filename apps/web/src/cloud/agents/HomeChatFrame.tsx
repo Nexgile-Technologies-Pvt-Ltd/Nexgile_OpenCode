@@ -3,12 +3,29 @@ import { useTranslation } from 'react-i18next'
 import { FileText, LoaderCircle } from 'lucide-react'
 import { LoadingScreen } from '../../shell/LoadingScreen'
 import { useHomeChat } from './chat-launch'
+import { previewHomeMessage } from './direct-home'
 import type { ChatStartState } from './chat-start'
 import './home-chat.css'
 
 /** Available synchronously on the first paint, even when the destination route is still downloading. */
 export function CoworkFallback({ orgId, userId }: { orgId: string; userId: string }) {
+  const { t } = useTranslation()
   const chat = useHomeChat(orgId, userId)
+  const message = previewHomeMessage(userId + '/' + orgId)
+  if (message) return (
+    <section className="home-chat" aria-label={t('web.shell.products.agents')}>
+      <div className="home-chat-pane">
+        <h1 className="home-chat-heading">{t('cloud.cowork.newChat')}</h1>
+        <div className="home-chat-turn">
+          <p dir="auto" className="home-chat-bubble" data-home-message="">{message}</p>
+          <p role="status" className="flex items-center gap-2 text-label text-secondary">
+            <LoaderCircle className="size-4 text-accent motion-safe:animate-spin" aria-hidden="true" />
+            {t('cloud.cowork.waitingForReply')}
+          </p>
+        </div>
+      </div>
+    </section>
+  )
   return chat ? <HomeChatFrame chat={chat} /> : <LoadingScreen />
 }
 

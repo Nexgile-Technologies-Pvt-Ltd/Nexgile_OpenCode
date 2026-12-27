@@ -89,6 +89,15 @@ export const FLAGS = [
     gates: { routes: ['workspaces.create'] },
   },
   {
+    key: 'cloud.cowork.direct',
+    description: 'Answer private Cowork messages using an allowed shared model without starting a runner.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    gates: { routes: ['ai.cowork', 'ai.cowork.models'] },
+  },
+  {
     key: 'cloud.runner.wake',
     description: 'Starting and waking a stopped workspace (the start route, opening it, scheduled and GitHub wakes, platform calls). Running runners continue.',
     owner: OWNER,
@@ -104,7 +113,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    gates: { rpcChannels: [C.sessions.CREATE, C.sessions.SEND_MESSAGE, C.threads.SEND_MESSAGE] },
+    gates: { routes: ['ai.cowork'], rpcChannels: [C.sessions.CREATE, C.sessions.SEND_MESSAGE, C.threads.SEND_MESSAGE] },
     enforcedIn: 'the runner, through the heartbeat (scheduled runs and automatic resumes, RUN-08)',
   },
   {

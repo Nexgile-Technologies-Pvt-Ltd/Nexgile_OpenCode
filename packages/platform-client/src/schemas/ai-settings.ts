@@ -278,6 +278,34 @@ export type PutAiHostedModelBody = z.input<typeof PutAiHostedModelBody>
 const KEY_IN_BODY = 'the body holds an API key, which is never stored with an idempotent answer'
 
 export const AI_SETTINGS_ROUTES = {
+  'ai.cowork.models': defineRoute({
+    id: 'ai.cowork.models',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/ai/cowork/models',
+    params: z.strictObject({ orgId: Id }),
+    response: z.strictObject({ models: z.array(AiModelId), defaultModel: AiModelId.nullable() }),
+    auth: 'session',
+    scope: 'org',
+  }),
+  'ai.cowork': defineRoute({
+    id: 'ai.cowork',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/ai/cowork',
+    params: z.strictObject({ orgId: Id }),
+    body: z.strictObject({
+      modelId: AiModelId.optional(),
+      turns: z.array(z.strictObject({
+        question: z.string().min(1).max(64000),
+        answer: z.string().min(1).max(64000),
+      })).max(20),
+      message: z.string().trim().min(1).max(64000),
+    }),
+    response: { kind: 'stream', contentTypes: ['application/x-ndjson'] },
+    auth: 'session',
+    scope: 'org',
+    maxBodyBytes: 512 * 1024,
+    idempotency: { refuse: 'Private prompt and streamed response must never enter the idempotency cache.' },
+  }),
   'ai.connections.list': defineRoute({
     id: 'ai.connections.list',
     method: 'GET',

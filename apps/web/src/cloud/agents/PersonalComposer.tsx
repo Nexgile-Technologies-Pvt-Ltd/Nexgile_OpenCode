@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, Bot, FileText, GitBranch, LoaderCircle, MessagesSquare } from 'lucide-react'
+import { ArrowUp, Bot, FileText, GitBranch, History, LoaderCircle, MessagesSquare } from 'lucide-react'
 import type { Workspace } from '@nexgile/platform-client'
 import { platform } from '../../shell/platform'
 import { whenWorkspaceActive } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useFlag, useSetFlag } from '../../shell/flags'
-import { agentsProblem } from './agents-errors'
-import { newWorkspacePath, workspacePath } from './agents-model'
+import type { AgentsProblem } from './agents-errors'
+import { newWorkspacePath, usagePath, workspacePath } from './agents-model'
+import { CHAT_START_TIMEOUT_MS, chatStartProblem } from './chat-start'
 import { sendFirstMessage } from './first-message'
 import { NoModelNote, useMissingModel } from './NoModelNote'
 import { isUnused } from './unused-workspace'
+import './home-chat.css'
 
 interface ComposerProps {
   workspace: Workspace
@@ -27,8 +29,9 @@ interface ComposerProps {
 export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAddRepository, mayConnectModel }: ComposerProps) {
   const { t } = useTranslation()
   const [text, setText] = useState(draft.text)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [phase, setPhase] = useState<'preparing' | 'sending' | 'sent' | null>(null)
+  const [error, setError] = useState<AgentsProblem | null>(null)
+  const busy = phase !== null
   const starting = useRef<AbortController | null>(null)
   const canRun = workspace.cowork?.canRun
   const noModel = useMissingModel(orgId, isUnused(workspace))
@@ -38,33 +41,82 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
     if (!text.trim() || !canRun || starting.current) return
     const controller = new AbortController()
     starting.current = controller
-    setBusy(true)
-    setError('')
-    // Fly allows five minutes for cold provisioning, followed by the RPC handshake.
-    const timer = setTimeout(() => controller.abort(), 330_000)
+    setPhase('preparing')
+    setError(null)
+    const timer = setTimeout(() => controller.abort(), CHAT_START_TIMEOUT_MS)
     try {
       const href = await sendFirstMessage({
         client: platform, workspaceId: workspace.id, orgId, slug, userId, text, signal: controller.signal,
+        onRunner: () => setPhase('sending'),
       })
       // Finishing a send while another product is visible must not take it over.
       clearTimeout(timer)
+      setPhase('sent')
+      draft.text = ''
       await whenWorkspaceActive(controller.signal)
       if (!controller.signal.aborted) window.location.replace(href)
     } catch (cause) {
-      const problem = agentsProblem(cause, { onWorkspace: true })
-      setError(problem.key === 'web.common.unexpected' ? t('cloud.cowork.startFailed') : t(problem.key, problem.values))
+      setError(chatStartProblem(cause))
       starting.current = null
-      setBusy(false)
+      setPhase(null)
+      draft.input?.focus()
     } finally {
       clearTimeout(timer)
     }
   }
 
   return (
-    <div className="flex h-full flex-col items-center gap-5 overflow-y-auto px-4 py-6 sm:px-6">
-      <h2 className="mt-auto text-center font-serif text-display text-foreground">{t('session.emptyTitleFirst')}</h2>
-      <form className="w-full max-w-2xl" onSubmit={event => { event.preventDefault(); void submit() }}>
-        <div className="rounded-2xl border border-border bg-background p-3 shadow-elev-1 focus-within:border-accent">
+    <div className="flex h-full min-h-0 flex-col" data-personal-chat="">
+      <div className="home-chat-heading justify-between">
+        <h2>{t('cloud.cowork.newChat')}</h2>
+        {canRun && !busy && (workspace.lastActiveAt || error || workspace.state === 'failed') && (
+          <a className="inline-flex items-center gap-1.5 text-label-sm text-accent hover:underline" href={workspacePath(slug, workspace.id)}>
+            <History className="size-4" aria-hidden="true" />
+            {t(workspace.lastActiveAt ? 'cloud.cowork.history' : 'cloud.agents.action.open')}
+          </a>
+        )}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {busy ? (
+          <div className="home-chat-turn">
+            <p dir="auto" className="home-chat-bubble">{text}</p>
+            <p role="status" className="flex items-center gap-2 text-label text-secondary">
+              <LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />
+              {t(phase === 'preparing' ? 'cloud.cowork.sending' : phase === 'sending' ? 'cloud.cowork.sendingMessage' : 'cloud.cowork.waitingForReply')}
+            </p>
+          </div>
+        ) : (
+          <div className="flex min-h-full flex-col items-center justify-center gap-5 px-4 py-6">
+            <h3 className="text-center font-serif text-display text-foreground">{t('session.emptyTitleFirst')}</h3>
+            {!workspace.lastActiveAt && (
+              <StartingPoints orgId={orgId} slug={slug} userId={userId} onPlan={() => {
+                if (!draft.text) {
+                  draft.text = t('cloud.cowork.example')
+                  setText(draft.text)
+                }
+                draft.input?.focus()
+              }} />
+            )}
+          </div>
+        )}
+      </div>
+      <form className="mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-2 pt-3 sm:px-6" onSubmit={event => { event.preventDefault(); void submit() }}>
+        {canRun && noModel && (
+          <div className="mb-3">
+            <NoModelNote orgSlug={slug} mayConnect={mayConnectModel} {...noModel}>{busy ? t('cloud.start.noModel.waits') : undefined}</NoModelNote>
+          </div>
+        )}
+        {!canRun && <p className="mb-3 text-label-sm text-secondary">{t('cloud.cowork.noRunner')}</p>}
+        {error && !error.silent && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-sunken px-3 py-2 text-label-sm">
+            <p role="alert" className="min-w-0 flex-1 text-foreground">
+              {t(error.key, error.values)}
+              {error.usageLink && <> <a className="text-accent underline" href={usagePath(slug)}>{t('cloud.start.usage')}</a></>}
+            </p>
+            {!error.gone && <button type="submit" className="min-h-8 rounded-lg px-2 font-medium text-accent hover:bg-accent-tint">{t('common.retry')}</button>}
+          </div>
+        )}
+        <div className="flex items-end gap-3 rounded-2xl border border-border bg-background py-2 pl-4 pr-2 shadow-elev-1 focus-within:border-accent">
           <textarea
             ref={input => {
               draft.input = input
@@ -74,13 +126,14 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
               }
             }}
             autoFocus
-            rows={3}
-            className="block w-full resize-none bg-transparent px-1 py-0.5 text-copy text-foreground outline-none placeholder:text-tertiary"
+            rows={1}
+            dir="auto"
+            className="min-h-9 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-copy text-foreground outline-none placeholder:text-tertiary [field-sizing:content] max-h-[25dvh]"
             aria-label={t('cloud.cowork.prompt')}
             placeholder={t('cloud.cowork.prompt')}
-            value={text}
+            value={busy ? '' : text}
             readOnly={busy}
-            onChange={event => { draft.text = event.target.value; setText(draft.text) }}
+            onChange={event => { draft.text = event.target.value; setText(draft.text); setError(null) }}
             onKeyDown={event => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
@@ -88,43 +141,19 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
               }
             }}
           />
-          <div className="flex items-center justify-between gap-3 pl-1">
-            <div className="min-w-0 text-label-sm text-secondary" role="status">
-              {busy ? t('cloud.cowork.sending') : canAddRepository ? (
-                <a href={newWorkspacePath(slug)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 hover:bg-fill-hover hover:text-foreground">
-                  <GitBranch className="size-4" aria-hidden="true" />{t('cloud.cowork.repository')}
-                </a>
-              ) : <span className="block truncate">{workspace.name}</span>}
-            </div>
-            <button type="submit" disabled={busy || !canRun || !text.trim()} aria-label={t('cloud.cowork.send')}
-              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-solid text-on-accent disabled:opacity-40">
-              {busy ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowUp className="size-5" />}
-            </button>
-          </div>
+          <button type="submit" disabled={busy || !canRun || !text.trim()} aria-label={t('cloud.cowork.send')}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-solid text-on-accent hover:opacity-90 disabled:opacity-40">
+            <ArrowUp className="size-5" aria-hidden="true" />
+          </button>
         </div>
-        {canRun && noModel && (
-          <div className="mt-3">
-            <NoModelNote orgSlug={slug} mayConnect={mayConnectModel} {...noModel}>{busy ? t('cloud.start.noModel.waits') : undefined}</NoModelNote>
-          </div>
-        )}
-        {!canRun && <p className="mt-3 text-center text-label-sm text-secondary">{t('cloud.cowork.noRunner')}</p>}
-        {error && <p role="alert" className="mt-3 text-center text-label-sm text-destructive">{error}</p>}
+        <div className="flex min-h-9 items-center text-label-sm text-secondary">
+          {canAddRepository && !busy ? (
+            <a href={newWorkspacePath(slug)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 hover:bg-fill-hover hover:text-foreground">
+              <GitBranch className="size-4" aria-hidden="true" />{t('cloud.cowork.repository')}
+            </a>
+          ) : <span className="truncate px-2">{workspace.name}</span>}
+        </div>
       </form>
-      {!workspace.lastActiveAt && !busy && (
-        <StartingPoints orgId={orgId} slug={slug} userId={userId} onPlan={() => {
-          if (!draft.text) {
-            draft.text = t('cloud.cowork.example')
-            setText(draft.text)
-          }
-          draft.input?.focus()
-        }} />
-      )}
-      {canRun && !busy && (workspace.lastActiveAt || error || workspace.state === 'failed') && (
-        <a className="text-label-sm text-accent hover:underline" href={workspacePath(slug, workspace.id)}>
-          {t(workspace.lastActiveAt ? 'cloud.cowork.history' : 'cloud.agents.action.open')}
-        </a>
-      )}
-      <div className="mb-auto" />
     </div>
   )
 }

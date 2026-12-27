@@ -83,6 +83,7 @@ describe('the flag routes', () => {
     expect(session.body.productFlags[ctx.orgA.id]).toEqual({
       'specs.enabled': own.body.flags['specs.enabled'],
       'studio.enabled': own.body.flags['studio.enabled'],
+      'cloud.cowork.direct': own.body.flags['cloud.cowork.direct'],
     })
     expect(session.body.productFlags[ctx.orgB.id]).toBeUndefined()
     // Neither rules nor another organisation's id are in the answer

@@ -4,14 +4,16 @@ import type { Workspace } from '@nexgile/platform-client'
 import { ErrorScreen } from '../../shell/ErrorScreen'
 import { LoadingScreen } from '../../shell/LoadingScreen'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useFlagOffByDefault } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { navigateShell, whenWorkspaceActive } from '../../shell/router'
 import { sessionStore, useKnownSession } from '../../shell/session'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { agentsPath, canCreateWorkspace, canInstallApp, workspacePath } from './agents-model'
 import { PersonalComposer } from './PersonalComposer'
+import { addDirectChat } from './DirectChatMenu'
 import { HomeChat, useHomeChatEntry } from './HomeChat'
+import { CoworkFallback } from './HomeChatFrame'
 import { useHomeChat } from './chat-launch'
 import type { ChatStartState } from './chat-start'
 import { openPersonalWorkspace } from './personal-workspace'
@@ -21,18 +23,25 @@ import { workspacesStoreFor } from './workspaces-store'
 type Entry = { workspace: Workspace | null } | { problem: AgentsProblem }
 const WorkspaceAppPage = lazy(() => import('../../pages/WorkspaceAppPage'))
 
-/** Reserve the default only when the person enters Cowork. No other product starts a runner. */
+/** Direct chat needs no workspace. Keep the runner-only entry for deployments without it. */
 export default function CoworkPage() {
   const { t } = useTranslation()
   const { orgId, slug, role } = useCurrentOrg()
   const userId = useKnownSession().session?.user.id
   const creationOn = useFlag('cloud.workspace.create', orgId)
+  const direct = useFlagOffByDefault('cloud.cowork.direct', orgId)
+  const useDirect = direct === 'on' && canCreateWorkspace(role)
   const [entry, setEntry] = useState<Entry>()
   const chat = useHomeChatEntry()
   const fromHome = !!chat
   useEffect(() => {
     // Home already owns the workspace lookup and the send, even if the runner is warm.
-    if (!userId || fromHome) return
+    if (!userId || fromHome || direct === 'wait') return
+    if (useDirect) {
+      // Populate the switcher and prior chats without reserving or starting a machine.
+      void workspacesStoreFor(orgId).refresh()
+      return
+    }
     const controller = new AbortController()
     void openPersonalWorkspace(platform, workspacesStoreFor(orgId), userId, canCreateWorkspace(role) && creationOn).then(async workspace => {
       await whenWorkspaceActive(controller.signal)
@@ -46,12 +55,13 @@ export default function CoworkPage() {
       if (!controller.signal.aborted) setEntry({ problem: agentsProblem(error) })
     })
     return () => controller.abort()
-  }, [userId, orgId, slug, role, creationOn, fromHome])
+  }, [userId, orgId, slug, role, creationOn, fromHome, direct, useDirect])
 
   if (!userId) return <LoadingScreen label={t('cloud.cowork.opening')} />
   // Mounting the disconnected app here would bind this document to a temporary
   // host and force a full reload to install the real runner a moment later.
   if (chat && !entry) return <HomeChat key={chat.request.key} chat={chat} slug={slug} orgId={orgId} userId={userId} />
+  if (useDirect) return <CoworkApp direct workspace={null} chat={null} userId={userId} canAddRepository={creationOn} />
   if (!entry) return <LoadingScreen label={t('cloud.cowork.opening')} />
   if (!chat && entry && 'problem' in entry) {
     return (
@@ -63,7 +73,7 @@ export default function CoworkPage() {
   return <CoworkApp workspace={entry && 'workspace' in entry ? entry.workspace : null} chat={chat} userId={userId} canAddRepository={creationOn && canCreateWorkspace(role)} />
 }
 
-function CoworkApp({ workspace, chat, userId, canAddRepository }: { workspace: Workspace | null; chat: ChatStartState | null; userId: string; canAddRepository: boolean }) {
+function CoworkApp({ workspace, chat, userId, canAddRepository, direct }: { workspace: Workspace | null; chat: ChatStartState | null; userId: string; canAddRepository: boolean; direct?: boolean }) {
   const { t } = useTranslation()
   const { orgId, slug, role } = useCurrentOrg()
   const hasComposer = !!workspace || !!chat
@@ -72,7 +82,9 @@ function CoworkApp({ workspace, chat, userId, canAddRepository }: { workspace: W
       orgId, orgSlug: slug, role, currentId: workspace?.id ?? null, notRunning: { personal: workspace }, accountHref: '/account',
       signOut: () => void sessionStore.signOut(),
     })
-    if (hasComposer) {
+    if (direct) {
+      addDirectChat(menu, { orgId, slug, userId, mayCreate: canAddRepository, mayConnect: canInstallApp(role) })
+    } else if (hasComposer) {
       // Keep the unsent draft in this tab's app while navigating other panes.
       const draft = { text: '', input: null as HTMLTextAreaElement | null, focus: false }
       // The app is mounted once in a second React root. Observe new Home submissions here too.
@@ -87,8 +99,9 @@ function CoworkApp({ workspace, chat, userId, canAddRepository }: { workspace: W
       }
     }
     return menu
-  }, [orgId, slug, role, workspace, userId, canAddRepository, hasComposer])
-  const pending = chat && <HomeChat key={chat.request.key} chat={chat} slug={slug} orgId={orgId} userId={userId} />
+  }, [orgId, slug, role, workspace, userId, canAddRepository, hasComposer, direct])
+  const pending = direct ? <CoworkFallback orgId={orgId} userId={userId} />
+    : chat && <HomeChat key={chat.request.key} chat={chat} slug={slug} orgId={orgId} userId={userId} />
   return (
     <Suspense fallback={pending ?? <LoadingScreen label={t('cloud.cowork.opening')} />}>
       <WorkspaceAppPage cowork connection={null} workspaceMenu={workspaceMenu} memberId={userId} connectingFallback={pending || undefined} />

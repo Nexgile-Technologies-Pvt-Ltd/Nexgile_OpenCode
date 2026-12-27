@@ -33,6 +33,7 @@ import { cut } from '../identity/store.ts'
 import { runnerMeta, runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { hostedModelGate } from './hosted-model.ts'
 import { createAiSettingsMetrics } from './metrics.ts'
+import { coworkModels, coworkResponse } from './cowork.ts'
 import { AiSettingsService, type AiSettingsActor } from './service.ts'
 
 type Routes = typeof ROUTES
@@ -58,6 +59,8 @@ export function aiSettingsHandlers(
   deps: AppDeps,
   options: AiSettingsHandlerOptions = {},
 ): {
+  'ai.cowork': HandlerDef<Routes['ai.cowork']>
+  'ai.cowork.models': HandlerDef<Routes['ai.cowork.models']>
   'ai.connections.list': HandlerDef<Routes['ai.connections.list']>
   'ai.connections.create': HandlerDef<Routes['ai.connections.create']>
   'ai.connections.update': HandlerDef<Routes['ai.connections.update']>
@@ -73,6 +76,25 @@ export function aiSettingsHandlers(
   const metrics = createAiSettingsMetrics(deps.metrics.registry)
 
   return {
+    'ai.cowork.models': {
+      authz: { action: 'workspace.create', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        noStore(ctx)
+        return coworkModels(orgScope(ctx).tx)
+      },
+    },
+    'ai.cowork': {
+      authz: { action: 'workspace.create', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: { key: 'user', limit: 20, windowSeconds: 60 },
+      audit: { none: 'Private chat content is never audited. Token counts are metered separately.' },
+      async handle(ctx, { params, body }) {
+        noStore(ctx)
+        ctx.responseHeaders.set('X-Accel-Buffering', 'no')
+        return coworkResponse(deps, params.orgId, actorOf(ctx).userId, body, ctx.signal)
+      },
+    },
     'ai.connections.list': {
       authz: { action: 'org.read', orgFrom: 'params.orgId' },
       rateLimit: READS,

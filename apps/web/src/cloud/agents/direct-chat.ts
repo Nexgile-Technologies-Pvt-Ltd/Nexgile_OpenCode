@@ -1,0 +1,284 @@
+import { kindOf } from './chat-files'
+import type { ChatRepository } from './repository-search'
+import { chatStartProblem } from './chat-start'
+import type { AgentsProblem } from './agents-errors'
+
+export type Scope = 'personal' | 'repository'
+export type Turn = {
+  question: string
+  answer: string
+  scope?: Scope
+  model?: string
+  // This is always an app-generated workspace address, never model output.
+  session?: string
+  needsApproval?: boolean
+}
+export type Thread = { id: string; updated: number; turns: Turn[] }
+export type Draft = { text: string; files: readonly File[]; repository?: ChatRepository | null; pickRepository?: boolean }
+type Pending = { text: string; answer: string; model?: string; execution?: boolean; session?: string }
+interface Snapshot {
+  selection: number
+  modelId?: string
+  threads: Thread[]
+  active: string | null
+  pending: Pending | null
+  error: AgentsProblem | null
+  retryExecution?: boolean
+  draft: Draft
+  storageFailed: boolean
+}
+
+const empty = (): Draft => ({ text: '', files: [] })
+const MAX_CHARS = 64_000
+const MAX_CONTEXT = 80_000
+
+/** The API validates the same turn limits. Never send tools, links or system instructions from history. */
+export function contextFor(thread?: Thread) {
+  const turns: { question: string; answer: string }[] = []
+  let remaining = MAX_CONTEXT
+  for (const turn of (thread?.turns ?? []).slice(-20).reverse()) {
+    if (!turn.answer || (turn.scope && !turn.session)) continue
+    remaining -= turn.question.length + turn.answer.length
+    if (remaining < 0) break
+    turns.unshift({ question: turn.question, answer: turn.answer })
+  }
+  return turns
+}
+
+export function supportsDocuments(files: readonly File[]) {
+  return files.every(file => kindOf(file) === 'text')
+}
+
+export async function messageFor({ text, files }: Draft) {
+  if (!supportsDocuments(files) || files.reduce((total, file) => total + file.size, 0) > MAX_CHARS) return null
+  let message = text.trim()
+  for (const file of files) {
+    const content = await file.text()
+    if (content.includes('\0')) return null
+    message += '\n\nAttached document ' + JSON.stringify(file.name) + ':\n' + content
+  }
+  return message.length <= MAX_CHARS ? message : null
+}
+
+const errors: Record<string, string> = {
+  no_model: 'cloud.cowork.direct.noModel',
+  credentials: 'cloud.cowork.direct.credentials',
+  balance: 'cloud.cowork.direct.balance',
+  limited: 'cloud.cowork.direct.limited',
+  timeout: 'cloud.cowork.direct.timeout',
+  provider: 'cloud.cowork.direct.provider',
+}
+
+export async function receive(response: Response, update: (answer: string, model?: string) => void) {
+  const reader = response.body?.getReader()
+  if (!reader) throw new Error('No chat stream')
+  const decoder = new TextDecoder()
+  let answer = '', pending = ''
+  let model: string | undefined
+  try {
+    for (;;) {
+      const chunk = await reader.read()
+      if (chunk.done) throw new Error('Incomplete reply')
+      pending += decoder.decode(chunk.value, { stream: true })
+      const lines = pending.split('\n')
+      pending = lines.pop()!
+      for (const line of lines) {
+        if (!line.trim()) continue
+        const event = JSON.parse(line)
+        if (event.error) return { error: Object.hasOwn(errors, event.error) ? errors[event.error]! : errors.provider! } as const
+        if (event.done) {
+          const scope: Scope | undefined = event.scope === 'personal' || event.scope === 'repository' ? event.scope : undefined
+          if (!scope && !answer.trim()) throw new Error('Empty reply')
+          return { answer, model, scope } as const
+        }
+        if (typeof event.model === 'string') model = event.model
+        if (typeof event.text === 'string') answer += event.text
+        update(answer, model)
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
+}
+
+/** Browser-local, per-member history. Each thread has its own key to avoid overwriting chats in another tab. */
+async function history(owner: string, write?: Thread): Promise<Thread[]> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('nexgile-cowork', 1)
+    open.onupgradeneeded = () => open.result.createObjectStore('threads')
+    open.onerror = open.onblocked = () => reject(new Error('History unavailable'))
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('threads', write ? 'readwrite' : 'readonly')
+      const store = tx.objectStore('threads')
+      const read = write ? undefined : store.getAll(IDBKeyRange.bound([owner, ''], [owner, '\uffff']))
+      if (write) store.put(write, [owner, write.id])
+      tx.oncomplete = () => resolve(read?.result ?? [])
+      tx.onabort = () => reject(new Error('History unavailable'))
+      db.close()
+    }
+  })
+}
+
+type Send = (input: { message: string; modelId?: string; turns: ReturnType<typeof contextFor> }, signal: AbortSignal) => Promise<Response>
+
+/** Owned by the signed-in web tab so switching products never repeats a turn. */
+export class ChatBook {
+  private state: Snapshot = { selection: 0, threads: [], active: null, pending: null, error: null, draft: empty(), storageFailed: false }
+  private listeners = new Set<() => void>()
+  private controller?: AbortController
+  private queued: Draft[] = []
+  private selected = false
+  private readonly ready: Promise<void>
+  focus?: () => void
+
+  constructor(private owner: string, private send: Send) {
+    this.ready = history(owner).then(threads => {
+      const active = this.selected ? null : this.remember()
+      this.set({ threads: threads.sort((a, b) => b.updated - a.updated),
+        ...(active && threads.some(thread => thread.id === active) && { active }) })
+    })
+      .catch(() => this.set({ storageFailed: true }))
+  }
+
+  snapshot = () => this.state
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn)
+    return () => { this.listeners.delete(fn) }
+  }
+
+  private set(change: Partial<Snapshot>) {
+    this.state = { ...this.state, ...change }
+    this.listeners.forEach(fn => fn())
+  }
+
+  current() { return this.state.threads.find(item => item.id === this.state.active) }
+
+  async unfinishedTask() {
+    await this.ready
+    const last = this.current()?.turns.at(-1)
+    return last?.session && !last.answer ? last.session : undefined
+  }
+
+  async finishTask(session: string, answer: string) {
+    const last = this.current()?.turns.at(-1)
+    if (this.controller || !answer.trim() || last?.session !== session || last.answer) return
+    await this.save({ ...last, answer, needsApproval: false }, true)
+  }
+
+  private remember(id?: string | null) {
+    const key = 'cowork-active/' + this.owner
+    try {
+      if (id === undefined) return sessionStorage.getItem(key)
+      if (id) sessionStorage.setItem(key, id)
+      else sessionStorage.removeItem(key)
+    } catch { /* History remains available when tab storage is disabled. */ }
+  }
+
+  edit(draft: Draft) { if (!this.controller) this.set({ draft, error: null, retryExecution: false }) }
+  chooseModel(modelId?: string) { if (!this.controller) this.set({ modelId, error: null }) }
+  select(id: string | null) {
+    if (this.controller) return
+    this.selected = true
+    this.remember(id)
+    this.set({ active: id, draft: empty(), error: null, selection: this.state.selection + 1 })
+    this.focus?.()
+  }
+
+  stop() {
+    this.queued = []
+    const controller = this.controller
+    this.controller = undefined
+    controller?.abort()
+    this.set({ pending: null })
+  }
+
+  private finish(ctrl: AbortController) {
+    if (this.controller !== ctrl) return
+    this.controller = undefined
+    this.set({ pending: null })
+    const next = this.queued.shift()
+    if (next) void this.ask(next, true)
+  }
+
+  private async save(turn: Turn, replace: boolean) {
+    const current = this.current()
+    const thread = {
+      id: current?.id ?? crypto.randomUUID(), updated: Date.now(),
+      turns: [...(current?.turns.slice(0, replace ? -1 : undefined) ?? []), turn],
+    }
+    this.remember(thread.id)
+    this.set({ threads: [thread, ...this.state.threads.filter(item => item.id !== thread.id)], active: thread.id, draft: empty(),
+      pending: turn.session && !turn.answer ? { text: turn.question, answer: '', execution: true, session: turn.session } : null })
+    await history(this.owner, thread).catch(() => this.set({ storageFailed: true }))
+  }
+
+  async ask(draft = this.state.draft, fromHome = false) {
+    if (this.controller) {
+      if (fromHome) this.queued.push(draft)
+      return
+    }
+    if (fromHome && (draft.pickRepository || draft.repository || !draft.text.trim())) {
+      this.select(null)
+      this.edit(draft)
+      return
+    }
+    if (!draft.text.trim()) return
+    if (fromHome) {
+      this.selected = true
+      this.remember(null)
+    }
+    const ctrl = this.controller = new AbortController()
+    this.set({ draft, pending: { text: draft.text, answer: '' }, error: null, retryExecution: false, ...(fromHome && { active: null, selection: this.state.selection + 1 }) })
+    try {
+      await this.ready
+      const message = await messageFor(draft)
+      if (ctrl.signal.aborted) return
+      if (!message) {
+        this.set({ error: { key: 'cloud.cowork.direct.document' } })
+        return
+      }
+      const { modelId } = this.state
+      const response = await this.send({ message, turns: contextFor(this.current()), ...(modelId && { modelId }) }, ctrl.signal)
+      const result = await receive(response, (answer, model) => {
+        if (!ctrl.signal.aborted) this.set({ pending: { text: draft.text, answer, model } })
+      })
+      if (ctrl.signal.aborted) return
+      if ('error' in result && result.error) this.set({ error: { key: result.error } })
+      else if ('answer' in result && typeof result.answer === 'string') {
+        await this.save({ question: message, answer: result.answer, scope: result.scope, model: result.model }, false)
+      }
+    } catch (cause) {
+      if (!ctrl.signal.aborted) {
+        const problem = chatStartProblem(cause)
+        this.set({ error: problem.key === 'cloud.cowork.startFailed' ? { key: errors.provider! } : problem })
+      }
+    } finally {
+      this.finish(ctrl)
+    }
+  }
+
+  /** Only a user's explicit execution action calls this. A model can offer it, never start it. */
+  async run(task: Draft, execute: (signal: AbortSignal) => Promise<{ session: string; reply?: Promise<{ answer: string; needsApproval?: boolean }> }>, offer?: Turn) {
+    if (this.controller || !task.text.trim()) return
+    const ctrl = this.controller = new AbortController()
+    this.set({ pending: { text: task.text, answer: '', execution: true }, error: null })
+    try {
+      await this.ready
+      ctrl.signal.throwIfAborted()
+      const { session, reply } = await execute(ctrl.signal)
+      if (ctrl.signal.aborted) return
+      // Persist the session as soon as the runner accepts it. Reloading or
+      // leaving while a command is running must never send the command again.
+      const started: Turn = { question: task.text, answer: '', scope: 'personal', session }
+      await this.save(started, !!offer)
+      if (!reply || ctrl.signal.aborted) return
+      const result = await reply
+      if (!ctrl.signal.aborted) await this.save({ ...started, ...result }, true)
+    } catch (cause) {
+      if (!ctrl.signal.aborted) this.set({ error: chatStartProblem(cause), retryExecution: true })
+    } finally {
+      this.finish(ctrl)
+    }
+  }
+}

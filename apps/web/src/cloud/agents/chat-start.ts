@@ -47,6 +47,12 @@ export class ChatProblem extends Error {
   }
 }
 
+/** Keep the same actionable failure for a first turn from Home or Cowork. */
+export function chatStartProblem(error: unknown): AgentsProblem {
+  const problem = error instanceof ChatProblem ? error.problem : agentsProblem(error, { onWorkspace: true })
+  return problem.key === 'web.common.unexpected' ? { key: 'cloud.cowork.startFailed' } : problem
+}
+
 export interface ChatStartState {
   request: ChatRequest
   step: ChatStep
@@ -126,8 +132,7 @@ export class ChatStarter {
       if (mine() && this.state) this.set({ ...this.state, href })
     } catch (error) {
       if (!mine() || !this.state) return
-      const known = error instanceof ChatProblem ? error.problem : agentsProblem(error, { onWorkspace: true })
-      this.set({ ...this.state, problem: known.key === 'web.common.unexpected' ? { key: 'cloud.cowork.startFailed' } : known })
+      this.set({ ...this.state, problem: chatStartProblem(error) })
     } finally {
       clearTimeout(timer)
       if (mine()) this.running = null

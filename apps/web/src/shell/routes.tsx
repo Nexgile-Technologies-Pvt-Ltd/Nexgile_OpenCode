@@ -10,7 +10,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
 import type { FlagKey } from '@nexgile/platform-client'
-import { loadSpecsStrings, loadStudioStrings } from '../app-strings'
+import { loadAppStrings, loadSpecsStrings, loadStudioStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
@@ -44,7 +44,6 @@ export type ShellRouteName =
   | 'unsubscribe'
   | 'orgHome'
   | 'home'
-  | 'coworkStart'
   | 'agents'
   | 'cowork'
   | 'agentsNew'
@@ -126,7 +125,7 @@ const StudioArea = lazy(loadStudio)
 // connections until the chosen product actually renders.
 const productLoaders = {
   home: loadHome,
-  agents: () => Promise.all([loadCowork(), import('../pages/WorkspaceAppPage')]),
+  agents: () => Promise.all([loadCowork(), import('../pages/WorkspaceAppPage'), loadAppStrings(i18n)]),
   specs: loadSpecs,
   studio: loadStudio,
 }
@@ -185,7 +184,6 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // The first page after a sign-in (docs/cloud/home.md)
   { name: 'home', pattern: '/o/:orgSlug/home', page: HomePage, signIn: true, area: 'home' },
   // A chat begins with its first message, not with a workspace
-  { name: 'coworkStart', pattern: '/o/:orgSlug/agents/start', page: lazy(() => import('../cloud/agents/StartChatPage')), signIn: true, area: 'agents' },
   // Cowork opens the personal app. The switcher and old links still reach the workspace list.
   { name: 'agents', pattern: '/o/:orgSlug/agents', page: AgentsHomePage, signIn: true, area: 'agents' },
   { name: 'cowork', pattern: '/o/:orgSlug/agents/open', page: CoworkPage, signIn: true, area: 'workspace' },

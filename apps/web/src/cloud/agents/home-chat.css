@@ -11,6 +11,36 @@
   border-bottom: 1px solid var(--border);
 }
 .home-chat-pane { flex: 1; min-width: 0; overflow-y: auto; background: var(--background); }
+[data-direct-answer] [data-answer-body] { font-size: inherit; line-height: 1.6; }
+.direct-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  min-height: 1.875rem;
+  padding-inline: .375rem;
+  border-radius: .5rem;
+  color: color-mix(in srgb, var(--foreground) 82%, transparent);
+  font-size: var(--fs-label-sm);
+  font-weight: 400;
+}
+.direct-action svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+.direct-action svg.lucide-chevron-down { width: .8125rem; }
+.direct-action:is(:hover, [aria-expanded=true]):enabled { background: var(--surface-sunken); color: var(--foreground); }
+.direct-action:disabled { opacity: .45; }
+.direct-picker {
+  position: absolute;
+  inset-inline: 1.5rem;
+  inset-block-end: 100%;
+  z-index: 5;
+  max-height: min(55dvh, 30rem);
+  overflow: auto;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: 0 8px 30px rgb(0 0 0 / .09);
+}
+.direct-picker:not(:has(.chat-where)) { max-width: 22rem; margin-inline-start: auto; }
 .home-chat-turn {
   display: flex;
   flex-direction: column;

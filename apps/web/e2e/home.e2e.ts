@@ -44,7 +44,7 @@ test('the first day of an owner: the box, the products and what is left to set u
   await expect(page.locator('header [data-product-link="home"]')).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-home="first"]')).toBeVisible()
   await expect(box(page)).toBeVisible()
-  await expect(page.locator('[data-home-product="agents"]')).toHaveAttribute('href', `/o/${org.slug}/agents/start`)
+  await expect(page.locator('[data-home-product="agents"]')).toHaveAttribute('href', `/o/${org.slug}/agents/open`)
   await expect(page.locator('[data-home-product="specs"]')).toHaveAttribute('href', `/o/${org.slug}/specs/start`)
 
   // The list of what is left: each step with its page, put away and brought back in this browser
@@ -229,6 +229,12 @@ test('a page that does not load says so and is there again after one press', asy
 })
 
 test('a chat that cannot begin keeps its message, and another page can be looked at meanwhile', async ({ page, org, consoleGuard }) => {
+  // Exercise the fallback deployment that sends every message through a runner.
+  await page.route(url => url.pathname === `/api/v1/orgs/${org.id}/flags`, async route => {
+    const response = await route.fetch()
+    const body = await response.json()
+    await route.fulfill({ response, json: { ...body, flags: { ...body.flags, 'cloud.cowork.direct': false } } })
+  })
   consoleGuard.allow(/status of 503/)
   const mine = workspace({ name: 'Chats', repositories: [], owner: { userId: org.owner.userId, displayName: 'Olivia Owner', left: false }, lastActiveAt: null, cowork: { canRun: true } })
   let release!: () => void

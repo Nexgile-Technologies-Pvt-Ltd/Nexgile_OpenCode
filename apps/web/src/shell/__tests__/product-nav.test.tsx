@@ -50,7 +50,7 @@ function links(html: string): { area: string; href: string; current: boolean; te
 describe('productAreaOf', () => {
   test('Home for the first page, Agents for the Agents home and every page under it, Specs for every Specs page', () => {
     for (const path of ['/o/acme-dev/home', '/o/acme-dev/home/', '/o/home/home']) expect(productAreaOf(path), path).toBe('home')
-    for (const path of ['/o/acme-dev/agents', '/o/acme-dev/agents/start', '/o/acme-dev/agents/new', '/o/acme-dev/agents/w/0190a9b2-0000-7000-8000-00000000000a', '/o/acme-dev/agents/w/0190a9b2-0000-7000-8000-00000000000a/creation']) {
+    for (const path of ['/o/acme-dev/agents', '/o/acme-dev/agents/open', '/o/acme-dev/agents/new', '/o/acme-dev/agents/w/0190a9b2-0000-7000-8000-00000000000a', '/o/acme-dev/agents/w/0190a9b2-0000-7000-8000-00000000000a/creation']) {
       expect(productAreaOf(path), path).toBe('agents')
     }
     for (const path of ['/o/acme-dev/specs', '/o/acme-dev/specs/p/NC', '/o/acme-dev/specs/p/NC/s/dark-mode/design', '/o/a%20b/specs']) {

@@ -1,6 +1,7 @@
 /** The three products as the first page shows them: their icon, their words and where one starts in them. */
 import { Bot, FileText, MessagesSquare, type LucideIcon } from 'lucide-react'
 import type { WorkArea } from '@nexgile/platform-client'
+import { coworkPath } from '../cloud/agents/agents-model'
 import type { HomeProduct } from './suggest-product'
 
 interface ProductWords {
@@ -20,10 +21,10 @@ export const PRODUCTS: Readonly<Record<HomeProduct, ProductWords>> = {
   studio: { Icon: Bot, name: 'web.shell.products.studio', does: 'web.home.products.studio.does', start: 'web.home.products.studio.start', reason: 'web.home.products.studio.reason' },
 }
 
-const START = { agents: 'agents/start', specs: 'specs/start', studio: 'studio/start' } as const
+const START = { specs: 'specs/start', studio: 'studio/start' } as const
 
 /** The page of the product that begins with the person's words (`draft.ts`). */
-export const startPath = (orgSlug: string, product: HomeProduct): string => `/o/${encodeURIComponent(orgSlug)}/${START[product]}`
+export const startPath = (orgSlug: string, product: HomeProduct): string => product === 'agents' ? coworkPath(orgSlug) : `/o/${encodeURIComponent(orgSlug)}/${START[product]}`
 
 const FIRST: Readonly<Record<WorkArea, readonly HomeProduct[]>> = {
   product: ['specs', 'agents', 'studio'],

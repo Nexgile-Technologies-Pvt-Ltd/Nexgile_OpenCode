@@ -57,7 +57,7 @@ export class FlagsStore {
   /** Changes whenever an answer changes what a flag reads. */
   readonly snapshot = (): number => this.version
 
-  /** Apply the two product flags before the shell sees a new session. Full flag reads
+  /** Apply the product flags before the shell sees a new session. Full flag reads
    * still run in the background, and a previous sign-in cannot update the next one. */
   setSession(me: Me | null): void {
     const id = me?.session.id
@@ -75,7 +75,8 @@ export class FlagsStore {
         const products = me.productFlags[orgId]
         if (suspended || !products) continue
         const previous = this.values.get(orgId)
-        if (previous?.['specs.enabled'] === products['specs.enabled'] && previous?.['studio.enabled'] === products['studio.enabled']) continue
+        if (previous?.['specs.enabled'] === products['specs.enabled'] && previous?.['studio.enabled'] === products['studio.enabled']
+          && previous?.['cloud.cowork.direct'] === products['cloud.cowork.direct']) continue
         this.values.set(orgId, { ...previous, ...products })
         changed = true
       }

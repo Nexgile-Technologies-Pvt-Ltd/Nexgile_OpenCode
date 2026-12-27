@@ -109,8 +109,8 @@ its crash reports.
 | `/oauth/done` | Placeholder | WEB-16 | auth |
 | `/oauth/consent`, `/oauth/error` | Placeholder | HND-06 | auth |
 | `/o/:orgSlug/home` | What waits for the person, the box to start something, what goes on (`home/HomePage.tsx`, [home.md](../../docs/cloud/home.md)) | Home | home |
-| `/o/:orgSlug/agents/start` | A chat that begins before there is a workspace (`cloud/agents/StartChatPage.tsx`) | Home | agents |
 | `/o/:orgSlug/agents` | Agents home (`cloud/agents/AgentsHomePage.tsx`) | WEB-04 | agents |
+| `/o/:orgSlug/agents/open` | Cowork (`cloud/agents/CoworkPage.tsx`). Direct chat uses the shared composer without starting a runner. See [Home and Cowork](../../docs/cloud/home.md#cowork-begins-with-a-chat). | Home | agents |
 | `/o/:orgSlug/agents/new` | New workspace (`cloud/agents/NewWorkspacePage.tsx`; flag `cloud.workspace.create`) | WEB-04 | agents |
 | `/o/:orgSlug/agents/w/:workspaceId` | The shared app on the workspace's runner, through the platform's gateway (`cloud/agents/WorkspacePage.tsx`) | WEB-05 | workspace |
 | `/o/:orgSlug/agents/w/:workspaceId/creation` | A creation in a tab of its own (Open in browser): the workspace page with only the creation's view (`WorkspaceCreationPage`) | WEB-05, WEB-09 | frames |

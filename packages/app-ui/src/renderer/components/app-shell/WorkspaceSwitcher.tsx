@@ -58,6 +58,7 @@ function HostMenuWorkspaceSwitcher({ menu, open, variant = 'sidebar', isCollapse
   const { t } = useTranslation()
   const { items, allHref, newHref, accountHref, signOut } = menu.useItems()
   const current = items.find(item => item.current)
+  const name = current?.name ?? (menu.ChatHistory ? t('cloud.cowork.direct.chats') : undefined)
   const icon = useWorkspaceIcon(open)
   const go = (href: string) => window.location.assign(href)
   return (
@@ -75,12 +76,12 @@ function HostMenuWorkspaceSwitcher({ menu, open, variant = 'sidebar', isCollapse
           )}
         >
           <span aria-hidden className="contents">
-            <WorkspaceAvatar workspaceId={current?.id} workspaceName={current?.name} src={icon} className="size-5 rounded-sm shadow-elev-0" fallbackClassName="rounded-sm" />
+            <WorkspaceAvatar workspaceId={current?.id} workspaceName={name} src={icon} className="size-5 rounded-sm shadow-elev-0" fallbackClassName="rounded-sm" />
           </span>
           {!isCollapsed && (
             <>
               <span className="sr-only">{t('workspace.selectWorkspace')}: </span>
-              <span className="truncate min-w-0 text-left">{current?.name ?? t('cloud.agents.switcher.all')}</span>
+              <span className="truncate min-w-0 text-left">{name ?? t('cloud.agents.switcher.all')}</span>
               <ChevronDown data-slot="chevron" className="size-3.5 text-tertiary shrink-0" />
             </>
           )}

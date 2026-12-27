@@ -19,7 +19,7 @@ import { attachmentOf } from './chat-files'
 import { ChatProblem } from './chat-start'
 import { isPersonalWorkspace } from './personal-workspace'
 import { isWorkspaceStatus } from './startup-phases'
-import { repositoryProblemKeys } from './state-labels'
+import { repositoryProblemKeys, workspaceErrorKey, WORKSPACE_ERROR_UNKNOWN_KEY } from './state-labels'
 import type { AgentsClient } from './workspaces-store'
 
 /** How often a checkout that is on its way is asked for. */
@@ -54,11 +54,16 @@ export async function sendFirstMessage(args: FirstMessage): Promise<string> {
   const { client, orgId, slug, workspaceId, userId, text, repository, signal } = args
   const connection = await connectToCloudWorkspace({
     client, orgId, workspaceId, signal,
+    retryFailedOnEntry: repository === undefined,
     onWorkspace(ws) {
       if (!mayUse(ws, userId, repository)) throw new Error('The workspace is not one for this chat')
     },
     onStatus(status) {
-      if (status.kind === 'failed') throw status.refusedStart ?? new Error(status.code)
+      if (status.kind !== 'failed') return
+      if (status.refusedStart) throw status.refusedStart
+      const key = workspaceErrorKey(status.code)
+      if (key !== WORKSPACE_ERROR_UNKNOWN_KEY) throw new ChatProblem({ key })
+      throw Object.assign(new Error(status.code), { code: status.code })
     },
   })
   signal.throwIfAborted()
@@ -125,5 +130,47 @@ export async function sendFirstMessage(args: FirstMessage): Promise<string> {
   } finally {
     signal.removeEventListener('abort', abort)
     if (!transferred) host.dispose()
+  }
+}
+
+/** Keep the first execution reply in Cowork. The workspace conversation remains
+ * the place to handle approvals, setup, and longer-running tasks. Subscribe
+ * before sendMessage because a fast result can arrive before the RPC returns. */
+export async function executeInChat(args: Omit<FirstMessage, 'onSession' | 'keepConnection'>) {
+  type Result = { answer: string; needsApproval?: boolean }
+  let finish!: (result: Result) => void
+  const reply = new Promise<Result>(resolve => { finish = resolve })
+  let unsubscribe: (() => void) | undefined
+  let connection: WebHost | undefined
+  try {
+    const session = await sendFirstMessage({
+      ...args,
+      onSession(host, id) {
+        unsubscribe = host.api.onSessionEvent(event => {
+          if (event.sessionId !== id) return
+          if (event.type === 'text_complete' && !event.isIntermediate && !event.parentToolUseId) finish({ answer: event.text })
+          if (event.type === 'permission_request') finish({ answer: '', needsApproval: true })
+          if (['error', 'typed_error', 'auth_request', 'interrupted', 'complete'].includes(event.type)) finish({ answer: '' })
+        })
+      },
+      keepConnection(host) {
+        if (!unsubscribe) return false
+        connection = host
+        return true
+      },
+    })
+    if (!connection) return { session }
+    const stop = () => finish({ answer: '' })
+    const timer = setTimeout(stop, 120_000)
+    if (args.signal.aborted) stop()
+    else args.signal.addEventListener('abort', stop, { once: true })
+    return { session, reply: reply.finally(() => {
+      clearTimeout(timer)
+      args.signal.removeEventListener('abort', stop)
+      unsubscribe?.()
+      connection?.dispose()
+    }) }
+  } finally {
+    if (!connection) unsubscribe?.()
   }
 }

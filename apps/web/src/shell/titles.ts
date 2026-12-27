@@ -44,7 +44,6 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   agents: 'web.titles.agents',
   home: 'web.titles.home',
   cowork: 'web.titles.cowork',
-  coworkStart: 'web.titles.coworkStart',
   agentsNew: 'web.titles.newWorkspace',
   // WEB-05's own title
   workspace: null,

@@ -1,0 +1,283 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ChevronDown, DatabaseZap, Folder, LoaderCircle, ShieldCheck, Terminal, X } from 'lucide-react'
+import { createIdempotencyKey } from '@nexgile/platform-client'
+import { FreeFormInput } from '@/components/app-shell/input/FreeFormInput'
+import type { RichTextInputHandle } from '@/components/ui/rich-text-input'
+import { NewChatEmptyState } from '@/components/app-shell/chat-display/TranscriptStates'
+import { NewChatSuggestions } from '@/components/app-shell/chat-display/NewChatSuggestions'
+import { pickNewChatSuggestions, newChatSuggestionMessage } from '@/components/app-shell/chat-display/new-chat-suggestions'
+import { AnswerMarkdown } from '../../specs/agent/chat/AnswerMarkdown'
+import { platform } from '../../shell/platform'
+import { navigateShell, workspaceVisibility } from '../../shell/router'
+import { settingsPath } from '../../settings/registry'
+import { workspacePath, usagePath } from './agents-model'
+import { addFiles } from './chat-files'
+import { contextFor, type Draft, type Turn } from './direct-chat'
+import { onHomeMessage, takeHomeMessage } from './direct-home'
+import { CHAT_START_TIMEOUT_MS, ChatProblem } from './chat-start'
+import { defaultSettings, keepLimit } from './chat-settings'
+import { openChatWorkspace } from './chat-workspace'
+import { isPersonalWorkspace } from './personal-workspace'
+import { workspaceWith, type ChatRepository } from './repository-search'
+import { executeInChat } from './first-message'
+import { workspacesStoreFor } from './workspaces-store'
+import { CodePicker } from './CodePicker'
+import { ChatSetForYou } from './ChatSetForYou'
+import { NoModelNote, useMissingModel } from './NoModelNote'
+import { DirectChatHeader } from './DirectChatHeader'
+import type { Props } from './DirectChatMenu'
+import './home-chat.css'
+
+const suggestions = pickNewChatSuggestions([])
+
+export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayConnect }: Props) {
+  const { t } = useTranslation()
+  const { active, pending, error, draft, storageFailed, retryExecution, modelId, selection } = useSyncExternalStore(book.subscribe, book.snapshot)
+  const store = workspacesStoreFor(orgId)
+  const { items } = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const [repository, setRepository] = useState<ChatRepository | null>(null)
+  const [settings, setSettings] = useState(defaultSettings)
+  const [panel, setPanel] = useState<'repository' | 'model' | 'mode' | null>(null)
+  const [models, setModels] = useState<{ models: string[]; defaultModel: string | null }>()
+  const [fileError, setFileError] = useState('')
+  const input = useRef<RichTextInputHandle>(null)
+  const transcript = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
+  const thread = book.current()
+  const last = thread?.turns.at(-1)
+  const busy = !!pending
+  const model = modelId ?? models?.defaultModel ?? pending?.model ?? last?.model
+  const offer = last?.scope && !last.session ? last : undefined
+  const invalidModel = error?.key === 'cloud.cowork.direct.noModel' || error?.key === 'cloud.cowork.direct.credentials'
+  const existing = repository ? workspaceWith(items, userId, repository.id) : items.find(ws => isPersonalWorkspace(ws, userId)) ?? null
+  const owner = userId + '/' + orgId
+  const missing = useMissingModel(orgId, models?.models.length === 0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    platform.call('ai.cowork.models', { params: { orgId } }, { signal: controller.signal })
+      .then(result => {
+        if (controller.signal.aborted) return
+        setModels(result)
+        const chosen = book.snapshot().modelId
+        if (chosen && !result.models.includes(chosen)) book.chooseModel()
+      }).catch(() => { /* A failed metadata lookup must not block the default chat. */ })
+    return () => controller.abort()
+  }, [orgId, book, invalidModel])
+
+  useEffect(() => {
+    setRepository(null)
+    setPanel(null)
+    setFileError('')
+  }, [selection])
+
+  useEffect(() => {
+    const consume = () => {
+      if (!workspaceVisibility.isActive()) return
+      const message = takeHomeMessage(owner)
+      if (!message) return
+      void book.ask({
+        text: message.text, files: message.files ?? [], repository: message.repository,
+        pickRepository: !!(message.repository || message.isWhereAsked),
+      }, true)
+    }
+    book.focus = () => input.current?.focus()
+    const stop = onHomeMessage(consume)
+    consume()
+    return () => { stop(); book.focus = undefined }
+  }, [book, owner])
+
+  // Home can request the picker, but choosing a repository alone never starts a runner.
+  useEffect(() => {
+    if (!draft.pickRepository || busy) return
+    setRepository(draft.repository ?? null)
+    setPanel('repository')
+    book.edit({ text: draft.text, files: draft.files })
+  }, [book, draft, busy])
+
+  useEffect(() => { follow.current = true }, [active, busy])
+  useEffect(() => {
+    const pane = transcript.current
+    if (pane && follow.current) pane.scrollTop = pane.scrollHeight
+  }, [active, pending, last])
+  useEffect(() => {
+    if (!busy && workspaceVisibility.isActive()) input.current?.focus()
+  }, [busy, active])
+  const edit = useCallback((text: string) => {
+    const current = book.snapshot()
+    if (current.selection === selection && !current.pending) book.edit({ ...current.draft, text })
+  }, [book, selection])
+
+  const workspaceFor = async (task: Draft, signal: AbortSignal) => {
+    const workspace = await openChatWorkspace({
+      client: platform, store, userId, mayCreate, signal,
+      request: { ...task, owner, repository, settings, key: createIdempotencyKey() },
+    })
+    signal.throwIfAborted()
+    if (!workspace || (!repository && !workspace.cowork?.canRun)) throw new ChatProblem({ key: 'cloud.cowork.noRunnerHere' })
+    return workspace
+  }
+
+  function run(task: Draft, turn?: Turn) {
+    if (turn?.scope === 'repository' && !repository) {
+      book.edit(task)
+      setPanel('repository')
+      return
+    }
+    setPanel(null)
+    const prior = contextFor(thread).slice(-4)
+    void book.run(task, async signal => {
+      const workspace = await workspaceFor(task, signal)
+      const context = prior.length ? '\n\nPrevious discussion for context only:\n' + JSON.stringify(prior).slice(-16000) : ''
+      return executeInChat({
+        client: platform, orgId, slug, userId, workspaceId: workspace.id, repository: repository?.fullName,
+        text: task.text + context, files: task.files, costLimitUsd: settings.limitUsd,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(CHAT_START_TIMEOUT_MS)]),
+      })
+    }, turn)
+  }
+
+  const toggle = (key: NonNullable<typeof panel>) => setPanel(panel === key ? null : key)
+  const toolbar = <>
+    <button type="button" className="direct-action" aria-label={t('cloud.cowork.direct.settings')} title={t('cloud.cowork.direct.settings')}
+      disabled={busy} onClick={() => toggle('repository')}><DatabaseZap /></button>
+    <button type="button" className="direct-action min-w-0" disabled={busy} onClick={() => toggle('repository')}
+      aria-label={t('cloud.cowork.repository')} title={t('cloud.cowork.repository')} aria-expanded={panel === 'repository'}>
+      <Folder /><span className="hidden truncate sm:inline">{repository?.fullName ?? t('cloud.cowork.direct.workspace')}</span><ChevronDown />
+    </button>
+    {draft.text.trim() && !busy && !repository && <button type="button" className="direct-action shrink-0"
+      aria-label={t('cloud.cowork.direct.run')} title={t('cloud.cowork.direct.run')}
+      onClick={() => run(draft, offer?.question === draft.text ? offer : undefined)}>
+      <Terminal /><span className="hidden sm:inline">{t('cloud.cowork.direct.run')}</span>
+    </button>}
+    <div className="flex-1" />
+    <button type="button" className="direct-action shrink-0 !text-accent" disabled={busy} aria-expanded={panel === 'mode'}
+      onClick={() => toggle('mode')}><ShieldCheck />{t(repository ? 'cloud.cowork.direct.code' : 'cloud.cowork.direct.auto')}</button>
+    {!repository && <button type="button" className="direct-action max-w-[46%]" disabled={busy} onClick={() => toggle('model')}
+      aria-expanded={panel === 'model'} aria-label={t('cloud.cowork.direct.models')}>
+      <span className="truncate">{model ?? t('cloud.cowork.direct.models')}</span><ChevronDown />
+    </button>}
+  </>
+
+  return (
+    <section className="flex h-full min-h-0 min-w-0 flex-col" data-direct-chat="" onKeyDown={event => {
+      if (event.key === 'Escape' && panel) { setPanel(null); input.current?.focus() }
+    }}>
+      <DirectChatHeader slug={slug} thread={thread} model={model} repository={repository?.fullName}
+        busy={busy} mayConnect={mayConnect} onOpenWorkspace={async () => {
+          const workspace = await workspaceFor(draft, AbortSignal.timeout(CHAT_START_TIMEOUT_MS))
+          if (workspaceVisibility.isActive() && transcript.current) navigateShell(workspacePath(slug, workspace.id))
+        }} />
+      <div ref={transcript} className="min-h-0 flex-1 overflow-y-auto" onPointerDown={() => setPanel(null)}
+        onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72 }}>
+        {!thread && !busy && <div className="relative h-full min-h-52">
+          <NewChatEmptyState>
+            <NewChatSuggestions suggestions={suggestions} onSelect={suggestion => {
+              edit(newChatSuggestionMessage(suggestion, (key, opts) => t(key, opts)))
+              if (!repository) setPanel('repository')
+              input.current?.focus()
+            }} />
+          </NewChatEmptyState>
+        </div>}
+        {(thread || pending) && <div className="home-chat-turn">
+          {thread?.turns.map((turn, index) => <div key={index} className="flex min-w-0 flex-col gap-5">
+            <p className="home-chat-bubble" dir="auto">{turn.question.split('\n\nAttached document ')[0]}</p>
+            {turn.answer && <div className="min-w-0 overflow-x-auto [overflow-wrap:anywhere]" data-direct-answer="">
+              <AnswerMarkdown text={turn.answer} citations={[]} place={null} />
+            </div>}
+            {turn.session && !turn.answer && pending?.session !== turn.session && (
+              <p role="status" className="text-label text-secondary">
+                {t(turn.needsApproval ? 'cloud.cowork.direct.approval' : 'cloud.cowork.direct.checkTask')}
+              </p>
+            )}
+            {turn.session && turn.session.startsWith('/o/' + encodeURIComponent(slug) + '/agents/w/') && (
+              <a href={turn.session} className="self-start text-label text-accent hover:underline">{t('cloud.cowork.direct.openTask')}</a>
+            )}
+            {turn.scope && !turn.session && <p className="text-label text-secondary">{t(turn.scope === 'repository' ? 'cloud.cowork.direct.needsRepo' : 'cloud.cowork.direct.needsRunner')}</p>}
+            {turn === offer && !busy && !draft.text.trim() && <button type="button" onClick={() => run({ text: turn.question, files: [] }, turn)}
+              className="self-start rounded-lg bg-accent-solid px-4 py-2 text-label font-medium text-on-accent">
+              {t(turn.scope === 'repository' ? 'cloud.cowork.repository' : 'cloud.cowork.direct.run')}
+            </button>}
+          </div>)}
+          {pending && <>
+            {!pending.session && (!pending.execution || pending.text !== offer?.question) && <p className="home-chat-bubble" dir="auto" data-direct-message="">{pending.text}</p>}
+            {pending.answer ? <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.answer}</p> : (
+              <p role="status" className="flex items-center gap-2 text-label text-secondary">
+                <LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />
+                {t(pending.execution && !pending.session ? 'cloud.cowork.direct.preparing' : 'cloud.cowork.waitingForReply')}
+              </p>
+            )}
+          </>}
+        </div>}
+      </div>
+      <div className="relative mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-2 pt-3 sm:px-6">
+        {panel && !busy && <section className="direct-picker" role="dialog" aria-label={t('cloud.cowork.direct.' + panel)}>
+          <div className="flex items-center justify-between gap-3 px-4 py-2">
+            <h3 className="text-label font-medium">{t('cloud.cowork.direct.' + panel)}</h3>
+            <button type="button" className="direct-action" aria-label={t('common.close')} onClick={() => {
+              setPanel(null)
+              input.current?.focus()
+            }}><X /></button>
+          </div>
+          {panel === 'repository' ? <>
+            <div className="chat-where" data-chat-code="">
+              <CodePicker orgId={orgId} orgSlug={slug} userId={userId} value={repository} onChange={setRepository} mayConnect={mayConnect} />
+              <ChatSetForYou orgSlug={slug} repository={repository} existing={existing} settings={settings} onChange={next => {
+                if (next.limitUsd !== settings.limitUsd) keepLimit(next.limitUsd)
+                setSettings(next)
+              }} />
+            </div>
+            <div className="flex items-center justify-end gap-3 px-4 py-2 text-label-sm">
+              {repository && <span className="truncate">{t('cloud.cowork.direct.confirmRepo', { name: repository.fullName })}</span>}
+              <button type="button" className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent"
+                onClick={() => { setPanel(null); input.current?.focus() }}>{t('common.done')}</button>
+            </div>
+          </> : panel === 'mode' ? <p className="px-4 pb-4 text-label text-secondary">{t(repository ? 'cloud.cowork.direct.repoMode' : 'cloud.cowork.direct.autoMode')}</p>
+            : <div className="grid gap-1 p-2 pt-0">
+              {models?.models.map(id => <button key={id} type="button" aria-pressed={model === id}
+                className="rounded-lg px-3 py-2 text-start text-label hover:bg-fill-hover aria-pressed:bg-accent-tint aria-pressed:text-accent"
+                onClick={() => { book.chooseModel(id); setPanel(null); input.current?.focus() }}>{id}</button>)}
+              {!models?.models.length && <p className="px-2 text-label-sm text-secondary">{t(models ? 'cloud.cowork.direct.noModel' : 'cloud.cowork.direct.modelFallback')}</p>}
+              {mayConnect && <a href={settingsPath(slug, 'ai')} className="px-3 py-2 text-label-sm text-accent">{t('cloud.cowork.direct.settingsAI')}</a>}
+            </div>}
+        </section>}
+        {storageFailed && <p className="mb-2 text-label-sm text-secondary">{t('cloud.cowork.direct.temporary')}</p>}
+        {missing && !error && <NoModelNote orgSlug={slug} mayConnect={mayConnect} {...missing} />}
+        {fileError && <p role="alert" className="chat-files-problem mb-2 text-label-sm text-destructive">{fileError}</p>}
+        {error && !error.silent && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-sunken px-3 py-2 text-label-sm">
+          <p role="alert">{t(error.key, error.values)}</p>
+          {error.usageLink && <a className="text-accent underline" href={usagePath(slug)}>{t('cloud.start.usage')}</a>}
+          {invalidModel && mayConnect && <a href={settingsPath(slug, 'ai')} className="text-accent underline">{t('cloud.start.noModel.connect')}</a>}
+          {draft.text.trim() && !invalidModel && <button type="button" onClick={() => retryExecution ? run(draft, offer?.question === draft.text ? offer : undefined) : void book.ask()} className="px-2 font-medium text-accent">{t('common.retry')}</button>}
+        </div>}
+        {!busy && draft.files.map((file, i) => <button key={i} type="button" className="mb-2 me-2 inline-flex max-w-full items-center gap-2 rounded-lg bg-accent-tint px-3 py-1 text-label-sm"
+          data-chat-file="" aria-label={t('cloud.start.files.remove', { name: file.name })}
+          onClick={() => { setFileError(''); book.edit({ ...draft, files: draft.files.filter(item => item !== file) }) }}>
+          <span className="truncate">{file.name}</span><X className="size-4" />
+        </button>)}
+        {repository && !busy && <div className="mb-1 flex items-center gap-1 px-2 text-label-sm text-secondary">
+          <span className="truncate">{t('cloud.cowork.direct.confirmRepo', { name: repository.fullName })}</span>
+          <button type="button" className="direct-action" aria-label={t('cloud.cowork.direct.clearRepo')} onClick={() => setRepository(null)}><X /></button>
+        </div>}
+        <FreeFormInput unstyled inputRef={input} inputValue={busy ? '' : draft.text} onInputChange={edit}
+          currentModel={model ?? ''} onModelChange={id => book.chooseModel(id)} isEmptySession={!thread}
+          placeholder={t('chatInput.placeholder.describeTask')} isProcessing={busy} disabled={busy}
+          onStop={() => book.stop()}
+          hostComposer={{ toolbar, onFile: file => {
+            const current = book.snapshot().draft
+            const result = addFiles(current.files, [file])
+            setFileError(result.problem ? t(result.problem.key, result.problem.values) : '')
+            book.edit({ ...current, files: result.files })
+          } }}
+          onSubmit={text => {
+            if (busy || !text.trim()) return
+            setPanel(null)
+            const task = { ...book.snapshot().draft, text }
+            if (repository) run(task, offer?.question === text ? offer : undefined)
+            else void book.ask(task)
+          }} />
+      </div>
+    </section>
+  )
+}

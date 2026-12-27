@@ -3,12 +3,17 @@
  * anything else is the not-found page, and a change of the query alone is not a change of route.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, sharesWorkspaceDocument, trackWorkspaceEntry, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility } from '../router'
+import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, sharesWorkspaceDocument, trackWorkspaceEntry, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility } from '../router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
 
-test('only the first page, the start of a chat and the sibling products of the mounted workspace share its document', () => {
+test('old Cowork bookmarks resolve to the same chat without an intermediate page', () => {
+  expect(canonicalChatUrl('/o/acme/agents/start?route=allSessions')).toBe('/o/acme/agents/open?route=allSessions')
+  expect(canonicalChatUrl('/o/acme/agents/starting')).toBe('/o/acme/agents/starting')
+})
+
+test('only the first page and the sibling products of the mounted workspace share its document', () => {
   for (const host of ['/o/acme/agents/open', '/o/acme/agents/w/123']) {
-    for (const target of ['/o/acme/specs', '/o/acme/studio/', '/o/acme/specs/SEC/issues', '/o/acme/studio/abc/edit', '/o/acme/home', '/o/acme/agents/start']) {
+    for (const target of ['/o/acme/specs', '/o/acme/studio/', '/o/acme/specs/SEC/issues', '/o/acme/studio/abc/edit', '/o/acme/home']) {
       expect(sharesWorkspaceDocument(host, target)).toBe(true)
     }
     for (const target of ['/o/beta/specs', '/o/acme2/studio', '/o/acme/specsheet', '/o/beta/home', '/o/acme/homes', '/o/acme/agents', '/o/acme/agents/new', '/o/acme/agents/w/456', '/sign-in', '/account', '/o/acme/settings']) {
@@ -44,7 +49,6 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/o/acme/agents/w/123/creation', 'workspaceCreation', { orgSlug: 'acme', workspaceId: '123' }],
   ['/o/acme', 'orgHome', { orgSlug: 'acme' }],
   ['/o/acme/home', 'home', { orgSlug: 'acme' }],
-  ['/o/acme/agents/start', 'coworkStart', { orgSlug: 'acme' }],
   ['/o/acme/settings', 'orgSettingsHome', { orgSlug: 'acme' }],
   ['/o/acme/settings/git', 'orgSettings', { orgSlug: 'acme', page: 'git' }],
   ['/o/acme/settings/billing', 'orgSettings', { orgSlug: 'acme', page: 'billing' }],

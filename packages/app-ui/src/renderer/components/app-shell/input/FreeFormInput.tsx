@@ -156,6 +156,8 @@ export interface FollowUpInputItem {
 }
 
 export interface FreeFormInputProps {
+  /** In a runner-free host, the host owns the file queue, draft and available tools. */
+  hostComposer?: { toolbar: React.ReactNode; onFile(file: File): void }
   /** A console snippet was pasted (`$ cmd` lines or a fenced shell block): offer to run it in the background */
   onConsoleSnippetPaste?: (snippet: { command: string; text: string }) => void
   /** Placeholder text(s) for the textarea - can be array for rotation */
@@ -334,6 +336,7 @@ async function renderImageThumbnail(file: Blob): Promise<string | null> {
  * - Active option badges
  */
 export function FreeFormInput({
+  hostComposer,
   onConsoleSnippetPaste,
   placeholder,
   disabled = false,
@@ -549,11 +552,16 @@ export function FreeFormInput({
   const [syncSave] = React.useState(() => createSettledSave(300, 2_000))
   const syncToParent = React.useCallback((value: string) => {
     if (!onInputChange) return
+    if (hostComposer) {
+      prevInputValueRef.current = value
+      onInputChange(value)
+      return
+    }
     syncSave.touch(() => {
       onInputChange(value)
       prevInputValueRef.current = value
     })
-  }, [onInputChange, syncSave])
+  }, [onInputChange, syncSave, hostComposer])
   // Before the app saves the draft (App.tsx): the last words belong to it when the page is reloaded or closed
   React.useEffect(() => onPageLeaving(() => syncSave.flush(), { first: true }), [syncSave])
 
@@ -1132,6 +1140,11 @@ export function FreeFormInput({
 
   // Shared helper: read a File, add as attachment, decrement loading count
   const processFileAttachment = async (file: File, overrideName?: string) => {
+    if (hostComposer) {
+      hostComposer.onFile(file)
+      setLoadingCount(prev => prev - 1)
+      return
+    }
     await takeFile(file, overrideName || file.name, {
       refuse: refuseUnsendableAttachment,
       read: readFileAsAttachment,
@@ -2010,7 +2023,7 @@ export function FreeFormInput({
   // Desktop composer: the card holds "+", the draft and Send; the controls (sources, folder,
   // coding, model, mode, context) sit on a row below it, outside the card. Compact keeps the
   // controls inside the card.
-  const detachedToolbar = unstyled && !compactMode
+  const detachedToolbar = unstyled && (!compactMode || !!hostComposer)
 
   const attachButton = (
     <IconButton
@@ -2169,7 +2182,7 @@ export function FreeFormInput({
           />
         )}
         {/* A cloud workspace without an AI connection: a chat needs one (WEB-06) */}
-        <NoConnectionNotice className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'} />
+        {!hostComposer && <NoConnectionNotice className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'} />}
         {/* Project hooks run only once approved (MSH-15) */}
         {showsFolderNotices && workspaceId && folderTrusted && (
           <HookReviewBanner
@@ -2301,6 +2314,7 @@ export function FreeFormInput({
             onChange={handleFileInputChange}
           />
 
+          {hostComposer ? hostComposer.toolbar : <>
           {/* Left: attach, sources (always icon-only), working folder. Compact, and desktop boxes
               under 26rem, show the chips icon-only (their names stay in tooltips/aria-labels) so the
               model keeps its name; side panes (a thread's chat, ~28-32rem) keep the names as the main
@@ -2482,6 +2496,7 @@ export function FreeFormInput({
 
           {/* Send/Stop Button - Always show stop when processing (desktop: in the card) */}
           {!detachedToolbar && sendButton}
+          </>}
           </div>
         </div>
       </div>

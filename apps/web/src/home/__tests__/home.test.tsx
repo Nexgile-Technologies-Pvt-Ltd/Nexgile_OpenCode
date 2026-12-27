@@ -105,7 +105,7 @@ describe('the page', () => {
   })
   test('the products that are off are not offered', () => {
     const html = render({ products: { specs: false, studio: false } })
-    expect(html).toContain('/o/acme/agents/start')
+    expect(html).toContain('/o/acme/agents/open')
     expect(html).not.toContain('/specs/start')
     expect(html).not.toContain('/studio/start')
   })

@@ -121,6 +121,40 @@ describe('connectToCloudWorkspace', () => {
     ])
   })
 
+  test('an explicit first turn retries a previous failure once and waits for the worker to take over', async () => {
+    const failed = workspace({ state: 'failed', stateReason: 'provider_error' })
+    const requested = { ...failed, desiredState: 'running' as const }
+    const running = workspace({ id: failed.id, state: 'running' })
+    const platform = fakePlatform([failed, requested, requested, running], [requested])
+    const { result, statuses } = await connect(platform, failed, { retryFailedOnEntry: true })
+    expect((await result).workspace).toEqual(running)
+    expect(platform.ids().filter(id => id === 'workspaces.start')).toHaveLength(1)
+    expect(statuses).toEqual([{ kind: 'starting', state: 'starting' }, { kind: 'ready' }])
+  })
+
+  test('a start already requested elsewhere is observed, and a new failure does not trigger another start', async () => {
+    const failed = workspace({ state: 'failed', stateReason: 'provider_error' })
+    const platform = fakePlatform([{ ...failed, desiredState: 'running' }, failed])
+    const { result } = await connect(platform, failed, {
+      retryFailedOnEntry: true,
+      onStatus(status) { if (status.kind === 'failed') throw new Error(status.code) },
+    })
+    await expect(result).rejects.toThrow('provider_error')
+    expect(platform.ids()).toEqual(['workspaces.get', 'workspaces.get'])
+  })
+
+  test('capacity refusal on recovery is surfaced immediately with no extra starts', async () => {
+    const failed = workspace({ state: 'failed', stateReason: 'provider_error' })
+    const refusal = apiError(503, 'capacity_full')
+    const platform = fakePlatform([failed], [refusal])
+    const { result } = await connect(platform, failed, {
+      retryFailedOnEntry: true,
+      onStatus(status) { if (status.kind === 'failed') throw status.refusedStart },
+    })
+    await expect(result).rejects.toBe(refusal)
+    expect(platform.ids()).toEqual(['workspaces.get', 'workspaces.start'])
+  })
+
   test('a refused start (feature_disabled) is told to the page and the connector keeps reading, without a second start', async () => {
     const id = workspace().id
     const stopped = workspace({ id, state: 'stopped' })
