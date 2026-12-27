@@ -10,10 +10,11 @@ import { Prec, StateEffect, StateField, type EditorState, type Extension } from 
 import { EditorView, hoverTooltip, keymap, showTooltip, type Command, type Tooltip } from '@codemirror/view'
 import type { About, Hint, Hints, HintType } from '@nexgile/agent-spec/hints'
 
-/** Null: nothing is known about the place, or nothing can be found out now. */
+/** Null: nothing is known about the place, or nothing can be found out now. Undefined: something else was asked for meanwhile, so this has no answer. */
 export interface HintsSource {
-  hintsAt(text: string, offset: number): Promise<Hints | null>
-  aboutAt(text: string, offset: number): Promise<About | null>
+  hintsAt(text: string, offset: number): Promise<Hints | null | undefined>
+  /** `isAsked`: somebody pressed for it. A pointer that only rests on the word waits behind everything else. */
+  aboutAt(text: string, offset: number, isAsked: boolean): Promise<About | null | undefined>
 }
 
 /** The words of `editor-words.ts` for what a value is. */
@@ -86,8 +87,8 @@ function complete(source: () => HintsSource) {
     const found = await source().hintsAt(state.doc.toString(), pos)
     const result = found && resultOf(state, found, explicit)
     // Somebody would wait for the list
-    if (!result && explicit && view && !context.aborted) answer(view, state.phrase('Nothing to offer here'))
-    return result
+    if (!result && found !== undefined && explicit && view && !context.aborted) answer(view, state.phrase('Nothing to offer here'))
+    return result ?? null
   }
 }
 
@@ -128,8 +129,8 @@ function answer(view: EditorView, text: string): void {
 export function explainAtCursor(source: () => HintsSource): Command {
   return (view) => {
     const { state } = view
-    void source().aboutAt(state.doc.toString(), state.selection.main.head).then((about) => {
-      if (view.state.doc !== state.doc || !view.state.selection.eq(state.selection)) return
+    void source().aboutAt(state.doc.toString(), state.selection.main.head, true).then((about) => {
+      if (about === undefined || view.state.doc !== state.doc || !view.state.selection.eq(state.selection)) return
       if (!about) return answer(view, state.phrase('Nothing is known about this word'))
       const tooltip = tooltipOf(state, about)
       view.dispatch({ effects: [explain.of(tooltip), EditorView.announce.of([about.title, about.about].filter(Boolean).join('. '))] })
@@ -164,7 +165,7 @@ export const editorHints = (source: () => HintsSource): Extension => [
   autocompletion({ override: [complete(source)], icons: false }),
   explained,
   hoverTooltip(async (view, position) => {
-    const about = await source().aboutAt(view.state.doc.toString(), position)
+    const about = await source().aboutAt(view.state.doc.toString(), position, false)
     return about && position >= about.from && position <= about.to ? tooltipOf(view.state, about) : null
   }, { hideOnChange: true }),
   keymap.of([{ key: 'Ctrl-Shift-Space', run: explainAtCursor(source) }, { key: 'Escape', run: closeExplained }]),

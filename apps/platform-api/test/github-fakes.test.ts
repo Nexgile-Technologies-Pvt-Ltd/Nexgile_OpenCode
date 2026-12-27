@@ -24,6 +24,12 @@ const SERVER = /\bBun\.serve\s*\(|\bcreateServer\s*\(|\bnew\s+Hono\s*\(|\bexpres
 // Paths only GitHub answers (the App, installations, OAuth, repositories)
 const GITHUB_ROUTES = /['"`]\/(app\/installations|installation\/repositories|login\/oauth\/access_token|user\/installations|repos\/:|apps\/:)/
 
+/** Tests with "github" in their path that ask nothing of OPS-01's server, and why. */
+const WITHOUT: Readonly<Record<string, string>> = {
+  'src/trackers/github/__tests__/github.integration.ts': 'GitHub Issues as a tracker of tickets: a made-up host of its own (test/fakes/fake-github-issues.ts), as Jira has',
+  'src/specs/github/__tests__/pr-sync-hosts.integration.ts': 'the pull requests of GitLab, Azure DevOps and Bitbucket, each with its own made-up host',
+}
+
 describe('one fake GitHub', () => {
   const all = ['src', 'test', 'scripts'].flatMap((d) => files(join(APP, d))).filter((f) => !f.endsWith('github-fakes.test.ts'))
 
@@ -38,8 +44,9 @@ describe('one fake GitHub', () => {
   test('the GitHub integration tests start OPS-01’s server through startFakeGitHub', () => {
     const helper = readFileSync(join(APP, 'test/helpers/github-world.ts'), 'utf8')
     expect(helper).toMatch(/import \{[^}]*\bstartFakeGitHub\b[^}]*\} from '\.\.\/\.\.\/\.\.\/\.\.\/infra\/dev\/fake-github\/server\.ts'/)
-    const users = all.filter((f) => /\.integration\.ts$/.test(f) && /github/i.test(f))
+    const users = all.filter((f) => /\.integration\.ts$/.test(f) && /github/i.test(f) && !(relative(APP, f) in WITHOUT))
     expect(users.length).toBeGreaterThanOrEqual(3)
+    for (const f of Object.keys(WITHOUT)) expect([f, all.some((other) => relative(APP, other) === f)]).toEqual([f, true])
     for (const f of users) expect([relative(APP, f), /githubWorld\(|startFakeGitHub\(/.test(readFileSync(f, 'utf8'))]).toEqual([relative(APP, f), true])
   })
 

@@ -14,19 +14,19 @@ export function useHints(files: PackageFiles, path: string): HintsSource {
   }, [])
   return useMemo(() => {
     // Without a hint the person writes on by hand
-    const ask = async (about: 'write' | 'word', text: string, offset: number) => {
+    const ask = async (about: 'write' | 'word', text: string, offset: number, givesWay = false) => {
       worker.current ??= startHints()
       const { files, path } = now.current
-      return await worker.current.run(files, { about, path, text, offset }).catch(() => null)
+      return await worker.current.run(files, { about, path, text, offset }, givesWay).then((answer) => answer ?? undefined, () => null)
     }
     return {
       hintsAt: async (text, offset) => {
         const answer = await ask('write', text, offset)
-        return answer && 'hints' in answer ? answer.hints : null
+        return answer && ('hints' in answer ? answer.hints : null)
       },
-      aboutAt: async (text, offset) => {
-        const answer = await ask('word', text, offset)
-        return answer && 'word' in answer ? answer.word : null
+      aboutAt: async (text, offset, isAsked) => {
+        const answer = await ask('word', text, offset, !isAsked)
+        return answer && ('word' in answer ? answer.word : null)
       },
     }
   }, [])

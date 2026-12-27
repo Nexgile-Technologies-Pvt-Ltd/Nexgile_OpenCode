@@ -363,7 +363,8 @@ test('A10: a theme groups items set in bulk; Create work item lists their keys a
   await expect(editor.locator('[data-feedback-row]')).toHaveCount(3)
   await editor.setViewportSize({ width: 320, height: 800 })
   await expect(editor.locator('[data-feedback-tick-all]')).toBeVisible()
-  expect(await editor.locator('[data-feedback-row]').first().evaluate(row => row.getBoundingClientRect().right)).toBeLessThanOrEqual(320)
+  // WebKit draws the page anew a moment after the window has its size
+  await expect.poll(() => editor.locator('[data-feedback-row]').first().evaluate(row => row.getBoundingClientRect().right)).toBeLessThanOrEqual(320)
   await editor.setViewportSize({ width: 1280, height: 900 })
 
   await editor.goto(`${themesPath(team, project.key)}/THM-1`)

@@ -395,7 +395,7 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await page.setViewportSize({ width: 320, height: 800 })
   await page.reload()
   await expect(rows(page)).toHaveCount(1)
-  expect(await rows(page).first().evaluate(row => row.getBoundingClientRect().right)).toBeLessThanOrEqual(320)
+  await expect.poll(() => rows(page).first().evaluate(row => row.getBoundingClientRect().right)).toBeLessThanOrEqual(320)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expectNoSeriousViolations(page)
   await openCase(page, team, target.project.key, 2)
@@ -856,7 +856,7 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   await expectNoSeriousViolations(editor)
   await editor.goto(runsUrl(team, key))
   await expect(editor.locator('[data-run-row]')).toHaveCount(1)
-  expect(await editor.locator('[data-run-row]').evaluate(row => row.getBoundingClientRect().right)).toBeLessThanOrEqual(320)
+  await expect.poll(() => editor.locator('[data-run-row]').evaluate(row => row.getBoundingClientRect().right)).toBeLessThanOrEqual(320)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expectNoSeriousViolations(editor)
 
@@ -1105,7 +1105,8 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   await expect(editor.locator('[data-bug-row]')).toHaveCount(1)
   await expect(editor).toHaveURL(/[?&]status=resolved/)
   await editor.setViewportSize({ width: 320, height: 800 })
-  expect(await editor.locator('[data-bug-row]').evaluate(row => row.getBoundingClientRect().right)).toBeLessThanOrEqual(320)
+  // WebKit draws the page anew a moment after the window has its size
+  await expect.poll(() => editor.locator('[data-bug-row]').evaluate(row => row.getBoundingClientRect().right)).toBeLessThanOrEqual(320)
   await editor.setViewportSize({ width: 1280, height: 900 })
   await expectNoSeriousViolations(editor)
 

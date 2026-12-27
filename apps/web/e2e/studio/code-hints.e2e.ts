@@ -30,6 +30,18 @@ const list = (page: Page) => page.getByRole('listbox', { name: en('studio.code.h
 const about = (page: Page) => page.locator('.cm-tooltip:has(.cm-about-title)')
 const chosen = (page: Page) => list(page).locator('[aria-selected=true] .cm-completionLabel')
 const line = (page: Page) => page.locator('.cm-activeLine')
+/** What the editor says to a screen reader from now on. CodeMirror takes each sentence away after a fifth of a second. */
+async function hearing(page: Page): Promise<() => Promise<string[]>> {
+  const heard = await page.locator('.cm-announced').evaluateHandle((place) => {
+    const heard: string[] = []
+    new MutationObserver(() => {
+      const words = place.textContent!.trim()
+      if (words) heard.push(words)
+    }).observe(place, { childList: true, characterData: true, subtree: true })
+    return heard
+  })
+  return () => heard.jsonValue()
+}
 const press = async (page: Page, ...keys: string[]) => {
   for (const key of keys) await page.keyboard.press(key)
 }
@@ -117,8 +129,9 @@ test('inside a text, a function, a policy and the head of a skill', async ({ pag
   await take(page, 'description')
   await expect(line(page)).toHaveText('description: ')
   await cursorBehind(page, 'skills/refund-letters/SKILL.md', '# Letters about refunds')
+  const heard = await hearing(page)
   await press(page, 'Enter', 'Control+Space')
-  await expect(page.locator('.cm-announced')).toHaveText(en('studio.code.hints.none'))
+  await expect.poll(heard).toEqual([en('studio.code.hints.none')])
   await expect(list(page)).toHaveCount(0)
 })
 
@@ -153,9 +166,10 @@ test('the list is in nobody\'s way, with the keyboard and for a screen reader', 
 
   // What a word means, for the keyboard and for the pointer
   await cursorBehind(page, REFUND, 'id: decide')
+  const heard = await hearing(page)
   await press(page, 'Home', 'ArrowRight', 'ArrowRight', 'Control+Shift+Space')
   await expect(about(page)).toContainText('id · ' + en('studio.code.hints.type.text'))
-  await expect(page.locator('.cm-announced')).toContainText('The name of this step')
+  expect(await heard()).toEqual([expect.stringContaining('The name of this step')])
   await expectNoSeriousViolations(page)
   await press(page, 'Escape')
   await expect(about(page)).toHaveCount(0)
@@ -229,10 +243,11 @@ test('without the worker nothing is offered, and writing goes on', async ({ page
   await page.goto(codePath(org, project, REFUND, 39))
   await cursorBehind(page, REFUND, 'kind: rule')
   await press(page, 'Backspace')
+  const heard = await hearing(page)
   const asked = page.waitForRequest(/hints-worker/)
   await press(page, 'Control+Space')
   await asked
-  await expect(page.locator('.cm-announced')).toHaveText(en('studio.code.hints.none'))
+  await expect.poll(heard).toEqual([en('studio.code.hints.none')])
   await page.keyboard.type('e')
   await expect(line(page)).toHaveText('kind: rule')
   await expect(list(page)).toHaveCount(0)

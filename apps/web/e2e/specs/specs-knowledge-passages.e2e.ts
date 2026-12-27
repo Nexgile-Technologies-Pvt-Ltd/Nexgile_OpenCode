@@ -14,6 +14,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
 import { excelFile } from '../../../platform-api/src/knowledge/__tests__/excel-file.ts'
 import { pdfFile } from '../../../platform-api/src/knowledge/__tests__/pdf-file.ts'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
@@ -88,10 +89,13 @@ test('a chip of a chat opens page 412 of a PDF of 600 pages with the sentence ma
   await expect(chip).toHaveCount(1)
   await expect(chip).toHaveAttribute('href', new RegExp(`/specs/FRM/knowledge/${file}\\?version=1&passage=[0-9a-f-]{36}$`))
 
-  const started = Date.now()
-  await chip.click()
-  await expect(pdfMark(page).first()).toBeVisible({ timeout: 20_000 })
-  const took = Date.now() - started
+  // With the machine to itself (support/alone.ts): beside another worker's test one CI run gave WebKit 5.1 s, then 2.5 s
+  const { value: took } = await alone(async () => {
+    const started = Date.now()
+    await chip.click()
+    await expect(pdfMark(page).first()).toBeVisible({ timeout: 20_000 })
+    return Date.now() - started
+  })
   console.log(`[trc-6] page 412 of ${PAGES} pages with the sentence marked after ${took} ms`)
   expect(took).toBeLessThan(OPENS_MS)
   expect((await pdfMark(page).allTextContents()).join('')).toBe(sentence)

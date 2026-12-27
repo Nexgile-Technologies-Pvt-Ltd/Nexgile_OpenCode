@@ -991,9 +991,11 @@ describe('the specs module sources', () => {
         // SPC-11: a saved view is checked in its handler (its owner; a shared one also the project's admins)
         'specs.workItems.bulk specs.workItem.write spec_project',
         'specs.workItems.export specs.project.view spec_project',
+        'specs.workItems.epics specs.project.view spec_project',
         'specs.workItems.groups specs.project.view spec_project',
         'specs.workItems.move specs.workItem.write spec_work_item',
         'specs.workItems.myWork org.read -',
+        'specs.workItems.plan specs.project.view spec',
         'specs.views.create specs.project.view spec_project',
         'specs.views.delete org.read -',
         'specs.views.list specs.project.view spec_project',
