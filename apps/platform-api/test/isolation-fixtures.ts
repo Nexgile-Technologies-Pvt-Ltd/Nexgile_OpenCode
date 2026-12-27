@@ -224,6 +224,19 @@ async function aHandover(ctx: TwoOrgContext): Promise<{ id: string; token: strin
   return { id, token }
 }
 
+/** An open request to be let into A, of somebody who is in no organisation. */
+async function aJoinRequest(ctx: TwoOrgContext): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const userId = Bun.randomUUIDv7()
+  const email = uniqueEmail('asker', 'a.test')
+  const now = ctx.world.clock.now
+  await ctx.world.t.admin`insert into users (id, primary_email, email_verified) values (${userId}, ${email}, true)`
+  await ctx.world.t.admin`
+    insert into join_requests (id, org_id, user_id, email, created_at, expires_at)
+    values (${id}, ${ctx.orgA.id}, ${userId}, ${email}, ${new Date(now)}, ${new Date(now + 30 * 86_400_000)})`
+  return id
+}
+
 /**
  * A secret of A, written by A's owner through the secrets service (so it is encrypted with A's key). A workspace
  * secret belongs to a new workspace of A whose owner is none of A's four members, so the role matrix sees each of
@@ -3874,6 +3887,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'setupHandovers.mine': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'me.company.get': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'me.company.join': { setup: async (ctx) => ({ input: { body: { orgId: A(ctx) } }, ids: [] }) },
+  'me.company.ask': { setup: async () => ({ input: { body: {} }, ids: [], expect: 404 }) },
+  // the requests of A's colleagues, for B's members: 404 before anything is read
+  'orgs.joinRequests.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: [] }) },
+  'orgs.joinRequests.accept': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), requestId: await aJoinRequest(ctx) }, body: { role: 'editor' } }, ids: [] }) },
+  'orgs.joinRequests.decline': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), requestId: await aJoinRequest(ctx) } }, ids: [] }) },
   'orgs.create': { setup: async () => ({ input: { body: { name: 'B side', slug: freshSlug() } }, ids: [], expect: 201 }) },
   'orgs.list': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'invitations.accept': {

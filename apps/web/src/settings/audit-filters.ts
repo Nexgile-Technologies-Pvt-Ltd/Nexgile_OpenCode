@@ -29,6 +29,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'org',
   'member',
   'invitation',
+  'join_request',
   'guest',
   'workspace',
   'git',

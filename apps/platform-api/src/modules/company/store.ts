@@ -7,8 +7,9 @@
  * What the page shows of each is then read in that organisation's `Db.withOrg`.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { InvitableRole } from '@nexgile/platform-client'
+import type { CompanyAsk, InvitableRole } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
+import { askOf } from '../join-requests/store.ts'
 import { seatsFull } from '../orgs/hooks.ts'
 import type { OrgStore } from '../orgs/store.ts'
 
@@ -151,20 +152,25 @@ async function byDomain(tx: OrgTx, orgs: OrgStore, userId: string): Promise<Pick
   return { by: 'domain', invitedBy: null, role }
 }
 
-/** Whether the domain is here with an organisation the person is not in, and the organisations they can join. */
-export async function joinableOrgs(deps: Deps, person: { userId: string; email: string; domain: string | null }): Promise<{ isHere: boolean; organisations: JoinableOrg[] }> {
+/**
+ * Whether the domain is here with an organisation the person is not in, the organisations they can join, and whether they
+ * can ask the administrators of that organisation to let them in: only when nothing else lets them in now.
+ */
+export async function joinableOrgs(deps: Deps, person: { userId: string; email: string; domain: string | null }): Promise<{ isHere: boolean; ask: CompanyAsk | null; organisations: JoinableOrg[] }> {
   const organisations: JoinableOrg[] = []
   for (const invitation of await openInvitations(deps.db, person.email, deps.now)) {
     const org = await joinable(deps, person.userId, invitation.orgId, invitation.id)
     if (org) organisations.push(org)
   }
   const holder = person.domain ? await orgOfDomain(deps.db, person.domain) : null
-  if (!holder || (await isMember(deps.db, person.userId, holder))) return { isHere: false, organisations }
+  if (!holder || (await isMember(deps.db, person.userId, holder))) return { isHere: false, ask: null, organisations }
   if (organisations.length < COMPANY_MAX_ORGS && !organisations.some((org) => org.orgId === holder)) {
     const org = await joinable(deps, person.userId, holder, null)
     if (org) organisations.push(org)
   }
-  return { isHere: true, organisations }
+  const lets = organisations.some((org) => org.orgId === holder && org.seatFree)
+  const ask = lets ? null : await deps.db.withOrg(holder, (tx) => askOf(tx, person.userId, deps.now), { userId: person.userId, name: 'company.ask' })
+  return { isHere: true, ask, organisations }
 }
 
 async function isMember(db: Db, userId: string, orgId: string): Promise<boolean> {

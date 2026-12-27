@@ -478,4 +478,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.start.documents.askPlaces': 'team',
   // shown to who may not connect a Git account, and in a personal space everybody may
   'cloud.start.code.noneAsk': 'team',
+  // asking to be let in is about a company's organisation: nobody can ask to join a personal space
+  'web.notifications.email.join_request.accepted.action': 'organisations',
+  'web.notifications.email.join_request.accepted.body': 'organisations',
+  'web.notifications.email.join_request.accepted.subject': 'organisations',
+  'web.notifications.email.join_request.made.subject': 'team',
+  'web.notifications.email.join_request.made.subject_anonymous': 'team',
+  'web.notifications.types.join_request.accepted.description': 'organisations',
 }

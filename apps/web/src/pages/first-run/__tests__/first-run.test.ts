@@ -19,12 +19,12 @@ const org = (n: number, more: Partial<CompanyOrg> = {}): CompanyOrg => ({
   seatFree: true,
   ...more,
 })
-const company = (more: Partial<Company> = {}): Company => ({ domain: 'northwind.test', suggestedName: 'Northwind', isHere: false, organisations: [], ...more })
+const company = (more: Partial<Company> = {}): Company => ({ domain: 'northwind.test', suggestedName: 'Northwind', isHere: false, ask: null, organisations: [], ...more })
 const TERMS: LegalRequirement[] = [
   { document: 'terms', version: '2026-01', title: 'Terms', path: '/legal/terms' },
   { document: 'privacy', version: '2026-01', title: 'Privacy', path: '/legal/privacy' },
 ] as unknown as LegalRequirement[]
-const VALUES: FirstRunValues = { name: ' Priya Shah ', area: 'product', company: { name: 'Northwind', slug: 'northwind' } }
+const VALUES: FirstRunValues = { name: ' Priya Shah ', area: 'product', company: { name: 'Northwind', slug: 'northwind' }, note: '' }
 const NOTHING = { name: null, area: null }
 
 const refusal = (status: number, code: string, details?: unknown) => new PlatformApiError({ status, code: code as never, message: 'test', details, routeId: 'me.company.join', requestId: 'req_1' })
@@ -58,11 +58,29 @@ describe('the way in that is offered', () => {
     expect(firstWay(NO_COMPANY)).toEqual({ kind: 'personal' })
   })
 
-  test('a company that is here and invites its people is not set up a second time', () => {
-    const closed = company({ isHere: true })
+  test('a company that is here and invites its people is asked, and not set up a second time', () => {
+    const closed = company({ isHere: true, ask: { state: 'open' } })
     expect(mayCreate(closed)).toBe(false)
-    expect(firstWay(closed)).toEqual({ kind: 'personal' })
-    expect(otherWays(closed, { kind: 'personal' })).toEqual([])
+    expect(firstWay(closed)).toEqual({ kind: 'ask' })
+    expect(otherWays(closed, { kind: 'ask' })).toEqual([{ kind: 'personal' }])
+    expect(otherWays(closed, { kind: 'personal' })).toEqual([{ kind: 'ask' }])
+  })
+
+  test('asked or declined: a space of one\'s own, and no second request', () => {
+    const at = '2026-12-01T09:00:00.000Z'
+    for (const ask of [{ state: 'waiting', at }, { state: 'declined', at, from: '2026-12-08T09:00:00.000Z' }] as const) {
+      const closed = company({ isHere: true, ask })
+      expect(firstWay(closed)).toEqual({ kind: 'personal' })
+      expect(otherWays(closed, { kind: 'personal' })).toEqual([])
+    }
+  })
+
+  test('without a free seat its administrators are asked, instead of a button that does nothing', () => {
+    const full = company({ isHere: true, ask: { state: 'open' }, organisations: [org(1, { seatFree: false })] })
+    expect(firstWay(full)).toEqual({ kind: 'ask' })
+    expect(otherWays(full, { kind: 'ask' })).toEqual([{ kind: 'personal' }])
+    // an invitation of another organisation goes first
+    expect(firstWay({ ...full, organisations: [org(1, { seatFree: false }), org(2)] })).toMatchObject({ kind: 'join', org: { name: 'Northwind 2' } })
   })
 
   test('the other ways are the ones the page does not show', () => {
@@ -147,5 +165,26 @@ describe('joining that is refused', () => {
 
   test('anything else says so, with the number to give', async () => {
     expect((await refused(refusal(500, 'internal'))).outcome).toEqual({ kind: 'failed', problem: { key: 'web.common.unexpectedWithId', values: { requestId: 'req_1' } } })
+  })
+})
+
+describe('asking to be let in', () => {
+  const ask = { state: 'waiting', at: '2026-12-01T09:00:00.000Z' }
+
+  test('the terms, the name and the area go first, then the request with what the person wrote', async () => {
+    const { first, calls } = run({ 'me.company.ask': ask })
+    expect(await first.start({ kind: 'ask' }, { ...VALUES, note: ' Billing team ' }, NOTHING, TERMS)).toEqual({ kind: 'asked', ask } as never)
+    expect(calls.map(([route]) => route)).toEqual(['legal.accept', 'me.update', 'me.company.ask'])
+    expect(calls.at(-1)![1]).toEqual({ note: 'Billing team' })
+    const empty = run({ 'me.company.ask': ask })
+    await empty.first.start({ kind: 'ask' }, { ...VALUES, note: '  ' }, NOTHING, [])
+    expect(empty.calls.at(-1)).toEqual(['me.company.ask', {}])
+  })
+
+  test('nobody to ask any more, or declined in another tab: the page asks again how it stands; another failure keeps the form', async () => {
+    for (const error of [refusal(404, 'not_found'), refusal(409, 'conflict', { reason: 'declined', from: ask.at })]) {
+      expect(await run({ 'me.company.ask': error }).first.start({ kind: 'ask' }, VALUES, NOTHING, [])).toEqual({ kind: 'gone' })
+    }
+    expect(await run({ 'me.company.ask': refusal(500, 'internal') }).first.start({ kind: 'ask' }, VALUES, NOTHING, [])).toMatchObject({ kind: 'failed', problem: { key: 'web.common.unexpectedWithId' } })
   })
 })

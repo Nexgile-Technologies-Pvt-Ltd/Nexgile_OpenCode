@@ -983,6 +983,26 @@ export class OrgStore {
       { userId: actor.userId, name: 'orgs.join_by_domain' },
     )
   }
+
+  /**
+   * Somebody who asked to be let in becomes a member (modules/join-requests/). Their address has to be the confirmed one they
+   * asked with: it says that they are of this company. The caller writes the audit row.
+   */
+  async addAsked(tx: OrgTx, actor: Actor, person: { userId: string; email: string; role: InvitableRole }): Promise<void> {
+    await lock(tx, `orgs.seats:${tx.orgId}`)
+    await this.holdOrg(tx)
+    const member = await tx.named('orgs.asked_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${person.userId}`
+    if (member.length > 0) throw new ApiError('conflict', 'This person is already a member.', { details: { reason: 'already_member' } })
+    await this.checkSeats(tx, {})
+    await tx.named('orgs.asked_insert')`insert into memberships (org_id, user_id, role, invited_by) values (${tx.orgId}, ${person.userId}, ${person.role}, ${actor.userId})`
+    // the organisation reads the account of a member only, so it is looked at now
+    const [account] = await tx.named('orgs.asked_account')<{ email: string | null }>`
+      select primary_email::text as email from users where id = ${person.userId} and email_verified and deleted_at is null and disabled_at is null`
+    if (account?.email?.toLowerCase() !== person.email.toLowerCase()) {
+      throw new ApiError('conflict', 'This person has another email address now, or none that is confirmed.', { details: { reason: 'address_changed' } })
+    }
+    await notifyMembershipChanged(tx, person.userId)
+  }
 }
 
 /** `invitations.cleanup`: deletes invitations accepted, revoked or expired more than 30 days ago (every organisation). */

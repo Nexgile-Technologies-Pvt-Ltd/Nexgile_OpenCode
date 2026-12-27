@@ -12,6 +12,7 @@
  * - `notifyInvitation`: PLT-04's invitation and its resend → an email to the invited address;
  * - `notifySetupHandover`: a step of the setup handed over → an email to the colleague's address;
  * - `notifyMemberJoined`: PLT-04's accepted invitation → the organisation's owners and admins (batched);
+ * - `notifyJoinRequested` and `notifyJoinAccepted`: somebody asks to be let in, and was (modules/join-requests/);
  * - `notifyOrgDeletionScheduled`: OPS-07's organisation deletion → an email to every owner with the restore deadline;
  * - `SpecsNotifier`: what SPC-04, SPC-05, SPC-07 and SPC-10 call for their `specs.*` types (added with their rows).
  */
@@ -126,6 +127,30 @@ export async function notifyMemberJoined(notifier: Notifier, tx: OrgTx, m: { use
     payload: { memberId: m.userId, memberName: me?.display_name ? me.display_name.slice(0, 200) : null, role: m.role },
     actorId: m.userId,
     dedupeKey: `member.joined:${m.invitationId}`,
+  })
+}
+
+/** Somebody asks to be let in: the owners and admins, who decide on the Members page. */
+export async function notifyJoinRequested(notifier: Notifier, tx: OrgTx, r: { requestId: string; userId: string; name: string | null; domain: string }): Promise<NotifyResult> {
+  return notifier.notify(tx, {
+    type: 'join_request.made',
+    orgId: tx.orgId,
+    recipients: await admins(tx),
+    payload: { requestId: r.requestId, personName: r.name, domain: r.domain.slice(0, 200) },
+    actorId: r.userId,
+    dedupeKey: `join_request.made:${r.requestId}`,
+  })
+}
+
+/** An administrator let them in: the new member. */
+export async function notifyJoinAccepted(notifier: Notifier, tx: OrgTx, r: { requestId: string; userId: string; role: 'admin' | 'editor' | 'viewer'; acceptedBy: string }): Promise<NotifyResult> {
+  return notifier.notify(tx, {
+    type: 'join_request.accepted',
+    orgId: tx.orgId,
+    recipients: [r.userId],
+    payload: { requestId: r.requestId, role: r.role },
+    actorId: r.acceptedBy,
+    dedupeKey: `join_request.accepted:${r.requestId}`,
   })
 }
 

@@ -5,6 +5,8 @@
  *
  * Somebody who was invited finds what the invitation named at the top in their first week (`WelcomeCard.tsx`).
  *
+ * In a personal space it says when the person's company is here (`pages/first-run/CompanyCard.tsx`).
+ *
  * The order does not change below a person's hands: while there is something in the box, the parts stay where they are.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -34,6 +36,7 @@ import { setupSteps } from './setup-steps'
 import { SetupList } from './SetupList'
 import { StartBox } from './StartBox'
 import { isAboutCode, suggestProduct } from './suggest-product'
+import { CompanyCard } from '../pages/first-run/CompanyCard'
 import { WaitingCards } from './WaitingCards'
 import { invitedLine, WelcomeCard, welcomePath } from './WelcomeCard'
 import { AgentsAtWork, Facts, Recent, Today } from './WorkParts'
@@ -110,6 +113,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
               : order.current === 'first' && list && !org.personal ? t('web.home.line.open', { name: org.name }) : t('web.home.line.start')}
         </p>
       </header>
+      {org.personal && <CompanyCard userId={person.id} mayHide />}
       {start && <WelcomeCard kind={start.kind} name={start.kind === 'spec' ? start.specName : start.name} mayWrite={start.mayWrite} role={org.role} line={waits && invited ? invited : undefined} href={welcomePath(org.slug, start)} />}
       {waits && <WaitingCards entries={home.waiting} total={home.waitingTotal} orgSlug={org.slug} now={now} />}
       {mayStart && (

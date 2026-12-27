@@ -9,6 +9,8 @@
  *   setup steps link there).
  * - Both tables are read again every 20 seconds while the tab is shown and when the person comes back to it, so an
  *   accepted invitation shows without a reload.
+ * - People with an address at a verified domain who ask to be let in stand above the members while there are any
+ *   (`JoinRequests.tsx`).
  * - An invitation's link is shown only to the inviter, once, and copied from there; it is never stored.
  * - SGN-9 (while `specs.handover` is on): Remove first lists what the person looks after and passes it on with it, and
  *   **Pass on** does that for somebody who stays. A card shows what nobody looks after since somebody left, and one the
@@ -20,7 +22,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock, ChevronDown, Forward, LogOut, Mail, MailOpen, Plug, SearchX, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
-import { ORG_ROLES, type InvitationSummary, type Member, type OrgRole, type PassOnResult } from '@nexgile/platform-client'
+import { ORG_ROLES, type InvitationSummary, type JoinRequest, type Member, type OrgRole, type PassOnResult } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { accountInitials } from '../../cloud/agents/new-workspace'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -51,6 +53,7 @@ import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { useSettled } from '../components/use-settled'
 import { formatDate } from '../format'
 import { InvitePeople } from '../invite/InvitePeople'
+import { JoinRequests } from './JoinRequests'
 import { LastDayDialog } from './LastDayDialog'
 import { canInvite, inviterName, matchingMembers, mayEndMembership, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, MEMBERS_SEARCH_MAX, MEMBERS_SEARCH_WAIT_MS, sortInvitations, removeProblem, type MembersProblem } from './members-model'
 
@@ -110,6 +113,11 @@ export default function MembersPage() {
     inviter ? platform.call('orgs.invitations.list', { params: { orgId: org.orgId }, query: { limit: 50, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
   )
 
+  const deciding = inviter && !org.personal
+  const [joinRequests, joinRequestList] = usePagedList<JoinRequest>(`join-requests:${org.orgId}:${deciding}`, cursor =>
+    deciding ? platform.call('orgs.joinRequests.list', { params: { orgId: org.orgId }, query: { limit: 25, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
+  )
+
   // Who sent an invitation may be on no page read so far, or not match the search: then everybody is read, once
   const [everybody, setEverybody] = useState<{ orgId: string; people: Member[] } | null>(null)
   const inviters = everybody?.orgId === org.orgId
@@ -130,6 +138,7 @@ export default function MembersPage() {
     left.refresh()
     requests.refresh()
     if (inviter) void invitationList.refresh()
+    if (deciding) void joinRequestList.refresh()
   }, MEMBERS_REFRESH_MS)
 
   // A link to `#invite` while the page is open is no route change; Back leads out of it again
@@ -331,6 +340,16 @@ export default function MembersPage() {
       {atInvite && <Notice tone="info">{t('web.settings.members.inviteNotAllowed')}</Notice>}
       {notice && <Notice tone="info">{notice}</Notice>}
       <ProblemNotice problem={problem} />
+      <JoinRequests
+        orgId={org.orgId}
+        requests={joinRequests}
+        list={joinRequestList}
+        onDecided={(said, letIn) => {
+          setProblem(null)
+          setNotice(said)
+          if (letIn) void memberList.refresh()
+        }}
+      />
       {requests.items.length > 0 && (
         <SettingsCard id="settings-handover-requests" icon={Plug} title={t('specs.handover.requests.title')} subtitle={t('specs.handover.requests.description')}>
           <HandoverRequestsList

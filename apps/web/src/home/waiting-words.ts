@@ -16,7 +16,8 @@ export interface Words {
 }
 
 export interface WaitingWords {
-  product: HomeProduct
+  /** `people`: of no product, but of the organisation itself. */
+  product: HomeProduct | 'people'
   title: Words
   /** `good` and `bad`: a check that passed, and one that did not. */
   lines: (Words & { mark?: 'good' | 'bad' })[]
@@ -110,6 +111,13 @@ export function waitingWords(entry: OrgHomeWaitingEntry, orgSlug: string, now: n
         title: { key: 'web.home.waiting.automation.title', values: { name: entry.name } },
         lines: [{ key: 'web.home.waiting.automation.tool', values: { tool: entry.tool } }, { key: 'web.home.waiting.automation.until', values: { when: formatRelative(entry.expiresAt, now) } }],
         action: { key: 'web.home.waiting.automation.action', href: automationRunPath(orgSlug, entry.projectKey, entry.runId) },
+      }
+    case 'join_requests':
+      return {
+        product: 'people',
+        title: { key: entry.people > 1 ? 'web.home.waiting.join.many' : 'web.home.waiting.join.one', values: { name: entry.name ?? entry.email, count: entry.people - 1 } },
+        lines: [{ key: 'web.home.waiting.since', values: { when } }, { key: 'web.home.waiting.join.domain' }],
+        action: { key: 'web.home.waiting.join.action', href: `/o/${encodeURIComponent(orgSlug)}/settings/members` },
       }
     case 'comments': {
       const { specSlug, documentKind: kind, documentName, projectKey, threadId } = entry

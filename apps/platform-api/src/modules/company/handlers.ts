@@ -10,10 +10,11 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { notifyMemberJoined } from '../../notifications/producers.ts'
+import { notifyJoinRequested, notifyMemberJoined } from '../../notifications/producers.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { LINK_USE_LIMITS } from '../identity/one-address.ts'
 import { cut } from '../identity/store.ts'
+import { JoinRequestStore } from '../join-requests/store.ts'
 import { OrgStore, type Actor } from '../orgs/store.ts'
 import { SSO_RECENT_AUTH_SECONDS } from '../sso/handlers.ts'
 import { actorOf as specsActorOf, specsContext } from '../../specs/http.ts'
@@ -22,13 +23,14 @@ import { isPublicEmailDomain } from '../sso/public-email-domains.ts'
 import { requireSsoFeature } from '../sso/service.ts'
 import { emailDomainOf } from '../sso/sign-in.ts'
 import { nameFromDomain } from './domain-name.ts'
-import { joinableOrgs, openInvitations } from './store.ts'
+import { joinableOrgs, openInvitations, orgOfDomain } from './store.ts'
 
 type Routes = typeof ROUTES
 
 const OWN_AUDIT = 'the organisations module writes its own audit rows in the same transaction as the change'
 const READS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const SETTING_READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
+const ASKS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
 const SETTING_WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
 const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
@@ -42,11 +44,14 @@ function actorOf(ctx: RequestContext): Actor & { sessionId: string } {
 export function companyHandlers(deps: AppDeps): {
   'me.company.get': HandlerDef<Routes['me.company.get']>
   'me.company.join': HandlerDef<Routes['me.company.join']>
+  'me.company.ask': HandlerDef<Routes['me.company.ask']>
   'orgs.domainJoin.get': HandlerDef<Routes['orgs.domainJoin.get']>
   'orgs.domainJoin.set': HandlerDef<Routes['orgs.domainJoin.set']>
 } {
   const { config } = deps
   const orgs = new OrgStore(deps.db, deps.now, config.orgs, deps.auditSink)
+  const requests = new JoinRequestStore(deps.now, deps.auditSink, orgs)
+  const find = (userId: string, address: { email: string; domain: string | null }) => joinableOrgs({ db: deps.db, orgs, defaultMaxMembers: config.orgs.defaultMaxMembers, now: new Date(deps.now()) }, { userId, ...address })
 
   /** The person's confirmed address and its domain; the domain of a public mail provider says nothing about a company. */
   const addressOf = async (userId: string): Promise<{ email: string; domain: string | null } | null> => {
@@ -65,12 +70,13 @@ export function companyHandlers(deps: AppDeps): {
         const { userId } = actorOf(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const address = await addressOf(userId)
-        if (!address) return { domain: null, suggestedName: null, isHere: false, organisations: [] }
-        const found = await joinableOrgs({ db: deps.db, orgs, defaultMaxMembers: config.orgs.defaultMaxMembers, now: new Date(deps.now()) }, { userId, ...address })
+        if (!address) return { domain: null, suggestedName: null, isHere: false, ask: null, organisations: [] }
+        const found = await find(userId, address)
         return {
           domain: address.domain,
           suggestedName: address.domain ? nameFromDomain(address.domain) : null,
           isHere: found.isHere,
+          ask: found.ask,
           organisations: found.organisations.map((org) => ({
             ...org,
             products: { specs: deps.flags.isEnabled('specs.enabled', { orgId: org.orgId, userId }), studio: deps.flags.isEnabled('studio.enabled', { orgId: org.orgId, userId }) },
@@ -99,6 +105,30 @@ export function companyHandlers(deps: AppDeps): {
         // Removed between the two reads.
         if (!org) throw new ApiError('not_found')
         return { orgId: joined.orgId, slug: org.slug, role: joined.role }
+      },
+    },
+
+    'me.company.ask': {
+      authz: signedIn,
+      rateLimit: ASKS,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        const actor = actorOf(ctx)
+        const address = await addressOf(actor.userId)
+        const holder = address?.domain ? await orgOfDomain(deps.db, address.domain) : null
+        if (!address || !holder || !(await find(actor.userId, address)).ask) throw new ApiError('not_found')
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return deps.db.withOrg(
+          holder,
+          async (tx) => {
+            const [me] = await tx.named('company.own_name')<{ name: string | null }>`select nullif(btrim(display_name), '') as name from users where id = ${actor.userId}`
+            const name = me?.name?.slice(0, 200) ?? null
+            const { ask, made } = await requests.ask(tx, actor, { email: address.email, name, note: body.note ?? null })
+            if (made) await notifyJoinRequested(deps.notifier, tx, { requestId: made.id, userId: actor.userId, name, domain: address.domain! })
+            return ask
+          },
+          { userId: actor.userId, name: 'join_requests.ask' },
+        )
       },
     },
 

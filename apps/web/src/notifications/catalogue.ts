@@ -31,7 +31,7 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.release.decided', 'studio.release.waits'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.release.decided', 'studio.release.waits'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not). */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean } | null | undefined): readonly T[] {
@@ -237,6 +237,10 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'git.token_expiring': ({ expiresAt }, { locale }) => {
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null
+  },
+  'join_request.made': (payload, { somebody }) => {
+    const domain = textOf(payload, 'domain')
+    return domain ? { key: 'web.notifications.inbox.asksToJoin', values: { name: textOf(payload, 'personName') ?? somebody, domain } } : null
   },
   'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: 'web.notifications.email.handover.left.subject', values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
   // the programme is the item's subject: a person who runs several projects must read which one it is about

@@ -364,6 +364,21 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: false },
     batch: true,
   },
+  // Somebody with an address at a confirmed domain asks to be let in (modules/join-requests/), and was. Many of one company may
+  // ask on one day, so the administrators get one email for all of the last minutes.
+  'join_request.made': {
+    category: 'organization',
+    owner: 'PLT-04',
+    payload: z.strictObject({ requestId: Id, personName: Display.nullable(), domain: Display }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+  },
+  'join_request.accepted': {
+    category: 'organization',
+    owner: 'PLT-04',
+    payload: z.strictObject({ requestId: Id, role: Role }),
+    defaults: { inApp: true, email: true },
+  },
   // SGN-2: guests. `invitation_received`: the link, to an address that may have no account yet; never a document's title,
   // nor the words of who invites (the page behind the link shows both to the invited person). `document_added`: a guest
   // was given another document or spec (`documents` of them, `documentId` the first). `invitation_accepted`: to who

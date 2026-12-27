@@ -59,6 +59,7 @@ describe('runRetention', () => {
     const counts: Record<string, number> = {
       'privacy.retention_invitations': 3,
       'privacy.retention_setup_handovers': 6,
+      'privacy.retention_join_requests': 7,
       'privacy.retention_sign_ins': 2,
       'privacy.retention_install_attempts': 1,
       'privacy.retention_git_link_attempts': 2,
@@ -101,6 +102,7 @@ describe('runRetention', () => {
     expect(summary).toEqual({
       invitations: 3,
       setupHandovers: 6,
+      joinRequests: 7,
       signInAttempts: 2,
       installAttempts: 1,
       gitLinkAttempts: 2,
@@ -122,12 +124,14 @@ describe('runRetention', () => {
     expect(w.cutoffs['privacy.retention_exports_deleted']).toEqual([daysAgo(30)])
     expect(w.metrics.retentionDeleted.get({ data: 'invitations' })).toBe(3)
     expect(w.metrics.retentionDeleted.get({ data: 'setup_handovers' })).toBe(6)
+    expect(w.metrics.retentionDeleted.get({ data: 'join_requests' })).toBe(7)
     expect(w.metrics.retentionDeleted.get({ data: 'webhook_payloads' })).toBe(4)
     expect(w.metrics.retentionDeleted.get({ data: 'git_link_attempts' })).toBe(2)
     expect(w.metrics.retentionDeleted.get({ data: 'waitlist' })).toBe(0)
     // 7 days for invitations, sign-in state and payloads; 12 months for the waitlist.
     expect(w.cutoffs['privacy.retention_invitations']).toEqual([daysAgo(SHORT_RETENTION_DAYS), daysAgo(SHORT_RETENTION_DAYS), daysAgo(SHORT_RETENTION_DAYS)])
     expect(w.cutoffs['privacy.retention_setup_handovers']).toEqual([daysAgo(SHORT_RETENTION_DAYS), daysAgo(SHORT_RETENTION_DAYS)])
+    expect(w.cutoffs['privacy.retention_join_requests']).toEqual([daysAgo(SHORT_RETENTION_DAYS), daysAgo(SHORT_RETENTION_DAYS)])
     expect(w.cutoffs['privacy.retention_waitlist']).toEqual([daysAgo(WAITLIST_RETENTION_DAYS)])
     expect(w.cutoffs['privacy.retention_idle_workspaces']).toEqual([daysAgo(60)])
     expect(lines.filter((l) => l.event === 'privacy_retention')).toEqual([expect.objectContaining({ invitations_deleted: 3, webhook_payloads_emptied: 4, workspaces_warned: 0 })])

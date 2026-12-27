@@ -33,6 +33,8 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'api_token.expiring', payload: { kind: 'personal' } }), ORG)).toBe('/account/api-tokens')
     expect(linkFor(item(1, { type: 'api_token.expiring', payload: { kind: 'service' } }), ORG)).toBe('/o/acme-dev/settings/api-tokens')
     expect(linkFor(item(1, { type: 'member.joined', payload: {} }), ORG)).toBe('/o/acme-dev/settings/members')
+    expect(linkFor(item(1, { type: 'join_request.made', payload: {} }), ORG)).toBe('/o/acme-dev/settings/members')
+    expect(linkFor(item(1, { type: 'join_request.accepted', payload: {} }), ORG)).toBe('/o/acme-dev/home')
     expect(linkFor(item(1, { type: 'member.access_ending', payload: { memberId: 'm' } }), ORG)).toBe('/o/acme-dev/settings/members')
     expect(linkFor(item(1, { type: 'git.token_invalid', payload: {} }), ORG)).toBe('/o/acme-dev/settings/git')
     expect(linkFor(item(1, { type: 'knowledge.connection_ending', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')

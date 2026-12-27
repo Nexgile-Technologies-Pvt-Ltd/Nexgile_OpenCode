@@ -63,6 +63,10 @@ const mine = async (person: Person) => {
   return CompanyResponse.parse(res.body)
 }
 const join = (person: Person, orgId: string) => app.call(person, 'POST', '/api/v1/me/company/join', { orgId })
+const ask = (person: Person, note?: string) => app.call(person, 'POST', '/api/v1/me/company/ask', note === undefined ? {} : { note })
+const requests = (person: Person, orgId: string, query = '') => app.call(person, 'GET', `/api/v1/orgs/${orgId}/join-requests${query}`)
+const decide = (person: Person, orgId: string, id: string, role: string | null) =>
+  role === null ? app.call(person, 'POST', `/api/v1/orgs/${orgId}/join-requests/${id}/decline`, undefined) : app.call(person, 'POST', `/api/v1/orgs/${orgId}/join-requests/${id}/accept`, { role })
 const nameOf = (person: Person, displayName: string) => app.call(person, 'PATCH', '/api/v1/me', { displayName })
 
 describe('joining by the domain of an address', () => {
@@ -74,6 +78,7 @@ describe('joining by the domain of an address', () => {
       domain: c.domain,
       suggestedName: c.domain.replace('.test', '').split('-').map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(' '),
       isHere: true,
+      ask: null,
       organisations: [
         { orgId: c.org.id, name: c.org.name, by: 'domain', invitedBy: null, role: 'editor', members: 1, colleagues: [], administrators: ['Olivia Owner'], products: { specs: true, studio: true }, seatFree: true },
       ],
@@ -123,11 +128,11 @@ describe('joining by the domain of an address', () => {
     expect((await join(below, c.org.id)).status).toBe(404)
 
     const free = await app.signIn(`somebody-${Date.now().toString(36)}@gmail.com`)
-    expect(await mine(free)).toEqual({ domain: null, suggestedName: null, isHere: false, organisations: [] })
+    expect(await mine(free)).toEqual({ domain: null, suggestedName: null, isHere: false, ask: null, organisations: [] })
 
     const mallory = await app.signIn(`mallory@${c.domain}`)
     await w.t.admin`update users set email_verified = false where id = ${mallory.userId}`
-    expect(await mine(mallory)).toEqual({ domain: null, suggestedName: null, isHere: false, organisations: [] })
+    expect(await mine(mallory)).toEqual({ domain: null, suggestedName: null, isHere: false, ask: null, organisations: [] })
     expect((await join(mallory, c.org.id)).status).toBe(404)
   })
 
@@ -177,6 +182,172 @@ describe('joining by the domain of an address', () => {
     const d = await app.signIn(`d@${deleted.domain}`)
     expect(await mine(d)).toMatchObject({ isHere: false, organisations: [] })
     expect((await join(d, deleted.org.id)).status).toBe(404)
+  })
+})
+
+describe('asking to be let in', () => {
+  const DAY = 86_400_000
+
+  test('somebody whose company takes nobody in by the domain asks; the owner hears of it, lets them in, and they are a member', async () => {
+    const c = await company(null)
+    const priya = await app.signIn(`priya@${c.domain}`)
+    await nameOf(priya, 'Priya Rao')
+    expect(await mine(priya)).toMatchObject({ isHere: true, ask: { state: 'open' }, organisations: [] })
+    const asked = await ask(priya, '  I am in the billing team  ')
+    expect([asked.status, asked.body]).toEqual([200, { state: 'waiting', at: new Date(w.clock.now).toISOString() }])
+    // asked twice (another tab): the first one stays, and nobody hears of it again
+    w.clock.now += 1000
+    expect((await ask(priya, 'Hello?')).body).toEqual(asked.body)
+    expect((await mine(priya)).ask).toEqual(asked.body)
+
+    const list = await requests(c.owner, c.org.id)
+    expect(list.body).toEqual({
+      items: [{ id: expect.any(String), email: `priya@${c.domain}`, name: 'Priya Rao', note: 'I am in the billing team', createdAt: asked.body.at, expiresAt: new Date(Date.parse(asked.body.at) + 30 * DAY).toISOString() }],
+      nextCursor: null,
+    })
+    const [{ id }] = list.body.items
+    const heard = await w.t.admin`select user_id, payload from notifications where org_id = ${c.org.id} and type = 'join_request.made'`
+    expect(heard).toEqual([{ user_id: c.owner.userId, payload: { requestId: id, personName: 'Priya Rao', domain: c.domain } }])
+    const home = await app.call(c.owner, 'GET', `/api/v1/orgs/${c.org.id}/home`)
+    expect(home.body.waiting).toEqual([{ kind: 'join_requests', at: asked.body.at, people: 1, name: 'Priya Rao', email: `priya@${c.domain}` }])
+
+    expect((await decide(c.owner, c.org.id, id, 'editor')).status).toBe(204)
+    const me = await app.call(priya, 'GET', '/api/v1/me')
+    expect(me.body.memberships.map((m: { orgId: string; role: string }) => [m.orgId, m.role])).toEqual([[c.org.id, 'editor']])
+    expect(await mine(priya)).toMatchObject({ isHere: false, ask: null })
+    const told = await w.t.admin`select user_id, payload from notifications where org_id = ${c.org.id} and type = 'join_request.accepted'`
+    expect(told).toEqual([{ user_id: priya.userId, payload: { requestId: id, role: 'editor' } }])
+    expect((await w.t.admin`select template from email_outbox where org_id = ${c.org.id} and user_id = ${priya.userId}`) as unknown[]).toEqual([{ template: 'join_request.accepted' }])
+
+    // decided once
+    for (const role of ['viewer', null]) expect((await decide(c.owner, c.org.id, id, role)).status).toBe(404)
+    expect((await requests(c.owner, c.org.id)).body.items).toEqual([])
+    expect((await app.call(c.owner, 'GET', `/api/v1/orgs/${c.org.id}/home`)).body.waiting).toEqual([])
+    const rows = await w.t.admin`select action, actor_id, target_type, target_id, details from audit_events where org_id = ${c.org.id} and action like 'join_request.%' order by occurred_at, id`
+    expect(rows).toEqual([
+      { action: 'join_request.made', actor_id: priya.userId, target_type: 'join_request', target_id: id, details: { email_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) } },
+      { action: 'join_request.accepted', actor_id: c.owner.userId, target_type: 'user', target_id: priya.userId, details: { request_id: id, role: 'editor' } },
+    ])
+    const feed = await app.call(c.owner, 'GET', `/api/v1/orgs/${c.org.id}/activity`)
+    expect(feed.body.items.find((i: { verb: string }) => i.verb === 'member.let_in')).toMatchObject({ actor: { id: c.owner.userId }, object: { displayName: 'Priya Rao' }, summary: { role: 'editor' } })
+  })
+
+  test('a declined request shows when, and the person can ask again after 7 days, once the row is gone or not', async () => {
+    const c = await company(null)
+    const p = await app.signIn(`declined@${c.domain}`)
+    await ask(p)
+    const [{ id }] = (await requests(c.owner, c.org.id)).body.items
+    expect((await decide(c.owner, c.org.id, id, null)).status).toBe(204)
+    const at = w.clock.now
+    const declined = { state: 'declined', at: new Date(at).toISOString(), from: new Date(at + 7 * DAY).toISOString() }
+    expect((await mine(p)).ask).toEqual(declined as never)
+    const again = await ask(p)
+    expect([again.status, again.body.error.details]).toEqual([409, { reason: 'declined', from: declined.from }])
+    expect((await app.call(p, 'GET', '/api/v1/me')).body.memberships).toEqual([])
+    // the times of the row move back instead of the clock, which the session lives by too
+    await w.t.admin`update join_requests set created_at = created_at - interval '8 days', decided_at = decided_at - interval '8 days' where id = ${id}`
+    expect((await mine(p)).ask).toEqual({ state: 'open' })
+    expect((await ask(p)).body.state).toBe('waiting')
+  })
+
+  test('a request nobody decides on runs out after 30 days, and one of somebody who joined another way is not listed', async () => {
+    const c = await company(null)
+    const slow = await app.signIn(`slow@${c.domain}`)
+    await ask(slow)
+    await w.t.admin`update join_requests set created_at = created_at - interval '31 days', expires_at = expires_at - interval '31 days' where org_id = ${c.org.id}`
+    expect((await requests(c.owner, c.org.id)).body.items).toEqual([])
+    expect((await mine(slow)).ask).toEqual({ state: 'open' })
+    expect((await ask(slow)).body.state).toBe('waiting')
+    expect((await requests(c.owner, c.org.id)).body.items).toHaveLength(1)
+
+    await app.call(c.owner, 'POST', `/api/v1/orgs/${c.org.id}/invitations`, { email: `slow@${c.domain}`, role: 'viewer' })
+    // the invitation lets them in now: nothing to ask for
+    expect(await mine(slow)).toMatchObject({ ask: null, organisations: [{ by: 'invitation' }] })
+    expect((await join(slow, c.org.id)).status).toBe(200)
+    expect((await requests(c.owner, c.org.id)).body.items).toEqual([])
+  })
+
+  test('nobody to ask: a stranger, a person who can join by the domain, an unconfirmed address, a member', async () => {
+    const closed = await company(null)
+    const open = await company('editor')
+    const stranger = await app.signIn(uniqueEmail('asker'))
+    expect((await mine(stranger)).ask).toBeNull()
+    const free = await app.signIn(`free@${open.domain}`)
+    expect((await mine(free)).ask).toBeNull()
+    const mallory = await app.signIn(`mallory-asks@${closed.domain}`)
+    await w.t.admin`update users set email_verified = false where id = ${mallory.userId}`
+    const member = await app.signIn(`member@${closed.domain}`)
+    await addMember(w, closed.org.id, member, 'viewer')
+    for (const p of [stranger, free, mallory, member]) expect((await ask(p)).status).toBe(404)
+    expect((await ask(await app.signIn(`long@${closed.domain}`), 'x'.repeat(501))).status).toBe(400)
+  })
+
+  test('without a free seat the person can ask, and letting them in says that the seats are taken', async () => {
+    const c = await company('editor', { 'members.max': 1 })
+    const late = await app.signIn(`late-asks@${c.domain}`)
+    const remove = registerSeatsHook(app.deps.usage.seatsHook)
+    try {
+      expect(await mine(late)).toMatchObject({ ask: { state: 'open' }, organisations: [{ seatFree: false }] })
+      expect((await ask(late)).status).toBe(200)
+      const [{ id }] = (await requests(c.owner, c.org.id)).body.items
+      const res = await decide(c.owner, c.org.id, id, 'editor')
+      expect([res.status, res.body.error.code]).toEqual([402, 'quota_exceeded'])
+    } finally {
+      remove()
+    }
+    // a refused one stays open
+    expect((await requests(c.owner, c.org.id)).body.items).toHaveLength(1)
+  })
+
+  test('somebody the owner removed can ask, and after being let in counts as let in', async () => {
+    const c = await company('editor')
+    const back = await app.signIn(`back@${c.domain}`)
+    expect((await join(back, c.org.id)).status).toBe(200)
+    w.clock.now += 1000
+    await app.call(c.owner, 'DELETE', `/api/v1/orgs/${c.org.id}/members/${back.userId}`)
+    expect((await mine(back)).ask).toEqual({ state: 'open' })
+    await ask(back)
+    w.clock.now += 1000
+    const [{ id }] = (await requests(c.owner, c.org.id)).body.items
+    expect((await decide(c.owner, c.org.id, id, 'viewer')).status).toBe(204)
+    w.clock.now += 1000
+    await app.call(back, 'DELETE', `/api/v1/orgs/${c.org.id}/members/${back.userId}`)
+    expect((await mine(back)).organisations).toMatchObject([{ orgId: c.org.id, by: 'domain' }])
+  })
+
+  test('an address that is not theirs any more lets nobody in', async () => {
+    const c = await company(null)
+    const moved = await app.signIn(`moved@${c.domain}`)
+    await ask(moved)
+    await w.t.admin`update users set primary_email = ${uniqueEmail('elsewhere')} where id = ${moved.userId}`
+    const [{ id }] = (await requests(c.owner, c.org.id)).body.items
+    const res = await decide(c.owner, c.org.id, id, 'editor')
+    expect([res.status, res.body.error.details]).toEqual([409, { reason: 'address_changed' }])
+    expect((await w.t.admin`select 1 from memberships where org_id = ${c.org.id} and user_id = ${moved.userId}`) as unknown[]).toEqual([])
+  })
+
+  test('is for whoever may invite: a member reads and decides nothing; pages follow each other', async () => {
+    const c = await company(null)
+    const editor = await app.signIn(uniqueEmail('request-editor'))
+    await addMember(w, c.org.id, editor, 'editor')
+    const people = [] as Person[]
+    for (const name of ['one', 'two', 'three']) {
+      const p = await app.signIn(`${name}@${c.domain}`)
+      people.push(p)
+      w.clock.now += 1000
+      expect((await ask(p)).status).toBe(200)
+    }
+    const first = await requests(c.owner, c.org.id, '?limit=2')
+    expect(first.body.items.map((r: { email: string }) => r.email)).toEqual([`one@${c.domain}`, `two@${c.domain}`])
+    const next = await requests(c.owner, c.org.id, `?limit=2&cursor=${first.body.nextCursor}`)
+    expect([next.body.items.map((r: { email: string }) => r.email), next.body.nextCursor]).toEqual([[`three@${c.domain}`], null])
+    const { id } = first.body.items[0]
+    for (const res of [await requests(editor, c.org.id), await decide(editor, c.org.id, id, 'editor'), await decide(editor, c.org.id, id, null)]) expect(res.status).toBe(403)
+    expect((await app.call(editor, 'GET', `/api/v1/orgs/${c.org.id}/home`)).body.waiting).toEqual([])
+    expect((await app.call(c.owner, 'GET', `/api/v1/orgs/${c.org.id}/home`)).body).toMatchObject({ waitingTotal: 1, waiting: [{ people: 3, email: `one@${c.domain}` }] })
+    // another organisation's owner reaches none of it
+    const other = await company(null)
+    expect((await decide(other.owner, other.org.id, id, 'editor')).status).toBe(404)
   })
 })
 

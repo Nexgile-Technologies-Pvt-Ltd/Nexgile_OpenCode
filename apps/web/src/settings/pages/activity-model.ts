@@ -13,6 +13,7 @@ export const ACTIVITY_VERB_KEYS: Readonly<Record<string, string>> = {
   'org.updated': 'web.settings.activity.verb.orgUpdated',
   'org.transferred': 'web.settings.activity.verb.orgTransferred',
   'member.joined': 'web.settings.activity.verb.memberJoined',
+  'member.let_in': 'web.settings.activity.verb.memberLetIn',
   'member.left': 'web.settings.activity.verb.memberLeft',
   'member.removed': 'web.settings.activity.verb.memberRemoved',
   'member.role_changed': 'web.settings.activity.verb.memberRoleChanged',
@@ -71,6 +72,8 @@ export function activitySentence(item: ActivitySummary, t: Translate): { key: st
   switch (item.verb) {
     case 'member.removed':
       return { key: member ? 'web.settings.activity.verb.memberRemovedNamed' : key!, values: { actor, member, role: role(s, 'role', t) } }
+    case 'member.let_in':
+      return { key: member ? 'web.settings.activity.verb.memberLetInNamed' : key!, values: { actor, member, role: role(s, 'role', t) } }
     case 'member.joined':
     case 'member.left':
       return { key: key!, values: { actor, role: role(s, 'role', t) } }

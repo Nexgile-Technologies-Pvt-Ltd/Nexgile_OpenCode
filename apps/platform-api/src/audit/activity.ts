@@ -39,6 +39,8 @@ export const ACTIVITY_VERBS = {
   'member.left': z.strictObject({ role: Role }),
   'member.removed': z.strictObject({ role: Role }),
   'member.joined': z.strictObject({ role: z.enum(INVITABLE_ROLES) }),
+  // Somebody who had asked to be let in: `actor` is the administrator, `object` the new member.
+  'member.let_in': z.strictObject({ role: z.enum(INVITABLE_ROLES) }),
   // Runner events (PLT-15): the thread or task, its title and counts.
   'thread.finished': z.strictObject({ sessionId: Id.optional(), threadId: Id.optional(), title: Title.optional(), messages: Count.optional(), toolCalls: Count.optional(), durationMs: Count.optional() }),
   'thread.failed': z.strictObject({ sessionId: Id.optional(), threadId: Id.optional(), title: Title.optional(), durationMs: Count.optional() }),

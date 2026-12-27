@@ -863,6 +863,9 @@
   "secrets": {
     "optional": true
   },
+  "join_requests": {
+    "optional": true
+  },
   "setup_handovers": {
     "optional": true
   },

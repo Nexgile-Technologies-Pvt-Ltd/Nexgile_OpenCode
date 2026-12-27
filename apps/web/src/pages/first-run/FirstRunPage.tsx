@@ -2,7 +2,8 @@
  * The first page after a first sign-in: one form with what the person's address does not say (their name, what they mostly
  * do, the terms), and one button that takes them where they work. The server says which organisations their address lets
  * them join (`me.company.get`), so nobody is asked about a workspace, and somebody whose company is here does not end up
- * alone in a space of their own.
+ * alone in a space of their own. A company that lets nobody in by the domain is asked for it with the same button; from then on
+ * the page looks by itself whether an administrator has decided, and goes in when one let the person in.
  *
  * Shown by `/` and `/welcome` for somebody who is in no organisation and no guest of one: by the acceptance screen while
  * the terms are still to be accepted (`legal/AcceptScreen.tsx`), which then stand on this form, else by `WelcomePage`.
@@ -16,7 +17,9 @@ import { LoadingScreen } from '../../shell/LoadingScreen'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { orgHomePath, sessionStore } from '../../shell/session'
+import { organisationsOf } from '../../shell/spaces'
 import { slugFromName, SLUG_MAX_CHARS } from '../../shell/slug'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { isHandledBySession } from '../../shell/errors'
 import { AuthCard } from '../AuthCard'
 import { checkName, checkSlug, CreateOrgForm, ORG_NAME_MAX, type CreateOrgProblem } from '../create-org'
@@ -25,7 +28,9 @@ import { NAME_PROBLEM_KEYS, nameProblem } from '../display-name'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../page-parts'
 import { PersonalSpaceStarter } from '../personal-space'
 import { firstWay, FirstRun, NO_COMPANY, otherWays, type FirstRunProblem, type Way } from './first-run'
+import { askLine } from './ask-line'
 import { FirstRunAside } from './FirstRunAside'
+import { NoteField } from './NoteField'
 import { TermsBox } from './TermsBox'
 import { WorkAreaField } from './WorkAreaField'
 
@@ -45,6 +50,9 @@ export interface FirstRunPageProps {
 
 const deps = { client: platform, setCurrentOrg: (orgId: string) => sessionStore.setCurrentOrg(orgId), refresh: () => sessionStore.refresh() }
 
+/** How often the page looks whether an administrator has decided. */
+const LOOK_MS = 30_000
+
 export function FirstRunPage(props: FirstRunPageProps) {
   const [company, setCompany] = useState<Company | null>(null)
   const [failed, setFailed] = useState(false)
@@ -60,23 +68,33 @@ export function FirstRunPage(props: FirstRunPageProps) {
     }
   }, [])
   useEffect(() => { void look() }, [look])
-  return company ? <FirstRunForm {...props} company={company} lookFailed={failed} onLookAgain={look} /> : <LoadingScreen />
+  const waits = company?.ask?.state === 'waiting'
+  const lookAgain = useCallback(async () => {
+    await sessionStore.refresh().catch(() => {})
+    const [org] = organisationsOf(sessionStore.snapshot().session?.memberships ?? [])
+    if (org) navigateShell(orgHomePath(org.slug), { replace: true })
+    else await look()
+  }, [look])
+  usePeriodicRefresh(() => { if (waits) void lookAgain() }, LOOK_MS)
+  return company ? <FirstRunForm {...props} company={company} lookFailed={failed} onLookAgain={lookAgain} /> : <LoadingScreen />
 }
 
 function FirstRunForm({ person, documents: listed = [], notice, company, lookFailed, onLookAgain }: FirstRunPageProps & { company: Company; lookFailed: boolean; onLookAgain: () => Promise<void> }) {
   const { t } = useTranslation()
   const [way, setWay] = useState<Way>(() => firstWay(company))
   const [known, setKnown] = useState(company)
-  // The answer changed (asked again, or the organisation is not open any more): the page starts from it
+  // The answer changed (asked again, or the organisation is not open any more): the page starts from it. The same answer to
+  // a look by itself changes nothing below somebody's hands
   if (known !== company) {
     setKnown(company)
-    setWay(firstWay(company))
+    if (JSON.stringify(known) !== JSON.stringify(company)) setWay(firstWay(company))
   }
   const [name, setName] = useState(person.displayName ?? '')
   const [area, setArea] = useState<WorkArea | null>(person.workArea ?? null)
   const [orgName, setOrgName] = useState(company.suggestedName ?? '')
   const [slug, setSlug] = useState(() => slugFromName(company.suggestedName ?? ''))
   const [ownSlug, setOwnSlug] = useState(false)
+  const [note, setNote] = useState('')
   const [documents, setDocuments] = useState(listed)
   const [accepted, setAccepted] = useState(false)
   const [asked, setAsked] = useState(false)
@@ -121,7 +139,7 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
       return
     }
     setBusy(true)
-    const outcome = await run.start(way, { name, area, company: { name: orgName, slug } }, { name: person.displayName, area: person.workArea ?? null }, documents)
+    const outcome = await run.start(way, { name, area, company: { name: orgName, slug }, note }, { name: person.displayName, area: person.workArea ?? null }, documents)
     setBusy(false)
     if (outcome.kind === 'opened') navigateShell(orgHomePath(outcome.slug), { replace: true })
     else if (outcome.kind === 'failed') setProblem(outcome.problem)
@@ -133,6 +151,11 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
       setDocuments(outcome.documents)
       setAccepted(false)
       setProblem({ key: 'web.legal.accept.outdated' })
+    } else if (outcome.kind === 'asked') {
+      // they are accepted now
+      setDocuments([])
+      setAsked(false)
+      await onLookAgain()
     } else if (outcome.kind === 'gone') {
       await onLookAgain()
       setProblem({ key: 'web.firstRun.problem.gone' })
@@ -145,9 +168,9 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
     setLooking(false)
   }
 
-  const title = way.kind === 'join' ? t('web.firstRun.join.heading', { name: way.org.name }) : way.kind === 'create' ? t('web.firstRun.create.heading') : t('web.firstRun.personal.heading')
-  const press = way.kind === 'join' ? t('web.firstRun.join.press', { name: way.org.name }) : way.kind === 'create' ? (orgName.trim() ? t('web.firstRun.create.press', { name: orgName.trim() }) : t('web.firstRun.create.pressUnnamed')) : t('web.firstRun.personal.press')
-  const wayName = (other: Way) => (other.kind === 'join' ? t('web.firstRun.join.instead', { name: other.org.name }) : other.kind === 'create' ? t('web.firstRun.create.instead') : t('web.firstRun.personal.instead'))
+  const title = way.kind === 'join' ? t('web.firstRun.join.heading', { name: way.org.name }) : way.kind === 'ask' ? t('web.firstRun.ask.heading') : way.kind === 'create' ? t('web.firstRun.create.heading') : t('web.firstRun.personal.heading')
+  const press = way.kind === 'join' ? t('web.firstRun.join.press', { name: way.org.name }) : way.kind === 'ask' ? t('web.firstRun.ask.press') : way.kind === 'create' ? (orgName.trim() ? t('web.firstRun.create.press', { name: orgName.trim() }) : t('web.firstRun.create.pressUnnamed')) : t('web.firstRun.personal.press')
+  const wayName = (other: Way) => (other.kind === 'join' ? t('web.firstRun.join.instead', { name: other.org.name }) : other.kind === 'ask' ? t('web.firstRun.ask.instead') : other.kind === 'create' ? t('web.firstRun.create.instead') : t('web.firstRun.personal.instead'))
 
   return (
     <AuthCard
@@ -164,6 +187,7 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
       <form noValidate onSubmit={event => void submit(event)} className="flex min-w-0 flex-col gap-5" aria-label={title} data-first-run={way.kind}>
         {notice}
         {lookFailed && <Notice tone="info">{t('web.firstRun.lookFailed')}</Notice>}
+        {company.ask && company.ask.state !== 'open' && <Notice tone="info">{askLine(company.ask, t)}</Notice>}
         {full && <Notice tone="info">{t('web.firstRun.problem.full', { name: way.org.name })}</Notice>}
         {way.kind === 'create' && (
           <div className="flex flex-col gap-1.5">
@@ -226,6 +250,7 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
           onChange={event => setName(event.target.value)}
         />
         <WorkAreaField value={area} onChange={setArea} disabled={busy} />
+        {way.kind === 'ask' && <NoteField id="first-run-note" value={note} onChange={setNote} readOnly={busy} />}
         {documents.length > 0 && (
           <TermsBox documents={documents} checked={accepted} onChange={setAccepted} disabled={busy} problem={asked && !accepted ? t('web.firstRun.terms.needed') : null} />
         )}
@@ -236,8 +261,8 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
         </PrimaryButton>
       </form>
       <div className="flex flex-col items-center gap-1" data-first-run-others="">
-        {company.isHere && company.organisations.length === 0 && (
-          <SecondaryButton className="auth-button w-full" disabled={looking} onClick={() => void lookAgain()}>{t('web.firstRun.closed.look')}</SecondaryButton>
+        {company.ask?.state === 'waiting' && (
+          <SecondaryButton className="auth-button w-full" disabled={looking} onClick={() => void lookAgain()}>{t('web.firstRun.ask.look')}</SecondaryButton>
         )}
         {otherWays(company, way).map(other => (
           <button

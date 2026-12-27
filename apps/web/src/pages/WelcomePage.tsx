@@ -27,6 +27,7 @@ import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { orgHomePath, sessionStore, useSession } from '../shell/session'
 import { organisationsOf, PERSONAL_SPACE_ONLY_YOU_KEY, personalSpaceOf, spaceName, welcomeStep } from '../shell/spaces'
+import { CompanyCard } from './first-run/CompanyCard'
 import { FirstRunPage } from './first-run/FirstRunPage'
 import { NameForm } from './NameForm'
 import { RequestError } from '../notifications/RequestError'
@@ -160,6 +161,8 @@ export default function WelcomePage() {
           <NameForm initial="" autoFocus label={t('web.welcome.name.label')} hint={t('web.welcome.name.hint')} submitLabel={t('web.welcome.name.continue')} />
         </section>
       )}
+
+      {session && step !== 'you' && <CompanyCard userId={session.user.id} />}
 
       {step === 'spaces' && (
         <div className="flex flex-col gap-3">

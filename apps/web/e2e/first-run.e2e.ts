@@ -3,8 +3,9 @@
  * their name, their area and the terms, and one button.
  *
  * - The first of a company sets it up there (a double click sends one request), and is its owner.
- * - A colleague with an address at the company's verified domain joins it with one press, once an owner lets them. Until
- *   then the page says that the company is here and whom to ask, and "Look again" finds an invitation that came meanwhile.
+ * - A colleague with an address at the company's verified domain asks its administrators to let them in, and the page goes in
+ *   by itself once one did; where an owner lets the whole domain in, one press joins.
+ * - Somebody who works in a personal space sees there that their company is here, and asks or joins from it.
  * - Somebody who wants to work alone gets a space of their own, on a phone too.
  *
  * Nobody is put in a space of their own without asking for it, and nobody is asked for a workspace.
@@ -112,7 +113,7 @@ test.describe('the first page after a first sign-in', () => {
     await platformClient(page.request).call('orgs.delete', { params: { orgId: own!.orgId }, body: { confirmSlug: own!.slug } })
   })
 
-  test('a colleague finds the company, is invited, and joins with one press once an owner lets them', async ({ page, browser, org, signInAs }) => {
+  test('a colleague finds the company, asks an owner, and goes in once they are let in; the next ones join with one press', async ({ page, browser, org, signInAs }) => {
     const domain = `join-${hex()}.test`
     await platformScript(['scripts/plans.ts', 'upsert', '--file', 'test/fixtures/plans/dev-plans.json'])
     await platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'sso-test', '--operator', 'e2e'])
@@ -128,29 +129,138 @@ test.describe('the first page after a first sign-in', () => {
     try {
       const colleague = await context.newPage()
       await arrive(colleague, `priya@${domain}`)
-      await expect(colleague.getByText(en('web.firstRun.closed.title'))).toBeVisible()
+      await expect(colleague.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.ask.heading'))
       // The company invites its people: its name is not told, and a second one of the same domain is not offered
       await expect(colleague.getByText(org.name)).toHaveCount(0)
       await expect(colleague.locator('[data-first-run-other="create"]')).toHaveCount(0)
       await expectNoSeriousViolations(colleague)
+      await nameField(colleague).fill('Priya Shah')
+      await colleague.getByLabel(en('web.firstRun.ask.note')).fill('I work in the billing team')
+      await terms(colleague).check()
+      await press(colleague).click()
+      await expect(colleague.getByText(en('web.firstRun.ask.waitingTitle'))).toBeVisible({ timeout: 20_000 })
+      await expect(colleague.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.personal.heading'))
+      await expectNoSeriousViolations(colleague)
 
+      // The owner reads it on their Home, and decides on the Members page
+      await page.goto(`/o/${org.slug}/home`)
+      const waits = page.locator('[data-home-wait="join_requests"]')
+      await expect(waits).toContainText(en('web.home.waiting.join.one', { name: 'Priya Shah' }))
+      await waits.locator('[data-home-act]').click()
+      const request = page.locator(`[data-join-request="priya@${domain}"]`)
+      await expect(request.locator('[data-join-note]')).toHaveText('I work in the billing team')
+      await expectNoSeriousViolations(page)
+      await request.getByLabel(en('web.settings.members.roleOf', { name: 'Priya Shah' })).selectOption('viewer')
+      await request.getByRole('button', { name: en('web.settings.joinRequests.letInOf', { name: 'Priya Shah' }) }).click()
+      await expect(page.getByText(en('web.settings.joinRequests.letIn', { name: 'Priya Shah', role: en('web.orgs.role.viewer') }))).toBeVisible()
+      await expect(page.locator('[data-join-requests]')).toHaveCount(0)
+      await expect(page.locator('[data-member-name]', { hasText: 'Priya Shah' })).toBeVisible()
+      // Her page goes in, by itself when she comes back to it
+      await colleague.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(colleague).toHaveURL(url => url.pathname.startsWith(`/o/${org.slug}/`), { timeout: 30_000 })
+      expect((await me(colleague)).memberships).toEqual([expect.objectContaining({ slug: org.slug, role: 'viewer' })])
+    } finally {
+      await context.close()
+    }
+
+    await page.goto(`/o/${org.slug}/settings/sso`)
+    const second = await browser.newContext()
+    try {
+      const colleague = await second.newPage()
+      await arrive(colleague, `arun@${domain}`)
+      await expect(colleague.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.ask.heading'))
       await page.getByLabel(en('web.sso.domains.join.label')).selectOption('editor')
       await page.locator('[data-domain-join-save]').click()
       await expect(page.locator('[data-domain-join]')).toHaveAttribute('data-domain-join', 'editor')
       await expect(page.locator('[data-domain-join] [role="status"]')).toHaveText(en('web.sso.domains.join.saved'))
       await expectNoSeriousViolations(page)
 
-      await colleague.getByRole('button', { name: en('web.firstRun.closed.look') }).click()
+      await colleague.reload()
       await expect(colleague.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.join.heading', { name: org.name }))
       await expectNoSeriousViolations(colleague)
-      await nameField(colleague).fill('Priya Shah')
+      await nameField(colleague).fill('Arun Mehta')
       await colleague.getByRole('radio', { name: new RegExp(en('web.workArea.product.name')) }).check()
       await terms(colleague).check()
       await press(colleague).click()
       await expect(colleague).toHaveURL(url => url.pathname.startsWith(`/o/${org.slug}/`), { timeout: 30_000 })
       const joined = await me(colleague)
       expect(joined.memberships).toEqual([expect.objectContaining({ slug: org.slug, role: 'editor' })])
-      expect(joined.user).toMatchObject({ displayName: 'Priya Shah', workArea: 'product' })
+      expect(joined.user).toMatchObject({ displayName: 'Arun Mehta', workArea: 'product' })
+    } finally {
+      await second.close()
+    }
+  })
+
+  test('several who ask at once are let in with one role; somebody declined learns it in their personal space and may join later', async ({ page, browser, org, signInAs }) => {
+    const domain = `many-${hex()}.test`
+    await platformScript(['scripts/plans.ts', 'upsert', '--file', 'test/fixtures/plans/dev-plans.json'])
+    await platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'sso-test', '--operator', 'e2e'])
+    // Dana began alone, before her company was here
+    const context = await browser.newContext()
+    try {
+      const dana = await context.newPage()
+      await arrive(dana, `dana@${domain}`)
+      await dana.locator('[data-first-run-other="personal"]').click()
+      await nameField(dana).fill('Dana Diaz')
+      await terms(dana).check()
+      await press(dana).click()
+      await expect(dana).toHaveURL(url => url.pathname.startsWith('/o/personal-'), { timeout: 30_000 })
+      await expect(dana.locator('[data-company-card]')).toHaveCount(0)
+
+      await signInAs(page, org.owner.email, `/o/${org.slug}/settings/sso`, { fresh: true })
+      await page.getByLabel(en('web.sso.domains.addLabel'), { exact: true }).fill(domain)
+      await page.locator('[data-sso-domain-add]').click()
+      await page.locator(`[data-sso-domain="${domain}"]`).getByRole('button', { name: en('web.sso.domains.verify') }).click()
+      await expect(page.locator('[data-domain-join]')).toBeVisible()
+
+      const card = dana.locator('[data-company-card]')
+      const home = dana.url().replace(/(\/o\/[^/]+)\/.*/, '$1/home')
+      await dana.goto(home)
+      await expect(card).toHaveAttribute('data-company-card', 'open')
+      await expect(card.getByText(org.name)).toHaveCount(0)
+      await card.locator('[data-company-press]').click()
+      await expectNoSeriousViolations(dana)
+      await card.getByRole('button', { name: en('web.company.ask.send') }).click()
+      await expect(card).toHaveAttribute('data-company-card', 'waiting')
+
+      await page.goto(`/o/${org.slug}/settings/members`)
+      await page.getByRole('button', { name: en('web.settings.joinRequests.declineOf', { name: 'Dana Diaz' }) }).click()
+      await expect(page.getByText(en('web.settings.joinRequests.declined', { name: 'Dana Diaz' }))).toBeVisible()
+      await dana.reload()
+      await expect(card).toHaveAttribute('data-company-card', 'declined')
+      // Put away, it stays away until something changes
+      await card.locator('[data-company-hide]').click()
+      await expect(card).toHaveCount(0)
+      await dana.reload()
+      await expect(dana.locator('[data-home]')).toBeVisible()
+      await expect(card).toHaveCount(0)
+
+      for (const name of ['one', 'two', 'three']) {
+        const other = await browser.newContext()
+        const colleague = await other.newPage()
+        await arrive(colleague, `${name}@${domain}`)
+        await nameField(colleague).fill(`Colleague ${name}`)
+        await terms(colleague).check()
+        await press(colleague).click()
+        await expect(colleague.getByText(en('web.firstRun.ask.waitingTitle'))).toBeVisible({ timeout: 20_000 })
+        await other.close()
+      }
+      await page.reload()
+      await expect(page.locator('[data-join-request]')).toHaveCount(3)
+      await page.getByLabel(en('web.settings.joinRequests.roleForAll')).selectOption('viewer')
+      await page.locator('[data-join-all]').click()
+      await expect(page.getByText(en('web.settings.joinRequests.letInMany_other', { count: 3, role: en('web.orgs.role.viewer') }))).toBeVisible()
+      await expect(page.locator('[data-join-request]')).toHaveCount(0)
+
+      // An owner lets the domain in: Dana's card is back with the way in
+      await page.goto(`/o/${org.slug}/settings/sso`)
+      await page.getByLabel(en('web.sso.domains.join.label')).selectOption('editor')
+      await page.locator('[data-domain-join-save]').click()
+      await expect(page.locator('[data-domain-join]')).toHaveAttribute('data-domain-join', 'editor')
+      await dana.reload()
+      await expect(card).toHaveAttribute('data-company-card', 'join')
+      await card.locator('[data-company-press]').click()
+      await expect(dana).toHaveURL(url => url.pathname.startsWith(`/o/${org.slug}/`), { timeout: 30_000 })
     } finally {
       await context.close()
     }

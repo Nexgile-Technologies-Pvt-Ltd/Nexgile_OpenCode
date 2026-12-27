@@ -152,6 +152,28 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'join_request.made': (data, ctx) => {
+    const subject: Msg = data.personName
+      ? { key: `${P}.join_request.made.subject`, params: { personName: data.personName, orgName: ctx.orgName } }
+      : { key: `${P}.join_request.made.subject_anonymous`, params: { domain: data.domain, orgName: ctx.orgName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.join_request.made.body`, params: { domain: data.domain } }],
+      action: { label: { key: `${P}.join_request.made.action` }, href: `${orgPath(ctx)}/settings/members` },
+      reason: reason(ctx),
+    }
+  },
+  'join_request.accepted': (data, ctx) => {
+    const subject: Msg = { key: `${P}.join_request.accepted.subject`, params: { orgName: ctx.orgName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.join_request.accepted.body`, params: { orgName: ctx.orgName, role: String(ctx.t(roleMsg(data.role))) } }],
+      action: { label: { key: `${P}.join_request.accepted.action`, params: { orgName: ctx.orgName } }, href: `${orgPath(ctx)}/home` },
+      reason: reason(ctx),
+    }
+  },
   // SGN-2: the address may belong to somebody else, so nothing here says what the document is about
   'guest.invitation_received': (data, ctx) => {
     // SGN-10: a role on a whole project is no single document

@@ -1,8 +1,8 @@
 /**
  * What the first page shows beside its form: where the person is about to go. For a company that is here, who is in it and
- * what they may do; for a new one, what comes after it; for a space of one's own, who sees it.
+ * what they may do, or what asking it leads to; for a new one, what comes after it; for a space of one's own, who sees it.
  */
-import { Bot, Check, FileText, KeyRound, LockKeyhole, Mail, MessagesSquare, Search, SlidersHorizontal, Sparkles, UserRound, UsersRound, GitBranch, type LucideIcon } from 'lucide-react'
+import { Bot, Building2, Check, FileText, KeyRound, LockKeyhole, Mail, MessagesSquare, Search, SlidersHorizontal, Sparkles, UserRound, UsersRound, GitBranch, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { listFormat } from '../../format'
 import type { Company, CompanyOrg } from '@nexgile/platform-client'
@@ -97,6 +97,29 @@ function CreateCard({ name, domain }: { name: string; domain: string | null }) {
   )
 }
 
+/** The name of the organisation is not told before somebody in it lets them in. */
+function AskCard({ domain, email }: { domain: string | null; email: string | null }) {
+  const { t } = useTranslation()
+  return (
+    <Card name={domain ?? ''} icon={<Building2 className="size-6" />} chip={<span className="first-run-chip"><Check aria-hidden="true" size={14} />{t('web.firstRun.join.domain')}</span>}>
+      <dl>
+        <Row label={t('web.firstRun.ask.who')}>
+          <strong>{t('web.firstRun.ask.administrators')}</strong>
+          <p>{t('web.firstRun.ask.theySee')}</p>
+        </Row>
+        <Row label={t('web.firstRun.ask.answer')}>
+          <strong>{t('web.firstRun.ask.byEmail')}</strong>
+          <p>{t('web.firstRun.ask.sentTo', { email })}</p>
+        </Row>
+        <Row label={t('web.firstRun.ask.until')}>
+          <strong>{t('web.firstRun.personal.title')}</strong>
+          <p>{t('web.firstRun.ask.untilHint')}</p>
+        </Row>
+      </dl>
+    </Card>
+  )
+}
+
 function PersonalCard() {
   const { t } = useTranslation()
   return (
@@ -117,24 +140,29 @@ function PersonalCard() {
 
 export function FirstRunAside({ way, company, name, email }: { way: Way; company: Company; name: string; email: string | null }) {
   const { t } = useTranslation()
-  const closed = company.isHere && company.organisations.length === 0
+  // asked, and nobody has let them in: a space of one's own meanwhile
+  const closed = way.kind === 'personal' && company.ask !== null && company.ask.state !== 'open' ? company.ask.state : null
   const [title, line] = closed
-    ? [t('web.firstRun.closed.title'), t('web.firstRun.closed.line', { domain: company.domain })]
-    : way.kind === 'join'
+    ? [t(closed === 'waiting' ? 'web.firstRun.ask.waitingTitle' : 'web.firstRun.join.title'), t(closed === 'waiting' ? 'web.firstRun.ask.waitingLine' : 'web.firstRun.ask.declinedLine', { email })]
+    : way.kind === 'ask'
+      ? [t('web.firstRun.join.title'), t('web.firstRun.ask.line')]
+      : way.kind === 'join'
       ? [t(way.org.by === 'domain' ? 'web.firstRun.join.title' : 'web.firstRun.join.invitedTitle'), t(way.org.by === 'domain' ? 'web.firstRun.join.line' : 'web.firstRun.join.invitedLine')]
       : way.kind === 'create'
         ? [t(company.domain ? 'web.firstRun.create.first' : 'web.firstRun.create.place'), t('web.firstRun.create.line')]
         : [t('web.firstRun.personal.title'), t('web.firstRun.personal.line')]
   const notes: Note[] = closed
-    ? [[Mail, t('web.firstRun.closed.ask', { email })], [Search, t('web.firstRun.closed.again')]]
-    : way.kind === 'join'
+    ? closed === 'waiting' ? [[Search, t('web.firstRun.ask.looks')], [LockKeyhole, t('web.firstRun.ask.untilHint')]] : [[Mail, t('web.firstRun.ask.invite', { email })]]
+    : way.kind === 'ask'
+      ? [[UserRound, t('web.firstRun.ask.noteHelps')]]
+      : way.kind === 'join'
       ? [[Check, t('web.firstRun.join.ready')], [LockKeyhole, t('web.firstRun.join.belongs', { name: way.org.name })]]
       : way.kind === 'create'
         ? [[UserRound, t('web.firstRun.create.handOver')]]
         : [[Check, t('web.firstRun.personal.ready')]]
   return (
-    <Aside title={title} line={line} notes={notes} kind={closed ? 'closed' : way.kind}>
-      {way.kind === 'join' ? <JoinCard org={way.org} domain={company.domain} /> : way.kind === 'create' ? <CreateCard name={name} domain={company.domain} /> : <PersonalCard />}
+    <Aside title={title} line={line} notes={notes} kind={closed ?? way.kind}>
+      {way.kind === 'join' ? <JoinCard org={way.org} domain={company.domain} /> : way.kind === 'ask' ? <AskCard domain={company.domain} email={email} /> : way.kind === 'create' ? <CreateCard name={name} domain={company.domain} /> : <PersonalCard />}
     </Aside>
   )
 }

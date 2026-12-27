@@ -304,7 +304,7 @@ shows what their address already says (`apps/platform-api/src/modules/company/`)
   (`orgs.domainJoin.set`, `settings.joinByDomain`) is offered with the role of the setting. The person sees its name, how
   many people are in it, up to four of their names, and up to three owners or administrators.
 - **An organisation that has confirmed the domain and does not let people join** is not named: `isHere` is true, and the
-  page says to ask an administrator for an invitation.
+  person can [ask its administrators to be let in](#asking-to-be-let-in).
 - **Nothing of this**: a new organisation, with a name made from the domain (`suggestedName`), or a personal space.
 
 The address must be confirmed (`users.email_verified`) and the domain must match exactly: `mail.acme.com` is another domain
@@ -314,12 +314,36 @@ and 402 `quota_exceeded` without a free seat. Whom an owner or admin removed is 
 with single sign-on. Joining writes `member.domain_joined`, notifies the owners and administrators (`member.joined`) and
 makes the organisation the session's current one. A change of the setting writes `org.domain_join_changed`.
 
+### Asking to be let in
+
+Most companies do not know who of their people will need the product. So somebody whose company is here, and whom nothing lets
+in now, asks for it (`POST /api/v1/me/company/ask`, `apps/platform-api/src/modules/join-requests/`, the table `join_requests`):
+
+- **Who can ask.** A person whose confirmed address is at a domain that an organisation has confirmed, who is no member, has no
+  open invitation to it, and cannot join by the domain: the organisation has not switched that on, it has no free seat, or an
+  administrator removed them. `me.company.get` says it in `ask`. They can add a line, such as the team they are in, and still
+  do not learn the organisation's name.
+- **Who hears of it.** Its owners and administrators, in the inbox and by one email for all who asked in ten minutes
+  (`join_request.made`), and on their Home, as one entry for everybody who waits. They decide on **Settings, Members**
+  (`orgs.joinRequests.list`, `.accept` with a role, `.decline`), with the right to invite (`member.invite`).
+- **Let in.** The person is a member at once, takes a seat, and gets an email with the way in (`join_request.accepted`). The
+  address they asked with must still be theirs and confirmed (409 `address_changed`); without a free seat the answer is 402.
+- **Declined.** The person sees it on their first page and can ask again 7 days later. No email is sent.
+- **Nobody decides.** The request runs out after 30 days, and they can ask again. While one is open, asking again changes
+  nothing. A person who became a member some other way is not listed any more.
+
+The first page offers it, and so do the start page and the Home of a personal space: somebody who began alone, before their
+company was here, sees there that it is. Requests are deleted 7 days after they were decided on or ran out
+(`privacy.retention`).
+
 ### Rate limits
 
 | What | Limit |
 |---|---|
 | Create an organisation | 10 an hour per person |
 | Invitations (create and resend) | 120 a minute per inviter; 50 an hour and 100 a day per organisation (counted after authorization, so outsiders cannot use up an organisation's budget). An organisation whose plan gives it more seats than the deployment's default sends as many in an hour as it has seats, and twice that in a day |
+| Ask to be let in | 20 an hour per person |
+| Read and decide on such requests | 120 a minute each per person |
 | Look up and accept an invitation | 20 per 10 minutes per person, 2,000 per 10 minutes per address |
 | Delete, transfer | 10 an hour per person |
 | Other changes | 60 a minute per person |

@@ -116,7 +116,7 @@ describe('linesOf', () => {
   }
 
   test('every type says what it is about, except the ones about the space itself, which the row names', () => {
-    const alone = ['guest.questions', 'invitation.received', 'guest.invitation_received', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'setup.step_received']
+    const alone = ['guest.questions', 'invitation.received', 'guest.invitation_received', 'join_request.accepted', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'setup.step_received']
     const silent = NOTIFICATION_TYPES_PUBLIC.map(info => info.type).filter(type => {
       const { subject, detail } = linesOf({ type, payload: SAMPLE_PAYLOADS[type] }, { somebody: 'somebody', locale: 'en' })
       return !subject && !detail

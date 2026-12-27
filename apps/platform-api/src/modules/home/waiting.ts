@@ -13,6 +13,7 @@ import { approvalsFor, automationCallsFor, commentsFor, questionSetsFor } from '
 import { questionSetsOn } from '../../specs/question-sets/flag.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
 import { mayApproveVersion } from '../../studio/releases/service.ts'
+import { openRequests } from '../join-requests/store.ts'
 
 export interface HomePerson {
   userId: string
@@ -33,7 +34,7 @@ const PULL_REQUEST_DAYS = 30
 const LOOSE_PULL_REQUEST_DAYS = 3
 
 /** What holds up somebody else, or an agent that waits, comes before what can be read later. */
-const ORDER: Readonly<Record<Entry['kind'], number>> = { run: 0, chat: 0, automation: 0, approval: 1, release: 1, questions: 2, pull_request: 3, comments: 4 }
+const ORDER: Readonly<Record<Entry['kind'], number>> = { run: 0, chat: 0, automation: 0, approval: 1, release: 1, join_requests: 1, questions: 2, pull_request: 3, comments: 4 }
 
 const iso = (at: Date | string): string => new Date(at).toISOString()
 
@@ -41,8 +42,15 @@ export async function waitingFor(tx: OrgTx, deps: HomeDeps, person: HomePerson):
   const now = new Date(deps.now())
   const lists = [await inProjects(tx, deps, person, now), await runsAndPullRequests(tx, person, now), await chats(tx, person, now)]
   if (deps.flags.isEnabled('studio.enabled', { orgId: tx.orgId, userId: person.userId })) lists.push(await releases(tx, person))
+  if (roleAllows(person.role, 'member.invite')) lists.push(await joinRequests(tx, now))
   const entries = lists.flatMap(({ items }) => items).sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (a.at < b.at ? 1 : -1))
   return { total: lists.reduce((sum, { total }) => sum + total, 0), items: entries.slice(0, ORG_HOME_LIMITS.waiting) }
+}
+
+/** One entry for everybody who asks to be let in: on the day a company starts there may be hundreds. */
+async function joinRequests(tx: OrgTx, now: Date): Promise<{ total: number; items: Entry[] }> {
+  const { people, first } = await openRequests(tx, now)
+  return first ? { total: 1, items: [{ kind: 'join_requests', at: iso(first.at), people, name: first.name, email: first.email }] } : { total: 0, items: [] }
 }
 
 interface Candidate {

@@ -51,6 +51,13 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from org_domains where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  join_requests: {
+    columns: ['id', 'org_id', 'user_id', 'email', 'name', 'note', 'created_at', 'expires_at', 'decided_at', 'decided_by', 'accepted', 'role'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_join_requests')<Row>`
+      select id, org_id, user_id, email::text as email, name, note, created_at, expires_at, decided_at, decided_by, accepted, role
+      from join_requests where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   setup_handovers: {
     columns: ['id', 'org_id', 'step', 'email', 'handed_by', 'created_at', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_setup_handovers')<Row>`

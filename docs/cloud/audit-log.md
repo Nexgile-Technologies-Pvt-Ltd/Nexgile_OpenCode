@@ -189,7 +189,7 @@ Where rows come from:
 | `org.transferred` | (none) |
 | `member.role_changed` | `from`, `to` |
 | `member.left`, `member.removed` | `role` |
-| `member.joined` | `role` |
+| `member.joined`, `member.let_in` | `role` |
 | `thread.finished` | `sessionId`, `threadId`, `title`, `messages`, `toolCalls`, `durationMs` |
 | `thread.failed` | `sessionId`, `threadId`, `title`, `durationMs` |
 | `task.finished` | `sessionId`, `taskId`, `title`, `durationMs` |
@@ -310,6 +310,9 @@ audit rows until retention or OPS-07 removes them.
 | `invitation.revoked` | `invitation` | (none) |  | An open invitation was revoked. |
 | `invitation.resent` | `invitation` | (none) |  | An invitation was sent again with a new link. |
 | `invitation.accepted` | `invitation` | `role` | `member.joined` (org) | An invitation was accepted; the person joined with its role. |
+| `join_request.made` | `join_request` | `email_sha256` |  | Somebody whose confirmed address is at a domain of the organisation asked to be let in (the address is stored only as its SHA-256). |
+| `join_request.accepted` | `user` | `request_id`, `role` | `member.let_in` (org) | Somebody who had asked to be let in was made a member with this role. |
+| `join_request.declined` | `join_request` | `user_id` |  | Somebody who had asked to be let in was declined. They can ask again after 7 days. |
 | `setup.handed_over` | `setup_handover` | `step`, `email_sha256`, `replaced_handover_id` |  | A step of the setup was handed over to a colleague for 7 days (the address is stored only as its SHA-256). |
 | `setup.handover_accepted` | `setup_handover` | `step` |  | The colleague opened the step that was handed over to them. |
 | `setup.handover_revoked` | `setup_handover` | `step` |  | A step of the setup that was handed over was taken back. |

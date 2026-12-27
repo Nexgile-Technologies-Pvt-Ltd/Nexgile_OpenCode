@@ -49,6 +49,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', byName: 'A development admin' }
     case 'member.joined':
       return { memberId: crypto.randomUUID(), memberName: 'A development member', role: 'editor' }
+    case 'join_request.made':
+      return { requestId: crypto.randomUUID(), personName: 'A development colleague', domain: 'acme.test' }
+    case 'join_request.accepted':
+      return { requestId: crypto.randomUUID(), role: 'editor' }
     case 'guest.document_added':
       return { documentId: crypto.randomUUID(), documents: 1, role: 'viewer', inviterName: 'A development member' }
     case 'guest.project_added':

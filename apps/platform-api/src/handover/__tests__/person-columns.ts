@@ -90,6 +90,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'guest_invitations.accepted_by',
     'guest_invitations.invited_by',
     'handover_things.changed_by',
+    'join_requests.decided_by',
+    'join_requests.user_id',
     'setup_handovers.accepted_by',
     'setup_handovers.handed_by',
     'invitations.accepted_by',

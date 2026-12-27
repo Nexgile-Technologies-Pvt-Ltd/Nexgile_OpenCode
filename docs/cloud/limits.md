@@ -100,6 +100,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.apiTokens.create` (POST /api/v1/orgs/:orgId/me/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.list` (GET /api/v1/me/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/me/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
+| `me.company.ask` (POST /api/v1/me/company/ask) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.company.get` (GET /api/v1/me/company) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.company.join` (POST /api/v1/me/company/join) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.company.join` (POST /api/v1/me/company/join) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -166,6 +167,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.invitations.resend` (POST /api/v1/orgs/:orgId/invitations/:invitationId/resend) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.invitations.revoke` (DELETE /api/v1/orgs/:orgId/invitations/:invitationId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.invitations.starts` (GET /api/v1/orgs/:orgId/invitations/starts) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.joinRequests.accept` (POST /api/v1/orgs/:orgId/join-requests/:requestId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.joinRequests.decline` (POST /api/v1/orgs/:orgId/join-requests/:requestId/decline) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.joinRequests.list` (GET /api/v1/orgs/:orgId/join-requests) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.keepRecordings.get` (GET /api/v1/orgs/:orgId/settings/keep-recordings) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-14 |
 | `orgs.keepRecordings.set` (PUT /api/v1/orgs/:orgId/settings/keep-recordings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-14 |
 | `orgs.list` (GET /api/v1/orgs) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |

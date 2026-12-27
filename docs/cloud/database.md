@@ -108,6 +108,9 @@ The base tables:
   `invitations.lookup`. `org_slugs` holds every slug in use and those given up by a rename (reserved for 30 days):
   its primary key keeps a slug unique across organisations whatever row-level security shows. See
   [organisations-and-roles.md](organisations-and-roles.md).
+- `join_requests`: somebody with an address at a confirmed domain asks to be let in
+  ([organisations-and-roles.md](organisations-and-roles.md#asking-to-be-let-in)), on the tenant convention. The person is no
+  member: `me.company.*` reads and writes their own row in a `withOrg` transaction of the organisation of their domain.
 - `setup_handovers`: one step of an organisation's setup handed over to a colleague ([setup.md](setup.md)), on the tenant
   convention. The colleague is no member, so what was handed to them is read with the function `my_setup_handovers()` in a
   `withUser` transaction; finding one by the token of its link is the system task `invitations.lookup`.
@@ -1621,6 +1624,8 @@ The base tables:
   `source_sign_ins.sweep` deletes the ones that nobody came back from. Expand only.
 - `0403_connected_systems_limits.sql` gives the four tables of the two migrations above `area_limit` (the project's systems) or
   `guest_limit` (the others), as every table of an organisation has one of them. Expand only.
+- `0404_join_requests.sql` ([organisations-and-roles.md](organisations-and-roles.md#asking-to-be-let-in)) adds `join_requests`.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

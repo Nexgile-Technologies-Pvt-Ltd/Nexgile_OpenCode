@@ -828,6 +828,27 @@ export const AUDIT_ACTIONS = {
     sample: { role: 'editor' },
   },
 
+  // Somebody with an address at a confirmed domain asks to be let in (docs/cloud/organisations-and-roles.md).
+  'join_request.made': {
+    targetType: 'join_request',
+    details: z.strictObject({ email_sha256: z.string().max(64).regex(/^[0-9a-f]{64}$/) }),
+    description: 'Somebody whose confirmed address is at a domain of the organisation asked to be let in (the address is stored only as its SHA-256).',
+    sample: { email_sha256: 'a'.repeat(64) },
+  },
+  'join_request.accepted': {
+    targetType: 'user',
+    details: z.strictObject({ request_id: Uuid, role: InvitableRole }),
+    activity: { verb: 'member.let_in', visibility: 'org' },
+    description: 'Somebody who had asked to be let in was made a member with this role.',
+    sample: { request_id: '01a2273d-97a2-7000-9e62-918f72541c7d', role: 'editor' },
+  },
+  'join_request.declined': {
+    targetType: 'join_request',
+    details: z.strictObject({ user_id: Uuid }),
+    description: 'Somebody who had asked to be let in was declined. They can ask again after 7 days.',
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c7c' },
+  },
+
   // A step of the setup handed over to a colleague (docs/cloud/setup.md). What they then change writes the rows of that change, with
   // the colleague as who did it.
   'setup.handed_over': {

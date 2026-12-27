@@ -1,5 +1,5 @@
 /** What waits for the person: the first three as cards with the one thing to do, the others as rows below them. */
-import { CircleCheck, CircleX, ExternalLink } from 'lucide-react'
+import { CircleCheck, CircleX, ExternalLink, UsersRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { OrgHomeWaitingEntry } from '@nexgile/platform-client'
 import { nameProps } from '../shell/display'
@@ -10,6 +10,9 @@ import { waitingWords, type WaitingWords } from './waiting-words'
 /** Cards beside each other in a wide window. */
 const CARDS = 3
 
+/** Whose the thing is: a product, or the organisation itself. */
+const PLACES = { ...PRODUCTS, people: { Icon: UsersRound, name: 'web.home.waiting.people' } } as const
+
 export const waitingId = (entry: OrgHomeWaitingEntry): string => {
   switch (entry.kind) {
     case 'approval': return `approval:${entry.projectKey}:${entry.specSlug}:${entry.phase}`
@@ -19,6 +22,7 @@ export const waitingId = (entry: OrgHomeWaitingEntry): string => {
     case 'questions': return `questions:${entry.setId}`
     case 'automation': return `automation:${entry.runId}:${entry.at}`
     case 'comments': return `comments:${entry.threadId}`
+    case 'join_requests': return 'join_requests'
   }
 }
 
@@ -44,7 +48,7 @@ export function WaitingCards({ entries, total, orgSlug, now }: { entries: readon
     <section aria-label={t('web.home.waiting.label')} data-home-waiting={total}>
       <ul className="home-waiting" data-count={Math.min(all.length, CARDS)}>
         {all.slice(0, CARDS).map(({ id, kind, words }) => {
-          const { Icon, name } = PRODUCTS[words.product]
+          const { Icon, name } = PLACES[words.product]
           const title = t(words.title.key, words.title.values)
           return (
             <li key={id} className="home-wait" data-area={words.product} data-home-wait={kind}>
@@ -69,7 +73,7 @@ export function WaitingCards({ entries, total, orgSlug, now }: { entries: readon
       {rest.length > 0 && (
         <ul className="home-panel home-rest" data-home-rest="">
           {rest.map(({ id, kind, words }) => {
-            const { Icon } = PRODUCTS[words.product]
+            const { Icon } = PLACES[words.product]
             const title = t(words.title.key, words.title.values)
             return (
               <li key={id} data-home-wait={kind}>

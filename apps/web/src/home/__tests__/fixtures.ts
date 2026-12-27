@@ -17,6 +17,7 @@ export const WAITING: Readonly<Record<OrgHomeWaitingEntry['kind'], OrgHomeWaitin
   chat: { kind: 'chat', at: ago(15), title: 'Compare supplier contracts', ...CHAT },
   questions: { kind: 'questions', at: ago(500), ...PROJECT, setId: id(10), title: 'Delivery times', waiting: 3, dueOn: '2027-01-08' },
   automation: { kind: 'automation', at: ago(3), ...PROJECT, automationId: id(14), runId: id(15), name: 'Nightly check', tool: 'http_request', expiresAt: ago(-60) },
+  join_requests: { kind: 'join_requests', at: ago(1440), people: 3, name: 'Priya Rao', email: 'priya@acme.test' },
   comments: { kind: 'comments', at: ago(700), ...PROJECT, specSlug: 'loyalty', documentKind: 'design', documentName: null, title: 'Loyalty points', threads: 2, threadId: id(11) },
 }
 

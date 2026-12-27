@@ -51,6 +51,8 @@ export const OrgHomeWaiting = z.discriminatedUnion('kind', [
   /** An automation wants to use a tool that a person has to allow. */
   z.strictObject({ kind: z.literal('automation'), at: Timestamp, ...ProjectFields, automationId: Id, runId: Id, name: Name, tool: z.string().max(64), expiresAt: Timestamp }),
   /** Somebody answered in a conversation of theirs on a document. */
+  /** People who ask to be let in (for whoever may invite): how many, who has waited longest (`name` null: gave none), since when. */
+  z.strictObject({ kind: z.literal('join_requests'), at: Timestamp, people: z.number().int().min(1), name: Name.nullable(), email: z.string().max(320) }),
   z.strictObject({ kind: z.literal('comments'), at: Timestamp, ...ProjectFields, specSlug: z.string().max(200).nullable(), documentKind: SpecDocumentKindSchema, documentName: Name.nullable(), title: Name, threads: z.number().int().min(1), threadId: Id }),
 ])
 
