@@ -9,7 +9,7 @@
  *   (symlink-aware isPathWithinDirectory).
  * - Child env is NEXGILE_*-only (see buildScriptEnv in utils.ts).
  * - SIGTERM on timeout with a SIGKILL fallback so trapped signals can't hang
- *   the host process.
+ *   the host process. Both reach the programs the script started too.
  * - Page refreshes record their outcome on page.json LAST, making it the
  *   completion marker the config watcher turns into `pages:changed`.
  *
@@ -17,7 +17,7 @@
  * executes exactly one action.
  */
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import {
@@ -38,6 +38,25 @@ export const MIN_SCRIPT_TIMEOUT_MS = 1_000;
 export const MAX_SCRIPT_TIMEOUT_MS = 900_000;
 /** Grace period between SIGTERM and SIGKILL */
 const SIGKILL_GRACE_MS = 5_000;
+
+/**
+ * Ends a script and what it started. A script that waits for a program of its own keeps its output
+ * open through that program, so ending the script alone leaves the run going until the program ends.
+ */
+function endWithChildren(child: ChildProcess, signal: NodeJS.Signals): void {
+  if (child.pid === undefined) return;
+  if (process.platform === 'win32') {
+    const ended = spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+    if (ended.status !== 0) child.kill(signal);
+    return;
+  }
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    child.kill(signal);
+  }
+}
+
 /** Cap for captured stdout/stderr, each */
 const OUTPUT_CAPTURE_MAX_BYTES = 16 * 1024;
 
@@ -121,6 +140,9 @@ export async function executeScriptAction(
       cwd: ctx.workspaceRootPath,
       env: ctx.env,
       stdio: ['ignore', 'pipe', 'pipe'],
+      // A process group of its own, for endWithChildren
+      detached: process.platform !== 'win32',
+      windowsHide: true,
     });
 
     let stdout = '';
@@ -141,23 +163,19 @@ export async function executeScriptAction(
     // SIGTERM at timeout; SIGKILL if the process traps it and lingers.
     const termTimer = setTimeout(() => {
       timedOut = true;
-      child.kill('SIGTERM');
+      endWithChildren(child, 'SIGTERM');
     }, timeoutMs);
     const killTimer = setTimeout(() => {
-      if (!child.killed || child.exitCode === null) {
-        log.warn(`[ScriptExecutor] ${action.script} ignored SIGTERM, sending SIGKILL`);
-        child.kill('SIGKILL');
-      }
+      log.warn(`[ScriptExecutor] ${action.script} ignored SIGTERM, sending SIGKILL`);
+      endWithChildren(child, 'SIGKILL');
     }, timeoutMs + SIGKILL_GRACE_MS);
 
     // Cooperative cancellation: SIGTERM now, SIGKILL after the same grace, so an
     // aborted run cannot outlive its caller's deadline.
     const onAbort = () => {
       aborted = true;
-      child.kill('SIGTERM');
-      abortKillTimer = setTimeout(() => {
-        if (!child.killed || child.exitCode === null) child.kill('SIGKILL');
-      }, SIGKILL_GRACE_MS);
+      endWithChildren(child, 'SIGTERM');
+      abortKillTimer = setTimeout(() => endWithChildren(child, 'SIGKILL'), SIGKILL_GRACE_MS);
     };
     if (ctx.signal) {
       if (ctx.signal.aborted) onAbort();

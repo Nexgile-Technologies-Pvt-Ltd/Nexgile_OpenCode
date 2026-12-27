@@ -145,6 +145,28 @@ describe('script-executor', () => {
       expect(result.stderr).toContain('Aborted');
     }, 15_000);
 
+    // A wrapper script waits for a program of its own, which holds the output open: ending the script alone leaves both running
+    const WAITS_FOR_ANOTHER = `await Bun.spawn([process.execPath, '-e', 'await Bun.sleep(12_000)'], { stdout: 'inherit', stderr: 'inherit' }).exited`;
+
+    it('ends what the script started when the abort signal fires', async () => {
+      writeFileSync(join(workspaceDir, 'wrapper.ts'), WAITS_FOR_ANOTHER);
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 700);
+      const result = await executeScriptAction(
+        action({ script: 'wrapper.ts', timeoutMs: 30_000 }),
+        { workspaceRootPath: workspaceDir, env: {}, signal: controller.signal },
+      );
+      expect(result.stderr).toContain('Aborted');
+      expect(result.durationMs).toBeLessThan(8_000);
+    }, 15_000);
+
+    it('ends what the script started when its time is over', async () => {
+      writeFileSync(join(workspaceDir, 'wrapper.ts'), WAITS_FOR_ANOTHER);
+      const result = await executeScriptAction(action({ script: 'wrapper.ts', timeoutMs: 1_000 }), ctx());
+      expect(result.timedOut).toBe(true);
+      expect(result.durationMs).toBeLessThan(8_000);
+    }, 15_000);
+
     it('aborts immediately when handed an already-aborted signal', async () => {
       writeFileSync(join(workspaceDir, 'hang.ts'), 'await new Promise(() => {})');
       const result = await executeScriptAction(
