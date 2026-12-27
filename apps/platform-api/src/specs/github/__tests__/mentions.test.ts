@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { mentionedKeys, withoutFencedCode } from '../mentions.ts'
+import { leftOut, mentionedKeys, withoutFencedCode } from '../mentions.ts'
 
 const keys = (pr: Parameters<typeof mentionedKeys>[0]) => mentionedKeys(pr).map((m) => `${m.key}@${m.where}`)
 
@@ -90,6 +90,34 @@ describe('what a description names only in passing', () => {
 
   it('takes an item of the branch that the description names in passing', () => {
     expect(claimed('Part of NEX-1, before NEX-2', 'nex-1-lockout')).toEqual(['NEX-1'])
+  })
+})
+
+describe('the tasks of a story that a cloud run linked and its pull request leaves out (#1835)', () => {
+  /** `leftOut` over keys: the run linked `byRun`, and the pull request says `pr`. */
+  const left = (byRun: string[], pr: Parameters<typeof mentionedKeys>[0]) => {
+    const named = mentionedKeys(pr)
+    return leftOut(byRun, new Set(named.filter((m) => !m.inPassing).map((m) => m.key)), new Set(named.filter((m) => m.inPassing).map((m) => m.key)))
+  }
+  const story = ['DP-43', 'DP-44', 'DP-50', 'DP-51', 'DP-52']
+
+  it('a task named without a closing word, and one that the list of what was finished does not have', () => {
+    const body = 'Work item: [DP-43](https://app.example.test/items/DP-43)\n\nDP-50 concerns the other repository, which is not part of this worktree, so it is not changed here.\n\nCloses DP-43, DP-44, DP-52, DP-53'
+    expect(left(story, { title: 'DP-43: Add the nightly link checker service', body, headRef: 'nexgile/thread-6266c347/dp-43-nightly-check' })).toEqual(['DP-50', 'DP-51'])
+    // the read came first and linked what the description claims by its mentions: the run linked the two others only
+    expect(left(['DP-50', 'DP-51'], { title: 'DP-43: Add the nightly link checker service', body })).toEqual(['DP-50', 'DP-51'])
+  })
+
+  it('a description without a list leaves nothing out, unless it says so of a task', () => {
+    expect(left(story, { title: 'DP-43: Add the nightly link checker service', body: 'Everything of the story is in here.' })).toEqual([])
+    expect(left(story, { title: 'Add the nightly link checker service', body: 'No key at all.', headRef: 'dp-43-nightly-check' })).toEqual([])
+    expect(left(story, { title: 'Add the nightly link checker service', body: 'No key at all.' })).toEqual([])
+    expect(left(story, { title: 'DP-43: Add the nightly link checker service', body: 'DP-51 waits for the portal team.' })).toEqual(['DP-51'])
+  })
+
+  it('a run of one item, and a list that has every task', () => {
+    expect(left(['DP-43'], { title: 'DP-43: One task', body: 'Closes DP-43. Builds on DP-42 and DP-41.' })).toEqual([])
+    expect(left(story, { title: 'DP-43: All of it', body: 'Closes DP-43, DP-44, DP-50, DP-51 and DP-52' })).toEqual([])
   })
 })
 

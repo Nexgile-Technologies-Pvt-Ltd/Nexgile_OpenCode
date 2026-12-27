@@ -11,6 +11,10 @@
  * 2. Mentions (`mentions.ts`) whose key is one of those projects' and whose item exists are linked (origin `mention`),
  *    at most `MENTIONS_PER_PR`. A pull request linked to the item already (any origin), or whose link to it a person
  *    removed, is not linked again.
+ *    A cloud run links its pull request to every task of its story (origin `thread`, HND-02) before anybody has read
+ *    what the pull request says. The link of a task that the description leaves out (`leftOut`) is taken away here,
+ *    and the task is Ready again when the run had moved it: the merge would otherwise finish work that the agent says
+ *    it did not do (#1835). The run does not link it again.
  * 3. Each active link of the pull request in those projects gets the pull request's `ref`; a pull request the host no
  *    longer returns keeps its state and gets `staleSince`.
  * 4. The status rules (`status-rules.ts`) run for the items whose link is new or whose state changed, with the
@@ -26,8 +30,8 @@ import { readOnlyRow } from '../authz.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { FollowedRequest } from '../repo-sync/followed-request.ts'
 import { pullRequestName } from '../repo-sync/host-pages.ts'
-import { applyStatusFromPullRequest, linkMentioned, type PullRequestSource, type WorkItemsContext } from '../work-items/service.ts'
-import { MENTIONS_PER_PR, mentionedKeys, type Mention } from './mentions.ts'
+import { applyStatusFromPullRequest, linkMentioned, unlinkLeftOut, type PullRequestSource, type WorkItemsContext } from '../work-items/service.ts'
+import { leftOut, MENTIONS_PER_PR, mentionedKeys, type Mention } from './mentions.ts'
 import { pullRequestRef, type PullRequestRefData } from './queries.ts'
 import { nextStatusFromPullRequests, prSyncSettingsOf, type PrSyncSettings, type PullRequestState } from './status-rules.ts'
 
@@ -69,6 +73,8 @@ export interface ApplyResult {
   linked: string[]
   /** Status changes this read made. */
   moved: StatusMove[]
+  /** Keys of the tasks a cloud run linked whose link this read took away: the description leaves them out. */
+  leftOut: string[]
   /** Active links whose `ref` changed (state, checks, review, title, ...). */
   refreshed: number
   /** Keys the pull request names beyond `MENTIONS_PER_PR` items (the PR comment's note). */
@@ -129,10 +135,10 @@ async function linksOf(tx: OrgTx, repo: SyncRepository, number: number, projectI
  * description names only in passing ("GOV-16 stays a separate task") counts when no other item is named: otherwise the
  * merge of this pull request would make work Done that nobody has started.
  */
-export async function mentionedItems(tx: OrgTx, mentions: readonly Mention[], projects: readonly Pick<ConnectedProject, 'projectId' | 'key'>[]): Promise<{ items: { id: string; projectId: string; key: string }[]; overLimit: string[] }> {
+export async function mentionedItems(tx: OrgTx, mentions: readonly Mention[], projects: readonly Pick<ConnectedProject, 'projectId' | 'key'>[]): Promise<{ items: { id: string; projectId: string; key: string }[]; overLimit: string[]; claimed: string[]; inPassing: string[] }> {
   const byKey = new Map(projects.map((p) => [p.key, p.projectId]))
   const wanted = mentions.filter((m) => byKey.has(m.projectKey))
-  if (wanted.length === 0) return { items: [], overLimit: [] }
+  if (wanted.length === 0) return { items: [], overLimit: [], claimed: [], inPassing: [] }
   const rows = await tx.named('specs.pr_sync.mentioned_items')<{ id: string; projectId: string; number: number }>`
     select w.id, w.project_id as "projectId", w.number
     from work_items w left join specs s on s.id = w.spec_id and s.org_id = w.org_id
@@ -149,7 +155,9 @@ export async function mentionedItems(tx: OrgTx, mentions: readonly Mention[], pr
     if (items.length < MENTIONS_PER_PR) items.push({ id: row.id, projectId: row.projectId, key: m.key })
     else overLimit.push(m.key)
   }
-  return { items, overLimit }
+  // every item the pull request says it does, and every one it only names: `leftOut` reads both, past the limit too
+  const named = (inPassing: boolean) => wanted.flatMap((m) => (!!m.inPassing === inPassing ? [rowOf(m)?.id] : [])).filter((id): id is string => id !== undefined)
+  return { items, overLimit, claimed: named(false), inPassing: named(true) }
 }
 
 /** The PR's `ref` fields that matter for a change (everything but the read time). */
@@ -168,7 +176,7 @@ export const sourceOf = (repo: SyncRepository, number: number): PullRequestSourc
 export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: SyncRepository, number: number, pr: FollowedRequest | null, opts: ApplyOptions): Promise<ApplyResult> {
   await tx.named('specs.pr_sync.lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.pr:${repo.id}:${number}`}, 0))`
   const projects = await connectedProjects(tx, repo.id)
-  const out: ApplyResult = { result: 'applied', linked: [], moved: [], refreshed: 0, overLimit: [], projects: [] }
+  const out: ApplyResult = { result: 'applied', linked: [], moved: [], leftOut: [], refreshed: 0, overLimit: [], projects: [] }
   if (projects.length === 0) return { ...out, result: 'not_connected' }
   const links = await linksOf(tx, repo, number, projects.map((p) => p.projectId))
   const at = opts.at.toISOString()
@@ -178,8 +186,19 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
   // 2. links from mentions
   const fresh = new Set<string>()
   if (pr && ref) {
-    const { items, overLimit } = await mentionedItems(tx, mentionedKeys(pr), projects)
+    const { items, overLimit, claimed, inPassing } = await mentionedItems(tx, mentionedKeys(pr), projects)
     out.overLimit = overLimit
+    // what a cloud run linked for its story and the description leaves out (before the mentions: such a link is never
+    // made again by one)
+    const byRun = links.filter((l) => l.unlinkedAt === null && l.origin === 'thread')
+    for (const itemId of leftOut(byRun.map((l) => l.itemId), new Set(claimed), new Set(inPassing))) {
+      const link = byRun.find((l) => l.itemId === itemId)!
+      const gone = await unlinkLeftOut(tx, c, itemId, link.id, source)
+      if (!gone) continue
+      link.unlinkedAt = opts.at
+      out.leftOut.push(gone.key)
+      if (gone.from) out.moved.push({ itemId, key: gone.key, from: gone.from, to: 'ready' })
+    }
     for (const item of items) {
       // linked already with any origin, or a link a person removed: never added again by a mention
       if (links.some((l) => l.itemId === item.id)) continue

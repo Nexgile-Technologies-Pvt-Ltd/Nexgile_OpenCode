@@ -38,6 +38,7 @@ import type { ThreadState } from '@nexgile/shared/threads/state'
 import { ApiError } from '../http/errors.ts'
 import { registerRunnerEventSink } from '../modules/runners/event-sinks.ts'
 import { readItem } from '../specs/work-items/records.ts'
+import { uuidArray } from '../specs/work-items/rules.ts'
 import { addComment, addLink, updateWorkItem } from '../specs/work-items/service.ts'
 import { configuredHandoffEnv, finishRun, IN_TX, observeFinished, RESYNC_EVERY_MS, RESYNC_JOB, runActor, runText, type FinishInput, type HandoffEnv } from './service.ts'
 import { activeRunOfItem, isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, type RunRow } from './store.ts'
@@ -161,15 +162,32 @@ function refusedChange(env: HandoffEnv, run: RunRow, what: string, err: unknown)
 }
 
 /**
+ * The tasks among `itemIds` whose link to the pull request at `url` was taken away and is not there again: the pull
+ * request's description leaves the task out (`leftOut` of `specs/github/apply.ts`, #1835), or a person unlinked it.
+ */
+async function withoutPullRequest(tx: OrgTx, itemIds: readonly string[], url: string): Promise<Set<string>> {
+  if (itemIds.length === 0) return new Set()
+  const rows = await tx.named('handoff.items_without_pr')<{ itemId: string }>`
+    select item_id as "itemId" from work_item_links
+    where org_id = ${tx.orgId} and kind = 'pull_request' and item_id = any(${uuidArray(itemIds)}::uuid[]) and lower(ref->>'url') = lower(${url})
+    group by item_id having bool_and(unlinked_at is not null)`
+  return new Set(rows.map((r) => r.itemId))
+}
+
+/**
  * SPC-10's changes of one sync, as the run acting for its requester (a cloud task's run has no item to change). The further
  * tasks of a story's run get its pull request and go to In progress and In review with it; that it asks something or is
- * blocked, and its comments, are said once, on the first task.
+ * blocked, and its comments, are said once, on the first task. A further task whose link to the run's pull request was
+ * taken away no longer follows the run: the pull request does not do it, and it is neither linked nor moved again.
  */
 async function applyToItems(env: HandoffEnv, tx: OrgTx, run: RunRow, sync: WorkItemSync): Promise<void> {
   await applyToItem(env, tx, run, sync)
   const actor = runActor(run)
   if (!actor) return
+  const url = sync.linkPr ?? run.prUrl
+  const left = url ? await withoutPullRequest(tx, run.moreItems.map((more) => more.id), url) : new Set<string>()
   for (const { id } of run.moreItems) {
+    if (left.has(id)) continue
     if (sync.linkPr) {
       try {
         await addLink(tx, env.work, actor, id, { kind: 'pull_request', url: sync.linkPr }, 'thread')

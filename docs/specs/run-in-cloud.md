@@ -64,6 +64,12 @@ A story, which is a requirement of a spec, can be handed over as a whole from th
 - **The tasks move together.** They go to In progress when the thread works and to In review with the pull request, which is
   linked on each. A question, a reason for Blocked and a comment are said once, on the first task. Each task shows the run
   on its page.
+- **A task that the agent did not do stays open.** The agent is asked to name each task it finished in the pull
+  request's description ("Closes NEX-3, NEX-4"). A task of the story that the description leaves out, such as one that
+  belongs to another repository, loses the pull request's link and is Ready again
+  ([pull-requests.md](pull-requests.md#how-a-pull-request-links-to-an-item)), so the merge does not finish it. The
+  story is then offered again on the Plan page with what is left, and can be handed over with the other repository.
+  The same holds for a task from which a person took the pull request's link away: the run no longer moves it.
 - **A story waits its turn.** When a task waits for a task outside the run that is not done, the panel shows **Waits for
   other work** and names what it waits for. The run starts by itself when the last of those is done, so it works on a
   branch that has their merged code. If the story was finished in the meantime the run ends, and after 30 days it ends

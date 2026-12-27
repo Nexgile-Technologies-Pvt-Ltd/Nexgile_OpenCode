@@ -39,7 +39,7 @@ import { startCollab, type CollabService } from '../../collab/index.ts'
 import { registerSpecsJobs } from '../../jobs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { RECONCILE_JOB as TASKS_JOB } from '../../work-items/queue.ts'
-import { updateWorkItem, type WorkItemsContext } from '../../work-items/service.ts'
+import { addLink, updateWorkItem, type WorkItemsContext } from '../../work-items/service.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from '../../work-items/sync.ts'
 import { MARKER } from '../comment.ts'
 import {
@@ -475,6 +475,76 @@ describe('merges and closes', () => {
     // the one item it names, however it names it
     expect((await prLinks(alone)).map((l) => (l.kind === 'pull_request' ? l.ref.number : 0))).toEqual([other])
     await dev(REPO.alpha, `/${other}/close`)
+    await deliver()
+  })
+
+  test("a story's cloud run: a task that its pull request leaves out loses the link and is Ready again; the merge finishes what the description claims (#1835)", async () => {
+    const [first, second, elsewhere, unnamed] = [await newItem(project.nex, 'The service', 'ready'), await newItem(project.nex, 'Its tests', 'ready'), await newItem(project.nex, 'The schema, in the other repository', 'ready'), await newItem(project.nex, 'The text on the page, never named', 'ready')]
+    const body = `Work item: [${first}](https://app.example.test/items/${first})\n\n${elsewhere} concerns the other repository, so it is not changed here.\n\nCloses ${first}, ${second}`
+    const number = await open(REPO.alpha, `${first}: The nightly check`, { body })
+    await deliver()
+    expect([(await prLinks(first)).length, (await prLinks(second)).length, (await prLinks(elsewhere)).length]).toEqual([1, 1, 0])
+    // the run links its pull request to every task of its story and moves each (`applyToItems` of the hand-over)
+    const agent = { userId: P.editor.userId, source: 'agent' as const }
+    const url = `https://github.com/${REPO.alpha}/pull/${number}`
+    const byRun = async (key: string) => {
+      const { id } = await item(key)
+      await w.t.db.withOrg(A, async (tx) => {
+        await addLink(tx, wctx, agent, id, { kind: 'pull_request', url }, 'thread')
+        await updateWorkItem(tx, wctx, agent, id, { status: 'in_review' }, { ignoreVersion: true })
+      }, { userId: P.editor.userId })
+    }
+    for (const key of [first, second, elsewhere, unnamed]) await byRun(key)
+    expect([(await item(elsewhere)).status, (await prLinks(elsewhere)).length, (await prLinks(unnamed)).length]).toEqual(['in_review', 1, 1])
+    // the link made on the item is read: what the description leaves out goes
+    await run(specsActivityJobKind('pr-sync.link'))
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    for (const key of [elsewhere, unnamed]) {
+      expect(await item(key)).toMatchObject({ status: 'ready', links: [] })
+      const byGitHub = (await eventsOf(key)).filter((e) => e.source === 'github').map((e) => [e.sourceRef, e.field, e.new])
+      expect(byGitHub).toHaveLength(2)
+      expect(byGitHub).toContainEqual([`${REPO.alpha}#${number}`, 'links', null])
+      expect(byGitHub).toContainEqual([`${REPO.alpha}#${number}`, 'status', 'ready'])
+    }
+    expect([(await item(first)).status, (await item(second)).status]).toEqual(['in_review', 'in_review'])
+    // a second read finds nothing to do, and a mention does not link what was taken away
+    await dev(REPO.alpha, `/${number}/edit`, { body: `${body}\n\nAlso see ${unnamed}.` })
+    await deliver()
+    expect([(await prLinks(elsewhere)).length, (await prLinks(unnamed)).length]).toEqual([0, 0])
+    await dev(REPO.alpha, `/${number}/merge`)
+    await deliver()
+    expect([(await item(first)).status, (await item(second)).status, (await item(elsewhere)).status, (await item(unnamed)).status]).toEqual(['done', 'done', 'ready', 'ready'])
+  })
+
+  test("a story's cloud run whose pull request lists nothing: every task follows it; a person's status, and a task that is Done, stay (#1835)", async () => {
+    const [first, second, byPerson] = [await newItem(project.nex, 'One step', 'ready'), await newItem(project.nex, 'The next step', 'ready'), await newItem(project.nex, 'Set by a person', 'ready')]
+    const agent = { userId: P.editor.userId, source: 'agent' as const }
+    const linkedByRun = async (number: number, keys: string[], person?: string) => {
+      for (const key of keys) {
+        const { id } = await item(key)
+        await w.t.db.withOrg(A, async (tx) => {
+          await addLink(tx, wctx, agent, id, { kind: 'pull_request', url: `https://github.com/${REPO.alpha}/pull/${number}` }, 'thread')
+          await updateWorkItem(tx, wctx, key === person ? { userId: P.editor.userId, source: 'person' as const } : agent, id, { status: 'in_progress' }, { ignoreVersion: true })
+        }, { userId: P.editor.userId })
+      }
+      await run(specsActivityJobKind('pr-sync.link'))
+      expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    }
+    // the title names the first task and the description claims no other: no list, so nothing is left out
+    const plain = await open(REPO.alpha, `${first}: Both steps`, { body: 'Both steps are in here.' })
+    await deliver()
+    await linkedByRun(plain, [first, second])
+    expect([(await prLinks(first)).length, (await prLinks(second)).length]).toEqual([1, 1])
+    await dev(REPO.alpha, `/${plain}/merge`)
+    await deliver()
+    expect([(await item(first)).status, (await item(second)).status]).toEqual(['done', 'done'])
+    // left out, but a person set its status: the link goes, the status stays
+    const [third, fourth] = [await newItem(project.nex, 'A third step', 'ready'), await newItem(project.nex, 'A fourth step', 'ready')]
+    const listed = await open(REPO.alpha, `${third}: Two more`, { body: `Closes ${third}, ${fourth}` })
+    await deliver()
+    await linkedByRun(listed, [third, fourth, byPerson], byPerson)
+    expect(await item(byPerson)).toMatchObject({ status: 'in_progress', links: [] })
+    await dev(REPO.alpha, `/${listed}/close`)
     await deliver()
   })
 })
