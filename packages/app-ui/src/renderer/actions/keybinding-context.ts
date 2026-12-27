@@ -30,6 +30,8 @@ export interface KeybindingContext {
   menuOpen: boolean
   /** The integrated terminal has focus (its keys belong to the shell) */
   terminalFocus: boolean
+  /** The code editor has focus: its Escape closes a peek, a find box, suggestions or extra cursors */
+  editorFocus: boolean
 }
 
 // ─────────────────────────────────────────────
@@ -103,6 +105,7 @@ export function getKeybindingContext(e: KeyboardEvent): KeybindingContext {
     sidebarFocus: _currentZone === 'sidebar',
     menuOpen: hasOpenOverlay(),
     terminalFocus: typeof target.closest === 'function' && target.closest('[data-terminal]') !== null,
+    editorFocus: typeof target.closest === 'function' && target.closest('.monaco-editor') !== null,
   }
 }
 

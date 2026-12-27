@@ -212,6 +212,7 @@ export const actions = {
     description: 'Show keyboard shortcuts reference',
     defaultHotkey: 'mod+/',
     category: 'General',
+    when: '!editorFocus',  // In the code editor these keys comment the line out, as in every editor
   },
   'app.output': {
     id: 'app.output',
@@ -536,7 +537,9 @@ export const actions = {
     defaultHotkey: 'escape',
     category: 'Chat',
     scope: 'chat',
-    when: '!hasSelection',  // Let browser clear selection first; overlays handled by hasOpenOverlay() in enabled callback
+    // Let browser clear selection first; overlays handled by hasOpenOverlay() in enabled callback.
+    // In the code editor Escape is the editor's: it closes the peek, the find box or the suggestions.
+    when: '!hasSelection && !editorFocus',
   },
   'chat.cyclePermissionMode': {
     id: 'chat.cyclePermissionMode',

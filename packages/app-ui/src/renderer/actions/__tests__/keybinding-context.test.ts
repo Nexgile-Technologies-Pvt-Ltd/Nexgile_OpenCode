@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { setDismissibleLayerBridge } from '../../lib/dismissible-layer-bridge'
-import { getKeybindingContext, hotkeyAllowedInTerminal } from '../keybinding-context'
+import { actions, type ActionId } from '../definitions'
+import type { ActionDefinition } from '../types'
+import { evaluateWhen, getKeybindingContext, hotkeyAllowedInTerminal } from '../keybinding-context'
 
 const originalDocument = globalThis.document
 
@@ -89,5 +91,27 @@ describe('terminal focus', () => {
     expect(hotkeyAllowedInTerminal('chat.cyclePermissionMode', 'shift+tab', true)).toBe(false)
     // ⌘K still opens search on macOS
     expect(hotkeyAllowedInTerminal('app.search', 'mod+k', true)).toBe(true)
+  })
+})
+
+describe('code editor focus', () => {
+  const fires = (action: ActionId, place: string) => {
+    ;(globalThis as unknown as { document: { querySelector: (_selector: string) => null } }).document = {
+      querySelector: () => null,
+    }
+    const pressed = {
+      target: { tagName: 'DIV', isContentEditable: false, closest: (s: string) => (s === place ? {} : null) },
+    } as unknown as KeyboardEvent
+    return evaluateWhen((actions[action] as ActionDefinition).when, getKeybindingContext(pressed))
+  }
+
+  it('leaves Escape to the editor, so closing its peek or find box does not stop a working agent', () => {
+    expect(fires('chat.stopProcessing', '.monaco-editor')).toBe(false)
+    expect(fires('chat.stopProcessing', '.chat')).toBe(true)
+  })
+
+  it('leaves Ctrl+/ to the editor, which comments the line out', () => {
+    expect(fires('app.keyboardShortcuts', '.monaco-editor')).toBe(false)
+    expect(fires('app.keyboardShortcuts', '.chat')).toBe(true)
   })
 })
