@@ -1,5 +1,5 @@
 /** Files that are written whole or not at all: a full disk or Ctrl+C in between leaves what was there before. */
-import { closeSync, constants, copyFileSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from 'node:fs'
+import { closeSync, constants, copyFileSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { CommandError, EXIT, fileError } from './exit.ts'
@@ -17,6 +17,15 @@ const signals = process as NodeJS.EventEmitter
 
 /** Refuses when one of the files is there already. */
 export type Existing = 'replace' | 'refuse'
+
+/**
+ * `/dev/null` is no file, but the renaming below would put one in its place: for root, as whom build servers often run, and then for every
+ * program of the machine.
+ */
+function refuseDevice(path: string, show: (path: string) => string): void {
+  const there = statSync(path, { throwIfNoEntry: false })
+  if (there && !there.isFile() && !there.isDirectory()) throw new CommandError(EXIT.problem, 'cannot_write', `Cannot write ${show(path)}: this is a device or a pipe, and no file. Name a file.`)
+}
 
 function writeBeside({ path, bytes, secret }: NewFile): string {
   const beside = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString('hex')}`)
@@ -37,6 +46,7 @@ function writeBeside({ path, bytes, secret }: NewFile): string {
 
 /** All of them or none. `show` makes the path for a message. */
 export async function writeWhole(files: readonly NewFile[], existing: Existing, show: (path: string) => string): Promise<void> {
+  for (const { path } of files) refuseDevice(path, show)
   let stopped = false
   const stop = () => {
     stopped = true

@@ -51,17 +51,21 @@ export interface Conversation {
 /** What happened in the project before the person writes. */
 export type Before = (world: AssistantWorld, project: string) => Promise<unknown>
 
+/** What a person writes next, which can depend on whether something is proposed by then. Null: they write nothing. */
+export type Message = string | ((hasDraft: boolean) => string | null)
 /** A person writes these messages, one after the other, in a project with these files. */
-export const talk = (files: readonly TextFile[], ...messages: string[]): Promise<Conversation> => talkAfter(files, () => Promise.resolve(), ...messages)
+export const talk = (files: readonly TextFile[], ...messages: Message[]): Promise<Conversation> => talkAfter(files, () => Promise.resolve(), ...messages)
 
-export async function talkAfter(files: readonly TextFile[], before: Before, ...messages: string[]): Promise<Conversation> {
+export async function talkAfter(files: readonly TextFile[], before: Before, ...messages: Message[]): Promise<Conversation> {
   const { world, player } = await (running ??= begin())
   const person = world.c.members.A.owner
   const project = await world.project([...files])
   await before(world, project)
   const answers: StudioChatMessage[] = [], proposals: Proposal[] = []
   let chatId: string | undefined
-  for (const text of messages) {
+  for (const message of messages) {
+    const text = typeof message === 'string' ? message : message(chatId !== undefined && (await world.draft(person, project, chatId)) !== null)
+    if (text === null) continue
     const sent = await world.send(person, project, text, chatId)
     chatId = sent.chatId
     await player.finished(sent.answerId)
