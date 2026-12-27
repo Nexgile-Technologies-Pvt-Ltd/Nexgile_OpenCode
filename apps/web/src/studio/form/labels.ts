@@ -11,7 +11,7 @@ import { i18n } from '@nexgile/shared/i18n'
 const said = (t: TFunction, key: string): string => (i18n.exists(key) ? t(key) : '')
 
 /** Names that a person chose stand between two fields: `connections › ledger › kind`. */
-const FREE_BELOW = new Set(['properties', 'fields', 'connections', 'models'])
+const FREE_BELOW = new Set(['properties', 'fields', 'connections', 'models', 'things'])
 
 /** The names around a field, from the inside to the outside, without places in lists and names that a person chose. */
 function around(part: PartName, path: StepPath): string[] {
