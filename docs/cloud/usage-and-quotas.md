@@ -16,7 +16,7 @@ chat's title, `call_llm` or a prompt hook. Those often go to the connection's sm
 | Meter | Unit | Kind | Rolled up by | Recorded by | Most per event |
 | --- | --- | --- | --- | --- | --- |
 | `runner.seconds` | seconds | counter | `resourceClass`, `workspaceId` | `usage.runner_seconds`, hourly | 3600 |
-| `ai.tokens.input`, `.output`, `.cache_read`, `.cache_creation` | tokens | counter | `model`, `connectionKind`, `workspaceId`, `userId` | PLT-15's `usage.ai_tokens` runner events | 10,000,000 |
+| `ai.tokens.input`, `.output`, `.cache_read`, `.cache_creation` | tokens | counter | `model`, `connectionKind`, `workspaceId`, `userId` | PLT-15's `usage.ai_tokens` runner events | 1,000,000,000 (an event is a whole turn, with every request in it) |
 | `ai.cost_estimate_microusd` | millionths of a US dollar | counter | as the tokens | the same events' `costUsd` | 1,000,000,000 |
 | `specs.agent_jobs` | jobs | counter | `projectId`, `userId` | SAG-01 | 1000 |
 | `specs.agent_chat_turns` | turns | counter | `projectId`, `userId` | SAG-09 | 1000 |

@@ -21,12 +21,19 @@ export interface MeterSpec {
 
 const AI_ROLLUPS = ['model', 'connectionKind', 'workspaceId', 'userId'] as const
 
+/**
+ * The most tokens of one kind in one event. An event is a whole turn, not a request: a long turn sends a hundred of them,
+ * and each reads the conversation from the cache again, which is 15 million tokens for one of 150,000. As generous as the
+ * cost's cap below.
+ */
+const AI_TOKENS_PER_TURN = 1_000_000_000
+
 export const METERS = {
   'runner.seconds': { unit: 'seconds', kind: 'counter', rollups: ['resourceClass', 'workspaceId'], cap: 3600, source: 'usage.runner_seconds (hourly)' },
-  'ai.tokens.input': { unit: 'tokens', kind: 'counter', rollups: AI_ROLLUPS, cap: 10_000_000, source: "PLT-15's usage.ai_tokens runner events" },
-  'ai.tokens.output': { unit: 'tokens', kind: 'counter', rollups: AI_ROLLUPS, cap: 10_000_000, source: "PLT-15's usage.ai_tokens runner events" },
-  'ai.tokens.cache_read': { unit: 'tokens', kind: 'counter', rollups: AI_ROLLUPS, cap: 10_000_000, source: "PLT-15's usage.ai_tokens runner events" },
-  'ai.tokens.cache_creation': { unit: 'tokens', kind: 'counter', rollups: AI_ROLLUPS, cap: 10_000_000, source: "PLT-15's usage.ai_tokens runner events" },
+  'ai.tokens.input': { unit: 'tokens', kind: 'counter', rollups: AI_ROLLUPS, cap: AI_TOKENS_PER_TURN, source: "PLT-15's usage.ai_tokens runner events" },
+  'ai.tokens.output': { unit: 'tokens', kind: 'counter', rollups: AI_ROLLUPS, cap: AI_TOKENS_PER_TURN, source: "PLT-15's usage.ai_tokens runner events" },
+  'ai.tokens.cache_read': { unit: 'tokens', kind: 'counter', rollups: AI_ROLLUPS, cap: AI_TOKENS_PER_TURN, source: "PLT-15's usage.ai_tokens runner events" },
+  'ai.tokens.cache_creation': { unit: 'tokens', kind: 'counter', rollups: AI_ROLLUPS, cap: AI_TOKENS_PER_TURN, source: "PLT-15's usage.ai_tokens runner events" },
   // 1,000 US dollars for one turn at most
   'ai.cost_estimate_microusd': { unit: 'microusd', kind: 'counter', rollups: AI_ROLLUPS, cap: 1_000_000_000, source: "the same events' costUsd" },
   'specs.agent_jobs': { unit: 'jobs', kind: 'counter', rollups: ['projectId', 'userId'], cap: 1000, source: 'SAG-01' },
