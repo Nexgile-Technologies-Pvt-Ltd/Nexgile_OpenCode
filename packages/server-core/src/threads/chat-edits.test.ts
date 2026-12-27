@@ -70,7 +70,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-function coordinatorWith(over: { silentMs?: number } = {}): ProjectCoordinator {
+function coordinatorWith(over: { silentMs?: number; heardEveryMs?: number; changed?: () => void } = {}): ProjectCoordinator {
   return new ProjectCoordinator(
     {
       sessions: sessions.api,
@@ -368,6 +368,35 @@ describe('Retry and Restart (THR-09)', () => {
     turn.release('Answered.')
     await coordinator.idle('ws', project.id)
     expect(coordinator.retryingLine(project.id)).toBeUndefined()
+  })
+
+  it('while the model is at work, the project state says so now and then: its chat shows none of the steps', async () => {
+    // The chat said "No reply from the model yet" after a minute, while the coordinator read files and made an artifact
+    let changes = 0
+    const coordinator = coordinatorWith({ heardEveryMs: 40, changed: () => { changes++ } })
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const turn = held()
+    sessions.script = turn.script
+    coordinator.postMessage('ws', project.slug, 'Anything?')
+    await Bun.sleep(10)
+    // A request that failed is no word from the model
+    sessions.emit({ type: 'retry', phase: 'backoff', message: 'Rate limited (429). Retrying in 5s (attempt 2/10)...' })
+    expect(coordinator.heardTimes(project.id)).toBeUndefined()
+    changes = 0
+    sessions.emit({ type: 'tool_start' })
+    expect(coordinator.heardTimes(project.id)).toBe(1)
+    expect(changes).toBeGreaterThan(0)
+    // Not once for each word it writes
+    changes = 0
+    for (let i = 0; i < 20; i++) sessions.emit({ type: 'text_delta' })
+    expect(coordinator.heardTimes(project.id)).toBe(1)
+    expect(changes).toBe(0)
+    await Bun.sleep(50)
+    sessions.emit({ type: 'text_delta' })
+    expect(coordinator.heardTimes(project.id)).toBe(2)
+    turn.release('Answered.')
+    await coordinator.idle('ws', project.id)
+    expect(coordinator.heardTimes(project.id)).toBeUndefined()
   })
 
   it('a coordinator silent for 5 minutes shows Restart, which hands what it answered to a fresh chat', async () => {

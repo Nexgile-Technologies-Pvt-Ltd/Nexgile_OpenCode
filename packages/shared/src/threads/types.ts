@@ -1140,6 +1140,11 @@ export interface ProjectThreadsState {
    * Retrying in 5s (attempt 2/10)..."), shown in the chat in place of "working".
    */
   coordinatorRetrying?: string
+  /**
+   * While it works: grows now and then as long as its model is at work (it answers, takes steps, thinks). The chat
+   * shows none of that, and would otherwise say after a minute that no reply came from the model yet.
+   */
+  coordinatorHeard?: number
   /** THR-24: the project is paused (Threads: Pause), since this time. */
   pausedAt?: string
   /**

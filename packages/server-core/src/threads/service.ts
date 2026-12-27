@@ -714,6 +714,7 @@ export class ThreadsService {
     const index = readThreadsIndex(root, config.slug)
     const folder = config.workingDirectory?.trim() || null
     const since = this.coordinatorInstance?.workingSince(config.id)
+    const heard = this.coordinatorInstance?.heardTimes(config.id)
     return {
       projectId: config.id,
       projectSlug: config.slug,
@@ -727,6 +728,7 @@ export class ThreadsService {
       ...(index.coordinatorSessionId ? { coordinatorSessionId: index.coordinatorSessionId } : {}),
       coordinatorSilent: this.coordinatorInstance?.isSilent(config.id) ?? false,
       ...(this.coordinatorInstance?.retryingLine(config.id) ? { coordinatorRetrying: this.coordinatorInstance.retryingLine(config.id) } : {}),
+      ...(heard === undefined ? {} : { coordinatorHeard: heard }),
       ...(index.paused ? { pausedAt: index.paused.at } : {}),
     }
   }

@@ -138,7 +138,7 @@ import type {
 import { coordinatorFollowUpText, followUpDeliveredMessage, REPEAT_WINDOW_MS, repeatedFollowUp, repeatedThread, repeatedThreadMessage, type FollowUpDelivery, type SentFollowUp } from '@nexgile/shared/threads/coordinator-actions'
 import { personMessageText } from '@nexgile/shared/threads/wake'
 import { personWordsFromThread, threadTookWorkNote } from '@nexgile/shared/threads'
-import type { ISessionManager } from '../handlers/session-manager-interface'
+import type { ISessionManager, SessionActivityEvent } from '../handlers/session-manager-interface'
 import type { MessageAuthor } from '@nexgile/core'
 import { getLlmConnection } from '@nexgile/shared/config'
 import { resolveSessionConnection } from '@nexgile/shared/agent/backend'
@@ -215,6 +215,8 @@ export interface CoordinatorHost {
   idleMs?: number
   /** THR-09: a turn running this long shows "hasn't responded in over 5 minutes" with Restart (default 5 min). */
   silentMs?: number
+  /** How often the chat hears that the model of a running turn is at work (tests). */
+  heardEveryMs?: number
   /** A turn runs at most this long (default 30 min). */
   maxMs?: number
   /**
@@ -255,6 +257,12 @@ interface Binding {
 const DEFAULT_IDLE_MS = 15 * 60_000
 /** THR-09: "The coordinator hasn't responded in over 5 minutes". */
 export const COORDINATOR_SILENT_MS = 5 * 60_000
+/** Often enough that the chat's working line, which speaks of a silent model after a minute, does not while it works. */
+const HEARD_EVERY_MS = 20_000
+/** What a session's event says of the model: it answers, takes a step, or is at work on what no chat can show yet. */
+const HEARD_EVENTS: ReadonlySet<string> = new Set(['text_delta', 'text_complete', 'tool_start', 'tool_result'])
+const isFromModel = (event: SessionActivityEvent): boolean =>
+  HEARD_EVENTS.has(event.type) || (event.type === 'status' && event.statusType === 'model_at_work')
 
 /**
  * Told with each thread `start_thread` makes: the chat shows the coordinator's reply above the
@@ -274,6 +282,8 @@ interface CurrentTurn {
   silent?: boolean
   /** THR-09: its request failed and is retried: the backend's line ("Rate limited. Retrying in 5s (attempt 2/10)..."). */
   retrying?: string
+  /** How many times the chat was told that the model is at work, and when last. */
+  heard?: { times: number; at: number }
   /** THR-24: Pause stopped it: what it answered waits for Resume. */
   paused?: boolean
   /** THR-09: the person's messages it carries that they deleted while it ran. */
@@ -348,6 +358,15 @@ export class ProjectCoordinator {
   /** THR-09: while the project's coordinator retries a failed request, the backend's line about it. */
   retryingLine(projectId: string): string | undefined {
     for (const [key, turn] of this.current) if (key.endsWith(`:${projectId}`) && turn.retrying) return turn.retrying
+    return undefined
+  }
+
+  /**
+   * How many times the project's running turn told the chat that its model is at work; undefined while nothing came.
+   * The chat shows no step of the coordinator's, so without this it would call a model silent that reads and writes.
+   */
+  heardTimes(projectId: string): number | undefined {
+    for (const [key, turn] of this.current) if (key.endsWith(`:${projectId}`) && turn.heard) return turn.heard.times
     return undefined
   }
 
@@ -1004,8 +1023,14 @@ export class ProjectCoordinator {
         turn.retrying = line
         this.host.changed(workspaceId, config.id)
       }
+      const onHeard = () => {
+        const now = Date.now()
+        if (turn.heard && now - turn.heard.at < (this.host.heardEveryMs ?? HEARD_EVERY_MS)) return
+        turn.heard = { times: (turn.heard?.times ?? 0) + 1, at: now }
+        this.host.changed(workspaceId, config.id)
+      }
       const turnStartedAt = new Date().toISOString()
-      const said = await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake), onRetry)
+      const said = await this.waitForReply(sessionId, () => this.host.sessions.sendMessage(sessionId, wake), { onRetry, onHeard })
       const reply = replyForPerson(said, new Map(readThreadsIndex(root, config.slug).threads.map(t => [t.id, t.title]))).trim()
       if (turn.restarted) throw new Error('restarted')
       if (reply && reply !== COORDINATOR_NO_REPLY) {
@@ -1160,7 +1185,11 @@ export class ProjectCoordinator {
   }
 
   /** Sends the wake and resolves with the turn's last text. */
-  private waitForReply(sessionId: string, send: () => Promise<void>, onRetry?: (line: string | undefined) => void): Promise<string> {
+  private waitForReply(
+    sessionId: string,
+    send: () => Promise<void>,
+    { onRetry, onHeard }: { onRetry?: (line: string | undefined) => void; onHeard?: () => void } = {},
+  ): Promise<string> {
     const { sessions } = this.host
     const idleMs = this.host.idleMs ?? DEFAULT_IDLE_MS
     const maxMs = this.host.maxMs ?? DEFAULT_MAX_MS
@@ -1191,10 +1220,10 @@ export class ProjectCoordinator {
         armIdle()
         clearTimeout(askCheck)
         askCheck = setTimeout(refuseAsks, ASK_CHECK_MS)
-        if (!onRetry || !event) return
+        if (!event) return
         // A retry's backoff shows its line; anything else the session does next clears it.
-        if (event.type === 'retry') onRetry(event.phase === 'backoff' ? event.message || 'Retrying...' : undefined)
-        else onRetry(undefined)
+        onRetry?.(event.type === 'retry' && event.phase === 'backoff' ? event.message || 'Retrying...' : undefined)
+        if (isFromModel(event)) onHeard?.()
       }))
       const askSweep = setInterval(refuseAsks, ASK_SWEEP_MS)
       cleanups.push(() => {

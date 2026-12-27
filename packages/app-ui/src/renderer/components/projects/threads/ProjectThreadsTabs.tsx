@@ -323,6 +323,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
               <ProcessingIndicator
                 startTime={workingSince}
                 statusMessage={state.coordinatorRetrying ? t('threads.chat.retrying', { detail: state.coordinatorRetrying }) : undefined}
+                progress={state.coordinatorHeard === undefined ? undefined : String(state.coordinatorHeard)}
               />
               {state.coordinatorRetrying && <span className="sr-only" data-testid="project-chat-retrying">{state.coordinatorRetrying}</span>}
             </div>
