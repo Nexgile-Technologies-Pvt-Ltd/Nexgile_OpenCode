@@ -302,6 +302,11 @@ export const SpecProjectMembersPage = Page(SpecProjectMember).extend({
   guests: z.array(SpecProjectGuestPerson).max(500).optional(),
   /** SGN-2: with `documentId`, the guests who may open that document now. On the first page; absent when there are none. */
   documentGuests: z.array(SpecDocumentGuestPerson).max(500).optional(),
+  /**
+   * With `documentId`: a guest may open that document now, by whatever they were given, or somebody was invited to it and has
+   * not come yet. On the first page; absent when there is nobody, and for a guest.
+   */
+  guestsReadDocument: z.literal(true).optional(),
 })
 
 export const SpecProjectMembersQuery = PageQuery.extend({

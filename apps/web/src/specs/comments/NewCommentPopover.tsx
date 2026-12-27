@@ -2,8 +2,9 @@
  * A new comment (SPC-05 step 5), opened from the selection menu's **Comment** or with Ctrl+Alt+M (Cmd+Option+M on
  * macOS): the selected text it will be on (or "On the whole document" without a selection) and the text box, at the
  * top of the Comments panel. Posting makes the thread and opens it; a failure keeps the draft with the reason and
- * Retry.
+ * Retry. Where guests read the document it says so, and the comment can be for members only.
  */
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { shownText } from '../editor/shown-text'
@@ -19,6 +20,10 @@ export interface NewCommentPopoverProps {
   busy: boolean
   error: string | null
   mac?: boolean
+  /** Guests read the document: the comment says so, and can be kept from them. */
+  guestsRead: boolean
+  membersOnly: boolean
+  onMembersOnly(only: boolean): void
   onPost(body: string): Promise<boolean>
   onCancel(): void
   onRetry(): void
@@ -27,6 +32,7 @@ export interface NewCommentPopoverProps {
 
 export function NewCommentPopover(props: NewCommentPopoverProps) {
   const { t } = useTranslation()
+  const id = useId()
   return (
     <section className="flex flex-col gap-2 rounded-md border border-accent/60 p-2" aria-labelledby="spec-new-comment-heading" data-new-comment="">
       <h3 id="spec-new-comment-heading" className="text-label-sm font-semibold">
@@ -49,6 +55,17 @@ export function NewCommentPopover(props: NewCommentPopoverProps) {
               </SecondaryButton>
             </span>
           </Notice>
+        </div>
+      )}
+      {(props.guestsRead || props.membersOnly) && (
+        <div className="flex flex-col gap-0.5 text-label-sm" data-new-comment-audience={props.membersOnly ? 'members' : 'all'}>
+          <label className="flex w-fit items-center gap-1.5 font-medium">
+            <input type="checkbox" checked={props.membersOnly} disabled={props.busy} aria-describedby={`${id}-audience`} onChange={(e) => props.onMembersOnly(e.target.checked)} data-new-comment-members-only="" />
+            {t('specs.comments.audience.only')}
+          </label>
+          <p id={`${id}-audience`} className="text-foreground/70">
+            {t(props.membersOnly ? 'specs.comments.audience.onlyHint' : 'specs.comments.audience.guestsRead')}
+          </p>
         </div>
       )}
       <CommentComposer

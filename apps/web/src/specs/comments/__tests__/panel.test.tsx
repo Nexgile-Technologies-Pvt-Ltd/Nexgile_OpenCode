@@ -70,6 +70,11 @@ describe('filters and order', () => {
     expect(inDocumentOrder([a, b, c, d], new Map([['a', 5], ['c', 40]])).map((x) => x.id)).toEqual(['a', 'c', 'd', 'b'])
   })
 
+  test('a thread for members only is marked in the list', () => {
+    expect(view([mine])).not.toContain('data-comment-members-only')
+    expect(textOf(view([thread({ membersOnly: true })]))).toContain('Members only')
+  })
+
   test('From a Word file is there where it is offered', () => {
     expect(view([mine])).not.toContain('data-comments-from-word')
     expect(textOf(view([mine], { onFromWord: noop }))).toContain('From a Word file…')
@@ -237,6 +242,9 @@ describe('opening, links, failures and drafts', () => {
     const err = (status: number, code: string) => new PlatformApiError({ status, code: code as never, message: 'x' })
     expect(commentErrorKey(err(422, 'secret_in_comment'))).toBe('specs.comments.errors.secretInComment')
     expect(commentErrorKey(err(422, 'mention_not_member'))).toBe('specs.comments.errors.mentionNotMember')
+    // in a comment for members only it is a guest who cannot see it
+    expect(commentErrorKey(err(422, 'mention_not_member'), true)).toBe('specs.comments.errors.guestMentioned')
+    expect(commentErrorKey(new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason: 'guest_in_thread' } }))).toBe('specs.comments.errors.guestInThread')
     expect(commentErrorKey(err(403, 'edit_window_closed'))).toBe('specs.comments.errors.editWindowClosed')
     expect(commentErrorKey(err(429, 'rate_limited'))).toBe('specs.comments.errors.rateLimited')
     expect(commentErrorKey(err(500, 'internal'))).toBe('specs.comments.errors.notSent')

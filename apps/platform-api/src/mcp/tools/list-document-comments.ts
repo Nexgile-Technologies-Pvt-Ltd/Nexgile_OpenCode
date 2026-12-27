@@ -45,10 +45,12 @@ export const listDocumentCommentsTool = defineSpecsTool('list_document_comments'
     })),
     url: `${base}?thread=${t.id}`,
   }))
+  // no guest reads these: an agent is not to carry their words into a text that a customer reads
+  const membersOnly = new Set(out.page.items.flatMap((t) => (t.membersOnly ? [t.id] : [])))
   const lines = threads.map((t) => {
     const first = t.comments[0]
     const where = t.quote ? `on "${escapeUntrustedData(t.quote.length > 80 ? `${t.quote.slice(0, 79)}…` : t.quote)}"` : 'on the whole document'
-    const head = `- ${t.status}${t.orphaned ? ' (its text was removed)' : ''} ${where}: ${t.comments.length} comment${t.comments.length === 1 ? '' : 's'}${first ? `, started by ${first.author?.name ?? 'someone'}` : ''} (${t.id})`
+    const head = `- ${t.status}${t.orphaned ? ' (its text was removed)' : ''}${membersOnly.has(t.id) ? ' (for members only)' : ''} ${where}: ${t.comments.length} comment${t.comments.length === 1 ? '' : 's'}${first ? `, started by ${first.author?.name ?? 'someone'}` : ''} (${t.id})`
     return [head, ...t.comments.map((c) => commentBlock(c))].join('\n')
   })
   const text =

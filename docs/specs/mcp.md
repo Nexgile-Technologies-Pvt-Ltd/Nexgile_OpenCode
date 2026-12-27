@@ -1654,7 +1654,9 @@ the editor do ([comments.md](comments.md)): on the passage `quote` names (`exact
 `prefix` and `suffix` of up to 64 when it occurs more than once), or on the whole document without `quote`. `body` is
 Markdown, 1 to 4,000 characters; a mention is written `@[Name](user:<id>)` and must name someone who can read the
 document; a body that looks like it holds a credential is refused. People answer and resolve the thread in the editor.
-The answer is the thread's `id` and `url`. Needs a Commenter or above. Errors: `not_found`, `ambiguous_item`,
+The answer is the thread's `id` and `url`. On a document that a guest reads, the thread is
+[for members only](comments.md#only-for-members) unless `body` mentions a guest, and the text of the answer says so: a member
+shows it to the guests. Needs a Commenter or above. Errors: `not_found`, `ambiguous_item`,
 `forbidden`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`, `invalid_input` (a mention of someone who cannot
 read the document, more than 10 mentions), `limit_reached`, `rate_limited`, `request_id_reused`.
 

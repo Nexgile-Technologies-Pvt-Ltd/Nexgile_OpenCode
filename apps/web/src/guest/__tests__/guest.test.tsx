@@ -248,6 +248,9 @@ describe('the approval panel', () => {
     // IMP-1: and that somebody has to look at what the design touches, not at what
     expect([blockedKey({ comments: 0, suggestions: 0, openPoints: 0, impact: true }), blockedKey({ comments: 0, suggestions: 0, openPoints: 0 })]).toEqual(['web.guest.signing.blockedByImpact', null])
     expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 0, impact: true } }))).toContain(en('web.guest.signing.blockedByImpact'))
+    // and that the members have open comments of their own, after what the guest can see
+    expect([blockedKey({ comments: 1, suggestions: 0, openPoints: 0, membersOnly: 2 }), blockedKey({ comments: 0, suggestions: 0, openPoints: 0, membersOnly: 2 })]).toEqual(['web.guest.signing.blockedByComments', 'web.guest.signing.blockedByMembers'])
+    expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 0, membersOnly: 2 } }))).toContain(en('web.guest.signing.blockedByMembers'))
     // one approval is enough: no count to read
     expect(textOf(panel({ approvals, count: 0, required: 1 }))).not.toContain(en('web.guest.signing.count', { done: 0, required: 1 }))
   })

@@ -80,6 +80,28 @@ export async function guestsOfDocument(tx: OrgTx, projectId: string, documentId:
     order by lower(u.display_name) nulls last, c.user_id limit 500`
 }
 
+/**
+ * Whether somebody from outside may open the document now, or was invited to it and has not come yet: who comments on it
+ * is told so, and may write for members only (docs/specs/comments.md#only-for-members). False for a document that the person of
+ * the transaction does not see.
+ */
+export async function guestsReach(tx: OrgTx, projectId: string, documentId: string): Promise<boolean> {
+  const rows = await tx.named('authz.guest.reach')`
+    select 1 from guests_reach(array[${documentId}]::uuid[]) r (id) join spec_documents d on d.org_id = ${tx.orgId} and d.id = r.id
+    where d.project_id = ${projectId} and d.deleted_at is null`
+  return rows.length > 0
+}
+
+/** Those of these people who are guests of the organisation now, whatever they were given. */
+export async function guestsAmong(tx: OrgTx, userIds: readonly string[]): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set()
+  const rows = await tx.named('authz.guest.among')<{ userId: string }>`
+    select g.user_id as "userId" from org_guests g
+    where g.org_id = ${tx.orgId} and g.user_id = any(${`{${userIds.join(',')}}`}::uuid[]) and g.ended_at is null
+      and not exists (select 1 from memberships m where m.org_id = g.org_id and m.user_id = g.user_id)`
+  return new Set(rows.map((r) => r.userId))
+}
+
 /** The role a guest has on the project, or null. */
 export async function guestProjectRole(tx: OrgTx, userId: string, projectId: string): Promise<GuestProjectRole | null> {
   const [row] = await tx.named('authz.guest.project')<{ role: GuestProjectRole }>`select role from guest_projects(${userId}::uuid) where project_id = ${projectId}`

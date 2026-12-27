@@ -192,6 +192,11 @@ export const InviteGuestBody = z
     /** The last day of the access (default, but for a whole project: `GUEST_LIMITS.defaultDays` from today). */
     endsOn: Day.optional(),
     message: Line(GUEST_LIMITS.messageChars).optional(),
+    /**
+     * The comments that are on these documents now become comments only members read, but for the threads a guest wrote in and those
+     * of a document that a guest may open already.
+     */
+    keepComments: z.literal(true).optional(),
     /** TRC-9: the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */
     acceptRestricted: AcceptRestricted,
   })
@@ -201,10 +206,12 @@ export const InviteGuestBody = z
   .refine((b) => !b.withArea || (b.documentIds !== undefined && b.role !== 'approver'), { path: ['withArea'], message: 'is for features, to read or to comment' })
 export type InviteGuestBody = z.infer<typeof InviteGuestBody>
 
+/** With `keepComments`: the number of comment threads that only members read from now on. */
+const KeptThreads = z.number().int().min(0).optional()
 /** `added`: the person is a guest already and sees it now. `invited`: `acceptUrl` is the link; `emailed` as with a member's invitation. */
 export const InviteGuestResult = z.discriminatedUnion('result', [
-  z.strictObject({ result: z.literal('added'), guest: GuestEntry }),
-  z.strictObject({ result: z.literal('invited'), guest: GuestEntry, acceptUrl: z.string().max(2048), emailed: z.boolean().optional() }),
+  z.strictObject({ result: z.literal('added'), guest: GuestEntry, keptThreads: KeptThreads }),
+  z.strictObject({ result: z.literal('invited'), guest: GuestEntry, acceptUrl: z.string().max(2048), emailed: z.boolean().optional(), keptThreads: KeptThreads }),
 ])
 export type InviteGuestResult = z.infer<typeof InviteGuestResult>
 
@@ -359,8 +366,8 @@ export const GuestDocumentDetail = GuestDocument.extend({
       approvals: z.array(GuestSeenApproval).max(200),
       count: z.number().int().min(0),
       required: z.number().int().min(1),
-      /** Open comments, pending suggestions, open points and sources that changed (TRC-2; absent when there are none), when the policy lets nobody approve before they are dealt with. `impact` (IMP-1): the organisation has not looked at everything the design touches. */
-      blockedBy: z.strictObject({ comments: z.number().int().min(0), suggestions: z.number().int().min(0), openPoints: z.number().int().min(0), sources: z.number().int().min(1).optional(), impact: z.literal(true).optional() }),
+      /** Open comments, those that only members read (`membersOnly`: their number; absent when there are none), pending suggestions, open points and sources that changed (TRC-2; absent when there are none), when the policy lets nobody approve before they are dealt with. `impact` (IMP-1): the organisation has not looked at everything the design touches. */
+      blockedBy: z.strictObject({ comments: z.number().int().min(0), membersOnly: z.number().int().min(1).optional(), suggestions: z.number().int().min(0), openPoints: z.number().int().min(0), sources: z.number().int().min(1).optional(), impact: z.literal(true).optional() }),
     })
     .nullable(),
 })

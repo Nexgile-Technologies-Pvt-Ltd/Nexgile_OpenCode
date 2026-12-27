@@ -6,6 +6,9 @@
  *
  * A new guest gets an email with a link; the same link is shown once, to send another way. Somebody who is a guest of
  * the organisation already sees the documents at once. The link is never stored.
+ *
+ * What the members commented until now stays with them, unless the box is cleared: they wrote it before anybody from outside
+ * read along (docs/specs/comments.md#only-for-members).
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,6 +25,7 @@ import { platform } from '../../shell/platform'
 import { lastDay, GUEST_ROLE_KEYS } from '../../guest/model'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { AREAS_FLAG } from '../areas/model'
+import { guestsChanged } from '../comments/people'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { END_FAULT_KEYS, endDays, endFault, guestsProblem, PROJECT_GUESTS_FLAG, rolesOf, willSee, type GuestsProblem, type InviteWhat } from './model'
@@ -73,6 +77,7 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
     if (!whole && role === 'editor') setRole('approver')
   }
   const [endsOn, setEndsOn] = useState(days.usual)
+  const [keepComments, setKeepComments] = useState(true)
   const [message, setMessage] = useState('')
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -115,9 +120,10 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
       const words = message.trim()
       const answer = await client.call('specs.guests.invite', {
         params: { orgId, projectId },
-        body: { email: email.trim(), role, endsOn, ...('project' in scope ? { wholeProject: true as const } : 'specId' in scope ? { specId: scope.specId } : { documentIds: scope.ids }), ...(mayBeArea && withArea ? { withArea: true as const } : {}), ...(words ? { message: words } : {}) },
+        body: { email: email.trim(), role, endsOn, ...('project' in scope ? { wholeProject: true as const } : 'specId' in scope ? { specId: scope.specId } : { documentIds: scope.ids }), ...(mayBeArea && withArea ? { withArea: true as const } : {}), ...(keepComments ? { keepComments: true as const } : {}), ...(words ? { message: words } : {}) },
       })
       setResult(answer)
+      guestsChanged()
       onInvited()
     } catch (error) {
       const found = guestsProblem(error)
@@ -166,6 +172,7 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
             </div>
           )
         )}
+        {result.keptThreads !== undefined && result.keptThreads > 0 && <p className="text-label-sm" data-guest-kept-comments={result.keptThreads}>{t('specs.guests.invite.kept', { count: result.keptThreads })}</p>}
       </SettingsDialog>
     )
   }
@@ -259,6 +266,13 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
           </div>
         ) : null}
         {scopeError && <p className="text-label-sm text-destructive">{scopeError}</p>}
+      </div>
+      <div className="flex flex-col gap-1">
+        <label className="flex items-start gap-2 text-label-sm">
+          <input type="checkbox" checked={keepComments} disabled={busy} aria-describedby={`${id}-comments-hint`} onChange={event => setKeepComments(event.target.checked)} className="mt-0.5 shrink-0" data-guest-keep-comments="" />
+          <span className="min-w-0 font-medium">{t('specs.guests.invite.keepComments')}</span>
+        </label>
+        <p id={`${id}-comments-hint`} className="ms-6 text-label-sm text-foreground/70">{t('specs.guests.invite.keepCommentsHint')}</p>
       </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-ends`} className="text-label-sm font-medium">{t('specs.guests.invite.endsOn')}</label>

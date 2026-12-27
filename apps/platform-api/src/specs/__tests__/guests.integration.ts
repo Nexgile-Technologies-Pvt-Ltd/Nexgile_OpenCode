@@ -777,6 +777,25 @@ describe('approving', () => {
     expect((await approveAs(guest, doc, { revision: signing!.revision })).body).toMatchObject({ approval: 'approved' })
   })
 
+  test('where open comments block it, those for members only do too: the guest is told how many are theirs, and that the members have some', async () => {
+    const s = await newSpec()
+    const doc = s.docs.requirements!
+    const guest = await newGuest(s, { role: 'approver' }, { name: 'Gina Customer' })
+    await policy(s, { required: 1, blockOnOpenComments: true })
+    const ours = await w.call(P.lead, 'POST', `${org()}/documents/${doc}/comment-threads`, { anchor: { type: 'document' }, body: 'Do we want this?', membersOnly: true })
+    const open = await newThread(P.lead, doc, 'Which carrier?')
+    const blockedBy = async () => ((await one(guest, doc)) as GuestDocumentDetail).signing!.blockedBy
+    const resolve = async (t: Answer) => expect((await w.call(P.lead, 'POST', `${org()}/comment-threads/${t.body.id}/resolve`)).status).toBe(200)
+    expect(await blockedBy()).toMatchObject({ comments: 1, membersOnly: 1 })
+    expect(errorOf(await approveAs(guest, doc))).toMatchObject({ status: 409, code: 'open_comments' })
+    await resolve(open)
+    expect(await blockedBy()).toMatchObject({ comments: 0, membersOnly: 1 })
+    expect(errorOf(await approveAs(guest, doc))).toMatchObject({ status: 409, code: 'open_comments' })
+    await resolve(ours)
+    expect('membersOnly' in (await blockedBy())).toBe(false)
+    expect((await approveAs(guest, doc)).status).toBe(200)
+  })
+
   test('without a name to sign with: 409 name_missing', async () => {
     const s = await newSpec()
     const guest = await newGuest(s, { role: 'approver' }, { name: null })

@@ -107,10 +107,34 @@ export interface InviteInput {
   role: GuestGrantRole
   endsOn?: string | undefined
   message?: string | undefined
+  /** The comments that are there stay with the members (`keepComments` of the route). */
+  keepComments?: true | undefined
 }
 
-/** `added`: they are a guest already, `userId`, and can open it now. */
-export type Invited = { result: 'added'; id: string; userId: string } | { result: 'invited'; id: string; token: string; expiresAt: Date }
+/** `added`: they are a guest already, `userId`, and can open it now. `keptThreads`: with `keepComments`, how many comment threads only members read from now on. */
+export type Invited = ({ result: 'added'; id: string; userId: string } | { result: 'invited'; id: string; token: string; expiresAt: Date }) & { keptThreads?: number }
+
+/**
+ * The comment threads on what is given become threads that only members read, before anybody comes who would read them. Left as
+ * they are: a thread that a guest wrote in, and those of a document that a guest may open already, who has read them.
+ */
+async function keepComments(tx: OrgTx, projectId: string, input: Pick<InviteInput, 'specId' | 'documentIds' | 'withArea' | 'wholeProject'>): Promise<number> {
+  const features = input.withArea ? uuidArray(input.documentIds ?? []) : '{}'
+  const documents = await tx.named('guests.comments_given')<{ id: string }>`
+    select d.id from spec_documents d
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (${input.wholeProject === true}::boolean or d.spec_id = ${input.specId ?? null}::uuid
+      or d.id = any(${uuidArray(input.documentIds ?? [])}::uuid[]) or d.id in (select guest_area_documents(${features}::uuid[])))
+      and exists (select 1 from spec_comment_threads t where t.org_id = d.org_id and t.document_id = d.id and not t.members_only)`
+  if (documents.length === 0) return 0
+  const ids = uuidArray(documents.map((d) => d.id))
+  const kept = await tx.named('guests.comments_kept')<{ id: string }>`
+    update spec_comment_threads t set members_only = true
+    where t.org_id = ${tx.orgId} and t.document_id = any(${ids}::uuid[]) and not t.members_only and t.document_id not in (select guests_reach(${ids}::uuid[]))
+      and not exists (select 1 from spec_comments c join org_guests g on g.org_id = c.org_id and g.user_id = c.author_user_id and g.ended_at is null
+        where c.org_id = t.org_id and c.thread_id = t.id and c.deleted_at is null)
+    returning t.id`
+  return kept.length
+}
 
 /** Give a person outside the organisation access to a spec or documents of the project, or a role on all of it, or to the questions they are asked. */
 export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, projectId: string, input: InviteInput): Promise<Invited> {
@@ -123,6 +147,7 @@ export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
     select 1 from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and u.deleted_at is null and lower(u.primary_email::text) = ${email}`
   if (member) throw new ApiError('conflict', 'This person is a member of your organisation: share the document with them, or add them to the project.', { details: { reason: 'already_member' } })
   await lockGuests(tx)
+  const kept = input.keepComments ? { keptThreads: await keepComments(tx, projectId, input) } : {}
 
   const event = {
     projectId,
@@ -133,7 +158,7 @@ export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
     meta: actor.meta,
   } as const
   const about = input.questionPersonId ? { questions: true as const } : input.specId ? { spec_id: input.specId } : input.wholeProject ? { whole_project: true as const } : { documents: targets.length }
-  const data = { project_id: projectId, ...about, ...(input.withArea ? { with_area: true as const } : {}), role: input.role, ends_on: lastDayOf(endsAt) }
+  const data = { project_id: projectId, ...about, ...(input.withArea ? { with_area: true as const } : {}), role: input.role, ends_on: lastDayOf(endsAt), ...(kept.keptThreads ? { threads_kept: kept.keptThreads } : {}) }
 
   const [guest] = await tx.named('guests.of_address')<{ id: string; userId: string }>`
     select g.id, g.user_id as "userId" from org_guests g join users u on u.id = g.user_id
@@ -153,7 +178,7 @@ export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
     if (input.questionPersonId) await questionsAreOf(tx, input.questionPersonId, guest.userId)
     // the set tells them itself, with the number of its questions
     else await tellGuest(env.notices, tx, { guestUserId: guest.userId, by: actor.userId, projectId, specId: input.specId ?? null, documentIds: input.documentIds ?? [], wholeProject: input.wholeProject === true, role: input.role, at: now })
-    return { result: 'added', id: guest.id, userId: guest.userId }
+    return { result: 'added', id: guest.id, userId: guest.userId, ...kept }
   }
 
   // an invitation of the same address takes no second place in the plan
@@ -177,7 +202,7 @@ export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
     values (${id}, ${tx.orgId}, ${projectId}, ${email}, ${Buffer.from(hash)}, ${input.message ?? null}, ${actor.userId}, ${now}, ${expiresAt})`
   for (const target of targets) await insertGrant(tx, { guestId: null, invitationId: id, projectId, target, withArea: input.withArea === true, role: input.role, endsAt, by: actor.userId, at: now })
   await recordSpecsEvent(tx, env.specs, { ...event, objectType: 'guest_invitation', objectId: id, data: { ...data, added: false } })
-  return { result: 'invited', id, token, expiresAt }
+  return { result: 'invited', id, token, expiresAt, ...kept }
 }
 
 /** SCP-6: the person of a question set is this guest from now on and their address goes, unless they are asked in the set already. */

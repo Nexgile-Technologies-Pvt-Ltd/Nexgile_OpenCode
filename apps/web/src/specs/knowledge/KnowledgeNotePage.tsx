@@ -182,7 +182,7 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
             onRightsChanged={() => void load(true)}
             shared
             projectEvents
-            mentionPeople={project ? { projectId: project.id } : { org: true }}
+            mentionPeople={project ? { projectId: project.id, documentId: ready.document.id } : { org: true }}
           />
         </div>
       )}

@@ -17,7 +17,7 @@ guests, and for developers. Why guests are built the way they are is in
 | | Viewer | Commenter | Approver |
 | --- | --- | --- | --- |
 | Read the document, also while others write in it; its pictures | yes | yes | yes |
-| Read its comments, with the names of who wrote them | yes | yes | yes |
+| Read its comments, with the names of who wrote them, except those [for members only](comments.md#only-for-members) | yes | yes | yes |
 | Comment, answer, correct and delete their own, close a thread they began | | yes | yes |
 | Approve the phase of the document, take the approval back, send it back where the phase has steps | | | yes |
 | Decide a [change request](change-requests.md#who-decides) they were asked to decide | | | yes |
@@ -35,7 +35,10 @@ When the system of the project [was switched off](close-old-system.md#close-it),
 
 Two things to know before you invite somebody:
 
-- **They read every comment on the document**, also the older ones. Discuss what they should not read elsewhere.
+- **They read the comments on the document**, except those [for members only](comments.md#only-for-members). What was written before you
+  invite them stays with the members, unless you clear **Keep the comments written until now for members** in the dialog. From then on
+  everybody who writes a comment on the document reads that guests see it, and can keep it from them. What the agent or a tool comments
+  is for members only until somebody shows it to the guests.
 - **They see suggested changes** in the text of the document until those are decided.
 
 ## Inviting
@@ -48,6 +51,8 @@ settings under **Guests**. The dialog says in one sentence what the person will 
   skills cannot be given to a guest.
 - For a **feature**, choose whether **everything under it** goes with it: the features below it and the specs that change one of
   them, also later ones ([a part of a project](areas.md#guests)). The role is then Viewer or Commenter.
+- **Keep the comments written until now for members** is ticked. It leaves alone what a guest could read before, and a comment that a
+  guest wrote in: nobody loses what they have read. The dialog says how many comments were kept.
 - Choose the role and the last day: today at the earliest, a year from now at the latest, 90 days when you choose
   nothing. The access ends when that day is over (days are UTC days).
 - A **message** is shown on the page behind the link, to the invited person only. It is not in the email.
@@ -105,6 +110,8 @@ spec's rules let them; and it is their turn.
   it is not ready. A member can [skip](approvals.md) it.
 - **Without steps**, a guest Approver counts like any other person who may approve ([approvals.md](approvals.md)).
 - **With steps**, name the guest in a step. A step for a role never takes a guest: a guest has no role in the project.
+- **Open comments** can stand in the way of an approval, if the spec's rules say so. Those for members only count too. The page then says
+  that the authors still have comments of their own, and not what they are about.
 - **The Design phase** is approved together with the spec's API contracts, so a guest approves it only while they can read
   every one of them. Give them the spec, not the design alone.
 

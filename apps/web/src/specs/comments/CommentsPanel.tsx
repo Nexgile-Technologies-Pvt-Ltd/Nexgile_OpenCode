@@ -6,10 +6,13 @@
  *
  * Opening a thread marks it read (`specs.comments.markRead`), so its dot stays cleared after a reload. A failed post
  * keeps its draft with `specs.comments.errors.*` and Retry.
+ *
+ * Where guests read the document (`guestsRead`), a new comment and an open thread say so, and a comment can be for members
+ * only (docs/specs/comments.md#only-for-members). A guest is told none of it: no thread of members reaches them.
  */
 import { serverNow } from '../../server-clock'
 import { LoadingStatus } from '../../shell/LoadingState'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
 import type { PlatformClient, SpecComment, SpecCommentThread } from '@nexgile/platform-client'
@@ -30,11 +33,11 @@ import { showSourcesOf } from '../sources/useRequirementSources'
 import { showThreadText } from './attach'
 import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
 import { parseCommentInline } from './markdown'
-import { useMentionPeople } from './MentionPicker'
-import { COMMENT_FILTERS, commentAuthor, commentErrorKey, FILTER_KEYS, inDocumentOrder, inFilter, sessionDrafts, threadLink, withAuthors, type CommentFilter, type DraftStore } from './model'
+import { audienceKey, COMMENT_FILTERS, commentAuthor, commentErrorKey, FILTER_KEYS, inDocumentOrder, inFilter, membersOf, sessionDrafts, threadLink, withAuthors, type CommentFilter, type DraftStore } from './model'
 import { NewCommentPopover } from './NewCommentPopover'
+import { useCommentPeople } from './people'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
-import { ThreadView, type ThreadViewProps } from './ThreadView'
+import { MembersOnlyBadge, ThreadView, type ThreadViewProps } from './ThreadView'
 import { commentRead } from './read-event'
 
 /** A body as one line of plain text (mentions as names, no Markdown), for the list. */
@@ -93,6 +96,7 @@ function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; pla
           <span className="min-w-0 break-words font-medium" data-comment-thread-author="">
             {author}
           </span>
+          {thread.membersOnly && <MembersOnlyBadge />}
           {replies > 0 && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.replies', { count: replies })}</span>}
           {removed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.textRemoved')}</span>}
           {!removed && thread.anchor.type === 'document' && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.onDocument')}</span>}
@@ -186,7 +190,15 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const drafts = useMemo(() => deps.drafts ?? sessionDrafts(), [deps.drafts])
   // EDT-7: on a shared document the project's members are not the person's to read (and cannot be mentioned); KB-3: a
   // knowledge note says whom its comments mention
-  const listed = useMentionPeople(client, ctx.orgId, ctx.mentionPeople ?? (ctx.shared ? null : { projectId: ctx.projectId, documentId: ctx.documentId }))
+  const writing = store.newThread() ? 'new' : store.selected()
+  const readers = useCommentPeople(client, ctx.orgId, ctx.mentionPeople ?? (ctx.shared ? null : { projectId: ctx.projectId, documentId: ctx.documentId }), writing)
+  // kept with the words of the new comment, for the document that is open
+  const [, tickChanged] = useReducer((n: number) => n + 1, 0)
+  const membersOnly = drafts.get(audienceKey(ctx.documentId)) !== ''
+  const keepNew = (only: boolean) => {
+    drafts.set(audienceKey(ctx.documentId), only ? '1' : '')
+    tickChanged()
+  }
   const [filter, setFilter] = useState<CommentFilter>('open')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; files?: { name: string; key: string }[]; retryable?: boolean; retry: () => void } | null>(null)
@@ -212,7 +224,8 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   }, [])
 
   const threads = store.list()
-  const people = useMemo(() => withAuthors(listed, threads), [listed, threads])
+  const people = useMemo(() => withAuthors(readers.mention, threads), [readers, threads])
+  const members = useMemo(() => withAuthors(membersOf(readers), threads.filter((x) => x.membersOnly)), [readers, threads])
   const placedMap = store.placed()
   const positions = useMemo(() => new Map([...placedMap].map(([id, r]) => [id, r.from])), [placedMap])
   const placed = useMemo(() => new Set(placedMap.keys()), [placedMap])
@@ -251,7 +264,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   // Retry of words that did not go through is the box's own sending: it sends what stands in it now, and empties it after,
   // so that the same words are not posted twice
   const sendAgain = useRef<(() => void) | null>(null)
-  const write = <T,>(action: () => Promise<T>) => run(action, undefined, () => (sendAgain.current ? sendAgain.current() : setError(null)))
+  const write = <T,>(action: () => Promise<T>, forMembers = false) => run(action, (err) => ({ key: commentErrorKey(err, forMembers) }), () => (sendAgain.current ? sendAgain.current() : setError(null)))
   // the same words to the same place have the same key until they went through: a post whose answer was lost is not made again
   const lastPost = useRef<{ of: string; key: string } | null>(null)
   const postKey = (...of: unknown[]) => {
@@ -304,7 +317,11 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         canAttach: ctx.shared !== true,
         ...(ctx.guest ? { mayFollow: (href: string) => guestMayFollow(href, ctx.orgId, window.location.origin) } : {}),
         placed: placed.has(selected.id),
-        people,
+        people: selected.membersOnly ? members : people,
+        guestsRead: readers.guestsRead,
+        ...(selected.membersOnly || (readers.guestsRead && !selected.comments.some((c) => c.authorUserId !== null && readers.guests.has(c.authorUserId)))
+          ? { onAudience: (only: boolean) => void run(async () => store.upsert(await client.call('specs.comments.setAudience', { params: { ...params, threadId: selected.id }, body: { membersOnly: only } }))) }
+          : {}),
         drafts,
         busy,
         error: error?.key ?? null,
@@ -315,7 +332,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         mac: isMac,
         onReply: async (body, reopen, files) => {
           if (!(await named())) return false
-          const next = await write(() => client.call('specs.comments.reply', { params: { ...params, threadId: selected.id }, body: { body, ...(reopen ? { reopen: true } : {}) } }, postKey(selected.id, reopen, body)))
+          const next = await write(() => client.call('specs.comments.reply', { params: { ...params, threadId: selected.id }, body: { body, ...(reopen ? { reopen: true } : {}) } }, postKey(selected.id, reopen, body)), selected.membersOnly)
           if (!next) return false
           lastPost.current = null
           store.upsert(next)
@@ -324,7 +341,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           return true
         },
         onEdit: async (commentId, body) => {
-          const comment = await write(() => client.call('specs.comments.edit', { params: { ...params, commentId }, body: { body } }))
+          const comment = await write(() => client.call('specs.comments.edit', { params: { ...params, commentId }, body: { body } }), selected.membersOnly)
           if (comment) store.upsert(withComment(store.get(selected.id) ?? selected, comment))
           return comment !== null
         },
@@ -359,9 +376,10 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
 
   const post = async (d: NewThreadDraft, body: string) => {
     if (!(await named())) return false
-    const made = await write(() => client.call('specs.comments.createThread', { params: { ...params, documentId: ctx.documentId }, body: { anchor: d.anchor, body } }, postKey(ctx.documentId, d.anchor, body)))
+    const made = await write(() => client.call('specs.comments.createThread', { params: { ...params, documentId: ctx.documentId }, body: { anchor: d.anchor, body, ...(membersOnly ? { membersOnly } : {}) } }, postKey(ctx.documentId, d.anchor, body, membersOnly)), membersOnly)
     if (!made) return false
     lastPost.current = null
+    keepNew(false)
     store.upsert(made)
     store.startNewThread(null)
     store.select(made.id)
@@ -383,7 +401,10 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           ? {
               documentId: ctx.documentId,
               draft,
-              people,
+              people: membersOnly ? members : people,
+              guestsRead: readers.guestsRead,
+              membersOnly,
+              onMembersOnly: keepNew,
               drafts,
               busy,
               error: error?.key ?? null,

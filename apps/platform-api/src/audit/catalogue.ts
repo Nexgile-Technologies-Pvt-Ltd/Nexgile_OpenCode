@@ -263,6 +263,8 @@ const CommentDetails = CommentThreadDetails.extend({
   source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']),
   body_chars: Count,
   mentions: Count,
+  /** A thread that began for members only: no guest reads it. */
+  members_only: z.literal(true).optional(),
 })
 
 /** SPC-04: what every suggestion event says about it. */
@@ -2214,6 +2216,8 @@ export const AUDIT_ACTIONS = {
       questions: z.literal(true).optional(),
       role: GuestRoleName,
       ends_on: z.iso.date(),
+      /** The comment threads that were there and that only members read from then on. */
+      threads_kept: Count.optional(),
       added: z.boolean(),
     }),
     description: 'Somebody outside the organisation was invited to a spec or to documents of it, or is asked questions (SCP-6, `questions`), with a role and a last day (SGN-2). `added`: they were a guest already and saw it at once. The target is the invitation, or the guest. Never the address, nor the words of the invitation.',
@@ -3309,6 +3313,12 @@ export const AUDIT_ACTIONS = {
     details: CommentThreadDetails,
     description: 'A resolved comment thread was opened again.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
+  },
+  'specs.comment.audience_changed': {
+    targetType: 'spec_comment_thread',
+    details: CommentThreadDetails.extend({ members_only: z.boolean() }),
+    description: 'Somebody changed who reads a comment thread: members only, or everybody who reads the document, guests too.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', members_only: true },
   },
   'specs.comment.orphaned': {
     targetType: 'spec_comment_thread',

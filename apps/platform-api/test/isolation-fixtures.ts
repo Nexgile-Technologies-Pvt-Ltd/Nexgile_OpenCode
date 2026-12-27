@@ -5004,6 +5004,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.comments.delete': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), commentId: c.commentId } })),
   'specs.comments.resolve': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
   'specs.comments.reopen': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
+  'specs.comments.setAudience': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId }, body: { membersOnly: true } })),
   'specs.comments.markRead': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
   'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // SPC-08: A's project and a steering document of it; B's owner gets 404 and nothing is made or changed in A

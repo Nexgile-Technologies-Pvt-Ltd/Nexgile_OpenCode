@@ -16,6 +16,11 @@
  *   `reopen: true` (the same right as reopening).
  * - Guests (SGN-2): on a document given to them, a guest reads the threads, and as a Commenter or Approver writes and
  *   answers them, by the same rules (`guests: true` on each route). They resolve and reopen their own threads only.
+ * - For members only (`members_only`): no guest reads the thread, whichever way they came in; the database's policies leave
+ *   it out for them (migration 0417_members_only_comments.sql). A member chooses it for a new thread, its author or a
+ *   moderator later too (`setThreadAudience`), unless a guest wrote in it (409 `conflict`, `guest_in_thread`). Nobody mentions a
+ *   guest there and no guest hears of it. What a program writes on a document that a guest may open begins for members
+ *   only, unless it mentions one.
  * - Bodies: Markdown of at most 4,000 characters; mentions `@[Name](user:<uuid>)` of people who can read the document
  *   (422 `mention_not_member`), at most 10 (422 `too_many_mentions`). A body that `findSecretsInContent` flags is refused
  *   with 422 `secret_in_comment` naming the rule, never the value, and nothing is stored.
@@ -43,7 +48,7 @@
  *   keeps the skills of the chat answer that wrote its first comment (AGT-3's `skill_ids`), for the Skills page's
  *   counts per skill and month (`skillRatings`).
  *
- * Activity and audit: `specs.comment.thread_created|replied|edited|deleted|resolved|reopened|orphaned`, with ids,
+ * Activity and audit: `specs.comment.thread_created|replied|edited|deleted|resolved|reopened|audience_changed|orphaned`, with ids,
  * source and counts (a resolve: its rating), never the text. The project event stream carries them as `comment.changed`.
  */
 import type { Db, OrgTx } from '@nexgile/db'
@@ -64,7 +69,7 @@ import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { isFindingBody, sameFinding, samePassage } from '@nexgile/spec-model/skills/review'
 import type { SpecAnchor, SpecDocumentKind } from '@nexgile/spec-editor'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
-import { guestDocument } from '../authz/guest.ts'
+import { guestDocument, guestsAmong, guestsReach } from '../authz/guest.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -168,6 +173,8 @@ export interface ThreadRow {
   ratedBy: string | null
   ratedByName: string | null
   ratedAt: Date | null
+  /** No guest reads it. */
+  membersOnly: boolean
 }
 
 export interface CommentRow {
@@ -190,7 +197,8 @@ const THREAD_COLUMNS = (tx: OrgTx) => tx.fragment`
   t.id, t.project_id as "projectId", t.document_id as "documentId", t.anchor, t.status, t.orphaned_at as "orphanedAt",
   t.resolved_by as "resolvedBy", ur.display_name as "resolvedByName", t.resolved_at as "resolvedAt",
   t.created_by as "createdBy", uc.display_name as "createdByName", t.created_at as "createdAt", t.updated_at as "updatedAt",
-  t.agent_rating as "agentRating", t.rated_by as "ratedBy", urt.display_name as "ratedByName", t.rated_at as "ratedAt"`
+  t.agent_rating as "agentRating", t.rated_by as "ratedBy", urt.display_name as "ratedByName", t.rated_at as "ratedAt",
+  t.members_only as "membersOnly"`
 
 const COMMENT_COLUMNS = (tx: OrgTx) => tx.fragment`
   c.id, c.thread_id as "threadId", c.author_user_id as "authorUserId", u.display_name as "authorName", c.source,
@@ -290,6 +298,7 @@ export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread
     ratedByName: t.ratedByName,
     ratedAt: iso(t.ratedAt),
     unread,
+    ...(t.membersOnly ? { membersOnly: true as const } : {}),
     ...(question ? { question } : {}),
     comments: comments.map(commentJson),
   }
@@ -366,10 +375,12 @@ export function checkBody(env: CommentsEnv, body: string, ids: Record<string, st
   return mentions
 }
 
-/** 422 `mention_not_member` when a mentioned person cannot read the document: by their project role (a share, EDT-7, does not count) or as a guest (SGN-2). */
-async function checkMentions(env: CommentsEnv, tx: OrgTx, documentId: string, mentions: readonly string[], ids: Record<string, string>): Promise<void> {
+/** 422 `mention_not_member` when a mentioned person cannot read the thread: by their project role (a share, EDT-7, does not count) or as a guest (SGN-2), who reads none for members only. */
+async function checkMentions(env: CommentsEnv, tx: OrgTx, thread: Pick<ThreadRow, 'documentId' | 'membersOnly'>, mentions: readonly string[], ids: Record<string, string>): Promise<void> {
+  const { documentId } = thread
+  const guests = thread.membersOnly ? await guestsAmong(tx, mentions) : null
   const outside: string[] = []
-  for (const userId of mentions) if ((await documentAccess(tx, { userId }, documentId)) === 'none' && !(await guestDocument(tx, userId, documentId))) outside.push(userId)
+  for (const userId of mentions) if (guests?.has(userId) || ((await documentAccess(tx, { userId }, documentId)) === 'none' && !(await guestDocument(tx, userId, documentId)))) outside.push(userId)
   if (outside.length > 0) throw refuse(env, 'mention_not_member', ids, new ApiError('mention_not_member', undefined, { details: { userIds: outside } }))
 }
 
@@ -432,11 +443,11 @@ type CommentNoticeType = 'specs.comment.mentioned' | 'specs.comment.replied' | '
 
 /**
  * Tells each recipient once per thread per 5-minute window (the dedupe key holds the person), mentions first. Never
- * the actor; PLT-12 leaves out anyone who cannot read the document.
+ * the actor, nor a guest of a thread for members only; PLT-12 leaves out anyone who cannot read the document.
  */
-async function notify(env: Pick<CommentsEnv, 'notifier' | 'now'>, tx: OrgTx, actor: CommentActor, thread: Pick<ThreadRow, 'id' | 'documentId'>, notices: ReadonlyArray<{ type: CommentNoticeType; to: readonly string[] }>): Promise<void> {
+async function notify(env: Pick<CommentsEnv, 'notifier' | 'now'>, tx: OrgTx, actor: CommentActor, thread: Pick<ThreadRow, 'id' | 'documentId' | 'membersOnly'>, notices: ReadonlyArray<{ type: CommentNoticeType; to: readonly string[] }>): Promise<void> {
   if (!env.notifier) return
-  const told = new Set<string>([actor.userId])
+  const told = new Set<string>([actor.userId, ...(thread.membersOnly ? await guestsAmong(tx, notices.flatMap((n) => n.to)) : [])])
   const sends: Array<{ type: CommentNoticeType; userId: string }> = []
   for (const n of notices) {
     for (const userId of n.to) {
@@ -471,7 +482,7 @@ async function participants(tx: OrgTx, threadId: string): Promise<string[]> {
   return rows.map((r) => r.userId).sort()
 }
 
-type CommentVerb = 'specs.comment.thread_created' | 'specs.comment.replied' | 'specs.comment.edited' | 'specs.comment.deleted' | 'specs.comment.resolved' | 'specs.comment.reopened' | 'specs.comment.orphaned'
+type CommentVerb = 'specs.comment.thread_created' | 'specs.comment.replied' | 'specs.comment.edited' | 'specs.comment.deleted' | 'specs.comment.resolved' | 'specs.comment.reopened' | 'specs.comment.audience_changed' | 'specs.comment.orphaned'
 
 interface EventData {
   thread: Pick<ThreadRow, 'id' | 'projectId' | 'documentId' | 'anchor'>
@@ -480,6 +491,8 @@ interface EventData {
   comment?: { id: string; source: CommentSource; body: string; mentions: readonly string[] }
   /** EDT-8: the rating a resolve gave. */
   rating?: CommentAgentRating
+  /** Who reads the thread: said when it begins for members only, and when it changes. */
+  membersOnly?: boolean
 }
 
 function commentEvent(verb: CommentVerb, e: EventData) {
@@ -498,6 +511,7 @@ function commentEvent(verb: CommentVerb, e: EventData) {
       anchor: e.thread.anchor.type,
       ...(e.comment ? { comment_id: e.comment.id, source: e.comment.source, body_chars: e.comment.body.length, mentions: e.comment.mentions.length } : {}),
       ...(e.rating ? { rating: e.rating } : {}),
+      ...(e.membersOnly === undefined ? {} : { members_only: e.membersOnly }),
     },
   } as const
 }
@@ -537,6 +551,21 @@ export async function lockThreadsOf(tx: OrgTx, documentId: string): Promise<void
 }
 
 /**
+ * Whether a new thread is for members only: what a member says, never what a guest does (403). Left open, a person's words in the
+ * app are for everybody who reads the document, and a program's (an agent's findings, a tool's or a page's comments) for
+ * members only while a guest may open it, unless they mention one: nobody has looked at them who knows that a customer reads along.
+ */
+async function audienceOf(tx: OrgTx, actor: CommentActor, doc: { projectId: string; documentId: string }, asked: boolean | undefined, mentions: readonly string[]): Promise<boolean> {
+  if (asked === false || (asked === undefined && actor.source === 'person')) return false
+  const guests = await guestsAmong(tx, [actor.userId, ...mentions])
+  if (guests.has(actor.userId)) {
+    if (asked) throw new ApiError('forbidden')
+    return false
+  }
+  return asked === true || (guests.size === 0 && (await guestsReach(tx, doc.projectId, doc.documentId)))
+}
+
+/**
  * `createThread`'s writes in the caller's transaction, on a resolved anchor and a checked body (`checkBody`,
  * `checkCommentRate`): the organisation's rules for personal data (DSI-6), the limit of the document, the mentions, the
  * thread with its first comment, its event and its notifications.
@@ -546,7 +575,7 @@ export async function insertThread(
   tx: OrgTx,
   actor: CommentActor,
   documentId: string,
-  input: { anchor: CommentAnchor; body: string; mentions: readonly string[]; unlessSame?: { block: string | null } },
+  input: { anchor: CommentAnchor; body: string; mentions: readonly string[]; membersOnly?: boolean | undefined; unlessSame?: { block: string | null } },
 ): Promise<ThreadView & { existing?: true }> {
   const ids = { document_id: documentId }
   const { anchor, mentions } = input
@@ -564,19 +593,20 @@ export async function insertThread(
   if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.threadsPerDocument) {
     throw refuse(env, 'limit', ids, new ApiError('limit_reached', 'This document has as many comment threads as it may.', { details: { limit: 'threads_per_document', max: COMMENT_LIMITS.threadsPerDocument } }))
   }
-  await checkMentions(env, tx, documentId, mentions, ids)
+  const membersOnly = await audienceOf(tx, actor, { projectId: doc.projectId, documentId }, input.membersOnly, mentions)
+  await checkMentions(env, tx, { documentId, membersOnly }, mentions, ids)
   const now = new Date(env.now())
   const threadId = Bun.randomUUIDv7()
   const commentId = Bun.randomUUIDv7()
   await tx.named('specs.comments.insert_thread')`
-    insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, status, created_by, created_at, updated_at)
-    values (${threadId}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${anchor as unknown as Record<string, unknown>}::jsonb, 'open', ${actor.userId}, ${now}, ${now})`
+    insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, status, members_only, created_by, created_at, updated_at)
+    values (${threadId}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${anchor as unknown as Record<string, unknown>}::jsonb, 'open', ${membersOnly}, ${actor.userId}, ${now}, ${now})`
   await tx.named('specs.comments.insert')`
     insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
     values (${commentId}, ${tx.orgId}, ${threadId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
-  const thread = { id: threadId, projectId: doc.projectId, documentId, anchor }
+  const thread = { id: threadId, projectId: doc.projectId, documentId, anchor, membersOnly }
   await recordSpecsEvent(tx, env.events, {
-    ...commentEvent('specs.comment.thread_created', { thread, specId: doc.specId, comment: { id: commentId, source: actor.source, body, mentions } }),
+    ...commentEvent('specs.comment.thread_created', { thread, specId: doc.specId, comment: { id: commentId, source: actor.source, body, mentions }, ...(membersOnly ? { membersOnly } : {}) }),
     ...eventActor(actor),
     meta: actor.meta,
   })
@@ -594,7 +624,7 @@ export async function createThread(
   actor: CommentActor,
   orgId: string,
   documentId: string,
-  input: { anchor: CommentAnchorInput; body: string; unlessSame?: boolean },
+  input: { anchor: CommentAnchorInput; body: string; membersOnly?: boolean | undefined; unlessSame?: boolean },
 ): Promise<ThreadView & { existing?: true }> {
   const ids = { document_id: documentId }
   const body = input.body.trim()
@@ -604,7 +634,7 @@ export async function createThread(
   const view = await env.db.withOrg(
     orgId,
     async (tx) => {
-      return insertThread(env, tx, actor, documentId, { anchor, body, mentions, ...(input.unlessSame ? { unlessSame: { block } } : {}) })
+      return insertThread(env, tx, actor, documentId, { anchor, body, mentions, membersOnly: input.membersOnly, ...(input.unlessSame ? { unlessSame: { block } } : {}) })
     },
     { userId: actor.userId, name: 'specs.comments.create_thread' },
   )
@@ -692,7 +722,7 @@ export async function insertReply(env: CommentsEnv, tx: OrgTx, actor: CommentAct
   if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.commentsPerThread) {
     throw refuse(env, 'limit', ids, new ApiError('limit_reached', 'This thread has as many comments as it may.', { details: { limit: 'comments_per_thread', max: COMMENT_LIMITS.commentsPerThread } }))
   }
-  await checkMentions(env, tx, t.documentId, mentions, ids)
+  await checkMentions(env, tx, t, mentions, ids)
   const before = await participants(tx, threadId)
   const now = new Date(env.now())
   const commentId = Bun.randomUUIDv7()
@@ -749,7 +779,7 @@ export async function editComment(env: CommentsEnv, actor: CommentActor, orgId: 
       if (comment.deletedAt) throw new ApiError('not_found')
       if (comment.authorUserId !== actor.userId) throw new ApiError('forbidden')
       if (env.now() - comment.createdAt.getTime() > EDIT_WINDOW_MS) throw new ApiError('edit_window_closed')
-      await checkMentions(env, tx, thread.documentId, mentions, ids)
+      await checkMentions(env, tx, thread, mentions, ids)
       const added = mentions.filter((id) => !comment.mentions.includes(id))
       const now = new Date(env.now())
       await tx.named('specs.comments.edit')`
@@ -804,6 +834,32 @@ export async function setThreadStatus(env: CommentsEnv, actor: CommentActor, org
       return threadView(tx, actor.userId, threadId)
     },
     { userId: actor.userId, name: to === 'resolved' ? 'specs.comments.resolve' : 'specs.comments.reopen' },
+  )
+}
+
+/**
+ * Who reads a thread from now on: everybody who reads the document, or members only. For its author or a moderator, as
+ * resolving is, and no guest's to say. What a guest wrote stays theirs to read, with the answers to it: 409 `conflict` with
+ * `details.reason` `guest_in_thread`. Whoever has the document open reads its threads again (`audience_changed`).
+ */
+export async function setThreadAudience(env: CommentsEnv, actor: CommentActor, orgId: string, threadId: string, membersOnly: boolean): Promise<ThreadView> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const t = await lockThread(tx, threadId)
+      if ((await guestsAmong(tx, [actor.userId])).size > 0) throw new ApiError('forbidden')
+      await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
+      if (t.membersOnly !== membersOnly) {
+        if (membersOnly && (await guestsAmong(tx, await participants(tx, threadId))).size > 0) {
+          throw new ApiError('conflict', 'A guest wrote in this thread, so guests go on reading it. Start another thread for members only.', { details: { reason: 'guest_in_thread' } })
+        }
+        await tx.named('specs.comments.audience')`
+          update spec_comment_threads set members_only = ${membersOnly}, updated_at = ${new Date(env.now())} where id = ${threadId} and org_id = ${tx.orgId}`
+        await recordSpecsEvent(tx, env.events, { ...commentEvent('specs.comment.audience_changed', { thread: t, specId: t.specId, membersOnly }), ...eventActor(actor), meta: actor.meta })
+      }
+      return threadView(tx, actor.userId, threadId)
+    },
+    { userId: actor.userId, name: 'specs.comments.audience' },
   )
 }
 
@@ -1082,6 +1138,17 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
         const view = await setThreadStatus(env(), commentActorOf(ctx), params.orgId, params.threadId, 'open')
+        traceProject(ctx, view.projectId)
+        return view
+      },
+    },
+
+    'specs.comments.setAudience': {
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const view = await setThreadAudience(env(), commentActorOf(ctx), params.orgId, params.threadId, body.membersOnly)
         traceProject(ctx, view.projectId)
         return view
       },

@@ -8,7 +8,7 @@
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { isFromPage } from '@nexgile/shared/specs/comment-author'
 import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
-import { codeOf, statusOf } from '../../shell/errors'
+import { codeOf, reasonOf, statusOf } from '../../shell/errors'
 import { documentAddress, threadHref } from '../paths'
 import { personalDataErrorKey } from '../personal-data/model'
 
@@ -91,6 +91,19 @@ export interface MentionCandidate {
   userId: string
   name: string
 }
+
+/** Who can be mentioned in a comment on a document, and who from outside reads it (docs/specs/comments.md#only-for-members). */
+export interface CommentPeople {
+  mention: readonly MentionCandidate[]
+  /** A guest may open the document, or somebody was invited to it. Never said to a guest. */
+  guestsRead: boolean
+  /** Those of `mention` who are guests: none is mentioned in a comment for members only. */
+  guests: ReadonlySet<string>
+}
+export const NOBODY: CommentPeople = { mention: [], guestsRead: false, guests: new Set() }
+
+/** Whom a comment for members only can mention. A guest who wrote on the document is on no list of the project's people (`withAuthors`), so its writers are not added. */
+export const membersOf = (people: CommentPeople): readonly MentionCandidate[] => people.mention.filter((p) => !people.guests.has(p.userId))
 
 /**
  * `people` with those who wrote in `threads` beside them: a guest of the document (SGN-2) is on no list of the project's
@@ -224,9 +237,11 @@ export const COMMENT_ERROR_KEYS: Readonly<Record<string, string>> = {
   not_found: 'specs.comments.errors.gone',
 }
 
-/** The sentence of a failed comment call; anything not listed (a 5xx, no answer) is `notSent`, with Retry. */
-export function commentErrorKey(error: unknown): string {
+/** The sentence of a failed comment call; anything not listed (a 5xx, no answer) is `notSent`, with Retry. `membersOnly`: the comment is for members only, where a guest cannot be mentioned. */
+export function commentErrorKey(error: unknown, membersOnly = false): string {
   const code = codeOf(error)
+  if (code === 'conflict' && reasonOf(error) === 'guest_in_thread') return 'specs.comments.errors.guestInThread'
+  if (code === 'mention_not_member' && membersOnly) return 'specs.comments.errors.guestMentioned'
   if (code && Object.hasOwn(COMMENT_ERROR_KEYS, code)) return COMMENT_ERROR_KEYS[code]!
   if (statusOf(error) === 429) return COMMENT_ERROR_KEYS.rate_limited!
   const personalData = personalDataErrorKey(error)
@@ -238,6 +253,9 @@ export const DRAFT_PREFIX = 'nexgile.specs.comment.draft.'
 
 /** Where a draft is kept: per document, and per thread (`new` for a new thread). */
 export const draftKey = (documentId: string, threadId: string | null) => `${DRAFT_PREFIX}${documentId}.${threadId ?? 'new'}`
+
+/** Where it is kept that the new comment of a document is for members only: its words that come back after a reload are not suddenly for guests. */
+export const audienceKey = (documentId: string) => `${draftKey(documentId, null)}.members`
 
 export interface DraftStore {
   get(key: string): string

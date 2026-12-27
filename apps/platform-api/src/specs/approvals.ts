@@ -775,6 +775,16 @@ async function tellOpenedSteps(env: ApprovalsEnv, tx: OrgTx, spec: SpecLocked, p
   }
 }
 
+/**
+ * How many comment threads of these documents are open, by document, those that only members read counted too: an approval
+ * waits for them whoever gives it, and a guest's own transaction does not show them (docs/specs/comments.md#only-for-members).
+ */
+async function openThreadsOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, { threads: number; membersOnly: number }>> {
+  const rows = await tx.named('specs.approvals.open_comments')<{ documentId: string; threads: number; membersOnly: number }>`
+    select document_id::text as "documentId", threads, members_only as "membersOnly" from open_comment_threads(${uuidArray(documentIds)}::uuid[])`
+  return new Map(rows.map((r) => [r.documentId, r]))
+}
+
 /** The pending suggestions, open comments and changed sources (TRC-2) of the documents to approve: the phase's own and, for Design, the API contracts. */
 async function requireDecided(tx: OrgTx, policy: ApprovalPolicy, documents: readonly string[]): Promise<void> {
   const documentIds = uuidArray(documents)
@@ -784,8 +794,7 @@ async function requireDecided(tx: OrgTx, policy: ApprovalPolicy, documents: read
     if (n > 0) throw new ApiError('pending_suggestions', undefined, { details: { count: n } })
   }
   if (policy.blockOnOpenComments) {
-    const [{ n }] = (await tx.named('specs.approvals.open_comments')<{ n: number }>`
-      select count(*)::int as n from spec_comment_threads where org_id = ${tx.orgId} and document_id = any(${documentIds}::uuid[]) and status = 'open'`) as [{ n: number }]
+    const n = sumOf([...(await openThreadsOf(tx, documents)).values()].map((d) => d.threads))
     if (n > 0) throw new ApiError('open_comments', undefined, { details: { count: n } })
   }
   if (policy.blockOnChangedSources) {
@@ -2114,7 +2123,8 @@ export interface GuestSigning {
   approvals: SpecPhaseApproval[]
   count: number
   required: number
-  blockedBy: { comments: number; suggestions: number; openPoints: number; sources?: number; impact?: true }
+  /** `membersOnly`: open comments that the guest does not see. */
+  blockedBy: { comments: number; membersOnly?: number; suggestions: number; openPoints: number; sources?: number; impact?: true }
   /** SGN-11: every approval of the spec is signed, with one of these meanings. */
   signature?: SignatureRule
 }
@@ -2138,9 +2148,8 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
       where a.org_id = ${tx.orgId} and a.spec_id = any(${specIds}::uuid[]) and a.withdrawn_at is null order by a.created_at, a.id`,
     (a) => a.specId,
   )
-  const texts = await tx.named('specs.approvals.guest_texts')<{ documentId: string; specId: string; kind: string; name: string; revision: number; comments: number; suggestions: number }>`
+  const texts = await tx.named('specs.approvals.guest_texts')<{ documentId: string; specId: string; kind: string; name: string; revision: number; suggestions: number }>`
     select d.id::text as "documentId", d.spec_id::text as "specId", d.kind, coalesce(d.name, '') as name, d.revision::float8 as revision,
-      (select count(*)::int from spec_comment_threads t where t.org_id = d.org_id and t.document_id = d.id and t.status = 'open') as comments,
       (select count(*)::int from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending') as suggestions
     from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = any(${specIds}::uuid[]) and d.deleted_at is null order by lower(d.name), d.id`
   const sentBack = await tx.named('specs.approvals.guest_sent_back')<{ specId: string; phase: string; at: Date }>`
@@ -2152,6 +2161,7 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
   const contracts = Map.groupBy(texts.filter((d) => d.kind === 'contract'), (d) => d.specId)
   const blocks = specs.some((s) => policyOf(s.approvalPolicy, s.approvalSteps).blockOnChangedSources)
   const changed = blocks ? await changedSourcesOf(tx, texts.map((d) => d.documentId)) : new Map<string, number>()
+  const comments = await openThreadsOf(tx, texts.map((d) => d.documentId))
   const phasesOfSpec = await guestPhases(tx, actor.userId, new Map([...contracts].map(([specId, list]) => [specId, list.length])))
   const bySpec = new Map(specs.map((row) => [row.id, specOf(row)]))
   const byDocument = new Map(texts.map((d) => [d.documentId, d]))
@@ -2174,7 +2184,9 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
     const outdated = new Set(approved ? [] : now.given.filter((a) => a.outdated).map((a) => a.id))
     // somebody who may no longer approve the design (a contract they cannot read) is not told of its contracts either
     const seen = phase === 'design' && may ? (contracts.get(spec.id) ?? []) : []
-    const total = (count: 'comments' | 'suggestions') => [text, ...seen].reduce((sum, d) => sum + d[count], 0)
+    const suggestions = sumOf([text, ...seen].map((d) => d.suggestions))
+    const threads = spec.approvalPolicy.blockOnOpenComments ? [text, ...seen].flatMap((d) => comments.get(d.documentId) ?? []) : []
+    const membersOnly = sumOf(threads.map((d) => d.membersOnly))
     const sources = spec.approvalPolicy.blockOnChangedSources ? sumOf([text, ...seen].map((d) => changed.get(d.documentId) ?? 0)) : 0
     const back = current ? sentBack.find((r) => r.specId === spec.id && r.phase === phase) : undefined
     out.set(doc.documentId, {
@@ -2193,8 +2205,9 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
       required: now.required,
       ...(spec.approvalPolicy.signature ? { signature: spec.approvalPolicy.signature } : {}),
       blockedBy: {
-        comments: spec.approvalPolicy.blockOnOpenComments ? total('comments') : 0,
-        suggestions: spec.approvalPolicy.blockOnPendingSuggestions ? total('suggestions') : 0,
+        comments: sumOf(threads.map((d) => d.threads)) - membersOnly,
+        ...(membersOnly > 0 ? { membersOnly } : {}),
+        suggestions: spec.approvalPolicy.blockOnPendingSuggestions ? suggestions : 0,
         openPoints: openPoints ? (await blockingPoints(tx, spec)).count : 0,
         ...(sources > 0 ? { sources } : {}),
         ...(impact && current && impactMustBeLookedAt(spec, phase) && !isLookedAt(await readImpact(tx, spec, { userId: actor.userId, readsTests: false, readsOddities: openPoints && oddities, isGuest: true })) ? { impact: true as const } : {}),

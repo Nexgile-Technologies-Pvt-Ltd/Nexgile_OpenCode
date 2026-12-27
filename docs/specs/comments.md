@@ -37,6 +37,7 @@ text, and works on an approved document too.
   that mention you), each with its count.
 - A dot marks a thread someone else wrote in since you last opened it. Opening the thread clears it, on every device.
 - Opening a thread scrolls the document to its text, which is drawn stronger while the thread is open.
+- **Members only** marks a thread that no [guest](guests.md) reads.
 - Everyone who has the document open sees new threads, replies and changes within a moment, without reloading.
 
 ## In a thread
@@ -83,6 +84,24 @@ text, and works on an approved document too.
 | API | a program using a person's API token |
 
 - A comment whose author's account was deleted shows "Deleted user"; the comment stays with the organisation.
+
+## Only for members
+
+Somebody from outside, such as a customer, may read a document as a [guest](guests.md). They read its comments too, except those for
+members only.
+
+- As soon as a guest may open the document, or is invited to it, the box for a new comment says so: "Guests read this document. They see
+  this comment and its answers too." Tick **Only for members** and no guest sees the comment, its answers or its files, in the document, the
+  search, the activity, the notifications or a file made from the document. Nobody can mention a guest in it.
+- A thread says who reads it. The person who started it and project Editors, Admins and Owners change that with **Keep for members** and
+  **Show to guests**, which asks first: guests then read everything in it, also what was written before. A thread that a guest wrote in
+  cannot be kept from them any more.
+- What the agent, an automation, a coding agent over MCP or a program comments on a document that guests read is for members only at
+  first, unless it mentions a guest. A member reads it, and shows it to the guests or not.
+- Whoever invites a guest keeps the comments written until then for the members, or not
+  ([Inviting](guests.md#inviting)).
+- A guest is not told that such comments exist, with one exception: where open comments stand in the way of their approval, the page says
+  that the authors have some.
 
 ## Notifications
 

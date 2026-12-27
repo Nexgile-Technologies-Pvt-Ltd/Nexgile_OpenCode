@@ -218,3 +218,8 @@ export function commentStoreFor(client: Pick<PlatformClient, 'call'>, orgId: str
   }
   return store
 }
+
+/** Reads the threads of every document that was opened again: somebody changed who reads them, of many at once. */
+export function refreshCommentStores(): void {
+  for (const store of stores.values()) if (store.loaded()) void store.refresh()
+}

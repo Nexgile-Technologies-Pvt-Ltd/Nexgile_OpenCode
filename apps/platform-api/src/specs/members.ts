@@ -12,7 +12,7 @@
  */
 import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
-import { guestsOfDocument, guestsWithRole } from '../authz/guest.ts'
+import { guestsOfDocument, guestsReach, guestsWithRole } from '../authz/guest.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { registerOnMemberRemoved } from '../modules/orgs/hooks.ts'
@@ -45,12 +45,13 @@ export function memberHandlers(deps: AppDeps): Pick<Handlers<R>, MemberRoutes> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const { tx } = orgScope(ctx)
+        const { tx, projectGuest } = orgScope(ctx)
         const page = await listMembers(tx, params.projectId, query)
         const guests = query.cursor === undefined && deps.flags.isEnabled('specs.project_guests', { orgId: params.orgId, userId: actorOf(ctx).userId }) ? await guestsWithRole(tx, params.projectId) : []
         const documentGuests = query.cursor === undefined && query.documentId !== undefined && deps.flags.isEnabled('specs.guests', { orgId: params.orgId, userId: actorOf(ctx).userId }) ? await guestsOfDocument(tx, params.projectId, query.documentId) : []
+        const reached = query.cursor === undefined && query.documentId !== undefined && !projectGuest && deps.flags.isEnabled('specs.guests', { orgId: params.orgId, userId: actorOf(ctx).userId }) && (await guestsReach(tx, params.projectId, query.documentId))
         const parts = query.cursor === undefined && areasOn(params.orgId, actorOf(ctx).userId) ? await peopleWithParts(tx, params.projectId) : []
-        return { items: page.items.map(memberJson), nextCursor: page.nextCursor, ...(parts.length > 0 ? { parts } : {}), ...(guests.length > 0 ? { guests } : {}), ...(documentGuests.length > 0 ? { documentGuests } : {}) }
+        return { items: page.items.map(memberJson), nextCursor: page.nextCursor, ...(parts.length > 0 ? { parts } : {}), ...(guests.length > 0 ? { guests } : {}), ...(documentGuests.length > 0 ? { documentGuests } : {}), ...(reached ? { guestsReadDocument: true as const } : {}) }
       },
     },
 

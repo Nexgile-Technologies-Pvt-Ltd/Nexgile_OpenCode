@@ -127,11 +127,11 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
   spec_comment_threads: {
     columns: [
       'id', 'project_id', 'document_id', 'org_id', 'anchor', 'status', 'orphaned_at', 'resolved_at', 'created_at', 'updated_at', 'created_by',
-      'resolved_by', 'agent_rating', 'rated_at', 'rated_skill_ids', 'rated_by',
+      'resolved_by', 'agent_rating', 'rated_at', 'rated_skill_ids', 'rated_by', 'members_only',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_comment_threads')<Row>`
         select t.id, t.project_id, t.document_id, t.org_id, t.anchor, t.status, t.orphaned_at, t.resolved_at, t.created_at, t.updated_at, t.created_by,
-          t.resolved_by, t.agent_rating, t.rated_at, to_json(t.rated_skill_ids) as rated_skill_ids, t.rated_by
+          t.resolved_by, t.agent_rating, t.rated_at, to_json(t.rated_skill_ids) as rated_skill_ids, t.rated_by, t.members_only
         from spec_comment_threads t
         where t.org_id = ${tx.orgId} and ${ofReadableDocument(tx, tx.fragment`t.document_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

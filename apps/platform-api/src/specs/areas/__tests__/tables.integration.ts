@@ -118,6 +118,10 @@ const AS_OWNER: Record<string, string> = {
   guest_open: 'whether the transaction is one of a guest with a role on a project',
   guest_project_people: 'whose names a guest sees: the people of their projects',
   guests_of_project: 'the guests of one project, asked for a project that the route read first as the person',
+  no_guest: 'whether the person of the transaction is no guest at all; the policies `members_only` ask it',
+  guests_reach: 'which of these documents a guest reads, without a name; the routes ask it for a document that they read first as the person',
+  guest_area_documents: 'ids of the documents that a guest is given with a feature; inviting one is for those who manage the project',
+  open_comment_threads: 'how many threads of these documents are open, those for members only counted too, for an approval of a document that the route read first as the person',
   guest_agent_use: 'how much a guest has used the agent, asked by the agent for the person who asks it',
   // a step of an organisation's setup, which is nothing of a project
   my_setup_handovers: 'the steps of a setup handed to the signed-in person, with the name of the organisation: it reads nothing of a project',

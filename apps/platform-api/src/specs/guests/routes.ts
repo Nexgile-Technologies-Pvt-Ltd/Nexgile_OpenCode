@@ -51,8 +51,9 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
     ctx.responseHeaders.set('Cache-Control', 'no-store')
     if (made.result === 'invited') await sendInvitation(notices, tx, made)
     const guest = await guestEntry(tx, made.id, projectId, deps.now())
-    if (made.result === 'added') return { result: 'added', guest }
-    return { result: 'invited', guest, acceptUrl: guestAcceptUrl(notices.publicUrl, made.token), emailed: guest.email !== null && (await invitationEmailGoesOut(deps.db, guest.email, deps.now())) }
+    const kept = made.keptThreads === undefined ? {} : { keptThreads: made.keptThreads }
+    if (made.result === 'added') return { result: 'added', guest, ...kept }
+    return { result: 'invited', guest, ...kept, acceptUrl: guestAcceptUrl(notices.publicUrl, made.token), emailed: guest.email !== null && (await invitationEmailGoesOut(deps.db, guest.email, deps.now())) }
   }
 
   const opened = async (token: string) => {

@@ -8,11 +8,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useTranslation } from 'react-i18next'
 import { emptyAtOnce } from '@nexgile/ui/after-sending'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
-import { COMMENT_LIMITS, type PlatformClient } from '@nexgile/platform-client'
+import { COMMENT_LIMITS } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import type { MentionPeopleFrom } from '../editor/registries'
-import { peopleOf } from '../areas/model'
-import { loadOrgPeople } from '../org-people'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { charactersLeft, commentSince, insertMention, mentionCandidates, mentionTyped, NO_COMMENT, shownComment, writtenComment, type DraftStore, type MentionCandidate, type ShownComment } from './model'
 
@@ -52,60 +49,6 @@ export function MentionPicker({ id, candidates, active, onPick }: MentionPickerP
       ))}
     </ul>
   )
-}
-
-const people = new Map<string, { at: number; read: Promise<MentionCandidate[]> }>()
-/** A comments panel that opens later than this after the last read reads again: a guest may have come in since (SGN-2). */
-const PEOPLE_FOR_MS = 60_000
-
-/** Who can be mentioned in the project, with the guests of a document when one is named. */
-export async function projectMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, documentId: string | null): Promise<MentionCandidate[]> {
-  const out: MentionCandidate[] = []
-  let cursor: string | undefined
-  do {
-    const page = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(documentId ? { documentId } : {}), ...(cursor ? { cursor } : {}) } })
-    for (const m of peopleOf(page)) if (m.displayName) out.push({ userId: m.userId, name: m.displayName })
-    cursor = page.nextCursor ?? undefined
-  } while (cursor && out.length < 2000)
-  return out
-}
-
-/**
- * The people to mention (read once a minute at most for a document, or for the organisation): a project's members with the
- * guests of the document, or the organisation's members (KB-3); none for null.
- */
-export function useMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: string, from: MentionPeopleFrom | null): readonly MentionCandidate[] {
-  const [list, setList] = useState<readonly MentionCandidate[]>([])
-  const projectId = from && 'projectId' in from ? from.projectId : null
-  const documentId = from && 'projectId' in from ? (from.documentId ?? null) : null
-  const wholeOrg = from !== null && 'org' in from
-  useEffect(() => {
-    if (projectId === null && !wholeOrg) {
-      setList([])
-      return
-    }
-    let alive = true
-    const key = projectId === null ? `${orgId}:org` : `${orgId}:${projectId}:${documentId ?? ''}`
-    const kept = people.get(key)
-    let pending = kept && Date.now() - kept.at < PEOPLE_FOR_MS ? kept.read : null
-    if (!pending) {
-      pending =
-        projectId === null
-          ? loadOrgPeople(client, orgId).then(({ people: all }) => all.flatMap((m) => (m.displayName ? [{ userId: m.userId, name: m.displayName }] : [])))
-          : projectMentionPeople(client, orgId, projectId, documentId)
-      people.set(key, { at: Date.now(), read: pending })
-      // a failed read is tried again next time
-      pending.catch(() => people.delete(key))
-    }
-    pending.then(
-      (value) => alive && setList(value),
-      () => undefined,
-    )
-    return () => {
-      alive = false
-    }
-  }, [client, documentId, orgId, projectId, wholeOrg])
-  return list
 }
 
 export interface CommentComposerProps {

@@ -35,7 +35,7 @@ In a project with [variants](variants.md#as-a-file), **Text for** makes the file
 that are not for it are left out, and each value stands in its place. Such a file has no comments or suggestions, which are
 about the common text.
 
-Resolved comments stay out. Without **Open suggestions** the text is as if none existed.
+Resolved comments stay out, and so do those [for members only](comments.md#only-for-members): a file goes to people outside. Without **Open suggestions** the text is as if none existed.
 
 The file is made in the background, usually in a few seconds, and the dialog waits for it. You can close the dialog while
 a page's documents or a parity plan's list are made: a notification says when the file is ready. A file stays for 7 days, for you alone. A download is refused

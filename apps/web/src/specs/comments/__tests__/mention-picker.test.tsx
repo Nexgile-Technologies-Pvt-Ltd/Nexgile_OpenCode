@@ -7,7 +7,9 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { COMMENT_LIMITS, commentMentions } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
-import { CommentComposer, MentionPicker, projectMentionPeople } from '../MentionPicker'
+import { CommentComposer, MentionPicker } from '../MentionPicker'
+import { membersOf } from '../model'
+import { projectCommentPeople } from '../people'
 import { appendMention, charactersLeft, commentSince, insertMention, mentionCandidates, mentionQuery, mentionTyped, NO_COMMENT, shownComment, withAuthors, writtenComment } from '../model'
 import { ANA, BEN, CHEN, comment, memoryDrafts, thread } from './fixtures'
 
@@ -123,10 +125,13 @@ describe('who can be mentioned', () => {
         asked.push([route, input])
         return input.query.cursor
           ? { items: [{ userId: BEN, displayName: 'Ben Ortiz' }, { userId: 'nameless', displayName: null }], nextCursor: null }
-          : { items: [{ userId: ANA, displayName: 'Ana Silva' }], nextCursor: 'more', documentGuests: [{ userId: CHEN, displayName: 'Chen Wei', domain: 'client.example' }] }
+          : { items: [{ userId: ANA, displayName: 'Ana Silva' }], nextCursor: 'more', documentGuests: [{ userId: CHEN, displayName: 'Chen Wei', domain: 'client.example' }], guestsReadDocument: true }
       },
-    } as unknown as Parameters<typeof projectMentionPeople>[0]
-    expect(await projectMentionPeople(client, 'org', 'project', 'document')).toEqual([
+    } as unknown as Parameters<typeof projectCommentPeople>[0]
+    const people = await projectCommentPeople(client, 'org', 'project', 'document')
+    expect(people.guestsRead).toBe(true)
+    expect(membersOf(people).map((p) => p.name)).toEqual(['Ana Silva', 'Ben Ortiz'])
+    expect(people.mention).toEqual([
       { userId: ANA, name: 'Ana Silva' },
       { userId: CHEN, name: 'Chen Wei (client.example)' },
       { userId: BEN, name: 'Ben Ortiz' },

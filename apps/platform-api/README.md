@@ -2634,12 +2634,13 @@ authenticated caller (`CommentActor`), never from a body.
 | Method and path | Route id | Who |
 |---|---|---|
 | `GET /documents/:documentId/comment-threads?status=open\|resolved\|all&limit=&cursor=` | `specs.comments.listThreads` | `specs.document.read` |
-| `POST /documents/:documentId/comment-threads` `{ anchor, body }` | `specs.comments.createThread` (201, `Idempotency-Key`) | `specs.document.comment` |
+| `POST /documents/:documentId/comment-threads` `{ anchor, body, membersOnly? }` | `specs.comments.createThread` (201, `Idempotency-Key`) | `specs.document.comment` |
 | `POST /comment-threads/:threadId/comments` `{ body, reopen? }` | `specs.comments.reply` (201, `Idempotency-Key`) | `specs.document.comment` |
 | `PATCH /comments/:commentId` `{ body }` | `specs.comments.edit` | the author, within 7 days |
 | `DELETE /comments/:commentId` | `specs.comments.delete` | the author, or `specs.comment.moderate` |
 | `POST /comment-threads/:threadId/resolve` `{ rating? }`, `…/reopen` | `specs.comments.resolve`, `.reopen` | the thread's author, or `specs.comment.moderate` |
 | `POST /comment-threads/:threadId/read` | `specs.comments.markRead` (204) | `specs.document.read` |
+| `PUT /comment-threads/:threadId/audience` `{ membersOnly }` | `specs.comments.setAudience` | the thread's author, or `specs.comment.moderate`; never a guest |
 
 - **Anchors.** `{ type: 'range', start, end, quote }` (Yjs relative positions from the editor's selection with
   `yjsAdapter.anchorAt`, and the quoted text: at most 4,000, 64 and 64 characters), `{ type: 'quote', quote }` (agents
@@ -2656,6 +2657,13 @@ authenticated caller (`CommentActor`), never from a body.
   (`specs.skills.ratings`, `specs.project.manage`, the current UTC month by default) counts them per skill and month
   for the Skills page: `items` (`skill` null for comments of an answer without a skill or of an agent job; `deleted`
   for a skill deleted since), most rated first, and `total` counting each thread once.
+- **For members only** (migration `0417_members_only_comments.sql`; [comments.md](../../docs/specs/comments.md#only-for-members)).
+  `membersOnly: true` on a thread keeps it from every guest. The policies `members_only` do that for whatever reads it, so a new
+  query over threads, comments, their files, passages or activity needs nothing; a function that reads as its owner asks
+  `no_guest()` itself, as `spec_search_languages()` does. Without the field a person's thread is for everybody who reads the
+  document, and one of any other `source` for members only while a guest may open it, unless it mentions a guest. A guest who asks for
+  it gets 403, a mention of a guest in one is 422 `mention_not_member`, and a thread that a guest wrote in cannot become one (409
+  `conflict`, `details.reason` `guest_in_thread`). `specs.members.list` with `documentId` says `guestsReadDocument`.
 - **Orphans.** After every Markdown copy, and after stored updates that changed suggestion marks only (a rejected
   suggestion's inserted text, which the Markdown never held; GRN-6.2), the `comments.orphaned` handler places the
   document's open range threads with `resolveAnchors`; a thread whose text is gone gets `orphanedAt` (activity `specs.comment.orphaned`, source `system`;

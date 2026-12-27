@@ -12,7 +12,11 @@
  * resolved it says "Rated useful by …" (the rating stays when it is reopened).
  *
  * TRC-5: a thread that is a question about a source says whom it went to, and each answer has **Use as source**.
+ *
+ * Where guests read the document, a thread says whether they read it too. Its author and moderators keep it for members,
+ * or show it to guests, which asks first: what was written before is then theirs to read.
  */
+import { LockKeyhole } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { COMMENT_LIMITS, type CommentAgentRating, type CommentThreadStatus, type SpecComment, type SpecCommentThread, type ThreadQuestion } from '@nexgile/platform-client'
@@ -62,6 +66,10 @@ export interface ThreadViewProps {
   onReopen(): void
   onCopyLink(): void
   onShow(): void
+  /** Guests read the document, so the thread says that they read it. */
+  guestsRead?: boolean
+  /** Keeps the thread for members, or shows it to guests; absent where the person may not, or a guest wrote in it. */
+  onAudience?: ((membersOnly: boolean) => void) | undefined
   /** TRC-5: makes an answer a source of the requirement that was asked about; absent for who may not. */
   onUseAsSource?: ((commentId: string) => void) | undefined
   /** TRC-5: shows the source that was asked about. */
@@ -279,6 +287,72 @@ function QuestionLine({ question, me, onShowSource }: { question: ThreadQuestion
   )
 }
 
+/** Says that only members read a thread. */
+export function MembersOnlyBadge() {
+  const { t } = useTranslation()
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded border border-border bg-foreground/[0.04] px-1 text-label-sm font-medium" data-comment-members-only="">
+      <LockKeyhole className="h-3 w-3" aria-hidden="true" />
+      {t('specs.comments.audience.badge')}
+    </span>
+  )
+}
+
+/** Who reads the thread, for those who decide it. Showing it to guests cannot be taken back once they looked, so it asks first. */
+function AudienceButton({ membersOnly, busy, onAudience }: { membersOnly: boolean; busy: boolean; onAudience(membersOnly: boolean): void }) {
+  const { t } = useTranslation()
+  const labelId = useId()
+  const [asking, setAsking] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const keep = useRef<HTMLButtonElement>(null)
+  const asked = useRef(false)
+  // the question takes the place of the button until it is answered: the keyboard stays with what is there
+  useEffect(() => {
+    if (asking && !membersOnly) setAsking(false)
+    else if (asking) {
+      if (!asked.current) keep.current?.focus()
+      asked.current = true
+    } else if (asked.current && !busy) {
+      asked.current = false
+      if (!hasGoneOn()) button.current?.focus()
+    }
+  }, [asking, membersOnly, busy])
+  if (asking && membersOnly)
+    return (
+      <div
+        role="group"
+        aria-labelledby={labelId}
+        className="flex basis-full flex-wrap items-center gap-1.5"
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return
+          e.stopPropagation()
+          setAsking(false)
+        }}
+        data-comment-show-ask=""
+      >
+        <span id={labelId} className="basis-full text-label-sm text-foreground/80">
+          {t('specs.comments.audience.showAsk')}
+        </span>
+        <SecondaryButton
+          className="h-7 px-2 text-label-sm"
+          disabled={busy}
+          onClick={() => onAudience(false)}
+          data-comment-show-yes=""
+        >
+          {t('specs.comments.audience.showYes')}
+        </SecondaryButton>
+        <SecondaryButton ref={keep} className="h-7 px-2 text-label-sm" disabled={busy} onClick={() => setAsking(false)} data-comment-show-no="">
+          {t('specs.comments.audience.showNo')}
+        </SecondaryButton>
+      </div>
+    )
+  return (
+    <SecondaryButton ref={button} className="h-7 px-2 text-label-sm" disabled={busy} onClick={() => (membersOnly ? setAsking(true) : onAudience(true))} data-comment-audience={membersOnly ? 'members' : 'all'}>
+      {t(membersOnly ? 'specs.comments.audience.show' : 'specs.comments.audience.keep')}
+    </SecondaryButton>
+  )
+}
+
 export function ThreadView(props: ThreadViewProps) {
   const { t } = useTranslation()
   const { thread } = props
@@ -314,9 +388,12 @@ export function ThreadView(props: ThreadViewProps) {
   return (
     <section className="flex flex-col gap-2 rounded-md border border-border p-2" aria-labelledby={headingId} data-comment-thread-view={thread.id} data-comment-status={thread.status} data-comment-orphaned={removed ? '' : undefined}>
       <div className="flex items-start justify-between gap-2">
-        <h3 id={headingId} className="text-label-sm font-semibold">
-          {resolved ? t('specs.comments.thread.resolvedHeading') : t('specs.comments.thread.heading')}
-        </h3>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+          <h3 id={headingId} className="text-label-sm font-semibold">
+            {resolved ? t('specs.comments.thread.resolvedHeading') : t('specs.comments.thread.heading')}
+          </h3>
+          {thread.membersOnly && <MembersOnlyBadge />}
+        </div>
         <SecondaryButton className="h-6 px-1.5 text-label-sm" onClick={props.onClose} data-comment-close="">
           {t('specs.comments.thread.close')}
         </SecondaryButton>
@@ -372,6 +449,11 @@ export function ThreadView(props: ThreadViewProps) {
           <CommentItem key={c.id} comment={c} props={props} editing={editing === c.id} onEditing={(on) => setEditing(on ? c.id : null)} />
         ))}
       </ol>
+      {props.guestsRead && (
+        <p className="text-label-sm text-foreground/70" data-comment-readers={thread.membersOnly ? 'members' : 'all'}>
+          {t(thread.membersOnly ? 'specs.comments.audience.badgeHint' : 'specs.comments.audience.threadRead')}
+        </p>
+      )}
       {props.canComment && (
         <div className="flex flex-col gap-1">
           <CommentComposer
@@ -414,6 +496,7 @@ export function ThreadView(props: ThreadViewProps) {
         <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onCopyLink} data-comment-copy-link="">
           {props.copied ? t('specs.comments.thread.linkCopied') : t('specs.comments.thread.copyLink')}
         </SecondaryButton>
+        {props.onAudience && canStatus && <AudienceButton key={thread.id} membersOnly={thread.membersOnly === true} busy={props.busy} onAudience={props.onAudience} />}
       </div>
     </section>
   )

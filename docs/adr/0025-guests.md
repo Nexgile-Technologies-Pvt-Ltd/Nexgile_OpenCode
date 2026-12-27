@@ -36,6 +36,7 @@ A guest is a person with an account and a row in `org_guests` (2026-12-23).
 - **What a guest writes** (a comment, an approval) goes through the functions members' requests use, in the organisation's transaction, after the check of the guest.
 - **What is given is a document or a spec**, never a project: `org_guest_grants`, each with a role (Viewer, Commenter, Approver) and a last day.
 - **An approval keeps the name and the mail domain** it was signed with (`spec_phase_approvals.signed_name`, `guest_domain`), also after the account is deleted: it is the record of what somebody outside agreed to.
+- **Members can talk among themselves** (added on 2026-12-28). A comment thread is for everybody who reads the document, or for members only (`spec_comment_threads.members_only`, `0417_members_only_comments.sql`). Restrictive policies named `members_only` leave such a thread out for every guest, whichever way they came in, with its comments, files, search passages and activity; the search, which reads past the policies, asks the same function, `no_guest()`. A person's comment is open by default and says who reads it. A program's is not, because nobody has looked at it who knows that a customer reads along. The alternative, a second kind of comment beside the first, would have been two lists of everything that counts, links to or exports comments.
 - **Whoever becomes a member stops being a guest** through a trigger on `memberships`, whichever way they came in.
 - **Guests do not count as members.** The plan has a limit of its own, `guests.max`.
 

@@ -9,6 +9,7 @@
  * POST   /api/v1/orgs/:orgId/comment-threads/:threadId/resolve       specs.comments.resolve        the thread's author, or specs.comment.moderate
  *                                                                     (EDT-8: `{ rating: 'up' | 'down' }` on a thread an agent started)
  * POST   /api/v1/orgs/:orgId/comment-threads/:threadId/reopen        specs.comments.reopen         the thread's author, or specs.comment.moderate
+ * PUT    /api/v1/orgs/:orgId/comment-threads/:threadId/audience      specs.comments.setAudience    the thread's author, or specs.comment.moderate; members only
  * POST   /api/v1/orgs/:orgId/comment-threads/:threadId/read          specs.comments.markRead       specs.document.read (204)
  *
  * A thread points at a range of the document (CRDT relative positions and the quoted text, so it follows concurrent
@@ -16,6 +17,9 @@
  * `@[Display Name](user:<uuid>)` (`commentMention`) and must name a person who can read the document.
  *
  * `source` and `sourceRef` come from the authenticated caller, never from a request body.
+ *
+ * Guests (SGN-2) read the threads of the documents they were given, except those with `membersOnly`: for a guest these do
+ * not exist, in no list, count, search or notification.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -141,6 +145,8 @@ export const SpecCommentThread = z.strictObject({
   ratedBy: Id.nullable(),
   ratedByName: z.string().max(200).nullable(),
   ratedAt: Timestamp.nullable(),
+  /** Only members of the organisation read it: no guest who may open the document does. Absent: everybody who reads the document. */
+  membersOnly: z.literal(true).optional(),
   /** Someone else wrote in it since the caller last opened it. */
   unread: z.boolean(),
   /** TRC-5: it asks about a source of a requirement. Absent for any other thread. */
@@ -162,7 +168,12 @@ export const ListCommentThreadsQuery = z.strictObject({
   cursor: z.string().min(1).max(512).optional(),
 })
 
-export const CreateCommentThreadBody = z.strictObject({ anchor: CommentAnchorInput, body: CommentBody })
+/**
+ * `membersOnly`: whether guests are kept from reading the thread (403 for a guest). Without it, what a person writes in the app is
+ * for everybody who reads the document, and what an agent or another program writes is for members only while a guest may open the
+ * document, unless it mentions one.
+ */
+export const CreateCommentThreadBody = z.strictObject({ anchor: CommentAnchorInput, body: CommentBody, membersOnly: z.boolean().optional() })
 export type CreateCommentThreadBody = z.input<typeof CreateCommentThreadBody>
 
 /** A reply; a resolved thread is reopened only with `reopen: true`. */
@@ -175,6 +186,10 @@ export type ReplyCommentBody = z.input<typeof ReplyCommentBody>
  */
 export const ResolveCommentThreadBody = z.strictObject({ rating: z.enum(COMMENT_AGENT_RATINGS).optional() })
 export type ResolveCommentThreadBody = z.input<typeof ResolveCommentThreadBody>
+
+/** Who reads a thread. A thread a guest wrote in stays theirs to read (409 `conflict`, `details.reason` `guest_in_thread`). */
+export const CommentAudienceBody = z.strictObject({ membersOnly: z.boolean() })
+export type CommentAudienceBody = z.input<typeof CommentAudienceBody>
 
 export const EditCommentBody = z.strictObject({ body: CommentBody })
 export type EditCommentBody = z.input<typeof EditCommentBody>
@@ -252,6 +267,16 @@ export const SPECS_COMMENTS_ROUTES = {
     method: 'POST',
     path: '/api/v1/orgs/:orgId/comment-threads/:threadId/reopen',
     params: ThreadParams,
+    response: SpecCommentThread,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.comments.setAudience': defineRoute({
+    id: 'specs.comments.setAudience',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/comment-threads/:threadId/audience',
+    params: ThreadParams,
+    body: CommentAudienceBody,
     response: SpecCommentThread,
     auth: 'session',
     scope: 'org',

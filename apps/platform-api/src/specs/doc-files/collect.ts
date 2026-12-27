@@ -292,12 +292,13 @@ async function openSuggestions(tx: OrgTx, documentId: string, t: Translate): Pro
   return Object.fromEntries(rows.map((r) => [r.id, { author: commentAuthor({ ...r, sourceRef: r.sourceRef ?? {} }, t), at: r.createdAt.toISOString() }]))
 }
 
+/** The open threads that go into the file. What only members read stays out: the file is made to be sent to somebody. */
 async function openThreads(tx: OrgTx, userId: string, documentId: string): Promise<ThreadView[]> {
   const threads: ThreadView[] = []
   let cursor: string | undefined
   do {
     const page = await listThreads(tx, userId, documentId, { status: 'open', limit: 500, cursor })
-    threads.push(...page.items)
+    threads.push(...page.items.filter((thread) => !thread.membersOnly))
     cursor = page.nextCursor ?? undefined
   } while (cursor)
   return threads

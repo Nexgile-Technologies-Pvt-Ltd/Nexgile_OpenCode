@@ -1043,6 +1043,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.comments.delete': { action: 'document.comment', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'DELETE', `${org()}/comments/${s.commentId}`) },
   'specs.comments.resolve': { action: 'document.comment', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/resolve`) },
   'specs.comments.reopen': { action: 'document.comment', ok: 200, fresh: { thread: 'resolved' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/reopen`) },
+  'specs.comments.setAudience': { action: 'document.comment', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'PUT', `${org()}/comment-threads/${s.threadId}/audience`, { membersOnly: true }) },
   'specs.comments.markRead': { action: 'document.read', ok: 204, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/read`) },
   // SPC-07: approve, withdraw and Finish follow the default approval policy (owners and admins), reopen too
   'specs.approvals.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/approvals`) },

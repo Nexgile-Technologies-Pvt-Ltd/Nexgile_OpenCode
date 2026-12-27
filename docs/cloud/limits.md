@@ -464,6 +464,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.comments.reopen` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.reply` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.resolve` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/resolve) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
+| `specs.comments.setAudience` (PUT /api/v1/orgs/:orgId/comment-threads/:threadId/audience) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comparisons.answer` (PUT /api/v1/orgs/:orgId/feature-comparisons/pairs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
 | `specs.comparisons.candidates` (GET /api/v1/orgs/:orgId/feature-comparisons/candidates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
 | `specs.comparisons.compare` (POST /api/v1/orgs/:orgId/feature-comparisons/:comparisonId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |

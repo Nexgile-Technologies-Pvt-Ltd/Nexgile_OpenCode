@@ -142,6 +142,7 @@ describe('the answer', () => {
     documentId: id(3),
     anchor: { type: 'document' },
     status: 'open',
+    membersOnly: false,
     orphanedAt: null,
     resolvedBy: null,
     resolvedByName: null,

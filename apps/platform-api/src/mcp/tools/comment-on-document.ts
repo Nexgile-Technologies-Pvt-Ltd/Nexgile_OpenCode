@@ -82,9 +82,10 @@ export const commentOnDocumentTool = defineSpecsTool('comment_on_document', asyn
       text: `Nothing written: an open thread ${q ? 'on this passage' : 'on the whole document'} already makes this finding (the same label): ${url}. Leave it to the people discussing it; do not write it again in other words.`,
     }
   }
+  const kept = thread.membersOnly ? ' It is for members only: a guest may open this document and does not read it, until a member shows it to them.' : ''
   const dropped = mentions.dropped.length > 0 ? ` These mentions were left as plain names (not members of the project, or more than 5): ${mentions.dropped.join(', ')}.` : ''
   return {
     result: { thread: { id: thread.id, url }, ...(mentions.dropped.length > 0 ? { droppedMentions: mentions.dropped } : {}) },
-    text: `Comment thread started on the ${found.hit.kind} document${q ? '' : ' (on the whole document)'}: ${url}${dropped}`,
+    text: `Comment thread started on the ${found.hit.kind} document${q ? '' : ' (on the whole document)'}: ${url}${kept}${dropped}`,
   }
 }, { beforeHold })

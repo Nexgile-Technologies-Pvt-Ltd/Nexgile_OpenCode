@@ -341,13 +341,53 @@ describe('a thread', () => {
 
 describe('a new comment', () => {
   test('shows the text it will be on (or the whole document) and a box to write in', () => {
-    const base = { documentId: DOCUMENT, people: [], drafts: memoryDrafts(), busy: false, error: null, onPost: async () => true, onCancel: noop, onRetry: noop }
+    const base = { documentId: DOCUMENT, people: [], drafts: memoryDrafts(), busy: false, error: null, guestsRead: false, membersOnly: false, onMembersOnly: noop, onPost: async () => true, onCancel: noop, onRetry: noop }
     const markup = render(createElement(NewCommentPopover, { ...base, draft: { anchor: { type: 'document' }, quote: 'lock the account' } }))
     expect(markup).toContain('data-new-comment-quote=""')
     expect(textOf(markup)).toContain('lock the account')
     expect(markup).toContain('data-comment-send=""')
     const whole = render(createElement(NewCommentPopover, { ...base, draft: { anchor: { type: 'document' }, quote: '' } }))
     expect(textOf(whole)).toContain('On the whole document')
+  })
+
+  test('says that guests read the document, and offers to keep the comment for members; without a guest it asks nothing', () => {
+    const base = { documentId: DOCUMENT, draft: { anchor: { type: 'document' as const }, quote: '' }, people: [], drafts: memoryDrafts(), busy: false, error: null, onMembersOnly: noop, onPost: async () => true, onCancel: noop, onRetry: noop }
+    const form = (guestsRead: boolean, membersOnly: boolean) => render(createElement(NewCommentPopover, { ...base, guestsRead, membersOnly }))
+    expect(form(false, false)).not.toContain('data-new-comment-audience')
+    expect(form(true, false)).toContain('data-new-comment-audience="all"')
+    expect(textOf(form(true, false))).toContain('Guests read this document. They see this comment and its answers too.')
+    expect(form(true, true)).toContain('data-new-comment-audience="members"')
+    expect(textOf(form(true, true))).toContain('Guests of this document do not see this comment or its answers.')
+    // the box that was ticked before a reload stays to be cleared, also when the last guest has left
+    expect(form(false, true)).toContain('data-new-comment-audience="members"')
+  })
+})
+
+describe('who reads a thread', () => {
+  const view = (extra: Partial<ThreadViewProps>) => render(createElement(ThreadView, props(extra)))
+
+  test('without a guest on the document it says nothing', () => {
+    const markup = view({ canModerate: true })
+    for (const sign of ['data-comment-members-only', 'data-comment-readers', 'data-comment-audience']) expect(markup).not.toContain(sign)
+  })
+
+  test('where guests read along it says whether they read this one, and who decides it can change that', () => {
+    const open = view({ guestsRead: true, onAudience: noop })
+    expect(open).toContain('data-comment-readers="all"')
+    expect(textOf(open)).toContain('Guests of this document read this comment and its answers.')
+    expect(open).toContain('data-comment-audience="all"')
+    expect(textOf(open)).toContain('Keep for members')
+    const kept = view({ thread: thread({ membersOnly: true }), guestsRead: true, onAudience: noop })
+    expect(kept).toContain('data-comment-members-only')
+    expect(kept).toContain('data-comment-readers="members"')
+    expect(textOf(kept)).toContain('Show to guests')
+  })
+
+  test('somebody else’s thread is not a commenter’s to change, and a thread that a guest wrote in is nobody’s', () => {
+    const theirs = thread({ createdBy: BEN })
+    expect(view({ thread: theirs, guestsRead: true, onAudience: noop })).not.toContain('data-comment-audience')
+    expect(view({ thread: theirs, guestsRead: true, onAudience: noop, canModerate: true })).toContain('data-comment-audience')
+    expect(view({ guestsRead: true, canModerate: true })).not.toContain('data-comment-audience')
   })
 })
 
