@@ -115,7 +115,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - A few organisations at the limit on a busy day is expected: the limit protects them. Look at what their jobs cost:
   jobs near `SPECS_AGENT_JOB_MAX_COST_USD` each point at large documents or an expensive model on the owner's
   connection.
-- When the limit is too low for normal use, raise `SPECS_AGENT_ORG_DAILY_COST_USD` (an environment variable of
+- One organisation needs more: its owners and admins raise its own limit under Settings > AI
+  ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)), up to `AGENT_LIMITS_MAX_SPECS_DAY_USD`. No restart.
+- When the limit is too low for normal use everywhere, raise `SPECS_AGENT_ORG_DAILY_COST_USD` (an environment variable of
   platform-api, [platform-api.md](../cloud/platform-api.md)) and restart; the refusals stop at once. The day resets at
   midnight UTC either way.
 - When one organisation's jobs cost far more than others', check its jobs for a loop (the same document drafted again

@@ -29,6 +29,7 @@ import {
   AGENT_CHAT_DOCUMENT_TYPES,
   AGENT_CHAT_PROPOSAL_KINDS,
   AGENT_CHAT_TARGET_TYPES,
+  AGENT_LIMIT_NAMES,
   AI_PERMISSION_MODES,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
@@ -5777,6 +5778,12 @@ export const AUDIT_ACTIONS = {
     }),
     description: "An admin changed the organisation's AI policies for cloud workspaces: the keys that changed and their new values.",
     sample: { changed: ['allowed_models', 'allow_workspace_connections'], allowed_models: ['gpt-4.1*'], allow_workspace_connections: false },
+  },
+  'agent_limits.updated': {
+    targetType: ORG,
+    details: z.strictObject({ changes: z.array(z.strictObject({ limit: z.enum(AGENT_LIMIT_NAMES), from: z.number().min(0), to: z.number().min(0) })).max(AGENT_LIMIT_NAMES.length) }),
+    description: 'An admin changed what the agents of the organisation may spend or do at once: each limit that changed, with the number before and after (US dollars, or a count).',
+    sample: { changes: [{ limit: 'runsDayUsd', from: 200, to: 500 }, { limit: 'jobsAtOnce', from: 3, to: 5 }] },
   },
   // ACC-5: an owner turned Nexgile's own model on or off for the organisation (docs/adr/0018-hosted-default-model.md)
   'ai_hosted_model.updated': {

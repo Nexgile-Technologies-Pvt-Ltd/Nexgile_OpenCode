@@ -333,6 +333,9 @@ describe('the sentence of a refused request', () => {
   test('the kill switch, the day’s cost, the plan’s jobs, the hour (A13, A14, A15)', () => {
     expect(agentProblem(err('feature_disabled', 403, { flag: 'specs.agent_drafting' }))).toEqual({ key: 'specs.agent.errors.featureDisabled' })
     expect(agentProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost' }))).toEqual({ key: 'specs.agent.errors.dailyCost' })
+    // the organisation's own limit: who can raise it, and where
+    expect(agentProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost', raisable: true }))).toEqual({ key: 'specs.agent.errors.dailyCostRaisable' })
+    expect(agentProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost', raisable: false }))).toEqual({ key: 'specs.agent.errors.dailyCost' })
     expect(agentProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent_jobs.daily' }))).toEqual({ key: 'specs.agent.errors.jobsDaily' })
     expect(agentProblem(err('rate_limited', 429, undefined, 61))).toEqual({ key: 'specs.agent.errors.rateLimited', values: { minutes: 2 } })
     expect(agentProblem(err('rate_limited', 429))).toEqual({ key: 'specs.agent.errors.rateLimited', values: { minutes: 1 } })
@@ -353,6 +356,7 @@ describe('the sentence of a refused request', () => {
     const keys = [
       'specs.agent.errors.jobRunningBy',
       'specs.agent.errors.dailyCost',
+      'specs.agent.errors.dailyCostRaisable',
       'specs.agent.errors.jobsDaily',
       'specs.agent.errors.rateLimited',
       'specs.agent.errors.invalidInput',

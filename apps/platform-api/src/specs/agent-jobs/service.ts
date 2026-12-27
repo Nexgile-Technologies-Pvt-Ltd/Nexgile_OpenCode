@@ -48,7 +48,7 @@ import type { SuggestionsEnv } from '../suggestions.ts'
 import type { StoredReference } from '../agent-chat/references.ts'
 import type { CommentsEnv } from '../comments.ts'
 import type { OpenPointsEnv } from '../open-points/service.ts'
-import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, refusePastHostedPlanCap, type AgentLimit } from './limits.ts'
+import { agentDayLimit, agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, refusePastHostedPlanCap, type AgentLimit } from './limits.ts'
 import { refuseWhenNotReady } from './readiness.ts'
 import { checkedJobSources } from './sources.ts'
 import { activeJobOfDocument, readJob, type AgentJobBaseVersion, type AgentJobRow } from './store.ts'
@@ -481,12 +481,11 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
     }
   }
   // ACC-5: on Nexgile's own model the day's limit is its own, lower cap
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel }), cap, dailyCostLimitUsd(env, ready.hostedModel), nowMs)
+  const day = await agentDayLimit(tx, env, ready.hostedModel)
+  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel }), cap, day.limitUsd, nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'daily_cost')
-    throw new ApiError('quota_exceeded', "The organisation's agent jobs reached today's cost limit.", {
-      details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
-    })
+    throw dayCostRefusal("The organisation's agent jobs reached today's cost limit.", spend, day.raisable)
   }
   if (ready.hostedModel) await refusePastHostedPlanCap(env, tx, cap, input.meta?.requestId ?? null)
   if (env.quotas) {

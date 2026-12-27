@@ -276,6 +276,8 @@ export interface PlatformConfig {
   specs: SpecsConfig
   specsAgent: SpecsAgentConfig
   specsRecovery: SpecsRecoveryConfig
+  /** What an organisation's owners and admins may set for its agents at most. */
+  agentLimitsMax: AgentLimitsMaxConfig
   /** Run with agent (TST-4.2): the time and cost limits of the test agent's turns and runs. */
   specsTestAgent: SpecsTestAgentConfig
   drift: DriftConfig
@@ -919,6 +921,27 @@ export interface SpecsAgentConfig {
   webSearchUrl: string
 }
 
+/**
+ * The most that an organisation's owners and admins may set for its agents (agent-limits/limits.ts); the numbers of
+ * `SpecsAgentConfig`, `SpecsRecoveryConfig` and `HandoffConfig` hold until they set something.
+ */
+export interface AgentLimitsMaxConfig {
+  /** AGENT_LIMITS_MAX_SPECS_DAY_USD: the day's cost of the agents of Specs and Studio. Default 1000. */
+  specsDayUsd: number
+  /** AGENT_LIMITS_MAX_RECOVERY_DAY_USD: the day's cost of the long recovery runs. Default 1000. */
+  recoveryDayUsd: number
+  /** AGENT_LIMITS_MAX_RUNS_DAY_USD: the day's budget of the cloud runs. Default 5000. */
+  runsDayUsd: number
+  /** AGENT_LIMITS_MAX_RUN_USD: the budget of one cloud run. Default 500. */
+  runUsd: number
+  /** AGENT_LIMITS_MAX_RUNS_AT_ONCE: cloud runs at work at once. Default 100. */
+  runsAtOnce: number
+  /** AGENT_LIMITS_MAX_JOBS_AT_ONCE: agent jobs at once. Default 10. */
+  jobsAtOnce: number
+  /** AGENT_LIMITS_MAX_ANSWERS_PER_PERSON: what one person asks the agents in a day. Default 500. */
+  answersPerPerson: number
+}
+
 /** Long recovery runs (RPO-7.2, specs/recovery/work.ts): what the agent's work on them may cost, apart from its other work. */
 export interface SpecsRecoveryConfig {
   /** SPECS_RECOVERY_ORG_DAILY_COST_USD: what the long runs of an organisation may cost in a UTC day (an area that is worked on reserves its limit). Default 25.00. */
@@ -980,12 +1003,12 @@ export interface HandoffConfig {
   maxBudgetUsd: number
   /** HND_CLOUD_RUNS_PER_PERSON_PER_HOUR: runs one person starts in an hour (429 `rate_limited`). Default 20. */
   personRunsPerHour: number
-  /** HND_CLOUD_RUNS_ACTIVE_PER_ORG: runs not final at once per organisation (402 `quota_exceeded`). Default 20. */
+  /** HND_CLOUD_RUNS_ACTIVE_PER_ORG: runs at work at once per organisation (a person's next one waits for its turn). Default 20. */
   activePerOrg: number
   /**
    * HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD (Proposed): what an organisation's runs may spend in a UTC day, counting what
-   * finished runs spent and the budget of every run not final (402 `quota_exceeded`,
-   * `handoff.cloud_run.daily_budget`). Default 200.
+   * finished runs spent and the budget of every run that started and is not final (a person's next one waits for its
+   * turn). Default 200.
    */
   orgDailyBudgetUsd: number
 }
@@ -1469,6 +1492,13 @@ const EnvSchema = z.object({
   SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS: int(10_000, 900_000).default(900_000),
   SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: int(1, 100_000).default(60),
   SPECS_RECOVERY_ORG_DAILY_COST_USD: usd(100_000).default(25),
+  AGENT_LIMITS_MAX_SPECS_DAY_USD: usd(1_000_000).default(1000),
+  AGENT_LIMITS_MAX_RECOVERY_DAY_USD: usd(1_000_000).default(1000),
+  AGENT_LIMITS_MAX_RUNS_DAY_USD: usd(1_000_000).default(5000),
+  AGENT_LIMITS_MAX_RUN_USD: usd(10_000).default(500),
+  AGENT_LIMITS_MAX_RUNS_AT_ONCE: int(1, 10_000).default(100),
+  AGENT_LIMITS_MAX_JOBS_AT_ONCE: int(1, 100).default(10),
+  AGENT_LIMITS_MAX_ANSWERS_PER_PERSON: int(1, 100_000).default(500),
   SPECS_RECOVERY_AREA_MAX_COST_USD: usd(100).default(5),
   SPECS_AGENT_CHAT_RETENTION_DAYS: int(1, 3650).default(180),
   SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN: int(1, 2000).default(200),
@@ -3128,6 +3158,15 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       chatCommentsPerTurn: e.SPECS_AGENT_CHAT_COMMENTS_PER_TURN,
       webSearchUrl,
     },
+    agentLimitsMax: {
+      specsDayUsd: e.AGENT_LIMITS_MAX_SPECS_DAY_USD,
+      recoveryDayUsd: e.AGENT_LIMITS_MAX_RECOVERY_DAY_USD,
+      runsDayUsd: e.AGENT_LIMITS_MAX_RUNS_DAY_USD,
+      runUsd: e.AGENT_LIMITS_MAX_RUN_USD,
+      runsAtOnce: e.AGENT_LIMITS_MAX_RUNS_AT_ONCE,
+      jobsAtOnce: e.AGENT_LIMITS_MAX_JOBS_AT_ONCE,
+      answersPerPerson: e.AGENT_LIMITS_MAX_ANSWERS_PER_PERSON,
+    },
     specsRecovery: { orgDailyCostUsd: e.SPECS_RECOVERY_ORG_DAILY_COST_USD, areaMaxCostUsd: e.SPECS_RECOVERY_AREA_MAX_COST_USD },
     specsTestAgent: {
       executionTimeoutMs: e.SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS,
@@ -3282,6 +3321,13 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_agent_org_concurrent_jobs: config.specsAgent.orgConcurrentJobs,
     specs_agent_person_jobs_per_hour: config.specsAgent.personJobsPerHour,
     specs_recovery_org_daily_cost_usd: config.specsRecovery.orgDailyCostUsd,
+    agent_limits_max_specs_day_usd: config.agentLimitsMax.specsDayUsd,
+    agent_limits_max_recovery_day_usd: config.agentLimitsMax.recoveryDayUsd,
+    agent_limits_max_runs_day_usd: config.agentLimitsMax.runsDayUsd,
+    agent_limits_max_run_usd: config.agentLimitsMax.runUsd,
+    agent_limits_max_runs_at_once: config.agentLimitsMax.runsAtOnce,
+    agent_limits_max_jobs_at_once: config.agentLimitsMax.jobsAtOnce,
+    agent_limits_max_answers_per_person: config.agentLimitsMax.answersPerPerson,
     specs_recovery_area_max_cost_usd: config.specsRecovery.areaMaxCostUsd,
     specs_test_agent_execution_timeout_ms: config.specsTestAgent.executionTimeoutMs,
     specs_test_agent_execution_max_cost_usd: config.specsTestAgent.executionMaxCostUsd,

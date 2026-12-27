@@ -1837,6 +1837,23 @@ describe("Nexgile's model (ACC-5)", () => {
   })
 })
 
+describe('what agents may spend', () => {
+  test('what an organisation may set for its agents at most: defaults, and each variable', () => {
+    expect(loadConfig({}).agentLimitsMax).toEqual({ specsDayUsd: 1000, recoveryDayUsd: 1000, runsDayUsd: 5000, runUsd: 500, runsAtOnce: 100, jobsAtOnce: 10, answersPerPerson: 500 })
+    const set = loadConfig({
+      AGENT_LIMITS_MAX_SPECS_DAY_USD: '1',
+      AGENT_LIMITS_MAX_RECOVERY_DAY_USD: '2',
+      AGENT_LIMITS_MAX_RUNS_DAY_USD: '3',
+      AGENT_LIMITS_MAX_RUN_USD: '4.5',
+      AGENT_LIMITS_MAX_RUNS_AT_ONCE: '5',
+      AGENT_LIMITS_MAX_JOBS_AT_ONCE: '6',
+      AGENT_LIMITS_MAX_ANSWERS_PER_PERSON: '7',
+    })
+    expect(set.agentLimitsMax).toEqual({ specsDayUsd: 1, recoveryDayUsd: 2, runsDayUsd: 3, runUsd: 4.5, runsAtOnce: 5, jobsAtOnce: 6, answersPerPerson: 7 })
+    for (const [name, wrong] of [['AGENT_LIMITS_MAX_RUN_USD', '0'], ['AGENT_LIMITS_MAX_JOBS_AT_ONCE', '101'], ['AGENT_LIMITS_MAX_RUNS_AT_ONCE', 'many']] as const) expect(() => loadConfig({ [name]: wrong })).toThrow(ConfigError)
+  })
+})
+
 describe('long recovery runs (RPO-7.2)', () => {
   test('5 USD an area and 25 USD a day; a day has room for one area at least; both are in the startup line', () => {
     expect(loadConfig({}).specsRecovery).toEqual({ orgDailyCostUsd: 25, areaMaxCostUsd: 5 })

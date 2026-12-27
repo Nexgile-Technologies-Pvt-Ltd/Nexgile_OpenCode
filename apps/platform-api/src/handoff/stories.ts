@@ -21,6 +21,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { StoryRunOptions, WorkItemCriterion } from '@nexgile/platform-client'
 import { requirementItemsOf } from '@nexgile/spec-model/requirement-changes'
+import { handoffConfigOf } from '../agent-limits/limits.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext } from '../jobs/registry.ts'
 import { onSpecsActivity } from '../specs/activity.ts'
@@ -84,7 +85,7 @@ export async function storyRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>
     defaultWorkspaceId: mostRecentlyUsed(usable)?.id ?? null,
     repositories: repos.map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch })),
     defaultRepositoryId: await usualRepository(tx, { id: specId, projectId: spec.projectId, specId }, repositoryIds),
-    ...budgetBounds(env.config),
+    ...budgetBounds(await handoffConfigOf(tx, env.config)),
   }
 }
 
@@ -115,14 +116,17 @@ export async function lookAgain(env: HandoffEnv, tx: OrgTx, runId: string): Prom
   const open = (await openWaitsOf(tx, items)).filter((key) => !run.forcedWaits.includes(key)).slice(0, 1000)
   const at = new Date(nowMs)
   if (open.length === 0) await lockOrgHandoff(tx)
-  const heldBy = open.length > 0 ? null : ((await noRoomFor(env.config, tx, run.budgetUsd, nowMs))?.heldBy ?? null)
+  const config = await handoffConfigOf(tx, env.config)
+  // an administrator may have lowered the limits since: a budget above a whole day's would wait for ever
+  const budgetUsd = Math.min(run.budgetUsd, budgetBounds(config).maxBudgetUsd)
+  const heldBy = open.length > 0 ? null : ((await noRoomFor(config, tx, budgetUsd, nowMs))?.heldBy ?? null)
   const starts = open.length === 0 && heldBy === null
   await tx.named('handoff.runs.waits_for')`
-    update work_item_runs set waits_for = ${textArray(open)}::text[], held_by = ${heldBy}, released_at = ${starts ? at : null}, updated_at = ${at} where id = ${run.id} and org_id = ${tx.orgId}`
-  if (!starts) return { run: { ...run, waitsFor: open, heldBy }, ended: false }
+    update work_item_runs set waits_for = ${textArray(open)}::text[], held_by = ${heldBy}, budget_usd = ${budgetUsd}, released_at = ${starts ? at : null}, updated_at = ${at} where id = ${run.id} and org_id = ${tx.orgId}`
+  if (!starts) return { run: { ...run, waitsFor: open, heldBy, budgetUsd }, ended: false }
   await enqueueRunJobs(env, tx, run.id, nowMs)
   env.logger.info('Cloud run: what it waited for is done', { event: 'handoff.run_released', run_id: run.id, org_id: run.orgId, item: itemKeyOf(run), waited_ms: nowMs - run.createdAt.getTime() })
-  return { run: { ...run, waitsFor: [], heldBy: null, releasedAt: at }, ended: false }
+  return { run: { ...run, waitsFor: [], heldBy: null, budgetUsd, releasedAt: at }, ended: false }
 }
 
 /** The job `handoff.waiting`: one look, and the next one in ten minutes while the run waits. */

@@ -1642,6 +1642,8 @@ The base tables:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
   (`principal_key`, `org_scope`, `key`). The one thing the request role may do is to finish its own attempt, through
   `idempotency_keep()` (0381).
+- `0408_org_agent_limits.sql` ([what agents may spend](organisation-ai.md#what-agents-may-spend)) adds `org_agent_limits`: the
+  numbers an organisation set for its agents, null where the service's own holds. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

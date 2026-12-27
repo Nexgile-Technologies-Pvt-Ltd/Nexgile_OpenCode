@@ -134,8 +134,9 @@ and the tries of an area do. That is so for a model on a server of your own, unt
 at the same place. A long run needs both. Left empty, the longest answer is 32,768 tokens, or 8,192 where the server refuses that: a
 model that may write only 8,192, its thinking included, often ends in the middle of an area.
 
-All long runs of an organisation together may cost 25 US dollars in a day, UTC (`SPECS_RECOVERY_ORG_DAILY_COST_USD`). That is apart
-from the daily limit of the agent's other work, and no run takes away from anybody's questions of the day. With
+All long runs of an organisation together may cost 25 US dollars in a day, UTC (`SPECS_RECOVERY_ORG_DAILY_COST_USD`), or what an owner
+or admin set under [what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend). A run that paused for it goes on within
+a quarter of an hour after somebody raised it. That is apart from the daily limit of the agent's other work, and no run takes away from anybody's questions of the day. With
 [Nexgile's own model](../cloud/organisation-ai.md#nexgiles-model) its limit of the day and of the plan hold for both together.
 
 ### When it pauses by itself

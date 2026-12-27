@@ -16,6 +16,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { WORKSPACE_STATES, type CloudRunOptions, type HANDOFF_ROUTES, type WorkspaceState } from '@nexgile/platform-client'
+import { handoffConfigOf } from '../agent-limits/limits.ts'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -74,7 +75,7 @@ export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>
     defaultWorkspaceId: mostRecentlyUsed(usable)?.id ?? null,
     repositories: repos.map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch })),
     defaultRepositoryId: await usualRepository(tx, item, repositoryIds),
-    ...budgetBounds(env.config),
+    ...budgetBounds(await handoffConfigOf(tx, env.config)),
     openPullRequestDefault: true,
     waitsForOpen: [
       ...waitsFor.filter((d) => d.status !== 'done' && d.status !== 'canceled').map((d) => ({ key: d.key, title: d.title.slice(0, 500), status: d.status })),

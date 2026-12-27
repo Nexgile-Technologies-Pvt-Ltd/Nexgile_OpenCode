@@ -47,8 +47,10 @@ const connection: AiConnection = {
 const policy: PutAiPolicyBody = { expectedVersion: 0, allowedModels: ['deepseek-*'], allowedMcpServers: null, defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: 'deepseek' }
 
 describe('routes', () => {
-  test('nine session routes under /api/v1/orgs/:orgId/, org scope, in ROUTES; the create route refuses idempotent replays (the body has a key)', () => {
+  test('eleven session routes under /api/v1/orgs/:orgId/, org scope, in ROUTES; the create route refuses idempotent replays (the body has a key)', () => {
     expect(Object.fromEntries(Object.values(AI_SETTINGS_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
+      'ai.cowork.models': 'GET /api/v1/orgs/:orgId/ai/cowork/models',
+      'ai.cowork': 'POST /api/v1/orgs/:orgId/ai/cowork',
       'ai.connections.list': 'GET /api/v1/orgs/:orgId/ai-connections',
       'ai.connections.create': 'POST /api/v1/orgs/:orgId/ai-connections',
       'ai.connections.update': 'PATCH /api/v1/orgs/:orgId/ai-connections/:connectionId',

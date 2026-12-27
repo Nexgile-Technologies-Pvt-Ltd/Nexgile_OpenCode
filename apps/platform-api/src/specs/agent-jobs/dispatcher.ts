@@ -37,6 +37,7 @@
  * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
  */
 import { createJobQueue, forModel, isDbUnavailable, throughOutage, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
+import { agentLimit } from '../../agent-limits/limits.ts'
 import { checkoutSubmodules, submodulesNote } from '../../code-index/submodules.ts'
 import type { AgentJobErrorCode, RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -433,7 +434,7 @@ async function dispatchJob(payload: Record<string, unknown>, ctx: JobContext): P
         return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'refused', errorCode: 'no_ai_connection', ...(readiness.reason ? { errorDetail: readiness.reason } : {}) }) }
       }
       await lockOrgAgentJobs(tx)
-      if ((await activeRunningJobs(tx)) >= env.config.orgConcurrentJobs) {
+      if ((await activeRunningJobs(tx)) >= (await agentLimit(tx, 'jobsAtOnce', env.config.orgConcurrentJobs))) {
         const n = wait + 1
         await ctx.queue.enqueue(
           { kind: DISPATCH_JOB, payload: { jobId, wait: n }, dedupeKey: `agent-job:${jobId}:${n}`, maxAttempts: DISPATCH_MAX_ATTEMPTS, runAt: new Date(ctx.now().getTime() + CONCURRENCY_RETRY_MS) },

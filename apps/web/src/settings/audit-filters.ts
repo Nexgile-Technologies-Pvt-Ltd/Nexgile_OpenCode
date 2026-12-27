@@ -61,6 +61,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'ai_connection',
   'ai_policy',
   'ai_hosted_model',
+  'agent_limits',
   'code_index',
   'mcp',
   'feedback',

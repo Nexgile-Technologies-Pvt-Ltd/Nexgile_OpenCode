@@ -45,7 +45,7 @@ rest of the settings.
 |---|---|---|
 | Company sign-in | add domains, see the record to publish and have it checked; connect an identity provider and test it | turning the provider on, enforcing it, who may join and with which role, changing or removing a provider or a domain |
 | Git host | see what is connected, install the GitHub App, connect another host with an access token | removing a connection, the repositories, templates and rules |
-| Limits and policies | read and save the policies on AI models and limits | keys and connections, everything else of the organisation |
+| Limits and policies | read and save the policies on AI models, and [what agents may spend](organisation-ai.md#what-agents-may-spend) | keys and connections, everything else of the organisation |
 
 A member whose role is not enough for a step gets it the same way, beside what their role gives.
 

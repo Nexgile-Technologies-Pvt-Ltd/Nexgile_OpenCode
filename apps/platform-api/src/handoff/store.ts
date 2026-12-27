@@ -167,6 +167,13 @@ export async function heldRuns(tx: OrgTx, limit: number): Promise<string[]> {
   return rows.map((r) => r.id)
 }
 
+/** How many of them there are. */
+export async function heldCount(tx: OrgTx): Promise<number> {
+  const rows = await tx.named('handoff.runs.held_count')<{ n: number }>`
+    select count(*)::int as n from work_item_runs where org_id = ${tx.orgId} and status = 'queued' and held_by is not null`
+  return rows[0]!.n
+}
+
 /** A cloud task's prompt while its thread does not have it yet (null once the run is running or final). */
 export async function readTaskPrompt(tx: OrgTx, id: string): Promise<string | null> {
   const rows = await tx.named('handoff.runs.task_prompt')<{ prompt: string | null }>`select task_prompt as prompt from work_item_runs where id = ${id} and org_id = ${tx.orgId}`

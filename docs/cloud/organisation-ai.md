@@ -16,7 +16,7 @@ The organisation role decides ([organisations-and-roles.md](organisations-and-ro
 | See the shared connections (name, provider, models, workspaces) and the policies | yes | yes | yes | yes |
 | See the last four characters of a shared key | | | yes | yes |
 | Add, change, replace the key of or delete a shared connection (`secret.org.manage`) | | | yes | yes |
-| Change the policies (`org.update`) | | | yes | yes |
+| Change the policies, see and change what agents may spend (`org.update`) | | | yes | yes |
 
 Nobody sees a key again once it is saved: no answer carries it, only its last four characters for owners and admins.
 A write the role does not allow answers 403 `forbidden`; another organisation's people get 404 for every route.
@@ -80,6 +80,38 @@ It is part of the product, not a server somebody added, and it works whatever th
 only its own servers still gets answers that rest on its documents, and security findings still reach its contacts. Only
 that connection is left out of the match, while it has the address the platform gave it; a source that a person adds in
 a workspace, also one to Nexgile Specs itself, needs an entry (`packages/shared/src/managed-settings/own-servers.ts`).
+
+## What agents may spend
+
+The card **What agents may spend** on the AI page holds seven numbers for the whole organisation. Each has a standard, the
+service's own number, which holds while its line is empty. Owners and admins set a higher or a lower one, up to a bound of the
+service. They see beside each how much of it is used now.
+
+| Number | Standard | At most | What happens when it is reached |
+|---|---|---|---|
+| **Specs and Studio in a day** (`specsDayUsd`): what [agent jobs](../specs/agent-jobs.md), Ask the agent and Studio's assistant cost, with the cap of each that is not finished | 25 USD | 1,000 USD | The next request is refused (402 `quota_exceeded`, `details.limitKey: 'specs.agent.daily_cost'`); the message says who can raise it (`details.raisable`) |
+| **Reading old systems in a day** (`recoveryDayUsd`): the [long recovery runs](../specs/recovery-runs.md), apart from the number above | 25 USD | 1,000 USD | The runs pause and go on by themselves when there is room again |
+| **Cloud runs in a day** (`runsDayUsd`): what finished [cloud runs](../specs/run-in-cloud.md) spent, with the budget of each that started | 200 USD | 5,000 USD | The next run waits for its turn; an automation's is refused |
+| **One cloud run** (`runUsd`): the largest budget somebody can give one run | 50 USD | 500 USD | 422 `budget_invalid` |
+| **Cloud runs at once** (`runsAtOnce`) | 20 | 100 | The next run waits for its turn; an automation's is refused |
+| **Specs jobs at once** (`jobsAtOnce`) | 3 | 10 | The next job waits for its turn |
+| **Questions a person in a day** (`answersPerPerson`): for the agents of Specs, and as many for those of Studio | 60 | 500 | 429 `rate_limited` until the next day |
+
+- **A day** is a day by UTC; the card says when the next one begins on the reader's clock.
+- **A change holds at once**, for the next piece of work. Work that is going on is never stopped by a lower number. After a change,
+  cloud runs that waited for a limit start as far as there is room; a run that waited with a larger budget than a whole day has now
+  gets that day's budget.
+- **The least** for Specs and Studio is what one job holds for itself (1 USD): with less, none would ever start.
+- **Nexgile's own model** keeps its own, lower limit of a day ([below](#nexgiles-model)); nobody in the organisation can raise it.
+- **Prices.** The cost is counted with the prices of the models. A model of your own server without prices costs nothing here, so no
+  limit in US dollars stops it ([The models of a server of your own](#the-models-of-a-server-of-your-own)).
+- Saving them, like saving the policies, finishes that step of the [setup](setup.md), and whoever was handed the step sees the card
+  too. A member or a viewer does not: the numbers say what the organisation spends.
+- Two admins at once are told, as with the policies.
+
+Whoever runs the platform sets the standards and the bounds
+([platform-api.md](platform-api.md), `AGENT_LIMITS_MAX_*` and the variables named there). More agent jobs at once need more of the
+machine that runs them, so look at its size before raising that bound.
 
 ## Two admins at once
 
@@ -280,6 +312,8 @@ The settings of platform-api (none of them in the repository; [secrets-and-keys.
 | `DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId` | `secret.org.manage` | 204 |
 | `GET /api/v1/orgs/:orgId/ai-policy` | `org.read` | `{ policy }`, version 0 and `updatedAt: null` before the first save |
 | `PUT /api/v1/orgs/:orgId/ai-policy` | `org.update` | `{ expectedVersion, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug }`, all of them (`null`: not managed) |
+| `GET /api/v1/orgs/:orgId/agent-limits` | `org.update` | `{ agentLimits: { own, defaults, min, max, today, version, updatedAt } }`; `own` has null where the standard holds |
+| `PUT /api/v1/orgs/:orgId/agent-limits` | `org.update` | `{ expectedVersion, own }`, all seven numbers (`null`: the standard); one out of bounds is 400 `validation_failed` at `body.own.<name>` |
 
 Every answer is `Cache-Control: no-store`. A refusal of the rules above is 400 `validation_failed` with one
 `{ path, message }` per problem, `message` being the reason key. Schemas: `@nexgile/platform-client`
@@ -342,6 +376,7 @@ details):
 | `ai_connection.deleted` | slug |
 | `ai_connection.delivered` | runner instance, version, connection ids, count, `hosted_model` when Nexgile's model was in it (actor: the runner) |
 | `ai_policy.updated` | the policies that changed and their new values |
+| `agent_limits.updated` | `changes`: each number that changed, `limit`, `from` and `to` |
 | `ai_hosted_model.updated` | `enabled`: an owner turned Nexgile's model on or off |
 
 No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
@@ -354,7 +389,7 @@ time and workspace), `org_ai_connection_workspaces`, `org_ai_policies`
 `hosted_delivered`: a fingerprint of the Nexgile's model settings the agent workspaces were last told, never the key)
 belong to the organisation: row-level security keeps each organisation's rows its
 own, they go when the organisation is deleted, and the organisation's export holds the connections without key data,
-their workspaces and the policy ([`docs/privacy/data-inventory.md`](../privacy/data-inventory.md)). The provider sees a
+their workspaces, the policy and `org_agent_limits`, what agents may spend ([`docs/privacy/data-inventory.md`](../privacy/data-inventory.md)). The provider sees a
 workspace's requests as coming from the organisation's account.
 
 ## Observability

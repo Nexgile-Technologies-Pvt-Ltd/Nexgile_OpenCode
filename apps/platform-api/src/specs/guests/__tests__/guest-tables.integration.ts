@@ -48,6 +48,7 @@ const WITHOUT: Record<string, string> = {
   usage_daily: 'what is used, checked with each answer of the agent',
   usage_events: 'what is used, written with each answer of the agent',
   // the agent of a guest, where the organisation allows it, answers with them; the routes about them are closed
+  org_agent_limits: 'what the agents may spend, which holds for what a guest asks for, too',
   org_ai_connection_workspaces: 'which AI connection answers',
   org_ai_connections: 'which AI connection answers; its key is encrypted',
   org_ai_policies: 'which models may answer',

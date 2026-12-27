@@ -351,6 +351,15 @@ export const TABLE_FILES: Record<string, TableFile> = {
             select org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_workspace_connections, default_connection_slug, hosted_model_enabled, version, updated_by, updated_at
             from org_ai_policies where org_id = ${tx.orgId}`,
   },
+  org_agent_limits: {
+    columns: ['org_id', 'specs_day_usd', 'recovery_day_usd', 'runs_day_usd', 'run_usd', 'runs_at_once', 'jobs_at_once', 'answers_per_person', 'version', 'updated_by', 'updated_at'],
+    page: async (tx, after) =>
+      after
+        ? []
+        : tx.named('privacy.export_t_org_agent_limits')<Row>`
+            select org_id, specs_day_usd, recovery_day_usd, runs_day_usd, run_usd, runs_at_once, jobs_at_once, answers_per_person, version, updated_by, updated_at
+            from org_agent_limits where org_id = ${tx.orgId}`,
+  },
   // SPC-13's part (#1132): the specs projects, with their documents, versions, comments, work items and approvals.
   ...SPEC_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps

@@ -752,6 +752,8 @@ describe("Draft on Nexgile's model", () => {
     expect([first.status, second.status]).toEqual([202, 202])
     const third = await api.call(P.editor, 'POST', jobsPath(), { kind: 'draft', target: 'requirements', specId: specs[2]!.specId })
     expect([third.status, third.body.error?.code, third.body.error?.details?.limitKey, third.body.error?.details?.limit]).toEqual([402, 'quota_exceeded', 'specs.agent.daily_cost', 2.5])
+    // nobody in the organisation can raise the service's own limit
+    expect(third.body.error?.details?.raisable).toBe(false)
     // on the organisation's own connection, its day is the agent's 25 USD, and the runner request names no connection
     const shared = await shareAiConnection(api, P.admin, A)
     const onShared = await api.call(P.editor, 'POST', jobsPath(), { kind: 'draft', target: 'requirements', specId: specs[2]!.specId })

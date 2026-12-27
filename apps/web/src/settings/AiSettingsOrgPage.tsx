@@ -16,6 +16,7 @@
  *   servers (`name:`, `url:`, `command:`), the default permissions, "Members may add their own AI connections in
  *   their workspaces" and the default shared connection. Save sends the version the page read; a 409
  *   `version_conflict` shows `web.settings.ai.changedElsewhere` with the edits kept and Reload.
+ * - What agents may spend (`AgentLimitsPanel.tsx`), for owners and admins only.
  *
  * - The agent may search the web (AGT-8, `SpecsWebSearchPanel.tsx`): the Ask the agent chat's web search, on by
  *   default; owners and admins switch it, everyone else reads it.
@@ -37,6 +38,7 @@ import { PERMISSION_LEVEL_LABEL_KEYS } from '@/lib/permission-labels'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
+import { AgentLimitsPanel } from './AgentLimitsPanel'
 import { ConnectionDialog, ReplaceKeyDialog } from './AiConnectionDialog'
 import { HostedModelPanel } from './AiHostedModelPanel'
 import { LastError } from './AiConnectionLastError'
@@ -99,6 +101,7 @@ function HandedPolicies() {
       <SettingsCard icon={ShieldCheck} id="settings-ai-policies" title={t('web.settings.ai.policiesTitle')}>
         <PoliciesPanel connections={snapshot.items} canEdit reads={0} />
       </SettingsCard>
+      <AgentLimitsPanel />
     </SettingsColumn>
   )
 }
@@ -259,6 +262,8 @@ function AiSettings() {
       <SettingsCard icon={ShieldCheck} id="settings-ai-policies" title={t('web.settings.ai.policiesTitle')}>
         <PoliciesPanel connections={connections} canEdit={controls.editPolicy} reads={policyReads} onStored={() => setHostedReads(n => n + 1)} />
       </SettingsCard>
+
+      {controls.editPolicy && <AgentLimitsPanel />}
 
       <SettingsCard icon={Globe} id="settings-ai-web-search" title={t('web.settings.ai.webSearch.title')}>
         <SpecsWebSearchPanel canEdit={controls.editPolicy} />

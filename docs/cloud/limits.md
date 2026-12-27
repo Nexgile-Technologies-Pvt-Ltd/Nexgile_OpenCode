@@ -11,6 +11,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
 | `activity.list` (GET /api/v1/orgs/:orgId/activity) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
+| `ai.agentLimits.get` (GET /api/v1/orgs/:orgId/agent-limits) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.agentLimits.put` (PUT /api/v1/orgs/:orgId/agent-limits) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.create` (POST /api/v1/orgs/:orgId/ai-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.delete` (DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.list` (GET /api/v1/orgs/:orgId/ai-connections) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
@@ -1800,6 +1802,13 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | The value of one secret | secret | 64 KiB | — | 400 `validation_failed` | PLT-09 |
 | Shared AI connections ([organisation-ai.md](organisation-ai.md)) | organisation | 50 | — | 402 `quota_exceeded` with `details.limit: 'ai_connections_per_org'` | WEB-17 |
 | Entries of an allowed-models or allowed-MCP-servers list | organisation | 100, each at most 200 characters | — | 400 `validation_failed` | WEB-17 |
+| The most an organisation may set for a day's agent cost of Specs and Studio ([organisation-ai.md](organisation-ai.md#what-agents-may-spend)) | organisation | 1000.00 USD (`AGENT_LIMITS_MAX_SPECS_DAY_USD`) | — | 400 `validation_failed`, as for less than 1.00 USD | WEB-17 |
+| The most an organisation may set for a day's long recovery runs ([organisation-ai.md](organisation-ai.md#what-agents-may-spend)) | organisation | 1000.00 USD (`AGENT_LIMITS_MAX_RECOVERY_DAY_USD`) | — | 400 `validation_failed` | WEB-17 |
+| The most an organisation may set for a day's cloud runs ([organisation-ai.md](organisation-ai.md#what-agents-may-spend)) | organisation | 5000.00 USD (`AGENT_LIMITS_MAX_RUNS_DAY_USD`) | — | 400 `validation_failed` | WEB-17 |
+| The most an organisation may set for the budget of one cloud run ([organisation-ai.md](organisation-ai.md#what-agents-may-spend)) | organisation | 500.00 USD (`AGENT_LIMITS_MAX_RUN_USD`) | — | 400 `validation_failed` | WEB-17 |
+| The most an organisation may set for cloud runs at once ([organisation-ai.md](organisation-ai.md#what-agents-may-spend)) | organisation | 100 (`AGENT_LIMITS_MAX_RUNS_AT_ONCE`) | — | 400 `validation_failed` | WEB-17 |
+| The most an organisation may set for agent jobs at once ([organisation-ai.md](organisation-ai.md#what-agents-may-spend)) | organisation | 10 (`AGENT_LIMITS_MAX_JOBS_AT_ONCE`) | — | 400 `validation_failed` | WEB-17 |
+| The most an organisation may set for what one person asks the agents in a day ([organisation-ai.md](organisation-ai.md#what-agents-may-spend)) | organisation | 500 (`AGENT_LIMITS_MAX_ANSWERS_PER_PERSON`) | — | 400 `validation_failed` | WEB-17 |
 
 ## Runners
 

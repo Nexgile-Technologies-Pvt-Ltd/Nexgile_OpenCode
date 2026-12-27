@@ -2314,6 +2314,32 @@ describe('limits', () => {
     }
   })
 
+  test("the organisation's own numbers: how much one person may ask in a day, and what a day may cost", async () => {
+    const put = async (own: { answersPerPerson?: number; specsDayUsd?: number }) => {
+      await w.t.admin`
+        insert into org_agent_limits (org_id, answers_per_person, specs_day_usd, version, updated_at) values (${A}, ${own.answersPerPerson ?? null}, ${own.specsDayUsd ?? null}, 1, now())
+        on conflict (org_id) do update set answers_per_person = excluded.answers_per_person, specs_day_usd = excluded.specs_day_usd`
+    }
+    const asked = ((await w.t.admin`
+      select count(*)::int as n from spec_agent_chat_messages m join spec_agent_chats c on c.id = m.chat_id
+      where m.org_id = ${A} and c.user_id = ${P.limits.userId} and m.role = 'agent' and m.created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'`) as Array<{ n: number }>)[0]!.n
+    try {
+      await put({ answersPerPerson: asked + 1 })
+      const chat = await newChat(P.limits)
+      const one = await sent(P.limits, chat, 'One more')
+      await finishTurn(env, { orgId: A, messageId: one.messageId, status: 'done', text: 'ok' })
+      const over = await send(P.limits, chat, 'And another')
+      expect([over.status, over.body.error.details]).toEqual([429, expect.objectContaining({ reason: 'person_day', limit: asked + 1 })])
+      await put({ answersPerPerson: asked + 2, specsDayUsd: 0.01 })
+      const dear = await send(P.limits, chat, 'And another')
+      expect([dear.status, dear.body.error.details]).toEqual([402, expect.objectContaining({ limitKey: 'specs.agent.daily_cost', limit: 0.01, raisable: true })])
+      await put({ answersPerPerson: asked + 2 })
+      expect((await send(P.limits, chat, 'And another')).status).toBe(202)
+    } finally {
+      await w.t.admin`delete from org_agent_limits where org_id = ${A}`
+    }
+  })
+
   test('SGN-10: a guest of the project asks only when the organisation lets its guests, and for as many answers a month as it says; a member is not counted', async () => {
     const guest = await w.signIn(`agc-guest-${Date.now().toString(36)}@client.test`)
     await guestRows(w.t.admin, { orgId: A, projectId, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })

@@ -23,6 +23,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { RECOVERY_LIMITS, type FlagKey, type RecoveryMerge, type RecoveryPause } from '@nexgile/platform-client'
+import { agentLimit } from '../../agent-limits/limits.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsRecoveryConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -314,7 +315,8 @@ async function dayHasRoom(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow, at: Date
 /** What the organisation's long runs may cost in a day, what of it is left today (what works now still counts there), and what one area may. */
 export async function dayLimitOf(env: Pick<RecoveryWorkEnv, 'config' | 'chat' | 'flagEnabled'>, tx: OrgTx, run: RunRow, at: Date): Promise<DayLimit & { reservedUsd: number }> {
   const { spentUsd, reservedUsd } = await recoverySpendToday(tx, at.getTime())
-  const { orgDailyCostUsd, areaMaxCostUsd } = env.config
+  const { areaMaxCostUsd } = env.config
+  const orgDailyCostUsd = await agentLimit(tx, 'recoveryDayUsd', env.config.orgDailyCostUsd)
   const hosted = env.chat.hostedModel?.config && (await agentOf(env, tx, run))?.hostedModel ? env.chat.hostedModel.config.dailyCostUsd : null
   const others = hosted === null ? 0 : await agentSpendToday(tx, tx.orgId, at.getTime())
   const limitUsd = Math.min(orgDailyCostUsd, hosted ?? Infinity)

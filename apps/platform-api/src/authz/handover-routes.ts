@@ -6,7 +6,7 @@
  * - `sign_in`: the domains and their records, and an identity provider up to its test. Not turning it on, not enforcing it,
  *   not a provider that exists already (its default role and the roles of its groups give people rights): an owner does that.
  * - `git`: connecting a host. Not removing a connection, and not the repositories of the organisation.
- * - `limits`: the policies on AI models and limits, with the names of the connections they choose between.
+ * - `limits`: the policies on AI models, and what agents may spend, with the names of the connections they choose between.
  *
  * `test/handover-routes.integration.ts` holds the same list and calls every other organisation route as such a person.
  */
@@ -15,7 +15,7 @@ import type { RouteId, SetupHandoverStepName } from '@nexgile/platform-client'
 const ROUTES_OF = {
   sign_in: ['sso.domains.list', 'sso.domains.create', 'sso.domains.verify', 'sso.providers.list', 'sso.providers.create', 'sso.providers.test'],
   git: ['git.installations.list', 'git.install', 'git.connections.create'],
-  limits: ['ai.policy.get', 'ai.policy.put', 'ai.connections.list'],
+  limits: ['ai.policy.get', 'ai.policy.put', 'ai.connections.list', 'ai.agentLimits.get', 'ai.agentLimits.put'],
 } as const satisfies Record<SetupHandoverStepName, readonly RouteId[]>
 
 /** Which hosts and settings the pages offer. */

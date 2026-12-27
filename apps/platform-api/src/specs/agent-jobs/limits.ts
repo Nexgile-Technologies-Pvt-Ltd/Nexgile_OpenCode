@@ -4,10 +4,10 @@
  *
  * - per person (`SPECS_AGENT_PERSON_JOBS_PER_HOUR`, jobs with `source = 'person'` in the last hour): 429
  *   `rate_limited` with `Retry-After` (when the oldest of them is an hour old);
- * - per organisation and UTC day (`SPECS_AGENT_ORG_DAILY_COST_USD`): `agentSpendToday` (what finished jobs cost today,
+ * - per organisation and UTC day (`agentDayLimit`): `agentSpendToday` (what finished jobs cost today,
  *   plus the cap of every job not final yet, a reservation) plus the new job's cap must stay within it, else 402
  *   `quota_exceeded` with `details.limitKey: 'specs.agent.daily_cost'`;
- * - concurrency (`SPECS_AGENT_ORG_CONCURRENT_JOBS`) is not a refusal: the dispatcher leaves a job `queued` while the
+ * - concurrency (what the organisation set, else `SPECS_AGENT_ORG_CONCURRENT_JOBS`) is not a refusal: the dispatcher leaves a job `queued` while the
  *   organisation has that many `dispatched` or `running` (`activeRunningJobs`).
  *
  * The decisions are pure functions of what the queries count (`personRateDecision`, `dailyCostDecision`), so the
@@ -15,6 +15,8 @@
  * agent turns count in `agentSpendToday` and take the same lock (specs/agent-chat/limits.ts).
  */
 import type { OrgTx } from '@nexgile/db'
+import { agentLimit } from '../../agent-limits/limits.ts'
+import { ApiError } from '../../http/errors.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
 
 export const HOUR_MS = 3_600_000
@@ -139,12 +141,25 @@ export async function activeRunningJobs(tx: OrgTx): Promise<number> {
 }
 
 /**
- * ACC-5: what an organisation's agent work may cost in a UTC day: `SPECS_AGENT_ORG_DAILY_COST_USD`, or on Nexgile's
- * own model the lower `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` (ADR 0018).
+ * What an organisation's agent work may cost in a UTC day: what its owners and admins set, else
+ * `SPECS_AGENT_ORG_DAILY_COST_USD`. ACC-5: on Nexgile's own model no more than `PLATFORM_HOSTED_MODEL_DAILY_COST_USD`
+ * (ADR 0018), and then nobody in the organisation can raise it.
  */
-export function dailyCostLimitUsd(env: { config: { orgDailyCostUsd: number }; hostedModel?: { config: { dailyCostUsd: number } | null } }, onHostedModel: boolean): number {
-  const hosted = onHostedModel ? env.hostedModel?.config?.dailyCostUsd : undefined
-  return hosted === undefined ? env.config.orgDailyCostUsd : Math.min(hosted, env.config.orgDailyCostUsd)
+export async function agentDayLimit(
+  tx: OrgTx,
+  env: { config: { orgDailyCostUsd: number }; hostedModel?: { config: { dailyCostUsd: number } | null } },
+  onHostedModel: boolean,
+): Promise<{ limitUsd: number; raisable: boolean }> {
+  const own = await agentLimit(tx, 'specsDayUsd', env.config.orgDailyCostUsd)
+  const hosted = (onHostedModel ? env.hostedModel?.config?.dailyCostUsd : undefined) ?? Infinity
+  return { limitUsd: Math.min(hosted, own), raisable: own < hosted }
+}
+
+/** 402 for a day whose cost is reached; `raisable`: the organisation's owners and admins can set a higher limit. */
+export function dayCostRefusal(message: string, spend: Extract<CostDecision, { allowed: false }>, raisable: boolean): ApiError {
+  return new ApiError('quota_exceeded', message, {
+    details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: Math.round(spend.spentUsd * 1e4) / 1e4, resetsAt: spend.resetsAt.toISOString(), raisable },
+  })
 }
 
 /**

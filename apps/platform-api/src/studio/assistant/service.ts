@@ -21,7 +21,8 @@ import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { dailyTurnsDecision } from '../../specs/agent-chat/limits.ts'
 import { checkedAnswers } from '../../specs/agent-chat/questions.ts'
-import { agentSpendToday, DAILY_COST_LIMIT_KEY, dailyCostDecision, lockOrgAgentJobs, utcDay } from '../../specs/agent-jobs/limits.ts'
+import { readOwnAgentLimits } from '../../agent-limits/limits.ts'
+import { agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, utcDay } from '../../specs/agent-jobs/limits.ts'
 import { decideReadiness } from '../../specs/agent-jobs/readiness.ts'
 import { openProject, type StudioActor } from '../projects/service.ts'
 import { takeDocuments } from './documents.ts'
@@ -93,21 +94,22 @@ export async function overview(tx: OrgTx, userId: string, projectId: string, can
 /** What one answer may cost now, held for it until it ends. Refused when the day has no room for it. */
 async function room(env: AssistantEnv, tx: OrgTx, userId: string, now: number): Promise<number> {
   await lockOrgAgentJobs(tx)
-  const turns = dailyTurnsDecision(await answersSince(tx, userId, utcDay(now).start), env.config.chatTurnsPerPersonPerDay, now)
+  const { own } = await readOwnAgentLimits(tx)
+  const limit = own.answersPerPerson ?? env.config.chatTurnsPerPersonPerDay
+  const dayUsd = own.specsDayUsd ?? env.config.orgDailyCostUsd
+  const turns = dailyTurnsDecision(await answersSince(tx, userId, utcDay(now).start), limit, now)
   if (!turns.allowed) {
     throw new ApiError('rate_limited', undefined, {
       headers: { 'Retry-After': String(turns.retryAfterSeconds) },
-      details: { retryAfterSeconds: turns.retryAfterSeconds, limit: env.config.chatTurnsPerPersonPerDay, resetsAt: turns.resetsAt.toISOString() },
+      details: { retryAfterSeconds: turns.retryAfterSeconds, limit, resetsAt: turns.resetsAt.toISOString() },
     })
   }
   const spent = await agentSpendToday(tx, tx.orgId, now)
-  if (dailyCostDecision(spent, env.config.chatWorkflowMaxCostUsd, env.config.orgDailyCostUsd, now).allowed) return env.config.chatWorkflowMaxCostUsd
+  if (dailyCostDecision(spent, env.config.chatWorkflowMaxCostUsd, dayUsd, now).allowed) return env.config.chatWorkflowMaxCostUsd
   // near the end of the day's cost an answer is a small one
-  const small = dailyCostDecision(spent, env.config.chatMaxCostUsd, env.config.orgDailyCostUsd, now)
+  const small = dailyCostDecision(spent, env.config.chatMaxCostUsd, dayUsd, now)
   if (small.allowed) return env.config.chatMaxCostUsd
-  throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
-    details: { limitKey: DAILY_COST_LIMIT_KEY, limit: small.limitUsd, used: usd(small.spentUsd), resetsAt: small.resetsAt.toISOString() },
-  })
+  throw dayCostRefusal("The organisation's agents reached today's cost limit.", small, true)
 }
 
 const oneLine = (text: string): string => text.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' ').replace(/ +/g, ' ').trim()

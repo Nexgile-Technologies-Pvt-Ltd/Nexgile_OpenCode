@@ -136,6 +136,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'open_point_links.created_by',
     'open_points.created_by',
     'open_points.decided_by',
+    'org_agent_limits.updated_by',
     'org_ai_connections.updated_by',
     'org_ai_policies.updated_by',
     'org_domains.created_by',

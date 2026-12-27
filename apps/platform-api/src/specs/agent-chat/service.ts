@@ -59,6 +59,7 @@ import {
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { furtherBlocks } from '@nexgile/spec-editor'
 import { codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
+import { agentLimit } from '../../agent-limits/limits.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { applyFeedbackChange } from '../../feedback/agent-changes.ts'
@@ -95,7 +96,7 @@ import { createContract } from '../contracts/store.ts'
 import { chatTitles, extractSourceOf, linkedTitles, lockExtraction, planMadeTitles, planTitleKey, titleKey } from '../work-items/extract.ts'
 import { lockImport, ticketsAt } from '../../trackers/groups.ts'
 import { createPhase } from '../work-items/views.ts'
-import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
+import { agentDayLimit, agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { refuseUnofferedModel, turnModelOf } from './models.ts'
 import { resolveCitations } from './citations.ts'
@@ -403,12 +404,13 @@ async function refuseGuestTurns(env: AgentChatEnv, tx: OrgTx, userId: string, no
 /** SAG-01: 429 `rate_limited` once the person asked for their answers of the day (`waiting`: AGT-9's queued ones too). */
 export async function refuseDailyTurns(env: AgentChatEnv, tx: OrgTx, userId: string, nowMs: number, waiting = 0): Promise<void> {
   await refuseGuestTurns(env, tx, userId, nowMs, waiting)
-  const turns = dailyTurnsDecision((await personTurnsToday(tx, userId, nowMs)) + waiting, env.config.chatTurnsPerPersonPerDay, nowMs)
+  const limit = await agentLimit(tx, 'answersPerPerson', env.config.chatTurnsPerPersonPerDay)
+  const turns = dailyTurnsDecision((await personTurnsToday(tx, userId, nowMs)) + waiting, limit, nowMs)
   if (turns.allowed) return
   refused(env, tx.orgId, 'chat_turns_daily')
   throw new ApiError('rate_limited', undefined, {
     headers: { 'Retry-After': String(turns.retryAfterSeconds) },
-    details: { retryAfterSeconds: turns.retryAfterSeconds, limit: env.config.chatTurnsPerPersonPerDay, resetsAt: turns.resetsAt.toISOString(), reason: 'person_day' },
+    details: { retryAfterSeconds: turns.retryAfterSeconds, limit, resetsAt: turns.resetsAt.toISOString(), reason: 'person_day' },
   })
 }
 
@@ -443,13 +445,11 @@ export async function turnRoom(
   await refuseDailyTurns(env, tx, userId, nowMs)
   // BRN-1.1: a turn that runs a workflow skill has the workflow's raised caps while the day's cost leaves room
   const workflow = workflowSkillsOn(env, tx.orgId, userId) ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId, { plans, task }) : null
-  const limits = { ...env.config, orgDailyCostUsd: dailyCostLimitUsd(env, hosted) }
-  const { caps, spend, fellBack } = decideTurnCaps(limits, workflow, await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted }), nowMs)
+  const day = await agentDayLimit(tx, env, hosted)
+  const { caps, spend, fellBack } = decideTurnCaps({ ...env.config, orgDailyCostUsd: day.limitUsd }, workflow, await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted }), nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
-    throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
-      details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
-    })
+    throw dayCostRefusal("The organisation's agents reached today's cost limit.", spend, day.raisable)
   }
   if (hosted) await refusePastHostedPlanCap(env, tx, caps.maxCostUsd, null)
   return { caps, fellBack }
@@ -479,7 +479,7 @@ export async function raiseTurnCaps(env: AgentChatEnv, turn: AgentChatTurnStart)
         await lockOrgAgentJobs(tx)
         // what this answer holds already is part of what it gets
         const spent = Math.max(0, (await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted })) - turn.maxCostUsd)
-        const { caps } = decideTurnCaps({ ...env.config, orgDailyCostUsd: dailyCostLimitUsd(env, hosted) }, workflow, spent, nowMs)
+        const { caps } = decideTurnCaps({ ...env.config, orgDailyCostUsd: (await agentDayLimit(tx, env, hosted)).limitUsd }, workflow, spent, nowMs)
         if (caps.workflow === null) return null
         if (hosted) await refusePastHostedPlanCap(env, tx, caps.maxCostUsd, null)
         await keepMaxCost(tx, turn.messageId, caps.maxCostUsd)
@@ -711,12 +711,11 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
   const ready = await refuseWhenNotReady(tx, input.projectId, env.hostedModel)
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel }), input.maxCostUsd, dailyCostLimitUsd(env, ready.hostedModel), nowMs)
+  const day = await agentDayLimit(tx, env, ready.hostedModel)
+  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel }), input.maxCostUsd, day.limitUsd, nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
-    throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
-      details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
-    })
+    throw dayCostRefusal("The organisation's agents reached today's cost limit.", spend, day.raisable)
   }
   if (ready.hostedModel) await refusePastHostedPlanCap(env, tx, input.maxCostUsd, null)
   const context = input.context && (await readableContext(tx, readerOf(env, tx.orgId, input.userId, input.projectId), input.context)) ? input.context : null
@@ -776,12 +775,11 @@ export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, 
   const hosted = await turnOnHostedModel(env, tx, chat, input.userId, ready.hostedModel)
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted }), input.maxCostUsd, dailyCostLimitUsd(env, hosted), nowMs)
+  const day = await agentDayLimit(tx, env, hosted)
+  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted }), input.maxCostUsd, day.limitUsd, nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
-    throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
-      details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
-    })
+    throw dayCostRefusal("The organisation's agents reached today's cost limit.", spend, day.raisable)
   }
   if (hosted) await refusePastHostedPlanCap(env, tx, input.maxCostUsd, null)
   const context = chat.context && (await readableContext(tx, readerOf(env, tx.orgId, input.userId, input.projectId), chat.context)) ? chat.context : null

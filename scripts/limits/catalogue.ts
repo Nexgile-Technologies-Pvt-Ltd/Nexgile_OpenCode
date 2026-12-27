@@ -20,6 +20,7 @@ import {
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_LIMITS,
   AGENT_JOB_LIMITS,
+  type AgentLimitName,
   AI_CONNECTIONS_PER_ORG,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
@@ -196,11 +197,13 @@ import {
   CODE_IMPORT_LIMITS,
   CODE_UPLOAD_LIMITS,
   WORKSPACE_UPLOADS_MAX,
+  isAgentLimitInUsd,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
 import { CODE_RELEASE_LIMITS } from '../../packages/protocol/src/code-releases.ts'
 import { DESCRIBE_CHAPTERS_MAX, DESCRIBE_CHAPTERS_TEXT_CHARS } from '../../packages/shared/src/specs/describe-chapters.ts'
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
+import { agentLimitBounds } from '../../apps/platform-api/src/agent-limits/limits.ts'
 import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts'
 import { DESCRIBED_FROM_CHARS } from '../../apps/platform-api/src/knowledge/outline/outline.ts'
 import { OWNER_LOOK_UP_LIMITS } from '../../apps/platform-api/src/knowledge/owners/look-up.ts'
@@ -929,6 +932,7 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
         over: '400 `validation_failed`',
         owner: 'WEB-17',
       },
+      ...agentLimitRows(c),
     ],
   }
 }
@@ -2226,6 +2230,29 @@ function automationRows(c: PlatformConfig): Limit[] {
     },
     { what: 'Depth of a chain of automations (work of one automation firing another)', key: 'run', limit: `${num(L.maxChainDepth)}`, window: '—', over: skipped('loop_guard'), owner: 'SAG-04' },
     { what: 'Refusals in a row (a cost limit, an action its run-as person may not take)', key: 'automation', limit: num(L.failuresToPause), window: '—', over: 'the automation is paused `failing`; its creator, run-as person and the project\'s admins are told', owner: 'SAG-04' },
+  ]
+}
+
+/** What an organisation's owners and admins may set for its agents at most; the limits themselves are under Specs. */
+function agentLimitRows(c: PlatformConfig): Limit[] {
+  const { min, max } = agentLimitBounds(c)
+  const row = (name: AgentLimitName, what: string, variable: string): Limit => ({
+    what: `The most an organisation may set for ${what} ([organisation-ai.md](organisation-ai.md#what-agents-may-spend))`,
+    key: 'organisation',
+    limit: withVariable(isAgentLimitInUsd(name) ? `${max[name].toFixed(2)} USD` : num(max[name]), variable),
+    window: '—',
+    over: name === 'specsDayUsd' ? `400 \`validation_failed\`, as for less than ${min[name].toFixed(2)} USD` : '400 `validation_failed`',
+    owner: 'WEB-17',
+    variables: [variable],
+  })
+  return [
+    row('specsDayUsd', "a day's agent cost of Specs and Studio", 'AGENT_LIMITS_MAX_SPECS_DAY_USD'),
+    row('recoveryDayUsd', "a day's long recovery runs", 'AGENT_LIMITS_MAX_RECOVERY_DAY_USD'),
+    row('runsDayUsd', "a day's cloud runs", 'AGENT_LIMITS_MAX_RUNS_DAY_USD'),
+    row('runUsd', 'the budget of one cloud run', 'AGENT_LIMITS_MAX_RUN_USD'),
+    row('runsAtOnce', 'cloud runs at once', 'AGENT_LIMITS_MAX_RUNS_AT_ONCE'),
+    row('jobsAtOnce', 'agent jobs at once', 'AGENT_LIMITS_MAX_JOBS_AT_ONCE'),
+    row('answersPerPerson', 'what one person asks the agents in a day', 'AGENT_LIMITS_MAX_ANSWERS_PER_PERSON'),
   ]
 }
 

@@ -13,6 +13,8 @@ import { guestPass } from './helpers/isolation.ts'
 import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from './helpers/two-orgs.ts'
 
 const FOR_THEM: Record<string, string> = {
+  'ai.agentLimits.get': 'limits: what the agents may spend',
+  'ai.agentLimits.put': 'limits: save it',
   'ai.connections.list': 'limits: the names of the connections the policies choose between, as a viewer sees them',
   'ai.policy.get': 'limits: the policies',
   'ai.policy.put': 'limits: save them',

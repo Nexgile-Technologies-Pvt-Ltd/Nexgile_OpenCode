@@ -1626,6 +1626,15 @@ describe('cancel', () => {
   })
 })
 
+/** What the organisation's administrator set under Settings > AI. */
+async function setAgentLimits(app: WorldApp, own: Record<string, number>): Promise<void> {
+  const path = `/api/v1/orgs/${A}/agent-limits`
+  const { version } = (await app.call(P.admin, 'GET', path)).body.agentLimits
+  const none = { specsDayUsd: null, recoveryDayUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: null, jobsAtOnce: null, answersPerPerson: null }
+  const res = await app.call(P.admin, 'PUT', path, { expectedVersion: version, own: { ...none, ...own } })
+  if (res.status !== 200) throw new Error(`${res.status} ${res.text}`)
+}
+
 // ── A13, A14: the day's cost and the person's hour ──────────────────────────
 
 describe("the day's cost and the person's hour", () => {
@@ -1654,6 +1663,36 @@ describe("the day's cost and the person's hour", () => {
       await cancelActive()
     } finally {
       cfg.orgDailyCostUsd = DEFAULTS.orgDailyCostUsd
+    }
+  })
+
+  test("what an administrator sets holds instead of the service's number: for the day, whose refusal says that it can be raised, and for the jobs at once", async () => {
+    await cancelActive()
+    try {
+      const made = await Promise.all(Array.from({ length: 3 }, () => newSpec()))
+      const app = freshApp()
+      const ask = (i: number) => create(P.editor, { kind: 'draft', target: 'requirements', specId: made[i]!.specId }, undefined, app)
+      const spent = await w.t.db.withOrg(A, (tx) => agentSpendToday(tx, A, w.clock.now))
+      const room = Math.ceil(spent * 100) / 100
+      await setAgentLimits(app, { specsDayUsd: room + 1.5, jobsAtOnce: 1 })
+      expect((await ask(0)).status).toBe(202)
+      const refused = await ask(1)
+      expect([refused.status, refused.body.error.details]).toEqual([402, { limitKey: 'specs.agent.daily_cost', limit: room + 1.5, used: expect.any(Number), resetsAt: expect.any(String), raisable: true }])
+
+      await setAgentLimits(app, { specsDayUsd: room + 4, jobsAtOnce: 1 })
+      expect((await ask(1)).status).toBe(202)
+      // one at once, where the service lets three work
+      script = () => null
+      await runQueued()
+      const active = async () => ((await w.t.admin`select count(*)::int as n from agent_jobs where org_id = ${A} and status in ('dispatched', 'running')`) as Array<{ n: number }>)[0]!.n
+      expect(await active()).toBe(1)
+      await setAgentLimits(app, { specsDayUsd: room + 4 })
+      await w.t.admin`update jobs set run_at = now() where kind = ${DISPATCH_JOB} and status = 'queued'`
+      await runQueued()
+      expect(await active()).toBe(2)
+    } finally {
+      await cancelActive()
+      await w.t.admin`delete from org_agent_limits where org_id = ${A}`
     }
   })
 

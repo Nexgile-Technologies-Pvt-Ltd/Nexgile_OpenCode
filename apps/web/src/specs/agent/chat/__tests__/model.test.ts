@@ -29,6 +29,7 @@ describe('a refused request', () => {
     expect(chatProblem(err('not_found', 404))).toEqual({ key: 'specs.agent.errors.gone' })
     expect(en('specs.agent.chat.errors.contextGone')).toContain('×')
     expect(chatProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost' }))).toEqual({ key: 'specs.agent.chat.errors.dailyLimit' })
+    expect(chatProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost', raisable: true }))).toEqual({ key: 'specs.agent.errors.dailyCostRaisable' })
     expect(en('specs.agent.chat.errors.featureDisabled')).toBe('Ask the agent is turned off for now.')
   })
 
@@ -37,7 +38,7 @@ describe('a refused request', () => {
     expect(en('specs.agent.chat.errors.tooMany', { minutes: 2 })).toBe('Too many requests in a short while. Try again in 2 min.')
     // #1116: the person's answers of the day used up is said as such, not as "many agent jobs in the last hour … in 942 min"
     expect(chatProblem(err('rate_limited', 429, { reason: 'person_day', limit: 60, retryAfterSeconds: 56_520 }, 56_520))).toEqual({ key: 'specs.agent.errors.personDay', values: { count: 60 } })
-    expect(en('specs.agent.errors.personDay', { count: 60 })).toBe('You used your 60 answers of today. A new day starts at midnight UTC.')
+    expect(en('specs.agent.errors.personDay', { count: 60 })).toBe('You used your 60 answers of today. A new day starts at midnight UTC. An Owner or Admin can raise the number under Settings, AI.')
     expect(chatProblem(err('rate_limited', 429, { reason: 'guest_month', limit: 20 }, 9_000))).toEqual({ key: 'specs.agent.errors.guestMonth', values: { count: 20 } })
     expect(chatProblem(err('not_found', 404)).key).toBe('specs.agent.errors.gone')
     expect(chatProblem(err('network', 0))).toEqual({ key: 'specs.agent.errors.offline', retryable: true })

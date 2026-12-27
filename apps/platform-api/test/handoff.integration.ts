@@ -947,6 +947,51 @@ describe('refusals', () => {
     }
   })
 
+  test("an administrator's own limits hold for the next run; raised, the runs that waited start, and one that waits with more than a whole day has now gets that day", async () => {
+    await stopActive()
+    const path = `/api/v1/orgs/${A}/agent-limits`
+    const none = { specsDayUsd: null, recoveryDayUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: null, jobsAtOnce: null, answersPerPerson: null }
+    const set = async (own: Record<string, number>) => {
+      const { version } = (await api.call(P.owner, 'GET', path)).body.agentLimits
+      const res = await api.call(P.owner, 'PUT', path, { expectedVersion: version, own: { ...none, ...own } })
+      expect(res.status).toBe(200)
+      return res.body.agentLimits
+    }
+    const options = async (key: string) => (await api.call(P.dana, 'GET', `/api/v1/orgs/${A}/work-items/${key}/cloud-run-options`)).body
+    try {
+      expect((await set({ runsAtOnce: 1, runUsd: 8 })).today.runsAtOnce).toBe(0)
+      const { key } = await newItem()
+      expect(await options(key)).toMatchObject({ defaultBudgetUsd: 5, maxBudgetUsd: 8 })
+      const over = await create(P.dana, key, { budgetUsd: 9 })
+      expect([over.status, over.body.error.details]).toEqual([422, { max: 8 }])
+      const first = await created(P.dana, key, { budgetUsd: 8 })
+      const [second, third] = [await created(P.dana, (await newItem()).key, { budgetUsd: 8 }), await created(P.dana, (await newItem()).key)]
+      expect([first.heldBy, second.heldBy, third.heldBy]).toEqual([null, 'active_runs', 'active_runs'])
+      expect((await api.call(P.owner, 'GET', path)).body.agentLimits.today).toMatchObject({ runsAtOnce: 1, runsHeld: 2 })
+
+      // raised: both start at once, without anybody doing anything
+      await room()
+      await set({ runsAtOnce: 3, runUsd: 8 })
+      expect(await room()).toEqual([null])
+      expect([(await runRow(second.id))!.heldBy, (await runRow(third.id))!.heldBy]).toEqual([null, null])
+      expect((await jobsOf(second.id)).filter((kind) => kind !== WAITING_JOB)).toEqual([DISPATCH_JOB, WATCHDOG_JOB])
+
+      // a day of 4 USD after a run with 8 began to wait: it would never have room
+      await set({ runsAtOnce: 3 })
+      const waiting = await created(P.dana, (await newItem()).key, { budgetUsd: 8 })
+      expect(waiting).toMatchObject({ heldBy: 'active_runs', budgetUsd: 8 })
+      await stopActive()
+      await w.t.admin`update work_item_runs set status = 'queued', finished_at = null, held_by = 'active_runs', error_code = null where id = ${waiting.id}`
+      const spentToday = (await api.call(P.owner, 'GET', path)).body.agentLimits.today.runsDayUsd as number
+      await set({ runsDayUsd: Math.round((spentToday + 4) * 100) / 100, runUsd: 4 })
+      await room()
+      expect((await runRow(waiting.id))!).toMatchObject({ heldBy: null, budgetUsd: 4 })
+    } finally {
+      await w.t.admin`delete from org_agent_limits where org_id = ${A}`
+      await stopActive()
+    }
+  })
+
   test('a held run whose item is finished meanwhile ends, and a limit on what waits keeps the queue bounded', async () => {
     await stopActive()
     cfg.activePerOrg = 1

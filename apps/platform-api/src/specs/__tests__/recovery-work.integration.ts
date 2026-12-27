@@ -598,6 +598,22 @@ describe('what a run may cost (RPO-7.2)', () => {
     expect(problems).toEqual([])
   })
 
+  test('an administrator raises the limit of a day: a run that paused for it goes on the same day, by itself', async () => {
+    script = (t) => (t.place === 'merge' ? noMerge : { ...(usual(t) as Act), costUsd: 3 })
+    try {
+      await w.t.admin`insert into org_agent_limits (org_id, recovery_day_usd, version, updated_at) values (${A}, 6, 1, now()) on conflict (org_id) do update set recovery_day_usd = 6`
+      const id = await started(areasOf(3))
+      await work(id)
+      expect(await run(id)).toMatchObject({ state: 'paused', pause: 'daily_limit', spentUsd: 3 })
+      await w.t.admin`update org_agent_limits set recovery_day_usd = 100 where org_id = ${A}`
+      w.clock.now += 16 * MINUTE
+      await work(id)
+      expect(await run(id)).toMatchObject({ state: 'done', spentUsd: 9.1 })
+    } finally {
+      await w.t.admin`delete from org_agent_limits where org_id = ${A}`
+    }
+  })
+
   test('two runs at once never take the same last dollars of a day', async () => {
     Object.assign(limits, { orgDailyCostUsd: 14 })
     script = (t) => (t.place === 'merge' ? noMerge : { ...(usual(t) as Act), costUsd: 5 })

@@ -215,6 +215,9 @@ The thread runs under the project's thread approvals in your workspace, as any t
 | The organisation's day (UTC) | 200 USD (`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD`): what finished runs spent plus the whole budget of each run that started and has not ended | The run waits for its turn and starts when there is enough left for it, or on the next day |
 | The organisation's runs that wait | 500 | "500 cloud runs of the organisation wait already." |
 
+The budget of a run, the runs at once and the organisation's day are the service's numbers. An owner or admin can set others under
+Settings > AI: [what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend).
+
 A run that waits for its turn starts by itself, the oldest first. One whose budget does not fit into what is left of the day
 lets a smaller one pass. It can be stopped like any other, and it ends after 30 days without a start. The item's page and the
 plan say what it waits for. An automation's run does not wait: it is refused, and the automation tries again at its next time.

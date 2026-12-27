@@ -555,6 +555,9 @@
   "open_points": {
     "optional": true
   },
+  "org_agent_limits": {
+    "optional": true
+  },
   "org_ai_connection_workspaces": {
     "optional": true
   },

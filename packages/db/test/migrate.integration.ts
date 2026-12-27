@@ -232,6 +232,7 @@ describe('bun run db:migrate', () => {
       'open_point_links',
       'open_point_sides',
       'open_points',
+      'org_agent_limits',
       'org_ai_connection_workspaces',
       'org_ai_connections',
       'org_ai_policies',

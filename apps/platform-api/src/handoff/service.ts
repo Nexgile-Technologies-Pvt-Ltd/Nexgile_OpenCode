@@ -26,6 +26,7 @@ import { createJobQueue, sqlState } from '@nexgile/db'
 import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, CLOUD_RUN_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, type CloudRunMode, type CloudRunStatus } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { CLOUD_TASK_PROMPT_MAX, cloudTaskThreadTitle, workItemSyncText } from '@nexgile/shared/threads/work-items'
+import { handoffConfigOf } from '../agent-limits/limits.ts'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import type { AuditSink } from '../audit/sink.ts'
 import type { HandoffConfig } from '../config.ts'
@@ -368,7 +369,8 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
     items.push(row)
   }
   const item = items[0]!
-  const budget = runBudget(input.source === 'person' ? budgetBounds(env.config) : env.config, input.budgetUsd)
+  const config = await handoffConfigOf(tx, env.config)
+  const budget = runBudget(input.source === 'person' ? budgetBounds(config) : config, input.budgetUsd)
   const slugs = sourceSlugs(input.enabledSourceSlugs)
   await checkWorkspace(tx, input.workspaceId, input.requestedBy)
   const repository = await runRepository(tx, { workspaceId: input.workspaceId, repositoryId: input.repositoryId, projectId: item.projectId })
@@ -397,7 +399,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
   const waits = !input.force && waitsFor.length > 0
   if (input.source === 'person' && !input.rateChecked) await checkPersonRate(env, tx, input.requestedBy, nowMs)
   // one that waits for other work takes no place yet: it looks for one when that is done
-  const room = waits ? null : await noRoomFor(env.config, tx, budget, nowMs)
+  const room = waits ? null : await noRoomFor(config, tx, budget, nowMs)
   if (room && input.source === 'automation') refuseForRoom(env, tx.orgId, room)
   if (waits || room) await checkMayWait(env, tx)
 
@@ -505,7 +507,8 @@ export async function createCloudTaskRun(env: HandoffEnv, tx: OrgTx, input: Crea
   }
   const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
   if (!prompt || prompt.length > CLOUD_TASK_PROMPT_MAX) throw invalid('prompt', `must be 1 to ${CLOUD_TASK_PROMPT_MAX} characters`)
-  const budget = runBudget(env.config, input.budgetUsd)
+  const config = await handoffConfigOf(tx, env.config)
+  const budget = runBudget(config, input.budgetUsd)
   const slugs = sourceSlugs(input.enabledSourceSlugs)
   await checkWorkspace(tx, input.workspaceId, input.requestedBy)
   const repository = await runRepository(tx, { workspaceId: input.workspaceId, repositoryId: input.repositoryId, projectId: input.projectId })
@@ -513,7 +516,7 @@ export async function createCloudTaskRun(env: HandoffEnv, tx: OrgTx, input: Crea
 
   const nowMs = env.now()
   await lockOrgHandoff(tx)
-  const room = await noRoomFor(env.config, tx, budget, nowMs)
+  const room = await noRoomFor(config, tx, budget, nowMs)
   if (room) refuseForRoom(env, tx.orgId, room)
   const id = Bun.randomUUIDv7()
   const at = new Date(nowMs)
