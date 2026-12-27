@@ -69,7 +69,7 @@ export function documentFileHandlers(deps: AppDeps): Handlers<typeof SPECS_DOCUM
         const { tx } = orgScope(ctx)
         const { acceptRestricted, ...wanted } = body
         const { of } = wanted
-        const documentIds = 'module' in of ? (await combinedParts(tx, params.projectId, of.module, of.specIds)).flatMap((part) => part.documents.map((d) => d.id)) : []
+        const documentIds = 'module' in of ? (await combinedParts(tx, params.projectId, of.module, of)).flatMap((part) => part.documents.map((d) => d.id)) : []
         const leaving = 'specId' in of ? { specIds: [of.specId], projectDocuments: false } : { documentIds }
         await askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'download', params.projectId, leaving, acceptRestricted)
         return requestFile(tx, env, actorOf(ctx).userId, params.projectId, wanted as DocumentFileRequest)

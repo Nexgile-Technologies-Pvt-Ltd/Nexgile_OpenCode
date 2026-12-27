@@ -103,6 +103,10 @@ export interface DocFileItem {
   id: string
   /** The heading it is the first document of (a spec), or null. */
   group: string | null
+  /** DOC-7: the folders of the specification that begin before it, from the top, each with what belongs in it. */
+  chapters?: Array<{ level: number; text: string; about: string | null }>
+  /** DOC-7: how many levels its headings move down, below its folders and its spec; without it, as the whole file (`levelShift`). */
+  shift?: number
   title: string
   kind: SpecDocumentKind
   revision: number

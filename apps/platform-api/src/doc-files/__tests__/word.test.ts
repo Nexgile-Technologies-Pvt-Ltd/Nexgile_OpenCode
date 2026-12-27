@@ -283,6 +283,29 @@ describe('around the text', () => {
     expect(paragraphs.filter(([breaks]) => breaks).map(([, text]) => text)).toEqual(['Cart', 'Design', 'Pay'])
   })
 
+  test('DOC-7: folders are headings above what is in them, with their line, and only the first of what stands above a document begins a page', async () => {
+    const item = (id: string, more: Partial<FileItem>): FileItem => ({ id, group: null, title: id, revision: 1, line: null, blocks: async () => blocksOf('## Rules'), parts: async () => ({ comments: [], changes: null, pictures: new Map(), diagrams: new Map(), links: {}, videos: new Set<string>() }), ...more })
+    const made = await makeWord(HEAD, [
+      item('Overview', { chapters: [{ level: 1, text: '1 Product', about: 'What it is for.' }], shift: 1 }),
+      item('Requirements', { group: '1.1.1 Checkout', chapters: [{ level: 2, text: '1.1 Selling', about: null }], shift: 3 }),
+      item('Design', { chapters: [], shift: 3 }),
+      item('Notes', { chapters: [], shift: 0 }),
+    ], null)
+    const paragraphs = [...wordFile(made.bytes).xml('word/document.xml').matchAll(/<w:p>(?:(?!<\/w:p>).)*<\/w:p>/gs)].map(([p]) => ({
+      text: [...p.matchAll(/<w:t\b[^>]*>([^<]*)</g)].map((t) => t[1]).join(''),
+      style: /<w:pStyle w:val="([^"]+)"/.exec(p)?.[1] ?? '',
+      breaks: /<w:pageBreakBefore\/>/.test(p),
+    }))
+    const body = paragraphs.slice(paragraphs.findIndex((p) => p.breaks))
+    expect(body.filter((p) => p.text).map((p) => `${p.breaks ? '| ' : ''}${/^Heading\d$/.test(p.style) ? `${p.style.slice(-1)} ` : ''}${p.text}`)).toEqual([
+      '| 1 1 Product', 'What it is for.', '2 Overview', '3 Rules',
+      '| 2 1.1 Selling', '3 1.1.1 Checkout', '4 Requirements', '5 Rules',
+      '| 4 Design', '5 Rules',
+      '| 1 Notes', '2 Rules',
+    ])
+    expect(made.headings).toBe(11)
+  })
+
   test('links lead to a heading, to another document of the file, to an address, or nowhere', async () => {
     const markdown = '[here](#rate-limits) [there](pay.md) [out](https://x.example/) [app](design.md) [code](src/a.ts#L3) [script](javascript:alert(1))\n\n## Rate limits'
     const made = await word(markdown, { links: { 'pay.md': 'document:d1', 'design.md': 'https://app.example/o/a/specs/B/s/c/design' }, more: { Pay: 'x' } })

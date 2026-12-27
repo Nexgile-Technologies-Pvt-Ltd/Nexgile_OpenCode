@@ -76,6 +76,13 @@ each spec, and the headings in them. A heading opens its document at that place.
 titles and headings, and **Print** puts the index on paper or into a PDF. **Open as an index** in a folder's menu, or a click on a folder in the index,
 shows that part alone, with the numbers it has in the whole.
 
+## Take it with you
+
+**Complete specification**, under the filters, saves everything as one file in the order of the index: a heading for each folder with its number
+and its line, the project's documents, and every spec with its documents. It is Markdown, or [Word or PDF](word-and-pdf.md) through **Download as
+Word or PDF** beside it. The menu (⋯) of a folder, and **Download** on the page of the index, do the same for one folder, such as the part that a
+supplier or a review gets. What each file holds is in [Download as one file](repository.md#download-as-one-file).
+
 ## On the page of a spec or document
 
 Above the title stand its place and its neighbours: **Full index**, the folders above it (each opens the index there), its number, and the part

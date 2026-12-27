@@ -60,9 +60,11 @@ export const SPEC_ZIP_MEDIA_TYPE = 'application/zip'
 /**
  * What a one-file download holds (EDT-6), as the page that offers it shows it: `requirements` each spec's
  * requirements (or bugfix) document, `specs` each spec's documents (the Specs page), `product` the product and
- * steering documents (the Product page), `design` the system design documents (the Design page).
+ * steering documents (the Product page), `design` the system design documents (the Design page). DOC-7: `complete` the
+ * complete specification, all of these together. In a project with folders, `requirements`, `specs` and `complete` are in the
+ * order of the folders, each a chapter with its number.
  */
-export const COMBINED_DOWNLOAD_MODULES = ['requirements', 'specs', 'product', 'design'] as const
+export const COMBINED_DOWNLOAD_MODULES = ['requirements', 'specs', 'product', 'design', 'complete'] as const
 export type CombinedDownloadModule = (typeof COMBINED_DOWNLOAD_MODULES)[number]
 
 /** `module`, and for the spec modules the specs the page's filter shows (`specIds=a,b` or repeated; all when left out). */
@@ -75,6 +77,8 @@ export const CombinedDownloadQuery = z.strictObject({
     .transform((v) => (Array.isArray(v) ? v : [v]).flatMap((s) => s.split(',')).filter((s) => s !== ''))
     .pipe(z.array(Id).min(1).max(REPO_SYNC_LIMITS.specsPerTransfer, { message: `must list at most ${REPO_SYNC_LIMITS.specsPerTransfer} specs` }))
     .optional(),
+  /** DOC-7: one folder of the specification, with the folders in it (`requirements`, `specs`, `complete`); 404 when the project does not have it. */
+  folderId: Id.optional(),
   /** SCP-10: the text of one variant (`DE`, or `DE,PRO`) in place of the common one with its marks. */
   variant: SpecVariantParam.optional(),
 })

@@ -234,7 +234,7 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
         await deps.db.withOrg(
           params.orgId,
           async (tx) => {
-            const parts = await combinedParts(tx, params.projectId, wanted.module, wanted.specIds)
+            const parts = await combinedParts(tx, params.projectId, wanted.module, wanted)
             await askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'download', params.projectId, { documentIds: parts.flatMap((part) => part.documents.map((d) => d.id)) }, acceptRestricted)
           },
           { userId: actorOf(ctx).userId, name: 'specs.downloads.combined.ask' },

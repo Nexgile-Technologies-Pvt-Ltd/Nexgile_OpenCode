@@ -10,6 +10,9 @@
  * written as it was: a heading moved down one level is written in the canonical style (`##`), every other block byte
  * for byte.
  *
+ * A specification in folders (DOC-7) has a heading for each folder, with the line that says what belongs in it, and everything in the folder
+ * stands one level deeper. Six levels is what Markdown has: what would be deeper is at the sixth.
+ *
  * Links in the contents are the anchors GitHub, VS Code and most Markdown readers give headings (github-slugger's
  * rule: the heading's text in lower case, punctuation removed, spaces as `-`, and `-1`, `-2` … after a text seen
  * before), counted over every heading of the file in order, so each is unique and points at its own heading.
@@ -29,6 +32,8 @@ export interface CombinedDocument {
   title: string
   kind: SpecDocumentKind
   markdown: string
+  /** Its number in the specification (`2.1`), written before its heading. */
+  number?: string
 }
 
 /** Documents under one heading of their own (a spec and its documents). */
@@ -37,6 +42,15 @@ export interface CombinedGroup {
   documents: readonly CombinedDocument[]
 }
 
+/** A folder of the specification, with what is in it. */
+export interface CombinedFolder {
+  folder: string
+  /** What belongs in it. */
+  text: string | null
+  items: ReadonlyArray<CombinedItem>
+}
+export type CombinedItem = CombinedDocument | CombinedGroup | CombinedFolder
+
 export interface CombineInput {
   /** The file's `#` title. */
   title: string
@@ -44,14 +58,14 @@ export interface CombineInput {
   subtitle: string
   /** The contents' heading. */
   contentsHeading: string
-  items: ReadonlyArray<CombinedDocument | CombinedGroup>
+  items: ReadonlyArray<CombinedItem>
 }
 
 export interface CombinedFile {
   markdown: string
   /** The documents in it (a group's documents counted one by one). */
   documents: number
-  /** Each entry of the contents, in order: its depth (0 or 1), name and anchor. */
+  /** Each entry of the contents, in order: its depth (0 at the top), name and anchor. */
   contents: { depth: number; title: string; anchor: string }[]
 }
 
@@ -76,7 +90,9 @@ export class HeadingAnchors {
   }
 }
 
-const isGroup = (item: CombinedDocument | CombinedGroup): item is CombinedGroup => 'documents' in item
+const isGroup = (item: CombinedItem): item is CombinedGroup => 'documents' in item
+const isFolder = (item: CombinedItem): item is CombinedFolder => 'folder' in item
+const DEEPEST = 6
 
 /** A heading's text as a reader shows it: its texts, without the marks. */
 function headingText(node: JSONContent): string {
@@ -91,7 +107,7 @@ function headingText(node: JSONContent): string {
 }
 
 const text = (value: string): JSONContent[] => (value ? [{ type: N.text, text: value }] : [])
-const heading = (level: number, value: string): JSONContent => ({ type: N.heading, attrs: { level }, content: text(value) })
+const heading = (level: number, value: string): JSONContent => ({ type: N.heading, attrs: { level: Math.min(DEEPEST, level) }, content: text(value) })
 
 /** Every heading of a document in order (nested ones too: a reader anchors them all). */
 function headingsOf(nodes: readonly JSONContent[], out: JSONContent[] = []): JSONContent[] {
@@ -113,14 +129,18 @@ function prepare(doc: CombinedDocument, shift: number): PreparedDocument {
   const { doc: parsed } = parseSpecMarkdown(doc.markdown.replace(/\r\n?/g, '\n'), doc.kind)
   // front matter is settings, not text; an empty paragraph (the codec's, for blank lines before the first block) has none
   const blocks = (parsed.content ?? []).filter((block) => block.type !== N.frontMatter && !(block.type === N.paragraph && !block.content?.length))
+  const first = blocks[0]
+  const own = first?.type === N.heading && (Number(first.attrs?.level) || 1) === 1 && headingText(first) ? first : null
   for (const node of headingsOf(blocks)) {
-    const level = Math.min(6, Math.max(1, Number(node.attrs?.level) || 1) + shift)
+    const level = Math.min(DEEPEST, Math.max(1, Number(node.attrs?.level) || 1) + shift)
     // a heading moved down is written `##`: the setext form has two levels only
     if (level !== node.attrs?.level) node.attrs = { ...node.attrs, level, setext: false }
   }
-  const first = blocks[0]
-  if (first?.type === N.heading && first.attrs?.level === 1 + shift && headingText(first)) return { blocks, heading: first }
-  const added = heading(1 + shift, doc.title)
+  if (own) {
+    if (doc.number) own.content = [...text(`${doc.number} `), ...(own.content ?? [])]
+    return { blocks, heading: own }
+  }
+  const added = heading(1 + shift, doc.number ? `${doc.number} ${doc.title}` : doc.title)
   return { blocks: [added, ...blocks], heading: added }
 }
 
@@ -135,42 +155,50 @@ export function combineDocuments(input: CombineInput): CombinedFile {
   const contents: CombinedFile['contents'] = []
   const bodies: JSONContent[][] = []
   let documents = 0
-  for (const item of input.items) {
-    if (isGroup(item)) {
-      const groupHeading = heading(2, item.title)
-      contents.push({ depth: 0, title: item.title, anchor: anchors.next(headingText(groupHeading)) })
-      bodies.push([groupHeading])
-      for (const doc of item.documents) {
-        const prepared = prepare(doc, 2)
-        contents.push({ depth: 1, title: doc.title, anchor: anchors.next(headingText(prepared.heading)) })
-        for (const other of headingsOf(prepared.blocks)) if (other !== prepared.heading) anchors.next(headingText(other))
-        bodies.push(prepared.blocks)
-        documents++
-      }
-      continue
-    }
-    const prepared = prepare(item, 1)
-    contents.push({ depth: 0, title: item.title, anchor: anchors.next(headingText(prepared.heading)) })
+  const addDocument = (doc: CombinedDocument, shift: number, depth: number) => {
+    const prepared = prepare(doc, shift)
+    contents.push({ depth, title: doc.number ? `${doc.number} ${doc.title}` : doc.title, anchor: anchors.next(headingText(prepared.heading)) })
     for (const other of headingsOf(prepared.blocks)) if (other !== prepared.heading) anchors.next(headingText(other))
     bodies.push(prepared.blocks)
     documents++
   }
-
-  const entry = (e: (typeof contents)[number]): JSONContent => ({
-    type: N.listItem,
-    content: [{ type: N.paragraph, content: [{ type: N.text, text: e.title || e.anchor, marks: [{ type: N.link, attrs: { href: `#${e.anchor}`, title: null } }] }] }],
-  })
-  const list: JSONContent[] = []
-  for (const e of contents) {
-    if (e.depth === 0 || list.length === 0) {
-      list.push(entry(e))
-      continue
-    }
-    const parent = list[list.length - 1]!
-    const nested = parent.content!.find((c) => c.type === N.bulletList)
-    if (nested) nested.content!.push(entry(e))
-    else parent.content!.push({ type: N.bulletList, content: [entry(e)] })
+  const addHeading = (title: string, depth: number, below: JSONContent[] = []) => {
+    const added = heading(2 + depth, title)
+    contents.push({ depth, title, anchor: anchors.next(headingText(added)) })
+    bodies.push([added, ...below])
   }
+  const add = (items: ReadonlyArray<CombinedItem>, depth: number) => {
+    for (const item of items) {
+      if (isFolder(item)) {
+        addHeading(item.folder, depth, (item.text ?? '').split(/\r?\n/).flatMap((line) => (line.trim() ? [{ type: N.paragraph, content: text(line.trim()) }] : [])))
+        add(item.items, depth + 1)
+      } else if (isGroup(item)) {
+        addHeading(item.title, depth)
+        for (const doc of item.documents) addDocument(doc, 2 + depth, depth + 1)
+      } else addDocument(item, 1 + depth, depth)
+    }
+  }
+  add(input.items, 0)
+
+  /** The entries from `from` on that are at `depth` or deeper, as a list with lists in it. */
+  const listFrom = (from: number, depth: number): { list: JSONContent[]; next: number } => {
+    const list: JSONContent[] = []
+    let i = from
+    while (i < contents.length && contents[i]!.depth >= depth) {
+      const e = contents[i]!
+      const inside = listFrom(i + 1, e.depth + 1)
+      list.push({
+        type: N.listItem,
+        content: [
+          { type: N.paragraph, content: [{ type: N.text, text: e.title || e.anchor, marks: [{ type: N.link, attrs: { href: `#${e.anchor}`, title: null } }] }] },
+          ...(inside.list.length > 0 ? [{ type: N.bulletList, content: inside.list }] : []),
+        ],
+      })
+      i = inside.next
+    }
+    return { list, next: i }
+  }
+  const { list } = listFrom(0, 0)
 
   const head: JSONContent[] = [heading(1, input.title)]
   if (input.subtitle) head.push({ type: N.paragraph, content: [{ type: N.text, text: input.subtitle, marks: [{ type: N.italic }] }] })

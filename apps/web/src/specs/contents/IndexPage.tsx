@@ -23,6 +23,7 @@ import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { DOCUMENT_NAME_KEYS, phaseWords } from '../phase'
 import { PartIcon } from './ContentsTable'
 import { folderPath, partHref, partRows, type PartItem, type PartRow } from './model'
+import { downloadFolder, PartDownloadMenu, usePartDownloads } from './PartDownloads'
 import { contentsProblem } from './problems'
 import { useContents } from './useContents'
 import '../components/print-sheet.css'
@@ -90,6 +91,7 @@ const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerC
 function Index({ org, project, folderId, client }: { org: CurrentOrg; project: SpecProjectDetail; folderId: string | null; client: SpecsClient }) {
   const { t } = useTranslation()
   const { state, reload } = useContents(client, org.orgId, project.id)
+  const downloads = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
   const [chosenDepth, setDepth] = useState<IndexDepth | null>(null)
   const [text, setText] = useState('')
   const contents = state.status === 'ready' ? state.contents : null
@@ -191,7 +193,9 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
                 </select>
               </label>
               <SecondaryButton className="h-9 gap-2 px-2.5" onClick={() => window.print()} disabled={headings.left > 0} aria-disabled={headings.left > 0} data-index-print=""><Printer aria-hidden="true" className="size-4 shrink-0" />{t('specs.contents.index.print')}</SecondaryButton>
+              {!contents!.partial && <PartDownloadMenu downloads={downloads} folder={folder && rows[0] ? downloadFolder(rows[0]) : null} />}
             </div>
+            <SpecsProblemNotice problem={downloads.problem} />
             <p role="status" className={headings.left > 0 && headings.error === null ? 'text-label-sm text-muted-foreground print:hidden' : 'sr-only'}>{headings.left > 0 && headings.error === null ? t('specs.contents.index.reading', { count: headings.left }) : ''}</p>
             {headings.error !== null && <SpecsProblemNotice problem={contentsProblem(headings.error)} onRetry={headings.retry} />}
             <ol className="flex min-w-0 flex-col gap-2 [--index-step:0.5rem] sm:[--index-step:1.5rem] rounded-xl border border-border bg-raised p-4 text-label shadow-lift-1 sm:p-6 print:border-0 print:p-0 print:shadow-none" data-index-rows={shown.length} data-index-reading={headings.left}>

@@ -32,8 +32,8 @@ export type FileTarget =
    */
   | { of: 'document'; documentId: string; projectId: string; kind: SpecDocumentKind; shared: boolean; variants?: boolean }
   | { of: 'spec'; specId: string; projectId: string }
-  /** A page's documents, as "Download as one file" joins them; with more than one module, the person picks. `variant`: the one chosen on the page. */
-  | { of: 'page'; projectId: string; modules: readonly [CombinedDownloadModule, ...CombinedDownloadModule[]]; specIds?: readonly string[] | undefined; variant?: readonly string[] | undefined }
+  /** A page's documents, as "Download as one file" joins them; with more than one module, the person picks. `folder`: only what is in it (DOC-7). `variant`: the one chosen on the page. */
+  | { of: 'page'; projectId: string; modules: readonly [CombinedDownloadModule, ...CombinedDownloadModule[]]; specIds?: readonly string[] | undefined; folder?: { id: string; title: string } | undefined; variant?: readonly string[] | undefined }
   /** The list of a parity plan (RPL-1). */
   | { of: 'parity'; projectId: string; planId: string }
   /** A plan for a switch-over, or one run of it (RPL-5). */
@@ -54,7 +54,7 @@ export function partsFor(target: FileTarget): readonly DocumentFilePart[] {
   if (target.of === 'parity' || target.of === 'cutover') return []
   const holds = (page: ReadonlySet<CombinedDownloadModule>, kinds: ReadonlySet<SpecDocumentKind>) =>
     target.of === 'spec' || (target.of === 'document' ? kinds.has(target.kind) : target.modules.some((m) => page.has(m)))
-  const ofSpecs: ReadonlySet<CombinedDownloadModule> = new Set(['requirements', 'specs'])
+  const ofSpecs: ReadonlySet<CombinedDownloadModule> = new Set(['requirements', 'specs', 'complete'])
   const has: Record<DocumentFilePart, boolean> = {
     comments: true,
     suggestions: true,
@@ -77,7 +77,7 @@ export function askForFile(client: Pick<PlatformClient, 'call'>, orgId: string, 
   const include = choice.include.filter((part) => !hasVariant || !isOfCommonText(part))
   const options = { format: choice.format, include, timeZone: browserTimeZone() ?? 'UTC', ...(hasVariant ? { variant: [...choice.variant!] } : {}) }
   if (target.of === 'document') return client.call('specs.documentFiles.createForDocument', { params: { orgId, documentId: target.documentId }, body: options }, { idempotencyKey })
-  const of = target.of === 'spec' ? { specId: target.specId } : target.of === 'parity' ? { parityPlanId: target.planId } : target.of === 'cutover' ? { cutoverPlanId: target.planId, ...(target.runId ? { runId: target.runId } : {}) } : { module: choice.module ?? target.modules[0], ...(target.specIds ? { specIds: [...target.specIds] } : {}) }
+  const of = target.of === 'spec' ? { specId: target.specId } : target.of === 'parity' ? { parityPlanId: target.planId } : target.of === 'cutover' ? { cutoverPlanId: target.planId, ...(target.runId ? { runId: target.runId } : {}) } : { module: choice.module ?? target.modules[0], ...(target.specIds ? { specIds: [...target.specIds] } : {}), ...(target.folder ? { folderId: target.folder.id } : {}) }
   return client.call('specs.documentFiles.create', { params: { orgId, projectId: target.projectId }, body: { ...options, of } }, { idempotencyKey })
 }
 

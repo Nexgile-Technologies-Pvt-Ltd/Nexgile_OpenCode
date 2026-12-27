@@ -82,6 +82,7 @@ import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions } from '../repo/ProjectRepoActions'
 import { contentsAgent, useContentsAgentOn } from '../contents/ask-agent'
 import { ContentsView } from '../contents/ContentsView'
+import { usePartDownloads } from '../contents/PartDownloads'
 import { folderChoices } from '../contents/model'
 import { SetUpFolders } from '../contents/SetUpFolders'
 import { useContents } from '../contents/useContents'
@@ -304,6 +305,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   // a project without folders is offered them beside its list too; the contents have the same offer of their own
   const offersSetUp = !part && shownView === 'changes' && contents.status === 'ready' && contents.contents.enabled && contents.contents.mayEdit && !inFolders
   const isAgentOn = useContentsAgentOn(org.orgId)
+  const downloads = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
   const specsAgent = isAgentOn && !part && contents.status === 'ready' ? contentsAgent({ orgId: org.orgId, projectId: project.id }, contents.contents.specs.length, t) : null
 
   const [changes, setChanges] = useState(0)
@@ -415,6 +417,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
             onNewSpec={folderId => setCreating({ folderId })}
             onSetUp={part ? undefined : () => setSettingUp(true)}
             agent={specsAgent}
+            downloads={part ? null : downloads}
             download={part ? undefined : specIds => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready />}
           />
         )}

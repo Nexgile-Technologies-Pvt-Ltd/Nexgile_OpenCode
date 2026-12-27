@@ -43,11 +43,14 @@ describe('the request', () => {
     // SCP-10: the text of one variant; without a choice the address is as before
     await fetchCombined(c, { orgId: ORG_ID, projectId: PROJECT_ID, projectKey: 'LED', module: 'product', variant: ['DE', 'PRO'] })
     await fetchCombined(c, { orgId: ORG_ID, projectId: PROJECT_ID, projectKey: 'LED', module: 'product', variant: [] })
+    // DOC-7: one folder of the specification
+    await fetchCombined(c, { orgId: ORG_ID, projectId: PROJECT_ID, projectKey: 'LED', module: 'complete', folderId: A })
     expect(paths).toEqual([
       `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/download/combined?module=design`,
       `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/download/combined?module=requirements&specIds=${A}%2C${B}`,
       `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/download/combined?module=product&variant=DE%2CPRO`,
       `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/download/combined?module=product`,
+      `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/download/combined?module=complete&folderId=${A}`,
     ])
   })
 
@@ -90,9 +93,12 @@ describe('the pages', () => {
   const pair = (specIds: readonly string[] | undefined, isReady = true) =>
     render(createElement(SpecsCombinedDownload, { orgId: ORG_ID, projectId: PROJECT_ID, projectKey: 'LED', specIds, ready: isReady }))
 
-  test('the Specs page: the requirements or every document; the specs shown while a filter is on', () => {
+  test('the Specs page: the complete specification, the requirements or every document; the specs shown while a filter is on', () => {
     const all = pair(undefined)
-    expect(textOf(all)).toContain('Download as one file: Requirements All spec documents')
+    expect(textOf(all)).toContain('Download as one file: Complete specification Requirements All spec documents')
+    expect(all).toContain('data-combined-download="complete"')
+    // a filter shows specs: the project's own documents are in no such file
+    expect(pair([A])).not.toContain('data-combined-download="complete"')
     expect(all).toContain('role="group"')
     expect(all).toContain('data-combined-download="requirements"')
     expect(all).toContain('data-combined-download="specs"')

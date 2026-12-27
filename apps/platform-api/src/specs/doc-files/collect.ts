@@ -30,7 +30,7 @@ import { readableAttachment, type AttachmentRow } from '../attachments.ts'
 import { effectiveRole, findLiveDocumentProject, type SpecsCheck } from '../authz.ts'
 import { docOf, loadDocumentInTx } from '../collab/persistence.ts'
 import { listThreads, type ThreadView } from '../comments.ts'
-import { combinedParts, combinedTitle, type CombinedEntry, type CombinedPart } from '../repo-sync/combined.ts'
+import { combinedContents, combinedFileStem, combinedFileTitle, combinedParts, combinedTitle, foldersBegun, numbered, type ChosenFolder, type CombinedEntry, type CombinedPart } from '../repo-sync/combined.ts'
 import { listSources } from '../requirement-sources.ts'
 import { signatureGroup, standingSignatures } from '../signatures/print.ts'
 import { chosenVariant, variantFileName, type ChosenVariant } from '../variants/store.ts'
@@ -133,7 +133,10 @@ async function documentsOf(tx: OrgTx, check: SpecsCheck, userId: string, project
     return { project, parts: [{ spec, documents: [entry] }], title: `${spec.title}: ${combinedTitle(entry)}`, name: `${specSlug}-${entry.kind}` }
   }
   await check(tx, actor, 'document.read', { projectId })
-  const parts = 'specId' in of ? await combinedParts(tx, projectId, 'specs', [of.specId]) : await combinedParts(tx, projectId, of.module, of.specIds)
+  const { parts, folder }: { parts: CombinedPart[]; folder: ChosenFolder | null } = 'specId' in of
+    // a spec's own file is about the spec, wherever it is
+    ? { parts: (await combinedParts(tx, projectId, 'specs', { specIds: [of.specId] })).map(({ place: _, ...part }) => part), folder: null }
+    : await combinedContents(tx, projectId, of.module, of)
   const ids = parts.flatMap((part) => part.documents.map((d) => d.id))
   const [size] = await tx.named('specs.document_files.size')<{ bytes: number }>`
     select coalesce(sum(size_bytes), 0)::float8 as bytes from spec_documents where org_id = ${tx.orgId} and id = any(${`{${ids.join(',')}}`}::uuid[])`
@@ -144,15 +147,17 @@ async function documentsOf(tx: OrgTx, check: SpecsCheck, userId: string, project
     const [row] = await tx.named('specs.document_files.spec')<{ slug: string }>`select slug from specs where org_id = ${tx.orgId} and id = ${spec.id}`
     return { project, parts, title: spec.title, name: row!.slug }
   }
-  const words = { requirements: t('specs.docFiles.file.of.requirements'), specs: t('specs.docFiles.file.of.specs'), product: t('specs.docFiles.file.of.product'), design: t('specs.docFiles.file.of.design') }
-  return { project, parts, title: `${project.name}: ${words[of.module]}`, name: `${project.key.toLowerCase()}-${of.module}` }
+  const words = { requirements: t('specs.docFiles.file.of.requirements'), specs: t('specs.docFiles.file.of.specs'), product: t('specs.docFiles.file.of.product'), design: t('specs.docFiles.file.of.design'), complete: t('specs.docFiles.file.of.complete') }
+  return { project, parts, title: combinedFileTitle(project.name, folder, words[of.module]), name: combinedFileStem(project.key, of.module, folder) }
 }
 
 /** Fills `folder` for `maker.ts`; 404 and 422 as `resolveScope`. A parity plan's list: `parity.ts`. */
 export async function collectFile(env: CollectEnv, orgId: string, userId: string, projectId: string, request: DocumentsRequest, folder: string, t: Translate): Promise<Collected> {
   const inOrg = <T>(run: (tx: OrgTx) => Promise<T>) => env.db.withOrg(orgId, run, { userId, name: 'specs.document_files.collect' })
   const scope = await inOrg((tx) => resolveScope(tx, env.check, userId, projectId, request, t))
-  const entries = scope.parts.flatMap((part) => part.documents.map((document, i) => ({ document, spec: part.spec, first: i === 0 })))
+  // a spec without a document of this file is no part of it, so a folder begins with the first one that has some
+  const parts = scope.parts.filter((part) => part.documents.length > 0)
+  const entries = parts.flatMap((part, p) => part.documents.map((document, i) => ({ document, spec: part.spec, first: i === 0, place: part.place, chapters: i === 0 ? foldersBegun(parts[p - 1], part) : [] })))
   const one = entries.length === 1 && 'documentId' in request.of
   const inFile = new Set(entries.map((e) => e.document.id))
   const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: request.timeZone })
@@ -163,7 +168,7 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
   const signed: DocFileAppendix['groups'] = []
   const signatures = await inOrg((tx) => standingSignatures(tx, entries.flatMap((e) => (e.spec ? [e.document.id] : []))))
   let sample = ''
-  for (const [i, { document, spec, first }] of entries.entries()) {
+  for (const [i, { document, spec, first, place, chapters }] of entries.entries()) {
     const file = `document-${i + 1}.json`
     const { content, revision, words, leftIds } = await inOrg((tx) => readContent(tx, env, userId, document, request.include, scope.variant, dates, t))
     if (sample.length < DETECT_MAX_CHARS) sample += `${words.slice(0, DETECT_MAX_CHARS)}\n`
@@ -181,11 +186,13 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
     }
     items.push({
       id: document.id,
-      group: !one && spec && first ? spec.title : null,
+      group: !one && spec && first ? numbered(place?.number, spec.title) : null,
+      // DOC-7: the folders that begin here, and how deep it stands below them
+      ...(place ? { chapters: chapters.map((f) => ({ level: f.level, text: numbered(f.number, f.name), about: f.description })), shift: place.folders.length + (spec ? 1 : 0) } : {}),
       title: combinedTitle(document),
       kind: document.kind,
       revision,
-      line: one ? null : versionLine({ ...document, revision }, spec, t),
+      line: one ? null : [spec ? '' : place?.number, versionLine({ ...document, revision }, spec, t)].filter(Boolean).join(' · '),
       file,
     })
   }

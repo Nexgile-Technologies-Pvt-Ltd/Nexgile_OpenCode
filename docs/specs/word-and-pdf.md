@@ -11,7 +11,8 @@ link. The code is `apps/platform-api/src/specs/doc-files/` (who may ask, what go
 |---|---|
 | A document's page: **Download as Word or PDF** in the toolbar | That document |
 | A spec's page: **Download as Word or PDF** beside **Download spec** | The spec's requirements or bugfix, design and tasks documents |
-| The Specs, Product and Design pages: **Download as Word or PDF** beside **Download as one file** | The same documents as [the Markdown file](repository.md#download-as-one-file), with the same filter |
+| The Specs, Product and Design pages: **Download as Word or PDF** beside **Download as one file** | The same documents as [the Markdown file](repository.md#download-as-one-file), with the same filter. In a project with [folders](spec-folders.md) each folder is a heading above what is in it, in the contents of a Word file and among the bookmarks of a PDF too |
+| A folder of the specification: **Download as Word or PDF** in its menu (⋯), or in **Download** on the page of its index | What is in that folder and in the folders in it |
 | A [parity plan](parity.md#export): **Download as Word or PDF** beside **Export CSV** | The plan's numbers, what is open, and every feature and rule with its decision |
 | A [plan for a switch-over](switch-over.md), or a run of it: **Download as Word or PDF** on its page | The window, how to reach people, and each step with its time, who does it, how to check it and how to undo it; for a run also what happened and the log |
 

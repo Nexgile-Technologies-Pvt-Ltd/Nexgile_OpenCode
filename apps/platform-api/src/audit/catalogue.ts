@@ -4793,7 +4793,7 @@ export const AUDIT_ACTIONS = {
   'specs.repo.combined_downloaded': {
     targetType: 'spec_project',
     details: z.strictObject({ module: z.enum(COMBINED_DOWNLOAD_MODULES), documents: Count, bytes: Bytes }),
-    description: "A page's documents were downloaded as one Markdown file with a table of contents (requirements, specs, product or design documents): how many and the file's size, never their text.",
+    description: "A page's documents were downloaded as one Markdown file with a table of contents (requirements, specs, product or design documents, or the complete specification): how many and the file's size, never their text.",
     sample: { module: 'design', documents: 6, bytes: 48_213 },
   },
 

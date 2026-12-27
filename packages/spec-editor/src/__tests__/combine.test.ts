@@ -137,6 +137,49 @@ describe('combineDocuments', () => {
     expect(file.documents).toBe(3)
   })
 
+  it('DOC-7: a heading for each folder with its line, what is in it one level deeper, the numbers of the index before the titles', () => {
+    const file = combineDocuments({
+      ...base,
+      items: [
+        {
+          folder: '1 Product',
+          text: 'What it is *for*.',
+          items: [
+            { ...design('Overview', '# Overview\n\n## Goals\n'), number: '1.1' },
+            { folder: '1.2 Selling', text: null, items: [{ title: '1.2.1 Checkout', documents: [design('Requirements', '# Requirements Document\n\n## Introduction\n\n### Detail\n\n#### More\n')] }] },
+          ],
+        },
+        design('Notes', 'No title of its own.\n'),
+      ],
+    })
+    expect(headings(file.markdown)).toEqual([
+      '# Checkout: Design',
+      '## Contents',
+      '## 1 Product',
+      '### 1.1 Overview',
+      '#### Goals',
+      '### 1.2 Selling',
+      '#### 1.2.1 Checkout',
+      '##### Requirements Document',
+      '###### Introduction',
+      // Markdown has six levels
+      '###### Detail',
+      '###### More',
+      '## Notes',
+    ])
+    expect(file.contents).toEqual([
+      { depth: 0, title: '1 Product', anchor: '1-product' },
+      { depth: 1, title: '1.1 Overview', anchor: '11-overview' },
+      { depth: 1, title: '1.2 Selling', anchor: '12-selling' },
+      { depth: 2, title: '1.2.1 Checkout', anchor: '121-checkout' },
+      { depth: 3, title: 'Requirements', anchor: 'requirements-document' },
+      { depth: 0, title: 'Notes', anchor: 'notes' },
+    ])
+    // the line of a folder is words, not Markdown
+    expect(file.markdown).toContain('## 1 Product\n\nWhat it is \\*for\\*.\n')
+    expect(file.documents).toBe(3)
+  })
+
   it('names that read as Markdown are escaped in headings and in the contents', () => {
     const file = combineDocuments({ ...base, title: '# Not *a* [title]', items: [design('Issue #', ''), design('**bold** [x](y)', 'text')] })
     const read = headings(file.markdown)

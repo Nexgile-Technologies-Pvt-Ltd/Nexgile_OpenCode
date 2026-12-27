@@ -18,6 +18,7 @@ import type { ContentsAgent } from './ask-agent'
 import { ContentsTable, type RowAction } from './ContentsTable'
 import { DeleteFolderDialog, FolderDialog, MoveDialog } from './FolderDialogs'
 import { entryOf, isFiltered, NO_FILTER, partRows, pathNames, totalsOf, type PartFilter, type PartRow } from './model'
+import { downloadFolder, type PartDownloads } from './PartDownloads'
 import { contentsProblem } from './problems'
 import type { ContentsActions, ContentsState } from './useContents'
 import { closedAtStart, type ViewState } from './view-state'
@@ -44,11 +45,13 @@ export interface ContentsViewProps {
   onSetUp?: () => void
   /** What the agent can be asked from here; absent where it is not offered. */
   agent?: ContentsAgent | null
+  /** The downloads of one folder; absent where they are not offered. */
+  downloads?: PartDownloads | null
   /** The downloads for what shows: undefined for every spec. */
   download?(specIds: readonly string[] | undefined): ReactElement | null
 }
 
-export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, now, view, onView, onRetry, onNewSpec, onSetUp, agent = null, download }: ContentsViewProps) {
+export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, now, view, onView, onRetry, onNewSpec, onSetUp, agent = null, downloads = null, download }: ContentsViewProps) {
   const { t } = useTranslation()
   const [filter, setFilter] = useState<PartFilter>(NO_FILTER)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -95,6 +98,8 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
     else if (action === 'delete') setDialog({ is: 'delete', folder: row.folder! })
     else if (action === 'divide') agent?.divide(row.item!, null)
     else if (action === 'review') agent?.review(pathNames(contents.tree.folders, row.folder!.id), null)
+    else if (action === 'downloadOne') void downloads?.one(downloadFolder(row))
+    else if (action === 'downloadFile') downloads?.file(downloadFolder(row))
     else if (action === 'takeOut') void move({ entries: [entryOf(row)], to: null })
     else setDialog({ is: 'move', entries: [entryOf(row)] })
   }
@@ -172,6 +177,8 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
           <SecondaryButton className="h-8 gap-2 px-2.5" onClick={() => setSelected(new Set())} data-chosen-clear=""><X aria-hidden="true" className="size-4 shrink-0" />{t('specs.contents.chosen.clear')}</SecondaryButton>
         </div>
       )}
+      {downloads && <p role="status" className={downloads.busy ? 'text-label-sm text-muted-foreground' : 'sr-only'} data-contents-downloading={downloads.busy ? '' : undefined}>{downloads.busy ? t('specs.repo.combined.preparing') : ''}</p>}
+      <SpecsProblemNotice problem={downloads?.problem ?? null} />
       {rows.length > 0 && (
         <ContentsTable
           folders={contents.tree.folders}
@@ -182,6 +189,7 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
           mayEdit={mayEdit}
           mayCreate={mayCreate && contents.enabled}
           mayAsk={agent !== null}
+          mayDownload={downloads === null ? 'none' : downloads.files ? 'files' : 'one'}
           partial={contents.partial}
           now={now}
           selected={selected}

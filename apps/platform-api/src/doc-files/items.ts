@@ -16,7 +16,7 @@ export interface DocumentParts {
 }
 
 /** A document of the file (`DocFileItem`), with how to read it. */
-export interface FileItem extends Pick<DocFileItem, 'id' | 'group' | 'title' | 'revision' | 'line'> {
+export interface FileItem extends Pick<DocFileItem, 'id' | 'group' | 'chapters' | 'shift' | 'title' | 'revision' | 'line'> {
   /** Its blocks: read once for the contents and once for the text, so the file never holds every document. */
   blocks: () => Promise<readonly TreeBlock[]>
   parts: (blocks: readonly TreeBlock[]) => Promise<DocumentParts>
@@ -28,15 +28,21 @@ export const hasTitle = (blocks: readonly TreeBlock[]) => blocks[0]?.type === 'h
 /** How many levels the documents' headings move down: the specs of a set are headings of their own. */
 export const levelShift = (items: readonly Pick<FileItem, 'group'>[]) => (items.some((item) => item.group !== null) ? 1 : 0)
 
+/** The same for one document: in a specification with folders it says so itself, else it is `shift` of the whole file. */
+export const shiftOf = (item: Pick<FileItem, 'shift'>, shift: number) => item.shift ?? shift
+
 export interface FileHeading {
   level: number
   text: string
 }
 
 /** The headings a document has in the file, with those the file adds before it. */
-export function headingsOf(item: Pick<FileItem, 'group' | 'title'>, blocks: readonly TreeBlock[], shift: number): FileHeading[] {
+export function headingsOf(item: Pick<FileItem, 'group' | 'chapters' | 'shift' | 'title'>, blocks: readonly TreeBlock[], ofFile: number): FileHeading[] {
+  const shift = shiftOf(item, ofFile)
   return [
-    ...(item.group === null ? [] : [{ level: 1, text: item.group }]),
+    ...(item.chapters ?? []).map(({ level, text }) => ({ level, text })),
+    // a spec stands right above its documents
+    ...(item.group === null ? [] : [{ level: shift, text: item.group }]),
     ...(hasTitle(blocks) ? [] : [{ level: 1 + shift, text: item.title }]),
     ...headingsOfTree(blocks).map((h) => ({ level: h.level + shift, text: inlineText(h.inline).replace(/\s+/g, ' ').trim() })),
   ]

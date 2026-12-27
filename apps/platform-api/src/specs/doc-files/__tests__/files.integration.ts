@@ -12,7 +12,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
 import { attachmentUrl, DOCUMENT_FILE_LIMITS, DOCX_CONTENT_TYPE, type CreateDocumentFileSetBody, type DocumentFilePart, type SpecDocumentFile, type WordTemplateAnswer } from '@nexgile/platform-client'
 import { strFromU8, unzipSync, zipSync } from 'fflate'
 import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
@@ -23,6 +23,7 @@ import { createCapturingLogger } from '../../../observability/logger.ts'
 import { commentsEnv, createThread } from '../../comments.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { rebuildDocumentLinks } from '../../design-docs/store.ts'
+import { addFolder } from '../../folders/service.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { putShare, removeShare } from '../../shares.ts'
@@ -336,6 +337,30 @@ describe('several documents', () => {
     for (const [who, { file }] of [[P.viewer, specs], [P.owner, design]] as const) {
       expect(await told(who, project.id)).toEqual([{ type: 'specs.document_file.ready', payload: { projectId: project.id, projectKey: project.key, fileId: file.id } }])
     }
+  })
+})
+
+describe('DOC-7: a project with folders', () => {
+  test('the complete specification has its folders as headings with their numbers; one folder is a file of its own', async () => {
+    const project = await newProject()
+    const pay = await newSpec(project.id, 'Pay by card', { requirements: '# Requirements\n\nPAY-TEXT\n', design: '# Design\n\nBoxes.\n' })
+    const other = await newSpec(project.id, 'Stock count', { requirements: '# Requirements\n\nSTOCK-TEXT\n' })
+    const inOrg = <T>(run: (tx: OrgTx) => Promise<T>) => w.t.db.withOrg(A, run, { userId: P.owner.userId })
+    const shop = (await inOrg((tx) => addFolder(tx, sctx, actor(), project.id, { name: 'Shop', parentId: null, description: 'What customers use.' }))).folderId
+    const checkout = (await inOrg((tx) => addFolder(tx, sctx, actor(), project.id, { name: 'Checkout', parentId: shop, entries: [{ kind: 'spec', id: pay.id }] }))).folderId
+
+    const whole = await made(P.viewer, await ofSet(P.viewer, project.id, { module: 'complete' }, ['approvals', 'sources']))
+    expect(whole.file.fileName).toBe(`${project.key.toLowerCase()}-specification.docx`)
+    const at = ['1 Shop', 'What customers use.', '1.1 Checkout', '1.1.1 Pay by card', 'PAY-TEXT', 'Stock count', 'STOCK-TEXT'].map((text) => whole.word.paragraphs.lastIndexOf(text))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+
+    const { file, word } = await made(P.viewer, await ofSet(P.viewer, project.id, { module: 'complete', folderId: checkout }))
+    expect(file).toMatchObject({ documents: 3, fileName: `${project.key.toLowerCase()}-specification-1-1-checkout.docx` })
+    expect(word.text).toContain('1.1 Checkout: Specification')
+    expect(word.text).toContain('PAY-TEXT')
+    expect(word.text).not.toContain('STOCK-TEXT')
+    expect((await ofSet(P.viewer, project.id, { module: 'complete', folderId: other.id })).status).toBe(404)
   })
 })
 

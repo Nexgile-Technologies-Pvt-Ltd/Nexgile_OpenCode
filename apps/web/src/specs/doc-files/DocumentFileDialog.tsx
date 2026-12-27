@@ -35,6 +35,7 @@ const MODULE_KEYS: Record<CombinedDownloadModule, string> = {
   specs: 'specs.repo.combined.allDocuments',
   product: 'specs.docFiles.file.of.product',
   design: 'specs.docFiles.file.of.design',
+  complete: 'specs.repo.combined.complete',
 }
 
 /** The parts that carry people's names: the dialog says so once one is ticked. */
@@ -71,8 +72,10 @@ export function FileChoices({ target, format, include, module, disabled, variant
   const parts = partsFor(target)
   const isOut = (part: DocumentFilePart) => variant?.isChosen === true && isOfCommonText(part)
   const modules = target.of === 'page' ? target.modules : []
+  const folder = target.of === 'page' ? target.folder : undefined
   return (
     <>
+      {folder && <p className="text-label-sm wrap-anywhere" data-document-file-folder="">{t('specs.docFiles.ofFolder', { folder: folder.title })}</p>}
       <fieldset disabled={disabled} className="flex flex-col gap-1 text-label-sm">
         <legend className="mb-1 font-medium">{t('specs.docFiles.format.label')}</legend>
         {DOCUMENT_FILE_FORMATS.map((f) => (
@@ -88,7 +91,7 @@ export function FileChoices({ target, format, include, module, disabled, variant
           {modules.map((m) => (
             <label key={m} className="flex items-center gap-2">
               <input type="radio" className="size-4 shrink-0 accent-accent-solid" name={`${id}-module`} checked={module === m} onChange={() => onModule(m)} data-document-file-module={m} />
-              {t(MODULE_KEYS[m])}
+              {t(folder && m === 'complete' ? 'specs.docFiles.wholeFolder' : MODULE_KEYS[m])}
             </label>
           ))}
         </fieldset>

@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { HeadingAnchors, parseSpecMarkdown } from '@nexgile/spec-editor'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { addFolder } from '../../folders/service.ts'
 import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
 import { archiveProject, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { createSuggestion, decideSuggestion, suggestionsEnv } from '../../suggestions.ts'
@@ -255,6 +256,86 @@ describe('the Specs page', () => {
     // only the bug: its bugfix document is its requirements
     const onlyBug = await download(P.viewer, project.id, `module=requirements&specIds=${bug.id}`)
     expect(headingsOf(onlyBug.text)).toEqual([`# Ledger ${n - 1}: Requirements`, '## Contents', '## Crash on save', '### Bugfix Requirements Document', '#### Introduction'])
+  })
+})
+
+describe('DOC-7: a project with folders', () => {
+  const addTo = (projectId: string, name: string, parentId: string | null, description: string | null, entries: Array<{ kind: 'spec' | 'document'; id: string }>) =>
+    w.t.db.withOrg(A, async (tx) => (await addFolder(tx, sctx, actor(), projectId, { name, parentId, description, entries })).folderId, { userId: P.owner.userId })
+  const TEXTS = { requirements: '# Requirements Document\n\n## Introduction\n\nWords.\n', design: '# Design Document\n\nA list.\n', tasks: '# Implementation Plan\n\n- [ ] 1. Build it\n' }
+
+  test('the complete specification in the order of the contents: a heading for each folder, numbers, what is in no folder last, an empty folder left out', async () => {
+    const project = await newProject()
+    const overview = await designDoc(project.id, 'overview', 'System overview', 'overview', '# System overview\n\n## Parts\n')
+    const loose = await designDoc(project.id, 'billing', 'Billing service', 'service', 'Billing.\n')
+    const cart = await newSpec(project.id, 'Cart', 'feature', TEXTS)
+    const pay = await newSpec(project.id, 'Pay', 'feature', TEXTS)
+    const later = await newSpec(project.id, 'Later', 'feature', TEXTS)
+    const removed = await newSpec(project.id, 'Removed', 'feature', { requirements: '# Requirements Document\n\nREMOVED-SPEC\n' })
+    const system = await addTo(project.id, 'System', null, 'How it is built.', [{ kind: 'document', id: overview }])
+    const empty = await addTo(project.id, 'Nothing yet', system, null, [])
+    const shop = await addTo(project.id, 'Shop', null, null, [])
+    const checkout = await addTo(project.id, 'Checkout', shop, 'From the cart to the receipt.', [{ kind: 'spec', id: pay.id }, { kind: 'spec', id: removed.id }, { kind: 'spec', id: cart.id }])
+    await w.t.db.withOrg(A, (tx) => deleteSpec(tx, sctx, actor(), removed.id), { userId: P.owner.userId })
+
+    const whole = await download(P.viewer, project.id, 'module=complete')
+    expect(whole.status).toBe(200)
+    expect(whole.headers.get('content-disposition')).toContain(`filename="${project.key.toLowerCase()}-specification.md"`)
+    const words = headingsOf(whole.text)
+    expect(words).toEqual([
+      `# Ledger ${n}: Specification`,
+      '## Contents',
+      '## 1 System',
+      '### 1.1 System overview',
+      '#### Parts',
+      '## 2 Shop',
+      '### 2.1 Checkout',
+      '#### 2.1.1 Pay',
+      '##### Requirements Document',
+      '###### Introduction',
+      '##### Design Document',
+      '##### Implementation Plan',
+      '#### 2.1.2 Cart',
+      '##### Requirements Document',
+      '###### Introduction',
+      '##### Design Document',
+      '##### Implementation Plan',
+      ...words.slice(17),
+    ])
+    // in no folder: without a number, after everything that has one
+    expect(words.slice(17)).toEqual(expect.arrayContaining(['## Later', '## Billing service']))
+    expect(whole.text).toContain('## 1 System\n\nHow it is built.\n')
+    expect(whole.text).not.toContain('Nothing yet')
+    expect(whole.text).not.toContain('REMOVED-SPEC')
+    expectWorkingContents(whole.text)
+    expect(await lastAudit(P.viewer.userId)).toMatchObject({ details: { module: 'complete' } })
+
+    // the specs alone have the same order and numbers
+    const specs = await download(P.viewer, project.id, 'module=requirements')
+    expect(headingsOf(specs.text).filter((h) => !/Introduction|Requirements Document/.test(h))).toEqual([`# Ledger ${n}: Requirements`, '## Contents', '## 2 Shop', '### 2.1 Checkout', '#### 2.1.1 Pay', '#### 2.1.2 Cart', '## Later'])
+    const filtered = await download(P.viewer, project.id, `module=requirements&specIds=${cart.id},${later.id}`)
+    expect(headingsOf(filtered.text).filter((h) => !/Introduction|Requirements Document/.test(h)).slice(2)).toEqual(['## 2 Shop', '### 2.1 Checkout', '#### 2.1.2 Cart', '## Later'])
+
+    // one folder keeps the numbers it has in the whole, and says where it is
+    const one = await download(P.viewer, project.id, `module=complete&folderId=${checkout}`)
+    expect(headingsOf(one.text).filter((h) => !/Introduction|Document|Implementation/.test(h))).toEqual([`# Ledger ${n}: 2.1 Checkout: Specification`, '## Contents', '## 2 Shop', '### 2.1 Checkout', '#### 2.1.1 Pay', '#### 2.1.2 Cart'])
+    expect(one.headers.get('content-disposition')).toContain(`filename="${project.key.toLowerCase()}-specification-2-1-checkout.md"`)
+    expect(headingsOf((await download(P.viewer, project.id, `module=complete&folderId=${system}`)).text).slice(2)).toEqual(['## 1 System', '### 1.1 System overview', '#### Parts'])
+    expect((await download(P.viewer, project.id, `module=complete&folderId=${empty}`)).text).toStartWith(`# Ledger ${n}: 1.2 Nothing yet: Specification\n`)
+    expect(loose).toBeString()
+  })
+
+  test("another project's folder, and one that is not there, are not found; without folders the documents come first", async () => {
+    const project = await newProject()
+    const other = await newProject()
+    await designDoc(project.id, 'overview', 'System overview', 'overview', '# System overview\n')
+    await newSpec(project.id, 'Cart', 'feature', TEXTS)
+    const theirs = await addTo(other.id, 'Theirs', null, null, [])
+    for (const id of [theirs, crypto.randomUUID()]) expect((await download(P.owner, project.id, `module=complete&folderId=${id}`)).status).toBe(404)
+    expect((await download(P.owner, project.id, 'module=complete&folderId=1')).status).toBe(400)
+    const words = headingsOf((await download(P.owner, project.id, 'module=complete')).text)
+    expect(words.indexOf('## System overview')).toBeGreaterThan(1)
+    expect(words.slice(words.indexOf('## System overview'))).toEqual(['## System overview', '## Cart', '### Requirements Document', '#### Introduction', '### Design Document', '### Implementation Plan'])
   })
 })
 

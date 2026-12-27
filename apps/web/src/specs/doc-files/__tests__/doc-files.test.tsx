@@ -106,6 +106,18 @@ describe('the request', () => {
     ])
   })
 
+  test('DOC-7: a folder of the specification: only what is in it, and the dialog says which one', async () => {
+    const { client: c, sent } = client(json(file(), 202))
+    const folder: FileTarget = { of: 'page', projectId: PROJECT_ID, modules: ['complete', 'specs'], folder: { id: SPEC_ID, title: '2.1 Checkout' } }
+    await askForFile(c, ORG_ID, folder, { format: 'pdf', include: [] }, KEY)
+    expect(sent.map((s) => s.body)).toEqual([{ format: 'pdf', include: [], timeZone: expect.any(String), of: { module: 'complete', folderId: SPEC_ID } }])
+    // the specs of a folder have approvals and sources
+    expect(partsFor(folder)).toEqual(['comments', 'suggestions', 'approvals', 'sources'])
+    const html = render(createElement(FileChoices, { target: folder, format: 'docx', include: new Set(), module: 'complete', disabled: false, onFormat: () => {}, onInclude: () => {}, onModule: () => {} }))
+    expect(html).toContain('The file holds the folder 2.1 Checkout with everything in it.')
+    expect(html).toContain('Everything in the folder')
+  })
+
   test('SCP-10: the file of one variant is without comments and suggestions, which are about the common text', async () => {
     const { client: c, sent } = client(json(file(), 202))
     await askForFile(c, ORG_ID, SPEC, { format: 'docx', include: ['comments', 'suggestions', 'sources'], variant: ['DE', 'PRO'] }, KEY)

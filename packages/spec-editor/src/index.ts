@@ -56,7 +56,7 @@ export {
   type TreeTaskLine,
   type TreeText,
 } from './document-tree.ts'
-export { HeadingAnchors, combineDocuments, type CombineInput, type CombinedDocument, type CombinedFile, type CombinedGroup } from './combine.ts'
+export { HeadingAnchors, combineDocuments, type CombineInput, type CombinedDocument, type CombinedFile, type CombinedFolder, type CombinedGroup, type CombinedItem } from './combine.ts'
 export {
   FRONT_MATTER_EDIT_MAX_BYTES,
   FRONT_MATTER_MAX_ALIAS_COUNT,

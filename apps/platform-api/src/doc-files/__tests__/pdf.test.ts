@@ -290,6 +290,25 @@ describe('around the text', () => {
     ])
   })
 
+  test('DOC-7: folders are bookmarks above what is in them, with their line on the page', async () => {
+    const item = (id: string, more: Partial<FileItem>): FileItem => ({ id, group: null, title: id, revision: 1, line: null, blocks: async () => blocksOf('text'), parts: async () => ({ comments: [], changes: null, pictures: new Map(), diagrams: new Map(), links: {}, videos: new Set<string>() }), ...more })
+    const made = await makePdf(HEAD, [
+      item('Overview', { chapters: [{ level: 1, text: '1 Product', about: 'What it is for.' }], shift: 1 }),
+      item('Requirements', { group: '1.1.1 Checkout', chapters: [{ level: 2, text: '1.1 Selling', about: null }], shift: 3 }),
+      item('Notes', { chapters: [], shift: 0 }),
+    ], null)
+    const file = await pdfFile(made.bytes)
+    expect(flat(file.bookmarks)).toEqual([
+      { title: '1 Product', level: 1, page: 2 },
+      { title: 'Overview', level: 2, page: 2 },
+      { title: '1.1 Selling', level: 2, page: 3 },
+      { title: '1.1.1 Checkout', level: 3, page: 3 },
+      { title: 'Requirements', level: 4, page: 3 },
+      { title: 'Notes', level: 1, page: 4 },
+    ])
+    expect(file.text).toContain('What it is for.')
+  })
+
   test('each part is in its language, and signs of no direction are where they belong', async () => {
     const made = await pdf('## العربية\n\nمرحبا بالعالم version 2 للنص.\n\nこれは日本語の段落です。\n\nEnglish with العربية inside.')
     expect(made.body.filter((e) => e.language).map((e) => [e.type, e.language])).toEqual(expect.arrayContaining([['H2', 'ar'], ['P', 'ar'], ['P', 'ja']]))

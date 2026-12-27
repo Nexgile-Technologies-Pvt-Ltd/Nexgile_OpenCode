@@ -14,7 +14,7 @@
 import { inlineText, type TreeBlock, type TreeChange, type TreeInline } from '@nexgile/spec-editor'
 import type { DocFileComment, DocFileHead, DocFileWords } from './content.ts'
 import { designRows } from './design-rows.ts'
-import { cutInline, hasTitle, headingAnchors, linkTarget, placesOf, textOfTree, type DocumentParts, type FileItem } from './items.ts'
+import { cutInline, hasTitle, headingAnchors, linkTarget, placesOf, shiftOf, textOfTree, type DocumentParts, type FileItem } from './items.ts'
 import { CELL_PADDING, tableLayout, textWidthOf, WIDEST_PAGE, type PageSetup } from './page-layout.ts'
 import { roomOf } from './pdf-look.ts'
 import type { Picture } from './pictures.ts'
@@ -85,13 +85,18 @@ export class PdfBody {
   }
 
   /** One document: what it adds above itself, and its blocks. */
-  write(item: Pick<FileItem, 'group' | 'title' | 'line'>, index: number, shift: number, blocks: readonly TreeBlock[], parts: DocumentParts): string {
+  write(item: Pick<FileItem, 'group' | 'chapters' | 'shift' | 'title' | 'line'>, index: number, ofFile: number, blocks: readonly TreeBlock[], parts: DocumentParts): string {
+    const shift = shiftOf(item, ofFile)
     this.parts = parts
     // a document without any keeps the language of the one before: the tables at the end follow the last
     this.eastAsian = eastAsianLanguage(textOfTree(blocks)) ?? this.eastAsian
     this.take(parts.comments, blocks, item.title)
     const out: string[] = ['pagebreak(weak: true)']
-    if (item.group !== null) out.push(this.plainHeading(item.group, 1))
+    for (const chapter of item.chapters ?? []) {
+      out.push(this.plainHeading(chapter.text, chapter.level))
+      if (chapter.about !== null) out.push(this.paragraph(chapter.about, () => [this.words(chapter.about!)]))
+    }
+    if (item.group !== null) out.push(this.plainHeading(item.group, shift))
     out.push(`anchor(${str(`d${index}`)})`)
     const titled = hasTitle(blocks)
     if (!titled) out.push(this.plainHeading(item.title, 1 + shift))

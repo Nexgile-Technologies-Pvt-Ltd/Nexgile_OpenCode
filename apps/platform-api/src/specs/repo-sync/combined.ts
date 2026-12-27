@@ -8,8 +8,13 @@
  * | `specs`        | Specs        | Each spec's requirements or bugfix, design and tasks documents, under its name     |
  * | `product`      | Product      | The product documents, then the steering documents, by name                        |
  * | `design`       | Design       | The system design documents: overview, service, module, each by name               |
+ * | `complete`     | Specs        | DOC-7: the complete specification: the project's documents and each spec's          |
  *
- * Specs come most recently changed first, as the Specs page lists them; `specIds` keeps the ones the page's filter
+ * DOC-7: in a project with folders, the specs (and in `complete` the documents too) come in the order of its index: a heading for each
+ * folder, with the line that says what belongs in it, and the numbers of the index before the titles; what is in no folder comes last.
+ * `folderId` keeps one folder with what is in it, under the numbers it has in the whole. A folder with nothing of the file in it is left out.
+ *
+ * Without folders specs come most recently changed first, as the Specs page lists them; `specIds` keeps the ones the page's filter
  * shows (an id that is not a live spec of this project is left out: it may have been deleted since, and another
  * project's id says nothing about that project). Deleted specs and documents are never in the file. The text is the
  * document's stored Markdown, which holds the accepted text (a pending suggestion's insertion is not in it), as an
@@ -23,10 +28,13 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS, type CombinedDownloadModule } from '@nexgile/platform-client'
-import { combineDocuments, type CombinedDocument, type CombinedGroup, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { combineDocuments, type CombinedDocument, type CombinedFolder, type CombinedGroup, type CombinedItem, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { isGatedFlow, type SpecFlow } from '@nexgile/spec-model/flows'
 import { ApiError } from '../../http/errors.ts'
+import { arrangeContents, contentsKey, folderPath } from '@nexgile/spec-model/spec-contents'
+import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { recordSpecsEvent } from '../activity.ts'
+import { readFolders, readItems } from '../folders/store.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { translator } from '../doc-files/words.ts'
 import { standingSignatures, withSignatures } from '../signatures/print.ts'
@@ -40,6 +48,7 @@ const MODULE_WORDS: Record<CombinedDownloadModule, { file: string; title: string
   specs: { file: 'specs', title: 'Specs' },
   product: { file: 'product', title: 'Product documents' },
   design: { file: 'design', title: 'System design' },
+  complete: { file: 'specification', title: 'Specification' },
 }
 
 /** A spec's documents as the contents name them. */
@@ -64,8 +73,26 @@ export interface CombinedEntry {
   approved: boolean
 }
 
-/** A spec with its documents, or one document of the project itself. */
-export type CombinedPart = { spec: { id: string; title: string; gated: boolean }; documents: CombinedEntry[] } | { spec: null; documents: [CombinedEntry] }
+/** DOC-7: where a part is in the index: its number, and the folders above it from the top; empty for what is in none. */
+export interface CombinedPlace {
+  number: string
+  folders: Array<{ id: string; number: string; name: string; description: string | null }>
+}
+
+/** A spec with its documents, or one document of the project itself. `place`: in a project with folders. */
+export type CombinedPart = ({ spec: { id: string; title: string; gated: boolean }; documents: CombinedEntry[] } | { spec: null; documents: [CombinedEntry] }) & { place?: CombinedPlace }
+
+/** One folder of the specification, as a file of it is called. */
+export interface ChosenFolder {
+  number: string
+  name: string
+}
+
+/** Which part of a page a file holds. */
+export interface CombinedChoice {
+  specIds?: readonly string[] | undefined
+  folderId?: string | undefined
+}
 
 /** A Postgres array literal (Bun binds a JS array as comma text); the ids are checked by the route's query schema. */
 const arrayLiteral = (values: readonly string[]) => `{${values.join(',')}}`
@@ -79,7 +106,7 @@ const ENTRY = (tx: OrgTx) => tx.fragment`id, spec_id as "specId", kind, title, n
 /** How a document is called in a file: a spec's by its kind, a project's by its title. */
 export const combinedTitle = (d: CombinedEntry): string => (d.specId === null ? d.title || d.name || d.kind : (KIND_TITLES[d.kind] ?? d.kind))
 
-async function specParts(tx: OrgTx, projectId: string, module: 'requirements' | 'specs', specIds: readonly string[] | undefined): Promise<CombinedPart[]> {
+async function specParts(tx: OrgTx, projectId: string, module: 'requirements' | 'specs' | 'complete', specIds: readonly string[] | undefined): Promise<CombinedPart[]> {
   const ids = specIds ? [...new Set(specIds)] : null
   const specs = await tx.named('specs.downloads.combined.specs')<{ id: string; title: string; flow: SpecFlow }>`
     select id, title, workflow ->> 'flow' as flow from specs
@@ -125,9 +152,59 @@ async function projectParts(tx: OrgTx, projectId: string, module: 'product' | 'd
 }
 
 /** What the file of `module` holds, in its order, without the texts (SGN-3 makes Word files of the same list). */
-export function combinedParts(tx: OrgTx, projectId: string, module: CombinedDownloadModule, specIds?: readonly string[] | undefined): Promise<CombinedPart[]> {
-  return module === 'requirements' || module === 'specs' ? specParts(tx, projectId, module, specIds) : projectParts(tx, projectId, module)
+export const combinedParts = async (tx: OrgTx, projectId: string, module: CombinedDownloadModule, choice: CombinedChoice = {}): Promise<CombinedPart[]> => (await combinedContents(tx, projectId, module, choice)).parts
+
+/** The same, with the folder that was chosen. */
+export async function combinedContents(tx: OrgTx, projectId: string, module: CombinedDownloadModule, choice: CombinedChoice): Promise<{ parts: CombinedPart[]; folder: ChosenFolder | null }> {
+  if (module === 'product' || module === 'design') return { parts: await projectParts(tx, projectId, module), folder: null }
+  const folders = await readFolders(tx, projectId)
+  if (choice.folderId !== undefined && !folders.some((f) => f.id === choice.folderId)) throw new ApiError('not_found')
+  if (folders.length === 0) return { folder: null, parts: [...(module === 'complete' ? await documentParts(tx, projectId) : []), ...(await specParts(tx, projectId, module, choice.specIds))] }
+
+  const index = arrangeContents(folders, (await readItems(tx, projectId)).filter((i) => i.live))
+  const numbers = new Map(index.flatMap((row) => (row.folder ? [[row.folder.id, row.number]] : [])))
+  const places = new Map<string, CombinedPlace>()
+  for (const row of index) {
+    if (!row.item) continue
+    const above = folderPath(folders, row.parentId)
+    if (choice.folderId === undefined || above.some((f) => f.id === choice.folderId)) places.set(contentsKey(row.item), { number: row.number, folders: above.map((f) => ({ id: f.id, number: numbers.get(f.id) ?? '', name: f.name, description: f.description })) })
+  }
+  const keyOf = (part: CombinedPart) => (part.spec ? contentsKey({ kind: 'spec', id: part.spec.id }) : contentsKey({ kind: 'document', id: part.documents[0].id }))
+  const inFolder = [...places.keys()].filter((key) => key.startsWith('spec:')).map((key) => key.slice('spec:'.length))
+  const specIds = choice.folderId === undefined ? choice.specIds : inFolder.filter((id) => !choice.specIds || choice.specIds.includes(id))
+  const parts = [...(module === 'complete' ? await documentParts(tx, projectId) : []), ...(await specParts(tx, projectId, module, specIds))]
+  const order = new Map([...places.keys()].map((key, i) => [key, i]))
+  const chosen = folders.find((f) => f.id === choice.folderId)
+  return {
+    folder: chosen ? { number: numbers.get(chosen.id) ?? '', name: chosen.name } : null,
+    parts: parts.flatMap((part): CombinedPart[] => {
+      const place = places.get(keyOf(part))
+      return place ? [{ ...part, place }] : []
+    }).sort((a, b) => order.get(keyOf(a))! - order.get(keyOf(b))!),
+  }
 }
+
+/** The project's name, and the folder that was chosen, in front of what a file holds. */
+export const combinedFileTitle = (project: string, folder: ChosenFolder | null, words: string): string => `${project}: ${folder ? `${numbered(folder.number, folder.name)}: ` : ''}${words}`
+
+/** The file's name without its extension: `shop-specification`, and of one folder `shop-specification-2-1-checkout`. */
+export function combinedFileStem(projectKey: string, module: CombinedDownloadModule, folder: ChosenFolder | null): string {
+  const of = folder ? [folder.number.replaceAll('.', '-'), slugifySpecName(folder.name)].filter(Boolean).join('-') : ''
+  return [projectKey.toLowerCase(), MODULE_WORDS[module].file, of].filter(Boolean).join('-').slice(0, 100).replace(/-+$/, '')
+}
+
+/** The project's own documents in the file of the complete specification: product, steering, then system design. */
+const documentParts = async (tx: OrgTx, projectId: string): Promise<CombinedPart[]> => [...(await projectParts(tx, projectId, 'product')), ...(await projectParts(tx, projectId, 'design'))]
+
+/** The folders that begin before `part`, which comes after `before`: those above it that are not above that one, with their levels. */
+export function foldersBegun(before: CombinedPart | undefined, part: CombinedPart): Array<CombinedPlace['folders'][number] & { level: number }> {
+  const [was, now] = [before?.place?.folders ?? [], part.place?.folders ?? []]
+  const same = now.findIndex((f, i) => was[i]?.id !== f.id)
+  return same < 0 ? [] : now.slice(same).map((f, i) => ({ ...f, level: same + i + 1 }))
+}
+
+/** `2.1 Checkout`; the name alone where there is no number. */
+export const numbered = (number: string | undefined, title: string): string => (number ? `${number} ${title}` : title)
 
 /**
  * A document's text with links that lead somewhere from a file on somebody's disk: `[plan](/api/v1/orgs/…/attachments/…)`
@@ -158,13 +235,31 @@ async function documentLinks(tx: OrgTx, publicUrl: string, project: { key: strin
   return out
 }
 
+/** The parts under a heading for each folder above them; without folders as they are. */
+function inChapters(parts: readonly CombinedPart[], item: (part: CombinedPart) => CombinedItem): CombinedItem[] {
+  const top: CombinedItem[] = []
+  const open: CombinedItem[][] = [top]
+  parts.forEach((part, i) => {
+    for (const folder of foldersBegun(parts[i - 1], part)) {
+      const inside: CombinedItem[] = []
+      const chapter: CombinedFolder = { folder: numbered(folder.number, folder.name), text: folder.description, items: inside }
+      open.length = folder.level
+      open.at(-1)!.push(chapter)
+      open.push(inside)
+    }
+    open.length = 1 + (part.place?.folders.length ?? 0)
+    open.at(-1)!.push(item(part))
+  })
+  return top
+}
+
 /** The file of `module`'s documents; 404 for an archived project or one this organisation does not have. */
 export async function buildCombinedDownload(
   env: Pick<ArchiveEnv, 'db' | 'events'> & { publicUrl: string },
   orgId: string,
   actor: SpecsChangeActor,
   projectId: string,
-  query: { module: CombinedDownloadModule; specIds?: readonly string[] | undefined; variant?: readonly string[] | undefined },
+  query: CombinedChoice & { module: CombinedDownloadModule; variant?: readonly string[] | undefined },
   now: Date = new Date(),
 ): Promise<CombinedDownload> {
   return env.db.withOrg(
@@ -176,7 +271,7 @@ export async function buildCombinedDownload(
       if (!project) throw new ApiError('not_found')
       const module = query.module
       const variant = query.variant ? await chosenVariant(tx, projectId, query.variant, 'query.variant') : null
-      const parts = await combinedParts(tx, projectId, module, query.specIds)
+      const { parts, folder } = await combinedContents(tx, projectId, module, query)
       const listed = parts.flatMap((part) => part.documents)
       const count = listed.length
       const texts = new Map(
@@ -193,11 +288,13 @@ export async function buildCombinedDownload(
         const markdown = linksOutside(texts.get(d.id) ?? '', env.publicUrl, links.get(d.id) ?? new Map())
         return withSignatures(markdown, signatures.get(d.id), t, variant && { name: variant.name, markdown: variant.text(markdown, d.kind, { forOthers: true }).markdown })
       }
-      const document = (d: CombinedEntry): CombinedDocument => ({ title: combinedTitle(d), kind: d.kind, markdown: textOf(d) })
-      const items = parts.map((part): CombinedDocument | CombinedGroup => (part.spec ? { title: part.spec.title, documents: part.documents.map(document) } : document(part.documents[0])))
+      const document = (d: CombinedEntry, number?: string): CombinedDocument => ({ title: combinedTitle(d), kind: d.kind, markdown: textOf(d), ...(number ? { number } : {}) })
+      const item = (part: CombinedPart): CombinedDocument | CombinedGroup =>
+        part.spec ? { title: numbered(part.place?.number, part.spec.title), documents: part.documents.map((d) => document(d)) } : document(part.documents[0], part.place?.number)
+      const items = inChapters(parts, item)
       const date = now.toISOString().slice(0, 10)
       const file = combineDocuments({
-        title: `${project.name}: ${MODULE_WORDS[module].title}${variant ? ` for ${variant.name}` : ''}`,
+        title: combinedFileTitle(project.name, folder, `${MODULE_WORDS[module].title}${variant ? ` for ${variant.name}` : ''}`),
         subtitle: `Downloaded on ${date}: ${count === 1 ? '1 document' : `${count} documents`}.`,
         contentsHeading: 'Contents',
         items,
@@ -213,7 +310,7 @@ export async function buildCombinedDownload(
         actorUserId: actor.userId,
         data: { module, documents: file.documents, bytes },
       })
-      return { markdown: file.markdown, fileName: variantFileName(`${project.key.toLowerCase()}-${MODULE_WORDS[module].file}.md`, variant), projectId, documents: file.documents }
+      return { markdown: file.markdown, fileName: variantFileName(`${combinedFileStem(project.key, module, folder)}.md`, variant), projectId, documents: file.documents }
     },
     { userId: actor.userId, name: 'specs.downloads.combined' },
   )

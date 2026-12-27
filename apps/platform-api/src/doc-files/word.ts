@@ -18,11 +18,11 @@ import { estimatePageNumbers } from 'docx/layout'
 import { strFromU8, strToU8, unzipSync, Zip, ZipDeflate } from 'fflate'
 import type { TreeBlock } from '@nexgile/spec-editor'
 import type { DocFileHead } from './content.ts'
-import { appendixHeadings, hasTitle, headingsOf, levelShift, type FileHeading, type FileItem } from './items.ts'
+import { appendixHeadings, hasTitle, headingsOf, levelShift, shiftOf, type FileHeading, type FileItem } from './items.ts'
 import { A4, textWidthOf } from './page-layout.ts'
 import { WordBody, wordTime, type WordComment } from './word-body.ts'
 import { WordLists } from './word-lists.ts'
-import { builtInStyles, contentsStyle, stylesOfTemplate, type WordStyles } from './word-styles.ts'
+import { builtInStyles, contentsStyle, headingStyle, stylesOfTemplate, type StyleKey, type WordStyles } from './word-styles.ts'
 import { filledTemplate, MEDIA_TYPES, type Edge } from './word-template.ts'
 import type { Picture } from './pictures.ts'
 import { documentProperty } from './word-package.ts'
@@ -255,10 +255,21 @@ export async function makeWord(head: DocFileHead, items: readonly FileItem[], te
   for (const [i, item] of items.entries()) {
     const blocks = only ?? (await item.blocks())
     const document = await item.parts(blocks)
-    if (item.group !== null) write(body.plain(item.group, 'heading1', { pageBreakBefore: true }))
+    const deep = shiftOf(item, shift)
+    // the first of what stands above a document begins its page
+    let begins = true
+    const above = (text: string, style: StyleKey) => {
+      write(body.plain(text, style, { pageBreakBefore: begins }))
+      begins = false
+    }
+    for (const chapter of item.chapters ?? []) {
+      above(chapter.text, headingStyle(chapter.level))
+      if (chapter.about !== null) above(chapter.about, 'normal')
+    }
+    if (item.group !== null) above(item.group, headingStyle(deep))
     // a document without any block still takes the comments on it
     const shown: readonly TreeBlock[] = blocks.length === 0 && document.comments.length > 0 ? [{ type: 'paragraph', place: 0, inline: [] }] : blocks
-    write(body.write({ ...document, id: item.id, blocks: shown, index: i + 1, shift }, { title: hasTitle(blocks) ? null : item.title, line: item.line, pageBreakBefore: item.group === null }))
+    write(body.write({ ...document, id: item.id, blocks: shown, index: i + 1, shift: deep }, { title: hasTitle(blocks) ? null : item.title, line: item.line, pageBreakBefore: begins }))
   }
   for (const appendix of head.appendices) write(body.appendix(appendix.title, appendix.groups))
   write(`${body.lastSection()}</w:body></w:document>`)

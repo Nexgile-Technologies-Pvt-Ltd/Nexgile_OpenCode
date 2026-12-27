@@ -5,6 +5,8 @@
  * - The Specs page offers the requirements of its specs, or all their documents; while a filter is on, only the specs
  *   the filter shows (`specIds`), and nothing while it shows none or the list is still loading. The Product and Design
  *   pages offer their documents.
+ * - DOC-7: without a filter the Specs page also offers the complete specification: the project's documents and every
+ *   spec's, in the order of its folders. `folderId` is one folder of it (`contents/PartDownloads.tsx`).
  * - The answer is read with the platform client, then saved through a download link (`saveBlobAs`), so a refusal is a
  *   sentence on the page rather than a file holding an error. The button is busy until the file is saved, and a second
  *   click meanwhile sends nothing.
@@ -50,6 +52,7 @@ export interface CombinedRequest {
   projectKey: string
   module: CombinedDownloadModule
   specIds?: readonly string[] | undefined
+  folderId?: string | undefined
   variant?: readonly string[] | undefined
 }
 
@@ -60,8 +63,8 @@ export function tooManySpecs(specIds: readonly string[] | undefined): SpecsProbl
 
 /** The file of `specs.downloads.combined` and its name; throws the client's error. */
 export async function fetchCombined(client: CombinedDownloadClient, request: CombinedRequest): Promise<{ blob: Blob; fileName: string }> {
-  const { orgId, projectId, projectKey, module, specIds, variant } = request
-  const query = { module, ...(specIds ? { specIds: specIds.join(',') } : {}), ...(variant?.length ? { variant: variant.join(',') } : {}) }
+  const { orgId, projectId, projectKey, module, specIds, folderId, variant } = request
+  const query = { module, ...(specIds ? { specIds: specIds.join(',') } : {}), ...(folderId ? { folderId } : {}), ...(variant?.length ? { variant: variant.join(',') } : {}) }
   const res = await client.download('specs.downloads.combined', { params: { orgId, projectId }, query })
   return { blob: await res.blob(), fileName: combinedFileName(res.headers.get('content-disposition'), projectKey, module) }
 }
@@ -134,8 +137,8 @@ export function CombinedDownloadButton({ orgId, projectId, projectKey, module, s
 }
 
 /**
- * The Specs page's pair: the requirements (or bugfix) documents of the specs, or all their documents. `specIds` is
- * undefined without a filter; with one, the ids it shows.
+ * The Specs page's: the requirements (or bugfix) documents of the specs, or all their documents, and without a filter the
+ * complete specification. `specIds` is undefined without a filter; with one, the ids it shows.
  */
 export function SpecsCombinedDownload({ orgId, projectId, projectKey, specIds, ready, client }: { orgId: string; projectId: string; projectKey: string; specIds: readonly string[] | undefined; ready: boolean; client?: CombinedDownloadClient }) {
   const { t } = useTranslation()
@@ -148,9 +151,10 @@ export function SpecsCombinedDownload({ orgId, projectId, projectKey, specIds, r
         {specIds === undefined ? t('specs.repo.combined.specsAll') : t('specs.repo.combined.specsShown', { count: specIds.length })}
       </span>
       {variant.field}
+      {specIds === undefined && <CombinedDownloadButton orgId={orgId} projectId={projectId} projectKey={projectKey} module="complete" variant={variant.codes} label={t('specs.repo.combined.complete')} disabled={!ready} {...(client ? { client } : {})} />}
       <CombinedDownloadButton orgId={orgId} projectId={projectId} projectKey={projectKey} module="requirements" specIds={specIds} variant={variant.codes} label={t('specs.repo.combined.requirements')} disabled={!ready || none} {...(client ? { client } : {})} />
       <CombinedDownloadButton orgId={orgId} projectId={projectId} projectKey={projectKey} module="specs" specIds={specIds} variant={variant.codes} label={t('specs.repo.combined.allDocuments')} disabled={!ready || none} {...(client ? { client } : {})} />
-      <DocumentFileButton orgId={orgId} target={{ of: 'page', projectId, modules: ['requirements', 'specs'], specIds, variant: variant.codes }} disabled={!ready || none} />
+      <DocumentFileButton orgId={orgId} target={{ of: 'page', projectId, modules: specIds === undefined ? ['complete', 'requirements', 'specs'] : ['requirements', 'specs'], specIds, variant: variant.codes }} disabled={!ready || none} />
     </div>
   )
 }

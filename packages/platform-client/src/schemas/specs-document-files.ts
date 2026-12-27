@@ -88,7 +88,7 @@ export const DocumentFileSet = z.union([
   z.strictObject({ specId: Id }),
   z.strictObject({ parityPlanId: Id }),
   z.strictObject({ cutoverPlanId: Id, runId: Id.optional() }),
-  z.strictObject({ module: z.enum(COMBINED_DOWNLOAD_MODULES), specIds: z.array(Id).min(1).max(REPO_SYNC_LIMITS.specsPerTransfer).optional() }),
+  z.strictObject({ module: z.enum(COMBINED_DOWNLOAD_MODULES), specIds: z.array(Id).min(1).max(REPO_SYNC_LIMITS.specsPerTransfer).optional(), folderId: Id.optional() }),
 ])
 export type DocumentFileSet = z.infer<typeof DocumentFileSet>
 
