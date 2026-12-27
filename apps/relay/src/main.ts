@@ -218,7 +218,9 @@ async function run({ config, server, sources, git }: Opened): Promise<number> {
     }
   }, BEAT_MS)
   const stop = new AbortController()
-  for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => stop.abort())
+  // Bun's types of `process` name one event of its own and hide the signals behind it
+  const signals: NodeJS.EventEmitter = process
+  for (const signal of ['SIGTERM', 'SIGINT']) signals.once(signal, () => stop.abort())
   // the Windows service (windows/Service.cs) has no signal to send: it closes the input, and so does its end
   if (process.env.NEXGILE_RELAY_STOPS_WITH_INPUT === '1') process.stdin.once('close', () => stop.abort()).once('end', () => stop.abort()).resume()
   consoleLog.info('relay.started', { version: VERSION, sources: sources.length, git: git.length })
