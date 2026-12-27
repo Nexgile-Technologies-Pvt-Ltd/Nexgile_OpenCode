@@ -38763,6 +38763,7 @@
   "web.settings.connections.mcp.connectedTitle": "{{name}} is connected. What may the agent do there?",
   "web.settings.connections.mcp.credentialHelp": "The new one is tried first. Then everybody signs in there again, and until they do the agent does not look there for them.",
   "web.settings.connections.mcp.editHelp": "Its address stays. To use another address, connect it again.",
+  "web.settings.connections.mcp.endedSince": "It has not been let in since {{date}}, so the agent cannot look there.",
   "web.settings.connections.mcp.header": "Name of the header (optional)",
   "web.settings.connections.mcp.headerHint": "Only if the system wants the token in a header of its own, such as X-Api-Key. Leave it empty otherwise.",
   "web.settings.connections.mcp.headerInvalid": "Use letters, digits and hyphens, and start with a letter.",

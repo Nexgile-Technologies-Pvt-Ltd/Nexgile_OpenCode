@@ -118,7 +118,7 @@ export function ConnectionCard({ connection: c, locale, now, running, signing = 
         )}
         {c.signIn && c.state !== 'paused' && c.signIn.mine !== 'done' && <Finding tone="note" name="sign-in">{t(c.signIn.mine === 'ended' ? 'web.settings.connections.mcp.signInEnded' : (c.tools ?? []).length === 0 ? 'web.settings.connections.mcp.signInFirst' : 'web.settings.connections.mcp.signInNeeded')}</Finding>}
         {c.relay && c.state !== 'paused' && <RelayFindings relay={c.relay} locale={locale} />}
-        {c.state !== 'paused' && c.accessEndedAt && <EndedFinding since={c.accessEndedAt} closes={c.filesCloseAt ?? null} locale={locale} now={now} />}
+        {c.state !== 'paused' && c.accessEndedAt && <EndedFinding kind={c.kind} since={c.accessEndedAt} closes={c.filesCloseAt ?? null} locale={locale} now={now} />}
         {c.missingRights.length > 0 && (
           <Finding tone={c.state === 'ok' ? 'warning' : 'error'} name="missing">
             {t('web.settings.connections.missing', { rights: c.missingRights.join(', ') })}
@@ -372,11 +372,11 @@ export function Finding({ tone, name, children }: { tone: 'error' | 'warning' | 
 }
 
 /** SRC-9: since when it is let in no more, and until when its files are read by whom the system named. */
-function EndedFinding({ since, closes, locale, now }: { since: string; closes: string | null; locale: string; now: number }) {
+function EndedFinding({ kind, since, closes, locale, now }: { kind: KnowledgeConnectionKind; since: string; closes: string | null; locale: string; now: number }) {
   const { t } = useTranslation()
   return (
     <Finding tone="error" name="ended">
-      <p>{t('web.settings.connections.ended.since', { date: formatDate(since, locale) })}</p>
+      <p>{t(kind === 'mcp' ? 'web.settings.connections.mcp.endedSince' : 'web.settings.connections.ended.since', { date: formatDate(since, locale) })}</p>
       {closes && <p>{t(Date.parse(closes) > now ? 'web.settings.connections.ended.filesUntil' : 'web.settings.connections.ended.filesClosed', { date: formatDate(closes, locale) })}</p>}
     </Finding>
   )
