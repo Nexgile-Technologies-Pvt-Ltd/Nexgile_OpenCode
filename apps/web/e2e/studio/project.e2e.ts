@@ -48,7 +48,7 @@ test('with the keyboard: the name and the description', async ({ page, org }) =>
   await expect(heading(page, 'Refund a customer')).toBeVisible()
   await menu(page).focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('menuitem')).toHaveText([en('studio.project.about.heading'), en('studio.project.copy.heading'), en('studio.store.putIn.menu'), en('studio.project.delete.menu')])
+  await expect(page.getByRole('menuitem')).toHaveText([en('studio.project.about.heading'), en('studio.texts.title'), en('studio.project.copy.heading'), en('studio.store.putIn.menu'), en('studio.project.delete.menu')])
   await expectAccessible(page)
   await shot(page, 'menu')
   await page.keyboard.press('Enter')
