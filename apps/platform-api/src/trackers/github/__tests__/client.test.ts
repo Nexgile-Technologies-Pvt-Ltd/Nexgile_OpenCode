@@ -93,6 +93,8 @@ test('types, statuses and fields: an issue that holds others is an epic, and the
   open('statuses', 'https://github.com', { statuses: [{ name: 'Inbox', category: 'backlog' }, { name: 'In review', category: 'started' }, { name: 'Shipped', category: 'completed' }, { name: 'Copy', category: 'duplicate' }] })
   const own = await clientOf().shape(shop)
   expect(own.statuses.map((s) => [s.name, s.category])).toEqual([['Inbox', 'todo'], ['In review', 'doing'], ['Shipped', 'done'], ['Copy', 'done']])
+  // an issue is closed as a duplicate only with the one that it repeats: no ticket gets this status from here
+  expect([shape.notFromHere, own.notFromHere]).toEqual([['duplicate'], [own.statuses[3]!.id]])
   expect(own.types.map((t) => t.name)).toEqual(['Issue with sub-issues', 'Issue'])
 })
 

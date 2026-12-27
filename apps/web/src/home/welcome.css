@@ -1,0 +1,38 @@
+/* What an invited person sees first, on their first page and as a picture on "Invite people". */
+.welcome {
+  --area: var(--product-specs);
+  --tint: var(--product-specs-tint);
+  display: flex;
+  width: 100%;
+  max-width: 40rem;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-inline: auto;
+  padding: clamp(1.25rem, 3vw, 1.75rem);
+  border: 1px solid color-mix(in srgb, var(--area) 16%, var(--tint));
+  border-radius: 1.5rem;
+  background: var(--tint);
+  font-size: var(--fs-label);
+  line-height: 1.5;
+}
+.welcome[data-area='studio'] { --area: var(--product-studio); --tint: var(--product-studio-tint); }
+.welcome-product { display: flex; align-items: center; gap: .5rem; color: var(--area); font-weight: 600; }
+.welcome h2 { margin-block: .5rem .25rem; font-size: clamp(1.375rem, 2.1vw, 1.6875rem); font-weight: 600; line-height: 1.25; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.welcome > p:not(.welcome-product) { color: var(--text-secondary); overflow-wrap: anywhere; }
+.welcome-open {
+  display: inline-flex;
+  min-height: 2.875rem;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1.125rem;
+  padding: .5rem 1.25rem;
+  border-radius: .75rem;
+  background: var(--area);
+  color: var(--on-product);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+a.welcome-open:hover { filter: brightness(.93); }
+a.welcome-open:focus-visible { outline: 2px solid var(--area); outline-offset: 2px; }

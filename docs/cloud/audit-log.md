@@ -306,7 +306,7 @@ audit rows until retention or OPS-07 removes them.
 | `member.deputy_changed` | `user` | `deputy_user_id`, `from`, `until`, `projects` |  | A deputy of the member got other days or other projects, or somebody else took the deputy's place (SGN-8): what holds now. |
 | `member.deputy_ended` | `user` | `deputy_user_id`, `from`, `until`, `projects` |  | A deputy of the member was ended before the last day (SGN-8): by the member, the deputy, or an owner or admin. |
 | `member.handover_answered` | `user` | `kind`, `object_id`, `from_user_id`, `accepted` |  | Somebody who was asked to look after a connection said yes or no (SGN-9). |
-| `invitation.created` | `invitation` | `email_sha256`, `role`, `replaced_invitation_id` |  | Someone was invited (the address is stored only as its SHA-256). |
+| `invitation.created` | `invitation` | `email_sha256`, `role`, `replaced_invitation_id`, `start`, `start_id` |  | Someone was invited (the address is stored only as its SHA-256). `start`: the spec or agent they see first; with a spec they get a role on its project when they join. |
 | `invitation.revoked` | `invitation` | (none) |  | An open invitation was revoked. |
 | `invitation.resent` | `invitation` | (none) |  | An invitation was sent again with a new link. |
 | `invitation.accepted` | `invitation` | `role` | `member.joined` (org) | An invitation was accepted; the person joined with its role. |

@@ -5,10 +5,11 @@
  *
  * - The search and the role filter ask the server, so they find people beyond the pages shown. While it answers, the
  *   rows of the last answer that match stay, so the table does not flash.
- * - `#invite` in the address opens the Invite dialog at once (SPC-16 links there).
+ * - `#invite` in the address shows "Invite people" in place of the tables (`../invite/InvitePeople.tsx`; SPC-16 and the
+ *   setup steps link there).
  * - Both tables are read again every 20 seconds while the tab is shown and when the person comes back to it, so an
  *   accepted invitation shows without a reload.
- * - An invitation's link is shown only to the inviter, in the dialog, and copied from there; it is never stored.
+ * - An invitation's link is shown only to the inviter, once, and copied from there; it is never stored.
  * - SGN-9 (while `specs.handover` is on): Remove first lists what the person looks after and passes it on with it, and
  *   **Pass on** does that for somebody who stays. A card shows what nobody looks after since somebody left, and one the
  *   connections the person was asked to look after.
@@ -16,13 +17,12 @@
  * - SGN-8 (while `specs.deputies` is on): owners and admins see who stands in for whom, and set a deputy for somebody
  *   who cannot do it themselves; everybody's own are in their account.
  */
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock, ChevronDown, Forward, LogOut, Mail, MailOpen, Plug, SearchX, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
-import { ORG_ROLES, type InvitableRole, type InvitationSummary, type Member, type OrgRole, type PassOnResult } from '@nexgile/platform-client'
+import { ORG_ROLES, type InvitationSummary, type Member, type OrgRole, type PassOnResult } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { accountInitials } from '../../cloud/agents/new-workspace'
-import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -50,14 +50,9 @@ import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { useSettled } from '../components/use-settled'
 import { formatDate } from '../format'
+import { InvitePeople } from '../invite/InvitePeople'
 import { LastDayDialog } from './LastDayDialog'
-import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, matchingMembers, mayEndMembership, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, MEMBERS_SEARCH_MAX, MEMBERS_SEARCH_WAIT_MS, sortInvitations, removeProblem, type MembersProblem } from './members-model'
-
-const ROLE_HELP_KEYS: Record<InvitableRole, string> = {
-  admin: 'web.settings.members.roleHelp.admin',
-  editor: 'web.settings.members.roleHelp.editor',
-  viewer: 'web.settings.members.roleHelp.viewer',
-}
+import { canInvite, inviterName, matchingMembers, mayEndMembership, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, MEMBERS_SEARCH_MAX, MEMBERS_SEARCH_WAIT_MS, sortInvitations, removeProblem, type MembersProblem } from './members-model'
 
 const INVITE_HASH = '#invite'
 
@@ -77,7 +72,6 @@ const TABLE_LAYOUT = [
 ].join(' ')
 
 type Dialog =
-  | { kind: 'invite' }
   | { kind: 'remove'; member: Member }
   | { kind: 'pass-on'; member: Member }
   | { kind: 'last-day'; member: Member }
@@ -104,7 +98,7 @@ export default function MembersPage() {
   const [changing, setChanging] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<OrgRole | ''>('')
-  const [askedInvite, setAskedInvite] = useState(() => !inviter && window.location.hash === INVITE_HASH)
+  const [atInvite, setAtInvite] = useState(() => window.location.hash === INVITE_HASH)
 
   const search = useSettled(query.trim().slice(0, MEMBERS_SEARCH_MAX), MEMBERS_SEARCH_WAIT_MS)
   const [members, memberList] = usePagedList<Member>(`members:${org.orgId}:${roleFilter}:${search}`, cursor =>
@@ -138,27 +132,26 @@ export default function MembersPage() {
     if (inviter) void invitationList.refresh()
   }, MEMBERS_REFRESH_MS)
 
-  // `#invite` in the address opens the dialog after the first render: the page's heading takes the focus then (WEB-01,
-  // an effect of a child, which runs first), and the dialog opened after it keeps it (WebKit gave it to the heading
-  // and then to nothing). A link to `#invite` while the page is open (the same page, so no route change) opens it too.
+  // A link to `#invite` while the page is open is no route change; Back leads out of it again
   useEffect(() => {
-    if (inviter && window.location.hash === INVITE_HASH) setDialog({ kind: 'invite' })
-  }, [inviter])
-  useEffect(() => {
-    const onHash = () => {
-      if (window.location.hash !== INVITE_HASH) return
-      if (inviter) setDialog({ kind: 'invite' })
-      else setAskedInvite(true)
-    }
+    const onHash = () => setAtInvite(window.location.hash === INVITE_HASH)
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
-  }, [inviter])
-
-  function closeDialog() {
-    if (dialog?.kind === 'invite' && window.location.hash === INVITE_HASH) {
-      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    window.addEventListener('popstate', onHash)
+    return () => {
+      window.removeEventListener('hashchange', onHash)
+      window.removeEventListener('popstate', onHash)
     }
-    setDialog(null)
+  }, [])
+
+  function openInvite() {
+    setNotice(null)
+    setProblem(null)
+    window.location.hash = INVITE_HASH
+  }
+  function closeInvite() {
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    setAtInvite(false)
+    void invitationList.refresh()
   }
 
   /** A refused action: its words above the tables; a 403 or 404 also reads the session or the list again. */
@@ -322,18 +315,20 @@ export default function MembersPage() {
     },
   ]
 
+  if (inviter && atInvite) return <InvitePeople onDone={closeInvite} onInvited={() => void invitationList.refresh()} />
+
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SettingsPageHeading title={t('web.settings.members.title')}>{t('web.settings.members.description')}</SettingsPageHeading>
         {inviter && (
-          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => setDialog({ kind: 'invite' })} data-invite-button="">
+          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={openInvite} data-invite-button="">
             <UserPlus aria-hidden="true" className="size-4" />
             {t('web.settings.members.invite')}
           </PrimaryButton>
         )}
       </div>
-      {askedInvite && <Notice tone="info">{t('web.settings.members.inviteNotAllowed')}</Notice>}
+      {atInvite && <Notice tone="info">{t('web.settings.members.inviteNotAllowed')}</Notice>}
       {notice && <Notice tone="info">{notice}</Notice>}
       <ProblemNotice problem={problem} />
       {requests.items.length > 0 && (
@@ -419,9 +414,8 @@ export default function MembersPage() {
         </SettingsCard>
       )}
 
-      {dialog?.kind === 'invite' && <InviteDialog onClose={closeDialog} onInvited={() => void invitationList.refresh()} />}
-      {dialog?.kind === 'link' && <LinkDialog email={dialog.email} acceptUrl={dialog.acceptUrl} emailed={dialog.emailed} onClose={closeDialog} />}
-      {dialog?.kind === 'leave' && <LeaveOrgDialog org={org} userId={userId} onClose={closeDialog} />}
+      {dialog?.kind === 'link' && <LinkDialog email={dialog.email} acceptUrl={dialog.acceptUrl} emailed={dialog.emailed} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'leave' && <LeaveOrgDialog org={org} userId={userId} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'pass-on' && (
         <PassOnDialog client={platform} orgId={org.orgId} project={null} from={dialog.member.userId} name={displayName(dialog.member)} mode="pass" onClose={() => setDialog(null)} onDone={left.refresh} />
       )}
@@ -465,7 +459,7 @@ export default function MembersPage() {
           confirmLabel={t('web.settings.members.remove')}
           busyLabel={t('web.settings.members.removing')}
           describe={membersProblem}
-          onClose={closeDialog}
+          onClose={() => setDialog(null)}
           onConfirm={async () => {
             const member = dialog.member
             await platform.call('orgs.members.remove', { params: { orgId: org.orgId, userId: member.userId } })
@@ -483,7 +477,7 @@ export default function MembersPage() {
           confirmLabel={t('web.settings.invitations.revoke')}
           busyLabel={t('web.settings.invitations.revoking')}
           describe={membersProblem}
-          onClose={closeDialog}
+          onClose={() => setDialog(null)}
           onConfirm={async () => {
             const invitation = dialog.invitation
             await platform.call('orgs.invitations.revoke', { params: { orgId: org.orgId, invitationId: invitation.id } })
@@ -560,152 +554,6 @@ function LinkDialog({ email, acceptUrl, emailed, onClose }: { email: string; acc
       actions={<PrimaryButton type="submit">{t('web.settings.members.done')}</PrimaryButton>}
     >
       <InvitationLink acceptUrl={acceptUrl} />
-    </SettingsDialog>
-  )
-}
-
-/** Invite: email and role; then the link to copy, and Invite another. */
-function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvited(): void }) {
-  const { t } = useTranslation()
-  const org = useCurrentOrg()
-  const roleLabel = useRoleLabel()
-  const id = useId()
-  const [form] = useState(() => new InviteForm({ client: platform, orgId: org.orgId }))
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState<InvitableRole>('editor')
-  const [touched, setTouched] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [held, setHeld] = useState(0)
-  const [problem, setProblem] = useState<MembersProblem | null>(null)
-  const [sent, setSent] = useState<{ email: string; acceptUrl: string; emailed: boolean } | null>(null)
-  const emailRef = useRef<HTMLInputElement>(null)
-
-  const holding = held > 0
-  useEffect(() => {
-    if (!holding) return
-    const timer = setInterval(() => {
-      const left = form.heldSeconds()
-      setHeld(left)
-      if (left === 0) setProblem(was => (was?.retryAfterSeconds ? null : was))
-    }, 1000)
-    return () => clearInterval(timer)
-  }, [holding, form])
-
-  const fault = touched ? checkInviteEmail(email) : undefined
-  const emailError = fault ? t(fault === 'required' ? 'web.settings.members.emailRequired' : 'web.settings.members.emailInvalid') : problem?.field === 'email' ? t(problem.key, problem.values) : null
-  const formProblem = problem && !problem.field ? (held > 0 && problem.retryAfterSeconds ? { ...problem, values: { seconds: held } } : problem) : null
-  const errors = useErrorSummary([{ id: `${id}-email`, label: t('web.settings.members.email'), message: emailError }])
-
-  async function submit(event?: FormEvent) {
-    event?.preventDefault()
-    if (form.inFlight || form.heldSeconds() > 0) return
-    setTouched(true)
-    setBusy(true)
-    setProblem(null)
-    const outcome = await form.submit({ email, role })
-    setBusy(false)
-    if (outcome.kind === 'invalid') {
-      errors.show()
-      emailRef.current?.focus()
-    } else if (outcome.kind === 'invited') {
-      setSent({ email: outcome.invitation.email, acceptUrl: outcome.acceptUrl, emailed: outcome.emailed })
-      onInvited()
-    } else if (outcome.kind === 'failed') {
-      setProblem(outcome.problem)
-      if (outcome.problem.retryAfterSeconds) setHeld(form.heldSeconds())
-      if (outcome.problem.field) errors.show()
-      if (outcome.problem.field === 'email') emailRef.current?.focus()
-    }
-  }
-
-  if (sent) {
-    return (
-      <SettingsDialog
-        name="invite"
-        title={t('web.settings.members.inviteTitle', { org: org.name })}
-        description={<p>{t(sent.emailed ? 'web.settings.members.invited' : 'web.settings.members.invitedWithoutEmail', { email: sent.email })}</p>}
-        onClose={onClose}
-        onSubmit={onClose}
-        wide
-        actions={
-          <>
-            <SecondaryButton onClick={() => {
-              setSent(null)
-              setEmail('')
-              setTouched(false)
-            }}
-            >
-              {t('web.settings.members.inviteAnother')}
-            </SecondaryButton>
-            <PrimaryButton type="submit">{t('web.settings.members.done')}</PrimaryButton>
-          </>
-        }
-      >
-        <InvitationLink acceptUrl={sent.acceptUrl} />
-      </SettingsDialog>
-    )
-  }
-
-  const disabled = busy || held > 0
-  return (
-    <SettingsDialog
-      name="invite"
-      title={
-        <span className="flex items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><UserPlus className="size-5" aria-hidden="true" /></span>
-          <span className="min-w-0 break-words">{t('web.settings.members.inviteTitle', { org: org.name })}</span>
-        </span>
-      }
-      description={<p>{t('web.settings.members.inviteDescription')}</p>}
-      busy={busy}
-      onClose={onClose}
-      onSubmit={event => void submit(event)}
-      wide
-      actions={
-        <>
-          <SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={disabled} aria-disabled={disabled}>{busy ? t('web.settings.members.inviting') : t('web.settings.members.sendInvite')}</PrimaryButton>
-        </>
-      }
-    >
-      {errors.summary}
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-email`} className="text-label-sm font-medium">{t('web.settings.members.email')}</label>
-        <input
-          ref={emailRef}
-          id={`${id}-email`}
-          type="email"
-          name="email"
-          autoComplete="off"
-          spellCheck={false}
-          autoCapitalize="none"
-          autoFocus
-          value={email}
-          aria-invalid={emailError ? true : undefined}
-          aria-describedby={emailError ? `${id}-email-error` : undefined}
-          onChange={(event) => {
-            setEmail(event.target.value)
-            if (problem?.field === 'email') setProblem(null)
-          }}
-          onBlur={() => { if (email) setTouched(true) }}
-          className={`h-9 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${emailError ? 'border-destructive' : 'border-border'}`}
-        />
-        {emailError && <p id={`${id}-email-error`} className="text-label-sm text-destructive">{emailError}</p>}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('web.settings.members.role')}</label>
-        <select
-          id={`${id}-role`}
-          value={role}
-          aria-describedby={`${id}-role-help`}
-          onChange={event => setRole(event.target.value as InvitableRole)}
-          className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
-        >
-          {inviteRoles().map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
-        </select>
-        <p id={`${id}-role-help`} className="rounded-md bg-sunken px-3 py-2 text-label-sm text-secondary">{t(ROLE_HELP_KEYS[role])}</p>
-      </div>
-      <ProblemNotice problem={formProblem} />
     </SettingsDialog>
   )
 }

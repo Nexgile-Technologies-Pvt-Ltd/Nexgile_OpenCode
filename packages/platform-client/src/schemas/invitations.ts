@@ -25,7 +25,20 @@ export const Invitation = z.strictObject({
 
 export const InvitationParams = z.strictObject({ orgId: Id, invitationId: Id })
 
-export const CreateInvitationBody = z.strictObject({ email: Email, role: InvitableRoleSchema })
+export const INVITATION_START_KINDS = ['spec', 'agent'] as const
+export const INVITATION_START_LIMIT = { spec: 60, agent: 40 } as const
+
+/** A spec, or an agent of Studio, that the invited person sees first. */
+export const InvitationStart = z.strictObject({ kind: z.enum(INVITATION_START_KINDS), id: Id })
+
+export const CreateInvitationBody = z.strictObject({
+  email: Email,
+  role: InvitableRoleSchema,
+  /** What they see first. With a spec they get into its project too: to write there as an editor, to read as a viewer. In a browser session only. */
+  start: InvitationStart.optional(),
+  /** False: no email goes out, whoever invites sends the link. */
+  sendEmail: z.boolean().optional(),
+})
 
 export const InvitationWithLink = z.strictObject({
   invitation: Invitation,
@@ -36,6 +49,11 @@ export const InvitationWithLink = z.strictObject({
 })
 
 export const InvitationsPage = Page(Invitation)
+
+/** What an invitation can start with: the specs and agents changed last. `place`: the name of the spec's project. `isPrivate`: only its members see that project. */
+export const InvitationStarts = z.strictObject({
+  items: z.array(z.strictObject({ ...InvitationStart.shape, name: z.string().max(200), place: z.string().max(200).nullable(), isPrivate: z.boolean() })).max(INVITATION_START_LIMIT.spec + INVITATION_START_LIMIT.agent),
+})
 
 export const TokenBody = z.strictObject({ token: InvitationToken })
 
@@ -54,6 +72,8 @@ export const AcceptInvitationResponse = z.strictObject({
 })
 
 export type InvitationSummary = z.infer<typeof Invitation>
+export type InvitationStartRef = z.infer<typeof InvitationStart>
+export type InvitationStartChoice = z.infer<typeof InvitationStarts>['items'][number]
 
 const TOKEN_IN_ANSWER = 'the answer holds the invitation token, which is never stored'
 
@@ -78,6 +98,15 @@ export const INVITATION_ROUTES = {
     params: z.strictObject({ orgId: Id }),
     query: PageQuery,
     response: InvitationsPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.invitations.starts': defineRoute({
+    id: 'orgs.invitations.starts',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/invitations/starts',
+    params: z.strictObject({ orgId: Id }),
+    response: InvitationStarts,
     auth: 'session',
     scope: 'org',
   }),

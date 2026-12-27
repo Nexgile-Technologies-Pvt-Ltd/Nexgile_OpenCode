@@ -293,7 +293,7 @@ export async function createProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
 const MEMBER_COLUMNS = (tx: OrgTx) => tx.fragment`
   org_id as "orgId", project_id as "projectId", user_id as "userId", role, added_by as "addedBy", created_at as "createdAt", updated_at as "updatedAt"`
 
-async function memberRole(tx: OrgTx, projectId: string, userId: string): Promise<SpecsRole | null> {
+export async function memberRole(tx: OrgTx, projectId: string, userId: string): Promise<SpecsRole | null> {
   const rows = await tx.named('specs.member.get')<{ role: SpecsRole }>`select role from spec_project_members where project_id = ${projectId} and user_id = ${userId} and org_id = ${tx.orgId}`
   return rows[0]?.role ?? null
 }

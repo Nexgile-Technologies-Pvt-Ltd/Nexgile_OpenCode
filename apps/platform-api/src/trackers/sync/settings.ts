@@ -69,7 +69,8 @@ export async function syncView(tx: OrgTx, trackerId: string, viewer: SyncViewer)
     sending: await sendingView(tx, tracker, sync, viewer.sendingEnabled),
     newTickets: { ...sync.newTickets, since: sync.newSince?.toISOString() ?? null },
     types: types.map(({ id, name, level }) => ({ id, name, level })),
-    statuses: statuses.map(({ id, name }) => ({ id, name })),
+    // the ones a person can choose for the ticket of a work item
+    statuses: statuses.filter((s) => !tracker.shape.notFromHere?.includes(s.id)).map(({ id, name }) => ({ id, name })),
     canMakeWebhook: productOf(tracker.kind).webhooks !== null,
     canManage: viewer.canManage,
     enabled: viewer.enabled,
@@ -132,8 +133,9 @@ async function chosenStatuses(tx: OrgTx, tracker: TrackerRow, before: SyncRow['s
   const out = { ...before }
   for (const [i, { from, to }] of said.entries()) {
     if (to === null) delete out[from]
-    else if (known.has(to)) out[from] = to
-    else throw invalid(`statuses.${i}.to`, 'is no status of this project')
+    else if (!known.has(to)) throw invalid(`statuses.${i}.to`, 'is no status of this project')
+    else if (tracker.shape.notFromHere?.includes(to)) throw invalid(`statuses.${i}.to`, 'is a status that a ticket cannot be given from here')
+    else out[from] = to
   }
   return out
 }

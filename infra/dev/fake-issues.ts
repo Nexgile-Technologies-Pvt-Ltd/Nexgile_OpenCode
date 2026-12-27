@@ -20,9 +20,10 @@ export interface FakeIssues {
   gitlabServer: FakeGitlabIssues
 }
 
+/** One status for each reason an issue is closed for, as GitHub has them: closing an issue gives it the status of its reason. */
 const GITHUB_HAS: GithubOrganisation = {
   types: ['Task', 'Bug', 'Feature'],
-  statuses: [{ name: 'Triage', category: 'backlog' }, { name: 'Ready', category: 'planned' }, { name: 'In progress', category: 'started' }, { name: 'Done', category: 'completed' }, { name: 'Dropped', category: 'not_planned' }],
+  statuses: [{ name: 'Triage', category: 'backlog' }, { name: 'Ready', category: 'planned' }, { name: 'In progress', category: 'started' }, { name: 'Done', category: 'completed' }, { name: 'Dropped', category: 'not_planned' }, { name: 'Duplicate', category: 'duplicate' }],
   fields: [{ name: 'Priority', kind: 'SingleSelect', options: ['Urgent', 'High', 'Medium', 'Low'] }, { name: 'Target date', kind: 'Date' }],
 }
 const GITLAB_HAS: GitlabGroup = {

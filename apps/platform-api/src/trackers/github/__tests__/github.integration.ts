@@ -362,6 +362,35 @@ describe('from a work item to GitHub', () => {
     expect((await read(s.items[0]!)).status).toBe('in_progress')
   })
 
+  test('a status that an issue cannot be given from here is not offered, and cannot be chosen', async () => {
+    // GitHub closes an issue as a duplicate only together with the one that it repeats
+    const offered = async (id: string) => (await settings(id)).statuses.map((x) => x.name)
+    const proposed = async (id: string) => (await settings(id)).sending.statuses.find((x) => x.from === 'canceled')
+    const chosen = async (id: string, to: string) => {
+      const a = await call(P.owner, 'PATCH', syncPath(id), { statuses: [{ from: 'canceled', to }] })
+      return [a.status, a.body.error?.details?.[0]?.path]
+    }
+    freshGithub({ ...GITHUB_HAS, statuses: [...GITHUB_HAS.statuses!.slice(0, 4), { name: 'Copy', category: 'duplicate' }, { name: 'Dropped', category: 'not_planned' }] })
+    const own = await shop([{ title: 'One' }], { status: 'nexgile' })
+    const copy = (await mappingOf(own.id)).statuses.find((x) => x.name === 'Copy')!
+    // an issue that was closed so in GitHub is still read as one that is not built
+    expect(copy.to).toBe('canceled')
+    expect(await offered(own.id)).toEqual(['Triage', 'Ready', 'In progress', 'Done', 'Dropped'])
+    expect(await proposed(own.id)).toMatchObject({ to: { name: 'Dropped' }, decided: false })
+    expect(await chosen(own.id, copy.id)).toEqual([400, 'statuses.0.to'])
+    expect((await settings(own.id)).sending.statuses.find((x) => x.from === 'canceled')?.decided).toBe(false)
+
+    // where GitHub knows only open and closed
+    await clear()
+    await clearItems()
+    freshGithub({})
+    const plain = await shop([{ title: 'One' }], { status: 'nexgile' })
+    expect(await offered(plain.id)).toEqual(['Open', 'Completed', 'Not planned'])
+    expect(await proposed(plain.id)).toMatchObject({ to: { name: 'Not planned' } })
+    expect(await chosen(plain.id, 'duplicate')).toEqual([400, 'statuses.0.to'])
+    expect(await chosen(plain.id, 'not_planned')).toEqual([200, undefined])
+  })
+
   test('at Start: what the token may do is asked, and a refusal says what is missing', async () => {
     const s = await shop([{ title: 'One' }], { title: 'nexgile' })
     const refused = async (credential: Record<string, unknown>) => {

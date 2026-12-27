@@ -294,6 +294,10 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     return o.c.call('orgs.invitations.list', { params: { orgId: o.orgId } })
   },
+  'orgs.invitations.starts': async () => {
+    const o = await shared()
+    return o.c.call('orgs.invitations.starts', { params: { orgId: o.orgId } })
+  },
   'orgs.invitations.revoke': async () => {
     const o = await shared()
     const inv = await o.c.call('orgs.invitations.create', { params: { orgId: o.orgId }, body: { email: uniqueAddress('revoked'), role: 'viewer' } })

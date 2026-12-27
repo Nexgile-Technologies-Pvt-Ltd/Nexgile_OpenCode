@@ -4,11 +4,10 @@
  * - Which controls a row shows for the person looking at it. The server decides (PLT-04: `member.role.update` and
  *   `member.remove` for owners and admins, admins never to or from owner, the last owner stays); the page mirrors it,
  *   so an admin sees no Owner option and no controls on an owner's row, and a person's own row offers Leave.
- * - The Invite form: the email checked with PLT-13's `Email` before anything is sent, a role from PLT-04's
- *   `INVITABLE_ROLES`, one request at a time (a double click sends one), and a 429's wait keeping Invite disabled.
+ * - The Invite form: the email checked with PLT-13's `Email` before anything is sent, one request at a time (a double click sends one), and a 429's wait keeping Invite disabled.
  * - The words of every refusal by its code (`settingsProblem`), with the field it belongs under.
  */
-import { MEMBERSHIP_DAYS_MAX, Email, INVITABLE_ROLES, ORG_ROLES, roleAllows, type InvitableRole, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
+import { MEMBERSHIP_DAYS_MAX, Email, ORG_ROLES, roleAllows, type InvitableRole, type InvitationStartRef, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
 import { isHandledBySession } from '../../shell/errors'
 import { handoverProblem } from '../../specs/handover/model'
 import { folded } from '../../shell/find-words'
@@ -52,11 +51,6 @@ export function mayPassOnThings(viewerRole: OrgRole, member?: Pick<Member, 'role
   return roleAllows(viewerRole, 'member.remove') && (viewerRole === 'owner' || member?.role !== 'owner')
 }
 
-/** The roles Invite offers (PLT-04: never owner; owners come through a transfer or a role change). */
-export function inviteRoles(): readonly InvitableRole[] {
-  return INVITABLE_ROLES
-}
-
 export type EmailFault = 'required' | 'invalid'
 
 /** PLT-13's `Email` check, so `not-an-email` never reaches the server. */
@@ -66,9 +60,9 @@ export function checkInviteEmail(email: string): EmailFault | undefined {
   return Email.safeParse(trimmed).success ? undefined : 'invalid'
 }
 
-/** A refusal to show, and whether it belongs under the Email field. */
+/** A refusal to show, and the field it belongs under: the address, or what the person sees first. */
 export interface MembersProblem extends SettingsProblem {
-  field?: 'email'
+  field?: 'email' | 'start'
 }
 
 /** The words for a refused Invite, Resend, role change, Remove or Leave. */
@@ -76,6 +70,7 @@ export function membersProblem(error: unknown): MembersProblem {
   const problem: MembersProblem = settingsProblem(error)
   if (problem.key === 'web.settings.members.alreadyMember') return { ...problem, field: 'email' }
   if (problem.key === 'web.settings.invalid' && problem.fields?.includes('email')) return { key: 'web.settings.members.emailInvalid', field: 'email' }
+  if (problem.key === 'web.settings.invalid' && problem.fields?.some(field => field.startsWith('start'))) return { key: 'web.settings.invite.startGone', field: 'start' }
   return problem
 }
 
@@ -142,7 +137,7 @@ export interface InviteDeps {
 }
 
 /**
- * One open Invite dialog: at most one request in flight (a second press while it runs is ignored), and a 429's wait
+ * One open "Invite people": at most one request in flight (a second press while it runs is ignored), and a 429's wait
  * during which Invite stays disabled. The route refuses idempotency keys (its answer holds the token), so the guard
  * is here.
  */
@@ -164,13 +159,13 @@ export class InviteForm {
     return Math.max(0, Math.ceil((this.holdUntil - this.now()) / 1000))
   }
 
-  async submit(values: { email: string; role: InvitableRole }): Promise<InviteOutcome> {
+  async submit({ email, ...values }: { email: string; role: InvitableRole; start?: InvitationStartRef; sendEmail?: boolean }): Promise<InviteOutcome> {
     if (this.busy || this.heldSeconds() > 0) return { kind: 'busy' }
-    const fault = checkInviteEmail(values.email)
+    const fault = checkInviteEmail(email)
     if (fault) return { kind: 'invalid', fault }
     this.busy = true
     try {
-      const answer = await this.deps.client.call('orgs.invitations.create', { params: { orgId: this.deps.orgId }, body: { email: values.email.trim(), role: values.role } })
+      const answer = await this.deps.client.call('orgs.invitations.create', { params: { orgId: this.deps.orgId }, body: { email: email.trim(), ...values } })
       return { kind: 'invited', invitation: answer.invitation, acceptUrl: answer.acceptUrl, emailed: answer.emailed !== false }
     } catch (error) {
       if (isHandledBySession(error)) return { kind: 'handled' }

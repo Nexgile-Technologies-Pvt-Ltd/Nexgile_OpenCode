@@ -149,7 +149,8 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `orgs.members.list` | `GET /api/v1/orgs/:orgId/members?limit&cursor&q&role` | `member.list` | `email` only for owners and admins; to them and the member, `roleGroup` when a [group of the identity provider](single-sign-on.md#roles-from-groups) gave the role |
 | `orgs.members.update` | `PATCH /api/v1/orgs/:orgId/members/:userId` `{ role }` | `member.role.update` | a role that a group gave is the organisation's own from then on, until the member's next sign-in through the provider |
 | `orgs.members.remove` | `DELETE /api/v1/orgs/:orgId/members/:userId` | `member.remove`, or `member.leave` for yourself | |
-| `orgs.invitations.create` | `POST /api/v1/orgs/:orgId/invitations` `{ email, role }` | `member.invite` | 201 `{ invitation, acceptUrl }`; `Idempotency-Key` refused |
+| `orgs.invitations.create` | `POST /api/v1/orgs/:orgId/invitations` `{ email, role, start?, sendEmail? }` | `member.invite` | 201 `{ invitation, acceptUrl, emailed }`; `start` names [what they see first](#what-they-see-first); `sendEmail: false` sends nothing, for a link that you pass on yourself; `Idempotency-Key` refused |
+| `orgs.invitations.starts` | `GET /api/v1/orgs/:orgId/invitations/starts` | `member.invite` | the specs and agents an invitation can name, the newest first: at most 60 specs and 40 agents |
 | `orgs.invitations.list` | `GET /api/v1/orgs/:orgId/invitations` | `member.invite` | open invitations, expired ones marked `expired` |
 | `orgs.invitations.revoke` | `DELETE /api/v1/orgs/:orgId/invitations/:invitationId` | `member.invite` | 204 |
 | `orgs.invitations.resend` | `POST /api/v1/orgs/:orgId/invitations/:invitationId/resend` | `member.invite` | a new token and 7 more days; the old token stops working |
@@ -263,6 +264,25 @@ with the invited address partly masked in `details.invitedEmail`, for example `b
 row, so two accepts at once make one membership and the other answers 404. It then sets the session's current
 organisation.
 
+#### What they see first
+
+A new member should arrive with something to look at, not on an empty page. Whoever invites can name a spec or an agent of
+Studio (`start: { kind, id }`; `apps/platform-api/src/modules/orgs/invitation-start.ts`). In the first seven days the
+[first page](home.md#your-first-week) of the new member says who invited them and leads to it, until they have worked on it.
+
+- **A spec comes with a role on its project.** Members read only projects that are open to the organisation, so accepting
+  adds an Editor as `editor` to the project of the spec, and a Viewer as `viewer` when the project is private.
+  Administrators need none. It is audited `specs.member.added` in the name of the person who accepts. Only owners and
+  administrators invite, and they manage the members of every project anyway.
+- **It never stands in the way of joining.** When the spec is gone by then, or its project is full or archived, the person
+  joins all the same and the page names only who invited them.
+- A resent invitation keeps what it named; a new one for the same address names its own.
+- An API token cannot set it (400 `body.start`), because it hands out access to a project beside the role.
+
+The web app asks for all of it on **Settings, Members, Invite people** (`/o/<short name>/settings/members#invite`): several
+addresses at once, one role, what they see first, and a picture of their first page. It makes one invitation for each address
+and says for each whether it went out; those that did not stay in the field.
+
 **Seats.** `registerSeatsHook(hook)` is where PLT-11's plans decide whether one more person fits: the plan's
 `members.max` ([usage-and-quotas.md](usage-and-quotas.md); on the `default` plan `PLATFORM_DEFAULT_MAX_MEMBERS`,
 default 50), counting members plus open, unexpired invitations, checked on invite, on resend of an expired invitation
@@ -309,7 +329,7 @@ makes the organisation the session's current one. A change of the setting writes
 
 `org.created`, `org.updated` (changed fields; slug from and to), `org.deleted`, `org.transferred`, `org.egress_changed`
 (added, removed, count), `member.role_changed` (from, to), `member.removed`, `member.left`, `invitation.created`
-(`email_sha256`, role, replaced invitation), `invitation.revoked`, `invitation.resent`, `invitation.accepted`, and
+(`email_sha256`, role, replaced invitation, what they see first), `invitation.revoked`, `invitation.resent`, `invitation.accepted`, and
 `authz.denied` (action, reason) for every refusal. The module writes them in the transaction of the change.
 
 ## Adding an action

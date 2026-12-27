@@ -42,7 +42,7 @@ export function SetupList({ steps, orgSlug, personal, onHide }: { steps: readonl
                 <b>{t(step.name)}{step.done && <span className="sr-only"> {t('web.home.setup.done')}</span>}</b>
                 <small>{t(step.state.key, step.state.values)}</small>
               </span>
-              <ShellLink href={settingsPath(orgSlug, step.page)} className="home-act" aria-label={t('web.home.setup.openOf', { action: t(step.action), name: t(step.name) })}>{t(step.action)}</ShellLink>
+              <ShellLink href={settingsPath(orgSlug, step.page, step.part)} className="home-act" aria-label={t('web.home.setup.openOf', { action: t(step.action), name: t(step.name) })}>{t(step.action)}</ShellLink>
             </li>
           )
         })}
