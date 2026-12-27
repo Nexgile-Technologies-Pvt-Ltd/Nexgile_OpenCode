@@ -35,6 +35,7 @@ const WITHOUT: Record<string, string> = {
   org_plans: 'the limits of the plan, checked with each change',
   org_slugs: 'the addresses the organisation had, one of which they came by',
   organizations: 'its name and address, which stands above their project',
+  setup_handovers: 'a step of the setup that somebody was handed, perhaps such a guest: their request for the step decides with the row that they accepted; the list is open to Owners and Admins only',
   quota_notices: 'which notice of a limit was sent',
   published_page_edits: 'ids and sums of changes on published pages (SRC-18): written and read by the job that publishes, and counted together with `published_pages`, which has the filter',
   relay_nonces: 'the requests of a relay in the last minutes, so that none counts twice (SRC-10)',
