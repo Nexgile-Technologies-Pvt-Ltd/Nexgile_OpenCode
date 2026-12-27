@@ -44,8 +44,8 @@
     },
     "cloud/single-sign-on": {
       "outcome": "pass",
-      "checked": "Open Data Office on plan sso-test, owner Helen: domain opendata.test verified (public and foreign domains refused), OpenID Connect provider on port 9401 (wrong secret named, tested, on), people added on first sign-in as Editor with 2 hour sessions, enforcement (member token 403 sso_required, service token 200, member sent to the provider and back), provider stopped: Helen got in with Email me a code instead; SAML provider from the repository's test helper on port 9402: five kinds of test answers each named, a second active provider refused (409), Rita signed in, Update metadata kept two certificates, Turn off and Remove confirmed and signed out Dana, Nina, Rita and Helen herself; admin, editor and viewer have no page",
-      "at": "2026-12-24T08:15:47.878Z"
+      "checked": "Open Data Office on plan sso-test, owner Helen: domain opendata.test verified (public and foreign domains refused), OpenID Connect provider on port 9401 (wrong secret named, tested, on), people added on first sign-in as Editor with 2 hour sessions, enforcement (member token 403 sso_required, service token 200, member sent to the provider and back), provider stopped: Helen got in with Email me a code instead; SAML provider from the repository's test helper on port 9402: five kinds of test answers each named, a second active provider refused (409), Rita signed in, Update metadata kept two certificates, Turn off and Remove confirmed and signed out Dana, Nina, Rita and Helen herself; admin, editor and viewer have no page; on 27 Dec also the people of the domain who are not here: four listed with the organisations they own, one invited as Viewer by a double press (one invitation, the row says Invited, the start page of that person offers to join, taken back on Members), and Keep them in this organisation: the person cannot make an organisation (403 company_only) and the pages say so and to whom to turn, switched off again; admin, editor and viewer get 403",
+      "at": "2026-12-27T22:31:33.326Z"
     },
     "cloud/single-sign-on-entra-id": {
       "outcome": "pass",
@@ -1267,6 +1267,7 @@
       "orgs.describePictures.set",
       "orgs.domainJoin.get",
       "orgs.domainJoin.set",
+      "orgs.domainPeople.list",
       "orgs.egress.get",
       "orgs.egress.set",
       "orgs.exports.create",
