@@ -155,6 +155,9 @@ async function grant(workspaceId: string, orgId: string, who: Person, role: 'edi
   await w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by) values (${workspaceId}, ${orgId}, ${who.userId}, ${role}, ${who.userId})`
 }
 
+/** How many first starts the metric has counted so far: every test of this file adds to the same one. */
+const starts = () => Number(/^runner_start_seconds_count (\d+)$/m.exec(metrics.runnerStartSeconds.render())?.[1] ?? 0)
+
 describe('creating a workspace', () => {
   test('Cowork reserves once per member, stays private across renames and provisions on demand', async () => {
     const { owner, editor, viewer } = ctx.members.A
@@ -192,6 +195,7 @@ describe('creating a workspace', () => {
     expect(ws.repositories.map((r: { fullName: string }) => r.fullName)).toEqual(repos.names)
     expect((await auditOf(A(), 'workspace.created', ws.id))[0]?.details).toEqual({ kind: 'interactive', resource_class: 'medium', repositories: 2, idle_stop_minutes: 30 })
 
+    const startsBefore = starts()
     const createsBefore = fake.calls.create
     const notified: Array<{ org_id: string; workspace_id: string; state: string }> = []
     const sub = await w.t.db.listen('workspace_state', (payload) => notified.push(JSON.parse(payload)))
@@ -221,7 +225,7 @@ describe('creating a workspace', () => {
     expect(spec.env).toMatchObject({ TZ: 'Europe/Berlin', NEXGILE_RUNNER_MODE: 'platform', NEXGILE_ENV: 'test', NEXGILE_WORKSPACE_ID: ws.id, NEXGILE_RUNNER_ID: inst?.id })
     expect(JSON.stringify(spec.env)).not.toContain('My workspace')
     expect(spec.labels).toEqual({ 'nexgile.org': A(), 'nexgile.workspace': ws.id, 'nexgile.instance': inst?.id, 'nexgile.managed': '1' })
-    expect(metrics.runnerStartSeconds.render()).toContain('runner_start_seconds_count 1')
+    expect(starts() - startsBefore).toBe(1)
 
     const got = await app.call(ctx.members.A.editor, 'GET', wsPath(A(), ws.id))
     expect(got.status).toBe(200)
