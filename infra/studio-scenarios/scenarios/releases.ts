@@ -7,8 +7,8 @@ import { generateKeys, keySigner, verifyRelease, type VerifyOptions } from '@nex
 import type { StudioRelease } from '@nexgile/platform-client'
 import { API, codeOf, nobody, refusal, stranger, viewer, type Answer, type Person } from '../people.ts'
 import {
-  addReport, alone, approve, approvedProject, approving, ask, asking, base64, boss, change, customerKey, details, fileOf, FLOW, HEAD, localKey, madeUpReport, missing, named, newest, numbered, page, readyProject,
-  second, sendReport, sign, signing, signingRelease, signingStep, small, step, studioKey, writer,
+  addReport, alone, approve, approvedProject, approving, ask, asking, base64, boss, change, customerKey, details, fileOf, FLOW, HEAD, madeUpReport, missing, named, newest, numbered, page, readyProject,
+  second, sendReport, sign, signHere, signing, signingRelease, signingStep, small, step, studioKey, writer,
 } from '../releasing.ts'
 import { areaPath, operator } from '../runtime.ts'
 import { must, same, short, type Kind, type Priority, type Scenario } from '../scenario.ts'
@@ -383,25 +383,16 @@ const keys: Scenario[] = [
 ]
 
 const forTests: Scenario[] = [
-  row('REL-051', 'Security', 'P0', 'A release only for tests does not reach the real work', 'One person alone releases a package for tests, without a second person and without a report. The signed file is given to an area for the real work and to one for tests.', 'The area for the real work refuses it. The other one takes it.', async () => alone(async () => {
+  row('REL-051', 'Security', 'P0', 'A release only for tests does not reach the real work', 'One person alone releases a package for tests, without a second person and without a report. The signed file is given to an area for the real work and to one for tests.', 'The area for the real work refuses it. The other one takes it.', async () => {
     const { id } = await project(small(), undefined, boss())
-    const key = await keySigner(localKey())
-    must(key.ok, 'the key of this machine cannot be read')
-    await customerKey(key.signer.public_key ?? '', 'This machine')
-    try {
-      const release = await ask(id, { forTests: true }, boss())
-      const { toSign } = (await step(boss(), 'GET', id, `/releases/${release.id}/statement`)).body as { toSign: string }
-      const signed = await signingRelease(id, release.id, { signature: base64(await key.signer.sign(Buffer.from(toSign, 'base64'))) })
-      must(signed.status === 200, `signing answered ${signed.status} ${short(signed.text)}`)
-      const raw = await fileOf(id, release.id), by = await operator()
-      const [real, trial] = [await by.ask(areaPath('work', '/releases'), { method: 'POST', raw }), await by.ask(areaPath('try-out', '/releases'), { method: 'POST', raw })]
-      must(real.status >= 400 && real.status < 500, `the area for the real work answered ${real.status} ${short(real.text)}`)
-      must(trial.status < 300, `the area for tests answered ${trial.status} ${short(trial.text)}`)
-      return `work: ${real.status} ${real.body?.error?.details?.reason ?? codeOf(real as unknown as Answer)}. Tests: taken`
-    } finally {
-      await studioKey()
-    }
-  })),
+    const release = await ask(id, { forTests: true }, boss())
+    await signHere(id, release.id)
+    const raw = await fileOf(id, release.id), by = await operator()
+    const [real, trial] = [await by.ask(areaPath('work', '/releases'), { method: 'POST', raw }), await by.ask(areaPath('try-out', '/releases'), { method: 'POST', raw })]
+    must(real.status >= 400 && real.status < 500, `the area for the real work answered ${real.status} ${short(real.text)}`)
+    must(trial.status < 300, `the area for tests answered ${trial.status} ${short(trial.text)}`)
+    return `work: ${real.status} ${real.body?.error?.details?.reason ?? codeOf(real as unknown as Answer)}. Tests: taken`
+  }),
   row('REL-052', 'Security', 'P1', 'An editor cannot release for tests, and errors still count', 'The editor asks for a release for tests. The Owner asks for one of a package with an error, and for one without a number.', 'All three are refused.', async () => {
     const good = await project(small(), undefined, writer())
     const said = [refusal(await asking(good.id, { forTests: true }), 403, 'the editor')]

@@ -120,10 +120,10 @@ const ledgerly = async (path: string, body: unknown): Promise<any> => {
 export const invoice = async (total = '10000.00'): Promise<string> => ((await ledgerly('/invoices', { customerId: 'cus-1006', total, currency: 'EUR' })) as { id: string }).id
 export interface Booked { id: string; invoiceId: string; amount: string; status: string; reason: string }
 /** What the finance system really has, looked at past the Runtime. */
-export async function booked(reference: string): Promise<Booked[]> {
-  const state = (await (await fetch(`${BUSINESS}/_dev/state`)).json()) as { ledgerly: { refunds: Booked[] } }
-  return state.ledgerly.refunds.filter(({ reason }) => reason === reference)
-}
+const refunds = async (): Promise<Booked[]> => ((await (await fetch(`${BUSINESS}/_dev/state`)).json()) as { ledgerly: { refunds: Booked[] } }).ledgerly.refunds
+export const booked = async (reference: string): Promise<Booked[]> => (await refunds()).filter(({ reason }) => reason === reference)
+/** The refunds of an invoice, whoever booked them. */
+export const refundsOf = async (invoice: string): Promise<Booked[]> => (await refunds()).filter(({ invoiceId }) => invoiceId === invoice)
 /** The calls that the finance system got about this reference or address, with the fault that was played. */
 export async function callsWith(word: string): Promise<Array<{ method: string; path: string; fault: string | null; status: number; work: number }>> {
   const { calls } = (await (await fetch(`${BUSINESS}/_dev/calls`)).json()) as { calls: any[] }

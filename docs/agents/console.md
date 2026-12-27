@@ -122,7 +122,7 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 
 The page **Releases** (`areas/<area>/releases`), for operators, auditors, builders and administrators, says which release of each package works now, since when, who activated it and why, and which one it replaced. Below stand all that are installed, 50 at a time, and with more than that a choice of the package. Operators install one here from a file, or take one that [Studio](connect-studio.md) has released for this Runtime.
 
-One release (`releases/<release>`) shows who signed it, what its tests say, and what stands in the way of activating it here. Then it says what it does that the active one does not, in words and with both values: first what lets the agents do more or lets fewer people look at it, then what lets them do less, and folded in what is only different. For the active release itself, the other one is the release that it replaced.
+One release (`releases/<release>`) shows who signed it, what its tests say, what stands in the way of activating it here, and which of its agents and workflows may not use a system yet. Then it says what it does that the active one does not, in words and with both values: first what lets the agents do more or lets fewer people look at it, then what lets them do less, and folded in what is only different. For the active release itself, the other one is the release that it replaced.
 
 - **Activate** shows this comparison again, beside the reason and the confirmation. It says how many open runs stay with the old release.
 - **Step back to 1.0.3** stands beside each active release, and in one click and one confirmation goes back to the one before it. It shows what that changes in the same way.
@@ -264,7 +264,7 @@ Both lists have 50 at a time. An area with more has a search above each: for peo
 
 ### Who answers for agents, and what they may use
 
-An agent, or a workflow whose steps call a system themselves, may use a business system only when a person answers for it and an administrator has given it the access ([identities.md](identities.md)). So a new release needs this once, after it was activated. The list has everybody of the active releases, and first those who cannot work: nobody answers for them, a system is missing, the last day is over, or the person has left. Two that use the same account are told so.
+An agent, or a workflow whose steps call a system themselves, may use a business system only when a person answers for it and an administrator has given it the access ([identities.md](identities.md)). So a new release needs this once, after it was activated, and its page says who of it has no access yet. The list has everybody of the active releases, and first those who cannot work: nobody answers for them, a system is missing, the last day is over, or the person has left. Two that use the same account are told so.
 
 An administrator presses **Give access** or **Change**, and chooses the person, the last day, and for each system the connection of the area whose account is used. It holds from the next call on. The page of an agent leads here when one of these things is wrong with it. **Take away** refuses each call from then on.
 

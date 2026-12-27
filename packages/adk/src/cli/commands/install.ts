@@ -1,7 +1,7 @@
 import type { Command, Result } from '../command.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { MOST_RELEASE_BYTES, readNamed } from '../named-file.ts'
-import { listed, nameOf, reserveNote, type Release } from '../releases.ts'
+import { accessNote, listed, nameOf, reserveNote, type MissingAccess, type Release } from '../releases.ts'
 import { connect, RUNTIME_EXITS, RUNTIME_OPTIONS } from '../runtime.ts'
 
 interface Installed {
@@ -9,6 +9,8 @@ interface Installed {
   missingConnections: string[]
   missingModels: string[]
   missingReserves: string[]
+  /** Not there in a Runtime of an older version. */
+  missingAccess?: MissingAccess[]
 }
 
 /** A package that is signed and cannot run there: every place in it, and not only the first. */
@@ -40,7 +42,7 @@ export const install: Command = {
       if (err instanceof CommandError && err.more.reason === 'package_invalid') return mistakes(err)
       throw err
     }
-    const { release, missingConnections, missingModels, missingReserves } = installed
+    const { release, missingConnections, missingModels, missingReserves, missingAccess } = installed
     const { name } = runtime.area
     const is = `${release.package} ${release.version} is installed in ${name}`
     const lacks = [
@@ -56,6 +58,7 @@ export const install: Command = {
         ...lacks,
         ...reserveNote(missingReserves, name),
         ...(release.isActive || lacks.length > 0 ? [] : [`So that they do: nexgile-agents activate ${nameOf(release)} --reason <why>`]),
+        ...accessNote(missingAccess, name),
       ],
     }
   },

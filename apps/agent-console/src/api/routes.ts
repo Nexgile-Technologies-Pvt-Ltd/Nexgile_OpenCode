@@ -889,6 +889,13 @@ export interface ApiRoutes {
       missingConnections: Array<string>
       missingModels: Array<string>
       missingReserves: Array<string>
+      missingAccess: Array<{
+        kind: "agent" | "workflow"
+        package: string
+        id: string
+        title: string
+        connections: Array<string>
+      }>
     }
   }
   /** One release, with what the area does not have for it now, and what its tests say here. */
@@ -933,6 +940,13 @@ export interface ApiRoutes {
       missingConnections: Array<string>
       missingModels: Array<string>
       missingReserves: Array<string>
+      missingAccess: Array<{
+        kind: "agent" | "workflow"
+        package: string
+        id: string
+        title: string
+        connections: Array<string>
+      }>
       canBeOpened: boolean
       tests: {
         result: "passed" | "failed" | "passed_with_exception" | null
@@ -1073,6 +1087,13 @@ export interface ApiRoutes {
         } | null
       } | null
       missingReserves: Array<string>
+      missingAccess: Array<{
+        kind: "agent" | "workflow"
+        package: string
+        id: string
+        title: string
+        connections: Array<string>
+      }>
       warnings: Array<{
         code: string
         message: string
@@ -1461,6 +1482,13 @@ export interface ApiRoutes {
       missingConnections: Array<string>
       missingModels: Array<string>
       missingReserves: Array<string>
+      missingAccess: Array<{
+        kind: "agent" | "workflow"
+        package: string
+        id: string
+        title: string
+        connections: Array<string>
+      }>
     }
   }
   /** The entries of the business map whose source is not as it was: those of the caller first, then the newest, 500 at most. And the sources that could not be read at the last look. */

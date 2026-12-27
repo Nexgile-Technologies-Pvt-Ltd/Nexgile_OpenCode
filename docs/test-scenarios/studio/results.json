@@ -2630,6 +2630,46 @@
    "expected": "The booking waits for role:finance-lead, and is done once after the yes."
   },
   {
+   "id": "JRN-001",
+   "area": "journeys",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "From the app store to money that is really paid back",
+   "steps": "An editor takes \"Refund from a letter\" out of the app store and lowers the limit above which a person is asked from 500 to 300 euros. The owners of the business map approve. The tests run in a Runtime with DeepSeek. The editor repairs the tests that say something else, lets them run again and asks for a release. A second person approves, the owner signs, and an operator installs it out of the list of Studio in an area with real work and activates it. One letter comes too early. Then an administrator gives the access to the finance system. Two more letters come: about 120.00 and about 300.01.",
+   "expected": "The first tests find that 500.00 needs a person now, and no release can be asked for. After the repair all pass. Whoever activates it reads that its workflow may not use the finance system yet, and until then nothing is paid. 120.00 is paid back at once. 300.01 waits, whoever started the run cannot approve it, and it is paid back after the yes of finance. Studio shows the agent as at work there.",
+   "minutes": 9
+  },
+  {
+   "id": "JRN-002",
+   "area": "journeys",
+   "kind": "Data integrity",
+   "priority": "P0",
+   "title": "The rules change while a person still thinks about a case",
+   "steps": "A letter about 350.00 waits for finance in version 1.0.0. The limit goes from 300 to 1,000 euros: approved, tested, released and at work as 1.1.0. Another letter about 350.00 comes. Then finance says yes to the first one. Then the operator steps back to 1.0.0, and a third letter comes.",
+   "expected": "The tests again name what the change breaks. The new letter is paid without a person. The old case still waits, and ends with the version that it began with. After the step back a person is asked again. Every letter is paid back once.",
+   "minutes": 12
+  },
+  {
+   "id": "JRN-003",
+   "area": "journeys",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "The signed file on its way without a connection",
+   "steps": "A viewer loads the signed file of version 1.0.0 out of Studio. The command line checks it with the public key of the company, with the key of somebody else, and after one byte was changed. An operator gives the file to another area by hand, whose models are others than those of the tests, and activates it there.",
+   "expected": "It holds only with the right key and unchanged. The other area takes the file, and does not let it work: its tests are no proof for another model.",
+   "minutes": 9
+  },
+  {
+   "id": "JRN-004",
+   "area": "journeys",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "A release that is at work is taken back in Studio",
+   "steps": "A letter about 1,500.00 waits for finance in version 1.1.0. The owner takes 1.1.0 back in Studio. A new letter comes. An operator tries to install it once more. Finance says yes to the case that was open. Then the operator lets the release work again, against the word of Studio.",
+   "expected": "Within a minute no new letter is taken, and the operator reads why. Installing it is refused. The open case still comes to its end. What the operator decides counts, because Studio cannot command a Runtime.",
+   "minutes": 14
+  },
+  {
    "id": "KIT-001",
    "area": "kit",
    "kind": "Function",
@@ -7944,6 +7984,34 @@
    "at": "2026-12-26T17:44:45.423Z"
   },
   {
+   "id": "JRN-001",
+   "status": "pass",
+   "actual": "42 and 42 runs of the tests, refund-my5gk4f3 1.0.0, 120.00 at once, 300.01 after a yes, 1 agent at work in live",
+   "ms": 50273,
+   "at": "2026-12-27T06:20:03.391Z"
+  },
+  {
+   "id": "JRN-002",
+   "status": "pass",
+   "actual": "the old case ended with 1.0.0, the new one with 1.1.0",
+   "ms": 42171,
+   "at": "2026-12-27T06:20:45.562Z"
+  },
+  {
+   "id": "JRN-003",
+   "status": "pass",
+   "actual": "refund-my5gk4f3 1.0.0, released by person:admin@acme.test at 2026-12-27T06:19:37.957Z, signed with studio-kit-SVHqEc/pac…. In another area: tests_not_passed",
+   "ms": 1918,
+   "at": "2026-12-27T06:20:47.480Z"
+  },
+  {
+   "id": "JRN-004",
+   "status": "pass",
+   "actual": "heard after 0.3 s, a new letter: 404 not_found",
+   "ms": 2593,
+   "at": "2026-12-27T06:20:50.073Z"
+  },
+  {
    "id": "KIT-001",
    "status": "pass",
    "actual": "8 files, signed and checked",
@@ -9417,8 +9485,8 @@
    "id": "REL-051",
    "status": "pass",
    "actual": "work: 400 bad_request. Tests: taken",
-   "ms": 4376,
-   "at": "2026-12-27T03:26:13.355Z"
+   "ms": 997,
+   "at": "2026-12-27T06:02:58.684Z"
   },
   {
    "id": "REL-052",

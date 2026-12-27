@@ -26,6 +26,14 @@ describe('activate', () => {
     expect(double.changes).toEqual([{ method: 'POST', path: `/agents/api/v1/areas/finance/releases/${newest}/activate`, json: { reason: 'Lower limit', instead: active } }])
   })
 
+  test('names who may not use a system yet, and where the access is given', async () => {
+    expect((await call('activate', 'refund@1.2.0', ...WHY)).error).not.toContain('access')
+    double.contents.missingAccess = [{ kind: 'workflow', id: 'refund', title: 'Refund a customer', connections: ['ledgerly', 'desk'] }]
+    const { exit, error } = await call('activate', 'refund@1.0.0', ...WHY)
+    expect(exit).toBe(0)
+    expect(error).toContain('Nobody has given these the access to their systems in Finance yet. An administrator does it in the Console, under "People and keys", when the release is active:\n  the workflow refund (Refund a customer): ledgerly, desk\n')
+  })
+
   test('the first release of a package replaces none, and says so', async () => {
     for (const one of double.contents.releases) one.isActive = false
     const { exit, error } = await call('activate', newest.toUpperCase(), ...WHY)

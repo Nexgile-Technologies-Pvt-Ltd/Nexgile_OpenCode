@@ -1,14 +1,21 @@
 /** Installing, activating and opening releases (RTM-6) on a PostgreSQL of this machine, with signatures of Ed25519. */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { readPackage } from '@nexgile/agent-spec/files'
 import type { TrustedKey } from '@nexgile/agent-spec/release'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { activateRelease, deactivateRelease, sha256, getActiveRelease, getRelease, listAreaEvents, listOpenStops, listReleases, listTroubles, putConnection, releaseForNewRun, releaseSpace, StoreError, type AreaTx } from '../../store/index.ts'
-import { addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { addTestRun, createTestStore, openConnections, type TestStore } from '../../store/testing/index.ts'
 import { CannotRun } from '../../interpreter/index.ts'
 import { setStopIn } from '../../stops/index.ts'
 import { type InstallResult, StoredReleases, type ReleasesOptions } from '../index.ts'
-import { releaseOfFormat, type TestKey, testKey, testRelease } from '../testing/index.ts'
+import { refundFiles, releaseOfFormat, type TestKey, testKey, testRelease } from '../testing/index.ts'
 
+/** In the example, the agent reads invoices and the workflow books. */
+const NO_ACCESS = [
+  { kind: 'agent' as const, package: 'refund', id: 'letter-reader', title: 'Reads the letter of the customer', connections: ['ledgerly'] },
+  { kind: 'workflow' as const, package: 'refund', id: 'refund', title: 'Refund a customer', connections: ['ledgerly'] },
+]
 const MIA = { kind: 'person', id: 'mia' } as const
 const NOW = new Date('2027-01-04T09:00:00Z')
 const clock = { now: () => NOW, waitUntil: async () => { await Bun.sleep(1) } }
@@ -57,7 +64,7 @@ describe('install', () => {
     expect(release).toMatchObject({ package: 'refund', version: '1.0.0', state: 'installed', signer: 'Finance', installedBy: 'mia', installedAt: NOW, needsConnections: ['ledgerly'], archive: { digest: sha256(archive), size: archive.length } })
     expect(release.keyIds).toHaveLength(1)
     expect(isNew).toBe(true)
-    expect(missing).toEqual({ connections: ['ledgerly'], models: [], reserves: [] })
+    expect(missing).toEqual({ connections: ['ledgerly'], models: [], reserves: [], access: NO_ACCESS })
     expect(await activeId()).toBeNull()
     expect(await events()).toEqual([
       { type: 'release.installed', actor: MIA, details: { releaseId: release.id, package: 'refund', version: '1.0.0', digest: release.digest, signer: 'Finance', keyIds: [...release.keyIds], releasedBy: 'person:mia@acme.test', from: 'upload' } },
@@ -179,7 +186,7 @@ describe('activate', () => {
     await inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'sql', settings: {}, by: 'mia', at: NOW }))
     const without = releasesWith([key.trust], { models: () => ({}), dollarsFor: () => null })
     expect(await lacking(releasesWith([key.trust], { dollarsFor: () => '1.10' }))).toMatchObject([{ rates: [] }])
-    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], reserves: ['reserve'], rates: ['EUR'] }])
+    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], reserves: ['reserve'], access: NO_ACCESS, rates: ['EUR'] }])
     // a case that is open holds its old version in use. The one that nobody has activated lacks nothing for anybody
     await addTestRun(t.store, area, { releaseId: old.id })
     expect((await lacking(without)).map(({ id }) => id)).toEqual([now.id, old.id])
@@ -188,6 +195,17 @@ describe('activate', () => {
     expect((await troubles()).sort((a, b) => (a.version! < b.version! ? -1 : 1))).toEqual([{ version: '1.0.0', message: says('1.0.0'), times: 2 }, { version: '1.1.0', message: says('1.1.0'), times: 4 }])
     await connect()
     expect(await lacking()).toEqual([])
+  })
+
+  test('says who of it may not use a system yet, until an administrator gives the access. An area for tests needs none', async () => {
+    const { release } = await installed(await testRelease(key))
+    const missing = async (from = releases) => (await from.missing(area, release.digest))!.access
+    expect(await missing()).toEqual(NO_ACCESS)
+    expect(await missing(releasesWith([key.trust], { isForTests: () => true }))).toEqual([])
+    await connect()
+    expect(await releases.activate({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ kind: 'active', missing: { access: NO_ACCESS } })
+    await openConnections(t.store, area, readPackage(refundFiles()).package.model as AgentPackage)
+    expect(await missing()).toEqual([])
   })
 
   test('needs a model for each role that an agent uses. A missing reserve is only said', async () => {

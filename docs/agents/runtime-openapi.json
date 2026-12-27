@@ -6615,13 +6615,52 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "missingAccess": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "workflow"
+                            ]
+                          },
+                          "package": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "connections": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "package",
+                          "id",
+                          "title",
+                          "connections"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "release",
                     "missingConnections",
                     "missingModels",
-                    "missingReserves"
+                    "missingReserves",
+                    "missingAccess"
                   ],
                   "additionalProperties": false
                 }
@@ -6823,13 +6862,52 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "missingAccess": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "workflow"
+                            ]
+                          },
+                          "package": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "connections": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "package",
+                          "id",
+                          "title",
+                          "connections"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "release",
                     "missingConnections",
                     "missingModels",
-                    "missingReserves"
+                    "missingReserves",
+                    "missingAccess"
                   ],
                   "additionalProperties": false
                 }
@@ -7152,6 +7230,44 @@
                         "type": "string"
                       }
                     },
+                    "missingAccess": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "workflow"
+                            ]
+                          },
+                          "package": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "connections": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "package",
+                          "id",
+                          "title",
+                          "connections"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "canBeOpened": {
                       "type": "boolean"
                     },
@@ -7247,6 +7363,7 @@
                     "missingConnections",
                     "missingModels",
                     "missingReserves",
+                    "missingAccess",
                     "canBeOpened",
                     "tests"
                   ],
@@ -8179,6 +8296,44 @@
                         "type": "string"
                       }
                     },
+                    "missingAccess": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "workflow"
+                            ]
+                          },
+                          "package": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "connections": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "package",
+                          "id",
+                          "title",
+                          "connections"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "warnings": {
                       "type": "array",
                       "items": {
@@ -8203,6 +8358,7 @@
                     "release",
                     "before",
                     "missingReserves",
+                    "missingAccess",
                     "warnings"
                   ],
                   "additionalProperties": false
@@ -11544,13 +11700,52 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "missingAccess": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "workflow"
+                            ]
+                          },
+                          "package": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "connections": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "package",
+                          "id",
+                          "title",
+                          "connections"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "release",
                     "missingConnections",
                     "missingModels",
-                    "missingReserves"
+                    "missingReserves",
+                    "missingAccess"
                   ],
                   "additionalProperties": false
                 }
@@ -11752,13 +11947,52 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "missingAccess": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "agent",
+                              "workflow"
+                            ]
+                          },
+                          "package": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "connections": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "package",
+                          "id",
+                          "title",
+                          "connections"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "release",
                     "missingConnections",
                     "missingModels",
-                    "missingReserves"
+                    "missingReserves",
+                    "missingAccess"
                   ],
                   "additionalProperties": false
                 }

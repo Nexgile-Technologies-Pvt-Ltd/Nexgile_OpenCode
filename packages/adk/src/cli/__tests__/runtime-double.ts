@@ -2,6 +2,7 @@
 import { createServer as createHttps } from 'node:https'
 import { createServer, type RequestListener, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import type { MissingAccess } from '../releases.ts'
 
 /** Made up: a real one is random. */
 export const KEY = `nxr_${'made-up-key'.padEnd(43, '0')}`
@@ -43,6 +44,8 @@ export interface Asked {
 export class Contents {
   /** What the Runtime says about the tests of a release that it activates all the same. */
   warnings: Array<{ code: string; message: string }> = []
+  /** Not there in a Runtime of an older version. */
+  missingAccess: MissingAccess[] | undefined = undefined
   /** After the next change, its database is away. */
   isAwayAfterChange = false
   releases = ['1.2.0', '1.1.0', '1.0.0'].map((version, at) => ({
@@ -75,7 +78,7 @@ function answerReleases(contents: Contents, path: string, { method, json }: Aske
   const before = releases.find(({ isActive }) => isActive)
   if (json.instead !== undefined && json.instead !== (before?.id ?? null)) return refused(409, 'conflict', 'another_is_active', `Somebody else has activated refund ${before?.version} in the meantime. Look at it, and decide again.`)
   for (const one of releases) one.isActive = one === release
-  return { status: 200, body: { release, before: before ?? null, missingReserves: [], warnings: contents.warnings } }
+  return { status: 200, body: { release, before: before ?? null, missingReserves: [], warnings: contents.warnings, missingAccess: contents.missingAccess } }
 }
 
 function answerStops(contents: Contents, path: string, { method, json }: Asked): Answer | null {

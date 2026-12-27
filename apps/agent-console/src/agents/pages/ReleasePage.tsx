@@ -1,5 +1,6 @@
 /** `releases/<release>`: who signed it, whether it can work here, what its tests say, and what it does that the active one does not. */
 import { useEffect, useState } from 'react'
+import { mayGiveAccess, nameOf } from '../../identities/draft.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
@@ -65,6 +66,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
           )}
           <Head release={release} />
           <Missing release={release} />
+          <NoAccess area={area} release={release} />
           {mayChange && others.data && (
             <div className="flex flex-wrap gap-3">
               {!release.isActive && release.state !== 'revoked' && (
@@ -148,6 +150,31 @@ function Missing({ release }: { release: OneRelease }) {
       )}
       {release.missingReserves.length > 0 && <Notice>{t('agents.release.missing.reserves', { names: list(release.missingReserves) })}</Notice>}
     </>
+  )
+}
+
+/** Who of it may not use a system yet. That stops nobody from activating it, and then its calls are refused. */
+function NoAccess({ area, release }: { area: AreaOfMe; release: OneRelease }) {
+  const { t, language } = useTexts()
+  if (release.missingAccess.length === 0) return null
+  const list = new Intl.ListFormat(language)
+  return (
+    <Notice kind={release.isActive ? 'bad' : 'info'} title={t(release.isActive ? 'agents.release.access.active' : 'agents.release.access')}>
+      <ul className="ms-4 list-disc break-words">
+        {release.missingAccess.map((one) => (
+          <li key={nameOf(one)}>{t('agents.release.access.one', { name: visible(one.title), systems: list.format(one.connections.map(visible)) })}</li>
+        ))}
+      </ul>
+      {!mayGiveAccess(area.roles) ? (
+        <p>{t('agents.release.access.ask', { page: t('access.title') })}</p>
+      ) : release.isActive ? (
+        <Link to={areaPath(area.id, 'access')} className="font-medium underline underline-offset-2">
+          {t('agents.problem.goAccess')}
+        </Link>
+      ) : (
+        <p>{t('agents.release.access.later', { page: t('access.title') })}</p>
+      )}
+    </Notice>
   )
 }
 
