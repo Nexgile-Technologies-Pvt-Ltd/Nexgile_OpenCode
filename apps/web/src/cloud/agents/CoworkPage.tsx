@@ -9,7 +9,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell, whenWorkspaceActive } from '../../shell/router'
 import { sessionStore, useKnownSession } from '../../shell/session'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
-import { agentsPath, canCreateWorkspace, workspacePath } from './agents-model'
+import { agentsPath, canCreateWorkspace, canInstallApp, workspacePath } from './agents-model'
 import { PersonalComposer } from './PersonalComposer'
 import { HomeChat, useHomeChatEntry } from './HomeChat'
 import { useHomeChat } from './chat-launch'
@@ -79,7 +79,7 @@ function CoworkApp({ workspace, chat, userId, canAddRepository }: { workspace: W
       menu.Composer = function Composer() {
         const pending = useHomeChat(orgId, userId)
         if (pending) return <HomeChat embedded key={pending.request.key} chat={pending} slug={slug} orgId={orgId} userId={userId} />
-        return workspace && <PersonalComposer workspace={workspace} orgId={orgId} slug={slug} userId={userId} draft={draft} canAddRepository={canAddRepository} />
+        return workspace && <PersonalComposer workspace={workspace} orgId={orgId} slug={slug} userId={userId} draft={draft} canAddRepository={canAddRepository} mayConnectModel={canInstallApp(role)} />
       }
       menu.focusComposer = () => {
         if (draft.input) draft.input.focus()

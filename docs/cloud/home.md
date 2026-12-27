@@ -116,6 +116,9 @@ When a step fails, your words, your files and the repository are still there: **
 **Change the message** gives it back to the box. The usual reasons are written out: no workspace runner on this server, no
 hours left in the plan, as many running workspaces as the plan allows, or no right to make a workspace.
 
+**No AI model yet?** Before your first chat the page says so, with the way to connect one or the name of somebody who can.
+You can start all the same: your message and its files wait in the chat until a model is there.
+
 ### Where is the code?
 
 Work on code asks one question more. **Repository** opens it below the box: the repositories of every Git account that your

@@ -9,10 +9,11 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { flagsStore } from '../../shell/flags'
 import { currentPath, navigateShell, normalisePath, workspaceVisibility } from '../../shell/router'
 import { useKnownSession } from '../../shell/session'
-import { canCreateWorkspace, usagePath } from './agents-model'
+import { canCreateWorkspace, canInstallApp, usagePath } from './agents-model'
 import { chatDeps, starter, useHomeChat } from './chat-launch'
 import type { ChatStartState } from './chat-start'
 import { HomeChatFrame } from './HomeChatFrame'
+import { NoModelNote, useMissingModel } from './NoModelNote'
 
 /** The destination comes from sendFirstMessage, never from prompt text or a user-supplied link. */
 function sessionOf(href: string) {
@@ -34,6 +35,7 @@ export function useHomeChatEntry() {
   const userId = useKnownSession().session?.user.id
   const active = useSyncExternalStore(workspaceVisibility.subscribe, workspaceVisibility.isActive)
   const chat = useHomeChat(org.orgId, userId)
+  const isWithoutModel = useMissingModel(org.orgId, chat?.isFirstChat === true) !== null
   const href = chat?.href
   const problem = chat?.problem
   useEffect(() => {
@@ -52,10 +54,10 @@ export function useHomeChatEntry() {
     }
     if (!href && (!problem || problem.silent)) return
     const notice = href
-      ? toast.success(t('cloud.start.ready'), { duration: Infinity, action: { label: t('cloud.start.open'), onClick: () => navigateShell(href) } })
+      ? toast.success(t(isWithoutModel ? 'cloud.start.readyNoModel' : 'cloud.start.ready'), { duration: Infinity, action: { label: t('cloud.start.open'), onClick: () => navigateShell(href) } })
       : toast.error(t('cloud.start.failed'))
     return () => { toast.dismiss(notice) }
-  }, [active, href, problem, t])
+  }, [active, href, problem, isWithoutModel, t])
   return chat
 }
 
@@ -75,6 +77,7 @@ export function HomeChat({ chat, slug, orgId, userId, embedded }: ChatIdentity &
     const timer = window.setTimeout(() => setSlow(true), 20_000)
     return () => window.clearTimeout(timer)
   }, [chat.href])
+  const noModel = useMissingModel(orgId, chat.isFirstChat === true)
   const session = useKnownSession().session
   const member = session?.memberships.find(m => m.orgId === orgId)
   function retry() {
@@ -84,6 +87,7 @@ export function HomeChat({ chat, slug, orgId, userId, embedded }: ChatIdentity &
   }
   return (
     <HomeChatFrame chat={chat} embedded={embedded} editing={editing}>
+      {noModel && !problem && <NoModelNote orgSlug={slug} mayConnect={!!member && canInstallApp(member.role)} {...noModel}>{t('cloud.start.noModel.waits')}</NoModelNote>}
       {slow && chat.href && <a href={chat.href} className="text-label text-accent underline">{t('cloud.start.open')}</a>}
       {problem && !problem.silent && (
         <div className="space-y-3">

@@ -39,6 +39,14 @@ describe('ChatStarter', () => {
     expect(steps).toEqual(['workspace', 'runner', 'message', 'there'])
     expect(sent).toEqual(['Compare the contracts'])
   })
+  test('it says whether anybody had a chat in this workspace before, and keeps that while the workspace wakes up', async () => {
+    for (const [lastActiveAt, isFirstChat] of [[null, true], ['2026-12-27T08:00:00.000Z', false]] as const) {
+      const { starter, deps, ended } = run({ workspace: async () => ({ ...READY, lastActiveAt }) })
+      starter.begin(REQUEST, deps)
+      expect(starter.getSnapshot()!.isFirstChat).toBeUndefined()
+      expect(await ended).toMatchObject({ isFirstChat, problem: null })
+    }
+  })
   test('one start at a time, and none without words', async () => {
     const { starter, sent, deps, ended } = run()
     expect(starter.begin({ ...REQUEST, text: '  \n' }, deps)).toBe(false)
