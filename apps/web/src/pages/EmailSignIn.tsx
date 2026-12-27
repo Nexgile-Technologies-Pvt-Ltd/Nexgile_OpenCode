@@ -21,7 +21,7 @@
  * problems are read out (`role="alert"`), and it works with the keyboard alone.
  */
 import { EMAIL_SIGN_IN_CODE_LENGTH } from '@nexgile/platform-client'
-import { KeyRound } from 'lucide-react'
+import { ArrowRight, ChevronRight, KeyRound, Mail } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFragmentLinks } from '../shell/fragment-link'
@@ -355,6 +355,8 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
         required
         aria-required="true"
         label={t('web.signIn.email.label')}
+        inputPrefix={<Mail className="auth-mail" aria-hidden="true" size={18} />}
+        placeholder={t('web.signIn.email.placeholder')}
         hint={hint}
         value={email}
         error={emailError}
@@ -365,11 +367,13 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
       />
       <Submit type="submit" disabled={busy !== null} aria-busy={busy === 'sending' || undefined}>
         {busy === 'sending' ? t('web.signIn.email.sending') : t('web.signIn.email.continue')}
+        {!busy && <ArrowRight aria-hidden="true" size={17} />}
       </Submit>
       <OrDivider>{t('web.signIn.or')}</OrDivider>
-      <SecondaryButton className="auth-button" disabled={isLooking} aria-busy={busy === 'finding' || undefined} onClick={() => void askCompany()} data-sign-in-company-ask="">
-        <KeyRound aria-hidden="true" size={17} strokeWidth={1.8} />
+      <SecondaryButton className="auth-button auth-method" disabled={isLooking} aria-busy={busy === 'finding' || undefined} onClick={() => void askCompany()} data-sign-in-company-ask="">
+        <span className="auth-method-icon"><KeyRound aria-hidden="true" size={17} strokeWidth={1.8} /></span>
         {busy === 'finding' ? t('web.signIn.company.finding') : t('web.signIn.company.ask')}
+        <ChevronRight aria-hidden="true" size={17} />
       </SecondaryButton>
     </form>
   )

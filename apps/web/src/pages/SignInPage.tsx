@@ -26,6 +26,7 @@
  * leaves out the account buttons: the account server refuses an address that has an account here.
  */
 import { useEffect, useId, useState, type FormEvent } from 'react'
+import { ArrowLeftRight, ArrowRight, ChevronRight, Mail } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SignInError, SignInMethods } from '@nexgile/platform-client/schemas/auth'
 import { isPlatformPath } from '../../build/dev-proxy'
@@ -40,7 +41,7 @@ import { useSession } from '../shell/session'
 import { AuthCard } from './AuthCard'
 import { EMAIL_STEP, EmailSignIn, useAuthFrame, type EmailSignInStep } from './EmailSignIn'
 import { loadSignInMethods, looksLikeEmail } from './email-sign-in'
-import { Notice, PrimaryButton, SecondaryButton, TextField } from './page-parts'
+import { Notice, OrDivider, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 import { WaitlistForm } from './WaitlistForm'
 
 /** PLT-03's sign-in start for `returnTo` (checked again by the server). */
@@ -146,13 +147,18 @@ function WorkEmailForm({ returnTo }: { returnTo: string }) {
         type="email"
         autoComplete="email"
         label={t('web.signIn.workEmail.label')}
+        inputPrefix={<Mail className="auth-mail" aria-hidden="true" size={18} />}
+        placeholder={t('web.signIn.email.placeholder')}
         hint={t('web.signIn.workEmail.hint')}
         value={email}
         error={invalid ? t('web.signIn.workEmail.invalid') : null}
         onChange={event => setEmail(event.target.value)}
       />
       {state === 'sso' && <Notice tone="info">{t('web.signIn.workEmail.sso')}</Notice>}
-      <SecondaryButton type="submit" disabled={state !== 'idle'}>{t('web.signIn.workEmail.continue')}</SecondaryButton>
+      <PrimaryButton type="submit" disabled={state !== 'idle'}>
+        {t('web.signIn.workEmail.continue')}
+        <ArrowRight aria-hidden="true" size={17} />
+      </PrimaryButton>
     </form>
   )
 }
@@ -172,7 +178,6 @@ export default function SignInPage() {
   const isLater = emailStep.at !== 'email'
   const frame = useAuthFrame(emailStep, t('web.signIn.title'), t(methods?.email ? 'web.signIn.descriptionEmail' : 'web.signIn.description'))
   const byAccount = !!methods?.account && !(again && methods.email)
-  const AccountButton = methods?.email ? SecondaryButton : PrimaryButton
   const [accountDeleted] = useState(() => accountDeletedNoticeOf(window.location.search))
   // Shown once: the date leaves the address, so a reload or Back does not repeat it
   useEffect(() => {
@@ -200,17 +205,25 @@ export default function SignInPage() {
       {again && !isLater && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
       {invitedKey && !isLater && !errorKey && <Notice tone="info">{t(invitedKey)}</Notice>}
       {methods?.email && <EmailSignIn returnTo={returnTo} primary knownEmail={again ? session?.user.email ?? null : null} hint={t('web.signIn.email.hint')} onStep={setEmailStep} />}
+      {methods?.account && !methods.email && (
+        <>
+          <WorkEmailForm returnTo={returnTo} />
+          <OrDivider>{t('web.signIn.or')}</OrDivider>
+        </>
+      )}
       {byAccount && !isLater && (
-        <div className="flex flex-col gap-2">
-          <AccountButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo))}>
+        <div className="auth-accounts flex flex-col gap-2">
+          <SecondaryButton className="auth-button auth-method" onClick={() => window.location.assign(signInStartUrl(returnTo))}>
+            <span className="auth-method-icon"><img src="/favicon.svg" width="20" height="20" alt="" /></span>
             {t('web.signIn.continue')}
-          </AccountButton>
-          <button type="button" className="min-h-10 rounded-md text-label-sm font-medium text-accent hover:underline" onClick={() => window.location.assign(signInStartUrl(returnTo, 'select_account'))}>
+            <ChevronRight aria-hidden="true" size={17} />
+          </SecondaryButton>
+          <button type="button" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md text-label-sm font-medium text-accent hover:underline" onClick={() => window.location.assign(signInStartUrl(returnTo, 'select_account'))}>
+            <ArrowLeftRight aria-hidden="true" size={15} />
             {t('web.signIn.anotherAccount')}
           </button>
         </div>
       )}
-      {methods?.account && !methods.email && <WorkEmailForm returnTo={returnTo} />}
       {/* By email a first sign-in makes the account, so the page itself is the way in for somebody new */}
       {methods && !methods.email && (
         <p className="auth-alternate text-label-sm">

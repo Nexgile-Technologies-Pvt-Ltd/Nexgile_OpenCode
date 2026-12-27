@@ -1,12 +1,20 @@
 /**
- * What the sign-in pages show beside their form: the three products, each with a small picture of the work it does,
- * then the desktop app and the runtime. The pictures are drawn from the page's own texts and colours, so they follow
- * the theme and stay sharp; they are examples, not controls, and a screen reader hears only the products' names and
- * descriptions. On a narrow page each product is one line under the form (`auth-card.css`).
+ * A single preview beside the sign-in form. All three panels share a grid cell so the
+ * tallest example sets the height and switching products never moves the controls.
  */
-import type { ReactNode } from 'react'
-import { Bot, Check, FileText, MessagesSquare, Monitor, Server, UsersRound, type LucideIcon } from 'lucide-react'
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Bot, Check, Files, FileText, MessagesSquare, Monitor, Server, ShieldCheck, UsersRound, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+
+function ExampleHeader({ Icon, title, children }: { Icon: LucideIcon; title: string; children: ReactNode }) {
+  return (
+    <div className="auth-example-head">
+      <span><Icon size={18} /></span>
+      <strong>{title}</strong>
+      <span className="auth-chip">{children}</span>
+    </div>
+  )
+}
 
 function CoworkExample() {
   const { t } = useTranslation()
@@ -16,20 +24,25 @@ function CoworkExample() {
   ]
   return (
     <>
-      <p className="auth-asked">{t('web.entry.example.cowork.question')}</p>
-      <p>{t('web.entry.example.cowork.answer')}</p>
-      <table>
-        <thead>
-          <tr>
-            <th>{t('web.entry.example.cowork.supplier')}</th>
-            <th>{t('web.entry.example.cowork.notice')}</th>
-            <th>{t('web.entry.example.cowork.ends')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(row => <tr key={row[0]}>{row.map(cell => <td key={cell}>{cell}</td>)}</tr>)}
-        </tbody>
-      </table>
+      <ExampleHeader Icon={Files} title={t('web.entry.example.cowork.title')}>
+        {t('web.entry.example.cowork.files')}
+      </ExampleHeader>
+      <div className="auth-demo-body">
+        <p className="auth-asked">{t('web.entry.example.cowork.question')}</p>
+        <p className="auth-reply"><img src="/favicon.svg" width="20" height="20" alt="" />{t('web.entry.example.cowork.answer')}</p>
+        <table>
+          <thead>
+            <tr>
+              <th>{t('web.entry.example.cowork.supplier')}</th>
+              <th>{t('web.entry.example.cowork.notice')}</th>
+              <th>{t('web.entry.example.cowork.ends')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(row => <tr key={row[0]}>{row.map(cell => <td key={cell}>{cell}</td>)}</tr>)}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }
@@ -44,16 +57,20 @@ function SpecsExample() {
   ] as const
   return (
     <>
-      <div className="auth-spec-head">
-        <strong>{t('web.entry.example.specs.title')}</strong>
-        <span className="auth-chip"><Check size={14} />{t('web.entry.example.specs.approved')}</span>
+      <ExampleHeader Icon={FileText} title={t('web.entry.example.specs.title')}>
+        <Check size={15} />{t('web.entry.example.specs.approved')}
+      </ExampleHeader>
+      <div className="auth-demo-body">
+        <ol>
+          {steps.map(([name, done], index) => (
+            <li key={name} data-done={done || undefined}>
+              <span>{done ? <Check size={16} strokeWidth={2.5} /> : index + 1}</span>
+              {name}
+            </li>
+          ))}
+        </ol>
+        <p className="auth-line"><b>{t('web.entry.example.specs.requirementNumber')}</b>{t('web.entry.example.specs.requirement')}</p>
       </div>
-      <ol>
-        {steps.map(([name, done], index) => (
-          <li key={name} data-done={done || undefined}><span>{done ? <Check size={12} strokeWidth={3} /> : index + 1}</span>{name}</li>
-        ))}
-      </ol>
-      <p className="auth-line"><b>{t('web.entry.example.specs.requirementNumber')}</b> {t('web.entry.example.specs.requirement')}</p>
     </>
   )
 }
@@ -62,21 +79,34 @@ function StudioExample() {
   const { t } = useTranslation()
   return (
     <>
-      <p>{t('web.entry.example.studio.source')} <mark>{t('web.entry.example.studio.rule')}</mark></p>
-      <dl className="auth-line">
-        <div><dt>{t('web.entry.example.studio.pays')}</dt><dd>{t('web.entry.example.studio.paysLimit')}</dd></div>
-        <div><dt>{t('web.entry.example.studio.above')}</dt><dd>{t('web.entry.example.studio.asks')}</dd></div>
-      </dl>
-      <p className="auth-released"><UsersRound size={16} />{t('web.entry.example.studio.released')}</p>
+      <ExampleHeader Icon={Bot} title={t('web.entry.example.studio.title')}>
+        <ShieldCheck size={15} />{t('web.entry.example.studio.released')}
+      </ExampleHeader>
+      <div className="auth-demo-body">
+        <div className="auth-rule">
+          <span><FileText size={15} />{t('web.entry.example.studio.source')}</span>
+          <strong>{t('web.entry.example.studio.rule')}</strong>
+        </div>
+        <dl className="auth-branches">
+          <div>
+            <dt>{t('web.entry.example.studio.smallRequest')}</dt>
+            <dd><Check size={17} />{t('web.entry.example.studio.issued')}</dd>
+          </div>
+          <div>
+            <dt>{t('web.entry.example.studio.largeRequest')}</dt>
+            <dd><UsersRound size={17} />{t('web.entry.example.studio.review')}</dd>
+          </div>
+        </dl>
+      </div>
     </>
   )
 }
 
-const PRODUCTS: { area: 'agents' | 'specs' | 'studio'; Icon: LucideIcon; description: string; short: string; example: ReactNode }[] = [
-  { area: 'agents', Icon: MessagesSquare, description: 'web.entry.cowork', short: 'web.entry.coworkShort', example: <CoworkExample /> },
-  { area: 'specs', Icon: FileText, description: 'web.entry.specs', short: 'web.entry.specsShort', example: <SpecsExample /> },
-  { area: 'studio', Icon: Bot, description: 'web.entry.studio', short: 'web.entry.studioShort', example: <StudioExample /> },
-]
+const PRODUCTS = [
+  { area: 'agents', Icon: MessagesSquare, title: 'web.entry.coworkTitle', description: 'web.entry.cowork', example: <CoworkExample /> },
+  { area: 'specs', Icon: FileText, title: 'web.entry.specsTitle', description: 'web.entry.specs', example: <SpecsExample /> },
+  { area: 'studio', Icon: Bot, title: 'web.entry.studioTitle', description: 'web.entry.studio', example: <StudioExample /> },
+] as const
 
 const ALSO = [
   { id: 'runtime', Icon: Server, name: 'web.entry.runtime.name', description: 'web.entry.runtime.description' },
@@ -85,27 +115,53 @@ const ALSO = [
 
 export function AuthProducts() {
   const { t } = useTranslation()
+  const id = useId()
+  const [selected, setSelected] = useState(0)
+  const tabs = useRef<HTMLDivElement>(null)
+
+  function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next: number
+    switch (event.key) {
+      case 'ArrowLeft': next = (index + PRODUCTS.length - 1) % PRODUCTS.length; break
+      case 'ArrowRight': next = (index + 1) % PRODUCTS.length; break
+      case 'Home': next = 0; break
+      case 'End': next = PRODUCTS.length - 1; break
+      default: return
+    }
+    event.preventDefault()
+    setSelected(next)
+    tabs.current?.querySelectorAll('button')[next]?.focus()
+  }
   return (
     <aside className="auth-products" aria-label={t('web.shell.products.label')} data-auth-products="">
       <div>
-        <p className="auth-slogan">{t('web.entry.headline')}</p>
-        <ul className="auth-product-list">
-          {PRODUCTS.map(({ area, Icon, description, short, example }) => (
-            <li key={area} data-area={area}>
-              <div className="auth-product">
-                <span className="auth-icon"><Icon aria-hidden="true" size={20} strokeWidth={1.8} /></span>
+        <div className="auth-preview">
+          <div ref={tabs} role="tablist" aria-label={t('web.shell.products.label')} className="auth-product-list">
+            {PRODUCTS.map(({ area, Icon }, index) => (
+              <button key={area} data-area={area} className="auth-product" type="button" role="tab"
+                id={`${id}-tab-${area}`} aria-controls={`${id}-panel-${area}`}
+                aria-selected={selected === index} tabIndex={selected === index ? 0 : -1}
+                onClick={() => setSelected(index)} onKeyDown={event => moveTab(event, index)}>
+                <Icon aria-hidden="true" size={19} strokeWidth={1.8} />
                 <strong>{t(`web.shell.products.${area}`)}</strong>
+              </button>
+            ))}
+          </div>
+          <div className="auth-panels">
+            {PRODUCTS.map(({ area, title, description, example }, index) => (
+              <div key={area} data-area={area} role="tabpanel" id={`${id}-panel-${area}`}
+                aria-labelledby={`${id}-tab-${area}`} aria-hidden={selected !== index} tabIndex={selected === index ? 0 : -1}>
+                <h2 className="auth-slogan">{t(title)}</h2>
                 <p className="auth-long">{t(description)}</p>
-                <p className="auth-short">{t(short)}</p>
+                <div className="auth-example" aria-hidden="true">{example}</div>
               </div>
-              <div className="auth-example" aria-hidden="true">{example}</div>
-            </li>
-          ))}
-        </ul>
+            ))}
+          </div>
+        </div>
         <ul className="auth-also">
           {ALSO.map(({ id, Icon, name, description }) => (
             <li key={id}>
-              <Icon aria-hidden="true" size={19} strokeWidth={1.7} />
+              <span><Icon aria-hidden="true" size={18} strokeWidth={1.8} /></span>
               <div><strong>{t(name)}</strong><p>{t(description)}</p></div>
             </li>
           ))}

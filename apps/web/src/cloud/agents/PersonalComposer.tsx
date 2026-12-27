@@ -148,13 +148,13 @@ function StartingPoints({ orgId, slug, userId, onPlan }: Pick<ComposerProps, 'or
         </button>
         {specs && (
           <ShellLink className={starterStyle} href={home + '/specs'}>
-            <FileText className="mt-0.5 size-5 shrink-0 text-[#395fa5] dark:text-[#a6c5ff]" aria-hidden="true" />
+            <FileText className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden="true" />
             <StarterLabel product="specs" action={t('cloud.cowork.write')} />
           </ShellLink>
         )}
         {studio && (
           <ShellLink className={starterStyle} href={home + '/studio'}>
-            <Bot className="mt-0.5 size-5 shrink-0 text-[#774588] dark:text-[#e2b7fa]" aria-hidden="true" />
+            <Bot className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden="true" />
             <StarterLabel product="studio" action={t('cloud.cowork.build')} />
           </ShellLink>
         )}

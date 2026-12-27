@@ -1,4 +1,4 @@
-/* The first page (docs/cloud/home.md). Light ground, white panels, and each product in its own tint. */
+/* The first page (docs/cloud/home.md). */
 .home {
   --home-gap: 1.375rem;
   /* lighter than a field's line: these have a shape, a shadow or words of their own */
@@ -21,10 +21,7 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 38%, va
 .home b { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .home small { display: block; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.25rem; overflow-wrap: anywhere; }
 
-/* the colours of a product */
-.home [data-area] { --area: var(--product-cowork); --tint: var(--product-cowork-tint); --solid: var(--accent-solid); --on-solid: var(--on-accent); }
-.home [data-area='specs'] { --area: var(--product-specs); --tint: var(--product-specs-tint); --solid: var(--product-specs); --on-solid: var(--on-product); }
-.home [data-area='studio'] { --area: var(--product-studio); --tint: var(--product-studio-tint); --solid: var(--product-studio); --on-solid: var(--on-product); }
+.home [data-area] { --area: var(--accent-text); --tint: var(--product-tint); --solid: var(--accent-solid); --on-solid: var(--on-accent); }
 
 .home-button {
   display: inline-flex;
