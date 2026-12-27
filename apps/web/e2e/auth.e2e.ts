@@ -103,8 +103,8 @@ for (const returnTo of ['//evil.example', 'https://evil.example']) {
     expect(new URL((await start).url()).searchParams.get('returnTo')).toBe('/')
     await chooseOnProvider(page, 'editor@acme.test', true)
     await expect(page).toHaveURL(url => onWeb(url) && url.pathname.startsWith('/o/'))
-    // The Agents home's own code has loaded: leaving before it does is an uncaught import error in WebKit and Firefox
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    // The code of Cowork has loaded: leaving before it does is an uncaught import error in WebKit and Firefox
+    await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
 
     // And the server itself sends the unsafe value to `/`. The three redirects are followed with the
     // page's own cookies rather than by one navigation: in WebKit a navigation that leaves the app's
@@ -168,7 +168,7 @@ test('reauth_required for somebody who signed in by a code: our own page asks fo
 
 test('signing in again by email: the form has the person\'s address, and no way through the account server, which would refuse it', async ({ page, signInNew }) => {
   const email = newEmail()
-  await signInNew(page, email)
+  await signInNew(page, email, '/account')
   // where a 401 reauth_required sends somebody whose session was made by a code
   await page.goto('/sign-in?returnTo=%2Faccount&again=1')
   await expect(page.getByText(en('web.signIn.again'))).toBeVisible()
@@ -182,8 +182,7 @@ test('signing in again by email: the form has the person\'s address, and no way 
 })
 
 test('a name saved on the account page shows at once, and the page says that it is saved', async ({ page, signInNew }) => {
-  await signInNew(page, newEmail())
-  await page.goto('/account')
+  await signInNew(page, newEmail(), '/account')
   await page.getByLabel(en('web.account.name.label')).fill('张敏 Zhang Min')
   await page.getByRole('button', { name: en('web.account.name.save') }).click()
   await expect(page.getByText(en('web.account.name.saved'))).toBeVisible()

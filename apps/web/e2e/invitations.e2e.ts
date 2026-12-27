@@ -69,7 +69,7 @@ test('signed out: the invitation waits through the sign-in, its details show, an
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/invitations/accept') accepts += 1
   })
   await guest.getByRole('button', { name: en('web.invite.accept') }).dblclick()
-  await expect(guest).toHaveURL(`${stack.web}/o/${org.slug}/agents`)
+  await expect(guest).toHaveURL(url => url.pathname === `/o/${org.slug}/agents/open`)
   expect(accepts, 'a double click sends one accept').toBe(1)
   await expect(guest.getByRole('button', { name: `Organisation: ${org.name}, Editor` })).toBeVisible()
   expect(await pendingOf(guest)).toBeNull()
@@ -132,7 +132,7 @@ test('somebody without an account joins with a code by email and gives their nam
 
   await invited.getByRole('button', { name: en('web.invite.signIn') }).click()
   await invited.getByLabel(en('web.signIn.email.label')).fill(email)
-  await invited.getByRole('button', { name: en('web.signIn.email.continue') }).click()
+  await invited.getByRole('button', { name: en('web.signIn.email.continue'), exact: true }).click()
   await expect(invited.locator('[data-sign-in-code]')).toBeVisible()
   const code = /\b(\d{4}[ -]?\d{4}|\d{6,8})\b/.exec((await waitForMail(email, /code/i)).Text)?.[1]
   await invited.locator('[data-sign-in-code] input').fill(code!)
@@ -152,7 +152,7 @@ test('somebody without an account joins with a code by email and gives their nam
   await expectNoSeriousViolations(invited)
   await invited.getByLabel(en('web.welcome.name.label')).fill('Dora Decker')
   await accept.click()
-  await expect(invited).toHaveURL(`${stack.web}/o/${org.slug}/agents`)
+  await expect(invited).toHaveURL(url => url.pathname === `/o/${org.slug}/agents/open`)
 
   await page.goto(`${stack.web}/o/${org.slug}/settings/members`)
   await expect(page.getByRole('row', { name: /Dora Decker/ })).toBeVisible()
@@ -229,10 +229,10 @@ test('names that look like markup stay text in the switcher, on /welcome and on 
     await expect(member.locator('[data-invitation-org]')).toHaveText(orgName)
     await expect(member.locator('[data-invitation-inviter]')).toHaveText(inviterName)
     await member.getByRole('button', { name: en('web.invite.accept') }).click()
-    await expect(member).toHaveURL(`${stack.web}/o/${created.slug}/agents`)
+    await expect(member).toHaveURL(url => url.pathname === `/o/${created.slug}/agents/open`)
     await expect(member.getByRole('button', { name: `Organisation: ${orgName}, Editor` })).toContainText(`${orgName} · Editor`)
-    // The Agents home's own code has loaded: leaving before it does is an uncaught import error in WebKit and Firefox
-    await expect(member.getByRole('heading', { level: 1 })).toBeVisible()
+    // The code of Cowork has loaded: leaving before it does is an uncaught import error in WebKit and Firefox
+    await expect(member.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
     await member.goto('/welcome')
     await expect(member.getByRole('list', { name: en('web.welcome.yourOrgs') })).toContainText(orgName)
     await member.getByRole('button', { name: `Organisation: ${orgName}, Editor` }).click()

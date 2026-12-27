@@ -48,9 +48,10 @@ export function recordUnsafeApiCalls(context: BrowserContext): UnsafeApiCall[] {
     // The entry exists at once (order kept); its headers are read as they were sent
     const call: UnsafeApiCall = { method: request.method(), url: request.url(), csrf: null, body: request.postData() }
     calls.push(call)
-    void request.allHeaders().then(headers => {
+    // A page that closes while it sends a call takes the headers with it: the call then stays one without the header
+    request.allHeaders().then(headers => {
       call.csrf = headers['x-csrf-token'] ?? null
-    })
+    }, () => {})
   })
   return calls
 }

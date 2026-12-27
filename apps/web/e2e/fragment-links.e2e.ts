@@ -28,7 +28,7 @@ test("the email's button signs in, in the tab that waits for the code", async ({
   const tab = await context.newPage()
   await tab.goto('/sign-in')
   await tab.getByLabel(en('web.signIn.email.label')).fill(email)
-  await tab.getByRole('button', { name: en('web.signIn.email.continue') }).click()
+  await tab.getByRole('button', { name: en('web.signIn.email.continue'), exact: true }).click()
   await expect(tab.getByLabel(en('web.signIn.code.label'))).toBeVisible()
   const link = /http\S+\/sign-in#code=\d{8}/.exec((await waitForMail(email, /sign-in code$/)).Text)?.[0]
   expect(link, 'the email has a link with the code').toBeTruthy()
