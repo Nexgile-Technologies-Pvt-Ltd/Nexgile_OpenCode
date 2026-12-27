@@ -11,6 +11,11 @@ import { editorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, openSpec, specsPaths, test } from './support/specs-fixtures.ts'
 
 const firstLine = (page: Page) => page.locator('.ProseMirror > *').first()
+/** Whether the first 24 px of the text, one line, are in the window with nothing over them. */
+const lineShows = (page: Page) => firstLine(page).evaluate((element) => {
+  const { left, top } = element.getBoundingClientRect()
+  return [2, 23].every((down) => element.contains(document.elementFromPoint(left + 20, top + down)))
+})
 const tabs = (page: Page) => page.locator('[data-spec-documents]')
 /** Where the page of the spec begins: under the app's header (less than 0) once it opened further down. */
 const fromTop = (page: Page) => page.locator('[data-spec-page]').evaluate((element) => element.getBoundingClientRect().top - document.querySelector('.shell-header')!.getBoundingClientRect().bottom)
@@ -43,7 +48,8 @@ test('a spec and a design open at their first line, also on a phone, and the way
     await holds(async () => (await fromTop(page)) >= 0, true, 1_000, 'the top of the page')
 
     await openShown(page, team, `${specsPaths.project(team.orgSlug, spec.project.key)}/design/billing`, firstLine(page))
-    await expect(firstLine(page)).toBeInViewport({ ratio: 1 })
+    // A design begins with a box of several lines. The first one has to be seen; how many more fit depends on the letters of the machine
+    await expect.poll(() => lineShows(page)).toBe(true)
   }
 
   // an address with a place of its own is not moved
