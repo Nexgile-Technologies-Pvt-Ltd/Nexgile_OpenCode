@@ -11,6 +11,7 @@ import type { RequirementSourceTicket } from '@nexgile/platform-client'
 import { quoteIndex, type QuotePassage } from '@nexgile/spec-model'
 import { sectionsOf } from '../knowledge/chunker.ts'
 import { commentAddress, ticketAddress } from './client.ts'
+import { isNumbered, ticketKeyIn, type KeyedTracker } from './keys.ts'
 
 let switchedOn: (orgId: string) => boolean = () => true
 /** Hands in the kill switch `specs.tracker_comments` (`createDeps`). */
@@ -57,13 +58,24 @@ export interface NamedComment {
   commentId?: string
 }
 
+async function quotedTicket(tx: OrgTx, projectId: string, said: string): Promise<TicketText | null> {
+  const trackers = await tx.named('trackers.quoted_from')<KeyedTracker & { id: string }>`select id, kind, key from tracker_projects where org_id = ${tx.orgId} and project_id = ${projectId} and state <> 'removing'`
+  if (trackers.length === 0) return null
+  const [item] = await tx.named('trackers.quoted')<TicketText>`
+    select i.id, p.kind, p.address, i.key, i.title, i.body, i.fields from jsonb_to_recordset(${JSON.stringify(trackers.map((t) => ({ id: t.id, key: ticketKeyIn(t, said) })))}::text::jsonb) as g (id uuid, key text)
+    join tracker_projects p on p.org_id = ${tx.orgId} and p.id = g.id join tracker_items i on i.org_id = p.org_id and i.tracker_id = p.id and i.key = g.key
+    order by i.state = 'here' desc, p.state <> 'disconnected' desc, i.id limit 1`
+  return item ?? null
+}
+
 /** What a ticket copied into the project says, or its comment that is named; null when it is not in the copy. */
 export async function ticketWords(tx: OrgTx, projectId: string, ticket: string, { comment, commentId }: NamedComment): Promise<TicketWords | null> {
   if (!ticketSourcesOn(tx.orgId)) return null
-  const [item] = await tx.named('trackers.quoted')<TicketText>`
-    select i.id, p.kind, p.address, i.key, i.title, i.body, i.fields from tracker_projects p join tracker_items i on i.org_id = p.org_id and i.tracker_id = p.id and i.key = ${ticket.trim().toUpperCase()}
-    where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.state <> 'removing' order by i.state = 'here' desc, p.state <> 'disconnected' desc, i.id limit 1`
-  if (!item) return null
+  const item = await quotedTicket(tx, projectId, ticket)
+  if (!item) {
+    // `web-2#14` reads as the comment 14 of WEB-2 in Jira, and is the issue 14 of the repository web-2 as well
+    return comment === undefined || commentId !== undefined || isNumbered(ticket) ? null : ticketWords(tx, projectId, `${ticket.trim()}#${comment}`, {})
+  }
   if (comment === undefined && commentId === undefined) return { id: item.id, url: ticketAddress(item.address, item.key), label: ticketLabel(item.key, null), day: null, find: quoteIndex(ticketPassages(item)).find }
   const [said] = await tx.named('trackers.quoted_comment')<{ id: string; externalId: string; number: number; body: string; at: Date }>`
     select id, external_id::text as "externalId", number, body, created_on as at from tracker_comments
@@ -72,8 +84,8 @@ export async function ticketWords(tx: OrgTx, projectId: string, ticket: string, 
   return { id: said.id, url: commentAddress(item.kind, item.address, item.key, said.externalId), label: ticketLabel(item.key, said.number), day: said.at.toISOString().slice(0, 10), find: quoteIndex(passagesOf(said.body)).find }
 }
 
-/** The number Jira gave the comment whose address this is; null for the address of a ticket. */
-const commentIdOf = (url: string | null): string | null => /[?&]focusedCommentId=(\d{1,18})(?:&|$)/.exec(url ?? '')?.[1] ?? null
+/** The number the tracker gave the comment whose address this is (`commentAddress`); null for the address of a ticket. */
+const commentIdOf = (url: string | null): string | null => /(?:[?&]focusedCommentId=|#(?:issuecomment-|note_)?)(\d{1,18})(?:&|$)/.exec(url ?? '')?.[1] ?? null
 
 interface TicketNow {
   author: string | null

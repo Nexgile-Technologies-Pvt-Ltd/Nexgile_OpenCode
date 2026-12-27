@@ -1,10 +1,10 @@
 /**
  * The pull requests of a work item, on its page (SPC-12 step 8): each linked pull request with its state, checks,
- * review, head branch, author and GitHub's last change, how it was linked, "Not reachable since <date>" when GitHub no
+ * review, head branch, author and last change, how it was linked, "Not reachable since <date>" when its Git host no
  * longer returns it, and Unlink for people who may change the item. A Done item with a pull request still open says
  * so ("Done, with an open pull request"): the status rules never move an item out of Done.
  *
- * Titles, branches and logins are GitHub's data, written as text; only `https://github.com/…` addresses are links.
+ * Titles, branches and logins are the host's data, written as text; only the https address of a pull request is a link.
  * A pull request a person unlinks is never linked again by its mentions (SPC-12 step 3).
  */
 import { dateTimeFormat } from '../../format'
@@ -13,7 +13,7 @@ import type { PullRequestLink, WorkItemStatus } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
-import { CHECKS_KEYS, doneWithOpenPullRequest, ORIGIN_KEYS, REVIEW_KEYS, safePullRequestUrl, shownChecks, STATE_KEYS } from './model'
+import { CHECKS_KEYS, doneWithOpenPullRequest, ORIGIN_KEYS, pullRequestName, REVIEW_KEYS, safePullRequestUrl, shownChecks, STATE_KEYS } from './model'
 
 export interface PullRequestListProps {
   links: readonly PullRequestLink[]
@@ -35,7 +35,7 @@ export function PullRequestRow({ link, canUnlink, busy, now, onUnlink }: { link:
   const locale = i18n.language || 'en'
   const ref = link.ref
   const href = safePullRequestUrl(ref.url)
-  const name = `${ref.repo}#${ref.number}`
+  const name = pullRequestName(ref)
   const checks = shownChecks(ref)
   const updated = ref.updatedAt ? relativeTime(ref.updatedAt, now, locale) : null
   return (

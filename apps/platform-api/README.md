@@ -3037,21 +3037,27 @@ p95 of 50 mixed requests under 200 ms, `EXPLAIN` reads indexes); `packages/platf
 ## Pull requests that follow work items
 
 `src/specs/github/` is SPC-12: a pull request whose title, description or head branch names a work item key is linked
-to the item, and the item's status follows it.
+to the item, and the item's status follows it. GitLab's merge requests and the pull requests of Azure DevOps and Bitbucket
+do the same: only the read differs.
 
 - `mentions.ts` finds the keys (a whole word, upper case in the title and description, fenced code skipped; any case in
   the branch), at most 20 a pull request; `status-rules.ts` gives the status a set of linked pull requests asks for,
   with the project's `settings.prSync` switches (`moveItems`, `doneOnMerge`, `commentOnPr`).
 - `queries.ts` reads a pull request (and a page of a repository's) through GitHub's GraphQL API with an installation
   token of PLT-05's `spec_pr_sync` set, and summarises it with `@nexgile/shared`'s `summarizePr`, as the desktop does.
+- `repo-sync/followed-request.ts` is what a read of any host answers (`FollowedRequest`): the host clients of
+  `src/specs/repo-sync/` read it (`followedRequest(number)`, and `followedRequests` for a list), with the checks and
+  the review put in GitHub's words by `@nexgile/shared/threads/host-checks`, which the cloud runner's cards use too.
+  `repo-sync/host-comments.ts` writes the PR comment there.
 - `apply.ts` applies one read in one organisation transaction under a lock per pull request: links from mentions
   (origin `mention`; never one a person removed), each link's `ref`, and the status rules for new links and changed
-  states, written by `linkPullRequestFromGitHub` and `applyStatusFromGitHub` (`work-items/service.ts`) with history
-  source `github` and the pull request as `source_ref`. A status set this way writes the task line's checkbox back.
+  states, written by `linkMentioned` and `applyStatusFromPullRequest` (`work-items/service.ts`) with the
+  host as the history's source (`github`, `gitlab`, `azure_devops`, `bitbucket`) and the pull request as `source_ref`. A status set this way writes the task line's checkbox back.
 - `pr-sync.ts`: the Git event subscriber `specs.pr-sync` (worker role) records each delivery in
   `spec_github_deliveries` and queues one `specs.pr_sync.read` per pull request per 5-second window; the jobs
   `specs.pr_sync.read`, `.backfill` (after a repository is connected), `.comment` (the PR comment, `comment.ts`),
-  `.reconcile` (every 6 hours, `db.system('specs.pr_sync.reconcile')`) and `.deliveries_cleanup` (daily, 7 days); and
+  `.reconcile` (every 6 hours, `db.system('specs.pr_sync.reconcile')`), `.look_sweep` and `.look` (every hour, the
+  repositories of the other hosts that no webhook told of in the last day) and `.deliveries_cleanup` (daily, 7 days); and
   the activity subscribers `pr-sync.link`, `pr-sync.unlink` and `pr-sync.backfill` (both roles enqueue them). OPS-16's
   `specs.pr_sync` switches all of it off; links keep their last state.
 - `routes.ts`: the routes below. A re-scan locks the connections of the repository (every project that uses it), so
@@ -3065,23 +3071,26 @@ to the item, and the item's status follows it.
 | `GET /work-items/:key/pull-requests` | `specs.workItems.pullRequests` → `{ items: [{ id, ref, origin, createdBy, createdAt }] }` | `specs.project.view` |
 | `GET /spec-projects/:projectId/settings` | `specs.projects.settings` → `{ prSync, pullRequests: { lastDeliveryAt, repositories } }` | `specs.project.view` |
 | `PATCH /spec-projects/:projectId/settings` `{ prSync: { moveItems?, doneOnMerge?, commentOnPr? } }` | `specs.projects.updateSettings` | `specs.project.manage` |
-| `POST /spec-projects/:projectId/repositories/:repositoryId/rescan` | `specs.repositories.rescan` (202 → `{ repositoryId, rescannedAt, rescanAvailableAt }`; 429 `rescan_too_soon` with `Retry-After` within 10 minutes; 409 `conflict` with `reason: provider_not_supported` for a repository that is not on GitHub) | `specs.repositories.manage` |
+| `POST /spec-projects/:projectId/repositories/:repositoryId/rescan` | `specs.repositories.rescan` (202 → `{ repositoryId, rescannedAt, rescanAvailableAt }`; 429 `rescan_too_soon` with `Retry-After` within 10 minutes) | `specs.repositories.manage` |
 
-A link's `ref` holds GitHub's `title`, `state`, `checks`, `review`, `headRef`, `author`, `updatedAt` and `mergedAt` once
-the pull request was read, and `staleSince` while GitHub does not return it ("Not reachable"). Each repository of the
-settings says whether its installation grants pull requests write (`canComment`), and when it was last re-scanned. An
-item's history (`GET …/events`) names the pull request of a change of source `github` in `sourceRef`. Audit:
+A link's `ref` holds its host (`provider`, absent for GitHub) and that host's `title`, `state`, `checks`, `review`, `headRef`, `author`, `updatedAt` and `mergedAt` once
+the pull request was read, and `staleSince` while the host does not return it ("Not reachable"). Each repository of the
+settings says whether the comment can be written there (`canComment`: the installation grants pull requests write, or the
+connection's token may), and when it was last re-scanned. An item's history (`GET …/events`) names the pull request of a
+change that one made in `sourceRef`. Audit:
 `specs.pr_sync.settings_changed` (which switches, and all three as they are now) and `specs.pr_sync.rescanned`.
 
 Metrics: `specs_pr_sync_deliveries_total{result}`, `specs_pr_sync_latency_seconds`,
-`specs_pr_sync_graphql_calls_total{status}`, `specs_pr_sync_reconcile_corrections_total`. Logs: `specs.pr_sync.applied`,
+`specs_pr_sync_graphql_calls_total{status}`, `specs_pr_sync_host_reads_total{provider,status}`,
+`specs_pr_sync_reconcile_corrections_total`. Logs: `specs.pr_sync.applied`,
 `specs.pr_sync.read_failed`, `specs.pr_sync.stale`, `specs.pr_sync.disabled`, `specs.pr_sync.comment_skipped`,
 `specs.pr_sync.reconcile`, `specs.pr_sync.backfilled`. Alerts and the runbook: `infra/observability/alerts/specs.yaml`,
 [specs-pr-sync.md](../../docs/runbooks/specs-pr-sync.md).
 
 Tests: `src/specs/github/__tests__/{mentions,status-rules,queries,comment,webhooks,alerts}.test.ts` and
 `pr-sync.integration.ts` (every criterion against OPS-01's fake GitHub, whose `_dev/pulls` routes change its pull
-requests and send their webhooks, and the routes); the web views in `apps/web/src/specs/prs/__tests__/`; the journey in
+requests and send their webhooks, and the routes), `pr-sync-hosts.integration.ts` (the same journeys on simulated
+GitLab, Azure DevOps, Bitbucket Cloud and Data Center) and `repo-sync/__tests__/followed-request.test.ts`; the web views in `apps/web/src/specs/prs/__tests__/`; the journey in
 `apps/web/e2e/specs/specs-prs.e2e.ts`; Globex against Acme's routes in `infra/tests/isolation/specs.isolation.ts`.
 
 ## Cloud runs of work items
@@ -5855,6 +5864,33 @@ customer's administrator [docs/specs/connect-azure-boards.md](../../docs/specs/c
 - **Tests**: `azure/__tests__` (texts, processes, client, writer, webhooks; `azure.integration.ts`: the four processes, both ways, a
   message with a wrong secret, both kinds of credential), `__tests__/exports.test.ts`, `test/skill-harness/import-exports.test.ts`. The made-up
   boards are `test/fakes/fake-azure-boards.ts`, in the local stack `infra/dev/fake-azure-devops.ts`.
+
+### GitHub Issues and GitLab Issues
+
+`src/trackers/github` and `src/trackers/gitlab`, behind the same three interfaces, with no migration. For people:
+[docs/specs/github-gitlab-issues.md](../../docs/specs/github-gitlab-issues.md), and for a customer's administrator
+[docs/specs/connect-github-issues.md](../../docs/specs/connect-github-issues.md) and
+[docs/specs/connect-gitlab-issues.md](../../docs/specs/connect-gitlab-issues.md).
+
+- **The connections** have the kinds `github_issues` and `gitlab_issues`, each with a token of the customer's. They are not the connections of the
+  repositories (the GitHub App, `src/modules/git/gitlab`), which know nothing of issues.
+- **Reading** is one GraphQL question for a page of issues with all that belongs to them (`graphql.ts`). A server that does not know a
+  part of it says so by name; the question is then asked again without what is newer (`fallingBack`), and the session remembers how old the server is.
+- **The list** (`listing.ts`) is in the order in which the issues were made, behind the tracker's cursor. A run that was stopped counts its way
+  back to its place.
+- **Ids**: an issue of GitHub by its number in the repository, a work item of GitLab by its number among all of GitLab, because the epics of a
+  group are in no project's numbers. Keys are read in `keys.ts`.
+- **Epics of GitLab** are read as the parents of the project's issues, and at the end of each reading for what changed in them alone (`outside`).
+- **Statuses**: where there is only open and closed, `onlyOpenOf` and `onlyClosedOf` (`mapping.ts`) keep an open ticket from changing the status of an item
+  that is worked on, both ways.
+- **Writing**: GitHub through REST, GitLab through GraphQL. GitHub leaves out without a word what an account may not set, so the
+  answer is compared with what was sent. A line that begins with a slash is marked as text for GitLab.
+- **Webhooks** are made by a person there: `POST /api/v1/webhooks/github-issues/:hookId` (`X-Hub-Signature-256`, JSON or a form) and
+  `…/gitlab-issues/:hookId` (`X-Gitlab-Token`). As with the others, only the number of the issue is taken from a message.
+- **Tests**: `github/__tests__` and `gitlab/__tests__` (client, writer, and the whole way with a database), `sync/__tests__/senders.test.ts`,
+  `src/knowledge/connections/connections-issues.test.ts`. The made-up ones are `test/fakes/fake-github-issues.ts` and `fake-gitlab-issues.ts`: they
+  answer from a cut of the official schemas (`github-issues.graphql`, `gitlab-issues.graphql`), so a question with a field that is not in them fails.
+  In the local stack: `infra/dev/fake-issues.ts`.
 
 ## Frames from Figma
 

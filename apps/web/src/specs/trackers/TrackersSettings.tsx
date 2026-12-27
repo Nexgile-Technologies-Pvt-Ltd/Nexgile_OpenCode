@@ -1,6 +1,7 @@
 /**
  * **Tickets**, a tab of a project's settings (JSY-1.1, docs/specs/jira.md; JSY-4, docs/specs/azure-boards.md), while the kill switch
- * `specs.trackers` is on: the projects of Jira and Azure DevOps whose tickets are copied here. Everyone who can see the project reads what each is doing; Owners
+ * `specs.trackers` is on: the projects of Jira, Azure DevOps, GitHub and GitLab whose tickets are copied here. While there is none, whoever may
+ * connect is asked where the tickets live (`WhereTickets.tsx`). Everyone who can see the project reads what each is doing; Owners
  * and Admins of the organisation (`knowledge.connect`) add, read now, pause, choose own fields and which comments are read (JSY-3), and remove.
  *
  * With `?mapping=<id>` it is the page **What the tickets become** of one of them (JSY-1.2, `MappingPage.tsx`), with
@@ -12,7 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
-import type { SpecProjectDetail, Tracker, TrackerDetail, TrackerList } from '@nexgile/platform-client'
+import type { SpecProjectDetail, Tracker, TrackerDetail, TrackerList, WorkItemTicketKind } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -32,13 +33,14 @@ import { SyncPage } from './SyncPage'
 import { isWorking, PHASE_WORDS, phaseOf, trackerProblem, TRACKERS_REFRESH_MS, TRACKERS_WORKING_MS } from './model'
 import { TrackerCard, type TrackerAction } from './TrackerCard'
 import { AddTrackersDialog, CommentsDialog, FieldsDialog, RemoveTrackerDialog } from './TrackerDialogs'
+import { WhereTickets } from './WhereTickets'
 
 interface CardState {
   running?: TrackerAction | null
   problem?: SpecsProblem | null
   detail?: TrackerDetail | 'loading' | SpecsProblem | null
 }
-type Dialog = { kind: 'add' } | { kind: 'fields' | 'comments' | 'remove'; tracker: Tracker }
+type Dialog = { kind: 'add'; of?: WorkItemTicketKind } | { kind: 'fields' | 'comments' | 'remove'; tracker: Tracker }
 
 const byName = (a: Tracker, b: Tracker) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 
@@ -208,14 +210,15 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
       <p role="status" className="sr-only" data-trackers-announcement="">{announcement}</p>
       {!list && !loadProblem && <SkeletonRows rows={2} label={t('specs.trackers.detail.loading')} />}
       {loadProblem && <SpecsProblemNotice problem={loadProblem} onRetry={() => void refresh()} />}
-      {list?.canManage && (
+      {list?.canManage && list.trackers.length > 0 && (
         <PrimaryButton className="min-h-9 w-fit gap-2" onClick={() => setDialog({ kind: 'add' })} data-tracker-add="">
           <Plus aria-hidden="true" className="size-4 shrink-0" />
           {t('specs.trackers.add.button')}
         </PrimaryButton>
       )}
-      {list && list.trackers.length === 0 && (
-        <p className="text-label-sm text-foreground/70" data-trackers-none="">{t(list.canManage ? 'specs.trackers.none' : 'specs.trackers.noneReader')}</p>
+      {list && list.trackers.length === 0 && (list.canManage
+        ? <WhereTickets orgId={orgId} orgSlug={org.slug} client={client} onAdd={(of) => setDialog({ kind: 'add', of })} />
+        : <p className="text-label-sm text-foreground/70" data-trackers-none="">{t('specs.trackers.noneReader')}</p>
       )}
       {list && list.trackers.length > 0 && (
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-xl border border-border bg-sunken">
@@ -242,7 +245,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
           })}
         </ul>
       )}
-      {dialog?.kind === 'add' && <AddTrackersDialog orgId={orgId} orgSlug={org.slug} projectId={project.id} trackers={list?.trackers ?? []} client={client} onAdded={keep} onClose={close} />}
+      {dialog?.kind === 'add' && <AddTrackersDialog of={dialog.of} orgId={orgId} orgSlug={org.slug} projectId={project.id} trackers={list?.trackers ?? []} client={client} onAdded={keep} onClose={close} />}
       {dialog?.kind === 'fields' && (
         <FieldsDialog
           orgId={orgId}

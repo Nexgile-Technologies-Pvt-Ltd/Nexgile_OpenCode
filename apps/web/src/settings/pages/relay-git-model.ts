@@ -8,7 +8,7 @@
 import type { CreateConnectionBody, GitConnection, GitInstallation, GitRelay, RotateTokenBody } from '@nexgile/platform-client'
 import { codeOf, reasonOf } from '../../shell/errors'
 import type { FieldProblems } from '../components/use-checked-form'
-import type { ConnectionFunction } from './git-model'
+import { hookState, type ConnectionFunction, type WebhookUse } from './git-model'
 import { hostRefusal, type HostRefusal } from './host-connection-model'
 
 export interface RelayGitForm {
@@ -133,16 +133,17 @@ export function relayHelpKey(reason: string): string {
 /** Each thing with whether it needs to push, and whether it needs the webhook or is only faster with it. A server without a REST API is for workspaces alone. */
 const CLONE = { key: 'web.settings.git.functions.clone' }
 const PUSH = { key: 'web.settings.git.functions.push', push: true } as const
-const REVIEWS = (exports: string, drift: string) =>
+const REVIEWS = (follow: string, exports: string, drift: string) =>
   [
     { key: 'web.settings.git.functions.code' },
     { key: 'web.settings.git.functions.pushes', webhook: 'faster' },
+    { key: follow, webhook: 'hourly' },
     { key: exports, push: true },
     { key: drift, push: true, webhook: 'needed' },
   ] as const
-const FUNCTIONS: Readonly<Record<string, ReadonlyArray<{ key: string; push?: true; webhook?: 'needed' | 'faster' }>>> = {
-  gitlab: [CLONE, PUSH, ...REVIEWS('web.settings.git.functions.export', 'web.settings.git.functions.drift')],
-  bitbucket: [CLONE, { ...PUSH, key: 'web.settings.git.azure.functions.push' }, ...REVIEWS('web.settings.git.azure.functions.export', 'web.settings.git.azure.functions.drift')],
+const FUNCTIONS: Readonly<Record<string, ReadonlyArray<{ key: string; push?: true; webhook?: WebhookUse }>>> = {
+  gitlab: [CLONE, PUSH, ...REVIEWS('web.settings.git.functions.follow', 'web.settings.git.functions.export', 'web.settings.git.functions.drift')],
+  bitbucket: [CLONE, { ...PUSH, key: 'web.settings.git.azure.functions.push' }, ...REVIEWS('web.settings.git.azure.functions.follow', 'web.settings.git.azure.functions.export', 'web.settings.git.azure.functions.drift')],
 }
 
 /** What the relay's file needs while the relay itself answers; every other problem ends when the relay or the server is reached again. */
@@ -158,10 +159,8 @@ export function relayFunctions(provider: string, connection: Pick<GitConnection,
   const needs = problem ? FILE_NEEDS[problem] : undefined
   return (FUNCTIONS[provider] ?? [CLONE, PUSH]).map(({ key, push, webhook }) => {
     if (problem) return { key, state: 'token', ...(needs ? { needs } : {}) }
-    const right = push === true && !connection.canPush
-    const hook = webhook === 'needed' && !connection.relay?.webhooks
-    if (right) return { key, state: hook ? 'both' : 'scope' }
-    if (hook) return { key, state: 'webhook' }
-    return { key, state: webhook === 'faster' && !connection.relay?.webhooks ? 'later' : 'works' }
+    const hasWebhook = connection.relay?.webhooks === true
+    if (push && !connection.canPush) return { key, state: webhook === 'needed' && !hasWebhook ? 'both' : 'scope' }
+    return { key, ...hookState(webhook, hasWebhook) }
   })
 }

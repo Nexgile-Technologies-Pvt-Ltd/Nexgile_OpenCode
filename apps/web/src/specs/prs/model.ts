@@ -1,12 +1,13 @@
 /**
- * What the pull request views show, as data (SPC-12 step 8), so it is tested without a browser: the words of checks
- * and reviews, which pull request a badge stands for, the note on a Done item with an open pull request, a GitHub
- * history entry's source, and the words of a re-scan refusal.
+ * What the pull request views show, as data (SPC-12 step 8), so it is tested without a browser: how a pull request is
+ * named on its Git host, the words of checks and reviews, which pull request a badge stands for, the note on a Done
+ * item with an open pull request, the source of a history entry that a pull request made, and the words of a re-scan
+ * refusal.
  *
- * Pull request titles, branches and logins are GitHub's data: the views write them as text (`nameProps`), never as
- * HTML or Markdown. Every i18n key is spelt out in full here, so the coverage lint finds it.
+ * Pull request titles, branches and logins are the Git host's data: the views write them as text (`nameProps`), never
+ * as HTML or Markdown. Every i18n key is spelt out in full here, so the coverage lint finds it.
  */
-import type { PullRequestLink, WORK_ITEM_PR_CHECKS, WORK_ITEM_PR_REVIEWS, WORK_ITEM_PR_STATES, WorkItemEvent, WorkItemLink, WorkItemStatus } from '@nexgile/platform-client'
+import { isPullRequestUrl, PULL_REQUEST_HOSTS, type PullRequestHost, type PullRequestLink, type WORK_ITEM_PR_CHECKS, type WORK_ITEM_PR_REVIEWS, type WORK_ITEM_PR_STATES, type WorkItemEvent, type WorkItemLink, type WorkItemStatus } from '@nexgile/platform-client'
 
 type PrState = (typeof WORK_ITEM_PR_STATES)[number]
 type PrChecks = (typeof WORK_ITEM_PR_CHECKS)[number]
@@ -51,10 +52,18 @@ export function pullRequestLinks(links: readonly WorkItemLink[]): PullRequestLin
   return out
 }
 
-/** Only `https://github.com/…` addresses become links; anything else shows as text. */
+/** Only the https address of a pull request's page becomes a link; anything else shows as text. */
 export function safePullRequestUrl(url: string): string | null {
-  return /^https:\/\/github\.com\/[^\s"'<>]+$/.test(url) ? url : null
+  return isPullRequestUrl(url) && !/["'<>]/.test(url) ? url : null
 }
+
+/** The number as the pull request's host writes it: "!12" on GitLab and Azure DevOps, "#12" on GitHub and Bitbucket. */
+export const pullRequestNumber = (ref: Pick<PullRequestRefView, 'provider' | 'number'>): string => `${ref.provider === 'gitlab' || ref.provider === 'azure_devops' ? '!' : '#'}${ref.number}`
+
+/** `acme/shop#12`, or `acme/shop!12` where the host writes it so. */
+export const pullRequestName = (ref: Pick<PullRequestRefView, 'provider' | 'repo' | 'number'>): string => `${ref.repo}${pullRequestNumber(ref)}`
+
+export const isPullRequestHost = (value: unknown): value is PullRequestHost => (PULL_REQUEST_HOSTS as readonly unknown[]).includes(value)
 
 const isOpen = (ref: Pick<PullRequestRefView, 'state'>) => ref.state === 'open' || ref.state === 'draft'
 
@@ -101,15 +110,15 @@ export function badgeParts(refs: readonly PullRequestRefView[]): BadgeParts | nu
 
 /**
  * The checks word of a pull request on the item page, or null for none. A pull request that merged or closed while its checks still ran keeps
- * the last word read, "Pending": GitHub names only open pull requests when a check ends, so nothing would ever change it.
+ * the last word read, "Pending": a Git host names only open pull requests when a check ends, so nothing would ever change it.
  */
 export function shownChecks(ref: Pick<PullRequestRefView, 'state' | 'checks'>): PullRequestRefView['checks'] {
   return ref.checks === 'pending' && ref.state && !isOpen(ref) ? null : ref.checks
 }
 
-/** The pull request that made a change of source `github` (`owner/repo#12`), or null for any other entry. */
-export function githubSourceRef(event: Pick<WorkItemEvent, 'source'> & { sourceRef?: string | null }): string | null {
-  return event.source === 'github' && event.sourceRef ? event.sourceRef : null
+/** The pull request that made a change, by its host and name (`owner/repo#12`), or null for any other entry. */
+export function pullRequestSource(event: Pick<WorkItemEvent, 'source'> & { sourceRef?: string | null }): { host: PullRequestHost; pr: string } | null {
+  return isPullRequestHost(event.source) && event.sourceRef ? { host: event.source, pr: event.sourceRef } : null
 }
 
 /** The words of a refused re-scan: how many minutes until the next one is allowed. */

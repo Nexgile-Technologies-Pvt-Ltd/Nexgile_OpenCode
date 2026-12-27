@@ -56,12 +56,14 @@
  * message (at most 300 characters, never the token).
  */
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
+import { gitlabApprovalsOf, gitlabChecks, gitlabReview, type GitLabPipeline } from '@nexgile/shared/threads/host-checks'
 import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { relayProblemOf } from '../../modules/git/relay-connection.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
 import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, type ChangedTreeFile, type GitFileAt, type GitCommitText, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef, type TreePage } from './git-host.ts'
+import { followedOf, REQUESTS_PAGE, whenOf, type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
@@ -272,7 +274,10 @@ const isBot = (t: GitLabText) => typeof t.author?.username === 'string' && /^(?:
 const namesOf = (t: GitLabText) => (isBot(t) ? [] : [t.author?.username, t.author?.name].filter((n): n is string => typeof n === 'string'))
 const gitlabText = (sign: '#' | '!', t: GitLabText): HostChangeText => ({ name: `${sign}${t.iid}`, title: changeText(t.title), body: changeText(t.description), url: typeof t.web_url === 'string' ? t.web_url : null, comments: [], people: namesOf(t) })
 
-export class GitLabHostClient implements GitHostClient {
+const listedRequestOf = (mr: Record<string, unknown>): ListedRequest | null =>
+  typeof mr.iid === 'number' && typeof mr.source_branch === 'string' ? { number: mr.iid, title: String(mr.title ?? ''), body: typeof mr.description === 'string' ? mr.description : '', headRef: mr.source_branch } : null
+
+export class GitLabHostClient implements GitHostClient, FollowedHost {
   private access: Promise<GitLabAccess> | null = null
   private rulesUsed: FetchRules | undefined
   private readonly now: () => number
@@ -743,6 +748,44 @@ export class GitLabHostClient implements GitHostClient {
     const state = mr.state === 'opened' || mr.state === 'closed' || mr.state === 'merged' || mr.state === 'locked' ? mr.state : null
     if (!state || typeof mr.source_branch !== 'string') throw new GitLabHostRequestError('merge_requests.get', 200, 'GitLab gave the merge request no state or branch.', false)
     return { state, branch: mr.source_branch, headSha: typeof mr.sha === 'string' && SHA.test(mr.sha) ? mr.sha : null, mergeCommitSha: state === 'merged' ? mergedAs(mr) : null }
+  }
+
+  // ── SPC-12: the merge requests that work items follow ───────────────────
+
+  /** The merge request (`GET /merge_requests/:iid`, with its newest pipeline) and who approved it (`/approvals`; one that is not told counts as none). */
+  async followedRequest(number: number, wanted?: (pr: ListedRequest) => boolean): Promise<FollowedRequest | null> {
+    const mr = await this.call<Record<string, unknown>>({ op: 'merge_requests.get', path: `/merge_requests/${number}` }, 'null')
+    if (!mr) return null
+    const state = mr.state === 'merged' || mr.state === 'closed' ? mr.state : mr.state === 'opened' || mr.state === 'locked' ? 'open' : null
+    const listed = listedRequestOf(mr)
+    const author = mr.author as GitLabText['author'] | undefined
+    if (!state || !listed || typeof mr.web_url !== 'string') throw new GitLabHostRequestError('merge_requests.get', 200, 'GitLab gave the merge request no state, branch or address.', false)
+    if (wanted && !wanted(listed)) return null
+    const approvals = await this.send({ op: 'merge_requests.approvals', path: `/merge_requests/${number}/approvals` })
+    return followedOf({
+      ...listed,
+      url: mr.web_url,
+      state,
+      draft: mr.draft === true,
+      author: typeof author?.username === 'string' ? author.username : null,
+      updatedAt: whenOf(mr.updated_at),
+      mergedAt: state === 'merged' ? whenOf(mr.merged_at) : null,
+      checks: gitlabChecks(mr.head_pipeline as GitLabPipeline | null | undefined),
+      review: gitlabReview(typeof mr.detailed_merge_status === 'string' ? mr.detailed_merge_status : null, gitlabApprovalsOf(approvals.status === 200 ? approvals.json() : null)),
+    })
+  }
+
+  /** `GET /merge_requests`, pages of 100, those that changed last first. */
+  async followedRequests(wanted: RequestsWanted, max: number): Promise<ListedRequest[]> {
+    const out: ListedRequest[] = []
+    const since = wanted.state === 'merged' ? wanted.since : null
+    for (let page = 1; out.length < max; page++) {
+      const list = await this.call<unknown>({ op: 'merge_requests.list', path: '/merge_requests', query: { state: since ? 'merged' : 'opened', order_by: 'updated_at', sort: 'desc', updated_after: since?.toISOString(), per_page: REQUESTS_PAGE, page } })
+      const items = (Array.isArray(list) ? list : []) as Array<Record<string, unknown>>
+      out.push(...items.filter((mr) => !since || (whenOf(mr.merged_at)?.getTime() ?? 0) >= since.getTime()).flatMap((mr) => listedRequestOf(mr) ?? []))
+      if (items.length < REQUESTS_PAGE) break
+    }
+    return out.slice(0, max)
   }
 
   // ── SYNC-6: drift checks on merge requests ──────────────────────────────

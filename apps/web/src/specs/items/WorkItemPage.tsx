@@ -20,8 +20,8 @@
  *   reviews change a link without an activity event).
  * - External links (WI-7): `https` addresses with an optional title, shown with their host and opened in a new tab;
  *   people who may change the item add and unlink them.
- * - Pull requests (SPC-12): `prs/PullRequestList.tsx`, with Unlink for people who may change the item; a change GitHub
- *   made names its pull request in the history (`GitHub · owner/repo#12`).
+ * - Pull requests (SPC-12): `prs/PullRequestList.tsx`, with Unlink for people who may change the item; a change that a
+ *   pull request made names its Git host and the pull request in the history (`GitHub · owner/repo#12`).
  * - Run in cloud (HND-02): the button beside the page's back link (`RunInCloudButton`; **View run** while a run is
  *   active), its dialog (`RunInCloudDialog`, also opened by `?runInCloud=1`: the way back from a new workspace) and the run panel above the fields (`CloudRunPanel`), read again with the item.
  * - Attachments (SPC-17): `ItemAttachments.tsx`, after the links; then "Mentioned in" (DOC-4): the documents whose
@@ -44,6 +44,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
+import { hostNameKey } from '../../shell/git-host-name'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -57,7 +58,7 @@ import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { WithProject } from '../pages/ProjectHomePage'
-import { githubSourceRef, pullRequestLinks } from '../prs/model'
+import { pullRequestLinks, pullRequestSource } from '../prs/model'
 import { seesLess } from '../permissions'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { PullRequestList } from '../prs/PullRequestList'
@@ -586,9 +587,12 @@ export function WorkItemView(props: WorkItemViewProps) {
               props.onAddLink(prUrl.trim(), () => setPrUrl(emptied(prUrl)))
             }}
           >
-            <label htmlFor={id('pr')} className={label}>{t('specs.workItems.page.addPullRequest')}</label>
-            <input id={id('pr')} type="url" className={`${field} max-w-md`} value={prUrl} onChange={event => setPrUrl(event.target.value)} placeholder="https://github.com/owner/repo/pull/1" />
+            <div className="flex max-w-full flex-col gap-1">
+              <label htmlFor={id('pr')} className={label}>{t('specs.workItems.page.addPullRequest')}</label>
+              <input id={id('pr')} type="url" className={`${field} w-96 max-w-full`} value={prUrl} onChange={event => setPrUrl(event.target.value)} placeholder="https://github.com/owner/repo/pull/1" aria-describedby={id('pr-hint')} data-item-pr-url="" />
+            </div>
             <SecondaryButton type="submit" disabled={saving || !prUrl.trim()}>{t('specs.workItems.page.add')}</SecondaryButton>
+            <p id={id('pr-hint')} className="basis-full text-label-sm text-foreground/70">{t('specs.workItems.page.addPullRequestHint')}</p>
           </form>
         )}
         {edit && (
@@ -665,9 +669,9 @@ export function WorkItemView(props: WorkItemViewProps) {
         <ol className="flex flex-col gap-1 text-label-sm">
           {shownEvents(events).map(event => {
             const words = historyWords(event, t, person)
-            const pr = githubSourceRef(event)
+            const pr = pullRequestSource(event)
             const source = sourceWords(event)
-            const who = event.actorUserId ? event.actorName ?? person(event.actorUserId) ?? t('specs.workItems.formerMember') : pr ? t('specs.prs.historySource', { pr }) : t(source.key, source.values)
+            const who = event.actorUserId ? event.actorName ?? person(event.actorUserId) ?? t('specs.workItems.formerMember') : pr ? t('specs.prs.historySource', { host: t(hostNameKey(pr.host)), pr: pr.pr }) : t(source.key, source.values)
             return (
               <li key={event.id} className="flex flex-wrap items-baseline gap-x-2" data-item-event={event.field} data-item-event-source={event.source}>
                 <span className="font-medium" {...nameProps(who)} />

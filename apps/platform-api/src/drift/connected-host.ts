@@ -15,7 +15,8 @@
  */
 import type { AzureDevOpsHostClient, AzurePullRequest, AzureStatusState } from '../specs/repo-sync/azure-host-client.ts'
 import type { BitbucketBuildState, BitbucketHostClient, BitbucketPullRequest } from '../specs/repo-sync/bitbucket-host-client.ts'
-import type { GitLabCommitState, GitLabDriftMergeRequest, GitLabHostClient, GitLabNote } from '../specs/repo-sync/gitlab-host-client.ts'
+import type { GitLabCommitState, GitLabDriftMergeRequest, GitLabHostClient } from '../specs/repo-sync/gitlab-host-client.ts'
+import { azureComments, bitbucketComments, gitlabComments, writeHostComment, type HostComments } from '../specs/repo-sync/host-comments.ts'
 import { HostRequestError, type ConnectedHost } from '../specs/repo-sync/host-error-types.ts'
 import type { ComparedFileChanges } from '../modules/git/github/client.ts'
 import type { DriftEnv } from './env.ts'
@@ -65,8 +66,10 @@ export interface ConnectedDriftHost {
   /** Reads what the status goes on; the function it gives makes the host show a status, and answers the HTTP status of the write, or null when it shows it already. */
   statusWriter(number: number): Promise<(headSha: string, status: HostStatus) => Promise<string | null>>
   /** Reads who writes; the function it gives writes the one comment that begins with `marker`, or puts `body` in its place. */
-  commentWriter(marker: string): Promise<(number: number, body: string) => Promise<'created' | 'updated'>>
+  commentWriter(marker: string): Promise<(number: number, body: string) => Promise<'created' | 'updated' | 'unchanged'>>
 }
+
+const writerOf = (comments: HostComments) => (number: number, body: string) => writeHostComment(comments, number, body)
 
 /** The client of a connected host for one repository, or null for GitHub, for any other host, and where connections cannot be used in this process. */
 export function connectedDriftHost(env: Pick<DriftEnv, 'gitlab' | 'azure' | 'bitbucket'>, provider: string, orgId: string, repo: { installationId: string; gitRepositoryId: string }): ConnectedDriftHost | null {
@@ -77,9 +80,6 @@ export function connectedDriftHost(env: Pick<DriftEnv, 'gitlab' | 'azure' | 'bit
 }
 
 // ── GitLab ───────────────────────────────────────────────────────────────────
-
-/** Pages of 100 notes read to find ours (a merge request with more gets a new one). */
-const NOTE_PAGES = 10
 
 /** SYNC-6: GitLab's merge request as the drift check reads a pull request. */
 export function pullRequestDataOfMergeRequest(mr: GitLabDriftMergeRequest): PullRequestData {
@@ -124,18 +124,7 @@ function onGitLab(client: DriftGitLab): ConnectedDriftHost {
       }
     },
     async commentWriter(marker) {
-      const me = await client.currentUserId()
-      return async (number, body) => {
-        let ours: GitLabNote | null = null
-        for (let page = 1; page <= NOTE_PAGES && !ours; page++) {
-          const list = await client.listMergeRequestNotes(number, page)
-          ours = list.find((n) => !n.system && n.authorId === me && n.body.startsWith(marker)) ?? null
-          if (list.length < 100) break
-        }
-        if (ours) await client.updateMergeRequestNote(number, ours.id, body)
-        else await client.createMergeRequestNote(number, body)
-        return ours ? 'updated' : 'created'
-      }
+      return writerOf(await gitlabComments(client, marker))
     },
   }
 }
@@ -185,14 +174,7 @@ function onAzureDevOps(client: DriftAzure): ConnectedDriftHost {
       return async (headSha, s) => ((await client.showStatus(number, headSha, { state: AZURE_STATES[s.state], description: s.description, targetUrl: s.targetUrl })) === 'set' ? '200' : null)
     },
     async commentWriter(marker) {
-      const me = await client.currentUserId()
-      return async (number, body) => {
-        const ours = (await client.listComments(number)).find((c) => c.authorId === me && c.body.startsWith(marker))
-        // a person can delete it between the two calls
-        if (ours && (await client.updateComment(number, ours, body)) === 'updated') return 'updated'
-        await client.createComment(number, body)
-        return 'created'
-      }
+      return writerOf(await azureComments(client, marker))
     },
   }
 }
@@ -200,9 +182,6 @@ function onAzureDevOps(client: DriftAzure): ConnectedDriftHost {
 // ── Bitbucket ────────────────────────────────────────────────────────────────
 
 const BITBUCKET_STATES: Readonly<Record<GitLabCommitState, BitbucketBuildState>> = { pending: 'INPROGRESS', running: 'INPROGRESS', success: 'SUCCESSFUL', failed: 'FAILED', canceled: 'STOPPED', skipped: 'STOPPED' }
-
-/** Bitbucket shows an HTML comment as text; a reference that nothing uses is not shown. */
-export const bitbucketMark = (marker: string): string => `[//]: # (${/[\w-]+(?= -->)/.exec(marker)![0]})`
 
 /** `head`: the whole id of its newest commit. */
 export function pullRequestDataOfBitbucket(pr: BitbucketPullRequest, head: string): PullRequestData {
@@ -246,14 +225,7 @@ function onBitbucket(client: DriftBitbucket): ConnectedDriftHost {
       }
     },
     async commentWriter(marker) {
-      const mark = bitbucketMark(marker)
-      return async (number, body) => {
-        // a comment needs an empty line after a reference
-        const text = body.startsWith(marker) ? `${mark}\n\n${body.slice(marker.length).trimStart()}` : `${mark}\n\n${body}`
-        for (const id of await client.commentsWith(number, mark)) if ((await client.updateComment(number, id, text)) === 'updated') return 'updated'
-        await client.createComment(number, text)
-        return 'created'
-      }
+      return writerOf(bitbucketComments(client, marker))
     },
   }
 }

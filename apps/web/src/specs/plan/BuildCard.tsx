@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cloud, GitPullRequest, Laptop, SquareTerminal, UserRound, type LucideIcon } from 'lucide-react'
-import { createIdempotencyKey, WORK_ITEM_QUERY_LIMITS, type CreateStoryRunsBody, type SpecProjectDetail, type SpecWorkPlan, type StoryRunOptions, type WorkPlanStory } from '@nexgile/platform-client'
+import { createIdempotencyKey, trackerName, WORK_ITEM_QUERY_LIMITS, type CreateStoryRunsBody, type SpecProjectDetail, type SpecWorkPlan, type StoryRunOptions, type WorkPlanItem, type WorkPlanStory } from '@nexgile/platform-client'
 import { withReturnTo, workspacePath } from '../../cloud/agents/agents-model'
 import { createProblem as workspaceProblem, defaultNameFor, presetTimeZone } from '../../cloud/agents/new-workspace'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
@@ -28,10 +28,10 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { createProblem, workspacesFor } from '../items/cloud-run-model'
 import { workItemProblem } from '../items/errors'
 import { personLabel, type Pickable } from '../org-people'
-import { connectAgentPath, projectSettingsPath } from '../paths'
+import { connectAgentPath, projectSettingsPath, workItemPath } from '../paths'
 import { loadPeopleOfProject } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { BUILDERS, desktopItemHref, firstCloudChoice, holders, keepBuild, knowsBest, leftOf, limitChoices, planWithWorkspace, storyRunsBody, usualWorkspace, waitsOutside, type Builder, type CloudChoice } from './build-model'
+import { BUILDERS, desktopItemHref, firstCloudChoice, holders, keepBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, setByTicket, storyRunsBody, usualWorkspace, waitsOutside, type Builder, type CloudChoice } from './build-model'
 
 export interface BuildPlace {
   client: SpecsClient
@@ -70,6 +70,21 @@ export type OptionsLoad = { status: 'loading' } | { status: 'ready'; value: Stor
 
 /* ---- the parts, each without a request of its own (unit tests render them with `react-dom/server`) ---- */
 
+/**
+ * What the tracker keeps to itself (docs/specs/work-items.md, "Hand stories to an agent"): where a ticket sets the status of a
+ * task, no run and no merged pull request finishes it, so the person learns here that a waiting story starts with the ticket.
+ */
+export function TicketNotes({ stories, takeOver }: { stories: readonly WorkPlanStory[]; takeOver: boolean }) {
+  const { t } = useTranslation()
+  const [status, assignee] = [setByTicket(stories, 'status'), setByTicket(stories, 'assignee')]
+  return (
+    <>
+      {status && <p data-build-ticket-status="">{t('specs.plan.build.ticketStatus', { tracker: trackerName(status.kind), key: status.keys[0], count: status.keys.length })}</p>}
+      {takeOver && assignee && <p data-build-ticket-assignee="">{t('specs.plan.build.ticketAssignee', { tracker: trackerName(assignee.kind), key: assignee.keys[0], count: assignee.keys.length })}</p>}
+    </>
+  )
+}
+
 export function BuilderChoice({ value, onChange, disabled, labelledBy }: { value: Builder; onChange(next: Builder): void; disabled: boolean; labelledBy: string }) {
   const { t } = useTranslation()
   const name = useId()
@@ -92,11 +107,28 @@ export function BuilderChoice({ value, onChange, disabled, labelledBy }: { value
   )
 }
 
-export function CloudFields({ place, load, choice, stories, busy, onChange, onRetry }: {
+/**
+ * Tasks without a requirement that the chosen stories wait for and that nobody builds (`nobodyBuilds`, #1834): the stories
+ * would never start, so the card says it and leads to the page of each task, which hands it over.
+ */
+export function NobodyBuilds({ place, tasks }: { place: Pick<BuildPlace, 'orgSlug' | 'projectKey'>; tasks: readonly Pick<WorkPlanItem, 'key'>[] }) {
+  const { t } = useTranslation()
+  if (tasks.length === 0) return null
+  return (
+    <p data-build-nobody="">
+      {t('specs.plan.build.nobodyBuilds', { count: tasks.length })}{' '}
+      {tasks.slice(0, 5).map((task, n) => <span key={task.key}>{n > 0 && ', '}<ShellLink href={workItemPath(place.orgSlug, place.projectKey, task.key)}>{task.key}</ShellLink></span>)}
+    </p>
+  )
+}
+
+export function CloudFields({ place, load, choice, stories, alone = [], busy, onChange, onRetry }: {
   place: Pick<BuildPlace, 'orgSlug' | 'projectKey'>
   load: OptionsLoad
   choice: CloudChoice | null
   stories: readonly WorkPlanStory[]
+  /** What the stories wait for and nobody builds. */
+  alone?: readonly Pick<WorkPlanItem, 'key'>[]
   busy: boolean
   onChange(next: Partial<CloudChoice>): void
   onRetry(): void
@@ -140,6 +172,7 @@ export function CloudFields({ place, load, choice, stories, busy, onChange, onRe
         {stories.length > 1 && <p data-build-total="">{t('specs.plan.build.limitAll', { total: Math.round(stories.length * choice.budgetUsd * 100) / 100 })}</p>}
       </fieldset>
       {waits.length > 0 && <p data-build-waits="">{t('specs.plan.build.startsAfter', { keys: formatList(waits.slice(0, 5)), count: stories.length })}</p>}
+      <NobodyBuilds place={place} tasks={alone} />
       {choice.workspaceId === '' && <p data-build-new-workspace="">{t('specs.plan.build.newWorkspace')}</p>}
       <details>
         <summary>{t('specs.plan.build.more')}</summary>
@@ -422,7 +455,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     <section className="plan-card plan-side build" aria-labelledby={BUILD_CARD_TITLE} data-build={builder}>
       <h2 id={BUILD_CARD_TITLE} tabIndex={-1}>{count === 0 ? t('specs.plan.build.choose') : t('specs.plan.build.who', { count })}</h2>
       <BuilderChoice value={builder} onChange={change(setBuilder)} disabled={busy} labelledBy={BUILD_CARD_TITLE} />
-      {builder === 'cloud' && <CloudFields place={place} load={load} choice={choice} stories={chosen} busy={busy} onChange={next => change(setChoice)(choice && { ...choice, ...next })} onRetry={() => void readOptions()} />}
+      {builder === 'cloud' && <CloudFields place={place} load={load} choice={choice} stories={chosen} alone={nobodyBuilds(plan, waitsOutside(chosen))} busy={busy} onChange={next => change(setChoice)(choice && { ...choice, ...next })} onRetry={() => void readOptions()} />}
       {builder === 'computer' && <p>{t('specs.plan.build.computerAbout')}</p>}
       {builder === 'agent' && <AgentFields orgSlug={orgSlug} field={request} request={items.length > 0 ? t('specs.plan.build.requestText', { count: items.length, keys: formatList(items.map(item => item.key)) }) : t('specs.plan.build.requestList')} />}
       {builder === 'colleague' && <ColleagueFields colleagues={colleagues} suggested={suggested} value={person} busy={busy} onChange={change(setPerson)} />}
@@ -432,6 +465,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
           <span>{t('specs.plan.build.takeOver', { names, count: others.length })}</span>
         </label>
       )}
+      <TicketNotes stories={chosen} takeOver={mustTakeOver} />
       {builder === 'colleague' && person && others.some(one => one.id !== person.userId) && <p data-build-moves="">{t('specs.plan.build.moves', { names: formatList(others.filter(one => one.id !== person.userId).map(one => one.name ?? t('specs.workItems.formerMember'))) })}</p>}
       <SpecsProblemNotice problem={problem} />
       <PrimaryButton onClick={() => void submit()} disabled={busy || count === 0 || !ready} aria-busy={busy} data-build-go="">

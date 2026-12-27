@@ -497,6 +497,7 @@ refused as `too_large` once that much of it has come. The refusals of a connecti
 | Workspaces push branches | `write_repository` (`api` alone does not make the connection say that it can push) | |
 | Specs check code links, count the coverage, search for files (RPO-2.1) | `read_api`, `api` | |
 | A push refreshes the code index, checks code links again and starts automations (RPO-2.2) | `read_api`, `api` | faster with it: [pushes](#pushes) |
+| Work items follow the merge requests that name them ([pull requests](../specs/pull-requests.md)) | `read_api`, `api` | at once with it, within an hour without |
 | Specs are exported as merge requests | `api` | |
 | Drift checks on merge requests | `api` | needed |
 

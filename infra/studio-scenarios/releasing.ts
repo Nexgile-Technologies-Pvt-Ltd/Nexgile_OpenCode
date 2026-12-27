@@ -111,18 +111,24 @@ export const sign = async (id: string, releaseId: string): Promise<StudioRelease
   return ok(signingRelease(id, releaseId), 'signing')
 })
 const KEYS = join(ROOT, 'infra/.data/scenarios/keys')
-/** Signs as a customer does it who keeps their own key, with one that the Runtime "Scenarios" trusts (prepare.ts). */
-export const signHere = (id: string, releaseId: string): Promise<StudioRelease> => alone(async () => {
+/** A key that Studio does not know yet, and that the Runtime "Scenarios" trusts (prepare.ts). It is called like its file. */
+export async function nextKey(): Promise<{ name: string; publicKey: string; signs(bytes: Uint8Array): Promise<string> }> {
   const plain = (text: string) => text.replace(/\s/g, '')
-  const { key: now, older } = await signing(), known = new Set([...older, ...(now ? [now] : [])].map(({ publicKey }) => plain(publicKey)))
-  const next = readdirSync(KEYS).filter((name) => name.endsWith('.pem')).find((name) => !known.has(plain(readFileSync(join(KEYS, `${name}.pub`), 'utf8'))))
-  must(next, 'Studio knows every key of the scenarios: run infra/studio-scenarios/prepare.ts')
-  const key = await keySigner(readFileSync(join(KEYS, next), 'utf8'))
-  must(key.ok, `the key ${next} cannot be read`)
-  await customerKey(readFileSync(join(KEYS, `${next}.pub`), 'utf8'), next)
+  const { key: now, older } = await signing(), known = new Set([...older, ...(now ? [now] : [])].map((one) => plain(one.publicKey)))
+  const publicOf = (name: string) => readFileSync(join(KEYS, `${name}.pub`), 'utf8')
+  const name = readdirSync(KEYS).filter((file) => file.endsWith('.pem')).find((file) => !known.has(plain(publicOf(file))))
+  must(name, 'Studio knows every key of the scenarios: run infra/studio-scenarios/prepare.ts')
+  const key = await keySigner(readFileSync(join(KEYS, name), 'utf8'))
+  must(key.ok, `the key ${name} cannot be read`)
+  return { name, publicKey: publicOf(name), signs: async (bytes) => base64(await key.signer.sign(bytes)) }
+}
+/** Signs as a customer does it who keeps their own key. */
+export const signHere = (id: string, releaseId: string): Promise<StudioRelease> => alone(async () => {
+  const key = await nextKey()
+  await customerKey(key.publicKey, key.name)
   try {
     const { toSign } = await ok<{ toSign: string }>(step(boss(), 'GET', id, `/releases/${releaseId}/statement`), 'the bytes to sign')
-    return await ok(signingRelease(id, releaseId, { signature: base64(await key.signer.sign(Buffer.from(toSign, 'base64'))) }), 'signing')
+    return await ok(signingRelease(id, releaseId, { signature: await key.signs(Buffer.from(toSign, 'base64')) }), 'signing')
   } finally {
     await studioKey()
   }

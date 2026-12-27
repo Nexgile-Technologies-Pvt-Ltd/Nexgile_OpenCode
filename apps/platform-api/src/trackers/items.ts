@@ -54,7 +54,7 @@ export function rowOf(ticket: ReadTicket, policy: PersonalDataPolicy | null, rul
   }
   const row = {
     key: ticket.key,
-    number: /[-#](\d{1,18})$/.exec(ticket.key)?.[1] ?? null,
+    number: /[-#&](\d{1,18})$/.exec(ticket.key)?.[1] ?? null,
     title: may(ticket.title, TITLE_CHARS, ticket.key) || ticket.key,
     type_id: ticket.typeId,
     status_id: ticket.statusId,
@@ -179,13 +179,21 @@ export async function markTheseGone(tx: OrgTx, trackerId: string, ids: readonly 
 }
 
 /** Which of these copied projects have a ticket with this key. */
-export async function trackersWith(tx: OrgTx, trackerIds: readonly string[], key: string): Promise<string[]> {
+export async function trackersWith(tx: OrgTx, keys: ReadonlyArray<{ id: string; key: string }>): Promise<string[]> {
   const rows = await tx.named('trackers.with_key')<{ id: string }>`
-    select distinct tracker_id::text as id from tracker_items where org_id = ${tx.orgId} and tracker_id = any(${`{${trackerIds.join(',')}}`}::uuid[]) and key = ${key} and state = 'here'`
+    select distinct i.tracker_id::text as id from jsonb_to_recordset(${JSON.stringify(keys)}::text::jsonb) as g (id uuid, key text)
+    join tracker_items i on i.org_id = ${tx.orgId} and i.tracker_id = g.id and i.key = g.key and i.state = 'here'`
   return rows.map((row) => row.id)
 }
 
+/** How many tickets of the project itself are here: those that the tracker counts. */
 export async function countHere(tx: OrgTx, trackerId: string): Promise<number> {
-  const [row] = await tx.named('trackers.here')<{ n: number }>`select count(*)::int as n from tracker_items where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'here'`
+  const [row] = await tx.named('trackers.here')<{ n: number }>`select count(*)::int as n from tracker_items where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'here' and strpos(key, '&') = 0`
   return row?.n ?? 0
+}
+
+/** The ids of the tickets that belong to a group above the project (`contoso&5`): no list of the project names them. */
+export async function outsideHere(tx: OrgTx, trackerId: string): Promise<string[]> {
+  const rows = await tx.named('trackers.outside')<{ id: string }>`select external_id::text as id from tracker_items where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'here' and strpos(key, '&') > 0 order by external_id`
+  return rows.map((r) => r.id)
 }

@@ -8,7 +8,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { PlanTickets, type MakePlanTicketsBody, type PlanTicketTarget } from '@nexgile/platform-client'
+import { PlanTickets, SpecWorkPlan, type MakePlanTicketsBody, type PlanTicketTarget } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { A, add, answers, app, azureOrg, azureProject, boards, capture, clear, closeWorld, cloud, connect, drain, openWorld, own, P, project, server, w } from '../../__tests__/trackers-world.ts'
 import { audit, levelsDeps, makings, minutes, NOBODY, sending, settle, shop, SITE, start, started, stop, writerIn, writerTokens } from '../../send/__tests__/send-world.ts'
@@ -286,6 +286,29 @@ describe('the tickets of a spec afterwards', () => {
     for (const key of keys) await patch(key, { status: 'done' })
     await minutes(trackerId, 2)
     expect(['SHOP-1', 'SHOP-2', 'SHOP-5'].map((key) => cloud.see(key).status)).toEqual(['Done', 'Done', 'Done'])
+  })
+
+  test('the plan says of each task whose ticket sets its status or who has it, so that a waiting story is no riddle', async () => {
+    writerIn(cloud)
+    const { id: trackerId } = await shop([], { status: 'jira', assignee: 'jira' })
+    await started(trackerId)
+    const { id } = await spec(TASKS)
+    const tickets = async () => {
+      const a = await app.call(P.owner, 'GET', `/api/v1/orgs/${A}/specs/${id}/plan`)
+      if (a.status !== 200) throw new Error(`the plan answered ${a.status} ${a.text}`)
+      const plan = SpecWorkPlan.parse(a.body)
+      return [...plan.stories.flatMap((story) => story.tasks), ...plan.others].map((task) => (task.item?.ticket ? `${task.item.ticket.kind} ${task.item.ticket.key} ${[...task.item.ticket.sets].sort().join('+')}` : 'none'))
+    }
+    // without a ticket no task names one
+    expect(await tickets()).toEqual(['none', 'none', 'none', 'none'])
+    await made(id)
+    // each task has its ticket now, and Jira sets its status and its person: no run and no merged pull request moves it here
+    expect((await tickets()).sort()).toEqual(['jira SHOP-3 assignee+status', 'jira SHOP-4 assignee+status', 'jira SHOP-6 assignee+status', 'jira SHOP-7 assignee+status'])
+    // who has it is set here again: only the status is named; with both set here, nothing is
+    await set(trackerId, { owners: { assignee: 'nexgile' } })
+    expect((await tickets()).sort()).toEqual(['jira SHOP-3 status', 'jira SHOP-4 status', 'jira SHOP-6 status', 'jira SHOP-7 status'])
+    await set(trackerId, { owners: { status: 'nexgile' } })
+    expect(await tickets()).toEqual(['none', 'none', 'none', 'none'])
   })
 
   test('requirements in another order keep their tickets, and one that is gone leaves its ticket alone', async () => {

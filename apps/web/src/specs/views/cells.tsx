@@ -17,6 +17,7 @@ import { assigneeWords, ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEY
 import { statusChange, statusChoices, statusLabel, statusValue } from '../items/statuses'
 import { InJira } from '../items/ticket'
 import { specPath, workItemPath } from '../paths'
+import { pullRequestNumber } from '../prs/model'
 import type { CellEdit, TableColumnId } from './model/columns'
 
 export type ItemChange = Omit<UpdateWorkItemBody, 'version'>
@@ -281,9 +282,9 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
       return (
         <span className="block truncate">
           {prs.map((pr, i) => (
-            <span key={`${pr.repo}#${pr.number}`}>
+            <span key={`${pr.provider ?? ''} ${pr.repo} ${pr.number}`}>
               {i > 0 && ', '}
-              #{pr.number}
+              {pullRequestNumber(pr)}
               {pr.state && <span className="text-foreground/70"> {t(PR_STATE_KEYS[pr.state])}</span>}
             </span>
           ))}

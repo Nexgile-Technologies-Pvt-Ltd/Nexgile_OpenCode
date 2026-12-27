@@ -73,8 +73,23 @@ describe('a new source', () => {
       ['https://jira.acme.test/jira/browse/SHOP-14?focusedId=7&page=com.atlassian.jira.plugin.system.issuetabpanels', { ...shop, commentId: '7' }],
       ['https://acme.atlassian.net/jira/software/projects/SHOP/boards/1?selectedIssue=SHOP-14', shop],
       ['https://acme.atlassian.net/browse/SHOP-14?focusedCommentId=1%20or%201', shop],
+      // Azure DevOps, GitHub and GitLab
+      ['#14', { ticket: '#14' }],
+      ['#14 #3', { ticket: '#14', comment: 3 }],
+      ['shop#14', { ticket: 'shop#14' }],
+      ['Shop.Web#14 #3', { ticket: 'Shop.Web#14', comment: 3 }],
+      ['acme/shop#14', { ticket: 'acme/shop#14' }],
+      ['acme&5', { ticket: 'acme&5' }],
+      ['shop-2#14', { ticket: 'shop-2', comment: 14 }],
+      ['shop-web#14', { ticket: 'shop-web#14' }],
+      ['https://github.com/acme/shop/issues/14', { ticket: 'shop#14' }],
+      ['https://github.com/acme/shop/issues/14#issuecomment-99', { ticket: 'shop#14', commentId: '99' }],
+      ['https://github.com/acme/shop-2/issues/14?x=1#issue-1', { ticket: 'shop-2#14' }],
+      ['https://gitlab.com/acme/web/shop/-/issues/14#note_99', { ticket: 'acme/web/shop#14', commentId: '99' }],
+      ['https://gitlab.com/acme/shop/-/work_items/14', { ticket: 'acme/shop#14' }],
+      ['https://gitlab.com/groups/acme/web/-/epics/5', { ticket: 'acme/web&5' }],
     ] as const) expect([typed, ticketPlaceOf(typed)]).toEqual([typed, place] as never)
-    for (const other of ['', 'SHOP', '14', 'SHOP-14 #0', 'SHOP-14 and SHOP-15', 'https://', 'https://acme.atlassian.net/', 'https://acme.atlassian.net/jira/software/projects/SHOP/boards/1', 'https://acme.atlassian.net/browse/x?selectedIssue=y', 'javascript:alert(1)//SHOP-14', 'ftp://acme.test/SHOP-14']) expect([other, ticketPlaceOf(other)]).toEqual([other, null])
+    for (const other of ['', 'SHOP', '14', 'SHOP-14 #0', 'SHOP-14 and SHOP-15', 'https://', 'https://acme.atlassian.net/', 'https://acme.atlassian.net/jira/software/projects/SHOP/boards/1', 'https://acme.atlassian.net/browse/x?selectedIssue=y', 'javascript:alert(1)//SHOP-14', 'ftp://acme.test/SHOP-14', 'https://github.com/acme/shop/pull/14', 'https://github.com/acme/shop/issues', 'https://gitlab.com/acme/shop/-/merge_requests/14', '/shop#14', 'shop#x', 'https://github.com/%zz/shop/issues/x']) expect([other, ticketPlaceOf(other)]).toEqual([other, null])
   })
   test('RUL-1: lines of code by file and lines; the rest is optional, and the path and the commit are put in order', () => {
     const target = { kind: 'code', path: 'src/billing/refund.ts', lineFrom: 41, lineTo: 43 }

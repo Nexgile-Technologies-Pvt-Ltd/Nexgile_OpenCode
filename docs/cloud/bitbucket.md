@@ -158,6 +158,8 @@ Choose **Webhook** in Nexgile again and make a new one. The old one stops workin
   is one for SSH are read as well, when their repository is in this connection too.
 - A push refreshes the code search, checks the links to code again and starts the automations that wait for it: at once with the
   [webhook](#let-bitbucket-tell-nexgile-what-happens), and within 15 minutes without it, then only for the default branch.
+- **Work items follow their pull requests.** A pull request that names a work item, such as `SHOP-12`, is linked to it, and the item
+  moves with it ([how](../specs/pull-requests.md)). With the webhook at once, and without it within an hour.
 - Drift checks compare a pull request with the specs that it is linked to. The result is a build status with the name **Nexgile
   drift check** on the pull request's newest commit, and one comment. They need the webhook. Pull requests from forks are not
   checked.

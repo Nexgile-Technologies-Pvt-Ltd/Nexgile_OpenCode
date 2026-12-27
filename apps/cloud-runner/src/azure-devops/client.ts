@@ -13,6 +13,7 @@
  *
  * The documentation of each call is listed in `apps/cloud-runner/README.md`, "Azure DevOps" (checked 2026-12-22).
  */
+import { azureLastIterationOf, azureNewestStatuses, azurePoliciesOf, azureStatusesOf, type AzurePolicy, type AzureStatus } from '@nexgile/shared/threads/host-checks'
 import { cutText, HostRest, HostWaits, retryAfterMs, type HostAnswer, type HostMethod, type HostRestOptions, type HostRules } from '../host-rest.ts'
 
 export const AZURE_API_VERSION = '7.1'
@@ -70,24 +71,7 @@ export interface AzurePr {
   autoComplete: boolean
 }
 
-export interface AzureStatus {
-  id: number
-  /** `genre/name`, or the name alone. */
-  context: string
-  state: string
-  targetUrl: string | null
-  iteration: number | null
-}
-
-/** A branch policy as it stands for one pull request. */
-export interface AzurePolicy {
-  type: string
-  /** `queued`, `running`, `approved`, `rejected`, `notApplicable` or `broken`. */
-  status: string
-  blocking: boolean
-  settings: Record<string, unknown>
-  buildId: number | null
-}
+export type { AzurePolicy, AzureStatus }
 
 export interface AzureComment {
   id: string
@@ -250,19 +234,10 @@ export class AzureDevOpsClient {
   /** The newest status of each name, of the last push to the branch: one of an earlier push says nothing about the files now. */
   async statuses(r: AzureRepoRef, number: number): Promise<AzureStatus[]> {
     const a = await this.request('pr_statuses', r.webBase, 'GET', this.at(r, r.repository, `/pullRequests/${numberOf(number)}/statuses`), r)
-    const all = listOf(a.json).flatMap((s): AzureStatus[] => {
-      const { genre, name } = obj(s.context)
-      if (typeof s.id !== 'number' || !text(name)) return []
-      return [{ id: s.id, context: text(genre) ? `${genre}/${name}` : String(name), state: text(s.state) ?? 'notSet', targetUrl: text(s.targetUrl), iteration: typeof s.iterationId === 'number' ? s.iterationId : null }]
-    })
-    if (all.some(s => s.iteration !== null)) {
-      const b = await this.request('pr_iterations', r.webBase, 'GET', this.at(r, r.repository, `/pullRequests/${number}/iterations`), r)
-      const last = Math.max(0, ...listOf(b.json).map(i => (typeof i.id === 'number' ? i.id : 0)))
-      all.splice(0, all.length, ...all.filter(s => s.iteration === null || s.iteration === last))
-    }
-    const newest = new Map<string, AzureStatus>()
-    for (const s of all.sort((x, y) => x.id - y.id)) newest.set(s.context.toLowerCase(), s)
-    return [...newest.values()]
+    const all = azureStatusesOf(a.json)
+    if (!all.some(s => s.iteration !== null)) return azureNewestStatuses(all, 0)
+    const b = await this.request('pr_iterations', r.webBase, 'GET', this.at(r, r.repository, `/pullRequests/${number}/iterations`), r)
+    return azureNewestStatuses(all, azureLastIterationOf(b.json))
   }
 
   /** How the branch policies stand for a pull request; none when the connection may not read them. */
@@ -275,12 +250,7 @@ export class AzureDevOpsClient {
       if (error instanceof AzureApiError && error.status === 403) return []
       throw error
     }
-    return listOf(a.json).flatMap((e): AzurePolicy[] => {
-      const policy = obj(e.configuration)
-      if (policy.isEnabled === false || policy.isDeleted === true) return []
-      const build = obj(e.context).buildId
-      return [{ type: (text(obj(policy.type).id) ?? '').toLowerCase(), status: text(e.status) ?? 'queued', blocking: policy.isBlocking !== false, settings: obj(policy.settings), buildId: typeof build === 'number' ? build : null }]
-    })
+    return azurePoliciesOf(a.json)
   }
 
   /** What people and programs wrote on a pull request, the oldest thread first; not what Azure DevOps notes itself. */

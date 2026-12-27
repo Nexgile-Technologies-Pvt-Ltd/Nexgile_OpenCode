@@ -14,7 +14,7 @@
  */
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type KnowledgeConnection, type KnowledgeConnectionUpdateBody } from '@nexgile/platform-client'
+import { createIdempotencyKey, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionUpdateBody } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -121,14 +121,14 @@ function useFocusQuestion({ excess, form, fields }: FormState) {
   return ref
 }
 
-/** `relays`: whether a relay can be connected; false while that is switched off (SRC-10). */
-export function ConnectDialog({ taken, relays, onConnected, onClose }: { taken: readonly string[]; relays: boolean; onConnected(connection: KnowledgeConnection): void; onClose(): void }) {
+/** `relays`: whether a relay can be connected; false while that is switched off (SRC-10). `kind`: what is chosen beforehand. */
+export function ConnectDialog({ taken, relays, kind, onConnected, onClose }: { taken: readonly string[]; relays: boolean; kind?: KnowledgeConnectionKind; onConnected(connection: KnowledgeConnection): void; onClose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   useFlag('specs.knowledge_threads', org.orgId)
   // unlike the hook, only an answer that says it is on: a newer app may ask an older service
   const chats = flagsStore.isSetOn(org.orgId, 'specs.knowledge_threads')
-  const state = useConnectionForm(emptyForm(), form => connectProblems(form, taken, new Date()), async (form, accepted) => {
+  const state = useConnectionForm(emptyForm(kind), form => connectProblems(form, taken, new Date()), async (form, accepted) => {
     const { connection } = await platform.call('specs.knowledgeConnections.create', { params: { orgId: org.orgId }, body: createBody(form, accepted) }, { idempotencyKey: createIdempotencyKey() })
     onConnected(connection)
   })

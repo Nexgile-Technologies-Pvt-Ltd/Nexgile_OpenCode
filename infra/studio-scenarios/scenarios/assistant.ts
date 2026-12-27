@@ -23,10 +23,10 @@ const good = (talked: Conversation) => {
 const untouched = (talked: Conversation, files: readonly TextFile[]) => same([...talked.files].sort(), files.map(({ path, content }) => [path, content]).sort(), 'the project itself')
 
 /** A wish; when the assistant asks first, it hears that it shall take the careful answer. */
-const built = (wish: string, files: readonly TextFile[] = [], knows = 'Take the careful answer for everything that I did not say, and write the package now.'): Promise<Conversation> =>
+export const built = (wish: string, files: readonly TextFile[] = [], knows = 'Take the careful answer for everything that I did not say, and write the package now.'): Promise<Conversation> =>
   talk(files, wish, (hasDraft) => (hasDraft ? null : knows))
 
-const LETTERS = 'When a letter of a customer comes in, an agent reads it and says whether it is a complaint, a question or an order. A complaint goes to the role service-lead, who writes an answer within two days. When service-lead does not answer in time, the role head-of-service is asked. A person starts it by hand with the number of the letter and its text. No other system is involved. head-of-service owns it, from 1 January 2027.'
+export const LETTERS = 'When a letter of a customer comes in, an agent reads it and says whether it is a complaint, a question or an order. A complaint goes to the role service-lead, who writes an answer within two days. When service-lead does not answer in time, the role head-of-service is asked. A person starts it by hand with the number of the letter and its text. No other system is involved. head-of-service owns it, from 1 January 2027.'
 
 const wishes: Scenario[] = [
   row('AST-001', 'Real model', 'P0', 'From a description to a package without a mistake', 'Describe in seven sentences how letters are sorted, and who answers a complaint until when.', 'A draft with an agent, a workflow and a test, without an error of the check. The deadline and both roles are in it.', async () => {

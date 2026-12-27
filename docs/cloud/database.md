@@ -1601,6 +1601,10 @@ The base tables:
 - `0396_plan_tickets.sql` ([../specs/jira.md](../specs/jira.md#make-a-whole-spec-in-jira)) adds, on the tenant convention, `plan_tickets`: the
   ticket of a spec (its epic) and of each of its requirements (a story) in a tracker, above those of the work items in `tracker_links`; and
   `plan_ticket_runs`: which types of ticket somebody chose for a spec last, and how far the job is that makes them. Expand only.
+- `0397_pull_request_sources.sql` ([../specs/pull-requests.md](../specs/pull-requests.md)) lets the history of work items and of projects
+  say that a merge request of GitLab or a pull request of Azure DevOps or Bitbucket made a change (`source`), as it does for GitHub's. Expand only.
+- `0398_pull_request_links_by_host.sql` puts the Git host into the unique index of an item's links to pull requests: a repository that is
+  mirrored has one name on two hosts, which count their pull requests separately. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

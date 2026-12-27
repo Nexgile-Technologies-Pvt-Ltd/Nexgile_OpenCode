@@ -51,7 +51,7 @@ export function groupsOf(rows: readonly TicketCount[], mapping: ResolvedMapping)
   return { groups: [...byId].map(([id, numbers]) => ({ id, numbers })).sort((a, b) => compareGroups(a.id, b.id)), numbers: all }
 }
 
-const KEY = /^(.*[-#])(\d{1,15})$/
+const KEY = /^(.*[-#&])(\d{1,15})$/
 /** `SHOP-9` before `SHOP-10`, names by their characters, and the tickets that are in none last. The same on every machine. */
 function compareGroups(a: string, b: string): number {
   if (a === UNGROUPED || b === UNGROUPED) return a === b ? 0 : a === UNGROUPED ? 1 : -1
@@ -80,6 +80,10 @@ export async function linkedTickets(tx: OrgTx, projectId: string, address: strin
 
 /** A work item's page in Azure DevOps, with the project's name in it or without. */
 const WORK_ITEM = /^(?:[^/]+\/)?_workitems\/edit\/(\d{1,15})$/i
+/** An issue in GitHub (`shop/issues/12`), one in GitLab (`contoso/shop/-/issues/12`), which calls it a work item too, and an epic there. */
+const ISSUE = /^([^/]+)\/issues\/(\d{1,15})$/i
+const PLACED_ISSUE = /^([^/]+(?:\/[^/]+)+)\/-\/(?:issues|work_items)\/(\d{1,15})$/i
+const GROUP_EPIC = /^groups\/([^/]+(?:\/[^/]+)*)\/-\/(?:epics|work_items)\/(\d{1,15})$/i
 
 /** The ticket a web address leads to, of the tracker at `address`; null for any other page. */
 export function ticketKeyOf(address: string, url: string): string | null {
@@ -87,12 +91,23 @@ export function ticketKeyOf(address: string, url: string): string | null {
   const page = url.slice(ticketsBelow(address).length).split(/[?#]/, 1)[0]!.replace(/\/$/, '')
   const item = WORK_ITEM.exec(page)
   if (item) return `#${item[1]}`
+  const epic = GROUP_EPIC.exec(page)
+  const issue = epic ?? PLACED_ISSUE.exec(page) ?? ISSUE.exec(page)
+  if (issue) return placedKey(issue[1]!, epic ? '&' : '#', issue[2]!)
   // the path of a Jira is read as it is written
   if (!url.startsWith(`${address}/browse/`)) return null
   const path = page.slice('browse/'.length)
   if (!path || path.includes('/')) return null
   try {
     return decodeURIComponent(path).toUpperCase()
+  } catch {
+    return null
+  }
+}
+
+function placedKey(path: string, mark: string, number: string): string | null {
+  try {
+    return `${decodeURIComponent(path)}${mark}${number}`.toUpperCase()
   } catch {
     return null
   }
@@ -258,8 +273,8 @@ export async function ticketsAt(tx: OrgTx, projectId: string, urls: readonly str
   return out
 }
 
-/** What may be the key of a ticket in a text: `SHOP-12` of Jira, `#12` of Azure DevOps. */
-const TICKET_KEY = /(?<![\p{L}\p{N}_/-])(?:[A-Za-z][A-Za-z0-9_]*-|#)\d{1,15}(?![\p{L}\p{N}_])/gu
+/** What may be the key of a ticket in a text: `SHOP-12` of Jira, `#12` of Azure DevOps, `shop#12` of GitHub, `contoso/shop#12` and `contoso&5` of GitLab. */
+const TICKET_KEY = /(?<![\p{L}\p{N}_/-])(?:[A-Za-z][A-Za-z0-9_]*-|(?:[\p{L}\p{N}_][\p{L}\p{N}_./-]{0,250})?[#&])\d{1,15}(?![\p{L}\p{N}_])/gu
 
 /**
  * The copied tickets that these texts name, by the place of the text: the first of each, with its address. For work items of an

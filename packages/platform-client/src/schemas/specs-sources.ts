@@ -238,8 +238,16 @@ export const CommitSha = z
   .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'must be a whole commit id (40 characters)')
 const CodeWord = (max: number) => z.string().trim().min(1).max(max).refine((value) => !/\p{Cc}/u.test(value), 'must be one line')
 
-/** The key of a ticket: `SHOP-14` in Jira, in any case, or `#1234` in Azure DevOps. */
-export const TicketKey = z.string().trim().min(1).max(255).regex(/^(?:[\p{L}][\p{L}\p{N}_]*-\d{1,18}|#\d{1,15})$/u, 'must be the key of a ticket, such as SHOP-14 or #1234')
+/**
+ * The key of a ticket: `SHOP-14` in Jira, in any case; `#1234` in Azure DevOps; `shop#14` in GitHub; `contoso/shop#14` in
+ * GitLab, and `contoso&5` for an epic there. The number alone with its `#` also names an issue of the copied repository.
+ */
+export const TicketKey = z
+  .string()
+  .trim()
+  .min(1)
+  .max(255)
+  .regex(/^(?:[\p{L}][\p{L}\p{N}_]*-\d{1,18}|(?:[\p{L}\p{N}_][\p{L}\p{N}_.-]*(?:\/[\p{L}\p{N}_][\p{L}\p{N}_.-]*)*)?[#&]\d{1,15})$/u, 'must be the key of a ticket, such as SHOP-14, #1234 or shop#14')
 export const CommentNumber = z.number().int().min(1).max(1_000_000)
 /** What the tracker numbers a comment by, in the address that "Copy link to comment" gives. */
 export const TicketCommentId = z.string().regex(/^\d{1,18}$/)
@@ -247,11 +255,14 @@ export const TicketCommentId = z.string().regex(/^\d{1,18}$/)
 /**
  * The ticket and the comment that somebody typed or pasted: `SHOP-14`, `SHOP-14 #3`, or an address in Jira such as
  * `https://acme.atlassian.net/browse/SHOP-14?focusedCommentId=10042`; in Azure DevOps `#1234`, `#1234 #3`, or an address such
- * as `https://dev.azure.com/acme/Shop/_workitems/edit/1234#5678`. Null for anything else.
+ * as `https://dev.azure.com/acme/Shop/_workitems/edit/1234#5678`; in GitHub `shop#14`, `shop#14 #3`, or an address such as
+ * `https://github.com/acme/shop/issues/14#issuecomment-99`; in GitLab `acme/shop#14` or an address such as
+ * `https://gitlab.com/acme/shop/-/issues/14#note_99`. `shop-2#14` is a comment of SHOP-2 here; the server, which knows what is
+ * copied, tries the issue of a repository with that name too. Null for anything else.
  */
 export function ticketPlaceOf(typed: string): { ticket: string; comment?: number; commentId?: string } | null {
   const text = typed.trim()
-  const plain = /^(\S+?)(?:\s*#(\d{1,6}))?$/.exec(text)
+  const plain = [/^(\S+?)(?:\s*#(\d{1,6}))?$/, /^(\S+)(?:\s+#(\d{1,6}))?$/].map((way) => way.exec(text)).find((m) => m && TicketKey.safeParse(m[1]).success)
   const named = plain ? TicketKey.safeParse(plain[1]) : null
   if (plain && named?.success) {
     const comment = plain[2] === undefined ? undefined : CommentNumber.safeParse(Number(plain[2]))
@@ -262,11 +273,32 @@ export function ticketPlaceOf(typed: string): { ticket: string; comment?: number
   // the address of a work item, or of a board or a query with a work item open in it
   const item = /\/_workitems\/edit\/(\d{1,15})(?:\/|$)/i.exec(url.pathname)?.[1] ?? (/\/_[a-z]+(?:\/|$)/i.test(url.pathname) ? /^\d{1,15}$/.exec(url.searchParams.get('workitem') ?? '')?.[0] : undefined)
   if (item !== undefined) return { ticket: `#${item}`, ...(/^#\d{1,18}$/.test(url.hash) ? { commentId: url.hash.slice(1) } : {}) }
+  const issue = issueAt(url)
+  if (issue) return issue
   const key = TicketKey.safeParse(url.pathname.split('/').filter(Boolean).at(-1) ?? '')
   const asked = url.searchParams.get('selectedIssue') ? TicketKey.safeParse(url.searchParams.get('selectedIssue')) : key
   if (!asked.success) return null
   const commentId = TicketCommentId.safeParse(url.searchParams.get('focusedCommentId') ?? url.searchParams.get('focusedId') ?? '')
   return { ticket: asked.data, ...(commentId.success ? { commentId: commentId.data } : {}) }
+}
+
+/** An issue in GitHub or GitLab, which has epics too and calls all of them work items by now, with the comment its address goes to. */
+function issueAt(url: URL): { ticket: string; commentId?: string } | null {
+  const path = decoded(url.pathname)
+  const [, epics, group, inGroup] = /^\/(groups)\/(.+)\/-\/(?:epics|work_items)\/(\d{1,15})\/?$/.exec(path) ?? []
+  const [, project, inProject] = epics ? [] : (/^\/(.+)\/-\/(?:issues|work_items)\/(\d{1,15})\/?$/.exec(path) ?? [])
+  const [, repository, inRepository] = /^\/[^/]+\/([^/]+)\/issues\/(\d{1,15})\/?$/.exec(path) ?? []
+  const key = TicketKey.safeParse(group ? `${group}&${inGroup}` : project ? `${project}#${inProject}` : `${repository}#${inRepository}`)
+  if (!key.success) return null
+  const comment = /^#(?:issuecomment-|note_)(\d{1,18})$/.exec(url.hash)?.[1]
+  return { ticket: key.data, ...(comment === undefined ? {} : { commentId: comment }) }
+}
+function decoded(path: string): string {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
 }
 
 /** JSY-3: whose words a source of the kind `ticket` quotes, and what became of them in Jira, as of the last reading. */

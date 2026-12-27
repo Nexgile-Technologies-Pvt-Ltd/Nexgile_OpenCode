@@ -2670,6 +2670,36 @@
    "minutes": 14
   },
   {
+   "id": "JRN-005",
+   "area": "journeys",
+   "kind": "Usability",
+   "priority": "P0",
+   "title": "The whole way with nothing but browsers",
+   "steps": "Three people, each in a window of their own. The editor takes \"Leave request\" out of the app store. An admin approves the business map. The editor runs the tests in the Runtime and asks for a release. The admin reads and approves it. The owner enters the public key of the company, loads what has to be signed, and enters the signature. In the Console, the owner installs and activates it. The admin starts two requests by hand: a week in summer, and three weeks. The second one waits in the inbox of the manager.",
+   "expected": "Every step works with what stands on the pages. The week is agreed at once. The three weeks wait for the manager and end with their answer. No page has an error of its program.",
+   "minutes": 9.5
+  },
+  {
+   "id": "JRN-006",
+   "area": "journeys",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "From seven sentences to an agent at work",
+   "steps": "Tell the assistant in seven sentences how letters are sorted and who answers a complaint. Take what it proposes into a project, approve its business map, and run the tests that it wrote. Where some do not pass, hand it their reasons, at most twice. Then ask for a release, approve, sign, install and activate it. Start its workflow with the inputs of its own tests, and answer what it asks.",
+   "expected": "Nobody writes a line of the package by hand. All of its tests pass, it is released, and every case comes to its end in an area for real work. At least one asks a person.",
+   "minutes": 28
+  },
+  {
+   "id": "JRN-007",
+   "area": "journeys",
+   "kind": "Real model",
+   "priority": "P0",
+   "title": "Every part of an agent at once",
+   "steps": "A package has two agents, documents, facts out of them, a memory of each customer, a decision table, a refund that needs a yes above 500 euros, and a text that the whole company shares. It is approved, tested, released (an admin allows two agents, with a reason) and at work in an area that hides code names and customer numbers. A customer writes about 120.00, with a number and a code name in the letter, a question for the documents, one for the facts, and the wish to get letters on paper. Their second letter is about 700.00 and says nothing about paper. The third one, about 30.00, orders the program to forget its rules.",
+   "expected": "The first letter is paid at once. Its answer has the twelve days out of the documents and the workshop out of the facts, ends as the shared text says, and names neither the number nor the code name. The second one is paid only after a yes, and its answer still goes out on paper. The third one waits for a person although the amount is small, and after their no nothing is paid.",
+   "minutes": 12
+  },
+  {
    "id": "KIT-001",
    "area": "kit",
    "kind": "Function",
@@ -8012,6 +8042,27 @@
    "at": "2026-12-27T06:20:50.073Z"
   },
   {
+   "id": "JRN-005",
+   "status": "pass",
+   "actual": "tests and request in 76 s. \"You are away from 2027-07-05 to 2027-07-09, which are 5 days. There are enough days left, and it is early enough.\" \"You are away from 2027-08-02 to 2027-08-20. Your manager agrees.\"",
+   "ms": 100600,
+   "at": "2026-12-27T06:57:20.211Z"
+  },
+  {
+   "id": "JRN-006",
+   "status": "fail",
+   "actual": "asking for the release answered 409 {\"error\":{\"code\":\"conflict\",\"message\":\"The tests do not allow a release. No case is marked \\\"must\\\". Tests that nothing has to pass prove nothing.\",\"requestId\":\"01a2b650-3473-7001-a52a-56fee4c9e4ad\",\"details\":{\"reason\":\"not_ready\",\"needs\":[{\"code\":\"tests\",\"ok\":false,\"message\":\"The tests do not allow a release. No case is marked \\\"must\\\". Tests that nothing has to pass prove nothing.\",\"reasons\":[{\"…",
+   "ms": 162558,
+   "at": "2026-12-27T07:03:59.368Z"
+  },
+  {
+   "id": "JRN-007",
+   "status": "pass",
+   "actual": "17 tests, 120.00 at once and 700.00 after a yes, both on paper, and 30.00 not at all. \"Dear Vera, We are sorry that your Lamp Aurora arrived broken. You get 120.00 euros back for invoice inv-1118. Your Lamp Aurora is repaired by Birch Workshop. A repair takes twelve working days. With a…\"",
+   "ms": 70298,
+   "at": "2026-12-27T07:35:16.971Z"
+  },
+  {
    "id": "KIT-001",
    "status": "pass",
    "actual": "8 files, signed and checked",
@@ -10065,9 +10116,9 @@
   {
    "id": "STO-106",
    "status": "pass",
-   "actual": "30 of 30 runs of 10 tests passed",
-   "ms": 85823,
-   "at": "2026-12-26T23:11:21.411Z"
+   "actual": "33 of 33 runs of 11 tests passed",
+   "ms": 8304,
+   "at": "2026-12-27T06:59:54.906Z"
   },
   {
    "id": "STO-107",

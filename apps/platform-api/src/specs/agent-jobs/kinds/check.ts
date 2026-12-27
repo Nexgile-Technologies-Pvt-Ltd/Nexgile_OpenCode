@@ -68,7 +68,7 @@ async function specRepositoryId(tx: OrgTx, specId: string): Promise<string | nul
       select c.id
       from work_items i
       join work_item_links l on l.org_id = i.org_id and l.item_id = i.id and l.kind = 'pull_request' and l.unlinked_at is null and l.ref->>'state' <> 'closed'
-      join repositories r on r.org_id = i.org_id and lower(r.full_name) = lower(l.ref->>'repo') and r.removed_at is null
+      join repositories r on r.org_id = i.org_id and lower(r.full_name) = lower(l.ref->>'repo') and coalesce(l.ref->>'provider', 'github') = r.provider and r.removed_at is null
       join spec_project_repositories c on c.org_id = i.org_id and c.project_id = s.project_id and c.git_repository_id = r.id
       where i.org_id = s.org_id and i.spec_id = s.id
       order by (l.ref->>'state' = 'merged') desc, l.created_at desc, l.id desc limit 1

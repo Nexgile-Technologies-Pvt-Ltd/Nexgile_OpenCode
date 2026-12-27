@@ -11,8 +11,8 @@
  * when its repository is connected to the item's project, and the item's status follows it (docs/specs/pull-requests.md).
  * `:repositoryId` is the connected repository (`SpecProjectRepository.id`). A re-scan reads the repository's open pull
  * requests and those merged in the last 30 days again, at most once per 10 minutes per repository (429
- * `rescan_too_soon` with `Retry-After` and `details.retryAfterSeconds`). A repository that is not on GitHub has none: 409
- * `conflict` with `details.reason` `provider_not_supported`.
+ * `rescan_too_soon` with `Retry-After` and `details.retryAfterSeconds`). GitHub, GitLab (its merge requests), Azure DevOps
+ * and Bitbucket are alike; an imported repository has no pull requests and is not listed.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -31,7 +31,7 @@ export const PrSyncSettings = z.strictObject({
   moveItems: z.boolean(),
   /** Every linked pull request merged (at least one) sets the item Done; off, the item stays In review. */
   doneOnMerge: z.boolean(),
-  /** One comment on each pull request listing its linked items (keys and titles go to GitHub). */
+  /** One comment on each pull request listing its linked items (keys and titles go to its host). */
   commentOnPr: z.boolean(),
 })
 export type PrSyncSettings = z.infer<typeof PrSyncSettings>
@@ -41,11 +41,11 @@ export const PrSyncRepository = z.strictObject({
   /** The connected repository (`SpecProjectRepository.id`): the re-scan's `:repositoryId`. */
   id: Id,
   fullName: z.string().max(512),
-  /** The repository's Git host: only GitHub's pull requests are linked to items. Absent from an older server. */
+  /** The repository's Git host. Absent from an older server. */
   provider: z.enum(GIT_PROVIDERS).optional(),
-  /** The repository left the GitHub App's installation (PLT-05): nothing is read from it. */
+  /** The repository left the GitHub App's installation or its connection: nothing is read from it. */
   removed: z.boolean(),
-  /** The installation granted pull requests write, so the PR comment can be posted. */
+  /** The PR comment can be posted: the GitHub App may write to pull requests, or the connection's token to the repository. */
   canComment: z.boolean(),
   /** The last re-scan, and the backfill when the repository was connected. */
   rescannedAt: Timestamp.nullable(),
@@ -58,7 +58,7 @@ export type PrSyncRepository = z.infer<typeof PrSyncRepository>
 export const ProjectSettings = z.strictObject({
   prSync: PrSyncSettings,
   pullRequests: z.strictObject({
-    /** The last GitHub delivery applied for one of the project's repositories (kept 7 days). */
+    /** The last webhook delivery applied for one of the project's repositories (kept 7 days). */
     lastDeliveryAt: Timestamp.nullable(),
     repositories: z.array(PrSyncRepository).max(100),
   }),

@@ -99,7 +99,7 @@ describe('the item page', () => {
   })
 
   test('an address that is no pull request is named as that, and the notice stays in sight while the page is scrolled', () => {
-    const problem = workItemProblem(new PlatformApiError({ status: 422, code: 'validation_failed', message: 'no', details: [{ path: 'body.url', message: 'is not a GitHub pull request address' }] } as never))
+    const problem = workItemProblem(new PlatformApiError({ status: 422, code: 'validation_failed', message: 'no', details: [{ path: 'body.url', message: 'is not the address of a pull request' }] } as never))
     expect(problem).toEqual({ key: 'specs.workItems.errors.linkUrl' })
     const html = page({ problem })
     expect(textOf(html)).toContain('https://github.com/owner/repo/pull/1')
@@ -237,7 +237,7 @@ describe('the item page', () => {
     expect(text).toContain('edited Purpose')
   })
 
-  test('SPC-12: linked pull requests show with Unlink for an editor only; a change GitHub made names its pull request', () => {
+  test('SPC-12: linked pull requests show with Unlink for an editor only; a change that a pull request made names it, by its host', () => {
     const pr = { id: '01a2273d-97a2-7000-9e62-0000000000f1', kind: 'pull_request' as const, origin: 'mention' as const, createdBy: null, createdAt: '2026-12-01T11:00:00.000Z', ref: { repo: 'octo-org/alpha', number: 7, url: 'https://github.com/octo-org/alpha/pull/7', title: 'NEX-1 Store users', state: 'open' as const, checks: 'passing' as const, review: null, headRef: 'nex-1-users', author: 'octocat', updatedAt: '2026-12-01T11:30:00.000Z', mergedAt: null, staleSince: null } }
     const thread = { id: '01a2273d-97a2-7000-9e62-0000000000f2', kind: 'thread' as const, origin: 'thread' as const, createdBy: ME, createdAt: '2026-12-01T11:00:00.000Z', ref: { workspaceId: '01a2273d-97a2-7000-9e62-0000000000f3', threadId: '01a2273d-97a2-7000-9e62-0000000000f4', url: null } }
     const item = workItem({ taskRef: null, status: 'in_review', links: [pr, thread] })
@@ -249,7 +249,13 @@ describe('the item page', () => {
     expect(html).toContain('data-item-link="thread"')
     expect(textOf(html)).toMatch(/Cloud thread (an hour|1 hour|\d+ (minutes|hours|days)) ago/)
     expect(html).not.toContain(thread.ref.threadId)
-    expect(textOf(html)).toContain(`${en('specs.prs.historySource', { pr: 'octo-org/alpha#7' })} changed Status from Ready to In review`)
+    expect(textOf(html)).toContain(`${en('specs.prs.historySource', { host: 'GitHub', pr: 'octo-org/alpha#7' })} changed Status from Ready to In review`)
+    const byGitLab = page({ item, events: [
+      event({ field: 'status', old: 'ready', new: 'in_review', source: 'gitlab', actorUserId: null, actorName: null, sourceRef: 'acme/shop!12' }),
+      event({ field: 'links', old: null, new: { kind: 'pull_request', provider: 'gitlab', repo: 'acme/shop', number: 12 }, source: 'gitlab', actorUserId: null, actorName: null, sourceRef: 'acme/shop!12' }),
+    ] })
+    expect(textOf(byGitLab)).toContain('GitLab · acme/shop!12 changed Status from Ready to In review')
+    expect(textOf(byGitLab)).not.toContain('acme/shop#12')
     const commenter = page({ item, events, project: project({ myRole: 'commenter', allowed: ALLOWED.commenter }) })
     expect(commenter).toContain('data-pr="octo-org/alpha#7"')
     expect(commenter).not.toContain('data-pr-unlink')
@@ -514,7 +520,7 @@ describe('the model', () => {
     expect(sourceWords({ source: 'mcp', sourceRef: 'Claude Code' })).toEqual({ key: 'specs.workItems.source.mcpClient', values: { client: 'Claude Code' } })
     expect(sourceWords({ source: 'mcp', sourceRef: null })).toEqual({ key: 'specs.workItems.source.mcp', values: {} })
     expect(sourceWords({ source: 'mcp', sourceRef: '  ' })).toEqual({ key: 'specs.workItems.source.mcp', values: {} })
-    expect(sourceWords({ source: 'github', sourceRef: 'octo-org/alpha#7' })).toEqual({ key: 'specs.workItems.source.github', values: {} })
+    expect(sourceWords({ source: 'github', sourceRef: 'octo-org/alpha#7' })).toEqual({ key: 'web.gitHost.github', values: {} })
     expect(sourceWords({ source: 'agent' })).toEqual({ key: 'specs.workItems.source.agent', values: {} })
   })
 

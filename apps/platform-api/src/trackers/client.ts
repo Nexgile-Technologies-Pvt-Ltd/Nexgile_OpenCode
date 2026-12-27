@@ -1,14 +1,15 @@
 /**
  * JSY-1.1 (#1087): what the reading of tickets (read.ts) knows of a tracker, and all it knows of one. Jira Cloud and Jira
- * Data Center are two clients of this interface (`jira/`), Azure DevOps Boards is another (`azure/`, JSY-4); `products.ts`
- * says which tracker has which.
+ * Data Center are two clients of this interface (`jira/`), Azure DevOps Boards is another (`azure/`, JSY-4), and so are GitHub
+ * Issues (`github/`) and GitLab Issues (`gitlab/`); `products.ts` says which tracker has which.
  *
  * Everything a client answers comes from outside and is untrusted: it is bounded here and in the clients, shown as text,
  * and reaches a model only as data. A client calls nothing but its connection's session (`knowledge/connections/`), holds
  * no database connection, and says what went wrong with a `ConnectionProblem`.
  *
  * A ticket is known by its `externalId`, which it keeps when it gets another key; an id is a whole number, so that a list
- * in the order of the ids is stable: a ticket that changes while a project is read moves no other one.
+ * in the order of the ids is stable: a ticket that changes while a project is read moves no other one. A tracker that gives
+ * its list in another order (listing.ts) has the place in it as `TicketCursor.after`, which grows in the same way.
  */
 import type { TrackerCategory, TrackerChange, TrackerFieldKind, TrackerFieldRef, TrackerLevel, TrackerLink, TrackerStatusTarget, TrackerTypeTarget, WorkItemPriority } from '@nexgile/platform-client'
 
@@ -41,6 +42,8 @@ export interface ReadyMapping {
 export interface TrackerShape {
   types: Array<{ id: string; name: string; level: TrackerLevel }>
   statuses: Array<{ id: string; name: string; category: TrackerCategory | null }>
+  /** The ids of the statuses that the tracker itself calls closed without being built, whatever a team named them. */
+  dropped?: string[]
   /** The customer's own fields, which a person may pick. */
   fields: Array<{ id: string; name: string; kind: TrackerFieldKind }>
   linkTypes: Array<{ name: string; outward: string; inward: string }>
@@ -137,9 +140,13 @@ export interface TicketQuery {
   /** With the comments and the names of the files. */
   comments: boolean
   size: number
+  /** For a client with `outside`: the ids of those tickets that the copy has. They come with the last page, when they changed. */
+  outside?: readonly string[]
 }
 
 export interface TrackerClient {
+  /** The copy can hold tickets that no list of the project names: the epics of a GitLab group, which are above its issues. */
+  outside?: true
   /** Finds out the account's time zone, in which it says dates; call it once before the others. */
   open(): Promise<void>
   /** The projects the account sees, by name, a page at a time. */
@@ -150,20 +157,33 @@ export interface TrackerClient {
   /** How many tickets the account sees in the project; null when the tracker does not say. */
   count(project: string): Promise<number | null>
   tickets(query: TicketQuery): Promise<{ tickets: ReadTicket[]; next: TicketCursor | null }>
-  /** The ids of the project's tickets behind `after`, in their order. */
-  ids(project: string, after: string | null): Promise<{ ids: string[]; next: string | null }>
+  /** The ids of the project's tickets behind `after`, in their order, with those of `outside` that are there still. */
+  ids(project: string, after: string | null, outside?: readonly string[]): Promise<{ ids: string[]; next: string | null }>
   /** These tickets of the project; one that is not there is left out. */
   some(ids: readonly string[], query: Pick<TicketQuery, 'project' | 'fields' | 'epicField' | 'sprintField' | 'comments'>): Promise<ReadTicket[]>
   /** The bytes of a file attached to the ticket with this key; null: it is not there, or not for this account. */
   file(file: Pick<ReadFile, 'externalId' | 'name'> & { ticket: string }, maxBytes: number): Promise<Uint8Array | null>
 }
 
-/** Where a person opens a ticket. The number of a work item of Azure DevOps (`#1234`) is one of the organisation: its address names no project, so it stays right when it moves. */
-export const ticketAddress = (address: string, key: string): string => (key.startsWith('#') ? `${address}/_workitems/edit/${key.slice(1)}` : `${address}/browse/${encodeURIComponent(key)}`)
+/** A key that begins with the place of the ticket: `shop#12` of GitHub, `contoso/shop#12` of GitLab, and `contoso&5` of an epic there. */
+const PLACED = /^([^#&]+)([#&])(\d{1,18})$/
+
+/**
+ * Where a person opens a ticket; the key alone says of which tracker it is. The number of a work item of Azure DevOps
+ * (`#1234`) is one of the organisation: its address names no project, so it stays right when it moves.
+ */
+export function ticketAddress(address: string, key: string): string {
+  if (key.startsWith('#')) return `${address}/_workitems/edit/${key.slice(1)}`
+  const [, place, mark, number] = PLACED.exec(key) ?? []
+  if (place === undefined) return `${address}/browse/${encodeURIComponent(key)}`
+  const path = place.split('/').map(encodeURIComponent).join('/')
+  if (mark === '&') return `${address}/groups/${path}/-/epics/${number}`
+  return place.includes('/') ? `${address}/${path}/-/issues/${number}` : `${address}/${path}/issues/${number}`
+}
 /** What the address of every ticket there begins with, in small letters: people paste the name of their organisation in any case; `ticketKeyOf` (groups.ts) tells which of the addresses are one. */
 export const ticketsBelow = (address: string): string => `${address}/`.toLowerCase()
 /** JSY-3: where a person opens a comment of it: the page goes to the comment. Data Center shows it only in its own list. */
 export const commentAddress = (kind: string, address: string, key: string, comment: string): string =>
-  kind === 'azure_devops'
-    ? `${ticketAddress(address, key)}#${comment}`
+  kind === 'azure_devops' || kind === 'github_issues' || kind === 'gitlab_issues'
+    ? `${ticketAddress(address, key)}#${kind === 'github_issues' ? 'issuecomment-' : kind === 'gitlab_issues' ? 'note_' : ''}${comment}`
     : `${ticketAddress(address, key)}?focusedCommentId=${comment}${kind === 'jira_datacenter' ? `&page=com.atlassian.jira.plugin.system.issuetabpanels:comment-tabpanel#comment-${comment}` : ''}`

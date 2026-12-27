@@ -1,0 +1,349 @@
+# The part of GitHub's GraphQL schema that the fake GitHub Issues serves (fake-github-issues.ts): the types and fields that
+# src/trackers/github asks for, as in the schema that https://docs.github.com/en/graphql/overview/public-schema gives (27 December 2026).
+# A field that a new question asks for fails validation with its name: add it here as it is there.
+
+type Query implements Node {
+  node(id: ID!): Node
+  repository(name: String!, owner: String!): Repository
+  repositoryOwner(login: String!): RepositoryOwner
+  id: ID!
+}
+
+interface Node {
+  id: ID!
+}
+
+type Repository implements Node {
+  id: ID!
+  name: String!
+  hasIssuesEnabled: Boolean!
+  owner: RepositoryOwner!
+  issues(after: String, filterBy: IssueFilters, first: Int, orderBy: IssueOrder): IssueConnection!
+  issue(number: Int!): Issue
+  viewerPermission: RepositoryPermission
+  issueTypes(first: Int): IssueTypeConnection
+  planningStatuses(first: Int): PlanningStatusConnection
+  issueFields(first: Int): IssueFieldsConnection
+}
+
+interface RepositoryOwner {
+  login: String!
+  repositories(after: String, first: Int, orderBy: RepositoryOrder, ownerAffiliations: [RepositoryAffiliation] = [OWNER, COLLABORATOR]): RepositoryConnection!
+}
+
+type IssueConnection {
+  totalCount: Int!
+  pageInfo: PageInfo!
+  nodes: [Issue]
+}
+
+scalar DateTime
+
+input IssueOrder {
+  field: IssueOrderField!
+  direction: OrderDirection!
+}
+
+input IssueFilters {
+  since: DateTime
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  endCursor: String
+  hasPreviousPage: Boolean!
+  startCursor: String
+}
+
+type Issue implements Node {
+  number: Int!
+  title: String!
+  body: String!
+  state: IssueState!
+  stateReason(enableDuplicate: Boolean = false): IssueStateReason
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  closedAt: DateTime
+  author: Actor
+  assignees(first: Int): UserConnection!
+  labels(first: Int): LabelConnection
+  milestone: Milestone
+  timelineItems(itemTypes: [IssueTimelineItemsItemType!], last: Int): IssueTimelineItemsConnection!
+  comments(before: String, last: Int): IssueCommentConnection!
+  issueType: IssueType
+  parent: Issue
+  repository: Repository!
+  subIssuesSummary: SubIssuesSummary!
+  status: PlanningStatus
+  blocking(first: Int): IssueConnection!
+  blockedBy(first: Int): IssueConnection!
+  issueFieldValues(first: Int): IssueFieldValueConnection
+  id: ID!
+}
+
+enum IssueState {
+  CLOSED
+  OPEN
+}
+
+enum IssueStateReason {
+  COMPLETED
+  DUPLICATE
+  NOT_PLANNED
+  REOPENED
+}
+
+interface Actor {
+  login: String!
+}
+
+type UserConnection {
+  nodes: [User]
+}
+
+type Bot implements Actor & Node {
+  login: String!
+  id: ID!
+}
+
+type Organization implements Actor & Node & RepositoryOwner {
+  login: String!
+  id: ID!
+  repositories(after: String, first: Int, orderBy: RepositoryOrder, ownerAffiliations: [RepositoryAffiliation] = [OWNER, COLLABORATOR]): RepositoryConnection!
+}
+
+type User implements Actor & Node & RepositoryOwner {
+  databaseId: Int
+  login: String!
+  id: ID!
+  repositories(after: String, first: Int, orderBy: RepositoryOrder, ownerAffiliations: [RepositoryAffiliation] = [OWNER, COLLABORATOR]): RepositoryConnection!
+}
+
+type LabelConnection {
+  nodes: [Label]
+}
+
+type Label implements Node {
+  name: String!
+  id: ID!
+}
+
+type Milestone implements Node {
+  title: String!
+  id: ID!
+}
+
+type IssueTimelineItemsConnection {
+  nodes: [IssueTimelineItems]
+}
+
+enum IssueTimelineItemsItemType {
+  CLOSED_EVENT
+  ISSUE_TYPE_ADDED_EVENT
+  ISSUE_TYPE_CHANGED_EVENT
+  ISSUE_TYPE_REMOVED_EVENT
+  REOPENED_EVENT
+}
+
+union IssueTimelineItems = ClosedEvent | IssueComment | IssueTypeAddedEvent | IssueTypeChangedEvent | IssueTypeRemovedEvent | ReopenedEvent
+
+type ClosedEvent implements Node {
+  createdAt: DateTime!
+  stateReason: IssueStateReason
+  id: ID!
+}
+
+type ReopenedEvent implements Node {
+  createdAt: DateTime!
+  id: ID!
+}
+
+type IssueTypeAddedEvent implements Node {
+  createdAt: DateTime!
+  issueType: IssueType
+  id: ID!
+}
+
+type IssueType implements Node {
+  name: String!
+  id: ID!
+  isEnabled: Boolean!
+}
+
+type IssueTypeChangedEvent implements Node {
+  createdAt: DateTime!
+  issueType: IssueType
+  prevIssueType: IssueType
+  id: ID!
+}
+
+type IssueTypeRemovedEvent implements Node {
+  createdAt: DateTime!
+  issueType: IssueType
+  id: ID!
+}
+
+type IssueCommentConnection {
+  totalCount: Int!
+  pageInfo: PageInfo!
+  nodes: [IssueComment]
+}
+
+type IssueComment implements Node {
+  fullDatabaseId: BigInt
+  body: String!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  author: Actor
+  databaseId: Int
+  id: ID!
+}
+
+scalar BigInt
+
+type SubIssuesSummary {
+  total: Int!
+}
+
+type PlanningStatus implements Node {
+  id: ID!
+  name: String!
+  category: PlanningStatusCategory!
+}
+
+type PlanningStatusCategory {
+  key: String!
+  state: IssueState!
+  stateReason: IssueStateReason
+}
+
+type IssueFieldValueConnection {
+  nodes: [IssueFieldValue]
+}
+
+union IssueFieldValue = IssueFieldDateValue | IssueFieldMultiSelectValue | IssueFieldNumberValue | IssueFieldSingleSelectValue | IssueFieldTextValue
+
+type IssueFieldSingleSelectValue implements Node {
+  name: String!
+  field: IssueFields
+  id: ID!
+}
+
+union IssueFields = IssueFieldDate | IssueFieldMultiSelect | IssueFieldNumber | IssueFieldSingleSelect | IssueFieldText
+
+type IssueFieldSingleSelect implements Node {
+  id: ID!
+  name: String!
+  fullDatabaseId: BigInt
+  options: [IssueFieldSingleSelectOption!]!
+}
+
+type IssueFieldMultiSelect implements Node {
+  id: ID!
+  name: String!
+  fullDatabaseId: BigInt
+}
+
+type IssueFieldDate implements Node {
+  id: ID!
+  name: String!
+  fullDatabaseId: BigInt
+}
+
+type IssueFieldNumber implements Node {
+  id: ID!
+  name: String!
+  fullDatabaseId: BigInt
+}
+
+type IssueFieldText implements Node {
+  id: ID!
+  name: String!
+  fullDatabaseId: BigInt
+}
+
+type IssueFieldMultiSelectValue implements Node {
+  options: [IssueFieldSingleSelectOption!]!
+  field: IssueFields
+  id: ID!
+}
+
+type IssueFieldSingleSelectOption implements Node {
+  name: String!
+  id: ID!
+}
+
+type IssueFieldDateValue implements Node {
+  value: String!
+  field: IssueFields
+  id: ID!
+}
+
+type IssueFieldNumberValue implements Node {
+  value: Float!
+  field: IssueFields
+  id: ID!
+}
+
+type IssueFieldTextValue implements Node {
+  value: String!
+  field: IssueFields
+  id: ID!
+}
+
+type RepositoryConnection {
+  pageInfo: PageInfo!
+  nodes: [Repository]
+}
+
+enum RepositoryAffiliation {
+  COLLABORATOR
+  ORGANIZATION_MEMBER
+  OWNER
+}
+
+input RepositoryOrder {
+  field: RepositoryOrderField!
+  direction: OrderDirection!
+}
+
+enum RepositoryPermission {
+  ADMIN
+  MAINTAIN
+  MODERATE
+  READ
+  TRIAGE
+  TRIAGE_PLUS
+  WRITE
+}
+
+type IssueTypeConnection {
+  nodes: [IssueType]
+}
+
+type PlanningStatusConnection {
+  nodes: [PlanningStatus]
+}
+
+type IssueFieldsConnection {
+  nodes: [IssueFields]
+}
+
+enum IssueOrderField {
+  COMMENTS
+  CREATED_AT
+  UPDATED_AT
+}
+
+enum OrderDirection {
+  ASC
+  DESC
+}
+
+enum RepositoryOrderField {
+  CREATED_AT
+  NAME
+  PUSHED_AT
+  STARGAZERS
+  UPDATED_AT
+}

@@ -10,7 +10,7 @@ import { buildSchema, parse, validate } from 'graphql'
 import { GitHubClient, GitHubRateLimitError, GitHubRequestError } from '../../../modules/git/github/client.ts'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
-import { PULL_REQUESTS_QUERY, PULL_REQUEST_QUERY, graphqlUrl, listPullRequests, pullRequestRef, readPullRequest, splitRepo, toPrView, type PullRequestNode } from '../queries.ts'
+import { PULL_REQUESTS_QUERY, PULL_REQUEST_QUERY, followedOfNode, graphqlUrl, listPullRequests, pullRequestRef, readPullRequest, splitRepo, toPrView, type PullRequestNode } from '../queries.ts'
 
 setDefaultTimeout(30_000)
 
@@ -61,46 +61,47 @@ const node = (over: Partial<PullRequestNode> = {}, checks: unknown[] = []): Pull
 })
 const run = (status: string, conclusion: string | null) => ({ __typename: 'CheckRun', name: 'ci', status, conclusion, detailsUrl: null })
 const status = (state: string) => ({ __typename: 'StatusContext', context: 'lint', state, targetUrl: null })
-const at = '2026-12-03T05:01:00.000Z'
+/** The link's `ref` of a pull request that GitHub answered. */
+const refOf = (fullName: string, pr: PullRequestNode) => pullRequestRef({ fullName, provider: 'github' }, followedOfNode(pr))
 
 describe('pullRequestRef', () => {
   it('gives the desktop words for state, checks and review, with the head branch, author and times', () => {
-    expect(pullRequestRef('acme-dev/specs-demo', node(), at)).toEqual({
+    expect(refOf('acme-dev/specs-demo', node())).toEqual({
       repo: 'acme-dev/specs-demo', number: 7, url: 'https://github.com/acme-dev/specs-demo/pull/7', title: 'NEX-12 Lock the account',
       state: 'open', checks: 'none', review: 'none', headRef: 'nex-12-lockout', author: 'acme-editor', updatedAt: '2026-12-03T05:00:00Z', mergedAt: null, staleSince: null,
     })
   })
 
   it('reads draft, merged and closed', () => {
-    expect(pullRequestRef('a/b', node({ isDraft: true }), at).state).toBe('draft')
-    expect(pullRequestRef('a/b', node({ state: 'MERGED', merged: true, mergedAt: '2026-12-03T06:00:00Z' }), at)).toMatchObject({ state: 'merged', mergedAt: '2026-12-03T06:00:00Z' })
-    expect(pullRequestRef('a/b', node({ state: 'CLOSED' }), at).state).toBe('closed')
+    expect(refOf('a/b', node({ isDraft: true })).state).toBe('draft')
+    expect(refOf('a/b', node({ state: 'MERGED', merged: true, mergedAt: '2026-12-03T06:00:00Z' }))).toMatchObject({ state: 'merged', mergedAt: '2026-12-03T06:00:00Z' })
+    expect(refOf('a/b', node({ state: 'CLOSED' })).state).toBe('closed')
   })
 
   it('reads the check rollup of check runs and commit statuses as summarizePr does', () => {
-    expect(pullRequestRef('a/b', node({}, [run('COMPLETED', 'SUCCESS'), status('SUCCESS')]), at).checks).toBe('passing')
-    expect(pullRequestRef('a/b', node({}, [run('IN_PROGRESS', null)]), at).checks).toBe('pending')
-    expect(pullRequestRef('a/b', node({}, [status('PENDING')]), at).checks).toBe('pending')
-    expect(pullRequestRef('a/b', node({}, [run('COMPLETED', 'FAILURE'), { ...run('IN_PROGRESS', null), name: 'e2e' }]), at).checks).toBe('failing')
-    expect(pullRequestRef('a/b', node({}, [status('ERROR')]), at).checks).toBe('failing')
-    expect(pullRequestRef('a/b', node({}, [run('COMPLETED', 'SKIPPED'), null]), at).checks).toBe('passing')
+    expect(refOf('a/b', node({}, [run('COMPLETED', 'SUCCESS'), status('SUCCESS')])).checks).toBe('passing')
+    expect(refOf('a/b', node({}, [run('IN_PROGRESS', null)])).checks).toBe('pending')
+    expect(refOf('a/b', node({}, [status('PENDING')])).checks).toBe('pending')
+    expect(refOf('a/b', node({}, [run('COMPLETED', 'FAILURE'), { ...run('IN_PROGRESS', null), name: 'e2e' }])).checks).toBe('failing')
+    expect(refOf('a/b', node({}, [status('ERROR')])).checks).toBe('failing')
+    expect(refOf('a/b', node({}, [run('COMPLETED', 'SKIPPED'), null])).checks).toBe('passing')
   })
 
   it('reads a check that was run again as it last ran', () => {
     const again = (conclusion: string, startedAt: string) => ({ ...run('COMPLETED', conclusion), startedAt })
-    expect(pullRequestRef('a/b', node({}, [again('FAILURE', '2026-12-03T05:00:00Z'), again('SUCCESS', '2026-12-03T05:10:00Z')]), at).checks).toBe('passing')
-    expect(pullRequestRef('a/b', node({}, [again('SUCCESS', '2026-12-03T05:00:00Z'), again('FAILURE', '2026-12-03T05:10:00Z')]), at).checks).toBe('failing')
+    expect(refOf('a/b', node({}, [again('FAILURE', '2026-12-03T05:00:00Z'), again('SUCCESS', '2026-12-03T05:10:00Z')])).checks).toBe('passing')
+    expect(refOf('a/b', node({}, [again('SUCCESS', '2026-12-03T05:00:00Z'), again('FAILURE', '2026-12-03T05:10:00Z')])).checks).toBe('failing')
     for (const query of [PULL_REQUEST_QUERY, PULL_REQUESTS_QUERY]) expect(query).toContain('startedAt')
   })
 
   it('reads the review decision', () => {
-    expect(pullRequestRef('a/b', node({ reviewDecision: 'APPROVED' }), at).review).toBe('approved')
-    expect(pullRequestRef('a/b', node({ reviewDecision: 'CHANGES_REQUESTED' }), at).review).toBe('changes_requested')
-    expect(pullRequestRef('a/b', node({ reviewDecision: 'REVIEW_REQUIRED' }), at).review).toBe('review_required')
+    expect(refOf('a/b', node({ reviewDecision: 'APPROVED' })).review).toBe('approved')
+    expect(refOf('a/b', node({ reviewDecision: 'CHANGES_REQUESTED' })).review).toBe('changes_requested')
+    expect(refOf('a/b', node({ reviewDecision: 'REVIEW_REQUIRED' })).review).toBe('review_required')
   })
 
   it('cuts a long title and branch, and takes a pull request with no author (a deleted account)', () => {
-    const ref = pullRequestRef('a/b', node({ title: 'x'.repeat(5000), headRefName: 'b'.repeat(400), author: null }), at)
+    const ref = refOf('a/b', node({ title: 'x'.repeat(5000), headRefName: 'b'.repeat(400), author: null }))
     expect(ref.title).toHaveLength(1024)
     expect(ref.headRef).toHaveLength(255)
     expect(ref.author).toBeNull()
@@ -159,24 +160,24 @@ describe('against the fake GitHub', () => {
   it('reads a pull request opened, checked, reviewed and merged through the _dev routes', async () => {
     const { number } = await dev('', { title: 'NEX-12 Lock the account after 5 failed sign-ins', head: 'nex-12-lockout', body: 'Closes NEX-12', draft: true })
     let pr = (await readPullRequest(client, token, 'acme-dev/specs-demo', number))!
-    expect(pullRequestRef('acme-dev/specs-demo', pr, at)).toMatchObject({ number, state: 'draft', checks: 'none', review: 'none', headRef: 'nex-12-lockout', author: 'acme-owner', title: 'NEX-12 Lock the account after 5 failed sign-ins' })
+    expect(refOf('acme-dev/specs-demo', pr)).toMatchObject({ number, state: 'draft', checks: 'none', review: 'none', headRef: 'nex-12-lockout', author: 'acme-owner', title: 'NEX-12 Lock the account after 5 failed sign-ins' })
     expect(pr.body).toBe('Closes NEX-12')
 
     await dev(`/${number}/ready`)
     await dev(`/${number}/checks`, { conclusion: 'failure' })
     pr = (await readPullRequest(client, token, 'acme-dev/specs-demo', number))!
-    expect(pullRequestRef('acme-dev/specs-demo', pr, at)).toMatchObject({ state: 'open', checks: 'failing' })
+    expect(refOf('acme-dev/specs-demo', pr)).toMatchObject({ state: 'open', checks: 'failing' })
 
     await dev(`/${number}/checks`, { conclusion: 'pending' })
-    expect(pullRequestRef('acme-dev/specs-demo', (await readPullRequest(client, token, 'acme-dev/specs-demo', number))!, at).checks).toBe('pending')
+    expect(refOf('acme-dev/specs-demo', (await readPullRequest(client, token, 'acme-dev/specs-demo', number))!).checks).toBe('pending')
     await dev(`/${number}/checks`, { conclusion: 'success' })
     await dev(`/${number}/reviews`, { state: 'APPROVED' })
     pr = (await readPullRequest(client, token, 'acme-dev/specs-demo', number))!
-    expect(pullRequestRef('acme-dev/specs-demo', pr, at)).toMatchObject({ checks: 'passing', review: 'approved' })
+    expect(refOf('acme-dev/specs-demo', pr)).toMatchObject({ checks: 'passing', review: 'approved' })
 
     await dev(`/${number}/merge`)
     pr = (await readPullRequest(client, token, 'acme-dev/specs-demo', number))!
-    const ref = pullRequestRef('acme-dev/specs-demo', pr, at)
+    const ref = refOf('acme-dev/specs-demo', pr)
     expect(ref.state).toBe('merged')
     expect(ref.mergedAt).not.toBeNull()
   })
@@ -185,7 +186,7 @@ describe('against the fake GitHub', () => {
     const { number } = await dev('', { title: 'First title', head: 'nex-13-close' })
     await dev(`/${number}/edit`, { title: 'NEX-13 Second title' })
     await dev(`/${number}/close`)
-    const ref = pullRequestRef('acme-dev/specs-demo', (await readPullRequest(client, token, 'acme-dev/specs-demo', number))!, at)
+    const ref = refOf('acme-dev/specs-demo', (await readPullRequest(client, token, 'acme-dev/specs-demo', number))!)
     expect(ref).toMatchObject({ state: 'closed', title: 'NEX-13 Second title' })
   })
 

@@ -1,19 +1,19 @@
 /**
  * A work item's pull requests in one badge (SPC-12 step 8), for SPC-11's table column and board cards: the pull
  * request that most needs attention (failing checks or changes asked first, then open, draft, merged), its state, its
- * checks and review while it is open, and how many more are linked. "Not reachable" when GitHub no longer returns it.
- * The full words are the badge's accessible name; the title is GitHub's text, written as text.
+ * checks and review while it is open, and how many more are linked. "Not reachable" when its Git host no longer returns
+ * it. The full words are the badge's accessible name; the title is the host's text, written as text.
  */
 import { useTranslation } from 'react-i18next'
 import type { PullRequestLink } from '@nexgile/platform-client'
-import { badgeParts } from './model'
+import { badgeParts, pullRequestName, pullRequestNumber } from './model'
 
 export function PrBadge({ refs }: { refs: readonly PullRequestLink['ref'][] }) {
   const { t } = useTranslation()
   const parts = badgeParts(refs)
   if (!parts) return null
   const words = [
-    `${parts.ref.repo}#${parts.ref.number}`,
+    pullRequestName(parts.ref),
     parts.stateKey ? t(parts.stateKey) : t('specs.prs.notRead'),
     parts.checksKey ? t(parts.checksKey) : null,
     parts.reviewKey ? t(parts.reviewKey) : null,
@@ -29,7 +29,7 @@ export function PrBadge({ refs }: { refs: readonly PullRequestLink['ref'][] }) {
       data-pr-badge={parts.ref.state ?? 'unread'}
       data-pr-badge-checks={parts.ref.checks ?? ''}
     >
-      <span aria-hidden="true" className="font-mono">#{parts.ref.number}</span>
+      <span aria-hidden="true" className="font-mono">{pullRequestNumber(parts.ref)}</span>
       <span aria-hidden="true">{parts.stateKey ? t(parts.stateKey) : t('specs.prs.notRead')}</span>
       {parts.checksKey && <span aria-hidden="true" className="text-foreground/70">{t(parts.checksKey)}</span>}
       {parts.stale && <span aria-hidden="true" className="text-foreground/70">{t('specs.prs.badgeNotReachable')}</span>}

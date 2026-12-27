@@ -125,5 +125,7 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
 
     'webhooks.jira': received('jira'),
     'webhooks.azure_boards': received('azure_devops'),
+    'webhooks.github_issues': received('github_issues'),
+    'webhooks.gitlab_issues': received('gitlab_issues'),
   }
 }

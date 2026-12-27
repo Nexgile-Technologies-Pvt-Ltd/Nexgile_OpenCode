@@ -23,6 +23,7 @@ export const GIT_PROVIDERS = ['github', 'gitlab', 'generic', 'azure_devops', 'bi
 export type GitProvider = (typeof GIT_PROVIDERS)[number]
 /** The hosts whose pull requests (or merge requests) the platform reads and opens: not a generic server, which has no API for it. */
 export const PULL_REQUEST_HOSTS = ['github', 'gitlab', 'azure_devops', 'bitbucket'] as const
+export type PullRequestHost = (typeof PULL_REQUEST_HOSTS)[number]
 /** What a repository connected to a spec project can come from: a Git host, or an imported database export (DBR-1.2), which nobody pushes to. */
 export const SPECS_REPOSITORY_PROVIDERS = [...GIT_PROVIDERS, 'import'] as const
 export type SpecsRepositoryProvider = (typeof SPECS_REPOSITORY_PROVIDERS)[number]

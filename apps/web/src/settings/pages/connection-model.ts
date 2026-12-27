@@ -10,6 +10,7 @@ import {
   type ChatConnectionKind,
   isChatKind,
   isTrackerKind,
+  KNOWLEDGE_CONNECTION_KINDS,
   KNOWLEDGE_CONNECTION_LIMITS,
   type KnowledgeCompanyRight,
   type KnowledgeConnection,
@@ -22,6 +23,7 @@ import {
   type KnowledgeReaderRight,
   type KnowledgeRelay,
   type RelaySourceKind,
+  type TrackerConnectionKind,
   type TrackerSendingBody,
   writesNeedlessly,
 } from '@nexgile/platform-client'
@@ -44,13 +46,15 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
   jira_cloud: 'web.settings.connections.kind.jiraCloud',
   jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
   azure_devops: 'web.settings.connections.kind.azureDevOps',
+  github_issues: 'web.settings.connections.kind.githubIssues',
+  gitlab_issues: 'web.settings.connections.kind.gitlabIssues',
   figma: 'web.settings.connections.kind.figma',
   slack: 'web.settings.connections.kind.slack',
   teams: 'web.settings.connections.kind.teams',
 }
 
 /** What a connection leads to; its words are the same in the cloud and on a server of the customer's own. */
-export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'relay' | 'jira' | 'azure_devops' | 'figma' | 'slack' | 'teams'
+export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'relay' | 'jira' | 'azure_devops' | 'github' | 'gitlab' | 'figma' | 'slack' | 'teams'
 const FAMILIES: Readonly<Record<KnowledgeConnectionKind, ConnectionFamily>> = {
   sharepoint: 'sharepoint',
   google_drive: 'google_drive',
@@ -61,6 +65,8 @@ const FAMILIES: Readonly<Record<KnowledgeConnectionKind, ConnectionFamily>> = {
   jira_cloud: 'jira',
   jira_datacenter: 'jira',
   azure_devops: 'azure_devops',
+  github_issues: 'github',
+  gitlab_issues: 'gitlab',
   figma: 'figma',
   slack: 'slack',
   teams: 'teams',
@@ -166,6 +172,16 @@ export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
   },
   jira: { ...TRACKED_PROJECTS, placesHint: 'web.settings.connections.jira.projectsHint', placeInvalid: 'web.settings.connections.jira.projectInvalid' },
   azure_devops: { ...TRACKED_PROJECTS, placesHint: 'web.settings.connections.azureDevOps.projectsHint', placeInvalid: 'web.settings.connections.azureDevOps.projectInvalid' },
+  github: {
+    ...TRACKED_PROJECTS,
+    places: 'web.settings.connections.githubIssues.repositories',
+    placesHint: 'web.settings.connections.githubIssues.repositoriesHint',
+    noPlaces: 'web.settings.connections.githubIssues.everyRepository',
+    noAccess: 'web.settings.connections.githubIssues.noAccess',
+    placeInvalid: 'web.settings.connections.githubIssues.repositoryInvalid',
+    editHelp: 'web.settings.connections.githubIssues.editHelp',
+  },
+  gitlab: { ...TRACKED_PROJECTS, placesHint: 'web.settings.connections.gitlabIssues.projectsHint', placeInvalid: 'web.settings.connections.gitlabIssues.projectInvalid' },
   figma: {
     places: 'web.settings.connections.figma.files',
     noPlaces: 'web.settings.connections.figma.perProject',
@@ -213,10 +229,14 @@ export const ADDRESS_WORDS: Readonly<Record<AddressedKind, { hint: string; examp
   jira_cloud: { hint: 'web.settings.connections.jira.addressCloudHint', example: 'https://contoso.atlassian.net' },
   jira_datacenter: { hint: 'web.settings.connections.jira.addressDataCenterHint', example: 'https://jira.contoso.com' },
   azure_devops: { hint: 'web.settings.connections.azureDevOps.addressHint', example: 'https://dev.azure.com/contoso' },
+  github_issues: { hint: 'web.settings.connections.githubIssues.addressHint', example: 'https://github.com/contoso' },
+  gitlab_issues: { hint: 'web.settings.connections.gitlabIssues.addressHint', example: 'https://gitlab.com' },
 }
-/** The token of a cloud is a service account's, Notion's a connection's, Slack's an app's, and the other one a person's own at the server; in Azure DevOps the person chooses its scopes. */
+/** The token of a cloud is a service account's, Notion's a connection's, Slack's an app's, and the other one a person's own at the server; in Azure DevOps, GitHub and GitLab the person chooses what it may do. */
 export const tokenHint = (kind: KnowledgeConnectionKind): string => {
   if (kind === 'azure_devops') return 'web.settings.connections.azureDevOps.tokenHint'
+  if (kind === 'github_issues') return 'web.settings.connections.githubIssues.tokenHint'
+  if (kind === 'gitlab_issues') return 'web.settings.connections.gitlabIssues.tokenHint'
   if (kind === 'notion') return 'web.settings.connections.notion.tokenHint'
   if (kind === 'slack') return 'web.settings.connections.slack.tokenHint'
   return kind === 'confluence_cloud' || kind === 'jira_cloud' ? 'web.settings.connections.form.tokenCloudHint' : 'web.settings.connections.form.tokenDataCenterHint'
@@ -253,6 +273,9 @@ export const RIGHT_KEYS: Readonly<Record<KnowledgeConnectionRight, string>> = {
   'read:jira-user': 'web.settings.connections.right.jiraUser',
   'vso.project': 'web.settings.connections.right.azureProject',
   'vso.work': 'web.settings.connections.right.azureWork',
+  'Metadata: Read-only': 'web.settings.connections.right.githubMetadata',
+  'Issues: Read-only': 'web.settings.connections.right.githubIssues',
+  read_api: 'web.settings.connections.right.gitlabApi',
   'file_content:read': 'web.settings.connections.right.figmaContent',
   'file_metadata:read': 'web.settings.connections.right.figmaMetadata',
   commands: 'web.settings.connections.right.slackCommands',
@@ -274,6 +297,8 @@ export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, st
   'Browse projects': 'web.settings.connections.right.jiraBrowse',
   'Browse Projects': 'web.settings.connections.right.jiraBrowse',
   Readers: 'web.settings.connections.right.azureReaders',
+  'Repository access': 'web.settings.connections.right.githubRepositories',
+  Reporter: 'web.settings.connections.right.gitlabReporter',
   'can view': 'web.settings.connections.right.figmaView',
   'Agents & apps': 'web.settings.connections.right.slackChannel',
   Apps: 'web.settings.connections.right.teamsApps',
@@ -393,6 +418,25 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
     address_invalid: 'web.settings.git.azure.problem.organisationInvalid',
     address_unknown: 'web.settings.git.azure.problem.organisationUnknown',
   },
+  github_issues: {
+    credential_refused: 'web.settings.connections.githubIssues.refused',
+    places_closed: 'web.settings.connections.githubIssues.placesClosed',
+    policy_blocked: 'web.settings.connections.githubIssues.policyBlocked',
+    address_invalid: 'web.settings.connections.githubIssues.addressInvalid',
+    address_unknown: 'web.settings.connections.githubIssues.addressUnknown',
+  },
+  gitlab_issues: {
+    credential_refused: 'web.settings.connections.gitlabIssues.refused',
+    places_closed: 'web.settings.connections.gitlabIssues.placesClosed',
+  },
+}
+/** What comes after connecting a tracker: which tickets are copied is chosen elsewhere, and what each calls a ticket. */
+export const TRACKER_NEXT_KEYS: Readonly<Record<TrackerConnectionKind, string>> = {
+  jira_cloud: 'web.settings.connections.jira.next',
+  jira_datacenter: 'web.settings.connections.jira.next',
+  azure_devops: 'web.settings.connections.azureDevOps.next',
+  github_issues: 'web.settings.connections.githubIssues.next',
+  gitlab_issues: 'web.settings.connections.gitlabIssues.next',
 }
 export function problemKey(reason: string | null | undefined, kind?: KnowledgeConnectionKind): string {
   const own = kind && PROBLEM_KEYS_OF[kind]
@@ -500,6 +544,12 @@ export interface ConnectionForm {
 }
 export type ConnectionField = Exclude<keyof ConnectionForm, 'kind' | 'proof'>
 export type FormProblems = FieldProblems<ConnectionField>
+
+/** The kind that an address of this page asks for (`?connect=jira_cloud`): the form opens with it. */
+export function kindAsked(search: string): KnowledgeConnectionKind | null {
+  const asked = new URLSearchParams(search).get('connect')
+  return KNOWLEDGE_CONNECTION_KINDS.find((kind) => kind === asked) ?? null
+}
 
 export const emptyForm = (kind: KnowledgeConnectionKind = 'sharepoint'): ConnectionForm => ({
   kind,

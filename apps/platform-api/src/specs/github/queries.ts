@@ -1,5 +1,5 @@
 /**
- * The pull request reads of SPC-12 (step 3 and 9): one GraphQL query for one pull request and one for a page of a
+ * GitHub's pull request reads of SPC-12 (step 3 and 9; the other hosts' are in `../repo-sync`, `followed-request.ts`): one GraphQL query for one pull request and one for a page of a
  * repository's pull requests (backfill and re-scan), with an installation token from PLT-05. The result is mapped to
  * the desktop's `PrView` and summarised by `summarizePr` (`@nexgile/shared/threads/pr-watch`), so the cloud and the
  * desktop give a pull request the same state, checks and review words.
@@ -7,9 +7,11 @@
  * `queries.test.ts` validates both queries against OPS-01's fake GitHub schema (`infra/dev/fake-github/schema.graphql`),
  * so a field the fake does not serve fails in CI, not at run time.
  */
+import type { PullRequestHost } from '@nexgile/platform-client'
 import type { PrCheck, PrView } from '@nexgile/shared/threads/pr-watch'
 import { summarizePr } from '@nexgile/shared/threads/pr-watch'
 import { GitHubRateLimitError, GitHubRequestError, type GitHubClient } from '../../modules/git/github/client.ts'
+import type { FollowedRequest } from '../repo-sync/followed-request.ts'
 import type { PullRequestState } from './status-rules.ts'
 
 /** Pull requests of one page of a list read; GitHub allows 100, and each carries up to 100 checks. */
@@ -91,6 +93,8 @@ export interface PullRequestNode {
 
 /** What a pull request link keeps in `work_item_links.ref` (SPC-10's fields and SPC-12's). */
 export interface PullRequestRefData {
+  /** Its host; absent for GitHub. */
+  provider?: Exclude<PullRequestHost, 'github'>
   repo: string
   number: number
   url: string
@@ -100,10 +104,10 @@ export interface PullRequestRefData {
   review: 'none' | 'review_required' | 'changes_requested' | 'approved' | null
   headRef: string | null
   author: string | null
-  /** GitHub's last change to the pull request. */
+  /** Its last change; null where the host does not say it (Azure DevOps, of an open one). */
   updatedAt: string | null
   mergedAt: string | null
-  /** GitHub stopped returning the pull request (or the installation went) at this time; the state above is the last one read. */
+  /** The host stopped returning the pull request (or the installation or the connection went) at this time; the state above is the last one read. */
   staleSince: string | null
 }
 
@@ -129,21 +133,27 @@ export function toPrView(node: PullRequestNode): PrView {
   }
 }
 
-/** The link's `ref` for `node` of `repo` (`owner/name`, as the repository row spells it), read `at`. */
-export function pullRequestRef(repo: string, node: PullRequestNode, at: string): PullRequestRefData {
-  const summary = summarizePr(toPrView(node), { number: node.number, url: node.url, repo, state: 'open', checks: 'none', review: 'none', at }, at)
+/** GitHub's pull request in the shape that every host's has. */
+export function followedOfNode(node: PullRequestNode): FollowedRequest {
+  const { state, checks, review } = summarizePr(toPrView(node), { number: node.number, url: node.url, repo: '', state: 'open', checks: 'none', review: 'none', at: '' }, '')
+  return { number: node.number, title: node.title, body: node.body, url: node.url, state, checks, review, headRef: node.headRefName, author: node.author?.login ?? null, updatedAt: node.updatedAt, mergedAt: node.mergedAt }
+}
+
+/** The link's `ref` for a pull request of `repo`, named as the repository's row names it. */
+export function pullRequestRef(repo: { fullName: string; provider: PullRequestHost }, pr: FollowedRequest): PullRequestRefData {
   return {
-    repo,
-    number: node.number,
-    url: node.url,
-    title: node.title.slice(0, 1024),
-    state: summary.state,
-    checks: summary.checks,
-    review: summary.review,
-    headRef: node.headRefName.slice(0, 255),
-    author: node.author?.login.slice(0, 100) ?? null,
-    updatedAt: node.updatedAt,
-    mergedAt: node.mergedAt,
+    ...(repo.provider === 'github' ? {} : { provider: repo.provider }),
+    repo: repo.fullName,
+    number: pr.number,
+    url: pr.url,
+    title: pr.title.slice(0, 1024),
+    state: pr.state,
+    checks: pr.checks,
+    review: pr.review,
+    headRef: pr.headRef.slice(0, 255),
+    author: pr.author?.slice(0, 100) ?? null,
+    updatedAt: pr.updatedAt,
+    mergedAt: pr.mergedAt,
     staleSince: null,
   }
 }

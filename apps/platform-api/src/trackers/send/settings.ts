@@ -104,7 +104,7 @@ export async function startSending(deps: SendingDeps, caller: ConnectionCaller, 
     if (credential) expiresAt = endOf(null, credential, body.credentialExpiresAt, deps.now())
     const signal = AbortSignal.timeout(CALL_TIMEOUT_MS)
     const product = productOf(tracker.kind)
-    const writer = credential ? product.writer(await openConnectionWith(deps.connections, orgId, tracker.connectionId, { credential, expiresAt }, signal)) : await openWriter(deps.connections, orgId, tracker, signal)
+    const writer = credential ? product.writer(await openConnectionWith(deps.connections, orgId, tracker.connectionId, { credential, expiresAt }, signal), tracker) : await openWriter(deps.connections, orgId, tracker, signal)
     const needed: ReadonlySet<string> = new Set(product.writerRights(sendsOf({ ...sync.owners, ...body.sync?.owners })))
     const missing = (await writer.missing(tracker.key)).filter((right) => needed.has(right))
     if (missing.length > 0) throw new ConnectionProblem('rights_missing', `The token lacks a right that is needed: ${missing.join(', ')}.`, undefined, missing)

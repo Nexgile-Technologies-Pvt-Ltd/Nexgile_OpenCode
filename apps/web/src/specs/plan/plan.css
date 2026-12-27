@@ -64,6 +64,8 @@
 .plan-run svg { flex: none; margin-top: .125rem; }
 .plan-run a { text-decoration: underline; text-underline-offset: 2px; }
 .plan-run[data-plan-run='asks'] { color: var(--destructive-text); }
+/* a key stays in one piece */
+.plan-run[data-plan-run-nobody] a, [data-build-nobody] a { white-space: nowrap; }
 /* from a long list of stories to the card about the chosen ones */
 .plan-next { position: sticky; bottom: 0; display: none; padding: .75rem 1.25rem; border: 0; border-top: 1px solid var(--border); background: var(--surface-raised); font-size: var(--fs-label); font-weight: 600; text-align: start; }
 .plan-next[data-long] { display: block; width: 100%; }

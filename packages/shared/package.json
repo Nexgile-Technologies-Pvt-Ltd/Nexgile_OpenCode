@@ -132,6 +132,7 @@
     "./threads/project-commands": "./src/threads/project-commands.ts",
     "./threads/pull-requests": "./src/threads/pull-requests.ts",
     "./threads/pr-watch": "./src/threads/pr-watch.ts",
+    "./threads/host-checks": "./src/threads/host-checks.ts",
     "./threads/scheduled-tasks": "./src/threads/scheduled-tasks.ts",
     "./threads/github-events": "./src/threads/github-events.ts",
     "./threads/issue-threads": "./src/threads/issue-threads.ts",

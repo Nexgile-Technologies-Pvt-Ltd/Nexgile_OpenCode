@@ -23,6 +23,10 @@ describe('what the Runtime tells', () => {
     expect(TryResult.parse(result)).toEqual(result as never)
   })
 
+  test('is read with a tool that does not exist, under the name that the model made up', () => {
+    for (const id of ['_displayName', 'functions.search documents', '', '…'.repeat(300)]) expect(TryProgress.safeParse({ ...progress, steps: [{ ...step, tools: [{ ...step.tools[0], id, state: 'refused' }] }] }).success).toBe(true)
+  })
+
   test.each<[string, object]>([
     ['more steps than one request may have', { steps: Array.from({ length: TRY_LIMITS.steps + 1 }, () => step) }],
     ['more models than one step may have', { steps: [{ ...step, models: Array.from({ length: TRY_LIMITS.perStep + 1 }, () => step.models[0]) }] }],

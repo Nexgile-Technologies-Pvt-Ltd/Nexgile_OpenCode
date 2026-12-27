@@ -897,7 +897,7 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_connections',
     description:
-      "Connections to SharePoint, Confluence, Jira and Azure DevOps Boards (SRC-2, JSY-1, JSY-4): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",
+      "Connections to SharePoint, Confluence, Jira, Azure DevOps Boards, GitHub Issues and GitLab Issues (SRC-2, JSY-1, JSY-4): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -908,7 +908,7 @@ export const FLAGS = [
   {
     key: 'specs.trackers',
     description:
-      "Reading tickets from the organisation's Jira (JSY-1) or Azure DevOps Boards (JSY-4): while off, no project of either can be chosen, changed or read (403 feature_disabled), no reading starts on its schedule, and one that is open waits and asks again every 10 minutes. The copied tickets and the last readings keep showing, and a project can still be removed, with or without its copy. Importing tickets from a file is not affected.",
+      "Reading tickets from the organisation's Jira (JSY-1), Azure DevOps Boards, GitHub Issues or GitLab Issues (JSY-4): while off, no project of any of them can be chosen, changed or read (403 feature_disabled), no reading starts on its schedule, and one that is open waits and asks again every 10 minutes. The copied tickets and the last readings keep showing, and a project can still be removed, with or without its copy. Importing tickets from a file is not affected.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -919,7 +919,7 @@ export const FLAGS = [
   {
     key: 'specs.tracker_sync',
     description:
-      "Keeping work items and their tickets in Jira (JSY-2) or Azure DevOps (JSY-4) in step: while off, no change of a ticket is applied to its work item, what webhooks say is not read (they still answer 202), and the settings of a project cannot be changed (403 feature_disabled). The fields that tickets set stay read-only, so nothing has to be sorted out afterwards; an Admin can still turn the sync of a project off, which gives the fields back, and take a webhook away. Once on again, everything that changed meanwhile is applied within minutes. Reading tickets and importing them go on.",
+      "Keeping work items and their tickets in Jira (JSY-2), Azure DevOps, GitHub or GitLab (JSY-4) in step: while off, no change of a ticket is applied to its work item, what webhooks say is not read (they still answer 202), and the settings of a project cannot be changed (403 feature_disabled). The fields that tickets set stay read-only, so nothing has to be sorted out afterwards; an Admin can still turn the sync of a project off, which gives the fields back, and take a webhook away. Once on again, everything that changed meanwhile is applied within minutes. Reading tickets and importing them go on.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -930,7 +930,7 @@ export const FLAGS = [
   {
     key: 'specs.tracker_sending',
     description:
-      'Sending changes of work items to their tickets in Jira (JSY-2) or Azure DevOps (JSY-4): while off, nothing is changed in any of them, no ticket is made of a work item, and the sending of a project cannot be started (403 feature_disabled). An Admin can still stop it and delete the token that may write. What tickets say is applied to the work items as before. Once on again, each ticket gets the values that its work item has by then, within a minute. Off for each project until an Admin starts it with a token that may write.',
+      'Sending changes of work items to their tickets in Jira (JSY-2), Azure DevOps, GitHub or GitLab (JSY-4): while off, nothing is changed in any of them, no ticket is made of a work item, and the sending of a project cannot be started (403 feature_disabled). An Admin can still stop it and delete the token that may write. What tickets say is applied to the work items as before. Once on again, each ticket gets the values that its work item has by then, within a minute. Off for each project until an Admin starts it with a token that may write.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,

@@ -9,6 +9,8 @@ import { KNOWLEDGE_CONNECTION_PROBLEMS, PlatformApiError, TRACKER_CATEGORIES, TR
 import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import { CATEGORY_KEYS, COMMENT_OUT_KEYS, commentReadingKeys, commentReadings, didWords, failure, FIELD_KIND_KEYS, isWorking, namesIn, namesProblem, PHASE_WORDS, phaseOf, progressOf, projectHref, trackerProblem, waitKey } from '../model'
 import { TrackerCard, type TrackerCardProps } from '../TrackerCard'
+import { NextStep, WhereCard } from '../WhereTickets'
+import { connectedHomes, TRACKER_HOMES } from '../where-model'
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
@@ -225,6 +227,63 @@ describe('JSY-4: a project of Azure DevOps', () => {
     expect(commentReadings('jira_cloud', 'open')).toEqual([...TRACKER_COMMENT_READING])
     expect(en(commentReadingKeys('azure_devops').open.name)).toBe('All comments')
     expect(en(commentReadingKeys('jira_datacenter').open.name)).toBe('Comments that everybody can read')
+  })
+})
+
+describe('a repository of GitHub and a project of GitLab', () => {
+  const github = { kind: 'github_issues' as const, key: 'shop', name: 'shop', address: 'https://github.com/Contoso' }
+  const gitlab = { kind: 'gitlab_issues' as const, key: 'contoso/web/shop', name: 'Shop', address: 'https://gitlab.fabrikam.test/git' }
+
+  test.each([[github, 'GitHub'], [gitlab, 'GitLab']] as const)('the card names it wherever it names Jira for a project of Jira (%o)', (of, name) => {
+    for (const over of [{ gone: 1 }, { state: 'connection_paused' as const }, { state: 'disconnected' as const, connectionId: null }, { run: run({ state: 'failed', errorCode: 'project_gone' }) }, { run: run({ state: 'failed', errorCode: 'credential_refused' }) }]) {
+      const text = textOf(card({ ...over, ...of }))
+      expect(text).not.toMatch(/Jira|Azure|\{\{/)
+      expect(text).toContain(name)
+    }
+  })
+
+  test('its page is the list of its issues, and the groups of GitLab stay a path', () => {
+    expect(projectHref(github)).toBe('https://github.com/Contoso/shop/issues')
+    expect(projectHref(gitlab)).toBe('https://gitlab.fabrikam.test/git/contoso/web/shop/-/issues')
+    expect(projectHref({ ...gitlab, key: 'contoso/Räder & Teile' })).toBe('https://gitlab.fabrikam.test/git/contoso/R%C3%A4der%20%26%20Teile/-/issues')
+  })
+
+  test('comments: GitHub has none for a few, GitLab has notes that only the team reads', () => {
+    expect([commentReadings('github_issues', 'open'), commentReadings('gitlab_issues', 'open')]).toEqual([['none', 'open'], [...TRACKER_COMMENT_READING]])
+    expect(en(commentReadingKeys('github_issues').open.name)).toBe('All comments')
+  })
+})
+
+describe('where do your tickets live?', () => {
+  const kinds = TRACKER_HOMES.map((home) => home.kind)
+
+  test('four trackers to choose from, one is chosen, and its three levels under it', () => {
+    expect(kinds).toEqual(['jira', 'azure_devops', 'github', 'gitlab'])
+    for (const kind of kinds) {
+      const html = render(<WhereCard kind={kind} onChoose={nothing} />)
+      expect([...html.matchAll(/data-where="(\w+)"/g)].map((m) => m[1]!)).toEqual(kinds)
+      expect([...html.matchAll(/<input[^>]*>/g)].filter(([input]) => input.includes('checked')).map(([input]) => /value="(\w+)"/.exec(input)![1])).toEqual([kind])
+      expect(html.match(/<dt>/g)).toHaveLength(3)
+      expect(textOf(html)).not.toMatch(/specs\.|\{\{/)
+    }
+    expect(textOf(render(<WhereCard kind="jira" onChoose={nothing} />))).toContain('Bitbucket')
+  })
+
+  test('the next step: the projects when it is connected, else its form and the guide for its administrator', () => {
+    for (const { kind, connects } of TRACKER_HOMES) {
+      const step = (connected: boolean) => render(<NextStep kind={kind} connected={connected} orgSlug="acme" onAdd={nothing} />)
+      expect(step(true)).toContain('data-tracker-add')
+      expect(step(true)).not.toContain('data-tracker-connect')
+      expect(step(false)).not.toContain('data-tracker-add')
+      expect(step(false)).toContain(`?connect=${connects}"`)
+      expect(step(false)).toMatch(new RegExp(`href="/guides/connect-[a-z-]+" target="_blank" rel="noopener"`))
+    }
+  })
+
+  test('what the organisation has connected, whatever the state of the connection and its form (Cloud or its own server)', () => {
+    expect([...connectedHomes([{ kind: 'jira_datacenter' }, { kind: 'sharepoint' }, { kind: 'gitlab_issues' }, { kind: 'jira_cloud' }])]).toEqual(['jira', 'gitlab'])
+    expect(connectedHomes([{ kind: 'confluence_cloud' }]).size).toBe(0)
+    expect([...connectedHomes(TRACKER_CONNECTION_KINDS.map((kind) => ({ kind })))].sort()).toEqual([...kinds].sort())
   })
 })
 

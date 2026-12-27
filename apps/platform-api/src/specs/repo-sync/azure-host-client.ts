@@ -36,11 +36,13 @@
  * 300 characters).
  */
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
+import { azureChecks, azureLastIterationOf, azureNewestStatuses, azurePoliciesOf, azureReview, azureStatusesOf } from '@nexgile/shared/threads/host-checks'
 import { SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import { AzureBusyError, AzureRefusedError, errorCodeOf, itemsOf, objectOf, type AzureDevOpsApi, type AzureRequest } from '../../modules/git/azure-devops/api.ts'
 import { AzureSignInError } from '../../modules/git/azure-devops/entra.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { HostUnavailableError } from '../../modules/git/gitlab.ts'
+import { followedOf, REQUESTS_PAGE, whenOf, type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, type GitFileAt, type GitCommitText, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { outermost, rootsOf } from './gitlab-host-client.ts'
@@ -149,6 +151,9 @@ class AzureTooLargeError extends AzureHostRequestError {
   }
 }
 
+/** Characters of a description that a list of pull requests has. */
+const LISTED_DESCRIPTION_MAX = 400
+
 const enc = encodeURIComponent
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 const text = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null)
@@ -244,7 +249,7 @@ export interface AzureComment {
   authorId: string | null
 }
 
-export class AzureDevOpsHostClient implements GitHostClient {
+export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
   private access: Promise<AzureAccess> | null = null
   readTreePart?: NonNullable<GitHostClient['readTreePart']>
   private readonly maxTreeBytes: number
@@ -273,10 +278,10 @@ export class AzureDevOpsHostClient implements GitHostClient {
     return this.access
   }
 
-  /** One call below the repository, or below the organisation when `path` starts with `/_apis`; any status under 500 but a refusal is the caller's. */
+  /** One call below the repository, or below the organisation when `path` has its own `/_apis`; any status under 500 but a refusal is the caller's. */
   private async send(op: string, path: string, init: AzureRequest = {}): Promise<SafeResponse> {
     const { api, repositoryId } = await this.connection()
-    const address = path.startsWith('/_apis') ? path : `/_apis/git/repositories/${repositoryId}${path}`
+    const address = path.includes('/_apis/') ? path : `/_apis/git/repositories/${repositoryId}${path}`
     const writes = init.method !== undefined && init.method !== 'GET' && op !== 'pull_requests.query'
     let res: SafeResponse
     try {
@@ -704,6 +709,68 @@ export class AzureDevOpsHostClient implements GitHostClient {
     const pr = pullRequestOf(found)
     if (!pr) throw new AzureHostRequestError('pull_requests.get', 200, 'Azure DevOps gave the pull request no state or branch.', false)
     return pr
+  }
+
+  // ── SPC-12: the pull requests that work items follow ─────────────────────
+
+  /**
+   * The pull request, the newest status of each name of its last push, and how its branch policies stand (none when the
+   * connection may not read them). Azure DevOps does not say when an open one last changed.
+   */
+  async followedRequest(number: number, wanted?: (pr: ListedRequest) => boolean): Promise<FollowedRequest | null> {
+    const found = await this.find('pull_requests.get', `/pullrequests/${number}`)
+    if (!found) return null
+    const pr = pullRequestOf(found)
+    if (!pr) throw new AzureHostRequestError('pull_requests.get', 200, 'Azure DevOps gave the pull request no state or branch.', false)
+    if (wanted && !wanted({ number, title: pr.title, body: pr.description, headRef: pr.sourceBranch })) return null
+    const all = azureStatusesOf(objectOf(this.ok('statuses.list', await this.send('statuses.list', `/pullRequests/${number}/statuses`))))
+    const iteration = all.some((s) => s.iteration !== null) ? azureLastIterationOf(objectOf(this.ok('iterations.list', await this.send('iterations.list', `/pullRequests/${number}/iterations`)))) : 0
+    const project = text(obj(obj(found.repository).project).id) ?? (await this.projectOf())
+    const policies = await this.policiesOf(project, number)
+    const { url } = await this.pageOf(number)
+    const votes = (Array.isArray(found.reviewers) ? found.reviewers : []).map((r) => obj(r).vote).filter((v): v is number => typeof v === 'number')
+    return followedOf({
+      number,
+      title: pr.title,
+      body: pr.description,
+      url,
+      state: pr.state,
+      draft: pr.draft,
+      headRef: pr.sourceBranch,
+      author: text(obj(found.createdBy).displayName),
+      updatedAt: pr.state === 'open' ? null : whenOf(found.closedDate),
+      mergedAt: pr.mergedAt,
+      checks: azureChecks({ statuses: azureNewestStatuses(all, iteration), policies, url }),
+      review: azureReview(votes, policies),
+    })
+  }
+
+  private async policiesOf(project: string, number: number) {
+    try {
+      const res = await this.send('policies.list', `/${enc(project)}/_apis/policy/evaluations?artifactId=${enc(`vstfs:///CodeReview/CodeReviewId/${project}/${number}`)}&api-version=7.1-preview.1`)
+      return res.status === 200 ? azurePoliciesOf(objectOf(res)) : []
+    } catch (err) {
+      if (err instanceof HostScopeError) return []
+      throw err
+    }
+  }
+
+  /** `GET /pullrequests`, pages of 100. A list has only the first 400 characters of a description: a longer one is asked for. */
+  async followedRequests(wanted: RequestsWanted, max: number): Promise<ListedRequest[]> {
+    const out: ListedRequest[] = []
+    const since = wanted.state === 'merged' ? wanted.since : null
+    const which = since ? `completed&searchCriteria.queryTimeRangeType=closed&searchCriteria.minTime=${enc(since.toISOString())}` : 'active'
+    for (let skip = 0; out.length < max; skip += REQUESTS_PAGE) {
+      const items = itemsOf(this.ok('pull_requests.list', await this.send('pull_requests.list', `/pullrequests?searchCriteria.status=${which}&$top=${REQUESTS_PAGE}&$skip=${skip}`)))
+      for (const item of items) {
+        const pr = pullRequestOf(item)
+        if (!pr || out.length >= max || (since && (pr.mergedAt?.getTime() ?? 0) < since.getTime())) continue
+        const body = pr.description.length < LISTED_DESCRIPTION_MAX ? pr.description : ((await this.pullRequest(pr.number))?.description ?? pr.description)
+        out.push({ number: pr.number, title: pr.title, body, headRef: pr.sourceBranch })
+      }
+      if (items.length < REQUESTS_PAGE) break
+    }
+    return out
   }
 
   // ── drift checks on pull requests ────────────────────────────────────────

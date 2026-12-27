@@ -9,6 +9,7 @@
 import type { UpdateWorkItemBody, WorkItem, WorkItemEvent, WorkItemEventSource, WorkItemPriority, WorkItemStatus, WorkItemTicketField, WorkItemType } from '@nexgile/platform-client'
 import { trackerName, WORK_ITEM_KEY_PATTERN, type WORK_ITEM_PR_STATES } from '@nexgile/platform-client'
 import { tasksLeftOut } from '@nexgile/spec-model/scope'
+import { isPullRequestHost, pullRequestName } from '../prs/model'
 import { trackerOfKey } from '../trackers/words'
 import { wordsForInitials } from '../../initials'
 
@@ -47,7 +48,10 @@ export const SOURCE_KEYS: Readonly<Record<WorkItemEventSource, string>> = {
   mcp: 'specs.workItems.source.mcp',
   api: 'specs.workItems.source.api',
   tasks_md: 'specs.workItems.source.tasksMd',
-  github: 'specs.workItems.source.github',
+  github: 'web.gitHost.github',
+  gitlab: 'web.gitHost.gitlab',
+  azure_devops: 'web.gitHost.azureDevOps',
+  bitbucket: 'web.gitHost.bitbucket',
   tracker: 'specs.workItems.source.tracker',
   system: 'specs.workItems.source.system',
 }
@@ -144,8 +148,8 @@ const text = (value: unknown): string => {
   if (Array.isArray(value)) return value.map(text).filter(Boolean).join(', ')
   if (typeof value === 'object') {
     const v = value as Record<string, unknown>
-    // a dependency `{ waitsFor }`, a pull request `{ repo, number }`, a thread `{ threadId }`, an external link `{ url }` (WI-7), an item `{ key }`
-    if (typeof v.repo === 'string' && typeof v.number === 'number') return `${v.repo}#${v.number}`
+    // a dependency `{ waitsFor }`, a pull request `{ provider?, repo, number }`, a thread `{ threadId }`, an external link `{ url }` (WI-7), an item `{ key }`
+    if (typeof v.repo === 'string' && typeof v.number === 'number') return pullRequestName({ provider: isPullRequestHost(v.provider) ? v.provider : undefined, repo: v.repo, number: v.number })
     return text(v.waitsFor ?? v.key ?? v.threadId ?? v.url ?? v.title ?? v.name ?? '')
   }
   return String(value)

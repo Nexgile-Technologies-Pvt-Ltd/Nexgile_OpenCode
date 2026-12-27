@@ -1,6 +1,6 @@
 /**
  * JSY-1.1 (#1087): what the integration tests of the trackers share: two organisations, a private Specs project, the two
- * made-up Jiras (`test/fakes/fake-jira.ts`) and the made-up Azure DevOps (JSY-4, `test/fakes/fake-azure-devops.ts`) behind a
+ * made-up Jiras (`test/fakes/fake-jira.ts`), the made-up Azure DevOps, GitHub and GitLab (JSY-4, the files next to it) behind a
  * made-up network, a connection to each, and a worker of one job at a time whose clock a test moves.
  */
 import { expect } from 'bun:test'
@@ -10,6 +10,8 @@ import type { Db } from '@nexgile/db'
 import { TrackerChoices, TrackerList, TrackerMappingResult, TrackerResult, TrackerSyncResult, type TrackerDetail } from '@nexgile/platform-client'
 import type { AzurePerson, FakeAzureBoards } from '../../../test/fakes/fake-azure-boards.ts'
 import { createFakeAzureDevOps, type FakeAzureDevOps, type FakeAzureOrganisation } from '../../../test/fakes/fake-azure-devops.ts'
+import { createFakeGithubIssues, type FakeGithubIssues, type GithubAge, type GithubOrganisation } from '../../../test/fakes/fake-github-issues.ts'
+import { createFakeGitlabIssues, type FakeGitlabIssues, type GitlabAge, type GitlabGroup } from '../../../test/fakes/fake-gitlab-issues.ts'
 import { createFakeJira, type FakeJira, type JiraPerson } from '../../../test/fakes/fake-jira.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
@@ -36,6 +38,9 @@ export let azure: FakeAzureDevOps
 /** The organisation `fabrikam` in it, and its work items. */
 export let azureOrg: FakeAzureOrganisation
 export let boards: FakeAzureBoards
+/** The organisation `fabrikam` in GitHub, and the group `fabrikam` in GitLab. */
+export let github: FakeGithubIssues
+export let gitlab: FakeGitlabIssues
 export let server: SourceServer
 export let net: FakeNetwork
 /** A private project with the owner, the admin and an editor and a viewer in it. */
@@ -46,7 +51,7 @@ export const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'outside
 export const reader = {} as Record<'cloud' | 'own', JiraPerson>
 export const capture = createCapturingLogger({ level: 'debug' })
 /** Every token of a file, and every answer, for the test that none is told. */
-export const tokens = { cloud: `made-up-cloud-${crypto.randomUUID()}`, own: `made-up-own-${crypto.randomUUID()}`, azure: `made-up-azure-${crypto.randomUUID()}` }
+export const tokens = { cloud: `made-up-cloud-${crypto.randomUUID()}`, own: `made-up-own-${crypto.randomUUID()}`, azure: `made-up-azure-${crypto.randomUUID()}`, github: `made-up-github-${crypto.randomUUID()}`, gitlab: `made-up-gitlab-${crypto.randomUUID()}` }
 export const answers: string[] = []
 let limits: MemoryRateLimitStore
 export const rateLimitStore: RateLimitStore = { hit: (...a) => limits.hit(...a), peek: (...a) => limits.peek(...a) }
@@ -70,7 +75,30 @@ export function azureProject(name: string): string {
 }
 export const azurePerson = (name: string, email: string): AzurePerson => boards.person(name, email)
 
-/** Made-up Jiras with nothing in them: a new pair for each test, at the same addresses; and a new Azure DevOps. */
+export const GITHUB_HAS: GithubOrganisation = {
+  types: ['Task', 'Bug', 'Feature'],
+  statuses: [{ name: 'Triage', category: 'backlog' }, { name: 'Ready', category: 'planned' }, { name: 'In progress', category: 'started' }, { name: 'Done', category: 'completed' }, { name: 'Dropped', category: 'not_planned' }],
+  fields: [{ name: 'Priority', kind: 'SingleSelect', options: ['Urgent', 'High', 'Medium', 'Low'] }, { name: 'Target date', kind: 'Date' }],
+}
+/** Another GitHub, with nothing but a repository that the account of the connection reads. */
+export function freshGithub(has: GithubOrganisation = GITHUB_HAS, age: GithubAge = 'statuses'): void {
+  github = createFakeGithubIssues({ age, now: () => w.clock.now })
+  github.organisation('fabrikam', has)
+  github.repository('fabrikam/hello', { reader: 'READ' })
+  github.token(tokens.github, { person: 'reader', issues: 'read' })
+}
+export const GITLAB_HAS: GitlabGroup = {
+  statuses: [{ name: 'New', category: 'triage' }, { name: 'To do', category: 'to_do' }, { name: 'In progress', category: 'in_progress' }, { name: 'Done', category: 'done' }, { name: 'Shelved', category: 'canceled' }],
+  fields: [{ name: 'Priority', kind: 'SINGLE_SELECT', options: ['Urgent', 'High', 'Medium', 'Low'] }, { name: 'Acceptance', kind: 'TEXT' }],
+}
+export function freshGitlab(has: GitlabGroup = GITLAB_HAS, plan: 'free' | 'paid' = 'paid', age: GitlabAge = 'statuses'): void {
+  gitlab = createFakeGitlabIssues({ age, plan, now: () => w.clock.now })
+  gitlab.group('fabrikam', has)
+  gitlab.project('fabrikam/hello', { reader: 'reporter' })
+  gitlab.token(tokens.gitlab, { username: 'reader', scopes: ['read_api'] })
+}
+
+/** Made-up Jiras with nothing in them: a new pair for each test, at the same addresses; and a new Azure DevOps, GitHub and GitLab. */
 export function freshJiras(): void {
   const now = () => w.clock.now
   cloud = createFakeJira({ now })
@@ -87,6 +115,8 @@ export function freshJiras(): void {
   azureOrg.token(tokens.azure, { person: AZURE_READER, scopes: ['vso.project', 'vso.work'] })
   for (const name of Object.keys(azureProjects)) delete azureProjects[name]
   azureProject('Hello')
+  freshGithub()
+  freshGitlab()
 }
 
 export async function openWorld(name: string): Promise<void> {
@@ -109,7 +139,7 @@ export async function openWorld(name: string): Promise<void> {
     { userId: P.owner.userId },
   )
   freshJiras()
-  const both = (host: string, path?: string) => [cloud, own, azure].find((j) => j.answersFor(host, path))
+  const both = (host: string, path?: string) => [cloud, own, azure, github, gitlab].find((j) => j.answersFor(host, path))
   server = await serveSources([{ answersFor: (h, p) => both(h, p) !== undefined, handle: (r) => both(r.host, r.url.pathname)!.handle(r), failure: (s, r) => both(r.host, r.url.pathname)!.failure(s, r) }], { now: () => w.clock.now })
   net = createFakeNetwork()
   for (const host of [...FAKE_DOCUMENT_HOSTS, 'dev.azure.com']) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
@@ -154,12 +184,15 @@ export async function call(who: Person | null, method: string, path: string, bod
 }
 
 let n = 0
-export async function connect(of: 'cloud' | 'own' | 'azure' = 'cloud', places: string[] = []): Promise<string> {
-  const body = of === 'azure'
-    ? { kind: 'azure_devops', name: `Boards ${++n}`, address: 'https://dev.azure.com/fabrikam', credential: { token: tokens.azure }, places }
-    : of === 'cloud'
-    ? { kind: 'jira_cloud', name: `Jira ${++n}`, address: 'https://fabrikam.atlassian.net', credential: { token: tokens.cloud }, places }
-    : { kind: 'jira_datacenter', name: `Our Jira ${++n}`, address: 'https://jira.fabrikam.test/tracker', credential: { token: tokens.own }, places }
+export async function connect(of: keyof typeof tokens = 'cloud', places: string[] = []): Promise<string> {
+  const [kind, name, address] = {
+    cloud: ['jira_cloud', 'Jira', 'https://fabrikam.atlassian.net'],
+    own: ['jira_datacenter', 'Our Jira', 'https://jira.fabrikam.test/tracker'],
+    azure: ['azure_devops', 'Boards', 'https://dev.azure.com/fabrikam'],
+    github: ['github_issues', 'GitHub', 'https://github.com/fabrikam'],
+    gitlab: ['gitlab_issues', 'GitLab', 'https://gitlab.com'],
+  }[of] as [string, string, string]
+  const body = { kind, name: `${name} ${++n}`, address, credential: { token: tokens[of] }, places }
   const a = await call(P.owner, 'POST', `/api/v1/orgs/${A}/knowledge-connections`, body)
   if (a.status !== 201) throw new Error(`connecting answered ${a.status} ${a.text}`)
   return a.body.connection.id as string

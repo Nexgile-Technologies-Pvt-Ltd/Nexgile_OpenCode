@@ -1,5 +1,5 @@
 /**
- * The words about one tracker (JSY-4): its name is `{{tracker}}` in them, so that one text serves Jira and Azure DevOps.
+ * The words about one tracker (JSY-4): its name is `{{tracker}}` in them, so that one text serves all trackers.
  */
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'

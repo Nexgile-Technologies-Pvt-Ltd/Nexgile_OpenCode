@@ -78,6 +78,6 @@ describe("the guides' plugin", () => {
     const { start, load, warnings } = run('serve')
     start()
     expect(warnings).toHaveLength(1)
-    expect(Object.keys(load())).toEqual(['connect-sharepoint', 'connect-google-drive', 'connect-notion', 'connect-relay', 'connect-jira', 'connect-azure-boards', 'connect-figma', 'connect-slack', 'connect-teams', 'connect-azure-devops', 'connect-bitbucket', 'connect-bitbucket-server', 'connect-gitlab', 'connect-git-server', 'connect-git-relay', 'api-logs', 'test-accounts'])
+    expect(Object.keys(load())).toEqual(['connect-sharepoint', 'connect-google-drive', 'connect-notion', 'connect-relay', 'connect-jira', 'connect-azure-boards', 'connect-github-issues', 'connect-gitlab-issues', 'connect-figma', 'connect-slack', 'connect-teams', 'connect-azure-devops', 'connect-bitbucket', 'connect-bitbucket-server', 'connect-gitlab', 'connect-git-server', 'connect-git-relay', 'api-logs', 'test-accounts'])
   })
 })

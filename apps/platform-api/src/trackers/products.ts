@@ -1,7 +1,7 @@
 /**
  * JSY-4 (#1093): what each tracker brings to the copying (`read.ts`), to keeping both sides in step (`sync/`) and to the
- * sending of changes (`send/`). Everything that differs between Jira and Azure DevOps Boards is behind this table; nothing
- * else in `trackers/` asks which of them it is.
+ * sending of changes (`send/`). Everything that differs between Jira, Azure DevOps Boards, GitHub Issues and GitLab Issues is
+ * behind this table; nothing else in `trackers/` asks which of them it is.
  */
 import type { TrackerConnectionKind, WorkItemTicketField } from '@nexgile/platform-client'
 import type { ConnectionSession } from '../knowledge/connections/session.ts'
@@ -9,7 +9,13 @@ import { azureClient } from './azure/client.ts'
 import { htmlToMarkdown, markdownHere, markdownToHtml } from './azure/texts.ts'
 import { azureWebhooks } from './azure/webhooks.ts'
 import { AZURE_WRITER_PERMISSION, AZURE_WRITER_SCOPE, azureWriter } from './azure/writer.ts'
-import type { TrackerClient } from './client.ts'
+import type { TrackerClient, TrackerProjectRef } from './client.ts'
+import { githubClient } from './github/client.ts'
+import { GITHUB_WRITER_PERMISSION, GITHUB_WRITER_ROLE, githubWriter } from './github/writer.ts'
+import { gitlabClient } from './gitlab/client.ts'
+import { thereAndBack } from './gitlab/fields.ts'
+import { GITLAB_WRITER_ROLE, GITLAB_WRITER_SCOPE, gitlabWriter } from './gitlab/writer.ts'
+import { issueTextHere, issueTextThere } from './issue-texts.ts'
 import { adfToMarkdown } from './jira/adf.ts'
 import { cloudClient, dataCenterClient } from './jira/client.ts'
 import { cut } from './jira/fields.ts'
@@ -28,11 +34,14 @@ export interface FormsThere {
   label(label: string): string
   /** What a text of ours can read like after it went through the tracker's own format. */
   thereAndBack(markdown: string): readonly string[]
+  /** Nothing but its status says why a ticket was closed: no resolution, and no reason. */
+  noReasons?: true
 }
 
 export interface TrackerProduct {
   client(session: ConnectionSession): TrackerClient
-  writer(session: ConnectionSession): TicketWriter
+  /** For the tickets of one project. */
+  writer(session: ConnectionSession, project: Pick<TrackerProjectRef, 'externalId' | 'key'>): TicketWriter
   /** Null: an administrator makes the webhook by hand. */
   webhooks: TrackerWebhooks | null
   forms: FormsThere
@@ -66,6 +75,22 @@ const PRODUCTS: Readonly<Record<TrackerConnectionKind, TrackerProduct>> = {
     // a feature holds stories there; the Basic process has epics only
     levels: { epics: ['Feature', 'Epic'], nests: true },
     writerRights: () => [AZURE_WRITER_SCOPE, AZURE_WRITER_PERMISSION],
+  },
+  github_issues: {
+    client: githubClient,
+    writer: githubWriter,
+    webhooks: null,
+    forms: { label: oneLine, thereAndBack: (markdown) => [issueTextHere(issueTextThere(markdown))] },
+    levels: { epics: ['Epic', 'Initiative', 'Issue with sub-issues'], nests: true },
+    writerRights: () => [GITHUB_WRITER_PERMISSION, GITHUB_WRITER_ROLE],
+  },
+  gitlab_issues: {
+    client: gitlabClient,
+    writer: gitlabWriter,
+    webhooks: null,
+    forms: { label: (label) => oneLine(label.replace(/,+/g, ' ')), thereAndBack: (markdown) => [thereAndBack(markdown)], noReasons: true },
+    levels: { epics: ['Epic'], nests: false },
+    writerRights: () => [GITLAB_WRITER_SCOPE, GITLAB_WRITER_ROLE],
   },
 }
 export const productOf = (kind: TrackerConnectionKind): TrackerProduct => PRODUCTS[kind]

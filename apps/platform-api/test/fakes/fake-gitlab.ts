@@ -1032,7 +1032,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
         const source = url.searchParams.get('source_branch')
         const target = url.searchParams.get('target_branch')
         const state = url.searchParams.get('state') ?? 'all'
-        const list = [...mrsOf(p.id)].reverse().filter((mr) => (!source || mr.sourceBranch === source) && (!target || mr.targetBranch === target) && (state === 'all' || mr.state === state))
+        const list = [...mrsOf(p.id)].reverse().filter((mr) => (!source || mr.sourceBranch === source) && (!target || mr.targetBranch === target) && (state === 'all' || mr.state === state) && !(Date.parse(mr.updatedAt) < Date.parse(url.searchParams.get('updated_after') ?? '')))
+        if (url.searchParams.get('order_by') === 'updated_at') list.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
         return page(list.map(mrJson), url)
       }
       if (req.method !== 'POST') return json({ message: '405 Method Not Allowed' }, { status: 405 })

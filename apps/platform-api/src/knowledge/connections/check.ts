@@ -19,7 +19,8 @@
  *   refuses the scope or the account first (401, 403), and the missing title only of one that may write (400). Jira Cloud
  *   is asked for a ticket without a project in the same way; Jira Data Center tells what the account may do.
  *   Google Drive tells what the account may do in each drive: our sign-in can only read, but the key could be used for more.
- *   Azure DevOps is asked to look at a work item that it is told not to save.
+ *   Azure DevOps is asked to look at a work item that it is told not to save. GitHub is asked for an issue without a title, and
+ *   GitLab names the scopes of the token.
  *   Figma is asked for a comment without words in a file that does not exist: it looks at the scope first. Notion is asked
  *   for a page in a page that does not exist, and for a change of that one. Slack names the token's rights with each answer.
  *   Of an app in Teams each right that its token names is too much: those that are needed are given in each team.
@@ -32,6 +33,10 @@ import { isTrackerKind, KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_LIMITS, K
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { projectNamed, projectsOf } from '../../trackers/azure/client.ts'
 import { AZURE_WRITER_SCOPE, azureWriter } from '../../trackers/azure/writer.ts'
+import { githubClient, repositoriesOf, repositoryNamed } from '../../trackers/github/client.ts'
+import { GITHUB_WRITER_PERMISSION, githubWriter } from '../../trackers/github/writer.ts'
+import { gitlabClient, projectNamed as gitlabProjectNamed, projectsOf as gitlabProjectsOf } from '../../trackers/gitlab/client.ts'
+import { TrackerError } from '../../trackers/errors.ts'
 import { PAGE_STATE } from '../connectors/confluence-reader.ts'
 import { DRIVE_FIELDS, driveOf, membersAddress, permissionsAddress } from './google-drives.ts'
 import { ATLASSIAN_API_HOST, ConnectionProblem, findsPlaces, SLACK_WORKSPACE_ADDRESS, type StoredPlace } from './kinds.ts'
@@ -452,6 +457,84 @@ async function checkAzureDevOps(session: ConnectionSession): Promise<Found> {
   return { places: read, missingRights, excessRights: token && writes ? [AZURE_WRITER_SCOPE] : [], ...(address ? { accountAddress: address } : {}) }
 }
 
+// ── GitHub Issues and GitLab Issues ──────────────────────────────────────────
+
+/** Whether the account may read the issues of a project: they are counted. */
+async function readsIssues(count: Promise<number | null>): Promise<boolean> {
+  try {
+    await count
+    return true
+  } catch (err) {
+    if (err instanceof TrackerError || (err instanceof ConnectionProblem && err.code === 'places_closed')) return false
+    throw err
+  }
+}
+
+/** The address of the account; null when it is not said, for nothing else depends on it. */
+async function emailOf(session: ConnectionSession, path: string): Promise<string | null> {
+  try {
+    const res = await session.request(path)
+    const user = res.status === 200 ? objectOf(res) : null
+    return user && user.bot !== true ? text(user.email, 320) : null
+  } catch (err) {
+    if (err instanceof ConnectionProblem) return null
+    throw err
+  }
+}
+
+/**
+ * A fine-grained token has one list of rights for all its repositories, and does not tell it: each repository's issues are
+ * counted, and one is asked for a new issue without a title. A token of the older kind names its scopes with each answer;
+ * none of them only reads issues, so each is more than is needed.
+ */
+async function checkGitHub(session: ConnectionSession): Promise<Found> {
+  const [client, { places }] = [githubClient(session), session.config]
+  const owner = await repositoriesOf(session)
+  if (!owner) throw new ConnectionProblem('address_unknown', 'GitHub has no organisation or account with this name.')
+  if (places.length === 0 && owner.repositories.length === 0) throw new ConnectionProblem('places_closed', 'The account sees no repository with issues of this owner.')
+  let hidden = false
+  const read = await eachOf(places, async (place) => {
+    const repository = await repositoryNamed(session, place.ref)
+    if (!repository) return closed(place)
+    const found = { ...place, ref: repository.key, id: repository.externalId, name: repository.name }
+    if (await readsIssues(client.count(repository.externalId))) return { ...found, access: 'read' as const, writable: false }
+    hidden = true
+    return closed(found)
+  })
+  const open = read.find((p) => p.access === 'read')
+  const first = open ? { externalId: open.id!, key: open.ref } : owner.repositories[0]
+  if (places.length === 0 && first && !(await readsIssues(client.count(first.externalId)))) hidden = true
+  const scopes = (await session.request('/rate_limit')).headers.get('x-oauth-scopes')
+  const older = scopes === null ? [] : scopes.split(',').map((s) => s.trim()).filter((s) => /^[\w:-]{1,60}$/.test(s)).slice(0, 50)
+  const writes = older.length === 0 && first !== undefined && !hidden && !(await githubWriter(session, first).missing(first.key)).includes(GITHUB_WRITER_PERMISSION)
+  const address = await emailOf(session, '/user')
+  return { places: read, missingRights: hidden && !open ? ['Issues: Read-only'] : [], excessRights: writes ? [GITHUB_WRITER_PERMISSION] : older, ...(address ? { accountAddress: address } : {}) }
+}
+
+/** Scopes with which a token reads what it says of itself and of its account. */
+const GITLAB_HARMLESS = new Set(['read_api', 'read_user', 'self_rotate'])
+
+/** GitLab names the scopes of a token. The wide one (`api`) reads too, and is more than is needed. */
+async function checkGitLab(session: ConnectionSession): Promise<Found> {
+  const [client, { places }] = [gitlabClient(session), session.config]
+  const res = await session.request('/api/v4/personal_access_tokens/self')
+  const said = res.status === 200 ? objectOf(res)?.scopes : null
+  // a server without this page, or something that is no GitLab: the questions below tell them apart
+  const scopes = Array.isArray(said) ? said.filter((s): s is string => typeof s === 'string' && /^[\w:]{1,60}$/.test(s)).slice(0, 50) : null
+  const missingRights = scopes && !scopes.includes('read_api') && !scopes.includes('api') ? [...KNOWLEDGE_CONNECTION_RIGHTS.gitlab_issues] : []
+  const excessRights = (scopes ?? []).filter((s) => !GITLAB_HARMLESS.has(s))
+  if (missingRights.length > 0) return { places, missingRights, excessRights }
+  if (places.length === 0 && (await gitlabProjectsOf(session)).length === 0) throw new ConnectionProblem('places_closed', 'The account is a member of no project with issues.')
+  const read = await eachOf(places, async (place) => {
+    const project = await gitlabProjectNamed(session, place.ref)
+    if (!project) return closed(place)
+    const found = { ...place, ref: project.key, id: project.externalId, name: project.name }
+    return (await readsIssues(client.count(project.externalId))) ? { ...found, access: 'read' as const, writable: false } : closed(found)
+  })
+  const address = await emailOf(session, '/api/v4/user')
+  return { places: read, missingRights, excessRights, ...(address ? { accountAddress: address } : {}) }
+}
+
 // ── Figma ────────────────────────────────────────────────────────────────────
 
 /** A file that nobody has: Figma looks at the token's scopes before it looks for the file. */
@@ -525,6 +608,8 @@ function foundBy(session: ConnectionSession): Promise<Found> {
   if (session.kind === 'slack') return checkSlack(session)
   if (session.kind === 'teams') return checkTeams(session)
   if (session.kind === 'azure_devops') return checkAzureDevOps(session)
+  if (session.kind === 'github_issues') return checkGitHub(session)
+  if (session.kind === 'gitlab_issues') return checkGitLab(session)
   return isTrackerKind(session.kind) ? checkJira(session) : checkConfluence(session)
 }
 

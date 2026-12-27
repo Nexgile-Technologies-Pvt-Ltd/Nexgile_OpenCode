@@ -3,10 +3,10 @@ import type { OrgTx } from '@nexgile/db'
 import type { TrackerOwners, WorkItemStatus } from '@nexgile/platform-client'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import type { TrackerRow } from '../store.ts'
-import { settle, setsOf, type ItemFacts, type Settled } from './rules.ts'
+import { settle, setsOf, type ItemFacts, type Meanings, type Settled } from './rules.ts'
 import { meaningOfPriority, personOf, type CopiedTicket, type SyncRow } from './store.ts'
 
-export async function saidBy(tx: OrgTx, tracker: Pick<TrackerRow, 'address' | 'projectId' | 'shape'>, ticket: CopiedTicket, status: WorkItemStatus, item: ItemFacts, owners: TrackerOwners, sync: Pick<SyncRow, 'priorities'>): Promise<Settled> {
+export async function saidBy(tx: OrgTx, tracker: Pick<TrackerRow, 'address' | 'projectId' | 'shape'>, ticket: CopiedTicket, status: WorkItemStatus, item: ItemFacts, owners: TrackerOwners, sync: Pick<SyncRow, 'priorities'>, { onlyOpen, onlyClosed }: Pick<Meanings, 'onlyOpen' | 'onlyClosed'> = { onlyOpen: false, onlyClosed: false }): Promise<Settled> {
   const sets = new Set(setsOf(owners))
   const { facts } = ticket
   const who = sets.has('assignee') && facts.assigneeId ? await memberOf(tx, tracker, facts.assigneeId) : null
@@ -27,7 +27,7 @@ export async function saidBy(tx: OrgTx, tracker: Pick<TrackerRow, 'address' | 'p
       sprint: facts.sprint ?? null,
     },
     item,
-    { priority: meaningOfPriority(sync.priorities, tracker.shape.ready), person: () => who, phase: () => phaseId },
+    { priority: meaningOfPriority(sync.priorities, tracker.shape.ready), person: () => who, phase: () => phaseId, onlyOpen, onlyClosed },
   )
 }
 

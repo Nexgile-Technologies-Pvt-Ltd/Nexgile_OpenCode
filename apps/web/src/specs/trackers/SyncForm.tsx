@@ -34,9 +34,15 @@ const SENT_HINTS: typeof FIELD_HINTS = {
   title: 'specs.trackers.sync.hint.titleSent',
   purpose: 'specs.trackers.sync.hint.purpose',
   priority: 'specs.trackers.sync.hint.prioritySent',
-  labels: 'specs.trackers.sync.hint.labelsSent',
 }
-const AZURE_SENT_HINTS: typeof FIELD_HINTS = { ...SENT_HINTS, labels: 'specs.trackers.sync.hint.labelsSentAzure' }
+/** What becomes of a label differs in each tracker. */
+const LABELS_SENT: Readonly<Record<TrackerSync['tracker']['kind'], string>> = {
+  jira_cloud: 'specs.trackers.sync.hint.labelsSent',
+  jira_datacenter: 'specs.trackers.sync.hint.labelsSent',
+  azure_devops: 'specs.trackers.sync.hint.labelsSentAzure',
+  github_issues: 'specs.trackers.sync.hint.labelsSentGithub',
+  gitlab_issues: 'specs.trackers.sync.hint.labelsSentGitlab',
+}
 
 export interface SyncFormProps {
   view: TrackerSync
@@ -53,7 +59,7 @@ const isEditable = (view: TrackerSync): boolean => view.canManage && view.enable
 /** Who decides: one side for each field, so that the two never overwrite each other. */
 export function SyncOwners({ view, draft, busy, onChange }: Pick<SyncFormProps, 'view' | 'draft' | 'busy' | 'onChange'>) {
   const { t } = useTrackerWords(view.tracker.kind)
-  const sentHints = view.tracker.kind === 'azure_devops' ? AZURE_SENT_HINTS : SENT_HINTS
+  const sentHints = { ...SENT_HINTS, labels: LABELS_SENT[view.tracker.kind] }
   const editable = isEditable(view)
   return (
     <Section name="owners" title={t('specs.trackers.sync.owners')} help={t('specs.trackers.sync.ownersHelp')}>

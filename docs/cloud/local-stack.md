@@ -371,7 +371,7 @@ host service and to `docker compose`. Rules:
 | `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1600`: room for a project of 500 specs with their three documents each, beside the 36 built-in skills every new project gets, which count as documents too (SPC-01's default is 1000) | SPC-16 |
 | `KNOWLEDGE_FILE_MAX_BYTES`, `KNOWLEDGE_PROJECT_MAX_FILES`, `KNOWLEDGE_ORG_MAX_BYTES`, `KNOWLEDGE_VERSIONS_KEPT` | `52428800` (50 MiB a file), `1000` files a project, `5368709120` (5 GiB an organisation), `20` versions a file | SAG-02 |
 | `KNOWLEDGE_LARGE_FILE_MAX_BYTES`, `KNOWLEDGE_LARGE_FILE_MAX_CHARS` | `209715200` (200 MiB for a PDF or a `.docx` file), `10000000`: the text kept of one file that is read part by part | DRD-12 |
-| `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's, Google's, Notion's, Slack's and Atlassian's hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
+| `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's, Google's, Notion's, Slack's, Atlassian's, GitHub's (`api.github.com`, for issues) and GitLab's (`gitlab.com`, for issues) hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
 | `AZURE_DEVOPS_FAKE_URL` | `http://127.0.0.1:4141`: `dev.azure.com` and its Microsoft sign-in answer from the made-up organisation ([Fake Azure DevOps](#fake-azure-devops)); empty for the real one; refused outside development and test | RPO-3 |
 | `BITBUCKET_FAKE_URL` | `http://127.0.0.1:4142`: `bitbucket.org` and `api.bitbucket.org` answer from the made-up workspace, and `bitbucket.contoso.test` as a Data Center server ([Fake Bitbucket](#fake-bitbucket)); empty for the real ones; refused outside development and test | RPO-4 |
 | `KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES` | `50000` files and `21474836480` (20 GiB) copied from one connected source; they do not count in the limits above | SRC-5 |
@@ -405,7 +405,7 @@ them in dependency order and waits for each health check before the services tha
 | `fake-gitlab` | `bun --watch infra/dev/fake-gitlab/server.ts`, only with `--gitlab=fake` | 4111 (HTTPS) | `GET /healthz` over TLS on 127.0.0.1 | off by default (RUN-19) |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
 | `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange, tokens of their own per sign-in, refresh with rotation, RFC 7009 revocation at `/revoke`) and `GET /api/search` for API sources, for source sign-ins; `--token-lifetime <s>` (default 3600). Tests read one sign-in's counts, never a token, at `GET /_dev/sign-in?state=…` and shorten its tokens' lifetime with `POST` there before Approve | 4130 | `GET /healthz` | always on (WEB-16) |
-| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, a made-up Slack, two made-up Confluences and two made-up Jiras ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
+| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, a made-up Slack, two made-up Confluences, two made-up Jiras, two made-up GitHubs and two made-up GitLabs with issues ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
 | `fake-azure-devops` | `bun --watch infra/dev/fake-azure-devops.ts --port 4141`: a made-up Azure DevOps organisation and the Microsoft tenant that signs in to it ([Fake Azure DevOps](#fake-azure-devops)) | 4141 | `GET /healthz` | always on (RPO-3) |
 | `fake-bitbucket` | `bun --watch infra/dev/fake-bitbucket.ts --port 4142`: a made-up workspace of Bitbucket Cloud and a made-up Data Center server ([Fake Bitbucket](#fake-bitbucket)) | 4142 | `GET /healthz` | always on (RPO-4) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
@@ -844,13 +844,14 @@ The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`
 
 ## Fake document systems
 
-`infra/dev/fake-documents.ts` (port 4140) answers as ten systems that hold made-up documents, tickets and designs, for the
+`infra/dev/fake-documents.ts` (port 4140) answers as fourteen systems that hold made-up documents, tickets and designs, for the
 connections of the stories SRC-2, SRC-12, SRC-13, JSY-1 and DSI-5, and for publishing approved specs (SRC-17): a Microsoft tenant with SharePoint sites (`login.microsoftonline.com`,
 `graph.microsoft.com`, `fabrikam.sharepoint.com`), a Confluence and a Jira in Atlassian's cloud
 (`fabrikam.atlassian.net`, `api.atlassian.com`), a Confluence Data Center (`confluence.fabrikam.test`), a Jira Data
 Center (`jira.fabrikam.test`), Figma (`api.figma.com`), shared drives of Google (`oauth2.googleapis.com`,
 `www.googleapis.com`, `admin.googleapis.com`), a workspace of Notion (`api.notion.com`), one of Slack (`slack.com`), and teams of Microsoft Teams in the same Microsoft
-tenant (`graph.microsoft.com`, `smba.trafficmanager.net`, `login.botframework.com`). It listens on 127.0.0.1 and calls nothing except an
+tenant (`graph.microsoft.com`, `smba.trafficmanager.net`, `login.botframework.com`), and the issues of GitHub (`api.github.com`, and a server of a
+company's own, `github.fabrikam.test`) and of GitLab (`gitlab.com`, and `gitlab.fabrikam.test`). It listens on 127.0.0.1 and calls nothing except an
 address of this machine that a command names. A request names the real host in the
 header `x-fake-host`, so the addresses in an answer are the ones the real system gives.
 
@@ -859,7 +860,7 @@ At the made-up Microsoft a person can sign in too, as the agents of Nexgile Stud
 access `POST /v1.0/search/query` finds, and `/v1.0/drives/…/items/…` and `/v1.0/sites/…/pages/…` answer, only what this person may read
 (`fake-graph-people.ts`).
 
-The fakes themselves are `fake-graph.ts` (with `fake-graph-lists.ts` and `fake-graph-people.ts`), `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts` and `fake-teams.ts` in `apps/platform-api/test/fakes/`,
+The fakes themselves are `fake-graph.ts` (with `fake-graph-lists.ts` and `fake-graph-people.ts`), `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts`, `fake-teams.ts`, `fake-github-issues.ts` and `fake-gitlab-issues.ts` in `apps/platform-api/test/fakes/`,
 with one server for all (`source-server.ts`): the platform's tests use them directly, as `apps/platform-api/test/fake-graph.test.ts`
 shows. `documented.ts` beside them has an example of each answer with the page of Microsoft, Google, Notion, Slack, Atlassian or Figma it follows, and
 `test/fake-documents-shapes.test.ts` compares every kind of answer with it. When a real system answers something else,
@@ -890,6 +891,19 @@ curl -d '{"product":"cloud","project":"SHOP","refuse":{"status":"Only the lead c
 # a webhook made by hand, with the address and secret that the page **Work items and tickets in step** shows: each change of a
 # ticket is then brought to the local API, signed (addresses of this machine only)
 curl -d '{"product":"cloud","project":"SHOP","url":"http://localhost:5180/api/v1/webhooks/jira/<id>","secret":"<secret>"}' http://127.0.0.1:4140/_dev/webhook
+# GitHub Issues: a repository with 300 issues, a new issue (the answer has its number), a change of it, a comment on it, and what it says now;
+# "own": true is the one on a company's own server
+curl -d '{"repository":"fabrikam/big","people":{"nexgile-reader":"READ"},"fill":300}' http://127.0.0.1:4140/_dev/github
+curl -d '{"repository":"fabrikam/big","title":"Pay by invoice","type":"Feature"}' http://127.0.0.1:4140/_dev/githubissue
+curl -d '{"repository":"fabrikam/big","number":301,"status":"Done"}' http://127.0.0.1:4140/_dev/githubissue
+curl -d '{"repository":"fabrikam/big","number":301,"comment":"Decided on Monday."}' http://127.0.0.1:4140/_dev/githubissue
+curl -d '{"repository":"fabrikam/big","number":301}' http://127.0.0.1:4140/_dev/githubissue
+# the same with GitLab; an epic belongs to the group
+curl -d '{"project":"fabrikam/big","people":{"nexgile-reader":"reporter"},"fill":300}' http://127.0.0.1:4140/_dev/gitlab
+curl -d '{"project":"fabrikam/big","title":"Pay by invoice"}' http://127.0.0.1:4140/_dev/gitlabissue
+curl -d '{"key":"fabrikam/big#301","comment":"Decided on Monday."}' http://127.0.0.1:4140/_dev/gitlabissue
+# a webhook made by hand there, with the address and secret that the page shows
+curl -d '{"repository":"fabrikam/big","webhook":{"url":"http://localhost:5180/api/v1/webhooks/github-issues/<id>","secret":"<secret>"}}' http://127.0.0.1:4140/_dev/github
 # in the made-up file of Figma: another text in a frame (its id is in its link, 1-105 is 1:105), the frame moved, marked ready, and taken away
 curl -d '{"file":"madeUpShop","id":"1:105","words":{"Pay now":"Order and pay"}}' http://127.0.0.1:4140/_dev/frame
 curl -d '{"file":"madeUpShop","id":"1:105","moveBy":[500,0],"ready":true}' http://127.0.0.1:4140/_dev/frame

@@ -8,6 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createSign } from 'node:crypto'
 import { join } from 'node:path'
+import { DEV_GITHUB, DEV_GITLAB } from '../fake-issues.ts'
 import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_NOTION, DEV_SHAREPOINT, DEV_SLACK, DEV_TEAMS, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
@@ -64,7 +65,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft; the pages are a list of their own (SRC-6.3)
     const { id } = (await graph(handbook())).body
@@ -572,6 +573,64 @@ describe('commands', () => {
       expect((await read(page.id)).status).toBe(404)
       await own('/_dev/token', { product, token: 'mine', revoke: true })
       expect((await read(page.id)).status).toBe(401)
+    }
+  })
+
+  it('issues of GitHub and GitLab, as the maker runs them and on a server of their own, of which a token sees its own only', async () => {
+    const github = async (query: string, token: string, root = 'https://api.github.com/graphql') => {
+      const answer = await docs.server.ask(root, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ query }) })
+      return { status: answer.status, body: (await answer.json()) as any }
+    }
+    const titles = 'query { repository(owner: "fabrikam", name: "shop") { issues(first: 10) { nodes { title } } } }'
+    const { body: start } = await own('/_dev')
+    expect(start.github).toMatchObject({ address: 'https://github.com/fabrikam', own: 'https://github.fabrikam.test/fabrikam', token: DEV_GITHUB.token })
+    expect(start.gitlab).toMatchObject({ address: 'https://gitlab.com', own: 'https://gitlab.fabrikam.test', token: DEV_GITLAB.token })
+    for (const root of ['https://api.github.com/graphql', 'https://github.fabrikam.test/api/graphql']) {
+      expect((await github(titles, DEV_GITHUB.token, root)).body.data.repository.issues.nodes.map((n: any) => n.title)).toEqual(['Paying', 'Pay by card', 'The total is wrong with a voucher'])
+      expect((await github(titles, 'made-up-other', root)).status).toBe(401)
+    }
+
+    // each test makes its own owner
+    const mine = { repository: 'contoso-1/web', people: { mia: 'READ' }, tokens: { 'mine-github': { person: 'mia', issues: 'read' } } }
+    await own('/_dev/github', { ...mine, has: { types: ['Bug'] }, fill: 3 })
+    const { body: made } = await own('/_dev/githubissue', { repository: mine.repository, title: 'The door is stuck', type: 'Bug' })
+    expect(made).toEqual({ number: 4 })
+    await own('/_dev/githubissue', { repository: mine.repository, number: 4, title: 'The door is open', closed: 'not_planned' })
+    await own('/_dev/githubissue', { repository: mine.repository, number: 4, comment: 'Nobody uses it.' })
+    expect((await own('/_dev/githubissue', { repository: mine.repository, number: 4 })).body).toMatchObject({ title: 'The door is open', type: 'Bug', state: 'not_planned', comments: ['Nobody uses it.'] })
+    expect((await github('query { repository(owner: "contoso-1", name: "web") { issues(first: 10) { totalCount } } }', 'mine-github')).body.data.repository.issues.totalCount).toBe(4)
+    expect((await github('query { repository(owner: "contoso-1", name: "web") { id } }', DEV_GITHUB.token)).body.data.repository).toBeNull()
+
+    const gitlab = async (path: string, token: string, root = 'https://gitlab.com') => (await docs.server.ask(`${root}/api/v4${path}`, { headers: { authorization: `Bearer ${token}` } })).status
+    for (const root of ['https://gitlab.com', 'https://gitlab.fabrikam.test']) expect([await gitlab('/user', DEV_GITLAB.token, root), await gitlab('/user', 'made-up-other', root)]).toEqual([200, 401])
+    await own('/_dev/gitlab', { project: 'contoso-1/web', has: { statuses: [{ name: 'To do', category: 'to_do' }, { name: 'Done', category: 'done' }] }, people: { mia: 'reporter' }, tokens: { 'mine-gitlab': { username: 'mia' } } })
+    const { body: epic } = await own('/_dev/gitlabissue', { project: 'contoso-1', title: 'Doors', type: 'Epic' })
+    const { body: item } = await own('/_dev/gitlabissue', { project: 'contoso-1/web', title: 'The door is stuck', parent: epic.id, status: 'To do' })
+    expect([epic.key, item.key]).toEqual(['contoso-1&1', 'contoso-1/web#1'])
+    await own('/_dev/gitlabissue', { id: item.id, status: 'Done' })
+    expect((await own('/_dev/gitlabissue', { key: 'contoso-1/web#1' })).body).toMatchObject({ status: 'Done', open: false, parent: 'contoso-1&1' })
+  })
+
+  it('a webhook made by hand in GitHub or GitLab brings a change to an address of this machine, and to no other one', async () => {
+    const heard: Array<{ headers: Headers; body: string }> = []
+    const product = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async request => (heard.push({ headers: request.headers, body: await request.text() }), new Response('', { status: 202 })) })
+    const until = async (count: number) => { for (let n = 0; n < 100 && heard.length < count; n++) await Bun.sleep(20) }
+    try {
+      const url = `http://127.0.0.1:${product.port}/hook`
+      await own('/_dev/github', { repository: 'contoso-2/web', webhook: { url, secret: 'made-up' } })
+      await own('/_dev/github', { repository: 'contoso-2/web', webhook: { url: 'https://example.com/hook', secret: 'made-up' } })
+      await own('/_dev/githubissue', { repository: 'contoso-2/web', title: 'One' })
+      await until(1)
+      expect(heard[0]!.headers.get('x-github-event')).toBe('issues')
+      expect(heard[0]!.headers.get('x-hub-signature-256')).toMatch(/^sha256=[0-9a-f]{64}$/)
+      await own('/_dev/gitlab', { project: 'contoso-2/web', webhook: { url, secret: 'made-up' } })
+      await own('/_dev/gitlabissue', { project: 'contoso-2/web', title: 'One' })
+      await until(2)
+      expect(heard[1]!.headers.get('x-gitlab-token')).toBe('made-up')
+      expect(heard.length).toBe(2)
+      expect(await own('/_dev/github', {})).toMatchObject({ status: 400, body: { error: 'repository is missing' } })
+    } finally {
+      await product.stop(true)
     }
   })
 

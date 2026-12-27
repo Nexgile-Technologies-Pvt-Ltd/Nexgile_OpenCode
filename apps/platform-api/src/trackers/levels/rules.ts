@@ -45,7 +45,7 @@ export function suggestedTypes(options: LevelOptions, words: LevelWords): PlanTi
   const items = options.task.filter((t) => t.level === 'item')
   return {
     epic: (named(options.epic, words.epics) ?? options.epic[0])?.id ?? null,
-    story: (named(options.story, ['User Story', 'Story']) ?? meaning(options.story, 'story') ?? options.story[0])?.id ?? null,
+    story: (named(options.story, ['User Story', 'Story', 'Feature']) ?? meaning(options.story, 'story') ?? options.story[0])?.id ?? null,
     task: (parts[0] ?? named(items, ['Task']) ?? meaning(items, 'task') ?? items[0])?.id ?? null,
   }
 }

@@ -411,6 +411,7 @@ export interface HttpMetrics {
   specsPrSyncDeliveries: Counter
   specsPrSyncLatency: Histogram
   specsPrSyncGraphqlCalls: Counter
+  specsPrSyncHostReads: Counter
   specsPrSyncCorrections: Counter
   specsPhaseReopens: Counter
   specsApprovalDuration: Histogram
@@ -684,6 +685,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsPrSyncDeliveries: registry.counter('specs_pr_sync_deliveries_total', 'GitHub deliveries the pull request sync took, by result (applied, duplicate, not_connected, disabled; SPC-12).', ['result']),
     specsPrSyncLatency: registry.histogram('specs_pr_sync_latency_seconds', 'Seconds from a GitHub delivery being received to its pull request applied to the work items, debounce window included (SPC-12).', [], PR_SYNC_LATENCY_BUCKETS),
     specsPrSyncGraphqlCalls: registry.counter('specs_pr_sync_graphql_calls_total', 'GraphQL reads of pull requests by the sync, by status (ok, not_found, rate_limited, error; SPC-12).', ['status']),
+    specsPrSyncHostReads: registry.counter('specs_pr_sync_host_reads_total', 'Reads of pull requests of GitLab, Azure DevOps and Bitbucket by the sync, by host and status (ok, not_found, rate_limited, refused, error; SPC-12).', ['provider', 'status']),
     specsPrSyncCorrections: registry.counter('specs_pr_sync_reconcile_corrections_total', 'Links and status changes the pull request reconciliation made that the deliveries had missed (SPC-12).'),
     specsPhaseApprovals: registry.counter('specs_phase_approvals_total', 'Approve and Finish calls of spec phases, by result (approved, partial, stale, refused; SPC-07).', ['result']),
     specsPhaseReopens: registry.counter('specs_phase_reopens_total', 'Spec phases reopened, by cause (person, suggestion; SPC-07), and phases a step sent back (sent_back; SGN-1).', ['cause']),

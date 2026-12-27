@@ -5,7 +5,7 @@
  *
  * - Viewers read (`specs.project.view`); the switches need `specs.project.manage`; a re-scan needs
  *   `specs.repositories.manage`. A project or item the caller cannot see answers 404 (`authorize()`'s resolvers).
- * - A re-scan queues the backfill job of the repository (`specs.pr_sync.backfill`: its open pull requests and those
+ * - A re-scan queues the backfill job of the repository, whichever its Git host is (`specs.pr_sync.backfill`: its open pull requests and those
  *   merged in the last 30 days, status rules for open ones only). One per 10 minutes per repository, across the
  *   projects it is connected to: the connections' rows are locked, so two re-scans at once give one job and one 429
  *   `rescan_too_soon` (`Retry-After`).
@@ -43,6 +43,16 @@ async function projectSettingsRow(tx: OrgTx, projectId: string, forUpdate = fals
   return row
 }
 
+/** Whether the comment can be written: the App's permissions on GitHub, else what is known of the connection's token (nothing known: the host says so when it is written). */
+function mayComment(r: { provider: GitProvider; permissions: Record<string, string> | null; credentialState: string | null; credentialPushes: boolean | null; scopes: string[] | null }): boolean {
+  if (r.provider === 'github') return permissionProblem(permissionsOf('spec_pr_sync_comment'), { granted: r.permissions ?? {} }) === null
+  if (r.credentialState !== 'valid') return false
+  if (r.provider === 'azure_devops') return r.credentialPushes === true
+  // GitLab takes a note with `api` only; at Bitbucket whoever reads pull requests may comment
+  const scopes = r.scopes ?? []
+  return scopes.length === 0 || (r.provider === 'gitlab' ? scopes.includes('api') : scopes.some((s) => s.startsWith('pullrequest')))
+}
+
 /** The settings answer: the switches, the last delivery, and each connected repository. */
 export async function projectSettingsJson(tx: OrgTx, projectId: string, settings: unknown): Promise<z.input<typeof ProjectSettings>> {
   // one query at a time on the transaction's connection (see work-items/routes.ts `detailJson`)
@@ -53,17 +63,22 @@ export async function projectSettingsJson(tx: OrgTx, projectId: string, settings
       repositoryRemoved: boolean
       installationGone: boolean
       permissions: Record<string, string> | null
+      credentialState: string | null
+      credentialPushes: boolean | null
+      scopes: string[] | null
       rescannedAt: Date | null
       backfilledAt: Date | null
       lastRescan: Date | null
     }>`
       select c.id, r.full_name as "fullName", r.provider, r.removed_at is not null as "repositoryRemoved",
         (i.id is null or i.removed_at is not null or i.suspended_at is not null) as "installationGone", i.permissions,
+        t.state as "credentialState", t.can_push as "credentialPushes", t.scopes,
         c.pr_rescanned_at as "rescannedAt", c.pr_backfilled_at as "backfilledAt",
         (select max(o.pr_rescanned_at) from spec_project_repositories o where o.org_id = c.org_id and o.git_repository_id = c.git_repository_id) as "lastRescan"
       from spec_project_repositories c
       join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
       left join git_installations i on i.org_id = r.org_id and i.id = r.installation_id
+      left join git_token_credentials t on t.org_id = r.org_id and t.installation_id = r.installation_id
       where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.provider <> 'import'
       order by lower(r.full_name), c.id
       limit 100`
@@ -83,7 +98,7 @@ export async function projectSettingsJson(tx: OrgTx, projectId: string, settings
           fullName: r.fullName,
           provider: r.provider,
           removed,
-          canComment: r.provider === 'github' && !removed && permissionProblem(permissionsOf('spec_pr_sync_comment'), { granted: r.permissions ?? {} }) === null,
+          canComment: !removed && mayComment(r),
           rescannedAt: iso(r.rescannedAt),
           backfilledAt: iso(r.backfilledAt),
           rescanAvailableAt: r.lastRescan ? new Date(r.lastRescan.getTime() + RESCAN_MS).toISOString() : null,
@@ -162,13 +177,12 @@ export function prSyncHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
         await projectSettingsRow(tx, params.projectId)
-        const found = await tx.named('specs.pr_sync.rescan_repository')<{ gitRepositoryId: string; provider: GitProvider }>`
-          select c.git_repository_id as "gitRepositoryId", r.provider
+        const found = await tx.named('specs.pr_sync.rescan_repository')<{ gitRepositoryId: string }>`
+          select c.git_repository_id as "gitRepositoryId"
           from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
           where c.org_id = ${tx.orgId} and c.project_id = ${params.projectId} and c.id = ${params.repositoryId} and r.provider <> 'import'`
         const connection = found[0]
         if (!connection) throw new ApiError('not_found')
-        if (connection.provider !== 'github') throw new ApiError('conflict', 'Only the pull requests of GitHub repositories are linked to items.', { details: { reason: 'provider_not_supported', provider: connection.provider } })
         // every connection of the repository, locked: the 10 minutes count across the projects that use it
         const rows = await tx.named('specs.pr_sync.rescan_lock')<{ rescannedAt: Date | null }>`
           select pr_rescanned_at as "rescannedAt" from spec_project_repositories

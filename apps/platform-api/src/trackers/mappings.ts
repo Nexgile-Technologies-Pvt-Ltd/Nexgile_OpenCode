@@ -50,6 +50,7 @@ async function foundOf(tx: OrgTx, tracker: TrackerRow): Promise<{ found: Found; 
       statuses: [...listedStatuses, ...statuses.filter((s) => !listedStatuses.some((l) => l.id === s.id)).map(({ id, name, category }) => ({ id, name, category }))],
       resolutions: resolutions.map((r) => r.name),
       copied: copiedFieldsOf(tracker),
+      dropped: tracker.shape.dropped,
       ready: tracker.shape.ready,
     },
     tickets: { types: new Map(types.map((t) => [t.id, t.tickets])), statuses: new Map(statuses.map((s) => [s.id, s.tickets])), resolutions: new Map(resolutions.map((r) => [r.name, r.tickets])) },

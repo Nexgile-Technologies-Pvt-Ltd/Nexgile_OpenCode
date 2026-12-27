@@ -2,7 +2,7 @@
  * JSY-1.1 (#1087): tickets read from a Jira, on the local stack and its made-up Jira (`infra/dev/fake-documents.ts`), with
  * the stack's own jobs:
  *
- * - An Owner reads what each right is for, connects a Jira Cloud without naming projects, and finds on its card where the
+ * - An Owner is asked where the tickets live, reads what each right is for, connects a Jira Cloud without naming projects, and finds on its card where the
  *   projects are chosen. In a project's settings they search the Jira project, copy its tickets (a double click copies
  *   once), and compare the number the account sees with Jira. A ticket that changes in Jira follows with Read now; asking
  *   again at once is refused in words. The token is nowhere afterwards.
@@ -51,18 +51,17 @@ test('an Owner connects a Jira, copies a project, compares the numbers, and a ch
     if (`${request.url()} ${request.postData() ?? ''}`.includes(jira.token)) traffic.push(`${request.method()} ${new URL(request.url()).pathname}`)
   })
 
-  await test.step('without a connection the dialog leads to the connections', async () => {
-    await openShown(page, team, tab(team, 'SHP'), page.locator('[data-tracker-add]'))
-    await expect(page.locator('[data-trackers-none]')).toHaveText(w('none'))
+  await test.step('without a connection the page asks where the tickets live, and leads to the connections', async () => {
+    await openShown(page, team, tab(team, 'SHP'), page.locator('[data-tracker-connect="jira"]'))
+    await expect(page.locator('[data-trackers-where]')).toHaveAttribute('data-trackers-where', 'jira')
+    await expect(page.locator('[data-tracker-add]')).toHaveCount(0)
     await expectNoSeriousViolations(page)
-    await page.locator('[data-tracker-add]').click()
-    await dialog(page, 'add-trackers').locator('[data-tracker-connect]').click()
+    await page.locator('[data-tracker-connect="jira"]').click()
     await expect(page.getByRole('heading', { level: 1, name: c('title') })).toBeVisible()
   })
 
-  await test.step('connect it: the rights in words, and no project has to be named', async () => {
-    await page.locator('[data-connection-action="connect"]').click()
-    await dialog(page, 'connect').locator('[data-choice="kind:jira_cloud"]').check()
+  await test.step('connect it: the form is open already; the rights in words, and no project has to be named', async () => {
+    await expect(dialog(page, 'connect').locator('[data-choice="kind:jira_cloud"]')).toBeChecked()
     await expect(page.locator('[data-connection-rights="jira_cloud"] [data-right]')).toHaveText([`read:jira-work${c('right.jiraWork')}`, `read:jira-user${c('right.jiraUser')}`, `Browse projects${c('right.jiraBrowse')}`])
     await expect(page.locator('[data-connection-guide]')).toHaveAttribute('href', '/guides/connect-jira')
     await page.locator('[data-connection-field="name"]').fill('Our Jira')
@@ -200,8 +199,8 @@ test('by keyboard: a wait that Jira asks for, pause and resume, own fields, and 
     await expect(action(page, jira, 'remove')).toHaveText(w('deleteCopy'))
     await action(page, jira, 'remove').click()
     await remove.locator('[data-tracker-remove]').click()
-    await expect(page.locator('[data-trackers-none]')).toBeVisible()
-    await reloadShown(page, team, page.locator('[data-trackers-none]'))
+    await expect(page.locator('[data-trackers-where]')).toBeVisible()
+    await reloadShown(page, team, page.locator('[data-trackers-where]'))
   })
 })
 

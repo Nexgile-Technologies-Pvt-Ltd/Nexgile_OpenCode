@@ -120,7 +120,7 @@
  *
  * The public feedback form is outside the area, at `/f/<orgId>/<token>` (WEB-01's `feedbackForm`): `publicFormPath`.
  */
-import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN } from '@nexgile/platform-client'
+import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
@@ -696,9 +696,9 @@ export function projectPath(orgSlug: string, key: string): string {
   return `${specsHomePath(orgSlug)}/${enc(key)}`
 }
 
-/** The organisation's connections to SharePoint, Confluence and Jira (SRC-2), a page of its settings. */
-export function connectionsPath(orgSlug: string): string {
-  return `/o/${enc(orgSlug)}/settings/connections`
+/** The organisation's connections to SharePoint, Confluence and Jira (SRC-2), a page of its settings; `connect`: with the form for a new one of this kind. */
+export function connectionsPath(orgSlug: string, connect?: KnowledgeConnectionKind): string {
+  return `/o/${enc(orgSlug)}/settings/connections${connect ? `?connect=${connect}` : ''}`
 }
 
 export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsTab): string {

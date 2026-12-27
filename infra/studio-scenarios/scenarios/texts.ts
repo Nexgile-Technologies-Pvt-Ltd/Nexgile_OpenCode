@@ -38,7 +38,7 @@ let count = 0
 const WHEN = 'How we write to customers. Read it before you write an answer.'
 const FIRST = 'Write short sentences.\n\nEnd with the name of the person.'
 /** A new text, whose title nobody else has. */
-async function make({ who, title, ...more }: { who?: Person; title?: string; description?: string; body?: string } = {}): Promise<StudioText> {
+export async function make({ who, title, ...more }: { who?: Person; title?: string; description?: string; body?: string } = {}): Promise<StudioText> {
   const answer = await (who ?? await editor()).ask(await texts(), { method: 'POST', body: { title: title ?? `Tone ${Date.now().toString(36)} ${++count}`, description: WHEN, body: FIRST, ...more } })
   must(answer.status === 201, `writing a text answered ${answer.status} ${short(answer.text)}`)
   return remember(answer.body)
@@ -54,7 +54,7 @@ async function next(id: string, base: number, body: string): Promise<StudioText>
   return answer.body
 }
 const taking = async (projectId: string, body: { textId: string; version: number; base: number; agents?: string[]; conflicts?: string }, who?: Person): Promise<Answer> => (who ?? await editor()).ask(await at(projectId, '/texts/take'), { method: 'POST', body })
-async function take(projectId: string, body: Parameters<typeof taking>[1]): Promise<number> {
+export async function take(projectId: string, body: Parameters<typeof taking>[1]): Promise<number> {
   const answer = await taking(projectId, body)
   must(answer.status === 200, `taking the text answered ${answer.status} ${short(answer.text)}`)
   return answer.body.version.version

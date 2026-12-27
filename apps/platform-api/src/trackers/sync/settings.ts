@@ -37,7 +37,8 @@ export interface SyncViewer {
 }
 
 /** The path says which tracker calls: each proves in its own way that it is the one. */
-export const hookUrl = (publicUrl: string, kind: TrackerConnectionKind, hookId: string): string => `${publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/${kind === 'azure_devops' ? 'azure-boards' : 'jira'}/${hookId}`
+const HOOK_PATHS: Readonly<Record<TrackerConnectionKind, string>> = { jira_cloud: 'jira', jira_datacenter: 'jira', azure_devops: 'azure-boards', github_issues: 'github-issues', gitlab_issues: 'gitlab-issues' }
+export const hookUrl = (publicUrl: string, kind: TrackerConnectionKind, hookId: string): string => `${publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/${HOOK_PATHS[kind]}/${hookId}`
 
 export async function requireTracker(tx: OrgTx, trackerId: string, opts: { lock?: boolean } = {}): Promise<TrackerRow> {
   const tracker = await (opts.lock ? lockTracker : findTracker)(tx, trackerId)

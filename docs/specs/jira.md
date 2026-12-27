@@ -7,7 +7,8 @@ features, requirements and work items from it, group by group. When you want it,
 choose. Nexgile **only reads** tickets until an Owner or Admin presses [**Start**](#start) and gives it a token that may write.
 
 Work items of **Azure DevOps Boards** are copied, imported and followed in the same way:
-[Tickets from Azure DevOps Boards](azure-boards.md) says what is different there. An export of **ServiceNow** or **Rally** is imported
+[Tickets from Azure DevOps Boards](azure-boards.md) says what is different there. The same goes for **GitHub Issues** and **GitLab
+Issues**: [Tickets from GitHub Issues and GitLab Issues](github-gitlab-issues.md). An export of **ServiceNow** or **Rally** is imported
 [as a file](skills.md#an-export-of-servicenow-or-rally).
 
 The service is the "Tickets from Jira" section of
@@ -36,7 +37,11 @@ its own at Atlassian that you would have to agree to.
 
 ## Choose the projects
 
-Open a project in Specs, then **Settings, Tickets**. **Add projects** lists the projects of the connection; find
+Open a project in Specs, then **Settings, Tickets**. While nothing is copied yet, an Owner or Admin is asked **Where do your tickets
+live?**: Jira, Azure DevOps, GitHub Issues or GitLab Issues. Under the choice stands what an epic, a story and a task usually become
+there, and the next step: **Connect** with the guide when your organisation has no such connection yet, else **Add projects**.
+
+**Add projects** lists the projects of the connection; find
 one by its name or key and press **Copy tickets**. You can add several, one after the other, up to 20 for one project.
 
 | Who | Sees the projects and how far they are | Adds, reads now, pauses, chooses own fields, removes |

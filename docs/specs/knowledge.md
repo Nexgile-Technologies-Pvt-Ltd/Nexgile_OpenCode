@@ -168,9 +168,9 @@ goes on by itself after that.
 
 ### Connections to SharePoint, Google Drive, Notion and Confluence
 
-An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Jira and
-Azure DevOps Boards are connected on the same page, for their tickets: [Tickets from Jira](jira.md),
-[Tickets from Azure DevOps Boards](azure-boards.md). Nobody at Nexgile gets access by itself: your own IT makes
+An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Jira,
+Azure DevOps Boards, GitHub Issues and GitLab Issues are connected on the same page, for their tickets: [Tickets from Jira](jira.md),
+[Tickets from Azure DevOps Boards](azure-boards.md), [Tickets from GitHub Issues and GitLab Issues](github-gitlab-issues.md). Nobody at Nexgile gets access by itself: your own IT makes
 an app or an account that only reads, chooses its sites, shared drives, pages or spaces, and can take it back at any time.
 
 1. **Connect a system** says in one sentence what each right is for. **Open the guide** or **Copy its address** and

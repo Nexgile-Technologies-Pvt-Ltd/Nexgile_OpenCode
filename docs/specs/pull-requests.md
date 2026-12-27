@@ -1,16 +1,26 @@
 # Pull requests and work items
 
-How a pull request on GitHub links itself to the work items it names, how an item's status follows its pull
-requests, and the project settings that control it, for support and for the web app's help link. The web app side is
+How a pull request on GitHub, Azure DevOps or Bitbucket, or a merge request on GitLab, links itself to the work items it
+names, how an item's status follows its pull requests, and the project settings that control it, for support and for the web app's help link. The web app side is
 `apps/web/src/specs/prs/`; the service, its jobs and its API are the "Pull requests that follow work items" section
 of [`apps/platform-api/README.md`](../../apps/platform-api/README.md#pull-requests-that-follow-work-items) (SPC-12).
 When it stops working, the runbook is [docs/runbooks/specs-pr-sync.md](../runbooks/specs-pr-sync.md).
 
-It works for repositories that the organisation's GitHub App installation can read (organisation settings, Git) and
-that are connected to the project (project settings, Repositories). Nexgile reads pull requests with the App's
-installation token, never with a person's GitHub sign-in. Merge requests on GitLab and pull requests on Azure DevOps,
-Bitbucket and other Git servers are not linked to items yet: the settings say so beside such a repository, and offer no
-re-scan there.
+It works for repositories that the organisation's Git connections can read (organisation settings, Git) and that are
+connected to the project (project settings, Repositories). Nexgile reads pull requests with the GitHub App's installation
+token, or with the access token of the GitLab, Azure DevOps or Bitbucket connection, never with a person's own sign-in.
+A Git server that Nexgile only clones from has no pull requests it could follow; the settings say so beside such a
+repository. This page says "pull request" for GitLab's merge requests too.
+
+What the hosts do differently:
+
+| | GitHub | GitLab | Azure DevOps | Bitbucket |
+|---|---|---|---|---|
+| Written as | `acme/shop#12` | `acme/shop!12` | `acme/Web/shop!12` | `acme/shop#12` |
+| Checks | check runs and statuses | the newest pipeline | builds and statuses, and those a branch policy asks for | build statuses of the newest commit |
+| Review | reviews and required reviews | approvals, and "requested changes" | votes, and the policies on reviewers | approvals, "changes requested", and merge checks on approvals |
+| How a change arrives | at once, from the App | with [a webhook](../cloud/git-hosts.md#webhooks) at once, else within about an hour | the same | the same |
+| The comment needs | the App's "Pull requests: write" | a token with the scope `api` | a token that may contribute to pull requests | a token that may read pull requests |
 
 ## How a pull request links to an item
 
@@ -38,18 +48,20 @@ A pull request is linked to an item when it names the item's key (`NEX-12`):
   a second time.
 - Removing the key from the pull request later does not unlink it. To unlink, use **Unlink** on the item page. A pull
   request a person unlinked is never linked to that item again by its mentions.
-- A pull request can also be linked by hand: **Link a pull request** on the item page, with its address on GitHub. The address of
+- A pull request can also be linked by hand: **Link a pull request** on the item page, with its address on its Git host. The address of
   one of its tabs, such as Files changed, will do.
 
 The item page lists each linked pull request with its state (Open, Draft, Merged, Closed), its checks (Pending,
 Passing, Failing), its review (No review, Review required, Changes requested, Approved), its branch, its author, when it last
-changed on GitHub, and how it was linked. Titles, branches and logins are shown as text. A pull request that merged or closed
-while its checks still ran shows none: GitHub no longer tells how they ended.
+changed, and how it was linked. Titles, branches and logins are shown as text. A pull request that merged or closed
+while its checks still ran shows none: nobody tells how they ended. Azure DevOps does not say when an open pull request
+last changed, so none is shown there.
 
 ## How the status follows
 
 When **Move items with their pull requests** is on (the default), each change of a linked pull request applies these
-rules. Each move is in the item's History as a change from GitHub, with the pull request (`GitHub · acme/api#42`),
+rules. Each move is in the item's History as a change from its Git host, with the pull request (`GitHub · acme/api#42`,
+`GitLab · acme/shop!12`),
 and the task's checkbox in `tasks.md` follows as for any status change.
 
 | Pull request | Item before | Item after |
@@ -69,8 +81,18 @@ With **Done when merged** off, merged pull requests leave the item In review, fo
 that was not In review yet, because its pull request was merged before its opening arrived here, moves there.
 An agent, an automation or an MCP client can set Done only once a linked pull request is merged.
 
-Changes arrive from GitHub's webhooks within seconds. Every 6 hours Nexgile also reads again every linked pull request
+Changes arrive from a webhook within seconds. Every 6 hours Nexgile also reads again every linked pull request
 that is open or a draft and changed in the last 30 days, so a change whose webhook never arrived is applied then, once.
+
+GitLab, Azure DevOps and Bitbucket differ in two ways:
+
+- They have no app that sends every change by itself. An administrator adds a webhook under organisation settings, Git
+  (how: [GitLab](../cloud/gitlab.md), [Azure DevOps](../cloud/azure-devops.md), [Bitbucket Cloud](../cloud/bitbucket.md),
+  [Bitbucket Data Center](../cloud/bitbucket-server.md)). For a repository no webhook told of in the last day, Nexgile asks the host every
+  hour for its open pull requests and those merged since, as long as somebody used one of its projects in the last 14
+  days.
+- They do not tell when a build ends. While the checks of an open pull request are pending, Nexgile asks again after 1, 3, 5,
+  10, 20 and 40 minutes and then twice an hour apart.
 
 ## The comment on the pull request
 
@@ -80,8 +102,8 @@ comment when the links change. Item titles are written as plain text.
 
 The comment puts the items' keys and titles into the pull request, where everyone who can read the repository sees them; the
 settings page says so next to the switch. It needs the GitHub App's "Pull requests: write" permission on the
-installation: without it the settings page names the repositories where no comment can be posted, and nothing is
-posted there.
+installation, or an access token of the connection that may comment (the table above): without it the settings page names
+the repositories where no comment can be posted, and nothing is posted there.
 
 ## Project settings
 
@@ -89,7 +111,7 @@ Project settings, **Pull requests** (people who can manage the project change th
 repositories can re-scan):
 
 - **Move items with their pull requests**, **Done when merged** and **Comment on pull requests**, as above.
-- **Last delivery**: when the last GitHub webhook about a pull request of one of the project's repositories arrived
+- **Last delivery**: when the last webhook about a pull request of one of the project's repositories arrived
   (pushes do not count; deliveries are kept 7 days).
 - **Re-scan**, for each connected repository: reads its 500 most recently updated open pull requests and those merged
   in the last 30 days again, links what they name, and applies the status rules to open ones, so an old merge never
@@ -97,10 +119,10 @@ repositories can re-scan):
   would have. A repository can be re-scanned once every 10 minutes. The same read runs once when a repository is
   connected to the project.
 
-## When GitHub is not reachable
+## When the Git host is not reachable
 
-- A pull request GitHub no longer returns (deleted repository, lost access), or whose installation was suspended or
-  removed, keeps its last state and shows "Not reachable since <date>". Item statuses do not change. Once access comes
+- A pull request its host no longer returns (deleted repository, lost access), whose installation was suspended or
+  removed, or whose connection's access token was refused or expired, keeps its last state and shows "Not reachable since <date>". Item statuses do not change. Once access comes
   back, the next change or re-scan reads it again.
 - A repository disconnected from the project stops all reads and status moves for it; its links keep their last state.
 - An administrator can switch the whole sync off (the `specs.pr_sync` kill switch). While it is off, nothing moves;
@@ -108,5 +130,5 @@ repositories can re-scan):
 
 ## Privacy
 
-Links keep GitHub data about each pull request: its repository, number, title, head branch, author's login, state and
+Links keep the Git host's data about each pull request: its repository, number, title, head branch, author's login, state and
 times. They are deleted with the item or the project ([data inventory](../privacy/data-inventory.md)).

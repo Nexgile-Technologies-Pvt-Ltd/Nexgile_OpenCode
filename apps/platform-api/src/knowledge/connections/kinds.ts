@@ -1,5 +1,5 @@
 /**
- * SRC-2 (#893): the kinds of connection to a document system, to a tracker (Jira, JSY-1; Azure DevOps Boards, JSY-4), to Figma
+ * SRC-2 (#893): the kinds of connection to a document system, to a tracker (Jira, JSY-1; Azure DevOps Boards, JSY-4; GitHub Issues; GitLab Issues), to Figma
  * (DSI-5) or to Slack or Microsoft Teams (SRC-13), and what may be known of one without calling it: the hosts a connection may call, and how what a person types is read. Nothing here calls anything.
  *
  * What our code asks a customer's administrator for is `KNOWLEDGE_CONNECTION_RIGHTS` of the platform client, which the
@@ -74,7 +74,7 @@ export interface ConnectionConfig {
   /** SharePoint and Teams, and Azure DevOps when an app reads there: the tenant as the person gave it (its id or a domain name), and the app's id. */
   tenant?: string
   clientId?: string
-  /** Confluence, Jira and Azure DevOps: the base address (Confluence Cloud: `https://<site>.atlassian.net/wiki`; Azure DevOps: `https://dev.azure.com/<organisation>`), and Atlassian's id of the site. */
+  /** Confluence, Jira, Azure DevOps, GitHub and GitLab: the base address (Confluence Cloud: `https://<site>.atlassian.net/wiki`; Azure DevOps: `https://dev.azure.com/<organisation>`; GitHub: `https://github.com/<owner>`), and Atlassian's id of the site. */
   address?: string
   cloudId?: string
   /** SRC-13. Slack: its id of the workspace, which the check found with the address. Teams: the tenant's id, also where the person gave a domain name. What the chat sends us names it. */
@@ -250,8 +250,76 @@ export function organisationAddressOf(text: string): string {
   return found.baseUrl.toLowerCase()
 }
 
-export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'figma' | 'azure_devops' | 'slack' | 'teams'>
-export const isAtlassian = (kind: KnowledgeConnectionKind): kind is AtlassianKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'relay' && kind !== 'figma' && kind !== 'azure_devops' && kind !== 'slack' && kind !== 'teams'
+// ── GitHub and GitLab ────────────────────────────────────────────────────────
+
+export const GITHUB_HOST = 'github.com'
+export const GITHUB_API_HOST = 'api.github.com'
+/** A company's own GitHub in the cloud (data residency): `https://contoso.ghe.com`, asked at `api.contoso.ghe.com`. */
+const GITHUB_COMPANY_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.ghe\.com$/
+/** The name of an account or an organisation; a person whom a company manages has `_<company>` behind it. */
+const GITHUB_OWNER = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?(?:_[a-z0-9]{1,8})?$/i
+const GITHUB_REPOSITORY = /^(?!\.{1,2}$)[\w.-]{1,100}$/
+/** First parts of a path there that are no owner. */
+const NO_OWNER = new Set(['settings', 'login', 'marketplace', 'explore', 'features', 'notifications', 'about', 'enterprises', 'apps', 'users', 'search', 'pulls', 'issues'])
+
+/** Where the interface of a GitHub is: REST below `rest`, GraphQL at `graphql`. */
+export function githubApi(address: string): { rest: string; graphql: string } {
+  const { origin, hostname } = new URL(address)
+  if (hostname === GITHUB_HOST || GITHUB_COMPANY_HOST.test(hostname)) return { rest: `https://api.${hostname}`, graphql: `https://api.${hostname}/graphql` }
+  return { rest: `${origin}/api/v3`, graphql: `${origin}/api/graphql` }
+}
+
+/** `https://github.com/<owner>`, from the owner's name or an address of the owner or of something they have. */
+export function githubOwnerAddressOf(text: string): string {
+  const refused = (message: string) => new ConnectionProblem('address_invalid', message)
+  const given = text.trim()
+  if (GITHUB_OWNER.test(given)) return `https://${GITHUB_HOST}/${given}`
+  const url = URL.parse(withScheme(given))
+  if (!url) throw refused('The address is not a web address.')
+  // a name and a password in the address are refused, as for every other kind
+  const base = normaliseBaseUrl(url.username || url.password ? url.href : url.origin)
+  if ('problem' in base) throw refused(`The address ${base.problem}.`)
+  const parts = url.pathname.split('/').filter(Boolean)
+  const owner = parts[0]?.toLowerCase() === 'orgs' ? parts[1] : parts[0]
+  if (!owner || !GITHUB_OWNER.test(owner) || NO_OWNER.has(owner.toLowerCase())) throw refused('The address names no organisation or account, such as https://github.com/contoso.')
+  return `${base.baseUrl}/${owner}`
+}
+
+/** The repository's name from what a person gives: the name, `owner/name`, or an address of something in it. */
+export function githubRepositoryOf(text: string): string | null {
+  const path = /^https?:\/\//i.test(text) ? URL.parse(text)?.pathname : text
+  const parts = path?.split('/').filter(Boolean) ?? []
+  const name = (parts.length === 1 && path === text ? parts[0] : parts[1])?.replace(/\.git$/i, '')
+  return name && GITHUB_REPOSITORY.test(name) ? name : null
+}
+
+/** The base address of a GitLab: what comes before a project's path cannot be told, so a person gives it without one. */
+export function gitlabAddressOf(text: string): string {
+  const refused = (message: string) => new ConnectionProblem('address_invalid', message)
+  const url = URL.parse(withScheme(text.trim()))
+  if (!url) throw refused('The address is not a web address.')
+  url.search = ''
+  url.hash = ''
+  // GitLab's own cloud is at the top of its host; whatever follows there is a project
+  if (url.hostname.toLowerCase() === 'gitlab.com') url.pathname = '/'
+  const base = normaliseBaseUrl(url.href)
+  if ('problem' in base) throw refused(`The address ${base.problem}.`)
+  return base.baseUrl
+}
+
+/** The path of a project from what a person gives: `group/shop`, or an address of something in it. */
+export function gitlabProjectOf(text: string): string | null {
+  const path = (/^https?:\/\//i.test(text) ? URL.parse(text)?.pathname : text)?.split('/-/')[0]
+  const parts = path?.split('/').filter(Boolean).map(decoded) ?? []
+  const last = parts.length - 1
+  const names = parts.map((p, i) => (i === last ? p.replace(/\.git$/i, '') : p))
+  return names.length >= 2 && names.length <= 21 && names.every((p) => /^[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,254}$/u.test(p)) ? names.join('/') : null
+}
+
+// ── Atlassian ────────────────────────────────────────────────────────────────
+
+export type AtlassianKind = Extract<KnowledgeConnectionKind, `confluence_${string}` | `jira_${string}`>
+export const isAtlassian = (kind: KnowledgeConnectionKind): kind is AtlassianKind => kind.startsWith('confluence_') || kind.startsWith('jira_')
 export const isCloud = (kind: KnowledgeConnectionKind): kind is 'confluence_cloud' | 'jira_cloud' => kind === 'confluence_cloud' || kind === 'jira_cloud'
 export const productOf = (kind: AtlassianKind): 'Confluence' | 'Jira' => (kind.startsWith('jira_') ? 'Jira' : 'Confluence')
 
@@ -280,7 +348,7 @@ export function baseAddressOf(kind: AtlassianKind, text: string): string {
   return base.baseUrl
 }
 
-const PLACE: Readonly<Record<'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'figma' | 'azure_devops' | 'slack' | 'teams' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
+const PLACE: Readonly<Record<Exclude<KnowledgeConnectionKind, AtlassianKind> | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
   sharepoint: { read: siteOf, refused: 'This is not the address of a SharePoint site, such as https://contoso.sharepoint.com/sites/handbook.' },
   google_drive: { read: () => null, refused: 'The shared drives are those that have the service account as a member.' },
   notion: { read: () => null, refused: 'The pages are those that were shared with the connection in Notion.' },
@@ -289,6 +357,8 @@ const PLACE: Readonly<Record<'sharepoint' | 'google_drive' | 'notion' | 'relay' 
   slack: { read: () => null, refused: 'The threads are those that people save in Slack.' },
   teams: { read: () => null, refused: 'The threads are those that people save in Teams.' },
   azure_devops: { read: azureProjectOf, refused: 'This is not the name of a project in Azure DevOps, such as Shop, or an address in it.' },
+  github_issues: { read: githubRepositoryOf, refused: 'This is not the name of a repository in GitHub, such as shop, or an address in it.' },
+  gitlab_issues: { read: gitlabProjectOf, refused: 'This is not the path of a project in GitLab, such as contoso/shop, or an address in it.' },
   Confluence: { read: spaceKeyOf, refused: 'This is not the key of a space, such as HANDBOOK.' },
   Jira: { read: projectKeyOf, refused: 'This is not the key of a Jira project, such as SHOP.' },
 }
@@ -317,6 +387,7 @@ export function mayCall(kind: KnowledgeConnectionKind, config: Pick<ConnectionCo
   if (kind === 'slack') return host === SLACK_API_HOST
   if (kind === 'teams') return host === MICROSOFT_LOGIN_HOST || host === GRAPH_HOST || host === BOT_CONNECTOR_HOST
   if (kind === 'figma') return host === FIGMA_API_HOST || FIGMA_PICTURE_HOST.test(host)
+  if (kind === 'github_issues') return host === new URL(githubApi(config.address!).rest).hostname.replace(/^\[|\]$/g, '')
   const own = new URL(config.address!).hostname.replace(/^\[|\]$/g, '')
   return host === own || (isCloud(kind) && (host === ATLASSIAN_API_HOST || (kind === 'confluence_cloud' && host === ATLASSIAN_MEDIA_HOST)))
 }

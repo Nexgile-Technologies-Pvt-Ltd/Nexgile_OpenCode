@@ -379,7 +379,11 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
   if (!number) {
     if (get) {
       const wanted = { status: query.get('searchCriteria.status') ?? 'active', source: query.get('searchCriteria.sourceRefName'), target: query.get('searchCriteria.targetRefName') }
-      return listOf(c.pulls.filter((p) => (wanted.status === 'all' || p.status === wanted.status) && (!wanted.source || wanted.source === `${HEADS}${p.source}`) && (!wanted.target || wanted.target === `${HEADS}${p.target}`)).map(json))
+      const closedSince = query.get('searchCriteria.queryTimeRangeType') === 'closed' ? Date.parse(query.get('searchCriteria.minTime') ?? '') : NaN
+      const found = c.pulls.filter((p) => (wanted.status === 'all' || p.status === wanted.status) && (!wanted.source || wanted.source === `${HEADS}${p.source}`) && (!wanted.target || wanted.target === `${HEADS}${p.target}`) && !((p.closedAt ?? Infinity) < closedSince))
+      const skip = Number(query.get('$skip') ?? 0)
+      // a list has the first 400 characters of a description only
+      return listOf([...found].reverse().slice(skip, skip + Number(query.get('$top') ?? 101)).map(json).map((pr) => ({ ...pr, ...(typeof pr.description === 'string' ? { description: pr.description.slice(0, 400) } : {}) })))
     }
     if (!who.may('PullRequestContribute')) return needs('PullRequestContribute', who)
     const b = input()

@@ -38,7 +38,7 @@ import { readOnlyRow } from '../specs/authz.ts'
 import type { TrackerClient } from './client.ts'
 import { commentRuleOf } from './comments.ts'
 import { TrackerError } from './errors.ts'
-import { countHere, markGone, missingOf, rowOf, storeTickets, type StoredCounts } from './items.ts'
+import { countHere, markGone, missingOf, outsideHere, rowOf, storeTickets, type StoredCounts } from './items.ts'
 import { mayReadProject } from './places.ts'
 import { clientOf as productClient } from './products.ts'
 import { TRACKER_DUE_JOB, TRACKER_READ_JOB } from './queue.ts'
@@ -234,6 +234,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       if (over()) return 'more'
     }
     const { comments } = step
+    const outside = client.outside ? { outside: await inTx('outside', (tx) => outsideHere(tx, tracker.id)) } : {}
     // a project that reads none keeps none; while the kill switch is off, or a run began without them, those that are there stay
     const rule = commentRuleOf(tracker.config)
 
@@ -241,7 +242,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       let from = after === null ? null : { after, token: step.phase === 'reading' ? step.pageToken : null }
       let read = step.read
       for (;;) {
-        const page = await fitting((n) => client.tickets({ project: tracker.externalId, from, since: step.since, fields, ...special, comments, size: n }))
+        const page = await fitting((n) => client.tickets({ project: tracker.externalId, from, since: step.since, fields, ...special, ...outside, comments, size: n }))
         const { next } = page
         if (next && BigInt(next.after) <= BigInt(from?.after ?? -1)) throw new TrackerError('not_understood')
         const rows = page.tickets.map((t) => rowOf(t, policy, rule))
@@ -271,7 +272,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
 
     for (;;) {
       const asked = ctx.now()
-      const page = await client.ids(tracker.externalId, after)
+      const page = await client.ids(tracker.externalId, after, client.outside && (await inTx('outside', (tx) => outsideHere(tx, tracker.id))))
       const { ids, next } = page
       if (next !== null && BigInt(next) <= BigInt(after ?? -1)) throw new TrackerError('not_understood')
       const missing = await inTx('missing', (tx) => missingOf(tx, tracker.id, ids))

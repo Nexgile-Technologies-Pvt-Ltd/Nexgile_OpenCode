@@ -1576,10 +1576,10 @@ agent:
 
 ### Import from Jira or old documents
 
-`import-from-jira` (category General, BRN-6, issue #717; version 6 since #1116) brings a team's Jira project (or old documents
+`import-from-jira` (category General, BRN-6, issue #717; version 7 since GitHub Issues and GitLab Issues) brings a team's Jira project (or old documents
 such as a PRD) into the project the way 8090 recommends: the product intent as feature documents, and only the work still open as
 work items, each linked to its ticket. It has two sources: a file attached to the question, or, without a file, the
-tickets that are copied from the organisation's Jira or Azure DevOps ([below](#from-the-connection-to-jira)).
+tickets that are copied from the organisation's Jira, Azure DevOps, GitHub or GitLab ([below](#from-the-connection-to-jira)).
 
 For a file, the person attaches the export to a question (Jira's CSV export, or its JSON; a CSV or Excel file of
 [ServiceNow or Rally](#an-export-of-servicenow-or-rally); [ask-the-agent.md](ask-the-agent.md)) and chooses the skill with "/" in the question box, or says they are coming from

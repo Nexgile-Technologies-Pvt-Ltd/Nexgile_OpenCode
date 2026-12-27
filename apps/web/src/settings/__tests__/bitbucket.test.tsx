@@ -153,20 +153,20 @@ describe('a refusal', () => {
 
 describe('what works with a token', () => {
   const states = (o: Partial<Pick<GitConnection, 'host' | 'canPush' | 'scopes' | 'webhook' | 'credentialState'>>) => Object.fromEntries(bitbucketFunctions({ host: 'bitbucket.org', canPush: true, scopes: ['repository', 'repository:write', 'pullrequest', 'pullrequest:write'], webhook: true, credentialState: 'valid', ...o }).map((f) => [f.key.split('.').at(-1)!, f.state]))
-  const all: ReturnType<typeof states> = { clone: 'works', push: 'works', code: 'works', pushes: 'works', export: 'works', drift: 'works' }
+  const all: ReturnType<typeof states> = { clone: 'works', push: 'works', code: 'works', pushes: 'works', follow: 'works', export: 'works', drift: 'works' }
 
   test('what writes needs both permissions to write, a drift check the one to read pull requests and the webhook; a token whose scopes Bitbucket does not tell is taken as it is', () => {
     expect(states({})).toEqual(all)
     expect(states({ scopes: [] })).toEqual(all)
-    expect(states({ webhook: false })).toEqual({ ...all, pushes: 'later', drift: 'webhook' })
+    expect(states({ webhook: false })).toEqual({ ...all, pushes: 'later', follow: 'later', drift: 'webhook' })
     expect(states({ scopes: ['repository', 'pullrequest'], canPush: false })).toEqual({ ...all, push: 'scope', export: 'scope' })
-    expect(states({ scopes: ['repository', 'repository:write'] })).toEqual({ ...all, push: 'scope', export: 'scope', drift: 'scope' })
-    expect(states({ scopes: ['repository'], canPush: false, webhook: false })).toEqual({ ...all, push: 'scope', pushes: 'later', export: 'scope', drift: 'both' })
+    expect(states({ scopes: ['repository', 'repository:write'] })).toEqual({ ...all, push: 'scope', follow: 'scope', export: 'scope', drift: 'scope' })
+    expect(states({ scopes: ['repository'], canPush: false, webhook: false })).toEqual({ ...all, push: 'scope', pushes: 'later', follow: 'scope', export: 'scope', drift: 'both' })
     // a server has one permission for both, and no names of scopes
     const host = 'bitbucket.example.com'
     expect(states({ host, scopes: [] })).toEqual(all)
     expect(states({ host, scopes: [], canPush: false })).toEqual({ ...all, push: 'scope', export: 'scope', drift: 'scope' })
-    expect(states({ host, scopes: [], canPush: false, webhook: false })).toEqual({ ...all, push: 'scope', pushes: 'later', export: 'scope', drift: 'both' })
+    expect(states({ host, scopes: [], canPush: false, webhook: false })).toEqual({ ...all, push: 'scope', pushes: 'later', follow: 'later', export: 'scope', drift: 'both' })
     for (const credentialState of ['invalid', 'expired'] as const) expect(new Set(Object.values(states({ credentialState })))).toEqual(new Set(['token']))
   })
 
@@ -174,7 +174,7 @@ describe('what works with a token', () => {
     const shown = (o: Partial<Pick<GitConnection, 'host' | 'canPush' | 'scopes' | 'webhook' | 'credentialState'>>) => render(createElement(ConnectionFunctions, { provider: 'bitbucket', connection: { host: 'bitbucket.org', scopes: [], canPush: true, webhook: false, credentialState: 'valid', ...o } }))
     const words = (key: string) => en(`web.settings.git.${key}`)
     const cases = [shown({}), shown({ canPush: false }), shown({ credentialState: 'expired' }), shown({ scopes: ['repository'], canPush: false }), shown({ scopes: ['repository'], canPush: false, webhook: true }), shown({ host: 'bitbucket.example.com', canPush: false })]
-    for (const key of ['azure.functions.export', 'functions.worksLater', 'functions.needsWebhook']) expect(cases[0]).toContain(words(key))
+    for (const key of ['azure.functions.export', 'azure.functions.follow', 'functions.worksLater', 'functions.worksHourly', 'functions.needsWebhook']) expect(cases[0]).toContain(words(key))
     expect(cases[1]).toContain(words('bitbucket.functions.needsWrite'))
     expect(cases[2]).toContain(words('functions.needsToken'))
     expect(cases[3]).toContain(words('bitbucket.functions.needsRequestsAndWebhook'))

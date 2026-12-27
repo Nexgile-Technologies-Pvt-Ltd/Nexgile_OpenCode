@@ -84,7 +84,7 @@ export async function makeWebhook(deps: HookDeps, caller: ConnectionCaller, trac
       const tracker = await requireTracker(tx, trackerId)
       await sees(tx, tracker)
       if (tracker.state === 'disconnected') throw new ApiError('conflict', 'This project is not connected any more.', { details: { reason: 'disconnected' } })
-      if (by === 'nexgile' && !productOf(tracker.kind).webhooks) throw new ApiError('conflict', 'In Jira Data Center an administrator makes the webhook.', { details: { reason: 'by_hand_only' } })
+      if (by === 'nexgile' && !productOf(tracker.kind).webhooks) throw new ApiError('conflict', 'Somebody who may do so there makes the webhook of this tracker by hand.', { details: { reason: 'by_hand_only' } })
       return { tracker, old: (await syncOf(tx, trackerId)).hook }
     },
     { name: 'trackers.webhook_of' },

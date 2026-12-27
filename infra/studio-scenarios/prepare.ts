@@ -69,7 +69,7 @@ function settings(clientId: string): string {
   const ledgerly = (test: string) => `{ kind: http, settings: { url: http://127.0.0.1:${ports.business}/ledgerly, sign_in: { header: X-Api-Key } }, secret: { env: AGENTS_LEDGERLY_KEY }${test} }`
   const worlds = `, test: { worlds: http://127.0.0.1:${ports.business}/_dev/worlds, system: ledgerly }`
   const desk = `{ kind: servicenow, settings: { url: http://127.0.0.1:${ports.business}/servicely, sign_in: { basic: { user: ${DESK.user} } } }, secret: { env: AGENTS_SERVICELY_PASSWORD }, test: { worlds: http://127.0.0.1:${ports.business}/_dev/worlds, system: servicely } }`
-  const roles = `{ administrator: { people: [owner@acme.test] }, operator: { people: [owner@acme.test, admin@acme.test] }, approver: { people: [owner@acme.test] }, finance-lead: { people: [owner@acme.test] }, finance-head: { people: [admin@acme.test] }, service-lead: { people: [owner@acme.test] }, head-of-service: { people: [admin@acme.test] } }`
+  const roles = `{ administrator: { people: [owner@acme.test] }, operator: { people: [owner@acme.test, admin@acme.test] }, approver: { people: [owner@acme.test] }, finance-lead: { people: [owner@acme.test] }, finance-head: { people: [admin@acme.test] }, service-lead: { people: [owner@acme.test] }, head-of-service: { people: [admin@acme.test] }, manager: { people: [admin@acme.test] }, people-lead: { people: [owner@acme.test] } }`
   return `# Written by infra/studio-scenarios/prepare.ts at each start
 address: http://127.0.0.1:${PORT}
 listen: 127.0.0.1:${PORT}

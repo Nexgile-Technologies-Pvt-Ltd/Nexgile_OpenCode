@@ -16,7 +16,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
-  parsePullRequestUrl,
+  isPullRequestUrl,
   WORK_ITEM_LIMITS,
   type CloseUrgentFixBody,
   type CreateUrgentFixBody,
@@ -30,8 +30,8 @@ import { requireUnchanged } from '../../http/unchanged.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
-import type { HostProvider } from '../repo-sync/host-errors.ts'
-import { pullRequestAddressOf, pullRequestPage } from '../repo-sync/host-pages.ts'
+import { connectedPullRequest, type PullRequestRepository } from '../repo-sync/connected-pull-request.ts'
+import { pullRequestPage } from '../repo-sync/host-pages.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { readItem, type WorkItemRow } from '../work-items/records.ts'
 import { addLink, createWorkItem, setByTicket, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
@@ -58,29 +58,17 @@ const invalid = (path: string, message: string) => new ApiError('validation_fail
 
 // ── the pull request's address ──────────────────────────────────────────────
 
-export interface FixRepository {
-  id: string
-  fullName: string
-  provider: HostProvider
-  htmlUrl: string
-}
+export type FixRepository = PullRequestRepository
 
 /** The address as the host writes it. */
 export const pullRequestUrl = (repo: Pick<FixRepository, 'htmlUrl' | 'provider'>, number: number): string => pullRequestPage(repo, number) ?? repo.htmlUrl
 
 /** The connected repository an address names. 400 for no such address, 422 `repository_not_connected`. */
 async function pullRequestOf(tx: OrgTx, projectId: string, url: string): Promise<{ repo: FixRepository; number: number }> {
-  const address = pullRequestAddressOf(url)
-  if (!address) throw invalid('body.pullRequestUrl', 'is not the address of a pull request or a merge request')
-  const onGitHub = parsePullRequestUrl(url.trim().replace(/[?#].*$/, ''))
-  const repos = await tx.named('specs.urgent_fixes.repository')<FixRepository>`
-    select r.id, r.full_name as "fullName", r.provider, r.html_url as "htmlUrl"
-    from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null
-      and ((r.provider = 'github' and lower(r.full_name) = lower(${onGitHub?.repo ?? ''})) or (r.provider in ('github', 'gitlab', 'azure_devops', 'bitbucket') and lower(rtrim(r.html_url, '/')) = lower(${address.base})))
-    limit 1`
-  if (!repos[0]) throw new ApiError('repository_not_connected', undefined, { details: { repo: (onGitHub?.repo ?? address.base).slice(0, 200) } })
-  return { repo: repos[0], number: address.number }
+  const found = await connectedPullRequest(tx, projectId, url)
+  if (!found) throw invalid('body.pullRequestUrl', 'is not the address of a pull request or a merge request')
+  if (!found.repository) throw new ApiError('repository_not_connected', undefined, { details: { repo: found.named.slice(0, 200) } })
+  return { repo: found.repository, number: found.number }
 }
 
 /** The work item a person says is the fix: one of the project (400) that is not recorded yet (409). */
@@ -160,9 +148,9 @@ async function markWorkItem(tx: OrgTx, items: WorkItemsContext, actor: WorkItemA
 }
 
 async function linkPullRequest(tx: OrgTx, items: WorkItemsContext, actor: WorkItemActor, itemId: string, pr: { repo: FixRepository; number: number }): Promise<void> {
-  // the item's own pull request links are GitHub's, which SPC-12 keeps up to date; a merge request is a link like any other
-  if (pr.repo.provider === 'github') await addLink(tx, items, actor, itemId, { kind: 'pull_request', url: `https://github.com/${pr.repo.fullName}/pull/${pr.number}` })
-  else if (/^https:/i.test(pr.repo.htmlUrl)) await addLink(tx, items, actor, itemId, { kind: 'external', url: pullRequestUrl(pr.repo, pr.number), title: `!${pr.number}` })
+  const url = pr.repo.provider === 'github' ? `https://github.com/${pr.repo.fullName}/pull/${pr.number}` : pullRequestUrl(pr.repo, pr.number)
+  // a server without https has no page that an item may link to
+  if (isPullRequestUrl(url)) await addLink(tx, items, actor, itemId, { kind: 'pull_request', url })
 }
 
 interface FixNames {

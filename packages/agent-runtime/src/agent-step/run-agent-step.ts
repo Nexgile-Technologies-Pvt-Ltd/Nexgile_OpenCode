@@ -65,6 +65,9 @@ const NAME = /^[A-Za-z0-9_:.-]{1,100}$/
 const SOURCE_TOKENS = 2_048
 /** The tool that reads the text of a skill. */
 const SKILL_TOOL = 'read-skill'
+const ANSWER_NOW = 'Give your final answer now, with what you know. Where that is not enough, the answer says so.'
+const NO_CALLS_LEFT = `This call was not started: all tool calls that this step may make are used. ${ANSWER_NOW}`
+const LAST_ANSWER = `This is your last answer in this step, and no tool can be called any more. ${ANSWER_NOW}`
 
 /** A tool as the model sees it, and what a call of it does. */
 interface Offered {
@@ -118,6 +121,8 @@ class AgentStep {
   private refusals = 0
   private repairs = 0
   private repair: string | null = null
+  /** It heard that it can call no more tools, and has one more answer. */
+  private hasHeardTheEnd = false
   /** How many answers were looked at before they got out. */
   private answers = 0
   private readonly callIds = new Set<string>()
@@ -282,7 +287,12 @@ class AgentStep {
 
   private async nextAnswer(): Promise<{ answer: Answer; ended: AnswerEnd } | null> {
     const { agent } = this.request
-    const answered = await this.ask(`${this.request.key}/model-${++this.modelCalls}`, this.modelRequest(), this.counted, agent.limits.modelCalls + this.readingCalls)
+    const mostCalls = agent.limits.modelCalls + this.readingCalls
+    if (this.messages.at(-1)?.role === 'tool' && this.use.modelCalls === mostCalls - 1 && this.mayAnswerNow()) {
+      this.hasHeardTheEnd = true
+      this.messages.push({ role: 'user', text: LAST_ANSWER })
+    }
+    const answered = await this.ask(`${this.request.key}/model-${++this.modelCalls}`, this.modelRequest(), this.counted, mostCalls)
     if (answered === null) return null
     const { ended, message, usage } = answered
     const toolCalls = withUniqueCallIds(message.toolCalls, this.callIds)
@@ -294,9 +304,21 @@ class AgentStep {
       tokens: usage.input + usage.cacheRead + usage.cacheWrite + usage.output,
     }
     const hit = limitForToolCalls(this.use, agent.limits, toolCalls.length)
-    if (hit) return this.end(hit)
+    if (hit) return hit.code === 'too_many_calls' && this.mayAnswerNow() ? this.answerNow(toolCalls) : this.end(hit)
     this.use.toolCalls += toolCalls.length
     return { answer, ended }
+  }
+
+  /** Who only reads can still say what they found. Who can change something could say that it was done, so that step ends. */
+  private mayAnswerNow(): boolean {
+    return !this.hasHeardTheEnd && [...this.tools.values()].every(({ ref, helper }) => ref?.kind !== 'action' && !helper)
+  }
+
+  /** None of these calls starts. The model hears it once, so that what it has read until now is not lost. */
+  private answerNow(toolCalls: Answer['toolCalls']): Promise<{ answer: Answer; ended: AnswerEnd } | null> {
+    this.hasHeardTheEnd = true
+    for (const { callId, name } of toolCalls) this.messages.push({ role: 'tool', callId, name, text: NO_CALLS_LEFT, isError: true })
+    return this.nextAnswer()
   }
 
   /** A question beside the work of the agent, with messages of its own and without tools. */

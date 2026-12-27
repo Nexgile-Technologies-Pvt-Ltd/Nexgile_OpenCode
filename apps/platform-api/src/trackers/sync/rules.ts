@@ -7,10 +7,13 @@
  * - A value is compared as it would be here (`ours`): two statuses of Jira that both mean In progress are no change.
  * - What cannot be applied leaves the field as it is, or empty for a person nobody named, and is a problem of the pair with
  *   what the ticket says. It is tried again when either side, or the settings, change.
+ * - Where a tracker knows only open and closed, an open ticket leaves an item that is open as far as it is here,
+ *   and a closed one an item that is dropped.
  * - `known` keeps the last value of each field on both sides.
  */
 import { TrackerOwners as TrackerOwnersSchema, WORK_ITEM_LIMITS, WORK_ITEM_TICKET_FIELDS, type TrackerOwners, type WorkItemPriority, type WorkItemStatus, type WorkItemTicket, type WorkItemTicketField, type WorkItemTicketProblem } from '@nexgile/platform-client'
 import { createHash } from 'node:crypto'
+import { isOpen } from '../mapping.ts'
 
 /** What a copied ticket says. */
 export interface TicketFacts {
@@ -50,6 +53,10 @@ export interface Meanings {
   /** The member an account is; `no_access` for one who may not edit the project's items. */
   person(accountId: string): { userId: string } | 'no_access' | null
   phase(sprint: string): string | null
+  /** The tracker has one status for everything that is not closed: it does not say how far an open ticket is. */
+  onlyOpen: boolean
+  /** And one for everything that is closed, without a reason: it does not say whether the ticket was built. */
+  onlyClosed: boolean
 }
 
 /** A change of an item that its ticket asks for: only what differs. */
@@ -144,8 +151,10 @@ export function settle(owners: TrackerOwners, ticket: TicketFacts, item: ItemFac
   const sets = new Set(setsOf(owners))
 
   if (sets.has('status')) {
-    if (ticket.status !== item.status) change.status = ticket.status
-    note('status', ticket.statusName, ticket.status)
+    const saysNothing = isOpen(ticket.status) ? mean.onlyOpen && isOpen(item.status) : mean.onlyClosed && !isOpen(item.status)
+    const status = saysNothing ? item.status : ticket.status
+    if (status !== item.status) change.status = status
+    note('status', ticket.statusName, status)
   }
 
   if (sets.has('assignee')) {

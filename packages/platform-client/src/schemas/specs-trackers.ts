@@ -129,7 +129,7 @@ const Count = z.number().int().min(0)
 const Word = z.string().regex(/^[a-z][a-z0-9_]{0,59}$/)
 const ExternalId = z.string().regex(/^[\w.:-]{1,100}$/)
 /** An own field as the tracker names it, such as `customfield_10042`. */
-const FieldId = z.string().regex(/^[\w.-]{1,100}$/)
+const FieldId = z.string().regex(/^[\w.:-]{1,100}$/)
 const Name = z.string().max(255)
 const Category = z.enum(TRACKER_CATEGORIES).nullable()
 

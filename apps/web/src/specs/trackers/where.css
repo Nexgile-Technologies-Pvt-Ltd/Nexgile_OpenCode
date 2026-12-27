@@ -1,0 +1,29 @@
+/* "Where do your tickets live?" (WhereTickets.tsx) */
+.where { container-type: inline-size; display: grid; gap: .875rem; min-width: 0; padding: 1.25rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface-raised); font-size: var(--fs-label); line-height: 1.375rem; }
+.where > h3 { font-size: var(--fs-title); font-weight: 600; line-height: 1.625rem; }
+.where-choices { display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr); }
+.where-choices > label { position: relative; display: grid; align-content: center; min-height: 3.75rem; padding: .5rem .875rem; border: 1px solid var(--border-control); border-radius: .625rem; background: var(--surface-raised); cursor: pointer; overflow-wrap: anywhere; }
+.where-choices > label:hover { background: var(--surface-sunken); }
+.where-choices b { font-weight: 600; }
+.where-choices small { color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.25rem; }
+.where-choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.where-choices > label:has(:checked) { border-color: var(--product-specs); box-shadow: inset 0 0 0 1px var(--product-specs); background: var(--product-specs-tint); }
+.where-choices > label:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.where-note { color: var(--text-secondary); font-size: var(--fs-label-sm); }
+.where > dl { display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr); }
+.where > dl > div { display: grid; min-width: 0; gap: .125rem; padding: .75rem 1rem; border-radius: .625rem; background: var(--surface-sunken); }
+.where dt { color: var(--text-secondary); font-size: var(--fs-label-sm); }
+.where dd { font-weight: 600; overflow-wrap: anywhere; }
+.where-next { display: grid; justify-items: start; gap: .75rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.where-next > div { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
+.where-guide { display: inline-flex; align-items: center; gap: .375rem; min-height: 2.25rem; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+@container (min-width: 26rem) {
+  .where-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .where > dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 42rem) {
+  .where-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (forced-colors: active) {
+  .where-choices > label:has(:checked) { outline: 2px solid Highlight; }
+}

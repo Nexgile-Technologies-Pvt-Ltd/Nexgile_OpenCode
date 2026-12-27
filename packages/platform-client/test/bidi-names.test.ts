@@ -56,7 +56,7 @@ describe('bidirectional controls in names (SEC-013)', () => {
     const MAY: ReadonlyArray<[RegExp, string]> = [
       [/^specs\.approvals\.updatePolicy |^specs\.approvalTemplates\.(create|update) policy\./, 'a policy is sent whole: the server refuses a new or a changed one (approvals.integration.ts, approval-templates.integration.ts)'],
       [/^specs\.workItemStatuses\.replace /, 'the statuses are sent whole: the server refuses a new or a changed one (statuses.integration.ts)'],
-      [/^specs\.trackers\.saveMapping |^specs\.trackerSync\.update /, 'the words of the other system, as it writes them'],
+      [/^specs\.trackers\.saveMapping |^specs\.trackerSync\.update |^specs\.trackerSending\.start sync\./, 'the words of the other system, as it writes them'],
       [/^specs\.views\.\w+ query\.label$|^specs\.urgentFixes\.settings label$/, 'a label of the Git host or of the items, to find them by'],
       [/^specs\.knowledge\.speakers\.name names\[\]\.label$/, 'the speaker as the transcript says it'],
       [/^sso\.providers\.(create|update) attributeMap\.name$/, 'the name of a claim'],

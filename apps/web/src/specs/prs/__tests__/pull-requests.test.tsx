@@ -11,7 +11,7 @@ import { render, textOf } from '../../__tests__/fixtures'
 import { PrBadge } from '../PrBadge'
 import { PullRequestList } from '../PullRequestList'
 import { prSettingsProblem, PullRequestSettingsView } from '../PullRequestSettings'
-import { badgeParts, doneWithOpenPullRequest, githubSourceRef, pullRequestLinks, rescanWaitMinutes, safePullRequestUrl } from '../model'
+import { badgeParts, doneWithOpenPullRequest, pullRequestLinks, pullRequestName, pullRequestSource, rescanWaitMinutes, safePullRequestUrl } from '../model'
 
 const now = Date.parse('2026-12-03T12:00:00.000Z')
 const SCRIPT = '<script>alert(1)</script> NEX-12'
@@ -56,11 +56,26 @@ describe('model', () => {
     expect(pullRequestLinks(links).map(l => l.ref.number)).toEqual([1, 2])
   })
 
-  test('only GitHub addresses become links', () => {
-    expect(safePullRequestUrl('https://github.com/a/b/pull/1')).toBe('https://github.com/a/b/pull/1')
+  test('only the https address of a pull request, on any host, becomes a link', () => {
+    for (const url of [
+      'https://github.com/a/b/pull/1',
+      'https://gitlab.acme.test/group/sub/shop/-/merge_requests/12',
+      'https://dev.azure.com/fabrikam/Web/_git/shop/pullrequest/12',
+      'https://bitbucket.org/acme/shop/pull-requests/12',
+      'https://git.acme.test/projects/SHOP/repos/web/pull-requests/12',
+    ]) expect(safePullRequestUrl(url)).toBe(url)
     expect(safePullRequestUrl('javascript:alert(1)')).toBeNull()
-    expect(safePullRequestUrl('https://github.com.evil.test/a/b/pull/1')).toBeNull()
+    expect(safePullRequestUrl('javascript:alert(1)//a/b/pull/1')).toBeNull()
     expect(safePullRequestUrl('http://github.com/a/b/pull/1')).toBeNull()
+    expect(safePullRequestUrl('https://github.com@evil.test/a/b/pull/1')).toBeNull()
+    expect(safePullRequestUrl('https://github.com/a/b')).toBeNull()
+    expect(safePullRequestUrl('https://github.com/a/b/pull/1?"><img src=x>')).toBeNull()
+  })
+
+  test('a pull request is named as its host writes it', () => {
+    const name = (provider?: 'github' | 'gitlab' | 'azure_devops' | 'bitbucket') => pullRequestName({ provider, repo: 'acme/shop', number: 12 })
+    expect([name(), name('github'), name('bitbucket')]).toEqual(['acme/shop#12', 'acme/shop#12', 'acme/shop#12'])
+    expect([name('gitlab'), name('azure_devops')]).toEqual(['acme/shop!12', 'acme/shop!12'])
   })
 
   test('Done with an open or draft pull request', () => {
@@ -84,10 +99,11 @@ describe('model', () => {
     expect(badgeParts([pr({ state: null, checks: null, review: null }).ref])).toMatchObject({ stateKey: null })
   })
 
-  test('a GitHub history entry names its pull request; others do not', () => {
-    expect(githubSourceRef({ source: 'github', sourceRef: 'acme-dev/specs-demo#7' })).toBe('acme-dev/specs-demo#7')
-    expect(githubSourceRef({ source: 'person', sourceRef: 'acme-dev/specs-demo#7' })).toBeNull()
-    expect(githubSourceRef({ source: 'github', sourceRef: null })).toBeNull()
+  test('a history entry that a pull request made names it and its host; others do not', () => {
+    expect(pullRequestSource({ source: 'github', sourceRef: 'acme-dev/specs-demo#7' })).toEqual({ host: 'github', pr: 'acme-dev/specs-demo#7' })
+    expect(pullRequestSource({ source: 'azure_devops', sourceRef: 'fabrikam/Web/shop!7' })).toEqual({ host: 'azure_devops', pr: 'fabrikam/Web/shop!7' })
+    expect(pullRequestSource({ source: 'person', sourceRef: 'acme-dev/specs-demo#7' })).toBeNull()
+    expect(pullRequestSource({ source: 'github', sourceRef: null })).toBeNull()
   })
 
   test('re-scan wait in minutes, rounded up', () => {
@@ -115,10 +131,18 @@ describe('the item page list', () => {
     expect(html).toContain('rel="noopener noreferrer nofollow"')
   })
 
-  test('no Unlink without the right; an address other than GitHub is text', () => {
+  test('no Unlink without the right; an address that is no pull request is text', () => {
     const html = render(<PullRequestList links={[pr({ url: 'javascript:alert(1)' })]} status="in_review" canUnlink={false} now={now} onUnlink={() => {}} />)
     expect(html).not.toContain('data-pr-unlink')
     expect(html).not.toContain('href=')
+  })
+
+  test('a merge request of GitLab: its number with "!", and a link to its page', () => {
+    const html = render(<PullRequestList links={[pr({ provider: 'gitlab', repo: 'acme/shop', number: 12, url: 'https://gitlab.com/acme/shop/-/merge_requests/12' })]} status="in_review" canUnlink now={now} onUnlink={() => {}} />)
+    expect(html).toContain('href="https://gitlab.com/acme/shop/-/merge_requests/12"')
+    expect(html).toContain('data-pr="acme/shop!12"')
+    expect(textOf(html)).toContain('acme/shop!12')
+    expect(render(<PrBadge refs={[pr({ provider: 'gitlab', repo: 'acme/shop', number: 12 }).ref]} />)).toContain('aria-label="acme/shop!12, Open, Passing, Approved"')
   })
 
   test('checks that still ran when the pull request merged or closed are not called pending for ever', () => {
@@ -134,7 +158,7 @@ describe('the item page list', () => {
     const stale = render(<PullRequestList links={[pr({ staleSince: '2026-12-02T08:00:00.000Z' })]} status="in_review" canUnlink={false} now={now} onUnlink={() => {}} />)
     expect(textOf(stale)).toContain('Not reachable since Dec 2, 2026')
     const unread = render(<PullRequestList links={[pr({ title: null, state: null, checks: null, review: null, headRef: undefined, author: undefined, updatedAt: undefined })]} status="ready" canUnlink={false} now={now} onUnlink={() => {}} />)
-    expect(textOf(unread)).toContain('Not read from GitHub yet')
+    expect(textOf(unread)).toContain('Not read yet')
   })
 
   test('"Done, with an open pull request"', () => {
@@ -181,33 +205,38 @@ describe('the settings section', () => {
     expect(html).toMatch(/disabled=""[^>]*data-pr-rescan=""|data-pr-rescan=""[^>]*disabled=""/)
   })
 
-  test("RPO-2.2, a GitLab repository: its merge requests are not linked to items, and nothing there is said of GitHub", () => {
+  test('a repository of GitLab, Azure DevOps or Bitbucket: Re-scan, and why its comment cannot be written; nothing there is said of GitHub', () => {
     const view = (repositories: ProjectSettings['pullRequests']['repositories']) =>
       render(<PullRequestSettingsView settings={{ ...settings({ commentOnPr: true }, repositories), pullRequests: { lastDeliveryAt: null, repositories } }} canManage canRescan now={now} onToggle={() => {}} onRescan={() => {}} />)
-    const gitlab = repo({ fullName: 'acme/platform/api', provider: 'gitlab', canComment: false, backfilledAt: null })
-    const alone = view([gitlab])
-    expect(textOf(alone)).toContain('acme/platform/api Merge requests of this repository are not linked to items yet')
-    expect(textOf(alone)).not.toContain('GitHub')
-    expect(alone).not.toContain('data-pr-rescan=""')
-    // beside a GitHub repository, that one keeps its own line, its Re-scan and the last delivery
-    const both = view([gitlab, repo({ provider: 'github', canComment: false })])
-    expect(textOf(both)).toContain('cannot comment on pull requests in acme-dev/specs-demo:')
-    expect(textOf(both)).toContain('No delivery from GitHub in the last 7 days')
-    expect(both.match(/data-pr-rescan=""/g)).toHaveLength(1)
+    for (const provider of ['gitlab', 'azure_devops', 'bitbucket'] as const) {
+      const alone = view([repo({ fullName: 'acme/platform/api', provider, canComment: false, backfilledAt: null })])
+      const text = textOf(alone)
+      expect(text).toContain('Nexgile cannot comment in acme/platform/api: the access token of the connection may not write there.')
+      expect(text).toContain("No comment: the connection's access token may not write to it")
+      expect(text).toContain('it asks the Git host every hour')
+      expect(text).not.toContain('GitHub')
+      expect(alone).toContain('data-pr-rescan=""')
+      expect(textOf(view([repo({ provider, removed: true })]))).toContain('Not reachable: its connection can no longer read it')
+    }
+    // beside a GitHub repository, each is named with its own reason
+    const both = textOf(view([repo({ fullName: 'acme/platform/api', provider: 'gitlab', canComment: false }), repo({ provider: 'github', canComment: false })]))
+    expect(both).toContain('cannot comment on pull requests in acme-dev/specs-demo:')
+    expect(both).toContain('cannot comment in acme/platform/api:')
+    // GitHub tells of each change itself
+    expect(textOf(view([repo({ provider: 'github' })]))).not.toContain('every hour')
   })
 
-  test('a repository of another host: its requests are called pull requests, as people there do', () => {
-    for (const provider of ['azure_devops', 'bitbucket', 'generic'] as const) {
-      const text = textOf(render(<PullRequestSettingsView settings={{ ...settings({}, []), pullRequests: { lastDeliveryAt: null, repositories: [repo({ fullName: 'fabrikam/web', provider, canComment: false, backfilledAt: null })] } }} canManage canRescan now={now} onToggle={() => {}} onRescan={() => {}} />))
-      expect(text).toContain('fabrikam/web Pull requests of this repository are not linked to items yet')
-      expect(text).not.toContain('Merge requests')
-    }
+  test('a Git server that Nexgile only clones from has no pull requests to follow', () => {
+    const html = render(<PullRequestSettingsView settings={settings({ commentOnPr: true }, [repo({ fullName: 'legacy/web', provider: 'generic', canComment: false, backfilledAt: null })])} canManage canRescan now={now} onToggle={() => {}} onRescan={() => {}} />)
+    expect(textOf(html)).toContain('legacy/web Nexgile only clones from this Git server, so it has no pull requests to follow')
+    expect(html).not.toContain('data-pr-rescan=""')
+    expect(html).not.toContain('data-pr-no-comment')
   })
 
   test('no repository and no delivery yet', () => {
     const empty = { prSync: { moveItems: true, doneOnMerge: true, commentOnPr: false }, pullRequests: { lastDeliveryAt: null, repositories: [] } }
     const text = textOf(render(<PullRequestSettingsView settings={empty} canManage canRescan now={now} onToggle={() => {}} onRescan={() => {}} />))
-    expect(text).toContain('No delivery from GitHub in the last 7 days')
+    expect(text).toContain('No webhook delivery in the last 7 days')
     expect(text).toContain('Connect a repository')
   })
 })

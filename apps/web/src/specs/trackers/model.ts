@@ -49,11 +49,13 @@ const COMMENT_READING_KEYS: CommentReadingWords = {
   open: { name: 'specs.trackers.comments.open', help: 'specs.trackers.comments.openHelp' },
   all: { name: 'specs.trackers.comments.all', help: 'specs.trackers.comments.allHelp' },
 }
-const AZURE_OPEN = { name: 'specs.trackers.comments.azureOpen', help: 'specs.trackers.comments.azureOpenHelp' }
+const EVERYBODY_OPEN = { name: 'specs.trackers.comments.everybodyOpen', help: 'specs.trackers.comments.everybodyOpenHelp' }
+/** Whether whoever opens a ticket reads all its comments: Azure DevOps and GitHub have none that only some people can read. */
+const allCommentsOpen = (kind: Tracker['kind']): boolean => kind === 'azure_devops' || kind === 'github_issues'
 /** JSY-3: which comments are read with the tickets. */
-export const commentReadingKeys = (kind: Tracker['kind']): CommentReadingWords => (kind === 'azure_devops' ? { ...COMMENT_READING_KEYS, open: AZURE_OPEN } : COMMENT_READING_KEYS)
-/** Those to choose from: Azure DevOps has no comments that only some people can read. `now`: what is chosen, which always stands there. */
-export const commentReadings = (kind: Tracker['kind'], now: TrackerCommentReading): readonly TrackerCommentReading[] => TRACKER_COMMENT_READING.filter((choice) => kind !== 'azure_devops' || choice !== 'all' || now === 'all')
+export const commentReadingKeys = (kind: Tracker['kind']): CommentReadingWords => (allCommentsOpen(kind) ? { ...COMMENT_READING_KEYS, open: EVERYBODY_OPEN } : COMMENT_READING_KEYS)
+/** Those to choose from. `now`: what is chosen, which always stands there. */
+export const commentReadings = (kind: Tracker['kind'], now: TrackerCommentReading): readonly TrackerCommentReading[] => TRACKER_COMMENT_READING.filter((choice) => !allCommentsOpen(kind) || choice !== 'all' || now === 'all')
 /** Why comments are not in the copy, with how many there are. */
 export const COMMENT_OUT_KEYS: Readonly<Record<TrackerCommentLeftOut, string>> = {
   limited: 'specs.trackers.comments.outLimited',
@@ -136,7 +138,15 @@ export const FIELD_KIND_KEYS: Readonly<Record<TrackerFieldKind, string>> = {
 }
 
 /** The project's page in the tracker, or null for an address that is not `https`. */
-export const projectHref = ({ kind, address, key }: Pick<Tracker, 'kind' | 'address' | 'key'>): string | null => originalHref(`${address}/${kind === 'azure_devops' ? '' : 'browse/'}${encodeURIComponent(key)}`)
+export const projectHref = ({ kind, address, key }: Pick<Tracker, 'kind' | 'address' | 'key'>): string | null => originalHref(`${address}/${PROJECT_PAGE[kind](encodeURIComponent(key))}`)
+const PROJECT_PAGE: Readonly<Record<Tracker['kind'], (key: string) => string>> = {
+  jira_cloud: (key) => `browse/${key}`,
+  jira_datacenter: (key) => `browse/${key}`,
+  azure_devops: (key) => key,
+  github_issues: (key) => `${key}/issues`,
+  // the key is a path: the groups and the project
+  gitlab_issues: (key) => `${key.replaceAll('%2F', '/')}/-/issues`,
+}
 
 const CONFLICTS: Readonly<Record<string, string>> = {
   already_there: 'specs.trackers.errors.alreadyThere',

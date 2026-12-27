@@ -16,6 +16,8 @@ const MEAN: Meanings = {
   priority: priorityProposal,
   person: (id) => (id === 'mia' ? { userId: 'u-mia' } : id === 'eve' ? 'no_access' : null),
   phase: (name) => (name.toLowerCase() === 'sprint 7' ? 'p-7' : null),
+  onlyOpen: false,
+  onlyClosed: false,
 }
 const look = (ticket: Partial<TicketFacts>, item: Partial<ItemFacts> = {}, owners = ALL) => settle(owners, { ...TICKET, ...ticket }, { ...ITEM, ...item }, MEAN)
 /** What an item is after a change. */
@@ -37,6 +39,17 @@ describe('each field', () => {
       problems: [],
     })
     expect(look({ dueDate: null }, { dueDate: '2027-01-31' }).change).toEqual({ dueDate: null })
+  })
+
+  test('where the tracker knows only open and closed, an open ticket says nothing of an item that is open', () => {
+    const only = (status: TicketFacts['status'], item: ItemFacts['status']) => settle(ALL, { ...TICKET, status, statusName: 'Open' }, { ...ITEM, status: item }, { ...MEAN, onlyOpen: true })
+    expect(only('backlog', 'in_review')).toMatchObject({ change: {}, known: { status: { theirs: 'Open', ours: 'in_review' } } })
+    // opened again, and closed
+    expect(only('backlog', 'done').change).toEqual({ status: 'backlog' })
+    expect(only('done', 'in_review').change).toEqual({ status: 'done' })
+    // and where it has one word for closed too, a closed ticket does not make a dropped item a done one
+    const closed = (item: ItemFacts['status'], onlyClosed: boolean) => settle(ALL, { ...TICKET, status: 'done', statusName: 'Closed' }, { ...ITEM, status: item }, { ...MEAN, onlyOpen: true, onlyClosed }).change.status
+    expect([closed('canceled', true), closed('canceled', false), closed('done', true), closed('in_progress', true)]).toEqual([undefined, 'done', undefined, 'done'])
   })
 
   test('a person: the member a person named; nobody, and why, for one that nobody named or who may not edit items', () => {

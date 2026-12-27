@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Plus } from 'lucide-react'
-import { KNOWLEDGE_CHOOSABLE_KINDS, type KnowledgeConnection } from '@nexgile/platform-client'
+import { KNOWLEDGE_CHOOSABLE_KINDS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { LOCKED, Notice, PrimaryButton } from '../../pages/page-parts'
@@ -38,7 +38,7 @@ import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { ShellLink } from '../../specs/components/parts'
 import { orgGitSettingsPath } from '../../specs/paths'
 import { reportSettingsProblem } from '../settings-crash'
-import { connectionProblem, FAMILY_KEYS, familyOf, pausedKey, relayRefreshMs, type ConnectionProblem } from './connection-model'
+import { connectionProblem, FAMILY_KEYS, familyOf, kindAsked, pausedKey, relayRefreshMs, type ConnectionProblem } from './connection-model'
 import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
 import { ConnectionCard, type CardAction } from './ConnectionParts'
 import { ConnectionDaysDialog, hasColumns } from './ConnectionDaysDialog'
@@ -47,7 +47,7 @@ import { ConnectionPairDialog } from './ConnectionPairDialog'
 import { ConnectionStatesDialog, hasStates } from './ConnectionStatesDialog'
 import { PublishTargets } from './PublishTargets'
 
-type Dialog = { kind: 'connect' } | { kind: 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'remove'; connection: KnowledgeConnection }
+type Dialog = { kind: 'connect'; of?: KnowledgeConnectionKind } | { kind: 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'remove'; connection: KnowledgeConnection }
 
 const byName = (a: KnowledgeConnection, b: KnowledgeConnection) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 
@@ -70,7 +70,11 @@ export default function ConnectionsPage() {
     items: (await platform.call('specs.knowledgeConnections.list', { params: { orgId: org.orgId } })).connections,
     nextCursor: null,
   }))
-  const [dialog, setDialog] = useState<Dialog | null>(null)
+  // from a page that says what to connect: the form is open with that kind
+  const [dialog, setDialog] = useState<Dialog | null>(() => {
+    const of = kindAsked(window.location.search)
+    return of && enabled ? { kind: 'connect', of } : null
+  })
   const [notice, setNotice] = useState<string | null>(null)
   const [running, setRunning] = useState<{ id: string; action: CardAction } | null>(null)
   const [problem, setProblem] = useState<{ id: string; problem: ConnectionProblem } | null>(null)
@@ -108,6 +112,8 @@ export default function ConnectionsPage() {
 
   function close() {
     setDialog(null)
+    // the form does not open again with Back or when the page is loaded again
+    if (kindAsked(window.location.search)) window.history.replaceState(window.history.state, '', window.location.pathname)
     void list.refresh()
   }
 
@@ -197,6 +203,7 @@ export default function ConnectionsPage() {
 
       {dialog?.kind === 'connect' && (
         <ConnectDialog
+          kind={dialog.of}
           taken={taken}
           relays={relaysOn}
           onClose={close}

@@ -309,7 +309,7 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
           join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
           left join specs s on s.id = w.spec_id and s.org_id = w.org_id
         where l.org_id = ${tx.orgId} and l.kind = 'pull_request'
-          and lower(l.ref->>'repo') = lower(${repo.fullName}) and l.ref->>'number' = ${String(input.prNumber)}
+          and lower(l.ref->>'repo') = lower(${repo.fullName}) and coalesce(l.ref->>'provider', 'github') = ${repo.provider} and l.ref->>'number' = ${String(input.prNumber)}
           and l.project_id = any(${uuidArray(projectIds)}::uuid[]) and s.deleted_at is null
         order by p.key, w.number`
       const mentioned = (await mentionedItems(tx, mentionedKeys({ title: prData.title, body: prData.body, headRef: prData.headRef }), projects)).items

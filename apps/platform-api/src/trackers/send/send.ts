@@ -89,11 +89,11 @@ export async function itemAddress(tx: OrgTx, publicUrl: string, projectId: strin
 }
 
 /** The calls that change tickets, signed with the token that may write. */
-export async function openWriter(deps: ConnectionDeps, orgId: string, tracker: Pick<TrackerRow, 'kind' | 'connectionId'>, signal?: AbortSignal): Promise<TicketWriter> {
+export async function openWriter(deps: ConnectionDeps, orgId: string, tracker: Pick<TrackerRow, 'kind' | 'connectionId' | 'externalId' | 'key'>, signal?: AbortSignal): Promise<TicketWriter> {
   const connectionId = tracker.connectionId!
   const given = await deps.db.withOrg(orgId, (tx) => writerCredential(tx, deps.decryptForOrg, connectionId), { name: 'trackers.writer' })
   if (!given) throw new ConnectionProblem('credential_refused', 'There is no token that may write.')
-  return productOf(tracker.kind).writer(await openConnectionWith(deps, orgId, connectionId, given, signal))
+  return productOf(tracker.kind).writer(await openConnectionWith(deps, orgId, connectionId, given, signal), tracker)
 }
 
 export const ticketQuery = (tracker: TrackerRow) => ({ project: tracker.externalId, fields: copiedFieldsOf(tracker).map((f) => f.id), epicField: tracker.shape.epicField ?? null, sprintField: tracker.shape.sprintField ?? null, comments: false })

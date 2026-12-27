@@ -14,27 +14,12 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { copiedBoards, ownBoards, pageThere, seenThere, type Boards } from './support/own-azure-boards.ts'
 import { connected, copied, order, ownJira, SITE, ticketOf } from './support/own-jira.ts'
-import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
+import { planned, planPath } from './support/planned-spec.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const VIEWER = 'viewer@acme.test'
 const w = (key: string, values?: Record<string, string | number>) => en(`specs.plan.tickets.${key}`, { tracker: 'Jira', ...values })
 
-const REQUIREMENTS = [
-  '# Requirements Document', '', '## Introduction', '', 'Customers find their basket again on every device.', '', '## Requirements', '',
-  '### Requirement 1: The basket survives sign-in', '', '**User Story:** As a customer, I want to keep my basket, so that I need not search again.', '', '#### Acceptance Criteria', '',
-  '1. WHEN a customer signs in THE SYSTEM SHALL keep every item of the basket', '2. THE SYSTEM SHALL add an older basket to the new one', '',
-  '### Requirement 2: Prices are checked again', '', '**User Story:** As a customer, I want the right price, so that I trust the shop.', '', '#### Acceptance Criteria', '',
-  '1. WHEN a price has changed THE SYSTEM SHALL say so', '',
-].join('\n')
-const TASKS = [
-  '# Implementation Plan', '',
-  '- [ ] 1. Save the basket with the customer', '  - _Requirements: 1.1_',
-  '- [ ] 2. Add an older basket to the new one', '  - _Requirements: 1.2_', '  - _Depends: 1_',
-  '- [ ] 3. Say when a price has changed', '  - _Requirements: 2.1_', '',
-].join('\n')
-
-const planPath = (team: SpecsTeam, target: EditorSpec) => `${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug)}/plan`
 const card = (page: Page) => page.locator('[data-plan-tickets]')
 const level = (page: Page, name: 'epic' | 'story' | 'task') => page.locator(`[data-plan-tickets-field="${name}"]`)
 const chosen = (page: Page, name: 'epic' | 'story' | 'task') => level(page, name).locator('option:checked')
@@ -49,18 +34,6 @@ async function expectFits(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 800 })
 }
 
-async function planned(team: SpecsTeam, people: Parameters<typeof editorSpec>[1], key: string, upTo: 'design' | 'tasks'): Promise<EditorSpec> {
-  const target = await editorSpec(team, people, key)
-  await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
-  await seedDocument(team, target.documents.tasks!, TASKS)
-  const at = { orgId: team.orgId, specId: target.spec.id }
-  for (const phase of ['requirements', 'design', 'tasks'] as const) {
-    if (phase === 'tasks' && upTo === 'design') break
-    const view = await clientOf(team).call('specs.approvals.get', { params: at })
-    await clientOf(team).call('specs.phases.approve', { params: { ...at, phase }, body: { revision: view.phases.find(p => p.phase === phase)!.revision! } })
-  }
-  return target
-}
 const start = async (team: SpecsTeam, trackerId: string, token: string) => {
   await clientOf(team).call('specs.trackerSync.update', { params: { orgId: team.orgId, trackerId }, body: { on: true, owners: { title: 'nexgile' } } })
   await clientOf(team).call('specs.trackerSending.start', { params: { orgId: team.orgId, trackerId }, body: { credential: { token } } })

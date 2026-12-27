@@ -143,6 +143,28 @@ describe('the status', () => {
     expect(goes('in_progress', { statusId: '2', statusName: 'In Progress', state: 'in_progress' }, chosen)).toBeNull()
   })
 
+  test('GitLab without statuses says only that an item is closed: that is right for one that is dropped, and no reason is asked for', () => {
+    const [open, closed] = [status('open', 'Open', 'backlog'), status('closed', 'Closed', 'done')]
+    const gitlab = { statuses: [open, closed], forms: productOf('gitlab_issues').forms }
+    const at = (s: MeantStatus) => ({ statusId: s.id, statusName: s.name, state: s.means })
+    expect(goes('canceled', at(open), gitlab)).toMatchObject({ to: ['Closed'], byResolution: false })
+    for (const state of ['canceled', 'done'] as const) expect(goes(state, at(closed), gitlab)).toBeNull()
+    expect(goes('in_progress', at(closed), gitlab)).toMatchObject({ to: ['Open'] })
+    // with more to say it, "Done" is not said of what was dropped; and Jira has a resolution for it
+    expect(goes('canceled', at(open), { ...gitlab, statuses: [open, status('doing', 'Doing', 'in_progress'), closed] })).toMatchObject({ byResolution: true })
+    expect(goes('canceled', at(open), { statuses: [open, closed] })).toMatchObject({ byResolution: true })
+  })
+  test('where it knows only open and closed: open is right for everything that is not closed', () => {
+    const only = { statuses: [status('open', 'Open', 'backlog'), status('completed', 'Completed', 'done'), status('not_planned', 'Not planned', 'canceled')] }
+    const [open, completed] = [{ statusId: 'open', statusName: 'Open', state: 'backlog' }, { statusId: 'completed', statusName: 'Completed', state: 'done' }] as const
+    for (const state of ['backlog', 'ready', 'in_progress', 'in_review', 'blocked'] as const) {
+      expect(goes(state, open, only)).toBeNull()
+      expect(goes(state, completed, only)).toMatchObject({ to: ['Open'], closes: null })
+    }
+    expect(goes('done', open, only)).toMatchObject({ to: ['Completed'], closes: 'built' })
+    expect(goes('canceled', open, only)).toMatchObject({ to: ['Not planned'], closes: 'dropped', byResolution: false })
+  })
+
   test('nothing for it at all', () => {
     expect(goes('done', {}, { statuses: [SIMPLE[0]!] })).toEqual(['no_status'])
     expect(goes('in_progress', {}, { statuses: [SIMPLE[0]!] })).toEqual(['no_status'])

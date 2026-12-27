@@ -1,13 +1,13 @@
 ---
 name: import-from-jira
-description: "Use when the person asks to import tickets from Jira, Azure DevOps, ServiceNow or Rally, from the project's connection to Jira or Azure DevOps or from an attached export (CSV, Excel or JSON), or attaches old documents (a PRD, an old spec), or says they are coming from one of these: proposes feature documents grouped by product capability, with the requirements as suggestions and each decision in a ticket's comments as their source, then, once the person says yes, work items for the tickets that are not done, each linked to its ticket; says how many tickets were left out and why."
+description: "Use when the person asks to import tickets from Jira, Azure DevOps, GitHub Issues, GitLab Issues, ServiceNow or Rally, from the project's connection to one of the first four or from an attached export (CSV, Excel or JSON), or attaches old documents (a PRD, an old spec), or says they are coming from one of these: proposes feature documents grouped by product capability, with the requirements as suggestions and each decision in a ticket's comments as their source, then, once the person says yes, work items for the tickets that are not done, each linked to its ticket; says how many tickets were left out and why."
 category: general
-version: 6
+version: 7
 ---
 
 # Import from Jira or old documents
 
-Teams arrive with years of tickets and old documents. What matters in them is the product they describe, and the work still open. This skill reads the tickets that Nexgile copied from the organisation's Jira or Azure DevOps, or an export of Jira, ServiceNow or Rally (or old documents) attached to the question, and proposes:
+Teams arrive with years of tickets and old documents. What matters in them is the product they describe, and the work still open. This skill reads the tickets that Nexgile copied from the organisation's Jira, Azure DevOps, GitHub or GitLab, or an export of Jira, ServiceNow or Rally (or old documents) attached to the question, and proposes:
 
 1. **Feature documents**, one for each product capability the tickets describe (not one per epic, and never one per ticket), with the requirements the tickets show as their text. A capability is something a person uses the product for, such as finding products or paying: an epic that is a project or a time box ("Q3 polish") is not one, and its tickets go to the capabilities they belong to.
 2. **Then, once the person says yes, work items** for the tickets that are not done, one per ticket, each linked to its ticket and to its feature document.
@@ -20,7 +20,7 @@ This skill is the project's own copy: edit it to import the way your team does (
 
 - **Files are attached, or the person names documents:** follow steps 1 to 5 with them.
 - **No file:** call `list_tracker_items` with the project. When the answer has a copied project, follow **From the connection** at the end, which goes through it group by group. When several are copied and the person did not say which, ask with one `ask_questions` card.
-- **Neither** (nothing is copied, or you do not have the tool): ask the person to attach the export (a CSV, Excel or JSON file, or the old documents), say that an Owner or Admin of the organisation can also connect Jira or Azure DevOps in the project settings under **Tickets**, and stop.
+- **Neither** (nothing is copied, or you do not have the tool): ask the person to attach the export (a CSV, Excel or JSON file, or the old documents), say that an Owner or Admin of the organisation can also connect Jira, Azure DevOps, GitHub Issues or GitLab Issues in the project settings under **Tickets**, and stop.
 
 ## 1. Read the export
 
