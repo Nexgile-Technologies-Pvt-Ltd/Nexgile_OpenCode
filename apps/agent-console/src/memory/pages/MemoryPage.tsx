@@ -29,7 +29,7 @@ async function isGone(work: Promise<unknown>): Promise<void> {
   }
 }
 
-export function MemoryPage({ area: { id: area, roles }, id }: { area: AreaOfMe; id: string }) {
+export function MemoryPage({ area: { id: area, roles }, me, id }: { area: AreaOfMe; me: { id: string }; id: string }) {
   const texts = useTexts()
   const { t } = texts
   const { client, address } = useConsole()
@@ -68,7 +68,7 @@ export function MemoryPage({ area: { id: area, roles }, id }: { area: AreaOfMe; 
           <p className="mb-4 max-w-prose break-words text-secondary">{t('memory.of', { agent: data.agent, package: data.package })}</p>
           <ul className="max-w-3xl space-y-4">
             {data.entries.map((entry) => (
-              <OneEntry key={entry.number} area={area} memory={id} entry={entry} at={known.at} mayChange={mayChange} refresh={refresh} onDeleted={data.entries.length === 1 ? toList : refresh} />
+              <OneEntry key={entry.number} area={area} me={me} memory={id} entry={entry} at={known.at} mayChange={mayChange} refresh={refresh} onDeleted={data.entries.length === 1 ? toList : refresh} />
             ))}
           </ul>
         </>
@@ -84,6 +84,7 @@ export function MemoryPage({ area: { id: area, roles }, id }: { area: AreaOfMe; 
 
 interface OneEntryProps {
   area: string
+  me: { id: string }
   memory: string
   entry: Entry
   /** When the page heard last. */
@@ -93,12 +94,22 @@ interface OneEntryProps {
   onDeleted(): void
 }
 
-function OneEntry({ area, memory, entry: { number, versions }, at, mayChange, refresh, onDeleted }: OneEntryProps) {
+/**
+ * The version that a person has before them, from when they opened a dialog about it. A newer one does not take its place while they write: the Runtime
+ * refuses what they send then, and they read the entry again.
+ */
+function useSeen(now: Version): [seen: Version, look: () => void] {
+  const [seen, setSeen] = useState(now)
+  return [seen, () => setSeen(now)]
+}
+
+function OneEntry({ area, me, memory, entry: { number, versions }, at, mayChange, refresh, onDeleted }: OneEntryProps) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const id = useId()
   const [now, ...before] = versions as [Version, ...Version[]]
   const params = { area, memory, number: String(number) }
+  const [seen, look] = useSeen(now)
   return (
     <li aria-labelledby={id} className="rounded-lg border bg-paper px-4 py-3">
       <h2 id={id} className="mb-1 text-label font-semibold">
@@ -120,14 +131,15 @@ function OneEntry({ area, memory, entry: { number, versions }, at, mayChange, re
       )}
       {mayChange && (
         <div className="mt-3 flex flex-wrap gap-3">
-          <Correct params={params} now={now} at={at} refresh={refresh} />
+          <Correct me={me} params={params} now={now} versions={versions} at={at} refresh={refresh} />
           <ReasonDialog
             label={t('memory.delete')}
             confirmLook="danger"
-            title={t('memory.delete.title', { entry: `${number}.${now.version}` })}
+            title={t('memory.delete.title', { entry: `${number}.${seen.version}` })}
             confirm={t('memory.delete.now')}
             reasonLabel={t('memory.reason')}
-            send={(reason) => isGone(client('memory.delete_entry', { params, body: { version: now.version, reason } }))}
+            onOpen={look}
+            send={(reason) => isGone(client('memory.delete_entry', { params, body: { version: seen.version, reason } }))}
             failed={(failure) => <NotDone failure={failure} />}
             refresh={refresh}
             at={at}
@@ -143,27 +155,29 @@ function OneEntry({ area, memory, entry: { number, versions }, at, mayChange, re
   )
 }
 
-function Correct({ params, now, at, refresh }: { params: { area: string; memory: string; number: string }; now: Version; at: number | null; refresh(): void }) {
+function Correct({ me, params, now, versions, at, refresh }: { me: { id: string }; params: { area: string; memory: string; number: string }; now: Version; versions: readonly Version[]; at: number | null; refresh(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const [text, setText] = useState(now.text)
-  /** The version that the person has before them: a newer one is another text. */
-  const [seen, setSeen] = useState(now)
-  if (seen.version !== now.version) {
-    setSeen(now)
-    setText(now.text)
+  const [seen, look] = useSeen(now)
+  const open = (): void => {
+    if (seen.version !== now.version) setText(now.text)
+    look()
   }
   return (
     <ReasonDialog
       label={t('memory.correct')}
-      title={t('memory.correct.title', { entry: `${params.number}.${now.version}` })}
+      title={t('memory.correct.title', { entry: `${params.number}.${seen.version}` })}
       confirm={t('memory.correct.now')}
       confirmLook="main"
       reasonLabel={t('memory.reason')}
-      send={(reason) => client('memory.correct', { params, body: { version: now.version, text, reason } })}
+      onOpen={open}
+      send={(reason) => client('memory.correct', { params, body: { version: seen.version, text, reason } })}
       failed={(failure) => <NotDone failure={failure} />}
       refresh={refresh}
       at={at}
+      // the Runtime puts it right after the version that the person had before them, or refuses it
+      hasArrived={({ reason }) => versions.some(({ version, by, reason: why }) => version === seen.version + 1 && by?.id === me.id && why === reason)}
       said={() => t('memory.correct.done')}
       onDone={refresh}
     >

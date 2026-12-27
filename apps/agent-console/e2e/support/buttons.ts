@@ -131,6 +131,18 @@ async function release(bench: Bench, context: BrowserContext) {
   return { ...opened, one }
 }
 
+/** What an agent remembers about one customer: two entries. */
+async function memory(bench: Bench, context: BrowserContext) {
+  const { id } = await bench.tell('remembered', { value: unique('C'), texts: ['Wants letters on paper.', 'Is deaf. Never call.'] })
+  const opened = await at(bench, context, 'finance', `memory/${id}`, ['operator'])
+  const entries = async (): Promise<{ number: number; versions: unknown[] }[]> => {
+    const answer = await opened.page.request.get(`${bench.address}/api/v1/areas/finance/memory/${id}`)
+    return answer.status() === 404 ? [] : (await answer.json()).entries
+  }
+  return { ...opened, entries }
+}
+const entryOf = (page: Page, number: number): Locator => main(page).getByRole('listitem').filter({ hasText: new RegExp(`Entry ${number}\\.\\d`) })
+
 export const BUTTONS: Record<string, PressedButton> = {
   'yes to an approval': {
     route: 'approvals.decide',
@@ -503,6 +515,35 @@ export const BUTTONS: Record<string, PressedButton> = {
       const entry = main(page).getByRole('listitem').filter({ hasText: message })
       const button = (): Locator => entry.getByRole('button', { name: 'I have seen it' })
       return { page, button, shows: isGone(button), count: async () => (JSON.stringify(await get('troubles')).includes(message) ? 0 : 1) }
+    },
+  },
+  'an entry of a memory that is corrected': {
+    route: 'memory.correct',
+    hears: /^The entry is corrected\./,
+    async open(bench, context) {
+      const { page, entries } = await memory(bench, context)
+      const form = await inDialog(page, entryOf(page, 1).getByRole('button', { name: 'Correct' }), 'Why?', 'Save')
+      const written = (): Locator => dialog(page).getByLabel('What the agent remembers')
+      await written().fill('Wants mail.')
+      return { page, ...form, written, words: 'Wants mail.', shows: () => expect(entryOf(page, 1)).toContainText(/Entry 1\.2.*Wants mail\./s), count: async () => (await entries()).find(({ number }) => number === 1)!.versions.length - 1 }
+    },
+  },
+  'an entry of a memory that is deleted': {
+    route: 'memory.delete_entry',
+    hears: /^The entry is deleted\./,
+    async open(bench, context) {
+      const { page, entries } = await memory(bench, context)
+      const form = await inDialog(page, entryOf(page, 1).getByRole('button', { name: 'Delete' }), 'Why?', 'Delete it')
+      return { page, ...form, shows: isGone(() => entryOf(page, 1)), count: async () => 2 - (await entries()).length }
+    },
+  },
+  'a memory that is deleted': {
+    route: 'memory.delete',
+    hears: /^Everything in this memory is deleted\./,
+    async open(bench, context) {
+      const { page, entries } = await memory(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete everything' }), 'Why?', 'Delete everything')
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: 'Memory', exact: true })).toBeVisible(), count: async () => ((await entries()).length === 0 ? 1 : 0) }
     },
   },
   'the way out': {

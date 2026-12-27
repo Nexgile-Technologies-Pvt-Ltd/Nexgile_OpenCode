@@ -3,6 +3,6 @@ import { MemoryList } from '../memory/pages/MemoryList.tsx'
 import { MemoryPage } from '../memory/pages/MemoryPage.tsx'
 import type { ConsolePageProps } from './index.ts'
 
-export function Memory({ area, rest: [id] }: ConsolePageProps) {
-  return id === undefined ? <MemoryList area={area.id} /> : <MemoryPage key={id} area={area} id={id} />
+export function Memory({ area, me, rest: [id] }: ConsolePageProps) {
+  return id === undefined ? <MemoryList area={area.id} /> : <MemoryPage key={id} area={area} me={me} id={id} />
 }
