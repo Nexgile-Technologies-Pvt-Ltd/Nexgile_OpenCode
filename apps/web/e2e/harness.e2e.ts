@@ -33,6 +33,17 @@ test.describe('the web suite harness @smoke', () => {
     await expectNoSeriousViolations(page)
   })
 
+  test('a page has the new size as soon as its window has it, also what stands in a box with a fixed place', async ({ page, signInAs }) => {
+    await signInAs(page, 'viewer@acme.test')
+    await page.goto('/account')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    for (let i = 0; i < 12; i++) {
+      const width = [320, 1536, 390, 1280][i % 4]!
+      await page.setViewportSize({ width, height: 800 })
+      expect(await page.locator('.shell-bar').evaluate(bar => Math.round(bar.getBoundingClientRect().width)), `resize ${i}`).toBe(width)
+    }
+  })
+
   test('axe reads the colours of the page: a text too pale for its background is found', async ({ page, signInAs }) => {
     await signInAs(page, 'owner@acme.test')
     for (const path of ['/sign-in', '/account']) {
