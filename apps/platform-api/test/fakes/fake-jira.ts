@@ -80,6 +80,20 @@ export interface JiraFieldDef {
   custom: string
 }
 
+/** What the screen for a new ticket has besides the summary and the text. */
+export interface JiraCreateField {
+  /** Of an own field (`field()`), or one of Jira's: `components`, `duedate`. */
+  id: string
+  /** The types whose screen has it; every one without it. */
+  types?: string[]
+  required?: boolean
+  hasDefault?: boolean
+  /** What can be chosen, by its words; for a field with two levels with those below it. */
+  options?: Array<string | { name: string; below: string[] }>
+  /** A rule of the workflow wants it, of which the description of the screen says nothing. */
+  byRule?: boolean
+}
+
 export interface JiraSprint {
   name: string
   state?: 'closed' | 'active' | 'future'
@@ -267,6 +281,8 @@ export interface FakeJira extends SourceFake {
   status(name: string, category: JiraCategory): void
   field(field: JiraFieldDef): void
   project(key: string, name: string, options?: { readers?: JiraPerson[] | null; types?: string[]; serviceDesk?: boolean }): JiraProject
+  /** The fields of the screen for a new ticket of a project, instead of those before. */
+  createScreen(key: string, fields: JiraCreateField[]): void
   /** Who may see the project; null: everyone with an account. */
   projectReaders(key: string, readers: JiraPerson[] | null): void
   change(key: string, change: ChangeTicket): void
@@ -283,6 +299,10 @@ export interface FakeJira extends SourceFake {
   /** The tokens for the next page that were given so far are no longer good. */
   expirePages(): void
   keys(project: string): string[]
+  /** The id of a type of ticket. */
+  typeId(name: string): string
+  /** What the own fields of a ticket were given, as it came, and its components. */
+  fieldsOf(key: string): Record<string, unknown>
   /** Makes a webhook, as an administrator does by hand. */
   webhook(of: { url: string; secret?: string; project?: string }): JiraWebhook
   readonly webhooks: JiraWebhook[]
@@ -389,6 +409,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   let waiting: JiraMessage[] = []
   const people = new Map<string, JiraPerson>()
   const writes: JiraWrite[] = []
+  const screens = new Map<string, JiraCreateField[]>()
   let ways: JiraWay[] | null = null
   let priorities = ['Highest', 'High', 'Medium', 'Low', 'Lowest']
   const refused = new Map<string, string>()
@@ -694,6 +715,73 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   const fieldMeta = (id: string, name: string, required: boolean, more: Record<string, unknown> = {}) => ({ required, schema: { type: SYSTEM_FIELDS.find((f) => f.id === id)?.type ?? 'string', ...(SYSTEM_FIELDS.some((f) => f.id === id) ? { system: id } : { custom: fields.get(id)?.custom ?? 'com.atlassian.jira.plugin.system.customfieldtypes:textfield', customId: Number(id.slice(12)) || 0 }) }, name, ...(cloud ? { key: id } : { fieldId: id }), hasDefaultValue: false, operations: ['set'], ...more })
   const choices = (kind: string, names: readonly string[]) => names.map((n) => ({ ...named(kind, n), ...(kind === 'priority' ? { iconUrl: `${address}/p.svg` } : {}) }))
 
+  // ── the screen for a new ticket ──────────────────────────────────────────
+
+  const screenOf = (project: string, type: string) => (screens.get(project) ?? []).filter((f) => !f.types || f.types.includes(type))
+  /** The kind of field, by which the value has its form. */
+  const kindOf = (id: string): Pick<JiraFieldDef, 'name' | 'type' | 'items' | 'custom'> => {
+    const own = fields.get(id)
+    if (own) return own
+    const system = need(SYSTEM_FIELDS.find((f) => f.id === id), `field ${id}`)
+    return { name: system.name, type: system.type, items: system.items, custom: '' }
+  }
+  const worded = (id: string, words: string) => ({ ...named(id, words), ...(id === 'components' ? {} : { value: words, name: undefined }) })
+  const allowed = (f: JiraCreateField) => f.options?.map((o) => (typeof o === 'string' ? worded(f.id, o) : { ...worded(f.id, o.name), children: o.below.map((b) => worded(f.id, b)) }))
+  const createMeta = (f: JiraCreateField): Record<string, unknown> => {
+    const { name, type, items, custom } = kindOf(f.id)
+    const meta = fieldMeta(f.id, name, f.required === true, { hasDefaultValue: f.hasDefault === true, ...(f.options ? { allowedValues: allowed(f) } : {}) })
+    return { ...meta, fieldId: f.id, ...(cloud ? { key: f.id } : {}), schema: custom ? { type, ...(items ? { items } : {}), custom, customId: Number(f.id.slice(12)) } : { type, ...(items ? { items } : {}), system: f.id } }
+  }
+  function answerCreateMeta(request: SourceRequest, project: ProjectState, typeId: string): SourceAnswer {
+    const type = project.types.map((n) => types.get(n)!).find((t) => t.id === typeId)
+    if (!type) return errors(400, 'The issue type selected is invalid.')
+    const system = (id: string, name: string, required: boolean, hasDefaultValue: boolean, schema: Record<string, unknown>) => ({ required, schema: { ...schema, system: id }, name, ...(cloud ? { key: id } : {}), fieldId: id, hasDefaultValue, operations: ['set'] })
+    const all = [
+      { ...system('issuetype', 'Issue Type', true, false, { type: 'issuetype' }), allowedValues: [typeOf(type.name)] }, { ...system('project', 'Project', true, false, { type: 'project' }), allowedValues: [projectOf(project)] },
+      system('summary', 'Summary', true, false, { type: 'string' }), system('description', 'Description', false, false, { type: 'string' }), system('reporter', 'Reporter', true, true, { type: 'user' }),
+      ...(type.level === -1 ? [system('parent', 'Parent', true, false, { type: 'issuelink' })] : []),
+      ...(!cloud && type.level === 1 ? [{ ...fieldMeta(EPIC_NAME, 'Epic Name', true), fieldId: EPIC_NAME }] : []),
+      ...screenOf(project.key, type.name).map(createMeta),
+    ]
+    const [startAt, maxResults] = [countOf(request.url.searchParams.get('startAt'), 0, Number.MAX_SAFE_INTEGER, 0), countOf(request.url.searchParams.get('maxResults'), 50, 200)]
+    const page = all.slice(startAt, startAt + maxResults)
+    return { status: 200, body: { maxResults, startAt, total: all.length, ...(cloud ? { fields: page } : { isLast: startAt + maxResults >= all.length, values: page }) } }
+  }
+  /** Takes the fields of the screen out of what came: their values, and what is wrong with them. */
+  function screened(input: Record<string, unknown>, project: string, type: string): { rest: Record<string, unknown>; set: Pick<AddTicket, 'components' | 'fields'>; wrong: Record<string, string> } {
+    const [rest, own, wrong]: [Record<string, unknown>, Record<string, unknown>, Record<string, string>] = [{ ...input }, {}, {}]
+    let components: string[] | undefined
+    for (const f of screenOf(project, type)) {
+      const { name, type: kind, items, custom } = kindOf(f.id)
+      const value = input[f.id]
+      if (value === undefined || value === null || (Array.isArray(value) && value.length === 0)) {
+        if ((f.required || f.byRule) && !f.hasDefault) wrong[f.id] = `${name} is required.`
+        continue
+      }
+      // Jira's own ones are checked where an edit is
+      if (!custom && f.id !== 'components') continue
+      delete rest[f.id]
+      const options = allowed(f) as Array<{ id: string; value?: string; name?: string; children?: Array<{ id: string }> }> | undefined
+      const optionOf = (v: unknown) => {
+        const { id, child } = (v ?? {}) as { id?: string; child?: { id?: string } }
+        const found = options?.find((o) => o.id === id)
+        return found && (!child || found.children?.some((c) => c.id === child.id)) ? found : undefined
+      }
+      const account = (v: unknown) => [...people.values()].some((p) => (cloud ? p.accountId === (v as { accountId?: string })?.accountId : p.username === (v as { name?: string })?.name))
+      const good = kind === 'array' ? Array.isArray(value) && value.every((v) => (options ? optionOf(v) !== undefined : items === 'user' ? account(v) : typeof v === 'string' && !/\s/.test(v)))
+        : options ? optionOf(value) !== undefined
+        : kind === 'user' ? account(value)
+        : kind === 'number' ? typeof value === 'number'
+        : kind === 'date' ? typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value)
+        : kind === 'datetime' ? typeof value === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+[+-]\d{4}$/.test(value)
+        : cloud && custom.endsWith(':textarea') ? typeof textIn(value) !== 'string' : typeof value === 'string'
+      if (!good) wrong[f.id] = `Specify a valid value for ${name}`
+      else if (f.id === 'components') components = (value as unknown[]).map((v) => optionOf(v)!.name!)
+      else own[f.id] = value
+    }
+    return { rest, set: { ...(components ? { components } : {}), fields: own }, wrong }
+  }
+
   /** `/issue`, `/issue/{id}` and what is below it, as far as it is not read with a search. */
   function answerIssue(request: SourceRequest, id: string | undefined, below: string, who: JiraPerson): SourceAnswer {
     const { method } = request
@@ -704,8 +792,10 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       if (!may(who, 'CREATE_ISSUES')) return fieldErrors({ project: 'You cannot create issues in this project.' })
       const type = input.issuetype && project.types.map((n) => types.get(n)!).find((t) => t.id === input.issuetype!.id || t.name === input.issuetype!.name)
       if (!type) return fieldErrors({ issuetype: input.issuetype ? 'The issue type selected is invalid.' : 'Specify an issue type' })
-      const { project: _project, issuetype: _type, parent, [EPIC_LINK]: epicLink, [EPIC_NAME]: epicName, ...rest } = input
+      const { project: _project, issuetype: _type, parent, [EPIC_LINK]: epicLink, [EPIC_NAME]: epicName, ...given } = input
+      const { rest, set, wrong: missing } = screened(given, project.key, type.name)
       const { change, wrong } = edited(rest, who, project.key)
+      Object.assign(wrong, missing)
       if (!change.title && !wrong.summary) wrong.summary = 'You must specify a summary of the issue.'
       const above = parent ? tickets.get(Number(parent.id)) : epicLink ? byKey.get(epicLink) : undefined
       const [own, over] = [types.get(type.name)!.level, above && types.get(above.type)!.level]
@@ -714,7 +804,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       else if (!cloud && parent && own !== -1) wrong.parent = "Field 'parent' cannot be set. It is not on the appropriate screen, or unknown."
       if (!cloud && own === 1 && !epicName) wrong[EPIC_NAME] = 'Epic Name is required.'
       if (Object.keys(wrong).length > 0) return fieldErrors(wrong)
-      const key = project.addTicket({ ...(change as AddTicket), type: type.name, by: who, ...(above ? { parent: above.key } : {}) })
+      const key = project.addTicket({ ...(change as AddTicket), ...set, type: type.name, by: who, ...(above ? { parent: above.key } : {}) })
       writes.push({ key, what: 'create', said: change.title!, by: who.name })
       return { status: 201, body: linkedShort(key) }
     }
@@ -793,6 +883,12 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     const q = request.url.searchParams
     if (path === '/serverInfo') return { status: 200, body: { baseUrl: address, version: cloud ? '1001.0.0-SNAPSHOT' : '11.3.2', versionNumbers: cloud ? [1001, 0, 0] : [11, 3, 2], deploymentType: cloud ? 'Cloud' : 'Data Center', buildNumber: cloud ? 100_284 : 1_103_002, buildDate: stamp(now() - 86_400_000), serverTime: stamp(now()), scmInfo: guidOf('scm').replaceAll('-', ''), serverTitle: 'Fabrikam Jira', ...(cloud ? { defaultLocale: { locale: 'en_US' }, serverTimeZone: 'Etc/UTC' } : {}) } }
     if (path === '/myself') return inScope('read:jira-user') ? { status: 200, body: { ...userOf(who), locale: 'en_US', groups: { size: 1, items: [] }, applicationRoles: { size: 1, items: [] } } } : outOfScope()
+    const meta = /^\/issue\/createmeta\/([^/]+)\/issuetypes\/([^/]+)$/.exec(path)
+    if (meta) {
+      const project = [...projects.values()].find((p) => p.key === meta[1] || p.id === meta[1])
+      if (!inScope('read:jira-work')) return outOfScope()
+      return project && sees(project, who) && may(who, 'CREATE_ISSUES') ? answerCreateMeta(request, project, meta[2]!) : errors(cloud ? 404 : 400, 'No project could be found with that id or key.')
+    }
     const issue = /^\/issue(?:\/([^/]+)(\/[a-z]+)?)?$/.exec(path)
     if (issue) return inScope(request.method === 'GET' ? 'read:jira-work' : 'write:jira-work') ? answerIssue(request, issue[1], issue[2] ?? '', who) : outOfScope()
     if (!inScope('read:jira-work')) return outOfScope()
@@ -977,6 +1073,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       projects.set(key, project)
       return project
     },
+    createScreen: (key, wanted) => void screens.set(need(projects.get(key), `project ${key}`).key, wanted),
     projectReaders(key, readers) {
       need(projects.get(key), `project ${key}`).readers = readers
     },
@@ -1077,6 +1174,8 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     expirePages() {
       pagesFrom++
     },
+    typeId: (name) => need(types.get(name), `type ${name}`).id,
+    fieldsOf: (key) => ({ ...(ticketOf(key).components.length > 0 ? { components: ticketOf(key).components } : {}), ...ticketOf(key).fields }),
     keys: (project) => [...need(projects.get(project), `project ${project}`).tickets.values()].map((t) => t.key),
     webhook: ({ url, secret = null, project = null }: { url: string; secret?: string | null; project?: string | null }) => addWebhook({ name: 'By hand', url, events: ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted', 'comment_created', 'comment_updated', 'comment_deleted'], project, secret }),
     webhooks,

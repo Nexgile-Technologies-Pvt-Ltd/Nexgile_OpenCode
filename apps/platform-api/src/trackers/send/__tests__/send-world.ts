@@ -2,7 +2,7 @@
  * JSY-2.2 (#1091): what the integration tests of the sending share, over the world of the sync's tests: an account of Jira
  * that may write, Start and Stop, and a worker that runs every job of the trackers, whose clock a test moves.
  */
-import { TrackerChanges, TrackerSyncResult, WorkItem, type TrackerOwners, type TrackerSync } from '@nexgile/platform-client'
+import { TrackerChanges, TrackerSyncResult, WorkItem, type MakeWorkItemTicketBody, type TrackerOwners, type TrackerSync } from '@nexgile/platform-client'
 import type { FakeJira, JiraPerson } from '../../../../test/fakes/fake-jira.ts'
 import type { Answer, Person } from '../../../../test/helpers/two-orgs.ts'
 import { MetricsRegistry } from '../../../observability/metrics.ts'
@@ -153,7 +153,7 @@ export async function minutes(trackerId: string, count: number): Promise<void> {
 }
 
 export const ticketPath = (key: string, more = '') => `${itemPath(key)}/ticket${more}`
-export async function makeTicket(key: string, body: { trackerId: string; typeId: string }, who: Person = P.owner) {
+export async function makeTicket(key: string, body: MakeWorkItemTicketBody, who: Person = P.owner) {
   const a = await app.call(who, 'POST', ticketPath(key), body)
   return { status: a.status, item: a.status === 201 ? WorkItem.parse(a.body) : null, error: a.body?.error as { code: string; details?: any } | undefined }
 }

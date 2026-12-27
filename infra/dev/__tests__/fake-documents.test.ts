@@ -485,6 +485,10 @@ describe('Jira', () => {
       expect((await jira(product, '/issue', fields('SHOP'), token)).status).toBe(201)
       await own('/_dev/jira', { product, project: 'STRICT', refuse: { summary: null } })
       expect((await jira(product, '/issue', fields('STRICT'), token)).status).toBe(201)
+      await own('/_dev/jira', { product, project: 'STRICT', fields: [{ id: 'customfield_12001', name: 'Reference', type: 'string', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:textfield' }], screen: [{ id: 'customfield_12001', required: true }] })
+      expect((await jira(product, '/issue', fields('STRICT'), token)).body.errors).toEqual({ customfield_12001: 'Reference is required.' })
+      const said = await jira(product, '/issue', { fields: { ...fields('STRICT').fields, customfield_12001: 'REF-1' } }, token)
+      expect((await own('/_dev/ticket', { product, key: said.body.key })).body.fields).toEqual({ customfield_12001: 'REF-1' })
     }
   })
 

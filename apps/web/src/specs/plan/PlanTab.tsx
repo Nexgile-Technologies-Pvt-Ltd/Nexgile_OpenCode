@@ -24,7 +24,7 @@ import { specWorkItemsPath } from '../views/model/query-url'
 import { BUILD_CARD_TITLE, BuildCard, type BuildPlace } from './BuildCard'
 import { askedStories, BUILD_IN_PARAM, choosable, firstChosen, forgetBuild, keptBuild, PLAN_BUILD_PARAM, type KeptBuild } from './build-model'
 import { totalsOf } from './model'
-import { NoTickets, TicketsOption, TicketsView, useMakeTickets, useTicketsChoice } from './TicketsCard'
+import { NoTickets, TicketsOption, TicketsView, useMakeTickets, usePlanTicketFields, useTicketsChoice } from './TicketsCard'
 import { isRunning, thereNow, ticketsAt } from './tickets-model'
 import { usePlanTickets } from './use-plan-tickets'
 import { useWorkPlan } from './use-work-plan'
@@ -97,11 +97,21 @@ export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest 
   const allMade = plan !== null && totalsOf(plan).withoutItem === 0
   const { target, types } = choice
   const { make: ask } = asking
+  // who makes the work items chooses the tickets with them; the card on its own is for what comes afterwards
+  const withoutItem = plan ? totalsOf(plan).withoutItem : 0
+  const waits = rest.step !== null && rest.step.state !== 'approved'
+  const together = withoutItem > 0 && (waits ? rest.step!.actions.includes('approve') : rest.mayMake)
+  const option = together && target?.sending === true && !isRunning(target)
+  const later = rest.mayMake && !option && !(waits && withoutItem > 0 && target?.sending === true)
+  const mayAsk = target?.sending === true && !isRunning(target) && (option ? also : later && thereNow({ there: target.missing }) > 0)
+  const fields = usePlanTicketFields(client, orgId, spec.id, choice, mayAsk)
+  /** What was said of them when the button was pressed: the work items come first, and then the page has read everything again. */
+  const said = useRef<ReturnType<typeof fields.check>>(null)
   useEffect(() => {
     if (!allMade || !also || !made.current || !target || !types) return
     made.current = false
     setAlso(false)
-    void ask(target, types)
+    void ask(target, types, said.current?.fields)
   }, [allMade, also, target, types, ask])
   if (state.status === 'loading') return <SkeletonRows rows={8} label={t('specs.plan.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void reload(false)} />
@@ -120,14 +130,16 @@ export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest 
     }
   }
   const free = rest.mayMake ? choosable(state.value) : []
-  const { withoutItem } = totalsOf(state.value)
-  // those who can make the work items here choose their tickets with them; the card is for what comes afterwards
-  const waits = rest.step !== null && rest.step.state !== 'approved'
-  const together = withoutItem > 0 && (waits ? rest.step!.actions.includes('approve') : rest.mayMake)
+  /** False: a field of the tickets is still empty, and the form says which. */
+  const ready = (): boolean => {
+    said.current = option && also ? fields.check() : {}
+    return said.current !== null
+  }
   const shared = target && types && {
     targets: tickets?.targets ?? [],
     target,
     types,
+    fields,
     onTarget: (trackerId: string) => {
       asking.clear()
       choice.pick(trackerId)
@@ -137,7 +149,6 @@ export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest 
       choice.change(next)
     },
   }
-  const option = together && target?.sending === true && !isRunning(target)
   const choose = (story: string, on: boolean) => {
     setDone(null)
     const next = new Set(chosen.map(one => one.id))
@@ -151,15 +162,19 @@ export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest 
       plan={state.value}
       busy={busy}
       problem={problem}
-      onMake={() => void make()}
+      onMake={() => void (ready() && make())}
       onApprove={() => {
+        if (!ready()) return
         made.current = true
         requestApprove(spec.id, 'tasks')
       }}
       ticketsOf={ticketsOf}
-      {...(shared && option ? { option: <TicketsOption {...shared} chosen={also} tasks={withoutItem} disabled={busy} onChoose={setAlso} /> } : {})}
+      {...(shared && option ? { option: <TicketsOption {...shared} chosen={also} tasks={withoutItem} disabled={busy} onChoose={setAlso} />, hold: also && fields.state === 'reading' } : {})}
       tickets={shared
-        ? (!option || thereNow(target) > 0 || target.run !== null) && <TicketsView {...shared} place={rest} mayMake={rest.mayMake && !option && !(waits && withoutItem > 0 && target.sending)} busy={asking.busy} problem={asking.problem} onMake={() => void ask(target, types)} />
+        ? (!option || thereNow(target) > 0 || target.run !== null) && <TicketsView {...shared} place={rest} mayMake={later} busy={asking.busy} problem={asking.problem} onMake={() => {
+            const now = fields.check()
+            if (now) void ask(target, types, now.fields)
+          }} />
         : tickets?.connect && rest.mayMake && <NoTickets place={rest} />}
       {...(free.length > 0 ? { choice: { free: new Set(free.map(story => story.id)), chosen, onChoose: choose } } : {})}
       done={done}
@@ -201,12 +216,14 @@ export type PlanViewProps = Pick<PlanTabProps, 'orgSlug' | 'projectKey' | 'step'
   ticketsOf?: ReturnType<typeof ticketsAt>
   /** Whether the tickets are made with the work items: it stands above the button that makes them. */
   option?: ReactNode
+  /** The page is still finding out what the tracker wants of them. */
+  hold?: boolean
   /** What the tracker has of the plan, and what can be made there. */
   tickets?: ReactNode
 }
 
 /** What the page shows of a plan (unit tests render it with `react-dom/server`). */
-export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, problem, onMake, onApprove, choice, done, children, ticketsOf, option, tickets }: PlanViewProps) {
+export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, problem, onMake, onApprove, choice, done, children, ticketsOf, option, hold = false, tickets }: PlanViewProps) {
   const { t } = useTranslation()
   const totals = totalsOf(plan)
   const place = { orgSlug, projectKey }
@@ -262,13 +279,13 @@ export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, probl
             <div><dt><Check aria-hidden="true" size={17} strokeWidth={1.7} />{t('specs.plan.aStep')}</dt><dd>{t('specs.plan.task')}</dd></div>
           </dl>
           {option}
-          {waits && step.actions.includes('approve') && <PrimaryButton onClick={onApprove} data-plan-approve="">{t('specs.plan.approve')}</PrimaryButton>}
+          {waits && step.actions.includes('approve') && <PrimaryButton onClick={onApprove} disabled={hold} data-plan-approve="">{t('specs.plan.approve')}</PrimaryButton>}
           {waits && !step.actions.includes('approve') && <p data-plan-waits-approval="">{t('specs.plan.waitsApproval', { file: step.file })}</p>}
           {!waits && totals.withoutItem > 0 && (mayMake
             ? (
                 <div className="grid gap-2">
                   <p data-plan-new={totals.withoutItem}>{t('specs.plan.newTasks', { count: totals.withoutItem })}</p>
-                  <SecondaryButton onClick={onMake} disabled={busy} aria-busy={busy} data-plan-make="">{t(busy ? 'specs.workItems.bar.creating' : 'specs.workItems.bar.create')}</SecondaryButton>
+                  <SecondaryButton onClick={onMake} disabled={busy || hold} aria-busy={busy} data-plan-make="">{t(busy ? 'specs.workItems.bar.creating' : 'specs.workItems.bar.create')}</SecondaryButton>
                 </div>
               )
             : <p>{t('specs.plan.newTasksRead', { count: totals.withoutItem })}</p>)}

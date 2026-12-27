@@ -46,6 +46,7 @@ import { figmaHandlers } from './specs/frames/routes.ts'
 import { relayHandlers } from './relay/routes.ts'
 import { publishingHandlers } from './specs/publishing/routes.ts'
 import { trackerHandlers } from './trackers/routes.ts'
+import { ticketFieldHandlers } from './trackers/field-routes.ts'
 import { trackerLevelsHandlers } from './trackers/levels/routes.ts'
 import { trackerSendingHandlers } from './trackers/send/routes.ts'
 import { trackerSyncHandlers } from './trackers/sync/routes.ts'
@@ -123,6 +124,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...trackerSyncHandlers(deps),
     ...trackerSendingHandlers(deps),
     ...trackerLevelsHandlers(deps),
+    ...ticketFieldHandlers(deps),
     ...figmaHandlers(deps),
     ...specsSystemsHandlers(deps),
     ...publishingHandlers(deps),

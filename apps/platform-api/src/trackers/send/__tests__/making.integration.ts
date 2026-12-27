@@ -9,7 +9,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { WorkItemTicketTargets } from '@nexgile/platform-client'
+import { TicketFields, WorkItemTicketTargets } from '@nexgile/platform-client'
 import { jiraText } from '../../../../test/fakes/fake-jira.ts'
 import { A, add, answers, app, capture, clear, closeWorld, cloud, drain, openWorld, own, P, project, server, w } from '../../__tests__/trackers-world.ts'
 import { clearItems, history, item, itemPath, patch, read, set, settings, syncPath } from '../../sync/__tests__/sync-world.ts'
@@ -310,6 +310,28 @@ describe('a person makes the ticket of a work item', () => {
     const other = await item({ title: 'Another' }, null)
     expect(await targets(other)).toEqual([])
     expect((await makeTicket(other, { trackerId: id, typeId: types[0]!.id })).error?.details).toEqual({ reason: 'not_sending' })
+  })
+
+  test('a field that the project wants is asked for, goes with the ticket, and is there the next time', async () => {
+    const { id } = await ready()
+    const field = 'customfield_10401'
+    cloud.field({ id: field, name: 'Cost centre', type: 'option', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:select' })
+    cloud.createScreen('SHOP', [{ id: field, required: true, options: ['4100 Sales', '4200 Service'] }])
+    const key = await item({ title: 'Gift cards' }, null)
+    const typeId = (await targets(key))[0]!.types.find((t) => t.suggested)!.id
+    const fields = async (of: string, who = P.editor, type = typeId) => app.call(who, 'GET', `${ticketPath(of, '/fields')}?trackerId=${id}&typeId=${type}`)
+    expect((await makeTicket(key, { trackerId: id, typeId })).error?.details).toMatchObject({ reason: 'refused', words: 'Cost centre is required.' })
+    const [cost] = TicketFields.parse((await fields(key)).body).fields
+    expect(cost).toMatchObject({ id: field, name: 'Cost centre', kind: 'choice', required: true, types: [typeId], value: [] })
+    const service = cost!.options.find((o) => o.name === '4200 Service')!.id
+    expect((await makeTicket(key, { trackerId: id, typeId, fields: { [typeId]: { [field]: [service] } } }, P.editor)).status).toBe(201)
+    expect(cloud.fieldsOf('SHOP-2')).toEqual({ [field]: { id: service } })
+    const next = await item({ title: 'Vouchers' }, null)
+    expect(TicketFields.parse((await fields(next)).body).fields[0]!.value).toEqual([service])
+    expect((await fields(next, P.viewer)).status).toBe(403)
+    expect((await fields(next, P.editor, '999999')).status).toBe(400)
+    // an item that has its ticket gets no other one
+    expect((await fields(key)).body.error.details).toEqual({ reason: 'not_sending' })
   })
 
   test('pressed twice at the same moment: one ticket', async () => {

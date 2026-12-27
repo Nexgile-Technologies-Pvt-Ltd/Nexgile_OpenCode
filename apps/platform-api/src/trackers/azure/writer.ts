@@ -15,10 +15,12 @@ import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { BusyProblem, ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import { TrackerError } from '../errors.ts'
+import { putAll, type WantedField } from '../new-fields.ts'
 import { isObject, lineOf, listOf, numberIdOf, type Json } from '../jira/fields.ts'
 import type { NamedChoice, Refused, TicketWriter } from '../writer.ts'
 import { answerOf, codeOf, read, readTypes } from './client.ts'
 import { ASSIGNEE, bodyField, DESCRIPTION, DUE_FIELDS, formatOf, keyOf, PRIORITY, STATE, STEPS, TAGS, TITLE, TYPE, type AzureTypes, type TypeThere } from './fields.ts'
+import { kindsOf, LEVELS, momentOfDay, placesOf, requiredOf, wantedField, type FieldKinds } from './new-fields.ts'
 import { textThere } from './texts.ts'
 
 /** What a personal access token needs, and what the account needs in the project, by their own names. */
@@ -26,6 +28,7 @@ export const AZURE_WRITER_SCOPE = 'vso.work_write'
 export const AZURE_WRITER_PERMISSION = 'Edit work items in this node'
 
 const WORDS_CHARS = 255
+const ANSWER_BYTES = 32 * 1024 * 1024
 /** The number with which Azure DevOps refuses an account that may not write below an area. */
 const NO_PERMISSION: ReadonlySet<string> = new Set(['TF237111', 'TF401027'])
 const FIELD_OF: Readonly<Record<string, WorkItemTicketField>> = {
@@ -39,10 +42,8 @@ const PARENT = 'System.LinkTypes.Hierarchy-Reverse'
 type Change = { op: 'add' | 'replace' | 'remove'; path: string; value?: unknown }
 const set = (field: string, value: unknown): Change => ({ op: 'add', path: `/fields/${field}`, value })
 const asPatch = (method: 'POST' | 'PATCH', changes: readonly Change[]) => ({ method, headers: { 'content-type': 'application/json-patch+json' }, body: JSON.stringify(changes) })
-/** A day as it is kept there, a moment: at ten in the morning in UTC it is the same day nearly everywhere. */
-const momentOfDay = (day: string): string => `${day}T10:00:00Z`
-
-function refusedOf(res: SafeResponse): Refused {
+/** `sent`: the fields of a new work item, so that those it did not have and was refused for are known. */
+function refusedOf(res: SafeResponse, sent?: readonly string[]): Refused {
   // somebody else saved it at the same moment
   if (res.status === 409 || res.status === 412) throw new BusyProblem('too_many_requests', 'The work item is being changed.', null)
   let said: Json = {}
@@ -52,11 +53,14 @@ function refusedOf(res: SafeResponse): Refused {
     // no words then
   }
   const fields: Refused['fields'] = {}
+  const wants: string[] = []
   for (const e of listOf(isObject(said.customProperties) ? said.customProperties.RuleValidationErrors : null)) {
+    const id = lineOf(e.fieldReferenceName)
+    if (sent && id && !sent.includes(id) && !id.startsWith('System.')) wants.push(id)
     const [field, words] = [typeof e.fieldReferenceName === 'string' && Object.hasOwn(FIELD_OF, e.fieldReferenceName) ? FIELD_OF[e.fieldReferenceName] : undefined, lineOf(e.errorMessage, WORDS_CHARS)]
     if (field && words) fields[field] = words
   }
-  return { gone: res.status === 404, words: lineOf(said.message, WORDS_CHARS) ?? '', fields }
+  return { gone: res.status === 404, words: lineOf(said.message, WORDS_CHARS) ?? '', fields, ...(wants.length > 0 ? { wants } : {}) }
 }
 
 export function azureWriter(session: ConnectionSession): TicketWriter {
@@ -82,6 +86,24 @@ export function azureWriter(session: ConnectionSession): TicketWriter {
   }
   const make = (project: string, type: TypeThere, changes: readonly Change[], checked: boolean) =>
     session.request(`/${encodeURIComponent(project)}/_apis/wit/workitems/${encodeURIComponent(`$${type.name}`)}?${checked ? 'validateOnly=true&' : ''}api-version=7.1`, asPatch('POST', changes))
+  /** What each type of a project wants, the kinds of its fields, and its areas and iterations: each read once, when they are asked for. */
+  const wanted = new Map<string, Promise<unknown>>()
+  const once = <T>(what: string, ask: () => Promise<T>): Promise<T> => {
+    const known = (wanted.get(what) as Promise<T> | undefined) ?? ask()
+    wanted.set(what, known)
+    return known
+  }
+  async function wants(project: string, typeId: string, also: readonly string[] = []): Promise<WantedField[]> {
+    const type = [...(await typesIn(project)).values()].find((t) => t.id === typeId)
+    if (!type) return []
+    const inProject = `/${encodeURIComponent(project)}/_apis/wit`
+    const get = async (path: string) => read(await session.request(`${inProject}/${path}api-version=7.1`, { maxBytes: ANSWER_BYTES }))
+    const required = requiredOf(await once(`type ${project} ${typeId}`, () => get(`workitemtypes/${encodeURIComponent(type.name)}/fields?$expand=allowedValues&`)), also)
+    const kinds: FieldKinds = required.length === 0 ? new Map() : await once(`fields ${project}`, async () => kindsOf(await get('fields?')))
+    // both are paths of the project, which every type has
+    const places = await once(`places ${project}`, async () => placesOf(await get(`classificationnodes?$depth=${LEVELS}&`)))
+    return [...required.map((field) => wantedField(field, kinds)), ...places.filter((f) => has(type, f.id))]
+  }
   /** Whether a type has a field; one that does not list its fields is taken to have it. */
   const has = (type: TypeThere | undefined, field: string) => type === undefined || type.fields.size === 0 || type.fields.has(field)
 
@@ -150,12 +172,16 @@ export function azureWriter(session: ConnectionSession): TicketWriter {
 
     comment: (ticket, markdown) => change(ticket, [set('System.History', textThere(markdown, 'html'))]),
 
-    async create({ project, type: id, title, purpose, above = null }) {
+    wants,
+
+    async create({ project, type: id, title, purpose, above = null, fields = {} }) {
       const type = [...(await typesIn(project)).values()].find((t) => t.id === id)
       if (!type) return { gone: false, words: 'The project has this type of work item no more.', fields: {} }
       const text = textThere(purpose, 'html')
-      const res = await make(project, type, [set(TITLE, title), ...(text ? [set(bodyField(type, {}), text)] : []), ...(above ? [{ op: 'add' as const, path: '/relations/-', value: { rel: PARENT, url: `${session.config.address}/_apis/wit/workItems/${above.id}` } }] : [])], false)
-      if (res.status !== 200) return refusedOf(res)
+      const asked = Object.keys(fields).length === 0 ? [] : await putAll(await wants(project, id, Object.keys(fields)), fields)
+      const given = [set(TITLE, title), ...(text ? [set(bodyField(type, {}), text)] : []), ...asked.map(([field, value]) => set(field, value))]
+      const res = await make(project, type, [...given, ...(above ? [{ op: 'add' as const, path: '/relations/-', value: { rel: PARENT, url: `${session.config.address}/_apis/wit/workItems/${above.id}` } }] : [])], false)
+      if (res.status !== 200) return refusedOf(res, given.map((c) => c.path.slice('/fields/'.length)))
       const made = numberIdOf(answerOf(res).id)
       if (!made) throw new TrackerError('not_understood')
       return { id: made, key: keyOf(made) }

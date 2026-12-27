@@ -25,6 +25,16 @@ export async function ownJira(tickets = 0, types: readonly string[] = ['Epic', '
   const { id } = await order<{ id: string }>('jira', { product: 'cloud', project: key, name: `Shop ${tag}`, tickets, types, readers: [person, writer] })
   return { key, id, name: `Shop ${tag}`, token, writerToken }
 }
+/** A list to choose from that every new ticket of the project wants, and the project's components, offered to the types named; the field's id. */
+export async function wantsCostCentre(jira: { key: string }, componentsOf: readonly string[]): Promise<string> {
+  const id = `customfield_${20_000 + Math.floor(Math.random() * 900_000)}`
+  await order('jira', {
+    product: 'cloud', project: jira.key,
+    fields: [{ id, name: 'Cost centre', type: 'option', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:select' }],
+    screen: [{ id, required: true, options: ['4100 Sales', '4200 Service'] }, { id: 'components', types: componentsOf, options: ['Checkout', 'Search', 'Stock'] }],
+  })
+  return id
+}
 export type Jira = Awaited<ReturnType<typeof ownJira>>
 
 /** The same through the API, for the tests that are not about connecting. */
@@ -61,4 +71,4 @@ export async function shop(team: SpecsTeam): Promise<{ jira: Jira; projectId: st
 }
 
 /** What a ticket says in the made-up Jira. */
-export const ticketOf = (key: string) => order<{ title: string; type: string; status: string; priority: string; labels: string[]; text: string | null; comments: string[] }>('ticket', { product: 'cloud', key })
+export const ticketOf = (key: string) => order<{ title: string; type: string; status: string; priority: string; labels: string[]; text: string | null; comments: string[]; fields: Record<string, unknown> }>('ticket', { product: 'cloud', key })

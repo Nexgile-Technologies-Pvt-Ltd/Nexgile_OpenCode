@@ -1353,6 +1353,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.move` (POST /api/v1/orgs/:orgId/work-items/:key/move) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.myWork` (GET /api/v1/orgs/:orgId/work-items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.plan` (GET /api/v1/orgs/:orgId/specs/:specId/plan) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.planTicketFields` (GET /api/v1/orgs/:orgId/specs/:specId/plan/tickets/fields) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.planTickets` (GET /api/v1/orgs/:orgId/specs/:specId/plan/tickets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `specs.workItems.pullRequests` (GET /api/v1/orgs/:orgId/work-items/:key/pull-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
 | `specs.workItems.removeContext` (DELETE /api/v1/orgs/:orgId/work-items/:key/context/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
@@ -1360,6 +1361,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.removeLink` (DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.restore` (POST /api/v1/orgs/:orgId/work-items/:key/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.retryTicket` (POST /api/v1/orgs/:orgId/work-items/:key/ticket/retry) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
+| `specs.workItems.ticketFields` (GET /api/v1/orgs/:orgId/work-items/:key/ticket/fields) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.ticketTargets` (GET /api/v1/orgs/:orgId/work-items/:key/ticket) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `specs.workItems.update` (PATCH /api/v1/orgs/:orgId/work-items/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workflows.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/workflows/:workflow) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

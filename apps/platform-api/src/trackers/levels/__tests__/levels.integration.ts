@@ -8,7 +8,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { PlanTickets, SpecWorkPlan, type MakePlanTicketsBody, type PlanTicketTarget } from '@nexgile/platform-client'
+import { PlanTickets, SpecWorkPlan, TicketFields, type MakePlanTicketsBody, type PlanTicketTarget, type TicketFieldValues } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { A, add, answers, app, azureOrg, azureProject, boards, capture, clear, closeWorld, cloud, connect, drain, openWorld, own, P, project, server, w } from '../../__tests__/trackers-world.ts'
 import { audit, levelsDeps, makings, minutes, NOBODY, sending, settle, shop, SITE, start, started, stop, writerIn, writerTokens } from '../../send/__tests__/send-world.ts'
@@ -258,6 +258,99 @@ describe('Jira Cloud', () => {
   })
 })
 
+describe('fields that the project wants', () => {
+  const SELECT = 'com.atlassian.jira.plugin.system.customfieldtypes:select'
+  const TEXT = 'com.atlassian.jira.plugin.system.customfieldtypes:textfield'
+  const [COST, REFERENCE, APPROVER] = ['customfield_10301', 'customfield_10302', 'customfield_10303']
+  const fieldsOf = async (specId: string, t: PlanTicketTarget, who: Person = P.owner, types = t.chosen) => {
+    const query = new URLSearchParams({ trackerId: t.trackerId, ...Object.fromEntries(Object.entries(types).flatMap(([level, type]) => (type ? [[level, type]] : []))) })
+    return app.call(who, 'GET', `${path(specId)}/fields?${query}`)
+  }
+  const asked = async (specId: string, types?: PlanTicketTarget['chosen']): Promise<TicketFields['fields']> => {
+    const t = await target(specId)
+    const a = await fieldsOf(specId, t, P.owner, types)
+    if (a.status !== 200) throw new Error(`the fields answered ${a.status} ${a.text}`)
+    return TicketFields.parse(a.body).fields
+  }
+  const names = (t: PlanTicketTarget) => new Map(Object.values(t.types).flat().map((x) => [x.id, x.name]))
+
+  test('a person says them once, each ticket gets them, and the next spec has them ready', async () => {
+    writerIn(cloud)
+    cloud.field({ id: COST, name: 'Cost centre', type: 'option', custom: SELECT })
+    cloud.field({ id: REFERENCE, name: 'Reference', type: 'string', custom: TEXT })
+    const { id: trackerId } = await shop([])
+    cloud.createScreen('SHOP', [{ id: COST, required: true, options: ['4100 Sales', '4200 Service'] }, { id: REFERENCE, required: true, types: ['Epic'] }, { id: 'components', options: ['Checkout', 'Search'], types: ['Story', 'Task'] }])
+    const { id } = await spec(TASKS)
+    const before = await target(id)
+    expect((await fieldsOf(id, before)).body.error.details).toEqual({ reason: 'not_sending' })
+    await started(trackerId)
+
+    // without them Jira refuses the epic, and nothing is made
+    expect((await made(id)).run).toMatchObject({ state: 'stopped', made: 0, refused: [{ level: 'epic', words: 'Cost centre is required. Reference is required.' }] })
+
+    const fields = await asked(id)
+    const named = names(before)
+    expect(fields.map((f) => [f.name, f.kind, f.required, f.options.map((o) => o.name), f.types.map((t) => named.get(t)), f.value])).toEqual([
+      ['Cost centre', 'choice', true, ['4100 Sales', '4200 Service'], ['Epic', 'Story', 'Sub-task', 'Task'], []],
+      ['Reference', 'text', true, [], ['Epic'], []],
+      ['Components', 'choices', false, ['Checkout', 'Search'], ['Story', 'Task'], []],
+    ])
+    const option = (field: string, name: string) => fields.find((f) => f.name === field)!.options.find((o) => o.name === name)!.id
+    const said: Record<string, string[]> = { 'Cost centre': [option('Cost centre', '4200 Service')], Reference: ['REF-1'], Components: [option('Components', 'Search')] }
+    const values: TicketFieldValues = {}
+    for (const f of fields) for (const type of f.types) (values[type] ??= {})[f.id] = said[f.name]!
+    expect((await made(id, { fields: values })).run).toMatchObject({ state: 'done', made: 7, refused: [] })
+    const cost = { id: said['Cost centre']![0]! }
+    expect(cloud.keys('SHOP').map((key) => [cloud.see(key).type, cloud.fieldsOf(key)])).toEqual([
+      ['Epic', { [COST]: cost, [REFERENCE]: 'REF-1' }], ['Story', { [COST]: cost, components: ['Search'] }], ['Sub-task', { [COST]: cost }], ['Sub-task', { [COST]: cost }], ['Story', { [COST]: cost, components: ['Search'] }], ['Sub-task', { [COST]: cost }], ['Task', { [COST]: cost, components: ['Search'] }],
+    ])
+
+    // the next spec: what was said is there, except a choice that Jira no longer has
+    cloud.createScreen('SHOP', [{ id: COST, required: true, options: ['4300 Law', '4200 Service'] }, { id: 'components', options: ['Checkout'], types: ['Story', 'Task'] }])
+    const next = await spec([], 'Returns')
+    expect((await asked(next.id)).map((f) => [f.name, f.value])).toEqual([['Cost centre', said['Cost centre']!], ['Components', []]])
+    // only what is made: a level without a ticket wants nothing
+    const { chosen } = await target(next.id)
+    expect((await asked(next.id, { epic: null, story: chosen.story, task: null }))[0]!.types.map((t) => named.get(t))).toEqual(['Story'])
+  })
+
+  test('one that only a rule of the workflow wants is asked for after the first refusal; a person is chosen among those that the tickets know', async () => {
+    writerIn(cloud)
+    cloud.field({ id: REFERENCE, name: 'Reference', type: 'string', custom: TEXT })
+    cloud.field({ id: APPROVER, name: 'Approver', type: 'user', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:userpicker' })
+    const ada = cloud.person('Ada Approver', 'ada@fabrikam.test')
+    const { id: trackerId } = await shop([])
+    cloud.createScreen('SHOP', [{ id: REFERENCE, types: ['Epic'], byRule: true }, { id: APPROVER, types: ['Epic'], required: true }])
+    await started(trackerId)
+    const { id } = await spec([])
+    // nobody has a ticket yet, so there is nobody to choose
+    expect((await asked(id)).map((f) => [f.name, f.kind])).toEqual([['Approver', 'other']])
+    expect((await made(id)).run!.refused[0]!.words).toBe('Reference is required. Approver is required.')
+    cloud.project('SHOP', 'Shop').addTicket({ title: 'Of a person', type: 'Task', assignee: ada })
+    await minutes(trackerId, 10)
+    const fields = await asked(id)
+    expect(fields.map((f) => [f.name, f.kind, f.options.map((o) => o.name)])).toEqual([['Reference', 'text', []], ['Approver', 'person', ['Ada Approver']]])
+    const { chosen } = await target(id)
+    expect((await made(id, { fields: { [chosen.epic!]: { [REFERENCE]: ['REF-2'], [APPROVER]: [fields[1]!.options[0]!.id] } } })).run).toMatchObject({ state: 'done', refused: [] })
+    expect(cloud.keys('SHOP').map((key) => cloud.fieldsOf(key)).find((f) => REFERENCE in f)).toEqual({ [REFERENCE]: 'REF-2', [APPROVER]: { accountId: ada.accountId } })
+  })
+
+  test('who may not change work items does not see them, a type that is none is refused, and a Jira that does not answer is said', async () => {
+    writerIn(cloud)
+    const { id: trackerId } = await shop([])
+    await started(trackerId)
+    const { id } = await spec([])
+    const t = await target(id)
+    expect((await fieldsOf(id, t, P.viewer)).status).toBe(403)
+    expect((await fieldsOf(id, t, P.owner, { ...t.chosen, epic: '999999' })).status).toBe(400)
+    expect((await fieldsOf(id, { ...t, trackerId: crypto.randomUUID() })).body.error.details).toEqual({ reason: 'not_sending' })
+    server.fail({ path: 'createmeta' }, { kind: 'status', status: 503 })
+    expect((await fieldsOf(id, t)).body.error.details).toEqual({ reason: 'unreachable' })
+    const many = await make(id, { fields: { [t.chosen.epic!]: { [REFERENCE]: Array.from({ length: 50 }, () => 'x'.repeat(2_000)), more: Array.from({ length: 5 }, () => 'x'.repeat(2_000)) } } })
+    expect(many.status).toBe(400)
+  })
+})
+
 describe('the tickets of a spec afterwards', () => {
   test('follow its title, its text and what became of its tasks; a change in Jira is put right', async () => {
     writerIn(cloud)
@@ -384,7 +477,12 @@ describe('the other trackers', () => {
     const before = await target(id)
     const name = (level: 'epic' | 'story' | 'task') => before.types[level].find((x) => x.id === before.chosen[level])?.name
     expect([before.kind, name('epic'), name('story'), name('task'), before.parts]).toEqual(['azure_devops', 'Feature', 'User Story', 'Task', []])
-    expect((await made(id)).run).toMatchObject({ state: 'done', made: 7, refused: [] })
+    // the board of a team shows what is in its area only
+    boards.places('Web shop', { areas: ['Checkout'] })
+    const wants = await app.call(P.owner, 'GET', `${path(id)}/fields?${new URLSearchParams({ trackerId: t.id, epic: before.chosen.epic!, story: before.chosen.story!, task: before.chosen.task! })}`)
+    expect(TicketFields.parse(wants.body).fields).toEqual([{ id: 'System.AreaPath', name: 'Area', kind: 'choice', required: false, types: Object.values(before.chosen) as string[], options: [{ id: 'Web shop', name: 'Web shop' }, { id: 'Web shop\\Checkout', name: 'Web shop\\Checkout' }], value: [] }])
+    const fields = Object.fromEntries(Object.values(before.chosen).map((type) => [type!, { 'System.AreaPath': ['Web shop\\Checkout'] }]))
+    expect((await made(id, { fields })).run).toMatchObject({ state: 'done', made: 7, refused: [] })
     const { tickets } = await look(id)
     const idOf = (key: string) => Number(key.slice(1))
     const [epic, card, receipt] = tickets.slice(0, 3).map((x) => idOf(x.key))
@@ -392,5 +490,6 @@ describe('the other trackers', () => {
       ['epic', '', 'Checkout', null], ['story', '1', 'Pay by card', epic!], ['story', '2', 'Get a receipt', epic!],
       ['task', keys[0]!, 'Card form', card!], ['task', keys[1]!, 'Refusals', card!], ['task', keys[2]!, 'Receipt mail', receipt!], ['task', keys[3]!, 'Turn it on', epic!],
     ])
+    expect(new Set(tickets.map((x) => boards.fieldsOf(idOf(x.key))['System.AreaPath']))).toEqual(new Set(['Web shop\\Checkout']))
   })
 })

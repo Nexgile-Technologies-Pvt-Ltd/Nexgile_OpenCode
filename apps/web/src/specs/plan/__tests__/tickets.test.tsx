@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type PlanTicketTarget } from '@nexgile/platform-client'
 import { render as html } from '../../__tests__/fixtures'
+import type { TicketFieldsForm } from '../../trackers/use-ticket-fields'
 import { NoTickets, TicketsOption, TicketsView, type TicketsViewProps } from '../TicketsCard'
 import { askProblem, firstTarget, missingWith, nextLook, runProblem, ticketsAt, withType } from '../tickets-model'
 
@@ -13,8 +14,9 @@ const target = (over: Partial<PlanTicketTarget> = {}): PlanTicketTarget => ({
 })
 const run = (over: Partial<NonNullable<PlanTicketTarget['run']>>): NonNullable<PlanTicketTarget['run']> => ({ state: 'making', askedBy: 'Eddie Editor', askedAt: '2026-12-27T08:00:00.000Z', made: 0, waitsUntil: null, problem: null, refused: [], ...over })
 const nothing = () => {}
+const fields: TicketFieldsForm = { state: 'none', fields: [], value: () => [], say: nothing, isMissing: () => false, refused: 0, check: () => ({}), again: nothing }
 const view = (one: PlanTicketTarget, over: Partial<TicketsViewProps> = {}) =>
-  html(<TicketsView place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} targets={[one]} target={one} types={one.chosen} mayMake busy={false} problem={null} onTarget={nothing} onTypes={nothing} onMake={nothing} {...over} />)
+  html(<TicketsView place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} targets={[one]} target={one} types={one.chosen} fields={fields} mayMake busy={false} problem={null} onTarget={nothing} onTypes={nothing} onMake={nothing} {...over} />)
 
 describe('what is chosen', () => {
   test('a level without a type makes no ticket', () => {
@@ -118,7 +120,7 @@ describe('the card', () => {
 })
 
 test('beside the approval it is one choice, and counts the work items that are made with it', () => {
-  const option = (on: boolean) => html(<TicketsOption targets={[target()]} target={target({ missing: { epic: 1, story: 4, task: 0 } })} types={chosen} onTarget={nothing} onTypes={nothing} chosen={on} tasks={6} disabled={false} onChoose={nothing} />)
+  const option = (on: boolean) => html(<TicketsOption targets={[target()]} target={target({ missing: { epic: 1, story: 4, task: 0 } })} types={chosen} fields={fields} onTarget={nothing} onTypes={nothing} chosen={on} tasks={6} disabled={false} onChoose={nothing} />)
   expect(option(false)).toContain('Make them in Jira, too')
   expect(option(false)).not.toContain('<select')
   expect(option(true)).toContain('11 tickets would be made.')

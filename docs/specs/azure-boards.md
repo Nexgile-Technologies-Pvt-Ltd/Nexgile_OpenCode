@@ -98,6 +98,10 @@ may write in the project, without making a work item. When the rules of your pro
 process, and each task a **Task** under its story. You can choose other types. Azure DevOps lets every type stand under another one, so a
 task goes under its story also when it is no **Task**.
 
+**The fields that your project wants** are asked for [above the button](jira.md#fields-that-your-project-wants), as for Jira: those that
+your process requires and that have no default. **Optional** has the **Area** and the **Iteration**. The board of a team shows only
+what is in its area, so choose it here when your project has areas. Without it a new work item is in the project itself.
+
 ## How much it reads
 
 It asks for the numbers of the work items first and then for 200 of them in a call, 20,000 numbers at most in one question. A project of

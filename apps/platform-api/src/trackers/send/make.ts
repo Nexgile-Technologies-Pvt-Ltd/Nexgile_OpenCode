@@ -19,6 +19,7 @@ import { addLink, requireRoomForLink, type WorkItemActor, type WorkItemsContext 
 import { ticketAddress } from '../client.ts'
 import { typeOf } from '../mapping.ts'
 import { mappingOf } from '../mappings.ts'
+import { rememberValues, rememberWants } from '../new-fields.ts'
 import { clientOf } from '../products.ts'
 import { connectionProblem } from '../read.ts'
 import { trackersOf, type TrackerRow } from '../store.ts'
@@ -43,7 +44,7 @@ const conflict = (reason: string, message: string, more: Record<string, unknown>
 const TYPE_OF: Readonly<Record<WorkItemType, TrackerTypeTarget>> = { feature: 'story', bug: 'bug', chore: 'task', test: 'task', docs: 'task' }
 
 /** The projects that take new tickets of the item: kept in step, sent to, and with a token that may write. */
-async function targetsOf(tx: OrgTx, item: WorkItemRow): Promise<TrackerRow[]> {
+export async function targetsOf(tx: OrgTx, item: WorkItemRow): Promise<TrackerRow[]> {
   if (item.ticket || item.status === 'canceled' || !(await findOpenProject(tx, item.projectId))) return []
   const out: TrackerRow[] = []
   for (const tracker of await trackersOf(tx, item.projectId)) {
@@ -54,7 +55,7 @@ async function targetsOf(tx: OrgTx, item: WorkItemRow): Promise<TrackerRow[]> {
   return out
 }
 /** A sub-task needs a ticket that it is a part of, and an epic is a feature here. */
-const typesOf = (tracker: TrackerRow) => (tracker.shape.types ?? []).filter((t) => t.level === 'item')
+export const typesOf = (tracker: TrackerRow) => (tracker.shape.types ?? []).filter((t) => t.level === 'item')
 
 export async function ticketTargets(tx: OrgTx, item: WorkItemRow): Promise<WorkItemTicketTargets> {
   const targets: WorkItemTicketTargets['targets'] = []
@@ -91,9 +92,12 @@ export async function makeTicket(deps: MakeDeps, c: WorkItemsContext, actor: Wor
   let made: { id: string; key: string }
   try {
     const writer = await openWriter(deps.connections, orgId, tracker, signal)
-    const answer = await writer.create({ project: tracker.externalId, type: body.typeId, title, purpose })
+    const answer = await writer.create({ project: tracker.externalId, type: body.typeId, title, purpose, fields: body.fields && Object.hasOwn(body.fields, body.typeId) ? body.fields[body.typeId]! : {} })
     if (!('id' in answer)) {
-      await inTx('make_refused', (tx) => noteMade(tx, tracker.id, itemId, null))
+      await inTx('make_refused', async (tx) => {
+        await noteMade(tx, tracker.id, itemId, null)
+        await rememberWants(tx, tracker.id, body.typeId, answer.wants ?? [])
+      })
       throw conflict('refused', 'The tracker did not make the ticket.', { words: answer.words })
     }
     made = answer
@@ -110,6 +114,7 @@ export async function makeTicket(deps: MakeDeps, c: WorkItemsContext, actor: Wor
 
   await inTx('make_link', async (tx) => {
     await noteMade(tx, tracker.id, itemId, made.id)
+    await rememberValues(tx, tracker.id, body.fields ?? {})
     const item = await readItem(tx, itemId)
     if (!item) return
     await addLink(tx, c, actor, itemId, { kind: 'external', url: ticketAddress(tracker.address, made.key) })

@@ -156,6 +156,9 @@ export function githubWriter(session: ConnectionSession, project: { externalId: 
       return res.status === 201 ? null : refusedOf(res)
     },
 
+    // an issue needs its title only: the forms of a repository are for people who fill them in there
+    wants: () => Promise.resolve([]),
+
     async create({ type: id, title, purpose, above = null }) {
       const type = typesOf((await shape()).shape).find((t) => t.id === id)
       if (!type) return { gone: false, words: 'The repository has this type of issue no more.', fields: {} }

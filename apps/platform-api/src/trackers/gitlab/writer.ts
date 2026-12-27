@@ -157,6 +157,9 @@ export function gitlabWriter(session: ConnectionSession, project: { externalId: 
       return isRefused(answer) ? answer : null
     },
 
+    // an issue needs its title only
+    wants: () => Promise.resolve([]),
+
     async create({ type: id, title, purpose, above = null }) {
       const { shape, group } = await there()
       const type = shape.types.find((t) => t.id === id)

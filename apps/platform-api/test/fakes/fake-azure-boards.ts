@@ -128,6 +128,10 @@ export interface FakeAzureBoards {
   renameType(project: string, from: string, to: string): void
   /** Names a field of the customer's own, for every type of the project. */
   field(project: string, reference: string, name: string, type: string): void
+  /** A field that a new work item of a type has to have. `byRule`: a rule of the process says so, and the type does not tell it. */
+  demand(project: string, type: string, reference: string, of?: { allowed?: string[]; hasDefault?: string; byRule?: boolean }): void
+  /** Areas or iterations below the project, each as `Web\\Checkout`; those above one are made with it. */
+  places(project: string, of: { areas?: string[]; iterations?: string[] }): void
   /** Answers its id. */
   add(project: string, item: AddWorkItem): number
   /** Many work items in one call, a year apart from the first to the last, whose ids are `step` apart (1). */
@@ -145,6 +149,10 @@ export interface FakeAzureBoards {
   remove(id: number): void
   restore(id: number): void
   see(id: number): AzureItemView
+  /** Every field of a work item, by its reference name. */
+  fieldsOf(id: number): Record<string, unknown>
+  /** The reference name of a type. */
+  typeId(project: string, name: string): string
   /** The work item above it. */
   parentOf(id: number): number | null
   /** A field that nobody can change from now on, with what a rule says; null: again. */
@@ -247,6 +255,11 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
   const subscriptions: Subscription[] = []
   const writes: AzureWrite[] = []
   const refused = new Map<string, string>()
+  /** By `project type`, and the field there. */
+  const demands = new Map<string, Map<string, { allowed?: string[]; hasDefault?: string; byRule?: boolean }>>()
+  const demandsOf = (project: string, type: string) => demands.get(`${project} ${type}`) ?? new Map<string, { allowed?: string[]; hasDefault?: string; byRule?: boolean }>()
+  /** By `project area`: the paths below the project. */
+  const places = new Map<string, Set<string>>()
   const administrators = new Map<string, boolean>()
   let waiting: AzureMessage[] = []
   let last = 0
@@ -430,6 +443,16 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
       url: `${at}/workItemTypes/${encodeURIComponent(t.name)}`,
     }
   }
+  /** A root of the areas or the iterations, with what is below it as deep as was asked for. */
+  function treeOf(project: BoardsProject, kind: 'area' | 'iteration', depth: number): Json {
+    const paths = [...(places.get(`${project.id} ${kind}`) ?? [])]
+    const node = (path: string[], left: number): Json => {
+      const below = paths.map((p) => p.split('\\')).filter((p) => p.length === path.length + 1 && path.every((x, i) => p[i] === x))
+      const [name, at] = [path.at(-1) ?? project.name, [project.name, kind === 'area' ? 'Area' : 'Iteration', ...path]]
+      return { id: Number.parseInt(guidOf(at.join('\\')).slice(0, 6), 16), identifier: guidOf(at.join('/')), name, structureType: kind, hasChildren: below.length > 0, ...(left > 0 && below.length > 0 ? { children: below.map((p) => node(p, left - 1)) } : {}), path: `\\${at.join('\\')}`, url: `${base}/${project.id}/_apis/wit/classificationNodes/${kind === 'area' ? 'Areas' : 'Iterations'}${path.map((p) => `/${encodeURIComponent(p)}`).join('')}` }
+    }
+    return node([], depth)
+  }
   const waysFrom = (t: FakeType, state: string): string[] => {
     if (t.ways?.[state]) return t.ways[state]
     const others = t.states.map((s) => s.name).filter((name) => name !== state)
@@ -576,6 +599,16 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
     const title = now[FIELD.title]
     if (typeof title !== 'string' || title.trim() === '') return broken(FIELD.title, 'Required, InvalidEmpty')
     if (title.length > 255) return broken(FIELD.title, 'InvalidTooLong')
+    if (!item) for (const [field, d] of demandsOf(project.id, type.name)) {
+      if (now[field] === undefined || now[field] === null || now[field] === '') {
+        if (d.hasDefault === undefined) return broken(field, 'Required, InvalidEmpty')
+        set[field] = d.hasDefault
+      } else if (d.allowed && !d.allowed.includes(String(now[field]))) return broken(field, 'LimitedToValues, InvalidListValue')
+    }
+    for (const [field, kind] of [[FIELD.area, 'area'], [FIELD.iteration, 'iteration']] as const) {
+      const path = set[field]
+      if (path !== undefined && path !== project.name && !places.get(`${project.id} ${kind}`)?.has(String(path).slice(project.name.length + 1))) return failed(400, `TF401347: Invalid tree name given for work item -1, field '${field}'.`, 'WorkItemTrackingTreeNodeNotFoundException')
+    }
     const priority = now[FIELD.priority]
     if (priority !== undefined && priority !== null && ![1, 2, 3, 4].includes(Number(priority))) return broken(FIELD.priority, 'LimitedToValues, InvalidListValue')
     const from = item?.fields[FIELD.state]
@@ -666,6 +699,13 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
         const type = typeIn(project.id, id)
         if (!type) return failed(404, `VS402323: Work item type ${id} does not exist in project ${project.name} or you do not have permission to access it.`, 'WorkItemTypeNotFoundException')
         if (sub?.toLowerCase() === 'states') return listOf(type.states.map((s) => ({ name: s.name, color: 'b2b2b2', category: s.category })))
+        if (sub?.toLowerCase() === 'fields' && !more) {
+          const [known, wants, all] = [processOf(project.id).fields, demandsOf(project.id, type.name), /allowedValues|all/i.test(query.get('$expand') ?? '')]
+          return listOf(type.fields.map((f) => {
+            const d = wants.get(f)
+            return { ...(all ? { allowedValues: d?.allowed ?? (f === FIELD.priority ? ['1', '2', '3', '4'] : f === FIELD.state ? type.states.map((s) => s.name) : []) } : {}), defaultValue: d?.hasDefault ?? (f === FIELD.priority ? '2' : f === FIELD.state ? type.states[0]!.name : null), helpText: '', alwaysRequired: f === FIELD.title || f === FIELD.state || f === FIELD.area || f === FIELD.iteration || (d !== undefined && !d.byRule), dependentFields: [], name: known[f]?.[0] ?? f, referenceName: f, url: `${base}/${project.id}/_apis/wit/fields/${f}` }
+          }))
+        }
         if (sub?.toLowerCase() === 'fields' && more) {
           const field = type.fields.find((f) => same(f, more))
           if (!field) return failed(404, `TF51535: Cannot find field ${more}.`, 'WorkItemTrackingFieldDefinitionNotFoundException')
@@ -673,6 +713,11 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
           return { status: 200, body: { ...(/allowedValues|all/i.test(query.get('$expand') ?? '') ? { allowedValues: values } : {}), defaultValue: field === FIELD.priority ? '2' : null, helpText: '', alwaysRequired: field === FIELD.title, dependentFields: [], referenceName: field, name: FIELDS[field]?.[0] ?? field, url: `${base}/${project.id}/_apis/wit/workItemTypes/${encodeURIComponent(type.name)}/fields/${field}` } }
         }
         return { status: 200, body: typeJson(project, type) }
+      }
+      case 'classificationnodes': {
+        if (!project) return nowhere()
+        const depth = Number(query.get('$depth') ?? 0)
+        return listOf([treeOf(project, 'area', depth), treeOf(project, 'iteration', depth)])
       }
       case 'wiql':
         return request.method === 'POST' ? wiql(request, who, project) : nowhere()
@@ -739,6 +784,17 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
       const process = processOf(need(projectBy(project), `project ${project}`).id)
       process.fields[reference] = [name, type]
       for (const t of process.types) t.fields.push(reference)
+    },
+    demand(project, type, reference, of = {}) {
+      const at = need(projectBy(project), `project ${project}`).id
+      const { name } = need(typeIn(at, type), `type ${type}`)
+      demands.set(`${at} ${name}`, new Map([...demandsOf(at, name), [reference, of]]))
+    },
+    places(project, { areas = [], iterations = [] }) {
+      const at = need(projectBy(project), `project ${project}`).id
+      const withAbove = (paths: string[]) => new Set(paths.flatMap((p) => p.split('\\').map((_, i, all) => all.slice(0, i + 1).join('\\'))))
+      places.set(`${at} area`, withAbove(areas))
+      places.set(`${at} iteration`, withAbove(iterations))
     },
     add(projectName, a) {
       const project = need(projectBy(projectName), `project ${projectName}`)
@@ -807,6 +863,8 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
       apply(itemBy(id), {}, author, context.now(), 'workitem.restored')
     },
     parentOf: (id) => itemBy(id).relations.find((r) => r.rel === `${TREE}-Reverse`)?.to ?? null,
+    fieldsOf: (id) => ({ ...itemBy(id).fields }),
+    typeId: (project, name) => need(typeIn(need(projectBy(project), `project ${project}`).id, name), `type ${name}`).reference,
     see(id) {
       const item = itemBy(id)
       const f = item.fields

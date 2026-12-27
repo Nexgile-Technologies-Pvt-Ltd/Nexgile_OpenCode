@@ -37,6 +37,7 @@ function writer(of: { edit?: (n: number, change: Record<string, unknown>) => Ref
       said.push(`comment ${markdown}`)
       return of.comment ?? null
     },
+    wants: async () => [],
     create: async () => refused(''),
   }
   return { to, said }

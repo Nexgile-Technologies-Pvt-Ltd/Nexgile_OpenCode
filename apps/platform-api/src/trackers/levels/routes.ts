@@ -13,6 +13,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { actorOf, READS, specResource, traceProject } from '../../specs/http.ts'
 import { scopeOn } from '../../specs/scope/flag.ts'
+import { rememberValues } from '../new-fields.ts'
 import { TRACKER_SENDING_FLAG } from '../send/send.ts'
 import { trackersOf } from '../store.ts'
 import { sendingEnabled } from '../sync/routes.ts'
@@ -60,7 +61,8 @@ export function trackerLevelsHandlers(deps: AppDeps): Handlers<typeof SPECS_TICK
         const wrong = wrongChoice(await levelTypesOf(tx, tracker), body.types)
         if (wrong) throw new ApiError('validation_failed', undefined, { details: [wrong] })
         if ((await runOf(tx, tracker.id, spec.id, { lock: true }))?.state === 'making') throw new ApiError('conflict', 'The tickets of this spec are being made already.', { details: { reason: 'being_made' } })
-        await askRun(tx, tracker.id, spec.id, body.types, actorOf(ctx).userId, new Date(deps.now()))
+        await askRun(tx, tracker.id, spec.id, body, actorOf(ctx).userId, new Date(deps.now()))
+        await rememberValues(tx, tracker.id, body.fields ?? {})
         await enqueueLevels(tx, tracker.id, spec.id)
         const { userId, meta } = actorOf(ctx)
         await deps.auditSink.record(

@@ -1626,6 +1626,9 @@ The base tables:
   `guest_limit` (the others), as every table of an organisation has one of them. Expand only.
 - `0404_join_requests.sql` ([organisations-and-roles.md](organisations-and-roles.md#asking-to-be-let-in)) adds `join_requests`.
   Expand only.
+- `0405_ticket_fields.sql` ([../specs/jira.md](../specs/jira.md#fields-that-your-project-wants)) keeps what a project of a tracker wants
+  of a new ticket: `plan_ticket_runs.fields` (what the person said for this spec), `tracker_sync.ticket_fields` (what was said last for
+  the project, by the type of ticket) and `tracker_sync.ticket_wants` (the fields for want of which the tracker refused one). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

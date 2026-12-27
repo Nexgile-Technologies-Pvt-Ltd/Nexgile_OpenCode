@@ -4,6 +4,8 @@
  *
  * - Before anything may be sent the Plan page is a test: how the first ticket would look, how many there would be, and the
  *   way to where sending starts. Afterwards the approval makes the tickets with the work items, when the person says so.
+ * - The fields that the project in Jira wants are asked for once, before anything is made, and go into each ticket; the area
+ *   of Azure DevOps, too.
  * - The epic, its stories and their sub-tasks stand under each other in Jira, and each line of the tree has its link.
  * - What Jira refuses stands there with Jira's words; the rest is made with the next press, and nothing twice.
  * - A Viewer sees the tickets and is asked nothing. In Azure DevOps a task goes under its story as it is.
@@ -12,8 +14,8 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { copiedBoards, ownBoards, pageThere, seenThere, type Boards } from './support/own-azure-boards.ts'
-import { connected, copied, order, ownJira, SITE, ticketOf } from './support/own-jira.ts'
+import { copiedBoards, orderBoards, ownBoards, pageThere, seenThere, type Boards } from './support/own-azure-boards.ts'
+import { connected, copied, order, ownJira, SITE, ticketOf, wantsCostCentre } from './support/own-jira.ts'
 import { planned, planPath } from './support/planned-spec.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -52,6 +54,8 @@ test('the approval makes the epic, its stories and their sub-tasks in Jira, too,
 
   const jira = await ownJira(0, ['Epic', 'Story', 'Task', 'Sub-task'])
   const trackerId = await copied(team, target.project.id, await connected(team, jira), jira, 0)
+  const cost = await wantsCostCentre(jira, ['Story'])
+  const costField = page.locator(`[data-ticket-field="${cost}"]`)
 
   await test.step('before sending starts it is a test: the first ticket, how many, and the way to Start', async () => {
     await reloadShown(page, team, card(page))
@@ -82,6 +86,22 @@ test('the approval makes the epic, its stories and their sub-tasks in Jira, too,
     await expectFits(page)
   })
 
+  await test.step('what the project in Jira wants is asked for before anything is made', async () => {
+    await expect(costField.locator('select')).toHaveValue('')
+    await page.locator('[data-plan-approve]').click()
+    await expect(page.locator('[data-settings-dialog="approve-phase"]')).toHaveCount(0)
+    await expect(costField).toContainText(en('specs.trackers.fields.missing'))
+    await expect(costField.locator('select')).toBeFocused()
+    await expectFits(page)
+    await costField.locator('select').selectOption({ label: '4200 Service' })
+    await expect(costField).not.toContainText(en('specs.trackers.fields.missing'))
+    const more = page.locator('[data-ticket-fields-more]')
+    await more.locator('summary').click()
+    await expect(more).toContainText(en('specs.trackers.fields.onlyFor', { types: 'Story' }))
+    await more.getByRole('checkbox', { name: 'Checkout' }).check()
+    await expectFits(page)
+  })
+
   await test.step('approving makes the work items and then their tickets, each under the one above it', async () => {
     await page.locator('[data-plan-approve]').click()
     await page.locator('[data-settings-dialog="approve-phase"] [data-approve-confirm]').click()
@@ -95,6 +115,8 @@ test('the approval makes the epic, its stories and their sub-tasks in Jira, too,
     expect(await there(first)).toMatchObject({ type: 'Story', title: 'The basket survives sign-in', parent: epic })
     expect((await there(first)).text).toContain('keep every item of the basket')
     expect(await there(step)).toMatchObject({ type: 'Sub-task', title: 'Add an older basket to the new one', parent: first })
+    const service = { id: expect.any(String) }
+    expect([(await there(epic)).fields, (await there(first)).fields, (await there(step)).fields]).toEqual([{ [cost]: service }, { [cost]: service, components: ['Checkout'] }, { [cost]: service }])
     await expect(card(page)).toContainText(w('titleThere'))
     await expect(card(page).locator('select, button')).toHaveCount(0)
     await expectFits(page)
@@ -113,6 +135,8 @@ test('the approval makes the epic, its stories and their sub-tasks in Jira, too,
     const go = page.locator('[data-plan-tickets-go]')
     await expect(go).toHaveText(w('go_one', { count: 1 }), { timeout: 30_000 })
     await expect(card(page)).toContainText(w('kept_other', { count: 6 }))
+    // what was said the last time is there
+    await expect(costField.locator('option:checked')).toHaveText('4200 Service')
     await go.focus()
     await page.keyboard.press('Enter')
     await expect(card(page).locator('[data-plan-tickets-refused="1"]')).toContainText(words, { timeout: 30_000 })
@@ -129,11 +153,16 @@ test('in Azure DevOps the plan becomes a feature with its stories, and each task
   const team = await specsTeam(browser, [])
   const target = await planned(team, {}, 'BSK', 'tasks')
   const boards: Boards = await ownBoards('Agile')
+  await orderBoards('board', { organisation: boards.organisation, project: boards.project, areas: ['Checkout'] })
   await start(team, await copiedBoards(team, target.project.id, boards, 0), boards.tokens.writer)
   await openShown(page, team, planPath(team, target), page.locator('[data-plan-tickets-go]'))
   await expect(chosen(page, 'epic')).toHaveText('Feature')
   await expect(chosen(page, 'story')).toHaveText('User Story')
   await expect(chosen(page, 'task')).toHaveText('Task')
+  // without its area a work item stands on no board of a team
+  const area = page.locator('[data-ticket-field="System.AreaPath"] select')
+  await page.locator('[data-ticket-fields-more] summary').click()
+  await area.selectOption({ label: `${boards.project}\\Checkout` })
   await page.locator('[data-plan-tickets-go]').click()
   await expect(card(page).locator('[data-plan-tickets-there="6"]')).toBeVisible({ timeout: 60_000 })
   const numberOf = async (line: string) => Number((await linkOf(page, line).getAttribute('data-ticket-link'))!.slice(1))
@@ -142,5 +171,6 @@ test('in Azure DevOps the plan becomes a feature with its stories, and each task
   expect(await seenThere(boards, epic)).toMatchObject({ type: 'Feature', title: target.spec.title, parent: null })
   expect(await seenThere(boards, story)).toMatchObject({ type: 'User Story', title: 'Prices are checked again', parent: epic })
   expect(await seenThere(boards, task)).toMatchObject({ type: 'Task', title: 'Say when a price has changed', parent: story })
+  expect((await seenThere(boards, task)).fields).toMatchObject({ 'System.AreaPath': `${boards.project}\\Checkout` })
   await expectNoSeriousViolations(page)
 })

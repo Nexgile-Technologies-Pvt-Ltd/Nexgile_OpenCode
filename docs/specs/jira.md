@@ -374,6 +374,23 @@ work item finds it by itself, and you cannot make a second one for ten minutes.
 Where Jira sets the assignee and nobody has said yet which account there the assignee is, nobody is assigned to the ticket,
 and then to the work item. The page says so before you press **Make a ticket**.
 
+### Fields that your project wants
+
+Many Jira projects want more of a new ticket than Nexgile knows: a cost centre, a team, a component. Nexgile asks Jira which fields
+the screen for a new ticket has, at the moment when somebody makes one, and shows them above the button:
+
+- **Required in Jira**: the fields that are required and have no default there. Without them no ticket is made. A
+  field that only some of the types have says for which.
+- **Optional**: the components of the project. They may stay empty.
+
+For a whole spec you say them once, and each ticket gets those that its type has. The next time, also for another spec, what was said
+last for this Jira project is there already, and everybody can change it. Nexgile asks for texts, numbers, days, lists to choose
+from, labels, and people who have a ticket in this project. It cannot fill in a field of another kind, such as one of an app of
+Jira. The form names it, and somebody who looks after the project gives it a default in Jira.
+
+A rule of your workflow can want a field that Jira itself calls optional. Jira then refuses the first ticket and says which field it
+is, and from then on the form asks for it, too.
+
 ### Make a whole spec in Jira
 
 The **Build** step of a spec shows it as an [epic with its stories and tasks](work-items.md#epic-story-and-task). While changes are sent
@@ -400,6 +417,7 @@ ticket. The tickets of the spec and of its requirements end with a link back to 
   changes the text of such a ticket in Jira loses the change the next time the requirement changes, so change the
   requirement.
 - **New tasks and requirements** that come later are counted on the Plan page, and made with the next press.
+- **What your Jira project wants** of a new ticket is asked for [above the button](#fields-that-your-project-wants).
 - **When Jira refuses a ticket**, the card shows its title with Jira's own words, and the others are made. When Jira refuses the
   epic, or five more than it takes, it stops. Change what is asked for in Jira, or choose another type, and press again.
 - **When Jira asks to wait or does not answer**, the card says until when, and it goes on by itself. **Stop** under **Send changes to
@@ -458,6 +476,7 @@ A reading that stops, for whatever reason, goes on where it was. No ticket is co
 | A comment is missing | **Details** on the card says how many are not read and why. When it is limited to a group in Jira, an Owner or Admin can choose to read those too. One that the account does not see is not counted. |
 | "The ticket or comment does not say these words" when you add a source | Copy the sentence as it stands in Jira, from the comment you named. When the comment is new or was just changed, press **Read now** first. |
 | A work item does not change with its ticket | Open the project's card, **Work items and tickets in step**: was it started, does Jira set this field, and does the work item link the ticket? The top of the work item's page says what could not be taken over. |
+| "… is required", and no ticket is made | A rule of your workflow wants this field. Press the button again: the form [asks for it](#fields-that-your-project-wants) now. |
 | No button **Import with the agent** | You need to be an Editor, Admin or Owner of the project, and tickets must be copied. |
 | "This project has no copy of the skill" | Somebody deleted it. Add **Import from Jira or old documents** on the project's **Skills** page. |
 

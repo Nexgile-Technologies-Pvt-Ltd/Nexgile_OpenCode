@@ -23,6 +23,7 @@ import { addLink, requireRoomForLink, type WorkItemActor, type WorkItemsContext 
 import { ticketAddress } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { mappingOf } from '../mappings.ts'
+import { rememberWants } from '../new-fields.ts'
 import { clientOf as productClient, productOf, READ_NOW } from '../products.ts'
 import { connectionProblem, PASSES, waitUntil } from '../read.ts'
 import { finishMade, noteMade, startMaking } from '../send/making.ts'
@@ -117,11 +118,11 @@ export function createLevelsHandler(deps: LevelsDeps, options: SendOptions = {})
         await enqueueLevels(tx, trackerId, specId, failures, held)
         return 'waiting' as const
       }
-      return { tracker, by, types: run.types, kinds: await levelTypesOf(tx, tracker), planUrl: await planAddress(tx, deps.publicUrl, tracker.projectId), policy: personalDataOn(orgId) ? await personalDataPolicy(tx) : null }
+      return { tracker, by, types: run.types, fields: run.fields, kinds: await levelTypesOf(tx, tracker), planUrl: await planAddress(tx, deps.publicUrl, tracker.projectId), policy: personalDataOn(orgId) ? await personalDataPolicy(tx) : null }
     })
     if (ready === null) return 'off'
     if (typeof ready === 'string') return ready
-    const { tracker, by, types, kinds, planUrl, policy } = ready
+    const { tracker, by, types, fields, kinds, planUrl, policy } = ready
     const actor: WorkItemActor = { userId: by, source: 'person' }
     const { nests } = productOf(tracker.kind).levels
     /** Tickets that are not in the copy yet. */
@@ -184,7 +185,7 @@ export function createLevelsHandler(deps: LevelsDeps, options: SendOptions = {})
         return nextStep(tx)
       }
       if (!type) return refuse('The project has no such type any more.')
-      const ticket = { project: tracker.externalId, type: type.id, title, epic: next.level === 'epic', above: aboveOf(next, here, type, nests), epicField: tracker.shape.epicField ?? null }
+      const ticket = { project: tracker.externalId, type: type.id, title, epic: next.level === 'epic', above: aboveOf(next, here, type, nests), epicField: tracker.shape.epicField ?? null, fields: Object.hasOwn(fields, type.id) ? fields[type.id]! : {} }
       if (next.level !== 'task') {
         const row = here.rows.get(next.level === 'epic' ? EPIC : next.story.id)
         const id = await noteAsked(tx, { trackerId: tracker.id, specId: here.spec.id, level: next.level, storyId: next.level === 'epic' ? '' : next.story.id, title: next.level === 'epic' ? '' : next.story.title, ticketTitle: title, instead: row?.id ?? null }, now)
@@ -211,6 +212,8 @@ export function createLevelsHandler(deps: LevelsDeps, options: SendOptions = {})
       await inTx('levels_made', async (tx) => {
         const made = 'id' in answer ? answer : null
         await noted(tx, made)
+        // what no description of the project told: the next one who asks is asked for it
+        if ('wants' in answer && answer.wants) await rememberWants(tx, tracker.id, ticket.type, answer.wants)
         if (made && next.level === 'task' && (await readItem(tx, next.task.itemId))) await addLink(tx, c, actor, next.task.itemId, { kind: 'external', url: ticketAddress(tracker.address, made.key) })
         await countMade(tx, tracker.id, specId as string, made ? null : { ref: refOf(next), level: next.level, title: ticket.title, words: ('words' in answer ? answer.words : '').slice(0, WORDS_CHARS) })
       })

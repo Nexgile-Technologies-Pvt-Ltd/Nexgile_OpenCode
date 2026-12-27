@@ -4,7 +4,7 @@
  * tracker.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { PlanTicketRunState, PlanTicketTypes, TicketLevel, TrackerCategory, WorkItemTicket } from '@nexgile/platform-client'
+import type { MakePlanTicketsBody, PlanTicketRunState, PlanTicketTypes, TicketFieldValues, TicketLevel, TrackerCategory, WorkItemTicket } from '@nexgile/platform-client'
 import { parseRequirementsMd } from '@nexgile/spec-model/ears'
 import { requirementItemsOf } from '@nexgile/spec-model/requirement-changes'
 import { keyOf, readItemsByIds, ticketJson } from '../../specs/work-items/records.ts'
@@ -89,6 +89,8 @@ export interface Refusal {
 }
 export interface RunRow {
   types: PlanTicketTypes
+  /** What the person said for the fields that the project there wants. */
+  fields: TicketFieldValues
   state: 'making' | 'done' | 'stopped'
   askedBy: string | null
   askedByName: string | null
@@ -103,7 +105,7 @@ export interface RunRow {
 export async function runOf(tx: OrgTx, trackerId: string, specId: string, opts: { lock?: boolean } = {}): Promise<RunRow | null> {
   if (opts.lock) await tx.named('trackers.levels.run_lock')`select 1 from plan_ticket_runs where org_id = ${tx.orgId} and tracker_id = ${trackerId} and spec_id = ${specId} for update`
   const [row] = await tx.named('trackers.levels.run')<RunRow>`
-    select r.types, r.state, r.asked_by as "askedBy", left(u.display_name, 200) as "askedByName", r.asked_at as "askedAt", r.made, r.refused, r.problem, r.turn_by as "turnBy", r.next_at as "nextAt"
+    select r.types, r.fields, r.state, r.asked_by as "askedBy", left(u.display_name, 200) as "askedByName", r.asked_at as "askedAt", r.made, r.refused, r.problem, r.turn_by as "turnBy", r.next_at as "nextAt"
     from plan_ticket_runs r left join users u on u.id = r.asked_by where r.org_id = ${tx.orgId} and r.tracker_id = ${trackerId} and r.spec_id = ${specId}`
   return row ?? null
 }
@@ -115,10 +117,10 @@ export async function lastTypes(tx: OrgTx, trackerId: string): Promise<PlanTicke
   return row?.types ?? null
 }
 
-export async function askRun(tx: OrgTx, trackerId: string, specId: string, types: PlanTicketTypes, by: string, now: Date): Promise<void> {
+export async function askRun(tx: OrgTx, trackerId: string, specId: string, { types, fields = {} }: Pick<MakePlanTicketsBody, 'types' | 'fields'>, by: string, now: Date): Promise<void> {
   await tx.named('trackers.levels.ask')`
-    insert into plan_ticket_runs (org_id, tracker_id, spec_id, types, state, asked_by, asked_at) values (${tx.orgId}, ${trackerId}, ${specId}, ${JSON.stringify(types)}::text::jsonb, 'making', ${by}, ${now})
-    on conflict (org_id, tracker_id, spec_id) do update set types = excluded.types, state = 'making', asked_by = excluded.asked_by, asked_at = excluded.asked_at, made = 0, refused = '[]'::jsonb, problem = null, turn_by = null, next_at = null`
+    insert into plan_ticket_runs (org_id, tracker_id, spec_id, types, fields, state, asked_by, asked_at) values (${tx.orgId}, ${trackerId}, ${specId}, ${JSON.stringify(types)}::text::jsonb, ${JSON.stringify(fields)}::text::jsonb, 'making', ${by}, ${now})
+    on conflict (org_id, tracker_id, spec_id) do update set types = excluded.types, fields = excluded.fields, state = 'making', asked_by = excluded.asked_by, asked_at = excluded.asked_at, made = 0, refused = '[]'::jsonb, problem = null, turn_by = null, next_at = null`
 }
 
 /** A job that says nothing for so long is none any more. */

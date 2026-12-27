@@ -71,6 +71,25 @@ export function taskType(options: LevelOptions, chosen: string, type: WorkItemTy
   return (type === 'bug' ? meaning(options.story, 'bug') : undefined) ?? named(options.story, ['Task']) ?? meaning(options.story, 'task') ?? options.story[0] ?? null
 }
 
+/**
+ * The types of which tickets would be made. A task of no requirement gets an ordinary type where the chosen one is a part of a
+ * story (`taskType`); as long as the plan has no work items yet, nobody knows whether there will be such a task.
+ */
+export function typesUsed(levels: LevelsHere, types: PlanTicketTypes, options: LevelOptions): string[] {
+  const out = new Set<string>()
+  if (types.epic !== null && levels.epic === null) out.add(types.epic)
+  if (types.story !== null) out.add(types.story)
+  if (types.task !== null) {
+    out.add(types.task)
+    const none = levels.others.length === 0 && levels.stories.every((s) => s.tasks.length === 0)
+    for (const type of none ? (['feature'] as const) : levels.others.filter(isOpen).map((t) => t.type)) {
+      const alone = taskType(options, types.task, type, false)
+      if (alone) out.add(alone.id)
+    }
+  }
+  return [...out]
+}
+
 // ── what is there, and what comes next ───────────────────────────────────────
 
 /** A ticket above the work items. `lost`: the tracker was asked for it and nobody heard the answer yet. */

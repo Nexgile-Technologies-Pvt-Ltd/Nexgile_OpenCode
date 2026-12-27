@@ -16,7 +16,7 @@ import type { TrackerOwners } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { order, shop, SITE, ticketOf } from './support/own-jira.ts'
+import { order, shop, SITE, ticketOf, wantsCostCentre } from './support/own-jira.ts'
 import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -255,12 +255,25 @@ test('a ticket is made of a work item, and a work item of each new ticket that t
     await expectNoSeriousViolations(page)
     await expectNoOverflow(page)
     await order('jira', { product: 'cloud', project: jira.key, refuse: { summary: null } })
+    // the project wants a cost centre by now: the button leads to it, and the ticket is made with it
+    const cost = await wantsCostCentre(jira, [])
+    await reloadShown(page, team, make)
+    await make.locator('[data-make-ticket="type"]').selectOption({ label: 'Bug' })
+    await make.locator('[data-make-ticket="go"]').focus()
+    await page.keyboard.press('Enter')
+    const costField = make.locator(`[data-ticket-field="${cost}"]`)
+    await expect(costField.locator('select')).toBeFocused()
+    await make.locator('[data-make-ticket="go"]').click()
+    await expect(costField).toContainText(en('specs.trackers.fields.missing'))
+    await expectNoSeriousViolations(page)
+    await expectNoOverflow(page)
+    await costField.locator('select').selectOption({ label: '4100 Sales' })
     await make.locator('[data-make-ticket="go"]').focus()
     await page.keyboard.press('Enter')
     const ticket = page.locator('[data-item-ticket] [data-ticket-link]')
     await expect(ticket).toBeVisible()
     await expect(make).toHaveCount(0)
-    expect(await ticketOf((await ticket.first().getAttribute('data-ticket-link'))!)).toMatchObject({ title: 'Einen Korb teilen 🧺', type: 'Bug' })
+    expect(await ticketOf((await ticket.first().getAttribute('data-ticket-link'))!)).toMatchObject({ title: 'Einen Korb teilen 🧺', type: 'Bug', fields: { [cost]: { id: expect.any(String) } } })
     await expectNoSeriousViolations(page)
   })
 

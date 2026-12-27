@@ -35,7 +35,7 @@ export type Boards = Awaited<ReturnType<typeof ownBoards>>
 /** Adds a work item, or changes the one with this `id`; its number. */
 export const workItem = async (boards: Boards, says: Record<string, unknown>) => (await orderBoards<{ id: number }>('work_item', { organisation: boards.organisation, ...(says.id ? {} : { project: boards.project }), ...says })).id
 /** What a work item says there. */
-export const seenThere = (boards: Boards, id: number) => orderBoards<{ title: string; type: string; state: string }>('work_item', { organisation: boards.organisation, id })
+export const seenThere = (boards: Boards, id: number) => orderBoards<{ title: string; type: string; state: string; fields: Record<string, unknown> }>('work_item', { organisation: boards.organisation, id })
 /** Its page there. */
 export const pageThere = (boards: Boards, id: number) => `${boards.address}/_workitems/edit/${id}`
 

@@ -9,6 +9,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { TicketFieldValues } from './specs-ticket-fields.ts'
 import { WORK_ITEM_TICKET_KINDS } from './specs-work-items.ts'
 
 /** The ticket of a spec, of one of its requirements, and of a work item. */
@@ -81,7 +82,8 @@ export const PlanTickets = z.strictObject({
 })
 export type PlanTickets = z.infer<typeof PlanTickets>
 
-export const MakePlanTicketsBody = z.strictObject({ trackerId: Id, types: PlanTicketTypes })
+/** `fields`: what the project there wants besides (`specs.workItems.planTicketFields`). */
+export const MakePlanTicketsBody = z.strictObject({ trackerId: Id, types: PlanTicketTypes, fields: TicketFieldValues.optional() })
 export type MakePlanTicketsBody = z.infer<typeof MakePlanTicketsBody>
 
 const PATH = '/api/v1/orgs/:orgId/specs/:specId/plan/tickets'

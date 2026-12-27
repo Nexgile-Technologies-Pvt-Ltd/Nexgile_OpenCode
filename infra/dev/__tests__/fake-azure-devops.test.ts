@@ -78,6 +78,7 @@ describe('work items (JSY-4)', () => {
     expect((await own('/_dev/work_item', { ...mine, id: one.id })).body).toMatchObject({ type: 'Requirement', state: 'In Test', assignee: 'Mia Member' })
     const { body: said } = await own('/_dev/work_item', { ...mine, id: one.id, comment: 'First' })
     await own('/_dev/work_item', { ...mine, id: one.id, comment: 'Second', commentId: said.id })
+    await own('/_dev/board', { ...mine, project: 'My shop', areas: ['Checkout'], demand: { type: 'Requirement', field: 'Custom.CostCentre', allowed: ['4100'] } })
     expect((await own('/_dev/work_item', { ...mine, id: one.id, title: 'Size', assignee: null })).body).toMatchObject({ title: 'Size', assignee: null, comments: ['Second'] })
     await own('/_dev/work_item', { ...mine, id: one.id, removeComment: said.id })
     expect((await own('/_dev/work_item', { ...mine, id: one.id, moveTo: 'Other' })).body.comments).toEqual([])

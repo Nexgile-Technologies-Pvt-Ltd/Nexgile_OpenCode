@@ -212,7 +212,7 @@ function commandsOf(azure: FakeAzureDevOps, server: () => SourceServer): Command
       },
     },
     board: {
-      takes: '{ organisation, project, process?: "Agile" | "Scrum" | "CMMI" | "Basic", items?: <number>, state?: { type, name, category }, refuse?: { <field, such as "System.State">: <words> | null }, hooksFor?: { <identity>: true | false } }: the work items of a project: its process, thousands of made-up ones, a state of its own, what a rule refuses, and who may make service hooks',
+      takes: '{ organisation, project, process?: "Agile" | "Scrum" | "CMMI" | "Basic", items?: <number>, state?: { type, name, category }, refuse?: { <field, such as "System.State">: <words> | null }, hooksFor?: { <identity>: true | false }, areas?: [<path>], iterations?: [<path>], demand?: { type, field, allowed? } }: the work items of a project: its process, thousands of made-up ones, where in it they belong, a field that it wants, a state of its own, what a rule refuses, and who may make service hooks',
       run(i) {
         const { boards, project } = orgOf(i)
         const name = need(i.project, 'project') as string
@@ -220,6 +220,8 @@ function commandsOf(azure: FakeAzureDevOps, server: () => SourceServer): Command
         if (i.process) boards.process(name, i.process)
         if (i.state) boards.state(name, need(i.state.type, 'state.type'), need(i.state.name, 'state.name'), need(i.state.category, 'state.category'))
         for (const [field, words] of Object.entries((i.refuse ?? {}) as Record<string, string | null>)) boards.refuse(field, words)
+        if (i.areas || i.iterations) boards.places(name, { areas: i.areas, iterations: i.iterations })
+        if (i.demand) boards.demand(name, need(i.demand.type, 'demand.type'), need(i.demand.field, 'demand.field'), i.demand.allowed ? { allowed: i.demand.allowed } : {})
         for (const [identity, may] of Object.entries((i.hooksFor ?? {}) as Record<string, boolean>)) boards.hooksFor(identity, may)
         return { id, made: i.items ? boards.fill(name, { items: i.items }).length : 0, subscriptions: boards.subscriptions.filter(s => s.project === id) }
       },
@@ -242,7 +244,7 @@ function commandsOf(azure: FakeAzureDevOps, server: () => SourceServer): Command
         }
         if (Object.keys(more).length > 0) boards.change(i.id, more)
         if (i.moveTo) boards.move(i.id, i.moveTo)
-        return { ...boards.see(i.id), parent: boards.parentOf(i.id) }
+        return { ...boards.see(i.id), parent: boards.parentOf(i.id), fields: boards.fieldsOf(i.id) }
       },
     },
     service_hook: {

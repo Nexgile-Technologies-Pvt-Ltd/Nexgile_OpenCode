@@ -123,7 +123,8 @@ above it. This needs a project of the tracker that is [copied here](jira.md) and
   and links to the page where an Owner or Admin starts it. Nothing is sent.
 
 Under **The epic becomes**, **A story becomes** and **A task becomes** you choose the type of ticket, or **No ticket**. Each line of
-the plan then links to its ticket. What a ticket says, what is not made and what happens when the tracker refuses one is under
+the plan then links to its ticket. When the project there wants more of a ticket, such as a cost centre, the card
+[asks for it](jira.md#fields-that-your-project-wants) once for all of them. What a ticket says, what is not made and what happens when the tracker refuses one is under
 [Make a whole spec in Jira](jira.md#make-a-whole-spec-in-jira).
 
 ## Items and tasks.md

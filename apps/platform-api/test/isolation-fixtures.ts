@@ -5344,9 +5344,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.plan': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   'specs.workItems.planTickets': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   'specs.workItems.makePlanTickets': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { trackerId: crypto.randomUUID(), types: { epic: '10000', story: '10001', task: '10002' } } })),
+  'specs.workItems.planTicketFields': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, query: { trackerId: crypto.randomUUID(), epic: '10000' } })),
   'specs.workItems.epics': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // SPC-12: pull requests that follow work items
   'specs.workItems.ticketTargets': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
+  'specs.workItems.ticketFields': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { trackerId: crypto.randomUUID(), typeId: '10001' } })),
   'specs.workItems.makeTicket': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { trackerId: crypto.randomUUID(), typeId: '10001' } })),
   'specs.workItems.retryTicket': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
   'specs.workItems.pullRequests': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),

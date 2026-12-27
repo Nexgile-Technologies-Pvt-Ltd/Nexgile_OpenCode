@@ -3,7 +3,7 @@
  * with the types that are chosen, which types go together, what the last request came to, and which ticket stands beside
  * which line of the tree.
  */
-import { TICKET_LEVELS, type PlanTickets, type PlanTicketTarget, type PlanTicketTypes, type TicketLevel } from '@nexgile/platform-client'
+import { TICKET_LEVELS, type PlanTickets, type PlanTicketTarget, type PlanTicketTypes, type TicketField, type TicketLevel } from '@nexgile/platform-client'
 import { codeOf, detailString } from '../../shell/errors'
 import { ticketMakeProblem } from '../items/ticket'
 import type { SpecsProblem } from '../specs-errors'
@@ -36,6 +36,13 @@ export function withType(target: Pick<PlanTicketTarget, 'types' | 'parts'>, type
   if (next.story !== null || next.task === null || !target.parts.includes(next.task)) return next
   if (level === 'task') return { ...next, story: target.types.story[0]?.id ?? null }
   return { ...next, task: target.types.task.find(type => !target.parts.includes(type.id))?.id ?? null }
+}
+
+/** The types of the tickets, by name: the chosen ones, and the one that a task of no story becomes, when fields are for it. */
+export function typesFor(target: Pick<PlanTicketTarget, 'types'>, types: PlanTicketTypes, fields: ReadonlyArray<Pick<TicketField, 'types'>>): Array<{ id: string; name: string }> {
+  const used = new Set([...Object.values(types), ...fields.flatMap(field => field.types)])
+  const all = new Map(TICKET_LEVELS.flatMap(level => target.types[level]).map(type => [type.id, type]))
+  return [...all.values()].filter(type => used.has(type.id))
 }
 
 /** The project that is shown first: where something is on its way, else where tickets of this spec are, else where some can be made. */

@@ -7,12 +7,15 @@
  * (names of fields, sentences of their workflow): they are shown on the work item as text and reach no log line.
  */
 import type { WorkItemTicketField } from '@nexgile/platform-client'
+import type { FieldValues, WantedField } from './new-fields.ts'
 
 /** Why the tracker did not do it, in its words, all of them and by field. */
 export interface Refused {
   gone: boolean
   words: string
   fields: Partial<Record<WorkItemTicketField, string>>
+  /** Of a new ticket: the fields that it named and that nobody was asked for, by their ids. */
+  wants?: string[]
 }
 
 export interface TicketEdit {
@@ -44,6 +47,8 @@ export interface NewTicket {
   above?: TicketAbove | null
   /** The own field in which a ticket names its epic, where the project has one (`TrackerShape.epicField`). */
   epicField?: string | null
+  /** What a person said for the fields that the project wants (`wants`), by the field's id. */
+  fields?: FieldValues
 }
 
 export interface NamedChoice {
@@ -71,5 +76,7 @@ export interface TicketWriter {
   statuses(ticket: string): Promise<NamedChoice[]>
   move(ticket: string, transition: string, resolution: string | null): Promise<Refused | null>
   comment(ticket: string, markdown: string): Promise<Refused | null>
+  /** What a person has to say before a ticket of the type can be made; `also`: fields that one was refused for before. */
+  wants(project: string, type: string, also?: readonly string[]): Promise<WantedField[]>
   create(of: NewTicket): Promise<{ id: string; key: string } | Refused>
 }

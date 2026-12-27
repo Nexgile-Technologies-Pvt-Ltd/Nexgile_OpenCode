@@ -5,7 +5,7 @@
  */
 import { useId, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
-import { TICKET_LEVELS, type PlanTickets, type PlanTicketTarget, type PlanTicketTypes, type TicketLevel } from '@nexgile/platform-client'
+import { TICKET_LEVELS, type PlanTickets, type PlanTicketTarget, type PlanTicketTypes, type TicketFieldValues, type TicketLevel } from '@nexgile/platform-client'
 import { PrimaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
@@ -16,8 +16,10 @@ import { whenWords } from '../knowledge/sources-model'
 import { projectSettingsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { syncPath } from '../trackers/sync-model'
+import { TicketFieldsForm } from '../trackers/TicketFieldsForm'
+import { useTicketFields, type TicketFieldsForm as FieldsForm } from '../trackers/use-ticket-fields'
 import { useTrackerWords } from '../trackers/words'
-import { askProblem, firstTarget, isRunning, missingWith, runProblem, thereNow, withType } from './tickets-model'
+import { askProblem, firstTarget, isRunning, missingWith, runProblem, thereNow, typesFor, withType } from './tickets-model'
 
 const BECOMES: Readonly<Record<TicketLevel, string>> = { epic: 'specs.plan.tickets.becomes.epic', story: 'specs.plan.tickets.becomes.story', task: 'specs.plan.tickets.becomes.task' }
 const LEVEL: Readonly<Record<TicketLevel, string>> = { epic: 'specs.plan.epic', story: 'specs.plan.story', task: 'specs.plan.task' }
@@ -111,12 +113,17 @@ interface TicketsProps {
   targets: readonly PlanTicketTarget[]
   target: PlanTicketTarget
   types: PlanTicketTypes
+  /** What the project there wants of these tickets. */
+  fields: FieldsForm
   onTarget(trackerId: string): void
   onTypes(types: PlanTicketTypes): void
 }
 
+const Fields = ({ target, types, fields, disabled }: Pick<TicketsProps, 'target' | 'types' | 'fields'> & { disabled: boolean }) =>
+  <TicketFieldsForm kind={target.kind} form={fields} types={typesFor(target, types, fields.fields)} disabled={disabled} />
+
 /** Beside the button that makes the work items: their tickets are made with them. `tasks`: how many work items that makes. */
-export function TicketsOption({ targets, target, types, onTarget, onTypes, chosen, tasks, disabled, onChoose }: TicketsProps & { chosen: boolean; tasks: number; disabled: boolean; onChoose(on: boolean): void }) {
+export function TicketsOption({ targets, target, types, fields, onTarget, onTypes, chosen, tasks, disabled, onChoose }: TicketsProps & { chosen: boolean; tasks: number; disabled: boolean; onChoose(on: boolean): void }) {
   const { t } = useTrackerWords(target.kind)
   const id = useId()
   return (
@@ -133,6 +140,7 @@ export function TicketsOption({ targets, target, types, onTarget, onTypes, chose
         <>
           <TargetField targets={targets} target={target} disabled={disabled} onTarget={onTarget} />
           <TypeFields target={target} types={types} disabled={disabled} onTypes={onTypes} />
+          <Fields target={target} types={types} fields={fields} disabled={disabled} />
           <p data-plan-tickets-count="">{t('specs.plan.tickets.count', { count: missingWith(target, types) + (types.task === null ? 0 : tasks) })}</p>
         </>
       )}
@@ -150,7 +158,7 @@ export interface TicketsViewProps extends TicketsProps {
 }
 
 /** The card without a request of its own (unit tests render it with `react-dom/server`). */
-export function TicketsView({ place, targets, target, types, mayMake, busy, problem, onTarget, onTypes, onMake }: TicketsViewProps) {
+export function TicketsView({ place, targets, target, types, fields, mayMake, busy, problem, onTarget, onTypes, onMake }: TicketsViewProps) {
   const { t } = useTrackerWords(target.kind)
   const id = useId()
   const missing = missingWith(target, types)
@@ -169,6 +177,7 @@ export function TicketsView({ place, targets, target, types, mayMake, busy, prob
       <TicketRun target={target} />
       {there > 0 && <p data-plan-tickets-there={there}>{t(left > 0 ? 'specs.plan.tickets.kept' : 'specs.plan.tickets.allThere', { count: there })}</p>}
       {asks && target.sending && <TypeFields target={target} types={types} disabled={busy} onTypes={onTypes} />}
+      {asks && target.sending && <Fields target={target} types={types} fields={fields} disabled={busy} />}
       {asks && target.sample && (
         <details open={!target.sending || undefined}>
           <summary>{t('specs.plan.tickets.sample')}</summary>
@@ -178,7 +187,7 @@ export function TicketsView({ place, targets, target, types, mayMake, busy, prob
       {asks && <p className="plan-total" data-plan-tickets-count={missing}>{t('specs.plan.tickets.count', { count: missing })}</p>}
       {asks && !target.sending && <p>{t('specs.plan.tickets.startFirst')} <ShellLink href={syncPath(place.orgSlug, place.projectKey, target.trackerId)}>{t('specs.plan.tickets.start')}</ShellLink></p>}
       <SpecsProblemNotice problem={problem} />
-      {asks && target.sending && <PrimaryButton onClick={onMake} disabled={busy || missing === 0} aria-busy={busy} data-plan-tickets-go="">{t(busy ? 'specs.plan.tickets.asking' : 'specs.plan.tickets.go', { count: missing })}</PrimaryButton>}
+      {asks && target.sending && <PrimaryButton onClick={onMake} disabled={busy || missing === 0 || fields.state === 'reading'} aria-busy={busy} data-plan-tickets-go="">{t(busy ? 'specs.plan.tickets.asking' : 'specs.plan.tickets.go', { count: missing })}</PrimaryButton>}
     </section>
   )
 }
@@ -216,18 +225,26 @@ export function useTicketsChoice(tickets: PlanTickets | null): TicketsChoice {
   }
 }
 
+/** What the project there wants of the tickets that these types make; `asks`: the person can make them now. */
+export function usePlanTicketFields(client: SpecsClient, orgId: string, specId: string, { target, types }: Pick<TicketsChoice, 'target' | 'types'>, asks: boolean): FieldsForm {
+  const chosen = asks && target && types ? TICKET_LEVELS.flatMap(level => (types[level] === null ? [] : [[level, types[level]] as const])) : []
+  const at = target && chosen.length > 0 ? [target.trackerId, ...chosen.flat()].join(' ') : null
+  return useTicketFields(at, target?.trackerId ?? '', () =>
+    client.call('specs.workItems.planTicketFields', { params: { orgId, specId }, query: { trackerId: target!.trackerId, ...Object.fromEntries(chosen) } }))
+}
+
 /** Asks for the tickets of a spec; one request at a time. */
 export function useMakeTickets(client: SpecsClient, orgId: string, specId: string, locale: string, onAnswer: (tickets: PlanTickets) => void) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const running = useRef(false)
-  async function make(target: PlanTicketTarget, types: PlanTicketTypes): Promise<void> {
+  async function make(target: PlanTicketTarget, types: PlanTicketTypes, fields?: TicketFieldValues): Promise<void> {
     if (running.current) return
     running.current = true
     setBusy(true)
     setProblem(null)
     try {
-      onAnswer(await client.call('specs.workItems.makePlanTickets', { params: { orgId, specId }, body: { trackerId: target.trackerId, types } }))
+      onAnswer(await client.call('specs.workItems.makePlanTickets', { params: { orgId, specId }, body: { trackerId: target.trackerId, types, ...(fields && { fields }) } }))
     } catch (error) {
       setProblem(askProblem(error, locale, target.kind))
     } finally {

@@ -16,6 +16,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { EntraClientId, EntraPem, EntraSecret, EntraTenant } from './entra.ts'
 import { ConfluenceCloudCredential } from './knowledge-connections.ts'
+import { TicketFieldValues } from './specs-ticket-fields.ts'
 import { TrackerSyncBody, TrackerSyncResult } from './specs-tracker-sync.ts'
 import { WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WORK_ITEM_TICKET_FIELDS, WORK_ITEM_TICKET_KINDS, WORK_ITEM_TICKET_PROBLEMS, WorkItem, WorkItemKey } from './specs-work-items.ts'
 
@@ -109,7 +110,8 @@ export const WorkItemTicketTargets = z.strictObject({
     .max(50),
 })
 export type WorkItemTicketTargets = z.infer<typeof WorkItemTicketTargets>
-export const MakeWorkItemTicketBody = z.strictObject({ trackerId: Id, typeId: JiraId })
+/** `fields`: what the project there wants besides (`specs.workItems.ticketFields`), of this type. */
+export const MakeWorkItemTicketBody = z.strictObject({ trackerId: Id, typeId: JiraId, fields: TicketFieldValues.optional() })
 export type MakeWorkItemTicketBody = z.infer<typeof MakeWorkItemTicketBody>
 
 const TrackerParams = z.strictObject({ orgId: Id, trackerId: Id })

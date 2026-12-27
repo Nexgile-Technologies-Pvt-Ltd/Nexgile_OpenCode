@@ -16,8 +16,10 @@ import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { BusyProblem, ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import { TrackerError } from '../errors.ts'
+import { putAll, type WantedField } from '../new-fields.ts'
 import type { NamedChoice, Refused, TicketEdit, TicketWriter } from '../writer.ts'
 import { idOf, isObject, lineOf, listOf, numberIdOf, type Json } from './fields.ts'
+import { GIVEN, wantedField } from './new-fields.ts'
 import { markdownToAdf, markdownToWiki } from './texts.ts'
 
 /** What the account needs in the project, by Jira's own names; the last one only to make tickets. */
@@ -33,6 +35,9 @@ export function rightsFor(sends: readonly WorkItemTicketField[]): string[] {
 }
 
 const WORDS_CHARS = 255
+/** Fields of one type of ticket that are read, so many a call. */
+const [META_PAGE, META_FIELDS] = [200, 1_000]
+const META_BYTES = 32 * 1024 * 1024
 const EPIC_NAME = 'com.pyxis.greenhopper.jira:gh-epic-label'
 const FIELD_OF: Readonly<Record<string, WorkItemTicketField>> = { summary: 'title', description: 'purpose', priority: 'priority', duedate: 'dueDate', labels: 'labels', assignee: 'assignee', status: 'status', resolution: 'status' }
 const ID_OF: Readonly<Record<keyof TicketEdit, string>> = { title: 'summary', purpose: 'description', priority: 'priority', dueDate: 'duedate', labels: 'labels', assignee: 'assignee' }
@@ -46,7 +51,8 @@ const jsonOf = (res: SafeResponse): Json => {
   }
 }
 
-function refusedOf(res: SafeResponse): Refused {
+/** `sent`: the fields of a new ticket, so that those it did not have and was refused for are known. */
+function refusedOf(res: SafeResponse, sent?: readonly string[]): Refused {
   if (res.status === 409) throw new BusyProblem('too_many_requests', 'The ticket is being changed.', null)
   const { errorMessages, errors, message } = jsonOf(res)
   const all = (Array.isArray(errorMessages) ? errorMessages : [message]).flatMap((m) => lineOf(m, WORDS_CHARS) ?? [])
@@ -57,7 +63,8 @@ function refusedOf(res: SafeResponse): Refused {
     all.push(words)
     if (Object.hasOwn(FIELD_OF, id)) fields[FIELD_OF[id]!] = words
   }
-  return { gone: res.status === 404, words: lineOf(all.join(' '), WORDS_CHARS) ?? '', fields }
+  const wants = sent && isObject(errors) ? Object.keys(errors).flatMap((id) => (idOf(id) && !sent.includes(id) && !GIVEN.has(id) ? [id] : [])) : []
+  return { gone: res.status === 404, words: lineOf(all.join(' '), WORDS_CHARS) ?? '', fields, ...(wants.length > 0 ? { wants } : {}) }
 }
 
 const asJson = (method: 'POST' | 'PUT', body: object) => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
@@ -103,6 +110,30 @@ export function jiraWriter(session: ConnectionSession): TicketWriter {
     names.set(account, name)
     return name
   }
+  /** An account in a field for a person. */
+  const person = async (account: string): Promise<Json> => (cloud ? { accountId: account } : { name: await nameOf(account) })
+
+  /** The fields of a new ticket of a type. None from a Jira that does not tell them (Data Center before 8.4), or to an account that may make none. */
+  const metas = new Map<string, Promise<Json[]>>()
+  async function readMeta(project: string, type: string): Promise<Json[]> {
+    const out: Json[] = []
+    while (out.length < META_FIELDS) {
+      const res = await session.request(`${api}/issue/createmeta/${encodeURIComponent(project)}/issuetypes/${encodeURIComponent(type)}?${new URLSearchParams({ startAt: String(out.length), maxResults: String(META_PAGE) })}`, { maxBytes: META_BYTES })
+      if (res.status !== 200) return []
+      const page = jsonOf(res)
+      const some = listOf(page.fields ?? page.values)
+      out.push(...some)
+      if (some.length === 0 || page.isLast === true || out.length >= (typeof page.total === 'number' ? page.total : 0)) break
+    }
+    return out
+  }
+  async function wants(project: string, type: string, also: readonly string[] = []): Promise<WantedField[]> {
+    const key = `${project} ${type}`
+    const meta = metas.get(key) ?? readMeta(project, type)
+    metas.set(key, meta)
+    return (await meta).flatMap((field) => wantedField(field, { cloud, also, person }) ?? [])
+  }
+
   /** Whether a call gets past the gateway, which looks at the token's scopes before anything else. */
   async function inScope(path: string, init?: ReturnType<typeof asJson>): Promise<boolean> {
     try {
@@ -134,7 +165,7 @@ export function jiraWriter(session: ConnectionSession): TicketWriter {
         if (value === undefined) continue
         if (field === 'purpose') fields[id] = textThere(value as string)
         else if (field === 'priority') fields[id] = { id: value }
-        else if (field === 'assignee') fields[id] = value === null ? null : cloud ? { accountId: value } : { name: await nameOf(value as string) }
+        else if (field === 'assignee') fields[id] = value === null ? null : await person(value as string)
         else fields[id] = value
       }
       return write(issue(ticket), asJson('PUT', { fields }))
@@ -178,12 +209,16 @@ export function jiraWriter(session: ConnectionSession): TicketWriter {
 
     comment: (ticket, markdown) => write(issue(ticket, '/comment'), asJson('POST', { body: textThere(markdown) })),
 
-    async create({ project, type, title, purpose, epic = false, above = null, epicField = null }) {
+    wants,
+
+    async create({ project, type, title, purpose, epic = false, above = null, epicField = null, fields: said = {} }) {
       const text = textThere(purpose)
       const named = epic && !cloud ? await epicName() : null
       const under = above === null ? {} : !cloud && above.epic && epicField ? { [epicField]: above.key } : { parent: { id: above.id } }
-      const res = await session.request(`${api}/issue`, asJson('POST', { fields: { project: { id: project }, issuetype: { id: type }, summary: title, ...(text ? { description: text } : {}), ...(named ? { [named]: title } : {}), ...under } }))
-      if (res.status !== 201) return refusedOf(res)
+      const asked = Object.keys(said).length === 0 ? [] : await putAll(await wants(project, type, Object.keys(said)), said)
+      const fields: Json = { ...Object.fromEntries(asked), project: { id: project }, issuetype: { id: type }, summary: title, ...(text ? { description: text } : {}), ...(named ? { [named]: title } : {}), ...under }
+      const res = await session.request(`${api}/issue`, asJson('POST', { fields }))
+      if (res.status !== 201) return refusedOf(res, Object.keys(fields))
       const made = jsonOf(res)
       const [id, key] = [numberIdOf(made.id), lineOf(made.key)]
       if (!id || !key) throw new TrackerError('not_understood')

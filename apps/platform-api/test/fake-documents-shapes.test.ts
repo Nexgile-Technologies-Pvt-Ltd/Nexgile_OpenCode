@@ -314,6 +314,9 @@ for (const product of ['cloud', 'datacenter'] as const) {
         show('comment', await post(`/issue/${key}/comment`, { body: jiraText('Thanks.').adf }))
         const { fields } = await get(`/issue/${key}/editmeta`)
         show('editMeta', { fields: { priority: fields.priority } })
+        jira.createScreen('SHOP', [{ id: 'components', required: true, options: ['Checkout'] }])
+        const { fields: wanted, ...page } = await get(`/issue/createmeta/SHOP/issuetypes/${story}`)
+        show('createMeta', { ...page, fields: wanted.filter((f: { fieldId: string }) => f.fieldId === 'components') })
       })
     } else {
       const show = (name: keyof typeof JIRA_DATA_CENTER_ANSWERS, answer: unknown) => same('jira-datacenter', name, JIRA_DATA_CENTER_ANSWERS[name], answer)
@@ -340,6 +343,9 @@ for (const product of ['cloud', 'datacenter'] as const) {
         show('comment', await post(`/issue/${key}/comment`, { body: 'Thanks.' }))
         const { fields } = await get(`/issue/${key}/editmeta`)
         show('editMeta', { fields: { priority: fields.priority } })
+        jira.createScreen('SHOP', [{ id: 'components', required: true, options: ['Checkout'] }])
+        const { values, ...page } = await get(`/issue/createmeta/SHOP/issuetypes/${story}`)
+        show('createMeta', { ...page, values: values.filter((f: { fieldId: string }) => f.fieldId === 'components') })
         show('person', await get(`/user?key=${mia.key}`))
       })
     }

@@ -665,12 +665,14 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     jira: {
-      takes: '{ product, project, name?, tickets?, perEpic?, types?, readers?: [email] | null, refuse?: { <field> or status: words | null }, expirePages? }: a project of Jira, and thousands of made-up tickets in it. What it refuses is answered with these words, until null',
+      takes: '{ product, project, name?, tickets?, perEpic?, types?, readers?: [email] | null, refuse?: { <field> or status: words | null }, fields?: [{ id, name, type, items?, custom }], screen?: [{ id, types?, required?, options?, byRule? }], expirePages? }: a project of Jira, and thousands of made-up tickets in it. What it refuses is answered with these words, until null; `screen` is what a new ticket has besides its title and its text, `fields` adds own fields to Jira',
       run(i) {
         const jira = jiraOf(i)
         const project = jira.project(need(i.project, 'project'), i.name ?? i.project, i.types ? { types: i.types } : {})
         if (i.readers !== undefined) jira.projectReaders(i.project, i.readers === null ? null : (i.readers as string[]).map(email => jiraPerson(i, email)))
         for (const [field, words] of Object.entries((i.refuse ?? {}) as Record<string, string | null>)) jira.refuse(field, words, i.project)
+        for (const field of (i.fields ?? []) as Parameters<typeof jira.field>[0][]) jira.field(field)
+        if (i.screen) jira.createScreen(i.project, i.screen)
         if (i.expirePages) jira.expirePages()
         return { id: project.id, key: project.key, made: i.tickets ? project.fill({ tickets: i.tickets, perEpic: i.perEpic }).length : 0, tickets: jira.keys(i.project).length }
       },
@@ -688,7 +690,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
           return { id: i.id ?? jira.comment(i.key, { text: i.comment, ...(i.group ? { group: i.group } : {}), ...(i.internal ? { internal: true } : {}) }) }
         }
         const changes = i.title !== undefined || Object.keys(more).length > 0
-        if (!changes && !i.moveTo) return { ...jira.see(i.key), parent: jira.parentOf(i.key) }
+        if (!changes && !i.moveTo) return { ...jira.see(i.key), parent: jira.parentOf(i.key), fields: jira.fieldsOf(i.key) }
         if (changes) jira.change(i.key, { ...(i.title === undefined ? {} : { title: i.title }), ...more, silent: i.silent === true })
         return { key: i.moveTo ? jira.move(i.key, i.moveTo) : i.key }
       },

@@ -161,3 +161,54 @@ describe('what the account may do', () => {
     await expect(writer().missing(shop)).rejects.toThrow()
   })
 })
+
+describe('what a project wants of a new work item', () => {
+  const type = (name: string) => boards.typeId('Web shop', name)
+  const said = (fields: Awaited<ReturnType<TicketWriter['wants']>>) => fields.map((f) => [f.id, f.name, f.kind, f.required, f.options.map((o) => o.name)])
+
+  test('nothing in a project as it comes, without a question for the kinds of its fields', async () => {
+    expect(await writer().wants(shop, type('User Story'))).toEqual([])
+    expect(server.seen.filter((r) => /_apis\/wit\/fields/.test(r.path))).toEqual([])
+    expect(await writer().wants(shop, 'gone')).toEqual([])
+  })
+
+  test('the mandatory fields without a default, each by its kind, and the areas and iterations where there are several', async () => {
+    const kinds = [['Custom.CostCentre', 'Cost centre', 'string'], ['Custom.Effort', 'Real effort', 'double'], ['Custom.GoLive', 'Go live', 'dateTime'], ['Custom.Law', 'Law', 'html'], ['Custom.Audited', 'Audited', 'boolean'], ['Custom.Wave', 'Wave', 'integer'], ['Custom.ApprovedBy', 'Approved by', 'string'], ['Custom.Origin', 'Origin', 'string'], ['Custom.Shape', 'Shape', 'treePath']] as const
+    for (const [reference, name, kind] of kinds) boards.field('Web shop', reference, name, kind)
+    const wanted = { 'Custom.CostCentre': { allowed: ['4100 Sales', '4200 Service'] }, 'Custom.Effort': {}, 'Custom.GoLive': {}, 'Custom.Law': {}, 'Custom.Audited': {}, 'Custom.Wave': { allowed: ['1', '2'] }, 'Custom.ApprovedBy': {}, 'Custom.Origin': { hasDefault: 'Nexgile' } }
+    for (const [reference, of] of Object.entries(wanted)) boards.demand('Web shop', 'User Story', reference, of)
+    boards.places('Web shop', { areas: ['Checkout\\Web', 'Search'], iterations: ['Sprint 1'] })
+    const to = writer()
+    const fields = await to.wants(shop, type('User Story'))
+    expect(said(fields)).toEqual([
+      ['Custom.CostCentre', 'Cost centre', 'choice', true, ['4100 Sales', '4200 Service']], ['Custom.Effort', 'Real effort', 'number', true, []], ['Custom.GoLive', 'Go live', 'date', true, []], ['Custom.Law', 'Law', 'text', true, []],
+      ['Custom.Audited', 'Audited', 'choice', true, ['True', 'False']], ['Custom.Wave', 'Wave', 'choice', true, ['1', '2']], ['Custom.ApprovedBy', 'Approved by', 'person', true, []],
+      ['System.AreaPath', 'Area', 'choice', false, ['Web shop', 'Web shop\\Checkout', 'Web shop\\Checkout\\Web', 'Web shop\\Search']], ['System.IterationPath', 'Iteration', 'choice', false, ['Web shop', 'Web shop\\Sprint 1']],
+    ])
+    // another type of the same project has no such rule
+    expect(said(await to.wants(shop, type('Bug'))).map(([id]) => id)).toEqual(['System.AreaPath', 'System.IterationPath'])
+
+    const bare = await to.create({ project: shop, type: type('User Story'), title: 'Pay', purpose: 'By card.' })
+    expect(bare).toMatchObject({ gone: false, words: expect.stringContaining('Custom.CostCentre'), wants: ['Custom.CostCentre'] })
+    const made = await to.create({
+      project: shop, type: type('User Story'), title: 'Pay', purpose: 'By card.',
+      fields: { 'Custom.CostCentre': ['4200 Service'], 'Custom.Effort': ['3.5'], 'Custom.GoLive': ['2027-01-31'], 'Custom.Law': ['a < **b**'], 'Custom.Audited': ['false'], 'Custom.Wave': ['2'], 'Custom.ApprovedBy': [mia.id], 'System.AreaPath': ['Web shop\\Checkout\\Web'], 'System.IterationPath': ['Web shop\\Sprint 1'] },
+    })
+    if (!('id' in made)) throw new Error(made.words)
+    expect(boards.fieldsOf(Number(made.id))).toMatchObject({
+      'Custom.CostCentre': '4200 Service', 'Custom.Effort': 3.5, 'Custom.GoLive': '2027-01-31T10:00:00Z', 'Custom.Law': '<p>a &lt; <strong>b</strong></p>', 'Custom.Audited': false, 'Custom.Wave': 2, 'Custom.ApprovedBy': { id: mia.id }, 'Custom.Origin': 'Nexgile',
+      'System.AreaPath': 'Web shop\\Checkout\\Web', 'System.IterationPath': 'Web shop\\Sprint 1', 'System.Title': 'Pay',
+    })
+  })
+
+  test('a field that only a rule of the process wants is asked for once a work item was refused for it', async () => {
+    boards.field('Web shop', 'Custom.Reference', 'Reference', 'string')
+    boards.demand('Web shop', 'Bug', 'Custom.Reference', { byRule: true })
+    const to = writer()
+    expect(await to.wants(shop, type('Bug'))).toEqual([])
+    const refused = await to.create({ project: shop, type: type('Bug'), title: 'Broken', purpose: '' })
+    expect(refused).toMatchObject({ wants: ['Custom.Reference'] })
+    expect(said(await to.wants(shop, type('Bug'), ['Custom.Reference']))).toEqual([['Custom.Reference', 'Reference', 'text', true, []]])
+    expect(await to.create({ project: shop, type: type('Bug'), title: 'Broken', purpose: '', fields: { 'Custom.Reference': ['REF-1'] } })).toMatchObject({ id: expect.any(String) })
+  })
+})
