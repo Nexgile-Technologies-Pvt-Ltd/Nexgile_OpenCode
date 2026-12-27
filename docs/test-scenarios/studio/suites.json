@@ -132,14 +132,25 @@
   "notes": "One test failed because of the first fix of #1838. The fix was changed, and it passes. The example agents of two other kits ran in a second go with their kits installed; one test in it needs a key of another model vendor."
  },
  {
+  "suite": "Load and faults of the Runtime",
+  "what": "Many runs at once, killed programs, a bad day",
+  "command": "bun run test:platform infra/load/agents",
+  "pass": 30,
+  "fail": 0,
+  "skip": 0,
+  "minutes": 22.3,
+  "at": "2026-12-27T12:57:58Z",
+  "notes": ""
+ },
+ {
   "suite": "Guard tests of the repository",
   "what": "Rules that the whole repository keeps",
   "command": "bun run test:guards",
   "pass": 1173,
   "fail": 0,
   "skip": 2,
-  "minutes": 1.0,
-  "at": "2026-12-27T08:39:00Z",
+  "minutes": 1.5,
+  "at": "2026-12-27T13:21:10Z",
   "notes": "Two need what this machine does not have."
  },
  {
