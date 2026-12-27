@@ -124,9 +124,40 @@ async function scanUncut(page: Page, options: ScanOptions): Promise<AxeViolation
   const toasts = page.locator('[data-sonner-toast]')
   const isCovered = violations.some(v => v.id === 'target-size') && (await toasts.count()) > 0
   if (isCovered) await expect(toasts).toHaveCount(0, { timeout: 15_000 }).catch(() => {})
-  if (!isCovered && !violations.some(v => v.id === 'color-contrast')) return violations
+  if (!isCovered && !violations.some(v => v.id === 'color-contrast')) return withoutCovered(page, violations)
   await animationsDone(page)
-  return runAxe(page, options)
+  return withoutCovered(page, await runAxe(page, options))
+}
+
+/**
+ * A bar that keeps its place while the page scrolls, such as the one with **Save** on a phone, lies over something wherever
+ * the page stands, and what looks from under it is measured as too small to press. A person scrolls on. So each control
+ * that is too small is measured again in the middle of the window, and stays a finding if it is too small there as well.
+ */
+async function withoutCovered(page: Page, violations: AxeViolation[]): Promise<AxeViolation[]> {
+  const small = violations.find(v => v.id === 'target-size')
+  if (!small) return violations
+  const targets = small.nodes.map(({ target }) => target)
+  const stay = await page.evaluate(async (targets) => {
+    const axe = (window as unknown as { axe: { run(context: unknown, options: unknown): Promise<{ violations: unknown[] }> } }).axe
+    const stay: boolean[] = []
+    for (const target of targets) {
+      const element = target.length === 1 ? document.querySelector(target[0]!) : null
+      if (!element) {
+        stay.push(true)
+        continue
+      }
+      const before: [Element, number, number][] = []
+      for (let around: Element | null = element.parentElement; around; around = around.parentElement) before.push([around, around.scrollLeft, around.scrollTop])
+      element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+      const { violations } = await axe.run({ include: [target] }, { runOnly: { type: 'rule', values: ['target-size'] }, resultTypes: ['violations'], iframes: false })
+      stay.push(violations.length > 0)
+      for (const [around, left, top] of before) around.scrollTo({ left, top, behavior: 'instant' })
+    }
+    return stay
+  }, targets)
+  const nodes = small.nodes.filter((_, i) => stay[i])
+  return violations.flatMap(v => (v !== small ? [v] : nodes.length > 0 ? [{ ...v, nodes }] : []))
 }
 
 function runAxe(page: Page, options: ScanOptions): Promise<AxeViolation[]> {

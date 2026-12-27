@@ -54,7 +54,9 @@ test.describe('the web suite harness @smoke', () => {
     // not the owner: a notice from the test of another worker would change what is counted
     await signInAs(page, 'viewer@acme.test')
     await page.goto('/account')
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    // All of the page, so that nothing comes in between the two looks at its styles
+    await expect(page.locator('[data-work-area-form]')).toBeVisible()
+    await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0)
     // Both ways in which the frame of a page hides from axe what is below the first screen: what cuts it off, and a fixed place
     const styles = () => page.evaluate(() => {
       const all = [...document.querySelectorAll('html, body, body *')].map(e => getComputedStyle(e))
@@ -76,6 +78,36 @@ test.describe('the web suite harness @smoke', () => {
     // the page is left as it was
     expect(await styles()).toEqual(before)
     expect(await page.locator('[data-axe-uncut], [data-axe-unfixed]').count()).toBe(0)
+  })
+
+  test('a control that a bar half covers is measured where a person scrolls it to, and one that is too small stays a finding', async ({ page, signInAs }) => {
+    await signInAs(page, 'viewer@acme.test')
+    await page.goto('/account')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.evaluate(() => {
+      const box = (id: string, style = '') => `<label style="display: flex; gap: 8px; min-height: 40px; ${style}"><input type="checkbox" id="${id}" style="width: 16px; height: 16px">${id}</label>`
+      const form = document.createElement('div')
+      form.style.cssText = 'position: relative; color: #000; background: #fff; padding-bottom: 40px'
+      form.innerHTML = `${Array.from({ length: 40 }, (_, i) => box(`choice-${i}`)).join('')}
+        <div style="display: flex"><button id="tiny-1" aria-label="One" style="width: 10px; height: 10px; padding: 0"></button><button id="tiny-2" aria-label="Two" style="width: 10px; height: 10px; padding: 0"></button></div>
+        <div style="position: sticky; bottom: 0; z-index: 1; background: #fff"><button id="save" style="width: 100%; height: 100px; color: #000; background: #fff">Save</button></div>`
+      document.querySelector('main')!.append(form)
+    })
+    // The bar with the button lies over the lower half of a box
+    const covered = await page.evaluate(() => {
+      const box = document.querySelector('#choice-20')!
+      const save = document.querySelector('#save')!
+      box.scrollIntoView({ block: 'end', behavior: 'instant' })
+      const frame = [...document.querySelectorAll('main, main *, html, body')].concat(document.querySelector('main')!.parentElement!).find(e => e.contains(box) && e.scrollTop > 0) ?? document.scrollingElement!
+      frame.scrollBy({ top: box.getBoundingClientRect().top + 8 - save.getBoundingClientRect().top, behavior: 'instant' })
+      return [Math.round(save.getBoundingClientRect().top - box.getBoundingClientRect().top), frame.scrollTop]
+    })
+    expect(covered[0]).toBeGreaterThan(0)
+    expect(covered[0]).toBeLessThan(16)
+    const found = failingViolations(await scanAccessibility(page)).find(v => v.id === 'target-size')
+    expect(found?.nodes.map(n => n.target.join(' '))).toEqual(['#tiny-1', '#tiny-2'])
+    // the page is left where it was
+    expect(await page.evaluate(() => Math.round(document.querySelector('#save')!.getBoundingClientRect().top - document.querySelector('#choice-20')!.getBoundingClientRect().top))).toBe(covered[0])
   })
 
   test('a seeded person signs in, and /api/v1/me answers through the web origin', async ({ page, signInAs }) => {
