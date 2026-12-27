@@ -65,7 +65,7 @@ export function Decide({ client, entry, version, onChanged }: { client: StudioCl
   if (entry.withdrawn) {
     if (mayApprove) {
       buttons.push(
-        <SecondaryButton key="back" onClick={step('bringBack', () => client.call('studio.store.bringBack', { params }))} disabled={busy !== null} data-store-do="bringBack">{t('studio.store.bringBack')}</SecondaryButton>,
+        <SecondaryButton key="back" onClick={step('bringBack', () => client.call('studio.store.bringBack', { params }))} disabled={busy !== null} data-store-do="bringBack">{t('studio.store.bringBack.button')}</SecondaryButton>,
         <SecondaryButton key="delete" onClick={() => setAsked('delete')} disabled={busy !== null} data-store-do="delete">{t('studio.store.delete.button')}</SecondaryButton>,
       )
     }
@@ -74,7 +74,7 @@ export function Decide({ client, entry, version, onChanged }: { client: StudioCl
   } else {
     if (mayApprove && state === 'waiting') {
       buttons.push(
-        <PrimaryButton key="approve" onClick={step('approve', () => client.call('studio.store.decide', { params: ofVersion, body: { decision: 'approve' } }))} disabled={busy !== null} data-store-do="approve">{t('studio.store.approve')}</PrimaryButton>,
+        <PrimaryButton key="approve" onClick={step('approve', () => client.call('studio.store.decide', { params: ofVersion, body: { decision: 'approve' } }))} disabled={busy !== null} data-store-do="approve">{t('studio.store.approve.button')}</PrimaryButton>,
         <SecondaryButton key="refuse" onClick={() => setAsked('refuse')} disabled={busy !== null} data-store-do="refuse">{t('studio.store.refuse.button')}</SecondaryButton>,
       )
     }
