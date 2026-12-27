@@ -1,7 +1,8 @@
 /**
  * `/o/<slug>/settings/sso` (PLT-18 step 9): single sign-on for owners (`org.sso.manage`). Four parts:
  * - Domains: add an email domain, publish its TXT record, Verify, remove (PLT-18 step 3's routes), and whether people
- *   of a verified domain join without an invitation (`DomainJoin.tsx`);
+ *   of a verified domain join without an invitation, and make organisations of their own (`DomainJoin.tsx`), and who of them
+ *   is not here (`DomainPeople.tsx`);
  * - Identity providers: add one (OpenID Connect: issuer, client id and secret; SAML: the identity provider's metadata
  *   XML, pasted or read from a file, which fills its entity id, SSO URL and certificates), with this service's
  *   addresses to give the identity provider and Copy buttons; Test (the owner signs in through it and comes back here
@@ -20,7 +21,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ListCount } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
-import type { DirectorySettings, DomainJoinRoleName, SsoDomain, SsoGroupRole, SsoProvider, UpdateSsoSettingsBody } from '@nexgile/platform-client'
+import type { DirectorySettings, DomainJoin as DomainRules, SsoDomain, SsoGroupRole, SsoProvider, UpdateSsoSettingsBody } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -34,6 +35,7 @@ import { settingsNow } from '../merge-settings'
 import { settingsPath } from '../registry'
 import { DirectorySection } from './DirectorySection'
 import { DomainJoin } from './DomainJoin'
+import { DomainPeople } from './DomainPeople'
 import { GroupRoles } from './GroupRoles'
 import {
   activeProviderOf,
@@ -70,8 +72,8 @@ import { CopyValue, useWrite } from './sso-parts'
 interface SsoData {
   domains: SsoDomain[]
   providers: SsoProvider[]
-  /** The role that people of a verified domain join with by themselves; null: nobody does. `hidden` from who was handed the step. */
-  joinRole: DomainJoinRoleName | null | 'hidden'
+  /** What people of a verified domain may do; null for who was handed the step, who does not decide about it. */
+  rules: DomainRules | null
 }
 
 /** The directory works by itself: its people and groups change while the page is open. */
@@ -112,7 +114,7 @@ export default function SsoPage() {
       platform.call('sso.providers.list', { params: { orgId: org.orgId } }),
       handed ? null : platform.call('orgs.domainJoin.get', { params: { orgId: org.orgId } }),
     ])
-    return { domains: domains.items, providers: providers.items, joinRole: join ? join.role : 'hidden' }
+    return { domains: domains.items, providers: providers.items, rules: join }
   })
   const directory = useLoaded<DirectorySettings | null>(org.orgId, async () => (handed ? null : platform.call('sso.directory.get', { params: { orgId: org.orgId } })))
   const sent = directory.state.status === 'ready' ? directory.state.data : null
@@ -158,7 +160,8 @@ export default function SsoPage() {
       ) : <ProblemNotice problem={loadProblem} inline />}
       {loaded.state.status === 'ready' && (
         <>
-          <DomainsSection domains={loaded.state.data.domains} joinRole={loaded.state.data.joinRole} onChange={changed} />
+          <DomainsSection domains={loaded.state.data.domains} rules={loaded.state.data.rules} onChange={changed} />
+          {loaded.state.data.rules && loaded.state.data.domains.some(d => d.state === 'verified') && <DomainPeople key={loaded.state.data.domains.filter(d => d.state === 'verified').map(d => d.id).join()} />}
           <ProvidersSection providers={loaded.state.data.providers} onChange={changed} />
           {sent && <DirectorySection settings={sent} onChange={changed} />}
           {directory.state.status === 'error' && <ProblemNotice problem={ssoProblem(directory.state.error)} inline />}
@@ -171,7 +174,7 @@ export default function SsoPage() {
 
 // ---- domains ----
 
-function DomainsSection({ domains, joinRole, onChange }: { domains: SsoDomain[]; joinRole: SsoData['joinRole']; onChange(): void }) {
+function DomainsSection({ domains, rules, onChange }: { domains: SsoDomain[]; rules: DomainRules | null; onChange(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
@@ -205,7 +208,7 @@ function DomainsSection({ domains, joinRole, onChange }: { domains: SsoDomain[];
         </div>
         {add.problem && <div className="col-span-full"><ProblemNotice problem={add.problem} /></div>}
       </form>
-      {joinRole !== 'hidden' && (joinRole !== null || domains.some(d => d.state === 'verified')) && <DomainJoin role={joinRole} onChange={onChange} />}
+      {rules && (rules.role !== null || rules.onlyHere || domains.some(d => d.state === 'verified')) && <DomainJoin rules={rules} onChange={onChange} />}
     </SettingsCard>
   )
 }

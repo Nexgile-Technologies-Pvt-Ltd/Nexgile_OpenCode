@@ -1,7 +1,8 @@
 /**
  * For somebody who works in a personal space while their company is here: joining it, or asking its administrators, where
  * they see it. Who began before the company was here learns of it nowhere else. On the Home of a personal space it can be
- * put away in this browser until something about it changes; the start page always shows it.
+ * put away in this browser until something about it changes; the start page always shows it, and learns from it what the
+ * person may start (`onCompany`; null when the server could not say).
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -47,7 +48,7 @@ function write(userId: string, card: string): void {
 
 const deps = { client: platform, setCurrentOrg: (orgId: string) => sessionStore.setCurrentOrg(orgId), refresh: () => sessionStore.refresh() }
 
-export function CompanyCard({ userId, mayHide = false }: { userId: string; mayHide?: boolean }) {
+export function CompanyCard({ userId, mayHide = false, onCompany }: { userId: string; mayHide?: boolean; onCompany?(company: Company | null): void }) {
   const { t } = useTranslation()
   const [company, setCompany] = useState<Company | null>(null)
   const [hidden, setHidden] = useState(() => (mayHide ? read(userId) : null))
@@ -57,11 +58,14 @@ export function CompanyCard({ userId, mayHide = false }: { userId: string; mayHi
   const [problem, setProblem] = useState<FirstRunProblem | null>(null)
   const look = useCallback(async () => {
     try {
-      setCompany(await platform.call('me.company.get', {}))
+      const found = await platform.call('me.company.get', {})
+      setCompany(found)
+      onCompany?.(found)
     } catch {
       // the page is whole without it, and it is asked again
+      onCompany?.(null)
     }
-  }, [])
+  }, [onCompany])
   useEffect(() => void look(), [look])
   usePeriodicRefresh(() => void look(), LOOK_MS)
 

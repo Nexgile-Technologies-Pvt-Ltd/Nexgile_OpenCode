@@ -160,6 +160,11 @@ enforcement on, joining goes through your provider as everything else does. An o
 who has joined stays. No provider is needed for this. See
 [organisations and roles](organisations-and-roles.md) for the routes.
 
+**Keep them in this organisation**, below that choice, stops people of your domains from making organisations and personal
+spaces of their own. Owners and administrators still can, and whoever has one keeps it. **People of your domains who are not
+here** lists who has an account and is not in the organisation, with a button that invites them. The rules are in
+[organisations and roles](organisations-and-roles.md#keeping-the-people-of-a-domain-in-the-organisation).
+
 ## Identity providers
 
 An organisation has at most 5 identity providers and at most one `active` one, OpenID Connect (`kind: 'oidc'`) or

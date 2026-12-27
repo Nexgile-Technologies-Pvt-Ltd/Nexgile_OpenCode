@@ -103,7 +103,7 @@ test('email sign-up, verification and required terms lead straight to Home, and 
       return send({ accepted: [{ document: 'terms', version: '2026-12-02', acceptedAt: '2026-12-03T12:00:00Z' }], required: [] })
     }
     if (path === '/me/guest-orgs') return send({ items: [] })
-    if (path === '/me/company') return send({ domain: null, suggestedName: null, isHere: false, organisations: [] })
+    if (path === '/me/company') return send({ domain: null, suggestedName: null, isHere: false, ask: null, mayStart: true, organisations: [] })
     if (path === '/me/personal-space') {
       created = true
       return send({ org: { id: ACME.orgId, slug: personal.slug, name: personal.name, createdAt: '2026-12-03T12:00:00Z', personal: true } })

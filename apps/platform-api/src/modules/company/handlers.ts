@@ -1,7 +1,7 @@
 /**
  * The first page of a person who is in no organisation yet: which ones their address lets them join, and joining; and
- * the setting by which an organisation lets the people of its confirmed domains join by themselves
- * (docs/cloud/organisations-and-roles.md#joining-by-the-domain-of-an-address).
+ * the settings by which an organisation lets the people of its confirmed domains join by themselves and keeps them in it
+ * (docs/cloud/organisations-and-roles.md#joining-by-the-domain-of-an-address), with who of them is not in it.
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
@@ -23,7 +23,7 @@ import { isPublicEmailDomain } from '../sso/public-email-domains.ts'
 import { requireSsoFeature } from '../sso/service.ts'
 import { emailDomainOf } from '../sso/sign-in.ts'
 import { nameFromDomain } from './domain-name.ts'
-import { joinableOrgs, openInvitations, orgOfDomain } from './store.ts'
+import { domainPeople, joinableOrgs, mayStart, openInvitations, orgOfDomain } from './store.ts'
 
 type Routes = typeof ROUTES
 
@@ -47,6 +47,7 @@ export function companyHandlers(deps: AppDeps): {
   'me.company.ask': HandlerDef<Routes['me.company.ask']>
   'orgs.domainJoin.get': HandlerDef<Routes['orgs.domainJoin.get']>
   'orgs.domainJoin.set': HandlerDef<Routes['orgs.domainJoin.set']>
+  'orgs.domainPeople.list': HandlerDef<Routes['orgs.domainPeople.list']>
 } {
   const { config } = deps
   const orgs = new OrgStore(deps.db, deps.now, config.orgs, deps.auditSink)
@@ -54,8 +55,8 @@ export function companyHandlers(deps: AppDeps): {
   const find = (userId: string, address: { email: string; domain: string | null }) => joinableOrgs({ db: deps.db, orgs, defaultMaxMembers: config.orgs.defaultMaxMembers, now: new Date(deps.now()) }, { userId, ...address })
 
   /** The person's confirmed address and its domain; the domain of a public mail provider says nothing about a company. */
-  const addressOf = async (userId: string): Promise<{ email: string; domain: string | null } | null> => {
-    const own = await orgs.ownEmail(userId)
+  const addressOf = async (userId: string, known?: { email: string | null; verified: boolean }): Promise<{ email: string; domain: string | null } | null> => {
+    const own = known ?? (await orgs.ownEmail(userId))
     if (!own.verified || !own.email) return null
     const domain = emailDomainOf(own.email)
     return { email: own.email, domain: domain && !isPublicEmailDomain(domain) ? domain : null }
@@ -69,14 +70,17 @@ export function companyHandlers(deps: AppDeps): {
       async handle(ctx) {
         const { userId } = actorOf(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        const address = await addressOf(userId)
-        if (!address) return { domain: null, suggestedName: null, isHere: false, ask: null, organisations: [] }
+        const own = await orgs.ownEmail(userId)
+        const starts = await mayStart(deps.db, userId, own.email)
+        const address = await addressOf(userId, own)
+        if (!address) return { domain: null, suggestedName: null, isHere: false, ask: null, mayStart: starts, organisations: [] }
         const found = await find(userId, address)
         return {
           domain: address.domain,
           suggestedName: address.domain ? nameFromDomain(address.domain) : null,
           isHere: found.isHere,
           ask: found.ask,
+          mayStart: starts,
           organisations: found.organisations.map((org) => ({
             ...org,
             products: { specs: deps.flags.isEnabled('specs.enabled', { orgId: org.orgId, userId }), studio: deps.flags.isEnabled('studio.enabled', { orgId: org.orgId, userId }) },
@@ -139,7 +143,7 @@ export function companyHandlers(deps: AppDeps): {
       async handle(ctx) {
         const { tx } = orgScope(ctx)
         await requireSsoFeature(deps.usage.quotas, tx)
-        return { role: await orgs.domainJoinRole(tx) }
+        return { role: await orgs.domainJoinRole(tx), onlyHere: await orgs.onlyHere(tx) }
       },
     },
 
@@ -151,7 +155,20 @@ export function companyHandlers(deps: AppDeps): {
         const { tx } = orgScope(ctx)
         await requireSsoFeature(deps.usage.quotas, tx)
         requireRecentAuth(ctx, SSO_RECENT_AUTH_SECONDS)
-        return { role: await orgs.setDomainJoinRole(tx, actorOf(ctx), body.role) }
+        const role = await orgs.setDomainJoinRole(tx, actorOf(ctx), body.role)
+        return { role, onlyHere: body.onlyHere === undefined ? await orgs.onlyHere(tx) : await orgs.setOnlyHere(tx, actorOf(ctx), body.onlyHere) }
+      },
+    },
+
+    'orgs.domainPeople.list': {
+      authz: { action: 'org.sso.manage', orgFrom: 'params.orgId' },
+      rateLimit: SETTING_READS,
+      audit: null,
+      async handle(ctx, { query }) {
+        const { tx } = orgScope(ctx)
+        await requireSsoFeature(deps.usage.quotas, tx)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return domainPeople(deps.db, tx.orgId, query, new Date(deps.now()))
       },
     },
   }

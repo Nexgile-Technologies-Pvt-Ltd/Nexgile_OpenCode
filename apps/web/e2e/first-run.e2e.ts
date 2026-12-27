@@ -6,6 +6,7 @@
  * - A colleague with an address at the company's verified domain asks its administrators to let them in, and the page goes in
  *   by itself once one did; where an owner lets the whole domain in, one press joins.
  * - Somebody who works in a personal space sees there that their company is here, and asks or joins from it.
+ * - A company may keep its people in its organisation: then nobody of its domain starts alone, and its owner sees who does already.
  * - Somebody who wants to work alone gets a space of their own, on a phone too.
  *
  * Nobody is put in a space of their own without asking for it, and nobody is asked for a workspace.
@@ -188,6 +189,94 @@ test.describe('the first page after a first sign-in', () => {
       expect(joined.user).toMatchObject({ displayName: 'Arun Mehta', workArea: 'product' })
     } finally {
       await second.close()
+    }
+  })
+
+  test('a company that keeps its people in its organisation: nobody of its domain starts alone, and the owner invites who works elsewhere', async ({ page, browser, org, signInAs }) => {
+    const domain = `keep-${hex()}.test`
+    await platformScript(['scripts/plans.ts', 'upsert', '--file', 'test/fixtures/plans/dev-plans.json'])
+    await platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'sso-test', '--operator', 'e2e'])
+
+    // Two who were here before their company: one works in a personal space
+    const [alone, newcomer] = [await browser.newContext(), await browser.newContext()]
+    try {
+      const priya = await alone.newPage()
+      await arrive(priya, `priya@${domain}`)
+      await priya.locator('[data-first-run-other="personal"]').click()
+      await nameField(priya).fill('Priya Shah')
+      await terms(priya).check()
+      await press(priya).click()
+      await expect(priya).toHaveURL(/\/home$/, { timeout: 20_000 })
+
+      await signInAs(page, org.owner.email, `/o/${org.slug}/settings/sso`, { fresh: true })
+      await page.getByLabel(en('web.sso.domains.addLabel'), { exact: true }).fill(domain)
+      await page.locator('[data-sso-domain-add]').click()
+      await expect(page.locator('#settings-domain-people')).toHaveCount(0)
+      await page.locator(`[data-sso-domain="${domain}"]`).getByRole('button', { name: en('web.sso.domains.verify') }).click()
+
+      // The owner sees her, and keeps everybody here from now on
+      const her = page.locator(`[data-domain-person="priya@${domain}"]`)
+      await expect(her).toContainText('Priya Shah')
+      await expect(her).toContainText(en('web.sso.domainPeople.personalSpace'))
+      const keep = page.getByRole('switch', { name: en('web.sso.domains.onlyHere.label') })
+      await expect(keep).not.toBeChecked()
+      await keep.check()
+      await page.locator('[data-domain-join-save]').click()
+      await expect(page.getByText(en('web.sso.domains.join.saved'), { exact: true })).toBeVisible()
+      await expect(page.locator('[data-domain-only-here]')).toHaveAttribute('data-domain-only-here', 'true')
+      for (const width of [1280, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+        await expectNoSeriousViolations(page)
+        await page.screenshot({ path: test.info().outputPath(`keep-sso-${width}.png`), fullPage: true })
+      }
+      await page.setViewportSize({ width: 1280, height: 900 })
+
+      // Somebody new can ask, and nothing else; then the page waits with them
+      const noah = await newcomer.newPage()
+      await arrive(noah, `noah@${domain}`)
+      await expect(noah.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.ask.heading'))
+      await expect(noah.locator('[data-first-run-other]')).toHaveCount(0)
+      await noah.screenshot({ path: test.info().outputPath('keep-ask.png'), fullPage: true })
+      await nameField(noah).fill('Noah Kim')
+      await terms(noah).check()
+      await press(noah).click()
+      await expect(noah.locator('[data-first-run="wait"]')).toBeVisible({ timeout: 20_000 })
+      await expect(noah.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.ask.waitingTitle'))
+      await expect(noah.locator('[data-first-run-other]')).toHaveCount(0)
+      await expect(noah.locator('[data-first-run="wait"]')).toContainText(en('web.company.only.line'))
+      await expect(noah.getByText(en('web.firstRun.ask.untilHint'))).toHaveCount(0)
+      for (const width of [1280, 390]) {
+        await noah.setViewportSize({ width, height: 844 })
+        await expect.poll(() => noah.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+        await expectNoSeriousViolations(noah)
+        await noah.screenshot({ path: test.info().outputPath(`keep-wait-${width}.png`), fullPage: true })
+      }
+      // Not by its address either, and the service says the same to whoever asks it
+      await noah.goto('/orgs/new')
+      await expect(noah.locator('[data-create-org="company-only"]')).toContainText(en('web.company.only.line'))
+      await expectNoSeriousViolations(noah)
+
+      // Her own space stays; another organisation she cannot make. She is invited from the list, and joins from her Home
+      await priya.goto('/orgs/new')
+      await expect(priya.locator('[data-create-org="company-only"]')).toBeVisible()
+      await expect(page.locator(`[data-domain-person="noah@${domain}"]`)).toHaveCount(0)
+      await page.reload()
+      const his = page.locator(`[data-domain-person="noah@${domain}"]`)
+      await expect(his).toHaveAttribute('data-open', 'asks')
+      await expect(his.getByRole('link', { name: en('web.sso.domainPeople.asks') })).toHaveAttribute('href', `/o/${org.slug}/settings/members`)
+      await her.locator('[data-domain-person-invite]').click()
+      await expect(her).toHaveAttribute('data-open', 'invited')
+      await expect(page.getByText(en('web.sso.domainPeople.sent_one', { count: 1 }))).toBeVisible()
+      await page.screenshot({ path: test.info().outputPath('keep-invited.png'), fullPage: true })
+      await priya.goto('/')
+      await priya.locator('[data-company-press]').click()
+      await expect(priya).toHaveURL(new RegExp(`/o/${org.slug}/home$`), { timeout: 20_000 })
+      await page.reload()
+      await expect(page.locator(`[data-domain-person="noah@${domain}"]`)).toBeVisible()
+      await expect(her).toHaveCount(0)
+    } finally {
+      await Promise.all([alone.close(), newcomer.close()])
     }
   })
 

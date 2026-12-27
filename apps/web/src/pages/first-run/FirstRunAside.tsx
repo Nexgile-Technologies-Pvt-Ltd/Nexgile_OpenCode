@@ -98,7 +98,7 @@ function CreateCard({ name, domain }: { name: string; domain: string | null }) {
 }
 
 /** The name of the organisation is not told before somebody in it lets them in. */
-function AskCard({ domain, email }: { domain: string | null; email: string | null }) {
+function AskCard({ domain, email, mayStart }: { domain: string | null; email: string | null; mayStart: boolean }) {
   const { t } = useTranslation()
   return (
     <Card name={domain ?? ''} icon={<Building2 className="size-6" />} chip={<span className="first-run-chip"><Check aria-hidden="true" size={14} />{t('web.firstRun.join.domain')}</span>}>
@@ -111,10 +111,12 @@ function AskCard({ domain, email }: { domain: string | null; email: string | nul
           <strong>{t('web.firstRun.ask.byEmail')}</strong>
           <p>{t('web.firstRun.ask.sentTo', { email })}</p>
         </Row>
-        <Row label={t('web.firstRun.ask.until')}>
-          <strong>{t('web.firstRun.personal.title')}</strong>
-          <p>{t('web.firstRun.ask.untilHint')}</p>
-        </Row>
+        {mayStart && (
+          <Row label={t('web.firstRun.ask.until')}>
+            <strong>{t('web.firstRun.personal.title')}</strong>
+            <p>{t('web.firstRun.ask.untilHint')}</p>
+          </Row>
+        )}
       </dl>
     </Card>
   )
@@ -140,8 +142,8 @@ function PersonalCard() {
 
 export function FirstRunAside({ way, company, name, email }: { way: Way; company: Company; name: string; email: string | null }) {
   const { t } = useTranslation()
-  // asked, and nobody has let them in: a space of one's own meanwhile
-  const closed = way.kind === 'personal' && company.ask !== null && company.ask.state !== 'open' ? company.ask.state : null
+  // asked, and nobody has let them in: a space of one's own meanwhile, when their company leaves them that
+  const closed = (way.kind === 'personal' || way.kind === 'wait') && company.ask !== null && company.ask.state !== 'open' ? company.ask.state : null
   const [title, line] = closed
     ? [t(closed === 'waiting' ? 'web.firstRun.ask.waitingTitle' : 'web.firstRun.join.title'), t(closed === 'waiting' ? 'web.firstRun.ask.waitingLine' : 'web.firstRun.ask.declinedLine', { email })]
     : way.kind === 'ask'
@@ -152,7 +154,7 @@ export function FirstRunAside({ way, company, name, email }: { way: Way; company
         ? [t(company.domain ? 'web.firstRun.create.first' : 'web.firstRun.create.place'), t('web.firstRun.create.line')]
         : [t('web.firstRun.personal.title'), t('web.firstRun.personal.line')]
   const notes: Note[] = closed
-    ? closed === 'waiting' ? [[Search, t('web.firstRun.ask.looks')], [LockKeyhole, t('web.firstRun.ask.untilHint')]] : [[Mail, t('web.firstRun.ask.invite', { email })]]
+    ? closed === 'waiting' ? [[Search, t('web.firstRun.ask.looks')], ...(company.mayStart ? [[LockKeyhole, t('web.firstRun.ask.untilHint')] satisfies Note] : [])] : [[Mail, t('web.firstRun.ask.invite', { email })]]
     : way.kind === 'ask'
       ? [[UserRound, t('web.firstRun.ask.noteHelps')]]
       : way.kind === 'join'
@@ -162,7 +164,7 @@ export function FirstRunAside({ way, company, name, email }: { way: Way; company
         : [[Check, t('web.firstRun.personal.ready')]]
   return (
     <Aside title={title} line={line} notes={notes} kind={closed ?? way.kind}>
-      {way.kind === 'join' ? <JoinCard org={way.org} domain={company.domain} /> : way.kind === 'ask' ? <AskCard domain={company.domain} email={email} /> : way.kind === 'create' ? <CreateCard name={name} domain={company.domain} /> : <PersonalCard />}
+      {way.kind === 'join' ? <JoinCard org={way.org} domain={company.domain} /> : way.kind === 'ask' || way.kind === 'wait' ? <AskCard domain={company.domain} email={email} mayStart={company.mayStart} /> : way.kind === 'create' ? <CreateCard name={name} domain={company.domain} /> : <PersonalCard />}
     </Aside>
   )
 }

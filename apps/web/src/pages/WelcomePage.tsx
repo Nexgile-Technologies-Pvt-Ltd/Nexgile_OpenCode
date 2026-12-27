@@ -13,8 +13,9 @@
  * restored when the answer said.
  */
 import { ArrowRight, LoaderCircle, LockKeyhole, Mail, Plus, UserRound, UsersRound } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { Company } from '@nexgile/platform-client'
 import { useGuestOrgs } from '../guest/orgs'
 import { guestHomePath } from '../guest/paths'
 import { deletedNoticeOf } from '../settings/deleted-notice'
@@ -76,6 +77,9 @@ export default function WelcomePage() {
   const [starter] = useState(() => new PersonalSpaceStarter({ client: platform, setCurrentOrg: orgId => sessionStore.setCurrentOrg(orgId) }))
   const [starting, setStarting] = useState(false)
   const [problem, setProblem] = useState<PersonalSpaceProblem | null>(null)
+  /** What their company leaves them; null while it is asked. Without an answer the service decides when they press. */
+  const [mayStart, setMayStart] = useState<boolean | null>(null)
+  const learn = useCallback((company: Company | null) => setMayStart(company?.mayStart ?? true), [])
 
   const name = session?.user.displayName || session?.user.email || ''
   const memberships = session?.memberships ?? []
@@ -162,7 +166,7 @@ export default function WelcomePage() {
         </section>
       )}
 
-      {session && step !== 'you' && <CompanyCard userId={session.user.id} />}
+      {session && step !== 'you' && <CompanyCard userId={session.user.id} onCompany={learn} />}
 
       {step === 'spaces' && (
         <div className="flex flex-col gap-3">
@@ -198,7 +202,8 @@ export default function WelcomePage() {
         </div>
       )}
 
-      {(step === 'where' || step === 'spaces') && (
+      {(step === 'where' || step === 'spaces') && mayStart === false && <Notice tone="info">{t('web.company.only.line')}</Notice>}
+      {(step === 'where' || step === 'spaces') && mayStart && (
         <div className="flex flex-col gap-3" data-welcome-step={step}>
           {step === 'spaces' && <h2 className="text-label-lg font-semibold">{t('web.welcome.addSpace')}</h2>}
           <div className={`grid gap-4 ${personal ? '' : 'sm:grid-cols-2'}`}>

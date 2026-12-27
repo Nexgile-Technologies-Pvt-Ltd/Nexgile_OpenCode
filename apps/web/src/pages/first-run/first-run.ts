@@ -1,7 +1,7 @@
 /**
  * The rules of the first page after a first sign-in, apart from the page so they are unit-tested: which way in is offered
- * first (join the company, ask it to let one in, set it up, or a space of one's own), which other ways there are, and what
- * "start" does.
+ * first (join the company, ask it to let one in, set it up, or a space of one's own; only waiting, when the company keeps its
+ * people in its own organisation and has not let this one in), which other ways there are, and what "start" does.
  *
  * Everything the page asked for is sent by the one button, in this order: the acceptance of the terms, the person's name
  * and area, then the way in. Each step may be sent again, so a second press after a failure goes on where it stopped.
@@ -12,13 +12,13 @@ import type { CreateOrgForm, FieldFaults, CreateOrgProblem } from '../create-org
 import { nameProblem, type NameProblem } from '../display-name'
 import type { PersonalSpaceStarter } from '../personal-space'
 
-export type Way = { kind: 'join'; org: CompanyOrg } | { kind: 'ask' } | { kind: 'create' } | { kind: 'personal' }
+export type Way = { kind: 'join'; org: CompanyOrg } | { kind: 'ask' } | { kind: 'create' } | { kind: 'personal' } | { kind: 'wait' }
 
 /** Nothing is known about the person's company: their address is a private one, or the server could not say. */
-export const NO_COMPANY: Company = { domain: null, suggestedName: null, isHere: false, ask: null, organisations: [] }
+export const NO_COMPANY: Company = { domain: null, suggestedName: null, isHere: false, ask: null, mayStart: true, organisations: [] }
 
 /** Whether the person may set up a company: not when an organisation has confirmed their domain already. */
-export const mayCreate = (company: Company) => !company.isHere
+export const mayCreate = (company: Company) => !company.isHere && company.mayStart
 
 /** What the page offers first. */
 export function firstWay(company: Company): Way {
@@ -27,6 +27,7 @@ export function firstWay(company: Company): Way {
   if (company.ask?.state === 'open') return { kind: 'ask' }
   const [full] = company.organisations
   if (full && !company.ask) return { kind: 'join', org: full }
+  if (!company.mayStart) return { kind: 'wait' }
   return company.domain && mayCreate(company) ? { kind: 'create' } : { kind: 'personal' }
 }
 
@@ -36,7 +37,7 @@ export function otherWays(company: Company, way: Way): Way[] {
   const ways: Way[] = company.organisations.filter(org => (org.seatFree || !company.ask) && (way.kind !== 'join' || org.orgId !== way.org.orgId)).map(org => ({ kind: 'join', org }))
   if (way.kind !== 'ask' && company.ask?.state === 'open') ways.push({ kind: 'ask' })
   if (way.kind !== 'create' && mayCreate(company)) ways.push({ kind: 'create' })
-  if (way.kind !== 'personal') ways.push({ kind: 'personal' })
+  if (way.kind !== 'personal' && company.mayStart) ways.push({ kind: 'personal' })
   return ways
 }
 
@@ -168,6 +169,7 @@ export class FirstRun {
   }
 
   private async enter(way: Way, values: FirstRunValues): Promise<FirstRunOutcome> {
+    if (way.kind === 'wait') return { kind: 'handled' }
     if (way.kind === 'join') return joinCompany(this.deps, way.org)
     if (way.kind === 'ask') return askCompany(this.deps, values.note)
     if (way.kind === 'personal') {

@@ -160,6 +160,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.describePictures.set` (PUT /api/v1/orgs/:orgId/settings/describe-pictures) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
 | `orgs.domainJoin.get` (GET /api/v1/orgs/:orgId/settings/domain-join) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `orgs.domainJoin.set` (PUT /api/v1/orgs/:orgId/settings/domain-join) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `orgs.domainPeople.list` (GET /api/v1/orgs/:orgId/domain-people) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.egress.get` (GET /api/v1/orgs/:orgId/settings/egress) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RUN-09 |
 | `orgs.egress.set` (PUT /api/v1/orgs/:orgId/settings/egress) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RUN-09 |
 | `orgs.exports.create` (POST /api/v1/orgs/:orgId/exports) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |

@@ -715,6 +715,12 @@ export const AUDIT_ACTIONS = {
     description: "People with an address at the organisation's confirmed domains may join by themselves with this role, or no longer (null).",
     sample: { from: null, to: 'editor' },
   },
+  'org.domain_only_here_changed': {
+    targetType: ORG,
+    details: z.strictObject({ enabled: z.boolean() }),
+    description: "People with an address at the organisation's confirmed domains can no longer make an organisation or a personal space of their own, or can again.",
+    sample: { enabled: true },
+  },
   'org.personal_data_policy_changed': {
     targetType: ORG,
     details: z.strictObject({ changes: z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), from: z.enum(PERSONAL_DATA_RULES), to: z.enum(PERSONAL_DATA_RULES) })).max(PERSONAL_DATA_KINDS.length) }),

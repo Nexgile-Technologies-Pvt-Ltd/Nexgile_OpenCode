@@ -4,7 +4,7 @@ import type { Company, CompanyOrg } from '@nexgile/platform-client'
 import { cardOf } from '../CompanyCard'
 
 const org = (seatFree: boolean) => ({ orgId: 'o1', seatFree }) as CompanyOrg
-const company = (more: Partial<Company>): Company => ({ domain: 'acme.test', suggestedName: 'Acme', isHere: true, ask: null, organisations: [], ...more })
+const company = (more: Partial<Company>): Company => ({ domain: 'acme.test', suggestedName: 'Acme', isHere: true, ask: null, mayStart: true, organisations: [], ...more })
 const at = '2026-12-01T09:00:00.000Z'
 
 test('nothing is said while nothing is known, for a private address and for a company that is not here', () => {

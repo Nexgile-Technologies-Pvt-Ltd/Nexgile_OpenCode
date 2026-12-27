@@ -19,7 +19,7 @@ const org = (n: number, more: Partial<CompanyOrg> = {}): CompanyOrg => ({
   seatFree: true,
   ...more,
 })
-const company = (more: Partial<Company> = {}): Company => ({ domain: 'northwind.test', suggestedName: 'Northwind', isHere: false, ask: null, organisations: [], ...more })
+const company = (more: Partial<Company> = {}): Company => ({ domain: 'northwind.test', suggestedName: 'Northwind', isHere: false, ask: null, mayStart: true, organisations: [], ...more })
 const TERMS: LegalRequirement[] = [
   { document: 'terms', version: '2026-01', title: 'Terms', path: '/legal/terms' },
   { document: 'privacy', version: '2026-01', title: 'Privacy', path: '/legal/privacy' },
@@ -64,6 +64,22 @@ describe('the way in that is offered', () => {
     expect(firstWay(closed)).toEqual({ kind: 'ask' })
     expect(otherWays(closed, { kind: 'ask' })).toEqual([{ kind: 'personal' }])
     expect(otherWays(closed, { kind: 'personal' })).toEqual([{ kind: 'ask' }])
+  })
+
+  test('a company that keeps its people in its own organisation: joining or asking, then only waiting', () => {
+    const keeps = (more: Partial<Company>) => company({ isHere: true, mayStart: false, ...more })
+    expect(firstWay(keeps({ ask: { state: 'open' } }))).toEqual({ kind: 'ask' })
+    expect(otherWays(keeps({ ask: { state: 'open' } }), { kind: 'ask' })).toEqual([])
+    expect(otherWays(keeps({ organisations: [org(1)] }), firstWay(keeps({ organisations: [org(1)] })))).toEqual([])
+    const at = '2026-12-01T09:00:00.000Z'
+    for (const ask of [{ state: 'waiting', at }, { state: 'declined', at, from: '2026-12-08T09:00:00.000Z' }] as const) {
+      expect(firstWay(keeps({ ask }))).toEqual({ kind: 'wait' })
+      expect(otherWays(keeps({ ask }), { kind: 'wait' })).toEqual([])
+    }
+    // an address that is not confirmed learns of no company, and is held to its decision all the same
+    const unknown = company({ domain: null, suggestedName: null, mayStart: false })
+    expect(mayCreate(unknown)).toBe(false)
+    expect(firstWay(unknown)).toEqual({ kind: 'wait' })
   })
 
   test('asked or declined: a space of one\'s own, and no second request', () => {

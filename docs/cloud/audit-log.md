@@ -327,6 +327,7 @@ audit rows until retention or OPS-07 removes them.
 | `org.refuse_secret_files_changed` | `organization` | `enabled` |  | A file with a line that looks like a secret is refused as a whole, or read without that line again (DRD-9). |
 | `org.keep_recordings_changed` | `organization` | `enabled` |  | The recordings of meetings are kept beside their transcripts from now on, or deleted once the transcript is there (DRD-14). |
 | `org.domain_join_changed` | `organization` | `from`, `to` |  | People with an address at the organisation's confirmed domains may join by themselves with this role, or no longer (null). |
+| `org.domain_only_here_changed` | `organization` | `enabled` |  | People with an address at the organisation's confirmed domains can no longer make an organisation or a personal space of their own, or can again. |
 | `org.personal_data_policy_changed` | `organization` | `changes` |  | What happens with a kind of personal data that is found (ask, mask, refuse, allow) was changed for the organisation (DSI-6). |
 | `org.deleted` | `organization` | `invitations_revoked` |  | An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it). |
 | `org.transferred` | `user` | `from_user_id`, `previous_role` | `org.transferred` (org) | Ownership moved to another member; the previous owner became an admin. |

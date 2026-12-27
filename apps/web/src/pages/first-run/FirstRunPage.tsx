@@ -168,7 +168,7 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
     setLooking(false)
   }
 
-  const title = way.kind === 'join' ? t('web.firstRun.join.heading', { name: way.org.name }) : way.kind === 'ask' ? t('web.firstRun.ask.heading') : way.kind === 'create' ? t('web.firstRun.create.heading') : t('web.firstRun.personal.heading')
+  const title = way.kind === 'wait' ? t(company.ask?.state === 'waiting' ? 'web.firstRun.ask.waitingTitle' : 'web.firstRun.join.title') : way.kind === 'join' ? t('web.firstRun.join.heading', { name: way.org.name }) : way.kind === 'ask' ? t('web.firstRun.ask.heading') : way.kind === 'create' ? t('web.firstRun.create.heading') : t('web.firstRun.personal.heading')
   const press = way.kind === 'join' ? t('web.firstRun.join.press', { name: way.org.name }) : way.kind === 'ask' ? t('web.firstRun.ask.press') : way.kind === 'create' ? (orgName.trim() ? t('web.firstRun.create.press', { name: orgName.trim() }) : t('web.firstRun.create.pressUnnamed')) : t('web.firstRun.personal.press')
   const wayName = (other: Way) => (other.kind === 'join' ? t('web.firstRun.join.instead', { name: other.org.name }) : other.kind === 'ask' ? t('web.firstRun.ask.instead') : other.kind === 'create' ? t('web.firstRun.create.instead') : t('web.firstRun.personal.instead'))
 
@@ -184,6 +184,15 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
       }
       aside={<FirstRunAside way={way} company={company} name={orgName} email={person.email} />}
     >
+      {/* Nothing to fill in while the company decides: they were asked for the rest when they asked */}
+      {way.kind === 'wait' ? (
+        <div className="flex min-w-0 flex-col gap-5" data-first-run="wait">
+          {notice}
+          {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
+          {company.ask && company.ask.state !== 'open' && <Notice tone="info">{askLine(company.ask, t)}</Notice>}
+          <p className="text-label text-secondary">{t('web.company.only.line')}</p>
+        </div>
+      ) : (
       <form noValidate onSubmit={event => void submit(event)} className="flex min-w-0 flex-col gap-5" aria-label={title} data-first-run={way.kind}>
         {notice}
         {lookFailed && <Notice tone="info">{t('web.firstRun.lookFailed')}</Notice>}
@@ -260,6 +269,7 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
           <span className="line-clamp-1 min-w-0">{press}</span>
         </PrimaryButton>
       </form>
+      )}
       <div className="flex flex-col items-center gap-1" data-first-run-others="">
         {company.ask?.state === 'waiting' && (
           <SecondaryButton className="auth-button w-full" disabled={looking} onClick={() => void lookAgain()}>{t('web.firstRun.ask.look')}</SecondaryButton>

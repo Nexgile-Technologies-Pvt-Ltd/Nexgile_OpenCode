@@ -184,7 +184,8 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `orgs.describePictures.get` / `orgs.describePictures.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/describe-pictures` `{ enabled }` | `org.read` / `org.update` | DRD-8: whether the Specs agent may look at the pictures inside knowledge files (off until an owner or admin turns it on, since they go to the organisation's AI provider); audited `org.describe_pictures_changed` `{ enabled }` when it changes |
 | `orgs.refuseSecretFiles.get` / `orgs.refuseSecretFiles.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/refuse-secret-files` `{ enabled }` | `org.read` / `org.update` | DRD-9: whether a knowledge file with a line that looks like a secret is refused as a whole (off in a new organisation: the line is hidden and the rest is read, [knowledge.md](../specs/knowledge.md#lines-that-look-like-a-secret)); audited `org.refuse_secret_files_changed` `{ enabled }` when it changes |
 | `orgs.keepRecordings.get` / `orgs.keepRecordings.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/keep-recordings` `{ enabled }` | `org.read` / `org.update` | DRD-14: whether the recording of a meeting is kept beside its transcript (off in a new organisation: it is deleted once the transcript is there, [knowledge.md](../specs/knowledge.md#recorded-meetings)); audited `org.keep_recordings_changed` `{ enabled }` when it changes |
-| `orgs.domainJoin.get` / `orgs.domainJoin.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/domain-join` `{ role }` | `org.sso.manage` | the role people get who join by the domain of their address (`editor` or `viewer`), or null: nobody joins so, which is the start. Needs `features.sso`; sign-in within 5 minutes to change it |
+| `orgs.domainJoin.get` / `orgs.domainJoin.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/domain-join` `{ role, onlyHere }` | `org.sso.manage` | the role people get who join by the domain of their address (`editor` or `viewer`), or null: nobody joins so, which is the start; and whether people of the domains are [kept in the organisation](#keeping-the-people-of-a-domain-in-the-organisation) (`onlyHere`, left as it is when it is not sent). Needs `features.sso`; sign-in within 5 minutes to change it |
+| `orgs.domainPeople.list` | `GET /api/v1/orgs/:orgId/domain-people` | `org.sso.manage` | the accounts with a confirmed address at the organisation's verified domains [that are not in it](#people-of-your-domains-who-are-not-here), the newest first: `{ email, name, since, organisations, personalSpace, open }`. Needs `features.sso` |
 | `orgs.personalData.get` / `orgs.personalData.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/personal-data` `{ policy, expected? }` | `org.read` / `org.update` | DSI-6: what happens with each kind of personal data that is found (`ask`, `mask`, `refuse` or `allow`; `ask` for every kind in a new organisation), and `checking`, false while the kill switch `specs.personal_data` is off ([personal-data.md](../specs/personal-data.md)); audited `org.personal_data_policy_changed` with the kinds that changed. A `PUT` with `expected`, the policy the change was made from, answers 409 `conflict` (`details.reason` `settings_changed`, with the policy as it is in `details.current`) when somebody changed it since |
 | `orgs.delete` | `DELETE /api/v1/orgs/:orgId` `{ confirmSlug }` | `org.delete` | 202 `{ deletedAt }`; sign-in within 5 minutes |
 | `orgs.transfer` | `POST /api/v1/orgs/:orgId/transfer` `{ toUserId }` | `org.transfer` | sign-in within 5 minutes; the previous owner becomes `admin` |
@@ -200,7 +201,7 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `invitations.accept` | `POST /api/v1/invitations/accept` `{ token }` | the token and the verified email | 200 `{ orgId, role }` |
 | `me.currentOrg.set` | `PUT /api/v1/me/current-org` `{ orgId }` | member | stored on the session; `GET /api/v1/me` returns it with `memberships` |
 | `me.personalSpace.create` | `POST /api/v1/me/personal-space` | signed in | 200 `{ org }`: the person's personal space, made when they have none ([Personal spaces](#personal-spaces)) |
-| `me.company.get` | `GET /api/v1/me/company` | signed in | 200 `{ domain, suggestedName, isHere, organisations }`: which organisations the person's confirmed address lets them join ([Joining by the domain of an address](#joining-by-the-domain-of-an-address)) |
+| `me.company.get` | `GET /api/v1/me/company` | signed in | 200 `{ domain, suggestedName, isHere, ask, mayStart, organisations }`: which organisations the person's confirmed address lets them join ([Joining by the domain of an address](#joining-by-the-domain-of-an-address)) |
 | `me.company.join` | `POST /api/v1/me/company/join` `{ orgId }` | an open invitation of the address, or its confirmed domain | 200 `{ orgId, slug, role }` |
 
 Lists take `limit` 1 to 100 (default 25 for invitations, 50 for members) and the opaque `nextCursor` of the previous
@@ -355,6 +356,28 @@ it again under the lock of the organisation's seats, and answers 404 when one pa
 and 402 `quota_exceeded` without a free seat. Whom an owner or admin removed is not let in again without an invitation, as
 with single sign-on. Joining writes `member.domain_joined`, notifies the owners and administrators (`member.joined`) and
 makes the organisation the session's current one. A change of the setting writes `org.domain_join_changed`.
+
+### Keeping the people of a domain in the organisation
+
+A company that has bought the product does not want its people to work in organisations that nobody in it manages. An owner
+turns on **Keep them in this organisation** under **Settings, Single sign-on** (`onlyHere` of `orgs.domainJoin.set`,
+`settings.onlyHere`; off in a new organisation, audited as `org.domain_only_here_changed`). From then on:
+
+- Nobody with an address at a verified domain makes an organisation or a personal space: `orgs.create` and
+  `me.personalSpace.create` answer 403 `forbidden` (`reason: 'company_only'`). An address that is not confirmed is held to
+  it too.
+- The first page offers only joining, or asking to be let in, and waits with the person until somebody has decided. The
+  pages that make an organisation say why there is no form (`mayStart` of `me.company.get`).
+- Owners and administrators of the organisation can still make another one, for a subsidiary or a test.
+- What somebody made before stays theirs. A domain that lapsed, and a suspended organisation, hold nobody.
+
+### People of your domains who are not here
+
+Under the domains, the same page lists the accounts with a confirmed address at a verified domain that are not in the
+organisation (`orgs.domainPeople.list`): since when they are there, how many organisations they own, whether they have a
+personal space, and whether they are invited or ask to join. The names of their organisations are not told, and nothing in
+them is. An owner invites them from there, one by one or all that are listed; the invitation also shows on their start page
+and on the Home of their personal space.
 
 ### Asking to be let in
 

@@ -56,6 +56,7 @@ import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
 import { checkInvitationStart, invitationStarts, letIntoStart } from './invitation-start.ts'
 import { actorOf as specsActorOf, specsContext } from '../../specs/http.ts'
 import { invitationEmailGoesOut } from '../../notifications/email/invitation-limit.ts'
+import { requireMayStart } from '../company/store.ts'
 import { notifyInvitation, notifyMemberJoined, notifyOrgDeletionScheduled } from '../../notifications/producers.ts'
 import { createOrgDeletionRequest } from '../../privacy/requests.ts'
 import { membershipEnd } from './ending.ts'
@@ -209,7 +210,9 @@ export function orgHandlers(
       rateLimit: { key: 'user', limit: 10, windowSeconds: 3600 },
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
-        const org = await store.createOrg(actorOf(ctx), body)
+        const actor = actorOf(ctx)
+        await requireMayStart(deps.db, actor.userId, (await store.ownEmail(actor.userId)).email)
+        const org = await store.createOrg(actor, body)
         return { org: orgJson(org) }
       },
     },
@@ -586,7 +589,10 @@ export function orgHandlers(
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx) {
-        const { org } = await store.ensurePersonalSpace(actorOf(ctx))
+        const actor = actorOf(ctx)
+        // the one they have stays theirs, whatever their company decided since
+        if (!(await store.hasPersonalSpace(actor.userId))) await requireMayStart(deps.db, actor.userId, (await store.ownEmail(actor.userId)).email)
+        const { org } = await store.ensurePersonalSpace(actor)
         return { org: orgJson(org) }
       },
     },

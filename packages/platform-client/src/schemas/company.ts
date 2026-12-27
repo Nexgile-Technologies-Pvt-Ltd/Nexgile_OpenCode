@@ -8,6 +8,7 @@
  * POST /api/v1/me/company/ask                               me.company.ask
  * GET  /api/v1/orgs/:orgId/settings/domain-join             orgs.domainJoin.get
  * PUT  /api/v1/orgs/:orgId/settings/domain-join             orgs.domainJoin.set
+ * GET  /api/v1/orgs/:orgId/domain-people                    orgs.domainPeople.list
  *
  * For whoever may invite people (`member.invite`):
  * GET  /api/v1/orgs/:orgId/join-requests                    orgs.joinRequests.list
@@ -26,8 +27,30 @@ const RequestParams = z.strictObject({ orgId: Id, requestId: Id })
 export const DOMAIN_JOIN_ROLES = ['editor', 'viewer'] as const
 export const DomainJoinRole = z.enum(DOMAIN_JOIN_ROLES)
 
-/** `role` null: nobody joins by themselves, which is how an organisation starts. */
-export const DomainJoinSettings = z.strictObject({ role: DomainJoinRole.nullable() })
+/**
+ * What people with an address at the confirmed domains may do. `role`: what they are when they join by themselves; null: nobody
+ * does. `onlyHere`: they make no organisation and no personal space of their own, unless they are an owner or an administrator
+ * here. An organisation starts with null and false.
+ */
+export const DomainJoinSettings = z.strictObject({ role: DomainJoinRole.nullable(), onlyHere: z.boolean() })
+/** `onlyHere` that is not sent stays as it is. */
+export const SetDomainJoinBody = z.strictObject({ role: DomainJoinRole.nullable(), onlyHere: z.boolean().optional() })
+export type DomainJoin = z.infer<typeof DomainJoinSettings>
+
+/** Somebody with an account whose address is at a confirmed domain of the organisation, and who is not in it. */
+export const DomainPerson = z.strictObject({
+  email: z.string().max(320),
+  name: z.string().max(200).nullable(),
+  /** When they signed in here for the first time. */
+  since: Timestamp,
+  /** How many organisations they own elsewhere. */
+  organisations: z.number().int().min(0),
+  /** Whether they have a personal space. */
+  personalSpace: z.boolean(),
+  /** An invitation to this organisation that they have not accepted yet, or a request of theirs that waits for an administrator. */
+  open: z.enum(['invited', 'asks']).nullable(),
+})
+export type DomainPerson = z.infer<typeof DomainPerson>
 
 /** An organisation the person can join with one press. */
 export const CompanyOrganisation = z.strictObject({
@@ -79,6 +102,12 @@ export const CompanyResponse = z.strictObject({
   isHere: z.boolean(),
   /** Null when there is nobody to ask, or no need: the person can join by themselves. */
   ask: CompanyAsk.nullable(),
+  /**
+   * Whether the person may make an organisation or a personal space of their own. False when the organisation that has
+   * confirmed their domain keeps its people in it (`DomainJoinSettings.onlyHere`): making one answers 403 `forbidden`
+   * (`reason: 'company_only'`).
+   */
+  mayStart: z.boolean(),
   /** The organisations to join: invitations first, the newest of them first. */
   organisations: z.array(CompanyOrganisation).max(10),
 })
@@ -192,8 +221,19 @@ export const COMPANY_ROUTES = {
     method: 'PUT',
     path: '/api/v1/orgs/:orgId/settings/domain-join',
     params: OrgParams,
-    body: DomainJoinSettings,
+    body: SetDomainJoinBody,
     response: DomainJoinSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** The newest account first. Only accounts whose address is confirmed; whoever is in the organisation is under Members. */
+  'orgs.domainPeople.list': defineRoute({
+    id: 'orgs.domainPeople.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/domain-people',
+    params: OrgParams,
+    query: PageQuery,
+    response: Page(DomainPerson),
     auth: 'session',
     scope: 'org',
   }),

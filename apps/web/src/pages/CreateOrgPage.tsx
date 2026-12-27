@@ -6,8 +6,9 @@
  * (WEB-12).
  */
 import { Building2, LoaderCircle, Plus } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { navigateShell } from '../shell/router'
 import { orgHomePath, sessionStore } from '../shell/session'
@@ -21,9 +22,39 @@ import { platform } from '../shell/platform'
 
 const ORG_URL_PREFIX = '/o/'
 
+/** Asked first whether the person's company leaves them this: a form that is refused at the end would be filled in for nothing. */
 export default function CreateOrgPage() {
   const { t } = useTranslation()
+  const [mayStart, setMayStart] = useState<boolean | null>(null)
+  useEffect(() => {
+    // Without an answer the form is there, and the service decides
+    platform.call('me.company.get', {}).then(company => setMayStart(company.mayStart), () => setMayStart(true))
+  }, [])
+  if (mayStart === null) return <LoadingScreen />
+  if (mayStart) return <CreateOrg />
+  return (
+    <div className="flex w-full max-w-full flex-col gap-5 px-4 py-6 font-sans text-foreground [overflow-wrap:anywhere] sm:px-6 sm:py-10 md:px-8" data-create-org="company-only">
+      <CreateOrgHeading>{t('web.company.only.line')}</CreateOrgHeading>
+      <div>
+        <SecondaryButton className="min-h-11" onClick={() => navigateShell('/')}>{t('web.company.only.back')}</SecondaryButton>
+      </div>
+    </div>
+  )
+}
+
+function CreateOrgHeading({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
   const heading = usePageHeadingFocus()
+  return (
+    <div className="flex flex-col gap-2">
+      <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none sm:text-display">{t('web.orgs.create.title')}</h1>
+      <p className="text-copy text-secondary">{children}</p>
+    </div>
+  )
+}
+
+function CreateOrg() {
+  const { t } = useTranslation()
   const [form] = useState(() => new CreateOrgForm({ client: platform, setCurrentOrg: orgId => sessionStore.setCurrentOrg(orgId) }))
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
@@ -95,10 +126,7 @@ export default function CreateOrgPage() {
 
   return (
     <div className="flex w-full max-w-full flex-col gap-5 px-4 py-6 font-sans text-foreground [overflow-wrap:anywhere] sm:gap-7 sm:px-6 sm:py-10 md:px-8">
-      <div className="flex flex-col gap-2">
-        <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none sm:text-display">{t('web.orgs.create.title')}</h1>
-        <p className="text-copy text-secondary">{t('web.orgs.create.description')}</p>
-      </div>
+      <CreateOrgHeading>{t('web.orgs.create.description')}</CreateOrgHeading>
       <form noValidate onSubmit={event => void submit(event)} className="flex min-w-0 flex-col rounded-xl border border-border bg-raised shadow-lift-1" aria-label={t('web.orgs.create.title')}>
         <div className="flex flex-col gap-5 p-4 sm:p-6">
           <div className="flex items-center gap-3">

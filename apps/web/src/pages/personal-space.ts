@@ -5,10 +5,10 @@
  *   or a retry after a lost answer ends with one space; no second request goes out while one is in flight.
  * - On success the space becomes the session's current one, the session is read again and the tab goes to its
  *   first page (`orgHomePath`).
- * - A 429 shows its wait; anything else `web.common.unexpected` with the `requestId`. A 401 is the session's.
+ * - A 429 shows its wait, a company that keeps its people in its own organisation is said; anything else `web.common.unexpected` with the `requestId`. A 401 is the session's.
  */
 import type { PlatformClient } from '@nexgile/platform-client'
-import { codeOf, isHandledBySession, requestIdOf, retryAfterOf } from '../shell/errors'
+import { codeOf, isHandledBySession, reasonOf, requestIdOf, retryAfterOf } from '../shell/errors'
 
 export interface PersonalSpaceProblem {
   key: string
@@ -31,6 +31,7 @@ export interface PersonalSpaceDeps {
 /** The message for a `me.personalSpace.create` error. */
 export function personalSpaceProblem(error: unknown): PersonalSpaceProblem {
   if (codeOf(error) === 'rate_limited') return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
+  if (reasonOf(error) === 'company_only') return { key: 'web.company.only.line' }
   const requestId = requestIdOf(error)
   return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
 }

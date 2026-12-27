@@ -5,14 +5,19 @@
  *
  * The person is a member of none of them, so finding them is the system task `company.lookup`, which reads ids only.
  * What the page shows of each is then read in that organisation's `Db.withOrg`.
+ *
+ * Also the other way round, for the organisation that has confirmed a domain: whether it keeps its people in it
+ * (`requireMayStart`), and which accounts of its domain are not in it (`domainPeople`).
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { CompanyAsk, InvitableRole } from '@nexgile/platform-client'
+import type { CompanyAsk, DomainPerson, InvitableRole } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
+import { ApiError } from '../../http/errors.ts'
 import { isSwitchedOff } from '../directory/store.ts'
 import { askOf } from '../join-requests/store.ts'
 import { seatsFull } from '../orgs/hooks.ts'
-import type { OrgStore } from '../orgs/store.ts'
+import { decodeCursor, encodeCursor, type OrgStore } from '../orgs/store.ts'
+import { emailDomainOf } from '../sso/sign-in.ts'
 
 /** How many organisations are shown: a person with more open invitations has the emails. */
 export const COMPANY_MAX_ORGS = 10
@@ -92,6 +97,75 @@ export async function isExpected(db: Db, person: { email: string; domain: string
     { name: 'company.expected' },
   )
   return rows[0]?.expected === true
+}
+
+/**
+ * Whether the person may make an organisation or a personal space of their own: not when the organisation that has confirmed
+ * the domain of their address keeps its people in it, unless they are an owner or an administrator there. An address that is
+ * not confirmed is held to it as well, since nobody has shown yet that it is somebody else's.
+ */
+export async function mayStart(db: Db, userId: string, email: string | null): Promise<boolean> {
+  const domain = emailDomainOf(email)
+  if (!domain) return true
+  const rows = await db.system(
+    'company.lookup',
+    (tx) => tx.named('company.only_here')<{ held: boolean }>`
+      select exists (
+        select 1 from org_domains d join organizations o on o.id = d.org_id
+        where d.domain = ${domain}::citext and d.state = 'verified' and o.deleted_at is null and o.suspended_at is null
+          and o.settings->'onlyHere' = 'true'::jsonb
+          and not exists (select 1 from memberships m where m.org_id = o.id and m.user_id = ${userId} and m.role in ('owner', 'admin'))
+      ) as held`,
+    { name: 'company.only_here' },
+  )
+  return rows[0]?.held !== true
+}
+
+/** 403 `forbidden` (`reason: 'company_only'`) for whoever may not. */
+export async function requireMayStart(db: Db, userId: string, email: string | null): Promise<void> {
+  if (await mayStart(db, userId, email)) return
+  throw new ApiError('forbidden', 'Your company keeps its people in its own organisation. Ask an owner or an administrator there.', { details: { reason: 'company_only' } })
+}
+
+/**
+ * The accounts with a confirmed address at the organisation's confirmed domains that are not in it, the newest first. The
+ * organisation reads no account of somebody who is not a member, so this is the system task `company.lookup`: the caller has
+ * checked that the person asking manages the domains, and the domains are read here, not taken from the request.
+ */
+export async function domainPeople(db: Db, orgId: string, page: { limit: number; cursor?: string | undefined }, now: Date): Promise<{ items: DomainPerson[]; nextCursor: string | null }> {
+  const after = decodeCursor(page.cursor)
+  const rows = await db.system(
+    'company.lookup',
+    (tx) => tx.named('company.domain_people')<{ id: string; email: string; name: string | null; created_at: Date; us: string; organisations: number; personal: boolean; invited: boolean; asks: boolean }>`
+      select u.id, u.primary_email::text as email, nullif(btrim(u.display_name), '') as name, u.created_at,
+        (extract(epoch from u.created_at) * 1000000)::bigint::text as us,
+        (select count(*)::int from memberships m join organizations o on o.id = m.org_id where m.user_id = u.id and m.role = 'owner' and o.deleted_at is null and not o.personal) as organisations,
+        exists (select 1 from memberships m join organizations o on o.id = m.org_id where m.user_id = u.id and o.deleted_at is null and o.personal) as personal,
+        exists (select 1 from invitations i where i.org_id = ${orgId} and i.email = u.primary_email and i.accepted_at is null and i.revoked_at is null and i.expires_at > ${now}) as invited,
+        exists (select 1 from join_requests r where r.org_id = ${orgId} and r.user_id = u.id and r.decided_at is null and r.expires_at > ${now}) as asks
+      from users u
+      where u.deleted_at is null and u.disabled_at is null and u.email_verified
+        and lower(substring(u.primary_email::text from '@([^@]+)$')) in (select lower(d.domain::text) from org_domains d where d.org_id = ${orgId} and d.state = 'verified')
+        and not exists (select 1 from memberships m where m.org_id = ${orgId} and m.user_id = u.id)
+        and (${after?.us ?? null}::bigint is null
+             or (u.created_at, u.id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+      order by u.created_at desc, u.id desc
+      limit ${page.limit + 1}`,
+    { name: 'company.domain_people' },
+  )
+  const items = rows.slice(0, page.limit)
+  const last = items.at(-1)
+  return {
+    items: items.map((r) => ({
+      email: r.email,
+      name: r.name?.slice(0, 200) ?? null,
+      since: r.created_at.toISOString(),
+      organisations: r.organisations,
+      personalSpace: r.personal,
+      open: r.invited ? 'invited' : r.asks ? 'asks' : null,
+    })),
+    nextCursor: rows.length > page.limit && last ? encodeCursor(last.us, last.id) : null,
+  }
 }
 
 interface Deps {

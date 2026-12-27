@@ -53,7 +53,7 @@ async function company(role: 'editor' | 'viewer' | null, overrides: Record<strin
   zone.set(added.body.record.name, [[added.body.record.value]])
   const verified = await app.call(owner, 'POST', `/api/v1/orgs/${org.id}/domains/${added.body.id}/verify`, undefined)
   expect(verified.body.domain?.state).toBe('verified')
-  if (role) expect((await app.call(owner, 'PUT', `/api/v1/orgs/${org.id}/settings/domain-join`, { role })).body).toEqual({ role })
+  if (role) expect((await app.call(owner, 'PUT', `/api/v1/orgs/${org.id}/settings/domain-join`, { role })).body).toEqual({ role, onlyHere: false })
   return { org, owner, domain }
 }
 
@@ -79,6 +79,7 @@ describe('joining by the domain of an address', () => {
       suggestedName: c.domain.replace('.test', '').split('-').map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(' '),
       isHere: true,
       ask: null,
+      mayStart: true,
       organisations: [
         { orgId: c.org.id, name: c.org.name, by: 'domain', invitedBy: null, role: 'editor', members: 1, colleagues: [], administrators: ['Olivia Owner'], products: { specs: true, studio: true }, seatFree: true },
       ],
@@ -128,11 +129,11 @@ describe('joining by the domain of an address', () => {
     expect((await join(below, c.org.id)).status).toBe(404)
 
     const free = await app.signIn(`somebody-${Date.now().toString(36)}@gmail.com`)
-    expect(await mine(free)).toEqual({ domain: null, suggestedName: null, isHere: false, ask: null, organisations: [] })
+    expect(await mine(free)).toEqual({ domain: null, suggestedName: null, isHere: false, ask: null, mayStart: true, organisations: [] })
 
     const mallory = await app.signIn(`mallory@${c.domain}`)
     await w.t.admin`update users set email_verified = false where id = ${mallory.userId}`
-    expect(await mine(mallory)).toEqual({ domain: null, suggestedName: null, isHere: false, ask: null, organisations: [] })
+    expect(await mine(mallory)).toEqual({ domain: null, suggestedName: null, isHere: false, ask: null, mayStart: true, organisations: [] })
     expect((await join(mallory, c.org.id)).status).toBe(404)
   })
 
@@ -381,14 +382,119 @@ describe('the setting', () => {
   test('is off at the start, is the owner’s alone, and each change is written down', async () => {
     const c = await company(null)
     const path = `/api/v1/orgs/${c.org.id}/settings/domain-join`
-    expect((await app.call(c.owner, 'GET', path)).body).toEqual({ role: null })
+    expect((await app.call(c.owner, 'GET', path)).body).toEqual({ role: null, onlyHere: false })
     const admin = await app.signIn(uniqueEmail('admin'))
     await addMember(w, c.org.id, admin, 'admin')
     for (const res of [await app.call(admin, 'GET', path), await app.call(admin, 'PUT', path, { role: 'editor' })]) expect(res.status).toBe(403)
     expect((await app.call(c.owner, 'PUT', path, { role: 'admin' })).status).toBe(400)
-    for (const role of ['editor', 'editor', 'viewer', null]) expect((await app.call(c.owner, 'PUT', path, { role })).body).toEqual({ role })
+    for (const role of ['editor', 'editor', 'viewer', null]) expect((await app.call(c.owner, 'PUT', path, { role })).body).toEqual({ role, onlyHere: false })
     const rows = await w.t.admin`select details from audit_events where org_id = ${c.org.id} and action = 'org.domain_join_changed' order by occurred_at, id`
     expect(rows.map((r: { details: unknown }) => r.details)).toEqual([{ from: null, to: 'editor' }, { from: 'editor', to: 'viewer' }, { from: 'viewer', to: null }])
+  })
+})
+
+describe('keeping the people of a domain in the organisation', () => {
+  const create = (person: Person, tag: string) => app.call(person, 'POST', '/api/v1/orgs', { name: `Own ${tag}`, slug: tag })
+  const space = (person: Person) => app.call(person, 'POST', '/api/v1/me/personal-space', undefined)
+  const keep = async (c: Company, onlyHere: boolean, role: string | null = null) =>
+    expect((await app.call(c.owner, 'PUT', `/api/v1/orgs/${c.org.id}/settings/domain-join`, { role, onlyHere })).body).toEqual({ role, onlyHere })
+  const refused = { code: 'forbidden', details: { reason: 'company_only' } }
+
+  test('nobody of the domain makes an organisation or a personal space, but owners and administrators; others are not touched', async () => {
+    const c = await company(null)
+    const tag = c.domain.replace('.test', '')
+    // Made before the company decided: it stays, and asking for it again answers it
+    const early = await app.signIn(`early@${c.domain}`)
+    const hers = await space(early)
+    expect(hers.status).toBeLessThan(300)
+    await keep(c, true)
+    expect((await space(early)).body.org.id).toBe(hers.body.org.id)
+
+    const eve = await app.signIn(`eve@${c.domain}`)
+    expect(await mine(eve)).toMatchObject({ isHere: true, ask: { state: 'open' }, mayStart: false })
+    for (const res of [await create(eve, `${tag}-eve`), await space(eve)]) expect([res.status, res.body.error]).toMatchObject([403, refused])
+    // Nor by an address that nobody has confirmed, or as a member; the page says nothing about the company to the first
+    const loose = await app.signIn(`loose@${c.domain}`)
+    await w.t.admin`update users set email_verified = false where id = ${loose.userId}`
+    expect(await mine(loose)).toEqual({ domain: null, suggestedName: null, isHere: false, ask: null, mayStart: false, organisations: [] })
+    expect((await create(loose, `${tag}-loose`)).status).toBe(403)
+    await addMember(w, c.org.id, eve, 'editor')
+    expect((await create(eve, `${tag}-eve`)).status).toBe(403)
+
+    // An administrator there does, and so does everybody of another domain, as one below this one is
+    const admin = await app.signIn(`admin@${c.domain}`)
+    await addMember(w, c.org.id, admin, 'admin')
+    expect(await mine(admin)).toMatchObject({ mayStart: true })
+    expect((await create(admin, `${tag}-second`)).status).toBeLessThan(300)
+    for (const address of [`below@mail.${c.domain}`, uniqueEmail('elsewhere')]) expect((await space(await app.signIn(address))).status).toBeLessThan(300)
+
+    // Not while the organisation is suspended, and no longer once the owner takes it back
+    await w.t.admin`update organizations set suspended_at = now(), suspended_reason = 'test', suspended_by = 'test' where id = ${c.org.id}`
+    expect(await mine(await app.signIn(`meanwhile@${c.domain}`))).toMatchObject({ mayStart: true })
+    await w.t.admin`update organizations set suspended_at = null, suspended_reason = null, suspended_by = null where id = ${c.org.id}`
+    await keep(c, false)
+    expect((await space(eve)).status).toBeLessThan(300)
+    const rows = await w.t.admin`select details from audit_events where org_id = ${c.org.id} and action = 'org.domain_only_here_changed' order by occurred_at, id`
+    expect(rows.map((r: { details: unknown }) => r.details)).toEqual([{ enabled: true }, { enabled: false }])
+  })
+
+  test('a change of the role alone leaves it as it is, and a domain that is not confirmed any more holds nobody', async () => {
+    const c = await company(null)
+    await keep(c, true)
+    expect((await app.call(c.owner, 'PUT', `/api/v1/orgs/${c.org.id}/settings/domain-join`, { role: 'viewer' })).body).toEqual({ role: 'viewer', onlyHere: true })
+    await w.t.admin`update org_domains set state = 'lapsed', lapsed_since = now() where org_id = ${c.org.id}`
+    expect(await mine(await app.signIn(`later@${c.domain}`))).toMatchObject({ mayStart: true })
+  })
+})
+
+describe('the people of the domains who are not in the organisation', () => {
+  const people = (person: Person, orgId: string, query = '') => app.call(person, 'GET', `/api/v1/orgs/${orgId}/domain-people${query}`)
+
+  test('are listed with what they have elsewhere, the newest first, until they are in it', async () => {
+    const c = await company(null)
+    const tag = c.domain.replace('.test', '')
+    const first = await app.signIn(`first@${c.domain}`)
+    await nameOf(first, 'Priya First')
+    await app.call(first, 'POST', '/api/v1/orgs', { name: 'Shadow', slug: `${tag}-shadow` })
+    await app.call(first, 'POST', '/api/v1/me/personal-space', undefined)
+    const second = await app.signIn(`second@${c.domain}`)
+    const third = await app.signIn(`third@${c.domain}`)
+    // Not among them: a member, another domain, one below, an address nobody has confirmed, an account that is gone
+    await addMember(w, c.org.id, await app.signIn(`inside@${c.domain}`), 'editor')
+    for (const address of [uniqueEmail('elsewhere'), `below@mail.${c.domain}`]) await app.signIn(address)
+    const [loose, gone] = [await app.signIn(`loose@${c.domain}`), await app.signIn(`gone@${c.domain}`)]
+    await w.t.admin`update users set email_verified = false where id = ${loose.userId}`
+    await w.t.admin`update users set disabled_at = now() where id = ${gone.userId}`
+
+    expect((await ask(second)).status).toBeLessThan(300)
+    expect((await app.call(c.owner, 'POST', `/api/v1/orgs/${c.org.id}/invitations`, { email: `Third@${c.domain}`, role: 'viewer' })).status).toBeLessThan(300)
+    const all = await people(c.owner, c.org.id)
+    expect([all.status, all.body.nextCursor]).toEqual([200, null])
+    expect(all.body.items.map(({ since, ...one }: { since: string }) => one)).toEqual([
+      { email: `third@${c.domain}`, name: 'third', organisations: 0, personalSpace: false, open: 'invited' },
+      { email: `second@${c.domain}`, name: 'second', organisations: 0, personalSpace: false, open: 'asks' },
+      { email: `first@${c.domain}`, name: 'Priya First', organisations: 1, personalSpace: true, open: null },
+    ])
+
+    // Page by page, each once
+    const one = await people(c.owner, c.org.id, '?limit=2')
+    const two = await people(c.owner, c.org.id, `?limit=2&cursor=${one.body.nextCursor}`)
+    expect([...one.body.items, ...two.body.items]).toEqual(all.body.items)
+    expect(two.body.nextCursor).toBeNull()
+
+    expect((await join(third, c.org.id)).status).toBe(200)
+    expect((await people(c.owner, c.org.id)).body.items.map((p: { email: string }) => p.email)).toEqual([`second@${c.domain}`, `first@${c.domain}`])
+  })
+
+  test('are the owner’s to see; an organisation without a confirmed domain sees nobody', async () => {
+    const c = await company(null)
+    const outside = await app.signIn(`outside@${c.domain}`)
+    const admin = await app.signIn(uniqueEmail('admin'))
+    await addMember(w, c.org.id, admin, 'admin')
+    expect((await people(admin, c.org.id)).status).toBe(403)
+    expect((await people(outside, c.org.id)).status).toBe(404)
+    await w.t.admin`update org_domains set state = 'pending' where org_id = ${c.org.id}`
+    expect((await people(c.owner, c.org.id)).body).toEqual({ items: [], nextCursor: null })
   })
 })
 

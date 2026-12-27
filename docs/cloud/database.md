@@ -1655,6 +1655,8 @@ The base tables:
 - `0411_setup_handover_colleagues.sql` ([setup.md](setup.md)) adds `setup_handovers.finished_at`, `note` and `ending_told_at`, and
   `0412_setup_handover_indexes.sql` allows one open handover of a step for each address instead of one for each step. Expand only.
 - `0413_auditors.sql` ([organisations-and-roles.md](organisations-and-roles.md#auditors)) adds `memberships.auditor`. Expand only.
+- `0414_users_email_domain.sql` ([organisations-and-roles.md](organisations-and-roles.md#people-of-your-domains-who-are-not-here))
+  adds the index `users_email_domain_idx`: accounts by the domain of their address.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -1729,7 +1731,7 @@ await db.withOrg(orgId, async (tx) => {
 `db.system(task, fn)` runs as `nexgile_system` for the named tasks of `SYSTEM_TASKS` in `packages/db/src/db.ts`:
 `webhook.route`, `runner.reconcile`, `jobs.claim`, `retention.sweep`, `identity.lookup`, `invitations.lookup`
 (PLT-04: an invitation by its token hash), `company.lookup` (the organisations that a person's own confirmed address
-lets them join), `migrations`, `idempotency` (PLT-13's `Idempotency-Key` store),
+lets them join, whether one of them keeps its people in it, and the accounts of an organisation's own verified domains), `migrations`, `idempotency` (PLT-13's `Idempotency-Key` store),
 `keys.signing` (PLT-09: the global `signing_keys` table), `keys.master` (PLT-09: organisation keys by master key
 id across organisations, for the startup check, `keys.ts rotate-master` and `keys.ts verify`), `audit.seal`,
 `audit.verify`, `audit.anchor` and `audit.retention` (PLT-10: sealing, verifying, anchoring and retention of the

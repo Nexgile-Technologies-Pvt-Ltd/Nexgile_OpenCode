@@ -266,6 +266,18 @@ export class OrgStore {
     }
   }
 
+  /** Whether the person has a personal space. */
+  async hasPersonalSpace(userId: string): Promise<boolean> {
+    const rows = await this.db.withUser(
+      userId,
+      (tx) => tx.named('orgs.personal_there')`
+        select 1 from memberships m join organizations o on o.id = m.org_id
+        where m.user_id = ${userId} and o.personal and o.deleted_at is null limit 1`,
+      { name: 'orgs.personal_there' },
+    )
+    return rows.length > 0
+  }
+
   /**
    * The person's personal space (ADR 0014): the one they have, else a new one with them as its owner and only member
    * (`org.created` with `personal: true`). It takes the lock `createOrg` takes, so two requests at once end with one
@@ -576,6 +588,25 @@ export class OrgStore {
       where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.domain_join_changed', { type: 'organization', id: tx.orgId }, { from: before, to: role })
     return role
+  }
+
+  /** Whether people of the confirmed domains are kept in this organisation: they make none and no personal space of their own (`settings.onlyHere`). */
+  async onlyHere(tx: OrgTx): Promise<boolean> {
+    const rows = await tx.named('orgs.only_here')<{ on: boolean }>`select coalesce(settings->'onlyHere' = 'true'::jsonb, false) as "on" from organizations where id = ${tx.orgId} and deleted_at is null`
+    return rows[0]?.on === true
+  }
+
+  /** Keep them in this organisation, or no longer; `org.domain_only_here_changed` when it changed. Who has one of their own keeps it. */
+  async setOnlyHere(tx: OrgTx, actor: Actor, enabled: boolean): Promise<boolean> {
+    const rows = await tx.named('orgs.only_here_lock')<{ id: string }>`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    if ((await this.onlyHere(tx)) === enabled) return enabled
+    await tx.named('orgs.only_here_set')`
+      update organizations
+      set settings = case when ${enabled}::boolean then jsonb_set(settings, '{onlyHere}', 'true'::jsonb, true) else settings - 'onlyHere' end
+      where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.domain_only_here_changed', { type: 'organization', id: tx.orgId }, { enabled })
+    return enabled
   }
 
   /** DSI-6: what happens with each kind of personal data that is found (`settings.specs.personalData`; absent: ask). */

@@ -67,6 +67,7 @@ export function createOrgProblem(error: unknown): CreateOrgProblem {
     if (fields.includes('slug')) return { field: 'slug', key: 'web.orgs.create.slugReserved' }
     if (fields.includes('name')) return { field: 'name', key: 'web.orgs.create.nameInvalid' }
   }
+  if (reasonOf(error) === 'company_only') return { key: 'web.company.only.line' }
   if (code === 'quota_exceeded' && detailString(error, 'limit') === 'orgs_per_user') {
     const max = detailNumber(error, 'max')
     return max === undefined ? { key: 'web.orgs.create.limitReachedNoMax' } : { key: 'web.orgs.create.limitReached', values: { max } }
