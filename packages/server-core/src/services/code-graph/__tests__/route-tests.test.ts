@@ -32,6 +32,16 @@ describe('the routes of a graph as an API describes them', () => {
     expect(said('ANY /refunds')).toEqual(['get /refunds', 'post /refunds', 'put /refunds', 'patch /refunds', 'delete /refunds'])
   })
 
+  it('asks for no mount of a router: tests of other services have addresses that end like it', async () => {
+    for (const name of ['USE /v0', 'use /api/v1/:tenant']) expect(said(name)).toEqual([])
+    expect(said('GET /user')).toEqual(['get /user'])
+    // `app.use('/v0', router)` in the file that starts the service, and the settings of a test of the gateway: `http://agent-manager/v0`
+    const settings = calls(Object.fromEntries(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((method) => [`${method} /v0`, [['gateway/test/config.spec.ts', 27, 'config']]])))
+    const found = await withRouteTests({ starts: [start([['USE /v0', 0]]), start([['USE /v0', 1], ['GET /status/live', 0]])], rows: [], otherRoutes: ['USE /v0'], more: false }, settings)
+    expect(found.starts.map(one => one.tests)).toEqual([0, 0])
+    expect(found.rows).toEqual([])
+  })
+
   it('asks for none that takes every address', () => {
     for (const name of ['ANY /identity/{*any}', 'GET /files/*', 'GET /docs/[...slug]', 'GET /:path*', 'GET /', '^articles/(\\d+)$']) expect(said(name)).toEqual([])
   })

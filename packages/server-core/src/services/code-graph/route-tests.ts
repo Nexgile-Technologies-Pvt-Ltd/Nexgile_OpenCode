@@ -27,9 +27,16 @@ const TAKES_NUMBERS = /^(?:\{\w+:(?:int|long|min\(|max\(|range\()|<int:)/
 /** What stands for any number of segments says nothing of which route is meant. */
 const OPEN = /^\{?\*|\*\}?$|^\[\[?\.\.\.|^<path:|^:\w+[*+]$/
 
-/** The routes a name of the graph stands for, as an API's description writes them; none for one that takes every address. */
+/** `USE /v0` of Express: where the routes of a router start. A request goes to one of those, which the graph names itself. */
+const MOUNT = /^use$/i
+
+/**
+ * The routes a name of the graph stands for, as an API's description writes them; none for one that takes every address,
+ * and none for a mount: the settings of every service of a repository may have an address that ends in the same `/v0`.
+ */
 export function askedRoutes(name: string): AskedRoute[] {
   const [, word = '', written = ''] = /^(?:([A-Za-z]+)\s+)?(\/.*)$/.exec(name.trim()) ?? []
+  if (MOUNT.test(word)) return []
   const methods = word === '' ? ['get' as const] : isMethod(word.toLowerCase()) ? [word.toLowerCase() as AskedRoute['method']] : ANY
   const parts = written.replace(/\?(?=[^/}]*=).*$/, '').split('/').filter(Boolean)
   if (parts.length === 0 || parts.some(part => OPEN.test(part))) return []
