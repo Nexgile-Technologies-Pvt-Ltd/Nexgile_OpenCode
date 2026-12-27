@@ -6,7 +6,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { StudioFileInput } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
-import { gitWorld, type GitWorld } from './git-world.ts'
+import { SYNC_JOB } from '../links.ts'
+import { gitWorld, hostWith, type GitWorld } from './git-world.ts'
 
 setDefaultTimeout(120_000)
 let g: GitWorld
@@ -111,6 +112,30 @@ describe('both changed', () => {
     await g.work()
     await inStep(3)
     expect(await g.files(id)).toEqual({ [FLOW]: flow([['read', 'There'], START[1]!, START[2]!]), [SKILL]: skill('Another line here.') })
+  })
+
+  test('commits beside the folder leave a problem and its decision as they are', async () => {
+    const beside = (n: number) => g.push({ [`beside-${n}.md`]: 'Another project\n' }, { told: false })
+    const { commit } = await both([file(FLOW, flow(START, 'From Studio'))], { [FLOW]: flow(START, 'From Git') })
+    await beside(1)
+    expect((await g.w.call(g.c.members.A.editor, 'POST', `/api/v1/orgs/${g.A}/studio/projects/${id}/git/look`)).status).toBeLessThan(300)
+    await g.work()
+    expect((await g.connection(id)).problem).toMatchObject({ code: 'both_changed', commit, version: 2 })
+    await beside(2)
+    await g.decide(id, { take: 'git' })
+    await beside(3)
+    await g.work()
+    expect((await g.files(id))[FLOW]).toBe(flow(START, 'From Git'))
+    await inStep(3)
+
+    const away = await put(Object.fromEntries(Object.keys(await g.files(id)).map((path) => [path, null])))
+    await beside(4)
+    await g.work()
+    expect((await g.connection(id)).problem).toMatchObject({ code: 'folder_gone', commit: away })
+    await g.decide(id, { take: 'studio' })
+    await beside(5)
+    await g.work()
+    await inStep(3)
   })
 
   test('a decision about something that changed since is refused, and one that was meant for it is not used for the next', async () => {
@@ -329,6 +354,32 @@ describe('what happens in Git', () => {
     await inStep(2)
     expect(pushed).toBe(3)
     expect(g.log(`${first}..main`)).toEqual(['On top', 'A person changes files', 'A person changes files'])
+  })
+
+  test('a branch to which others push all the time: the next jobs go on within seconds, and only after many of them the page says so', async () => {
+    const { host } = g.env
+    let [busy, others] = [true, 0]
+    g.env.rest = async () => {}
+    g.env.host = (org, repo) => hostWith(host(org, repo), async (when, name) => {
+      if (when === 'before' && name === 'createCommit' && busy) await g.push({ [`others-${++others}.md`]: 'Another project\n' }, { told: false })
+    })
+    try {
+      await g.save(id, [file('agents/new.yaml', 'id: new\n')], { message: 'Between the others' })
+      expect(await g.run(SYNC_JOB)).toEqual([null])
+      expect(others).toBe(5)
+      expect(await g.connection(id)).toMatchObject({ state: 'working', problem: null })
+      const [next] = await g.w.t.admin<Array<{ wait: number; crowded: number }>>`select extract(epoch from run_at)::float8 * 1000 - ${g.w.clock.now}::float8 as wait, (payload->>'crowded')::int as crowded from jobs where kind = ${SYNC_JOB} and status = 'queued'`
+      expect(next!.crowded).toBe(1)
+      expect([next!.wait >= 1_999, next!.wait <= 8_001]).toEqual([true, true])
+      for (let job = 0; job < 6; job++) expect(await g.run(SYNC_JOB)).toEqual([null])
+      expect((await g.connection(id)).problem).toMatchObject({ code: 'not_answering', retryAt: expect.any(String) })
+      busy = false
+      expect(await g.run(SYNC_JOB)).toEqual([null])
+    } finally {
+      g.env.host = host
+      delete g.env.rest
+    }
+    await inStep(2)
   })
 
   test('a job that was stopped right after its commit does not make it again', async () => {

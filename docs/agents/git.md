@@ -111,6 +111,11 @@ over what changed in Git and then writes what Git lacks. Every step is kept as s
 where it was. If somebody pushes while it writes, the host refuses the commit, and the round begins again. After four minutes a job hands
 over to the next, so that a hundred versions of one project do not keep others waiting.
 
+Several projects, and people, can work in one repository. A round that lost the race for the branch waits for a moment of its own length
+before the next one. After five such rounds the job lets go, and another one goes on two to eight seconds later. Only after six of these jobs
+in a row the connection says `not_answering`. A commit beside the folder changes nothing: a version names the commit that changed the folder
+last, with its words and its author, and a problem and its decision stay as they are.
+
 `studio.git.sweep` runs every five minutes for jobs that were lost and for hosts that do not tell.
 
 | Route | Right |

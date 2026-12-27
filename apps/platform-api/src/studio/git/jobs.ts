@@ -1,7 +1,7 @@
 /**
  * The jobs that keep projects and their folders in step (STU-11).
  *
- * - `studio.git.sync` (payload `{ projectId }`): one project (`sync.ts`). Queued with each change here or there.
+ * - `studio.git.sync` (payload `{ projectId, crowded? }`): one project (`sync.ts`). Queued with each change here or there.
  * - `studio.git.sweep`, every five minutes: projects whose job was lost, folders on a host that did not tell of a push for a day (every
  *   `lookMinutes`), and every folder once a day, because a host's message can be lost too.
  */
@@ -49,7 +49,7 @@ export function registerStudioGitJobs(registry: JobRegistry, env: () => StudioGi
     maxAttempts: 8,
     async handler(payload, ctx) {
       if (!ctx.orgId) throw new Error(`${SYNC_JOB} needs the job's organisation`)
-      await syncProject(env(), ctx.orgId, String(payload.projectId))
+      await syncProject(env(), ctx.orgId, String(payload.projectId), Number(payload.crowded ?? 0))
     },
   })
   registry.register(SWEEP_JOB, {

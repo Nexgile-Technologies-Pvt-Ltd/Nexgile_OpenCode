@@ -251,20 +251,28 @@ describe('pushes are versions', () => {
     await g.work()
     expect((await g.versions(id))[0]).toMatchObject({ version: 5, author: null })
 
+    // but a commit on top that is not about this folder changes nothing of who made the version, and with which words
+    const by = await g.push({ 'pushes/agents/c.yaml': agent('c', 'By the member again') }, { message: 'A lower limit', author: 'Robin Repository', sender: 5001 })
+    await g.push({ 'pushes-of-others/a.md': 'Something newer\n' }, { message: 'Version 3 of others', author: 'Olga Other', sender: 5003 })
+    await g.work()
+    expect((await g.versions(id))[0]).toMatchObject({ version: 6, message: 'A lower limit', author: { id: editor.userId } })
+    expect((await g.connection(id)).commits[0]!.read).toMatchObject({ commit: by, author: 'Robin Repository' })
+
     // and a version of Studio after it is a commit on top
     await g.save(id, [file('agents/a.yaml', agent('a', 'Studio again'))], { message: 'Back in Studio' })
     await g.work()
-    expect(g.log('main~2..main')).toEqual(['Back in Studio', 'A person changes files'])
+    expect(g.log('main~2..main')).toEqual(['Back in Studio', 'Version 3 of others'])
     expect(g.folder('pushes')['README.md']).toBe('# About\n')
 
     const version = await g.w.call(viewer, 'GET', `/api/v1/orgs/${g.A}/studio/projects/${id}/versions`)
-    expect(StudioVersion.array().parse(version.body.versions).map(({ madeBy }) => madeBy)).toEqual(['person', 'git', 'git', 'git', 'git', 'person'])
+    expect(StudioVersion.array().parse(version.body.versions).map(({ madeBy }) => madeBy)).toEqual(['person', 'git', 'git', 'git', 'git', 'git', 'person'])
     expect((await auditRows(g.w.t.admin, g.A, 'studio.version.saved')).filter((row) => row.target_id === id).map((row) => [row.actor_type, row.details])).toEqual([
       ['user', { version: 2, basedOn: 1, joined: false, madeBy: 'git', changedFiles: 3 }],
       ['webhook', { version: 3, basedOn: 2, joined: false, madeBy: 'git', changedFiles: 2 }],
       ['webhook', { version: 4, basedOn: 3, joined: false, madeBy: 'git', changedFiles: 1 }],
       ['webhook', { version: 5, basedOn: 4, joined: false, madeBy: 'git', changedFiles: 1 }],
-      ['user', { version: 6, basedOn: 5, joined: false, madeBy: 'person', changedFiles: 1 }],
+      ['user', { version: 6, basedOn: 5, joined: false, madeBy: 'git', changedFiles: 1 }],
+      ['user', { version: 7, basedOn: 6, joined: false, madeBy: 'person', changedFiles: 1 }],
     ])
   })
 
@@ -367,6 +375,19 @@ describe('the routes', () => {
     expect((await g.w.call(g.c.members.A.editor, 'DELETE', `/api/v1/orgs/${g.A}/studio/projects/${first}`)).status).toBe(204)
     expect((await g.connect(second, { folder: 'taken/one' })).status).toBe(200)
     await g.work()
+  })
+
+  test('a project that is connected again is looked at at once, although its first jobs had the same numbers', async () => {
+    const id = await g.project([file('agents/one.yaml', 'id: one\n')], 'Again')
+    await g.connect(id, { folder: 'again' })
+    await g.work()
+    expect(await g.connection(id)).toMatchObject({ state: 'in_step', version: 1 })
+    expect((await g.w.call(g.c.members.A.admin, 'DELETE', `/api/v1/orgs/${g.A}/studio/projects/${id}/git`)).status).toBe(204)
+    await g.save(id, [file('agents/one.yaml', 'id: one\ntitle: Alone\n')])
+    g.w.clock.now += 1_000
+    await g.connect(id, { folder: 'again' })
+    await g.work()
+    expect((await g.connection(id)).problem).toMatchObject({ code: 'both_have_package' })
   })
 
   test('what cannot be a folder, a branch or a repository is refused with the reason', async () => {

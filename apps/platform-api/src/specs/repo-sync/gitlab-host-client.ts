@@ -61,7 +61,7 @@ import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { relayProblemOf } from '../../modules/git/relay-connection.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
-import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type ChangedTreeFile, type GitFileAt, type GitCommitText, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef, type TreePage } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, type ChangedTreeFile, type GitFileAt, type GitCommitText, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef, type TreePage } from './git-host.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
@@ -547,11 +547,10 @@ export class GitLabHostClient implements GitHostClient {
     return historyOf(body.map((c: { id?: unknown; committed_date?: unknown } | null) => ({ sha: c?.id, date: c?.committed_date })), body.length < HISTORY_PAGE ? null : String(page + 1))
   }
 
-  async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<Date | null> {
-    const list = await this.call<Array<{ committed_date?: unknown }>>({ op: 'repository.commits', path: `/repository/commits?ref_name=${enc(ref)}&path=${enc(path)}&per_page=1` }, 'null')
-    const date = Array.isArray(list) ? list[0]?.committed_date : undefined
-    const at = typeof date === 'string' ? new Date(date) : null
-    return at && !Number.isNaN(at.getTime()) ? at : null
+  async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<GitLastChange | null> {
+    const list = await this.call<Array<{ id?: unknown; committed_date?: unknown }>>({ op: 'repository.commits', path: `/repository/commits?ref_name=${enc(ref)}&path=${enc(path)}&per_page=1` }, 'null')
+    const last = Array.isArray(list) ? list[0] : undefined
+    return lastChange(last?.id, last?.committed_date)
   }
 
   async pullRequestsOf(_repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]> {

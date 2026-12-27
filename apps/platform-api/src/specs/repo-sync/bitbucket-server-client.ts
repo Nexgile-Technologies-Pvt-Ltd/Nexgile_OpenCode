@@ -19,7 +19,7 @@ import { SERVER_PERMISSIONS, serverAccount } from '../../modules/git/bitbucket/s
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { fetchObjects, type GitObjectRead } from './git-fetch.ts'
 import { commitOn, pushCommit, type GitPerson, type PushAnswer } from './git-push.ts'
-import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, lastChange, type GitLastChange, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import {
   ANSWER_MAX_BYTES,
   BITBUCKET_DESCRIPTION_MAX,
@@ -148,10 +148,10 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     }
   }
 
-  async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<Date | null> {
+  async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<GitLastChange | null> {
     const list = await this.find('commits.list', `/commits?until=${enc(ref)}&path=${enc(path)}&limit=1`, { scope: READ })
-    const at = Array.isArray(list?.values) ? obj(list.values[0]).committerTimestamp : null
-    return typeof at === 'number' ? new Date(at) : null
+    const last = obj(Array.isArray(list?.values) ? list.values[0] : null)
+    return lastChange(last.id, last.committerTimestamp)
   }
 
   // ── a commit on a branch ─────────────────────────────────────────────────

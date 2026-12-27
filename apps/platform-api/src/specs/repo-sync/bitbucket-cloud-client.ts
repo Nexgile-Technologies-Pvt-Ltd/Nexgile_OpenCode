@@ -23,7 +23,7 @@ import { objectOf, scopesOf } from '../../modules/git/bitbucket/api.ts'
 import { cloudNameOf } from '../../modules/git/bitbucket/names.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { patchesOf } from './diff-text.ts'
-import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type GitFileChange, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, lastChange, type GitFileChange, type GitLastChange, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import {
   ANSWER_MAX_BYTES,
   BITBUCKET_DESCRIPTION_MAX,
@@ -160,9 +160,10 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     }
   }
 
-  async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<Date | null> {
-    const list = await this.find('commits.list', `/commits/?include=${enc(ref)}&path=${enc(path)}&pagelen=1&fields=values.date`, { scope: CLOUD_SCOPES.read })
-    return Array.isArray(list?.values) ? DAY(obj(list.values[0]).date) : null
+  async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<GitLastChange | null> {
+    const list = await this.find('commits.list', `/commits/?include=${enc(ref)}&path=${enc(path)}&pagelen=1&fields=values.hash,values.date`, { scope: CLOUD_SCOPES.read })
+    const last = obj(Array.isArray(list?.values) ? list.values[0] : null)
+    return lastChange(last.hash, last.date)
   }
 
   // ── a commit on a branch ─────────────────────────────────────────────────

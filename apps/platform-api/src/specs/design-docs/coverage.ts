@@ -611,7 +611,7 @@ export async function projectLastChanges(env: CoverageEnv, orgId: string, projec
     if (!repo) return { path: given, repository: null, changedAt: null }
     const host = env.host(orgId, repo)
     try {
-      const at = (await host.lastChangeOf?.(refOf(repo), trees.get(repo.id)!.commitSha, path)) ?? null
+      const at = (await host.lastChangeOf?.(refOf(repo), trees.get(repo.id)!.commitSha, path))?.at
       return { path: given, repository: repo.fullName, changedAt: at ? at.toISOString() : null }
     } catch (err) {
       failed(repo, err)

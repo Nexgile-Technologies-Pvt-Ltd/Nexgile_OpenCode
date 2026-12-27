@@ -97,6 +97,16 @@ export interface GitCommitText {
   message: string
   author: string | null
 }
+/** RPL-4: the commit that changed a path last, and when it was made. */
+export interface GitLastChange {
+  commitSha: string
+  at: Date | null
+}
+export const lastChange = (commitSha: unknown, date: unknown): GitLastChange | null => {
+  if (typeof commitSha !== 'string' || !SHA.test(commitSha)) return null
+  const at = typeof date === 'string' || typeof date === 'number' ? new Date(date) : null
+  return { commitSha, at: at && !Number.isNaN(at.getTime()) ? at : null }
+}
 /** Characters of a commit's text that are read. */
 const COMMIT_TEXT_CHARS = 10_000
 const COMMIT_AUTHOR_CHARS = 200
@@ -230,8 +240,8 @@ export interface GitHostClient {
    * of the page before (null after the last); null when the commit is not there.
    */
   historyPage?(repo: RepoRef, commitSha: string, cursor: string | null): Promise<HistoryPage | null>
-  /** RPL-4: when the newest commit of `ref` that changed `path` (a file or folder) was made; null when none did. */
-  lastChangeOf?(repo: RepoRef, ref: string, path: string): Promise<Date | null>
+  /** RPL-4: the newest commit of `ref` that changed `path` (a file or folder); null when none did. */
+  lastChangeOf?(repo: RepoRef, ref: string, path: string): Promise<GitLastChange | null>
   /**
    * DBR-3.2: the pull requests that brought a commit in, merged ones first and at most `max`, each with its first
    * `CHANGE_COMMENTS_MAX` comments of people. Empty for a commit without one, or that the host does not know.
@@ -421,12 +431,11 @@ export class GitHubHostClient implements GitHostClient {
     }
   }
 
-  async lastChangeOf(repo: RepoRef, ref: string, path: string): Promise<Date | null> {
+  async lastChangeOf(repo: RepoRef, ref: string, path: string): Promise<GitLastChange | null> {
     try {
-      const list = await this.call<Array<{ commit?: { committer?: { date?: unknown } | null } }>>(repo, { endpoint: 'repos.commits', path: '/commits', query: { sha: ref, path, per_page: 1 } })
-      const date = Array.isArray(list) ? list[0]?.commit?.committer?.date : undefined
-      const at = typeof date === 'string' ? new Date(date) : null
-      return at && !Number.isNaN(at.getTime()) ? at : null
+      const list = await this.call<Array<{ sha?: unknown; commit?: { committer?: { date?: unknown } | null } }>>(repo, { endpoint: 'repos.commits', path: '/commits', query: { sha: ref, path, per_page: 1 } })
+      const last = Array.isArray(list) ? list[0] : undefined
+      return lastChange(last?.sha, last?.commit?.committer?.date)
     } catch (err) {
       if (err instanceof GitHubNotFoundError) return null
       throw err

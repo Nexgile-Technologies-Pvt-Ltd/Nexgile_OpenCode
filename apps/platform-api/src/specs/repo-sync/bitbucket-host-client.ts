@@ -25,7 +25,7 @@ import { relayProblemOf } from '../../modules/git/relay-connection.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
 import { entriesOf, fetchObjects, GitFetchError, lsRefs, newestFirst, PACK_MAX_BYTES, parentsOfCommit, pathsBetween, treeOfCommit, wordsOfCommit, type GitObjectRead, type GitRemote } from './git-fetch.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import { commitTextOf, type GitCommitText, type GitFileAt, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
+import { commitTextOf, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { outermost } from './gitlab-host-client.ts'
 import { TreeParts } from './tree-parts.ts'
 
@@ -543,7 +543,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
     return compared && { status: commits.some((c) => parentsOfCommit(c.content).includes(base)) ? 'ahead' : 'diverged', ...compared, totalCommits: commits.length }
   }
 
-  abstract lastChangeOf(repo: RepoRef, ref: string, path: string): Promise<Date | null>
+  abstract lastChangeOf(repo: RepoRef, ref: string, path: string): Promise<GitLastChange | null>
   abstract assertCanWrite(repo: RepoRef): Promise<void>
   abstract createCommit(repo: RepoRef, c: NewGitCommit): Promise<{ commitSha: string }>
   abstract createBranch(repo: RepoRef, branch: string, commitSha: string): Promise<void>

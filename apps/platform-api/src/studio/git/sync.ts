@@ -31,15 +31,22 @@ export interface StudioGitEnv extends StudioEnv {
   logger: Pick<Logger, 'info' | 'warn'>
   /** How long one job works on a project, in ms: with a hundred versions to write, others get their turn in between. */
   workMs?: number
+  /** Waits so many ms before the next round of a branch to which others push. */
+  rest?: (ms: number) => Promise<void>
 }
 
 const WORK_MS = 4 * 60_000
 /** Rounds in a row that somebody's push made useless. */
 const MOVED_MAX = 5
+/** The first wait after such a round. It doubles, and chance makes it shorter: jobs of several projects in one repository would meet again and again. */
+const REST_MS = 200
+/** Jobs in a row that gave up on such a branch before the page says so, and how long the next one waits at most. */
+const CROWDED_MAX = 6
+const CROWDED_MS = 8_000
 const SOONEST_MS = 60_000
 const LATEST_MS = 30 * 60_000
 
-export async function syncProject(env: StudioGitEnv, orgId: string, projectId: string): Promise<void> {
+export async function syncProject(env: StudioGitEnv, orgId: string, projectId: string, crowded = 0): Promise<void> {
   if (!env.enabled(orgId)) return
   const inOrg: InOrg = (fn) => env.db.withOrg(orgId, fn, { name: 'studio.git.sync' })
   const now = () => new Date(env.now())
@@ -55,8 +62,16 @@ export async function syncProject(env: StudioGitEnv, orgId: string, projectId: s
     } catch (err) {
       if (err instanceof LeaseLost) return
       if (err instanceof GitHostBranchMovedError && ++moved < MOVED_MAX) {
+        await (env.rest ?? Bun.sleep)(Math.random() * REST_MS * 2 ** moved)
         link = await inOrg((tx) => findLink(tx, projectId))
         continue
+      }
+      if (err instanceof GitHostBranchMovedError && crowded < CROWDED_MAX) {
+        await inOrg(async (tx) => {
+          await dropLease(tx, projectId, leaseId, null)
+          await queueSync(env.queue, tx, projectId, `crowded:${leaseId}`, { runAt: new Date(env.now() + CROWDED_MS * (0.25 + 0.75 * Math.random())), crowded: crowded + 1 })
+        })
+        return
       }
       if (err instanceof HandOver) {
         await inOrg(async (tx) => {
@@ -77,7 +92,7 @@ export async function syncProject(env: StudioGitEnv, orgId: string, projectId: s
       const retryAt = new Date(problem.retryAt)
       await inOrg(async (tx) => {
         await dropLease(tx, projectId, leaseId, problem)
-        await queueSync(env.queue, tx, projectId, `again:${leaseId}`, retryAt)
+        await queueSync(env.queue, tx, projectId, `again:${leaseId}`, { runAt: retryAt })
       })
       return
     }

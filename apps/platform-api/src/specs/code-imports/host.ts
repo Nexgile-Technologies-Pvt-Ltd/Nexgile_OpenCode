@@ -5,7 +5,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { GitHubNotFoundError, type CommitChanges } from '../../modules/git/github/client.ts'
-import type { GitHostClient, GitTreeEntry, RepoRef } from '../repo-sync/git-host.ts'
+import type { GitHostClient, GitLastChange, GitTreeEntry, RepoRef } from '../repo-sync/git-host.ts'
 import { codeVersionTag, type CodeImportKind } from '@nexgile/platform-client'
 import { readBlob, type SegmentReader } from './blobs.ts'
 import { changedPaths, entriesOf, entryAt, IMPORT_BRANCH, importOfRepository } from './store.ts'
@@ -92,14 +92,14 @@ export function importHost(db: Db, objects: SegmentReader, orgId: string, gitRep
       inImport(async (tx, { id }) => {
         const all = await versions(tx, id)
         const from = all.findIndex((v) => v.commitSha === ref || ref === IMPORT_BRANCH)
-        let last: Date | null = null
+        let last: GitLastChange | null = null
         let now: string | null = null
         for (const v of from < 0 ? [] : all.slice(from)) {
           const then = path === '' ? v.treeSha : ((await entryAt(tx, id, v.treeSha, path))?.sha ?? null)
           if (then === null) return last
           if (now !== null && then !== now) return last
           now = then
-          last = v.dated
+          last = { commitSha: v.commitSha, at: v.dated }
         }
         return last
       }),

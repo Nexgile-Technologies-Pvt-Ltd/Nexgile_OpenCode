@@ -233,10 +233,14 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucket
     test('when a file or a folder changed last, on a branch and at a commit', async () => {
       const { name } = branch()
       const at = new Date('2026-12-02T08:30:00Z')
-      h.git.write(name, { 'src/refunds/refund.ts': 'export const refund = 2\n' }, { at })
-      expect(await h.host.lastChangeOf!(h.ref, name, 'src/refunds')).toEqual(at)
-      expect(await h.host.lastChangeOf!(h.ref, first, 'src/refunds/refund.ts')).toEqual(new Date('2026-11-01T10:00:00Z'))
+      const sha = h.git.write(name, { 'src/refunds/refund.ts': 'export const refund = 2\n' }, { at })!
+      expect(await h.host.lastChangeOf!(h.ref, name, 'src/refunds')).toEqual({ commitSha: sha, at })
+      expect(await h.host.lastChangeOf!(h.ref, first, 'src/refunds/refund.ts')).toEqual({ commitSha: first, at: new Date('2026-11-01T10:00:00Z') })
       expect(await h.host.lastChangeOf!(h.ref, name, 'src/none')).toBeNull()
+      // the commit that took the folder away, also when others came after it
+      const gone = h.git.write(name, { 'src/refunds': null })!
+      h.git.write(name, { 'beside.md': 'x\n' })
+      expect((await h.host.lastChangeOf!(h.ref, name, 'src/refunds'))?.commitSha).toBe(gone)
     })
 
     test('one commit makes a branch, the next one goes on it: new and changed files, text and bytes, everything else as it was', async () => {
