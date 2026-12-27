@@ -15,7 +15,7 @@ import { Info_DataTable, SortableHeader, INFO_TABLE_HEADER_CLASS, INFO_TABLE_SOR
 import { Info_Badge } from './Info_Badge'
 import { Info_StatusBadge } from './Info_StatusBadge'
 
-export type ToolPermission = 'allowed' | 'requires-permission'
+export type ToolPermission = 'allowed' | 'blocked' | 'requires-permission'
 
 export interface ToolRow {
   name: string

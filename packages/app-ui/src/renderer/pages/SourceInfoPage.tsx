@@ -40,6 +40,7 @@ import {
   type ToolRow,
 } from '@/components/info'
 import type { LoadedSource, McpToolWithPermission } from '../../shared/types'
+import { buildToolsData } from '@/components/info/tool-rows'
 import type { PermissionsConfigFile } from '@nexgile/shared/agent/modes'
 import { summariseServerError } from '@nexgile/shared/mcp-config/server-error'
 import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
@@ -137,18 +138,6 @@ function buildMcpPermissionsData(config: PermissionsConfigFile): PermissionRow[]
   })
 
   return rows
-}
-
-/**
- * Convert MCP tools to ToolRow[]
- */
-export function buildToolsData(tools: McpToolWithPermission[], leftOut: readonly string[] = []): ToolRow[] {
-  return tools.map((tool) => ({
-    name: tool.name,
-    description: tool.description || '',
-    permission: tool.allowed ? 'allowed' : 'requires-permission',
-    ...(leftOut.includes(tool.name) ? { leftOut: true } : {}),
-  }))
 }
 
 /**
