@@ -2,10 +2,12 @@
  * What a company's operators fear: programs that are killed, a database that is away or older, a model that is gone, and very much work at
  * once. Each scenario has a Runtime of its own (own-runtime.ts) or a service of Studio of its own (own-studio.ts), so nothing here disturbs the others.
  */
+import { SQL } from 'bun'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { agentsPorts } from '../../../scripts/agents-dev.ts'
+import { clusterUrl } from '../../../scripts/agents-dev/cluster.ts'
 import { bench, booked, customer, invoice, ref, refunds, until, type Booked } from '../bench.ts'
 import { withLine, withTroubles } from '../line.ts'
 import { withOwn, type OwnRuntime } from '../own-runtime.ts'
@@ -349,6 +351,23 @@ const operators: Scenario[] = [
     same(found, [], 'secrets')
     return `${own.secrets().length + cookies.length} secrets, ${(copy.length / 1e6).toFixed(1)} MB of database and ${(log.length / 1e6).toFixed(1)} MB of log`
   })), 6),
+  row('OPS-016', 'Usability', 'P2', 'The database has no room for one more program', 'Let the database take five connections and start the program, which needs more of them. Then give it room and start it again.', 'It ends within 10 seconds with a sentence that says that the database takes no more connections, and prints no lines of code. With room it starts.', () => withOwn({}, async (own) => {
+    const sql = new SQL(clusterUrl(ports.postgres, 'postgres'), { max: 1 })
+    try {
+      await own.start()
+      await own.stop()
+      await sql.unsafe(`alter database "${own.name}" connection limit 5`)
+      const { code, text, ms } = await own.tryStart(own.settingsText())
+      same(code, 1, 'the code at the end')
+      const said = text.split('\n').filter((line) => line.trim() !== '' && !line.startsWith('{'))
+      must(said.length === 1 && /takes no more connections/.test(said[0]!), `it said: ${short(said.join(' | '))}`)
+      must(ms < 10_000, `it took ${s(ms)}`)
+      await sql.unsafe(`alter database "${own.name}" connection limit -1`)
+      return `after ${s(ms)}: "${said[0]}" With room it started in ${s(await own.start())}`
+    } finally {
+      await sql.end()
+    }
+  }), 3),
 ]
 
 // ── Studio itself ────────────────────────────────────────────────────────────

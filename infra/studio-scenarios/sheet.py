@@ -48,7 +48,7 @@ def put(sheet, row, column, value, bold=False, color=INK, size=10, fill=None, wr
 
 def table(sheet, name, headers, rows, widths, forms=None):
     for column, header in enumerate(headers, 1):
-        cell = put(sheet, 1, column, header, bold=True, color="FFFFFF")
+        cell = put(sheet, 1, column, header, bold=True, color="FFFFFF", fill="344054")
         cell.alignment = Alignment(vertical="center", wrap_text=True)
         sheet.column_dimensions[get_column_letter(column)].width = widths[column - 1]
     sheet.row_dimensions[1].height = 24

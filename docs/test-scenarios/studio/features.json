@@ -12,7 +12,7 @@
  { "part": "Build", "feature": "One list of all agents", "where": "Studio: Agents", "scenarios": ["AGT-", "PAG-104"] },
  { "part": "Build", "feature": "Memory for agents", "where": "A project: Picture (agent); Console: Memory", "scenarios": ["MEM-", "CON-112", "CON-232"] },
  { "part": "Build", "feature": "Git: versions as commits, pull requests", "where": "A project: Git", "scenarios": ["GIT-", "PAG-121", "PAG-231"] },
- { "part": "Build", "feature": "The kit for TypeScript and Python, and the command line", "where": "packages/adk, packages/adk-python", "scenarios": ["KIT-"] },
+ { "part": "Build", "feature": "The kit for TypeScript and Python, and the command line", "where": "packages/adk, sdks/python", "scenarios": ["KIT-"] },
  { "part": "Ground", "feature": "Documents of your own that agents search", "where": "A project: Documents", "scenarios": ["GND-", "PAG-114", "PAG-224", "CON-111", "CON-231"] },
  { "part": "Ground", "feature": "Facts out of documents, joined to a graph", "where": "A project: Documents, Business map", "scenarios": ["FCT-"] },
  { "part": "Ground", "feature": "The business map: things, rules and actions with an owner and a source", "where": "A project: Business map", "scenarios": ["MAP-", "PAG-113", "PAG-223", "KIT-05"] },
