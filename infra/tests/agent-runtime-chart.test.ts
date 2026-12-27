@@ -10,7 +10,7 @@
  * The network of kind enforces no rules where the kernel has no NFT_QUEUE, and one test fails then. infra/agent-runtime/kind/cluster.yaml
  * says how to run it with another network.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,6 +20,9 @@ import { FORM_LIMITS } from '../../packages/agent-runtime/src/people/form.ts'
 import { generateKeys } from '../../packages/agent-spec/src/release/index.ts'
 import { DEV_LEDGERLY } from '../dev/fake-business.ts'
 import { ROOT } from '../image-rules.ts'
+
+// the first start of Helm reads the whole program from a disk that has just built an image: 5 seconds were not enough on GitHub
+setDefaultTimeout(30_000)
 
 const HERE = join(ROOT, 'infra/agent-runtime')
 const CHART = join(HERE, 'chart')
