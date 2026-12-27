@@ -122,9 +122,10 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
                 return (
                   <li key={key} className="map-row" data-row-open={isOpen || undefined} data-map-row={key}>
                     {onChoose !== null && mayGoTogether(item) ? (
-                      // The whole edge of the row, so that a finger beside the box does not open the entry
+                      // The whole edge of the row, so that a finger beside the box does not open the entry. On a small screen the box itself is
+                      // as large as a finger needs it.
                       <label className="-my-2.5 -ms-3 -me-2 flex shrink-0 items-start self-stretch py-2.5 ps-3 pe-2">
-                        <input type="checkbox" checked={chosen.has(key)} disabled={isFull && !chosen.has(key)} onChange={(event) => onChoose([item], event.target.checked)} aria-label={t('studio.map.together.choose', { name })} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" />
+                        <input type="checkbox" checked={chosen.has(key)} disabled={isFull && !chosen.has(key)} onChange={(event) => onChoose([item], event.target.checked)} aria-label={t('studio.map.together.choose', { name })} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)] max-[49.99rem]:mt-0 max-[49.99rem]:size-6" />
                       </label>
                     ) : <Sign item={item} />}
                     <ShellLink href={hrefOf(item)} onClick={onOpen} aria-current={isOpen ? 'true' : undefined} className="flex min-w-0 flex-1 flex-col gap-0.5">

@@ -1,0 +1,167 @@
+[
+ {
+  "suite": "Package format",
+  "what": "Reads, checks, packs and signs agent packages; the ready projects; the checks before a release",
+  "command": "cd packages/agent-spec && bun test src",
+  "pass": 3115,
+  "fail": 0,
+  "skip": 0,
+  "minutes": 4.2,
+  "at": "2026-12-27T08:23:08Z",
+  "notes": ""
+ },
+ {
+  "suite": "Business map",
+  "what": "Finds, drafts, checks and watches the business map, documents and facts",
+  "command": "cd packages/agent-ontology && bun test src bench",
+  "pass": 1186,
+  "fail": 0,
+  "skip": 0,
+  "minutes": 0.7,
+  "at": "2026-12-27T08:27:22Z",
+  "notes": ""
+ },
+ {
+  "suite": "Runtime, without a database",
+  "what": "Engine, gateway, models, guards, memory, search, test runs",
+  "command": "cd packages/agent-runtime && bun test src",
+  "pass": 3586,
+  "fail": 0,
+  "skip": 1,
+  "minutes": 6.6,
+  "at": "2026-12-27T08:23:08Z",
+  "notes": "One test needs IPv6, which this machine does not have."
+ },
+ {
+  "suite": "Runtime as a program, without a database",
+  "what": "Settings, commands, sign-in, REST interface",
+  "command": "cd apps/agent-runtime && bun test src",
+  "pass": 461,
+  "fail": 0,
+  "skip": 0,
+  "minutes": 0.8,
+  "at": "2026-12-27T08:29:44Z",
+  "notes": ""
+ },
+ {
+  "suite": "Kit for TypeScript and command line",
+  "what": "Types, commands, templates, packages",
+  "command": "cd packages/adk && bun test src",
+  "pass": 1011,
+  "fail": 0,
+  "skip": 0,
+  "minutes": 6.4,
+  "at": "2026-12-27T08:30:45Z",
+  "notes": ""
+ },
+ {
+  "suite": "Kit for Python",
+  "what": "Same packages as the kit for TypeScript, own functions; types and lint as well",
+  "command": "cd sdks/python && uv run pytest && uv run mypy && uv run ruff check .",
+  "pass": 610,
+  "fail": 0,
+  "skip": 1,
+  "minutes": 0.2,
+  "at": "2026-12-27T08:42:29Z",
+  "notes": "One test is for Windows."
+ },
+ {
+  "suite": "Studio in the web app, without a browser",
+  "what": "Parts of the pages and what they work out",
+  "command": "cd apps/web && bun test src/studio",
+  "pass": 920,
+  "fail": 0,
+  "skip": 0,
+  "minutes": 1.2,
+  "at": "2026-12-27T08:31:08Z",
+  "notes": ""
+ },
+ {
+  "suite": "Console, without a browser",
+  "what": "Parts of the pages and what they work out",
+  "command": "cd apps/agent-console && bun test src",
+  "pass": 244,
+  "fail": 0,
+  "skip": 0,
+  "minutes": 0.4,
+  "at": "2026-12-27T08:30:45Z",
+  "notes": ""
+ },
+ {
+  "suite": "Studio on the server, without a database",
+  "what": "Assistant, reading of packages, numbers",
+  "command": "cd apps/platform-api && bun test src/studio src/specs/checks",
+  "pass": 168,
+  "fail": 0,
+  "skip": 0,
+  "minutes": 0.5,
+  "at": "2026-12-27T08:32:18Z",
+  "notes": ""
+ },
+ {
+  "suite": "Studio on the server, with PostgreSQL",
+  "what": "Projects, versions, releases, app store, assistant, tests, Runtimes, rights",
+  "command": "bun run test:platform apps/platform-api/src/studio",
+  "pass": 706,
+  "fail": 0,
+  "skip": 1,
+  "minutes": 15.5,
+  "at": "2026-12-27T08:39:38Z",
+  "notes": "The first time, a limit of one second for 500 projects was missed (2.7 s) while four test files ran at once. Alone it passes. One test needs keys of two model vendors."
+ },
+ {
+  "suite": "Runtime, with PostgreSQL",
+  "what": "Engine, ledger, approvals, connections, documents, memory",
+  "command": "bun run test:platform packages/agent-runtime",
+  "pass": 3131,
+  "fail": 0,
+  "skip": 0,
+  "minutes": 28.9,
+  "at": "2026-12-27T08:39:38Z",
+  "notes": "The first time, one test failed because PostgreSQL on this machine encrypted its connections, which the suite does not expect. It passed after that was turned off."
+ },
+ {
+  "suite": "Runtime as a program, with PostgreSQL",
+  "what": "The whole program: starts, commands, releases, REST, load of the workers",
+  "command": "bun run test:platform apps/agent-runtime",
+  "pass": 1373,
+  "fail": 0,
+  "skip": 1,
+  "minutes": 30.6,
+  "at": "2026-12-27T08:55:09Z",
+  "notes": "One test failed because of the first fix of #1838. The fix was changed, and it passes. The example agents of two other kits ran in a second go with their kits installed; one test in it needs a key of another model vendor."
+ },
+ {
+  "suite": "Guard tests of the repository",
+  "what": "Rules that the whole repository keeps",
+  "command": "bun run test:guards",
+  "pass": 1173,
+  "fail": 0,
+  "skip": 2,
+  "minutes": 1.0,
+  "at": "2026-12-27T08:39:00Z",
+  "notes": "Two need what this machine does not have."
+ },
+ {
+  "suite": "Studio in a browser (Chromium)",
+  "what": "The pages of Studio against a running stack",
+  "command": "bunx playwright test --config apps/web/e2e/playwright.config.ts --project=chromium studio/",
+  "pass": 228,
+  "fail": 0,
+  "skip": 0,
+  "minutes": 78.0,
+  "at": "2026-12-27T11:15:00Z",
+  "notes": "Ran in two parts, one hour and 20 minutes. One test found the wrong number of tests of a ready project, because one had been added. One measures how smoothly 200 steps move and failed while other suites ran. Alone both pass."
+ },
+ {
+  "suite": "Console in a browser (Chromium)",
+  "what": "The pages of the Console against a running Runtime",
+  "command": "cd apps/agent-console && bun run build && bun run test:e2e --project=chromium",
+  "pass": 388,
+  "fail": 0,
+  "skip": 0,
+  "minutes": 19.5,
+  "at": "2026-12-27T09:08:36Z",
+  "notes": "The first time 374 passed and 2 failed: one found #1840, the other shared an area with another test. Both pass after the fixes, with 12 new tests."
+ }
+]

@@ -86,6 +86,8 @@ export interface ProgramOptions {
   signal?: AbortSignal
   /** How long running work may go on after the program was told to stop. */
   stopMs?: number
+  /** How long it at least goes on to answer after it was told to stop, so that whoever keeps a connection hears that it ends. */
+  goodbyeMs?: number
   /** Other parts and routes, for tests. Without the part `engine`, several programs can run in one process: its library allows one engine. */
   parts?: (base: PartsBase) => Part[]
   routes?: readonly Route[]
@@ -250,7 +252,7 @@ const sayStillOpen = (count: number): string =>
   `is missing, and ${count === 1 ? 'one of its runs is' : `${count} of its runs are`} not over. Put it back: an area keeps its id, and only its "name" can change. To close it, end its runs first with a stop of the whole area, and take it out then. Nothing was changed`
 
 export async function startProgram(settings: Settings, options: ProgramOptions = {}): Promise<Program> {
-  const { log: ownLog = jsonLog(), clock: ownClock = systemClock, waitForDatabaseMs = 60_000, stopMs = STOP_MS, env = process.env } = options
+  const { log: ownLog = jsonLog(), clock: ownClock = systemClock, waitForDatabaseMs = 60_000, stopMs = STOP_MS, goodbyeMs = 0, env = process.env } = options
   const recording = settings.development?.recording ?? null
   const play = recording?.play ? readRecording(recording.play) : null
   const replayClock = play && new ReplayClock(new Date(play.runs[0]!.at), ownClock)
@@ -355,7 +357,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
           running++
           let isOnItsWay = false
           try {
-            const response = await answer(request)
+            const response = runtime.stopping ? lastOne(await answer(request)) : await answer(request)
             // An answer that is written piece by piece is on its way until its last piece. The open door answers a client of an older
             // version of its protocol so, and a stop of the program must not cut that answer off while it waits for the others
             if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) return response
@@ -375,12 +377,14 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
 
     let stopped: Promise<string[]> | undefined
     const stop = async (): Promise<string[]> => {
+      const goodbye = performance.now() + goodbyeMs
       const deadline = new Date(clock.now().getTime() + stopMs)
       runtime.stopping = true
       log.info('stopping', { deadline: deadline.toISOString() })
       closing.abort()
       // the port goes on to answer in the meantime: /health/ready says no, and people see the end of what they do
       const late = await stopParts(runtime.parts, deadline, log, clock)
+      await Bun.sleep(Math.max(0, goodbye - performance.now()))
       void server.stop(false)
       const end = performance.now() + 5000
       while (running > 0 && performance.now() < end) await Bun.sleep(20)
@@ -398,6 +402,16 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     await logSender?.stop()
     throw err
   }
+}
+
+/**
+ * The last answer on its connection. A proxy keeps connections and sends the next request on one of them. When the program closes them all at
+ * its end, a request that is just on its way is lost (#1844), and a proxy sends an order no second time by itself.
+ */
+function lastOne(response: Response): Response {
+  const headers = new Headers(response.headers)
+  headers.set('connection', 'close')
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
 /** The same body, and `over` is called once when its last piece was read, when its reader went away, or when it broke. */

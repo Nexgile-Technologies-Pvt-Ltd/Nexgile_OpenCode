@@ -318,6 +318,23 @@ describe('the stop', () => {
     expect(await program.stop()).toEqual(['slow'])
   }, 15_000)
 
+  test('its last answers end their connections, so that a proxy sends the next request to another program (#1844)', async () => {
+    const program = await t.start({ parts: () => [], goodbyeMs: 400 })
+    const live = () => fetch(`${program.url}/health/live`)
+    expect((await live()).headers.get('connection')).not.toBe('close')
+    const began = performance.now()
+    const stopping = program.stop()
+    // nothing is left to stop, and it still answers for a moment
+    for (let i = 0; i < 5; i++) {
+      const answer = await live()
+      expect({ status: answer.status, connection: answer.headers.get('connection'), said: await answer.json() }).toEqual({ status: 200, connection: 'close', said: expect.any(Object) })
+      await Bun.sleep(20)
+    }
+    await stopping
+    expect(performance.now() - began).toBeGreaterThanOrEqual(395)
+    expect(await live().then(() => 'answers', () => 'closed')).toBe('closed')
+  })
+
   test('a request that is being answered gets its answer', async () => {
     let go = () => {}
     const wait = new Promise<void>((resolve) => (go = resolve))
