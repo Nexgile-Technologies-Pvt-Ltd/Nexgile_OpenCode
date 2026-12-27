@@ -12,7 +12,8 @@ import { usePageHeadingFocus } from '../shell/page-heading'
 import { navigateShell } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { slugFromName, SLUG_MAX_CHARS } from '../shell/slug'
-import { checkName, checkSlug, CreateOrgForm, ORG_NAME_MAX, type CreateOrgProblem, type NameFault, type SlugFault } from './create-org'
+import { checkName, checkSlug, CreateOrgForm, ORG_NAME_MAX, type CreateOrgProblem } from './create-org'
+import { NAME_FAULT_KEYS, SLUG_FAULT_KEYS } from './create-org-messages'
 import { useErrorSummary } from './error-summary'
 import { RequestError } from '../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from './page-parts'
@@ -20,15 +21,6 @@ import { platform } from '../shell/platform'
 import { spaceHomePath } from './personal-space'
 
 const ORG_URL_PREFIX = '/o/'
-const NAME_FAULT_KEYS: Record<NameFault, string> = {
-  required: 'web.orgs.create.nameRequired',
-  tooLong: 'web.orgs.create.nameTooLong',
-  invalid: 'web.orgs.create.nameInvalid',
-}
-const SLUG_FAULT_KEYS: Record<SlugFault, string> = {
-  required: 'web.orgs.create.slugRequired',
-  invalid: 'web.orgs.create.slugInvalid',
-}
 
 export default function CreateOrgPage() {
   const { t } = useTranslation()

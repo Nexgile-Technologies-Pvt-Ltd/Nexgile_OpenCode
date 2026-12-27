@@ -13,6 +13,7 @@ import type { AppDeps } from './http/deps.ts'
 import { gitHandlers } from './modules/git/handlers.ts'
 import { gitIdentityHandlers } from './modules/git/identity-handlers.ts'
 import { gitConnectionHandlers } from './modules/git/connection-handlers.ts'
+import { companyHandlers } from './modules/company/handlers.ts'
 import { healthHandlers } from './modules/health/handlers.ts'
 import { emailSignInHandlers } from './modules/identity/email-handlers.ts'
 import { identityHandlers } from './modules/identity/handlers.ts'
@@ -89,6 +90,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...identityHandlers(deps),
     ...emailSignInHandlers(deps),
     ...orgHandlers(deps),
+    ...companyHandlers(deps),
     ...keyHandlers(deps),
     ...auditHandlers(deps),
     ...gitHandlers(deps),

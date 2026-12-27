@@ -86,6 +86,7 @@ import {
   TRACKER_GROUPINGS,
   CONTROL_EXPORT_FORMATS,
   RELEASE_STATES,
+  DOMAIN_JOIN_ROLES,
   PERSONAL_DATA_KINDS,
   PERSONAL_DATA_REASON_MAX_CHARS,
   PERSONAL_DATA_RULES,
@@ -699,6 +700,12 @@ export const AUDIT_ACTIONS = {
     description: "The recordings of meetings are kept beside their transcripts from now on, or deleted once the transcript is there (DRD-14).",
     sample: { enabled: true },
   },
+  'org.domain_join_changed': {
+    targetType: ORG,
+    details: z.strictObject({ from: z.enum(DOMAIN_JOIN_ROLES).nullable(), to: z.enum(DOMAIN_JOIN_ROLES).nullable() }),
+    description: "People with an address at the organisation's confirmed domains may join by themselves with this role, or no longer (null).",
+    sample: { from: null, to: 'editor' },
+  },
   'org.personal_data_policy_changed': {
     targetType: ORG,
     details: z.strictObject({ changes: z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), from: z.enum(PERSONAL_DATA_RULES), to: z.enum(PERSONAL_DATA_RULES) })).max(PERSONAL_DATA_KINDS.length) }),
@@ -730,6 +737,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ role: Role }),
     activity: { verb: 'member.left', visibility: 'org' },
     description: 'A member left the organisation.',
+    sample: { role: 'editor' },
+  },
+  'member.domain_joined': {
+    targetType: 'user',
+    details: z.strictObject({ role: z.enum(DOMAIN_JOIN_ROLES) }),
+    activity: { verb: 'member.joined', visibility: 'org' },
+    description: 'A person joined by themselves, because their confirmed address is at a domain of the organisation that lets its people join.',
     sample: { role: 'editor' },
   },
   'member.end_changed': {

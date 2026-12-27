@@ -27,6 +27,7 @@ import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { KEY_ROUTES } from './schemas/keys.ts'
 import { LEGAL_ROUTES } from './schemas/legal.ts'
 import { ME_ROUTES } from './schemas/me.ts'
+import { COMPANY_ROUTES } from './schemas/company.ts'
 import { MCP_ROUTES } from './schemas/mcp.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
@@ -169,6 +170,7 @@ export const ROUTES = {
   ...HEALTH_ROUTES,
   ...AUTH_ROUTES,
   ...ME_ROUTES,
+  ...COMPANY_ROUTES,
   ...ORG_ROUTES,
   ...MEMBER_ROUTES,
   ...INVITATION_ROUTES,

@@ -35,6 +35,7 @@ Setup guides: [Okta](single-sign-on-okta.md), [Microsoft Entra ID](single-sign-o
 - [Which names can be verified](#which-names-can-be-verified)
 - [One organisation per domain](#one-organisation-per-domain)
 - [The daily re-check and lapsed domains](#the-daily-re-check-and-lapsed-domains)
+- [People of your domains](#people-of-your-domains)
 - [Identity providers](#identity-providers)
 - [Signing in through an organisation's provider](#signing-in-through-an-organisations-provider)
 - [Accounts, membership and sessions](#accounts-membership-and-sessions)
@@ -136,6 +137,22 @@ one `sso.domains.recheck_one` per domain, which looks the record up again:
 - DNS did not answer: nothing changes. A DNS outage never lapses a domain.
 
 An owner verifies a lapsed domain again with Verify once the record is back; it is then verified afresh.
+
+## People of your domains
+
+A verified domain also says whose colleagues sign in for the first time. Under **Domains** an owner chooses what people with
+an address there may do (`orgs.domainJoin.set`; it needs a sign-in within 5 minutes and is audited as
+`org.domain_join_changed`):
+
+- **Come in by invitation only**, which is how every organisation starts. The first page tells them that their company is
+  here and to ask an administrator; it does not say which organisation it is.
+- **Can join by themselves, as viewers** or **as editors**. The first page offers the organisation by name, with one button.
+  Joining takes a seat like an invitation does and is audited as `member.domain_joined`.
+
+The address must be confirmed, and the domain must be verified at that moment: a lapsed domain lets nobody in. With
+enforcement on, joining goes through your provider as everything else does. An owner can take the choice back at any time;
+who has joined stays. No provider is needed for this. See
+[organisations and roles](organisations-and-roles.md) for the routes.
 
 ## Identity providers
 

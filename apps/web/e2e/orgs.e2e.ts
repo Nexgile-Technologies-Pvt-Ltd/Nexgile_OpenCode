@@ -1,7 +1,7 @@
 /**
- * WEB-03's organisation journeys on the local stack, in Chromium, Firefox and WebKit: a new person
- * lands on `/welcome`, creates an organisation and lands on its Agents home (a double click sends
- * one request; the same URL name again is "taken"); the form's inline errors send nothing; a
+ * WEB-03's organisation journeys on the local stack, in Chromium, Firefox and WebKit: a person
+ * creates an organisation at `/orgs/new` and lands on its Agents home (a double click sends one request; the same URL
+ * name again is "taken"; the first page of somebody new is first-run.e2e.ts); the form's inline errors send nothing; a
  * reserved URL name and a 429 have their messages; the switcher changes the current organisation
  * with the keyboard only, and shows the role beside a long name; an organisation the person is not in is the not-found page.
  */
@@ -38,18 +38,12 @@ function countCreates(page: Page): { readonly count: number } {
   return counter
 }
 
-test('the explicit welcome link can create a team once and open Cowork, and a duplicate slug is refused', async ({ page, signInNew, consoleGuard }) => {
+test('another organisation is created once and opens Cowork, and a duplicate slug is refused', async ({ page, signInNew, consoleGuard }) => {
   const hex = randomBytes(4).toString('hex')
   const email = `new-${hex}@example.test`
   const calls = recordUnsafeApiCalls(page.context())
   const creates = countCreates(page)
-  await signInNew(page, email, '/welcome')
-  await expect(page).toHaveURL(`${stack.web}/welcome`)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${en('web.welcome.titleNamed')} new-${hex}`)
-  await expect(page.getByText(en('web.welcome.invitationHint'))).toBeVisible()
-  await expectNoSeriousViolations(page)
-
-  await page.getByRole('button', { name: en('web.welcome.createOrg') }).click()
+  await signInNew(page, email, '/orgs/new')
   await expect(page).toHaveURL(`${stack.web}/orgs/new`)
   await page.getByLabel(en('web.orgs.create.name'), { exact: true }).fill(`Example Team ${hex}`)
   await expect(page.getByLabel(en('web.orgs.create.slug'), { exact: true })).toHaveValue(`example-team-${hex}`)

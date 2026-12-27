@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, meBody, type Answer } from '../../shell/__tests__/fake-fetch'
-import { needsPersonalSpace, PersonalSpaceStarter, personalSpaceProblem, spaceHomePath } from '../personal-space'
+import { PersonalSpaceStarter, personalSpaceProblem, spaceHomePath } from '../personal-space'
 
 const SPACE = { id: IDS.created, slug: 'personal-abcdefghijkl', name: 'Personal', createdAt: '2026-12-16T10:00:00.000Z', personal: true }
 
@@ -23,14 +23,6 @@ function setup(answer: Answer | (() => Promise<Answer>)) {
 }
 
 describe('PersonalSpaceStarter', () => {
-  test('automatic creation requires a confirmed absence of both memberships and guest access', () => {
-    expect(needsPersonalSpace([], { status: 'ready', items: [] })).toBe(true)
-    expect(needsPersonalSpace([SPACE], { status: 'ready', items: [] })).toBe(false)
-    expect(needsPersonalSpace([], { status: 'ready', items: [SPACE] })).toBe(false)
-    expect(needsPersonalSpace([], { status: 'unknown', items: [] })).toBe(false)
-    expect(needsPersonalSpace([], { status: 'error', items: [] })).toBe(false)
-  })
-
   test('one POST /api/v1/me/personal-space without a body; the space becomes current and its Agents home is where to go', async () => {
     const { starter, requests, current } = setup({ status: 200, body: { org: SPACE } })
     expect(await starter.start()).toEqual({ kind: 'opened', slug: SPACE.slug, orgId: SPACE.id })

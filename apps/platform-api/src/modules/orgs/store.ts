@@ -18,7 +18,8 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type InvitableRole, type OrgRole, type PersonalDataPolicy } from '@nexgile/platform-client'
+import { PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type DomainJoinRoleName, type InvitableRole, type OrgRole, type PersonalDataPolicy } from '@nexgile/platform-client'
+import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireUnchanged } from '../../http/unchanged.ts'
@@ -537,6 +538,27 @@ export class OrgStore {
     return enabled
   }
 
+  /** The role that people get who join by the domain of their address (`settings.joinByDomain`; absent: nobody joins so). */
+  async domainJoinRole(tx: OrgTx): Promise<DomainJoinRoleName | null> {
+    const rows = await tx.named('orgs.domain_join')<{ role: string | null }>`select settings->>'joinByDomain' as role from organizations where id = ${tx.orgId} and deleted_at is null`
+    const role = rows[0]?.role
+    return role === 'editor' || role === 'viewer' ? role : null
+  }
+
+  /** Let people of the confirmed domains join by themselves with this role, or nobody (null). `org.domain_join_changed` when it changed. */
+  async setDomainJoinRole(tx: OrgTx, actor: Actor, role: DomainJoinRoleName | null): Promise<DomainJoinRoleName | null> {
+    const rows = await tx.named('orgs.domain_join_lock')<{ id: string }>`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    const before = await this.domainJoinRole(tx)
+    if (before === role) return role
+    await tx.named('orgs.domain_join_set')`
+      update organizations
+      set settings = case when ${role}::text is null then settings - 'joinByDomain' else jsonb_set(settings, '{joinByDomain}', to_jsonb(${role}::text), true) end
+      where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.domain_join_changed', { type: 'organization', id: tx.orgId }, { from: before, to: role })
+    return role
+  }
+
   /** DSI-6: what happens with each kind of personal data that is found (`settings.specs.personalData`; absent: ask). */
   async personalData(tx: OrgTx): Promise<PersonalDataPolicy> {
     return personalDataPolicy(tx)
@@ -921,6 +943,42 @@ export class OrgStore {
         return { orgId: tx.orgId, role: inv.role }
       },
       { userId: actor.userId, name: 'invitations.accept' },
+    )
+  }
+
+  /**
+   * Join by the domain of one's own confirmed address (`member.domain_joined`). Everything that allowed it is read again
+   * under the lock of the organisation's seats: the domain is still confirmed, its people may still join, and nobody
+   * removed the person since they last joined. Whatever of it fails answers 404, as for an organisation that is not
+   * there: the page asks which ones there are before it offers any.
+   */
+  async joinByDomain(
+    actor: Actor & { sessionId: string },
+    orgId: string,
+    domain: string,
+    onJoined: (tx: OrgTx, member: { userId: string; role: DomainJoinRoleName }) => Promise<void>,
+  ): Promise<{ orgId: string; role: DomainJoinRoleName }> {
+    return this.db.withOrg(
+      orgId,
+      async (tx) => {
+        await lock(tx, `orgs.seats:${tx.orgId}`)
+        await this.holdOrg(tx)
+        const member = await tx.named('orgs.join_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${actor.userId}`
+        if (member.length > 0) throw new ApiError('conflict', 'You are already a member of this organisation.', { details: { reason: 'already_member', orgId: tx.orgId } })
+        const role = await this.domainJoinRole(tx)
+        const confirmed = await tx.named('orgs.join_domain')`
+          select 1 from org_domains d join organizations o on o.id = d.org_id
+          where d.org_id = ${tx.orgId} and d.domain = ${domain}::citext and d.state = 'verified' and o.suspended_at is null and not o.personal`
+        if (!role || confirmed.length === 0 || (await removedByOthersSinceJoined(tx, actor.userId))) throw new ApiError('not_found')
+        await this.checkSeats(tx, {})
+        await tx.named('orgs.join_insert')`insert into memberships (org_id, user_id, role) values (${tx.orgId}, ${actor.userId}, ${role})`
+        await tx.named('orgs.join_current')`update user_sessions set current_org_id = ${tx.orgId} where id = ${actor.sessionId} and user_id = ${actor.userId}`
+        await this.record(tx, actor, 'member.domain_joined', { type: 'user', id: actor.userId }, { role })
+        await onJoined(tx, { userId: actor.userId, role })
+        await notifyMembershipChanged(tx, actor.userId)
+        return { orgId: tx.orgId, role }
+      },
+      { userId: actor.userId, name: 'orgs.join_by_domain' },
     )
   }
 }

@@ -109,7 +109,7 @@ test.describe('the web suite harness @smoke', () => {
 
   test('someone who is not seeded signs in through the provider page', async ({ page, signInNew }) => {
     const email = `new-${randomBytes(4).toString('hex')}@example.test`
-    // To /account, a page with no organisation in it: `/` gives a new person a personal space of their own
+    // To /account, a page with no organisation in it: `/` asks a new person where they work (first-run.e2e.ts)
     const me = await signInNew(page, email, '/account')
     expect(me.email).toBe(email)
     const body = (await (await page.request.get('/api/v1/me')).json()) as { user: { email: string; displayName: string }; memberships: unknown[] }

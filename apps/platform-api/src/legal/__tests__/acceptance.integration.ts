@@ -96,7 +96,19 @@ describe('a person who has not accepted', () => {
       required: everything.map((r) => ({ ...r, url: `/legal/${r.document}` })),
       updated: [],
       csrfToken: p.csrfToken,
+      newcomer: { email: p.email, displayName: expect.any(String) },
     })
+  })
+
+  test('only somebody who has accepted nothing and belongs nowhere is a newcomer; they may ask for their company before they accept', async () => {
+    const one = await newPerson('newcomer')
+    const newcomer = async () => (await gated.call(one, 'GET', '/api/v1/legal/required')).body.newcomer
+    expect(await newcomer()).toMatchObject({ email: one.email })
+    expect((await gated.call(one, 'GET', '/api/v1/me/company')).status).toBe(200)
+    expect((await gated.call(one, 'POST', '/api/v1/me/company/join', { orgId: Bun.randomUUIDv7() })).body.error.code).toBe('legal_not_accepted')
+    // The world without the gate gives them a space: a member is no newcomer
+    expect((await w.call(one, 'POST', '/api/v1/me/personal-space')).status).toBe(200)
+    expect(await newcomer()).toBeUndefined()
   })
 
   test('the gateway refuses the upgrade with 403 legal_not_accepted before looking at the workspace; after accepting it gets as far as the workspace (404)', async () => {

@@ -1,6 +1,7 @@
 /**
  * `/o/<slug>/settings/sso` (PLT-18 step 9): single sign-on for owners (`org.sso.manage`). Three parts:
- * - Domains: add an email domain, publish its TXT record, Verify, remove (PLT-18 step 3's routes);
+ * - Domains: add an email domain, publish its TXT record, Verify, remove (PLT-18 step 3's routes), and whether people
+ *   of a verified domain join without an invitation (`DomainJoin.tsx`);
  * - Identity providers: add one (OpenID Connect: issuer, client id and secret; SAML: the identity provider's metadata
  *   XML, pasted or read from a file, which fills its entity id, SSO URL and certificates), with this service's
  *   addresses to give the identity provider and Copy buttons; Test (the owner signs in through it and comes back here
@@ -16,7 +17,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ListCount } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
-import type { SsoDomain, SsoGroupRole, SsoProvider, UpdateSsoSettingsBody } from '@nexgile/platform-client'
+import type { DomainJoinRoleName, SsoDomain, SsoGroupRole, SsoProvider, UpdateSsoSettingsBody } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -27,6 +28,7 @@ import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageH
 import { useLoaded } from '../components/use-loaded'
 import { settingsNow } from '../merge-settings'
 import { settingsPath } from '../registry'
+import { DomainJoin } from './DomainJoin'
 import { GroupRoles } from './GroupRoles'
 import type { SettingsProblem } from '../settings-errors'
 import {
@@ -62,6 +64,8 @@ import {
 interface SsoData {
   domains: SsoDomain[]
   providers: SsoProvider[]
+  /** The role that people of a verified domain join with by themselves; null: nobody does. */
+  joinRole: DomainJoinRoleName | null
 }
 
 const KIND_KEYS = { oidc: 'web.sso.providers.kind.oidc', saml: 'web.sso.providers.kind.saml' } as const
@@ -93,11 +97,12 @@ export default function SsoPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const loaded = useLoaded<SsoData>(org.orgId, async () => {
-    const [domains, providers] = await Promise.all([
+    const [domains, providers, join] = await Promise.all([
       platform.call('sso.domains.list', { params: { orgId: org.orgId } }),
       platform.call('sso.providers.list', { params: { orgId: org.orgId } }),
+      platform.call('orgs.domainJoin.get', { params: { orgId: org.orgId } }),
     ])
-    return { domains: domains.items, providers: providers.items }
+    return { domains: domains.items, providers: providers.items, joinRole: join.role }
   })
   const loadProblem = loaded.state.status === 'error' ? ssoProblem(loaded.state.error) : null
   const [outcome, setOutcome] = useState(() => testOutcomeFromQuery(window.location.search))
@@ -138,7 +143,7 @@ export default function SsoPage() {
       ) : <ProblemNotice problem={loadProblem} inline />}
       {loaded.state.status === 'ready' && (
         <>
-          <DomainsSection domains={loaded.state.data.domains} onChange={changed} />
+          <DomainsSection domains={loaded.state.data.domains} joinRole={loaded.state.data.joinRole} onChange={changed} />
           <ProvidersSection providers={loaded.state.data.providers} onChange={changed} />
           <EnforcementSection data={loaded.state.data} onChange={changed} />
         </>
@@ -200,7 +205,7 @@ function useWrite() {
 
 // ---- domains ----
 
-function DomainsSection({ domains, onChange }: { domains: SsoDomain[]; onChange(): void }) {
+function DomainsSection({ domains, joinRole, onChange }: { domains: SsoDomain[]; joinRole: DomainJoinRoleName | null; onChange(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
@@ -234,6 +239,7 @@ function DomainsSection({ domains, onChange }: { domains: SsoDomain[]; onChange(
         </div>
         {add.problem && <div className="col-span-full"><ProblemNotice problem={add.problem} /></div>}
       </form>
+      {(joinRole !== null || domains.some(d => d.state === 'verified')) && <DomainJoin role={joinRole} onChange={onChange} />}
     </SettingsCard>
   )
 }

@@ -40,11 +40,6 @@ export function spaceHomePath(slug: string): string {
   return `/o/${encodeURIComponent(slug)}/agents/open`
 }
 
-/** Root sign-in only. A failed guest lookup must never provision a guest a space. */
-export function needsPersonalSpace(memberships: readonly unknown[], guests: { status: string; items: readonly unknown[] }): boolean {
-  return memberships.length === 0 && guests.status === 'ready' && guests.items.length === 0
-}
-
 export class PersonalSpaceStarter {
   private busy = false
 

@@ -1,16 +1,13 @@
 /**
- * `/welcome` (WEB-03 step 6, ADR 0014): where `/` sends a signed-in person who has nowhere to work yet. It keeps the
- * person and the places they work in apart, one question at a time:
+ * `/welcome` (WEB-03 step 6, ADR 0014): where `/` sends a signed-in person who has nowhere to work yet.
  *
- * 1. **You.** Someone without a name (a sign-up by email, ADR 0013) is asked for their own name, alone on the page:
- *    nothing about a space shows until they have one, so nobody types their company's name into it.
- * 2. **Where you work.** With a name and no space: the choice between a personal space ("On your own": theirs alone)
- *    and an organisation ("With a team": shared, named, with members and roles), and the line about invitations.
- * 3. Someone who already has spaces sees them listed (their personal space first, then their organisations, each a
- *    link to its Agents home) and what they can still add.
- *
- * SGN-2.2: the organisations that shared something with the person as a guest are listed before the choices, whichever
- * step shows: somebody who only came to approve a document needs neither a name nor a space to find it again.
+ * - **Somebody who is in no organisation and no guest of one** gets the first page (`first-run/FirstRunPage.tsx`): their
+ *   name, what they mostly do, and their company, in one form.
+ * - **A guest without a space** (SGN-2.2) sees what was shared with them first, because somebody who only came to approve
+ *   a document needs neither a name nor a space to find it again; then their name is asked for, alone, and with a name
+ *   the choice between a space of their own and an organisation.
+ * - **Someone who already has spaces** sees them listed (their personal space first, then their organisations, each a link
+ *   to its home) and what they can still add.
  *
  * After the owner deleted an organisation (WEB-07's General page), it first says so, and until when it can be
  * restored when the answer said.
@@ -23,12 +20,14 @@ import { guestHomePath } from '../guest/paths'
 import { deletedNoticeOf } from '../settings/deleted-notice'
 import { formatDateTime } from '../settings/format'
 import { nameProps } from '../shell/display'
+import { LoadingScreen } from '../shell/LoadingScreen'
 import { useRoleLabel } from '../shell/OrgSwitcher'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore, useSession } from '../shell/session'
 import { organisationsOf, PERSONAL_SPACE_ONLY_YOU_KEY, personalSpaceOf, spaceName, welcomeStep } from '../shell/spaces'
+import { FirstRunPage } from './first-run/FirstRunPage'
 import { NameForm } from './NameForm'
 import { RequestError } from '../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from './page-parts'
@@ -62,7 +61,10 @@ export default function WelcomePage() {
   const heading = usePageHeadingFocus()
   const roleLabel = useRoleLabel()
   const { session } = useSession()
-  const guests = useGuestOrgs(session !== null).items
+  const guestOrgs = useGuestOrgs(session !== null)
+  const guests = guestOrgs.items
+  // A failed read counts as none: what was shared with them is also in the email they got
+  const guestsKnown = guestOrgs.status !== 'unknown'
   const [deleted] = useState(() => deletedNoticeOf(window.location.search))
   // Their company's sign-in let them in, and nobody has added them to its organisation (platform-api's sso/sign-in-flow.ts)
   const [notAdded] = useState(() => new URLSearchParams(window.location.search).get('sso') === 'not_added')
@@ -92,8 +94,8 @@ export default function WelcomePage() {
     else if (outcome.kind === 'failed') setProblem(outcome.problem)
   }
 
-  return (
-    <div className="flex w-full max-w-full flex-col gap-5 px-4 py-6 font-sans text-foreground [overflow-wrap:anywhere] sm:gap-7 sm:px-6 sm:py-10 md:px-8">
+  const notices = (
+    <>
       {deleted && (
         <Notice tone="info">
           {deleted.restoreUntil
@@ -102,6 +104,15 @@ export default function WelcomePage() {
         </Notice>
       )}
       {notAdded && session && <Notice tone="info">{t('web.welcome.ssoNotAdded', { email: session.user.email })}</Notice>}
+    </>
+  )
+  if (session && spaces.length === 0 && guests.length === 0) {
+    return guestsKnown ? <FirstRunPage person={session.user} notice={notices} /> : <LoadingScreen />
+  }
+
+  return (
+    <div className="flex w-full max-w-full flex-col gap-5 px-4 py-6 font-sans text-foreground [overflow-wrap:anywhere] sm:gap-7 sm:px-6 sm:py-10 md:px-8">
+      {notices}
       <div className="flex items-center justify-between gap-5">
         <div className="flex min-w-0 flex-col gap-2">
           <h1 ref={heading} tabIndex={-1} className="line-clamp-3 text-2xl font-semibold tracking-tight outline-none sm:text-display">

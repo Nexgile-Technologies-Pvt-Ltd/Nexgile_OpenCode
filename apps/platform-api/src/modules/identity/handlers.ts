@@ -304,7 +304,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         }))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return {
-          user: { id: me.id, email: me.email, emailVerified: me.emailVerified, displayName: me.displayName },
+          user: { id: me.id, email: me.email, emailVerified: me.emailVerified, displayName: me.displayName, workArea: me.workArea },
           csrfToken: csrfTokenFor(s.token),
           session: { id: s.sessionId, createdAt: s.createdAt.toISOString(), expiresAt: effectiveExpiry(s).toISOString() },
           memberships,
@@ -354,9 +354,10 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
       audit: { none: 'the identity store writes user.name_changed in the transaction of the change' },
       async handle(ctx, { body }) {
         const s = session(ctx)
-        // The session was read a moment ago, so the person exists; false is a deletion that ran in between.
-        if (!(await store.setDisplayName(s.userId, body.displayName, requestInfo(ctx)))) throw new ApiError('unauthenticated')
-        return { displayName: body.displayName }
+        // The session was read a moment ago, so the person exists; null is a deletion that ran in between.
+        const profile = await store.updateProfile(s.userId, body, requestInfo(ctx))
+        if (!profile) throw new ApiError('unauthenticated')
+        return profile
       },
     },
 

@@ -1,0 +1,78 @@
+/* The right side of the first page: one card about where the person is about to go. */
+.first-run-title { font-size: clamp(1.5rem, 2.4vw, 2rem); font-weight: 600; line-height: 1.2; letter-spacing: -.028em; text-wrap: balance; }
+.first-run-line { margin-top: .5rem; color: var(--text-secondary); font-size: var(--fs-copy-lg); line-height: 1.5rem; }
+
+.first-run-card { margin-top: 1.75rem; border-radius: 1rem; background: var(--surface-raised); box-shadow: var(--lift-1); }
+.first-run-head { display: flex; align-items: center; gap: 1rem; padding: 1.375rem 1.5rem; }
+.first-run-mark {
+  display: grid;
+  width: 3.25rem;
+  height: 3.25rem;
+  flex: none;
+  place-items: center;
+  border-radius: .75rem;
+  background: var(--accent-solid);
+  color: var(--on-accent);
+  font-size: 1.375rem;
+  font-weight: 650;
+}
+.first-run-name { font-size: 1.25rem; font-weight: 600; line-height: 1.75rem; letter-spacing: -.015em; }
+.first-run-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .375rem;
+  padding: .1875rem .625rem;
+  border-radius: 999px;
+  background: var(--product-cowork-tint);
+  color: var(--product-cowork);
+  font-size: var(--fs-label-sm);
+}
+.first-run-chip[data-plain] { background: var(--surface-sunken); color: var(--text-secondary); }
+
+.first-run-row { display: grid; grid-template-columns: 8.75rem minmax(0, 1fr); gap: 0 1rem; padding: .875rem 1.5rem; border-top: 1px solid var(--border); font-size: var(--fs-copy); line-height: 1.375rem; }
+.first-run-row dt { color: var(--text-secondary); font-size: var(--fs-label); }
+.first-run-row strong { font-weight: 600; }
+.first-run-row p { color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.25rem; }
+
+.first-run-faces { display: flex; flex: none; padding-inline-start: .5rem; }
+.first-run-faces > span {
+  display: grid;
+  width: 2.125rem;
+  height: 2.125rem;
+  margin-inline-start: -.375rem;
+  place-items: center;
+  border: 2px solid var(--surface-raised);
+  border-radius: 999px;
+  background: var(--product-cowork-tint);
+  color: var(--product-cowork);
+  font-size: .75rem;
+  font-weight: 600;
+}
+.first-run-faces > span:nth-child(3n + 2) { background: var(--product-studio-tint); color: var(--product-studio); }
+.first-run-faces > span:nth-child(3n) { background: var(--product-specs-tint); color: var(--product-specs); }
+
+.first-run-product { display: inline-flex; align-items: center; gap: .375rem; padding: .1875rem .625rem; border-radius: 999px; background: var(--product-cowork-tint); color: var(--product-cowork); font-size: var(--fs-label-sm); }
+.first-run-product[data-area='specs'] { background: var(--product-specs-tint); color: var(--product-specs); }
+.first-run-product[data-area='studio'] { background: var(--product-studio-tint); color: var(--product-studio); }
+
+.first-run-after { padding: 1.125rem 1.5rem 1.5rem; border-top: 1px solid var(--border); }
+.first-run-after ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem; margin-top: .875rem; }
+.first-run-after li { display: flex; gap: .75rem; }
+.first-run-after svg { flex: none; margin-top: .125rem; color: var(--text-secondary); }
+.first-run-after strong { font-size: var(--fs-copy); font-weight: 600; line-height: 1.375rem; }
+.first-run-after li p { color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.25rem; }
+
+.first-run-notes { display: grid; gap: 1rem; margin-top: 1.625rem; color: var(--text-secondary); font-size: var(--fs-copy); line-height: 1.375rem; }
+.first-run-notes li { display: flex; gap: .75rem; }
+.first-run-notes svg { flex: none; margin-top: .125rem; color: var(--accent-text); }
+
+@media (max-width: 30rem) {
+  .first-run-head { flex-wrap: wrap; padding: 1.125rem; }
+  .first-run-row { grid-template-columns: minmax(0, 1fr); gap: .25rem; padding-inline: 1.125rem; }
+  .first-run-after { padding-inline: 1.125rem; }
+  .first-run-after ul { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: active) {
+  .first-run-card { border: 1px solid CanvasText; }
+}

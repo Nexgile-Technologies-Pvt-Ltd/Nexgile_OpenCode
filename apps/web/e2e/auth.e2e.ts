@@ -269,7 +269,7 @@ test('sign out in one tab sends a second tab of the same browser to sign-in with
   await signInNew(page, newEmail(), '/account')
   const other = await page.context().newPage()
   await other.goto('/welcome')
-  await expect(other.getByRole('heading', { level: 1 })).toContainText(en('web.welcome.titleNamed'))
+  await expect(other.getByRole('heading', { level: 1 })).toHaveText(en('web.firstRun.create.heading'))
 
   await page.getByRole('button', { name: en('web.signOut.action'), exact: true }).click()
   await expect(page).toHaveURL(`${stack.web}/sign-in`)

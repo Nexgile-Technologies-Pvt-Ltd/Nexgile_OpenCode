@@ -38,7 +38,7 @@ export async function saveDisplayName(client: Client, value: string): Promise<Sa
   if (problem) return { kind: 'invalid', problem }
   try {
     const answer = await client.call('me.update', { body: { displayName: value.trim() } })
-    return { kind: 'saved', displayName: answer.displayName }
+    return { kind: 'saved', displayName: answer.displayName ?? value.trim() }
   } catch (error) {
     if (isHandledBySession(error)) return { kind: 'session' }
     const code = codeOf(error)

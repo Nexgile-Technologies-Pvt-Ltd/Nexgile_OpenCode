@@ -140,6 +140,7 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `orgs.describePictures.get` / `orgs.describePictures.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/describe-pictures` `{ enabled }` | `org.read` / `org.update` | DRD-8: whether the Specs agent may look at the pictures inside knowledge files (off until an owner or admin turns it on, since they go to the organisation's AI provider); audited `org.describe_pictures_changed` `{ enabled }` when it changes |
 | `orgs.refuseSecretFiles.get` / `orgs.refuseSecretFiles.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/refuse-secret-files` `{ enabled }` | `org.read` / `org.update` | DRD-9: whether a knowledge file with a line that looks like a secret is refused as a whole (off in a new organisation: the line is hidden and the rest is read, [knowledge.md](../specs/knowledge.md#lines-that-look-like-a-secret)); audited `org.refuse_secret_files_changed` `{ enabled }` when it changes |
 | `orgs.keepRecordings.get` / `orgs.keepRecordings.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/keep-recordings` `{ enabled }` | `org.read` / `org.update` | DRD-14: whether the recording of a meeting is kept beside its transcript (off in a new organisation: it is deleted once the transcript is there, [knowledge.md](../specs/knowledge.md#recorded-meetings)); audited `org.keep_recordings_changed` `{ enabled }` when it changes |
+| `orgs.domainJoin.get` / `orgs.domainJoin.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/domain-join` `{ role }` | `org.sso.manage` | the role people get who join by the domain of their address (`editor` or `viewer`), or null: nobody joins so, which is the start. Needs `features.sso`; sign-in within 5 minutes to change it |
 | `orgs.personalData.get` / `orgs.personalData.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/personal-data` `{ policy, expected? }` | `org.read` / `org.update` | DSI-6: what happens with each kind of personal data that is found (`ask`, `mask`, `refuse` or `allow`; `ask` for every kind in a new organisation), and `checking`, false while the kill switch `specs.personal_data` is off ([personal-data.md](../specs/personal-data.md)); audited `org.personal_data_policy_changed` with the kinds that changed. A `PUT` with `expected`, the policy the change was made from, answers 409 `conflict` (`details.reason` `settings_changed`, with the policy as it is in `details.current`) when somebody changed it since |
 | `orgs.delete` | `DELETE /api/v1/orgs/:orgId` `{ confirmSlug }` | `org.delete` | 202 `{ deletedAt }`; sign-in within 5 minutes |
 | `orgs.transfer` | `POST /api/v1/orgs/:orgId/transfer` `{ toUserId }` | `org.transfer` | sign-in within 5 minutes; the previous owner becomes `admin` |
@@ -154,6 +155,8 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `invitations.accept` | `POST /api/v1/invitations/accept` `{ token }` | the token and the verified email | 200 `{ orgId, role }` |
 | `me.currentOrg.set` | `PUT /api/v1/me/current-org` `{ orgId }` | member | stored on the session; `GET /api/v1/me` returns it with `memberships` |
 | `me.personalSpace.create` | `POST /api/v1/me/personal-space` | signed in | 200 `{ org }`: the person's personal space, made when they have none ([Personal spaces](#personal-spaces)) |
+| `me.company.get` | `GET /api/v1/me/company` | signed in | 200 `{ domain, suggestedName, isHere, organisations }`: which organisations the person's confirmed address lets them join ([Joining by the domain of an address](#joining-by-the-domain-of-an-address)) |
+| `me.company.join` | `POST /api/v1/me/company/join` `{ orgId }` | an open invitation of the address, or its confirmed domain | 200 `{ orgId, slug, role }` |
 
 Lists take `limit` 1 to 100 (default 25 for invitations, 50 for members) and the opaque `nextCursor` of the previous
 page; members are ordered by `joinedAt`, then `userId`. `q` (at most 200 characters) keeps the members whose name has that
@@ -267,6 +270,27 @@ is audited `quota.exceeded` at most once an hour. Without a registered hook the 
 **Retention.** The daily `invitations.cleanup` job deletes invitations accepted, revoked or expired more than 30 days
 ago, so an invited address is kept only that long after the invitation closed. Audit rows hold the SHA-256 of the
 address, never the address.
+
+### Joining by the domain of an address
+
+Somebody who signs in for the first time is asked nothing about workspaces. The web app asks `GET /api/v1/me/company` and
+shows what their address already says (`apps/platform-api/src/modules/company/`):
+
+- **An organisation that invited the address** is offered with the role of the invitation and who sent it, without the
+  email's link: the address is confirmed, which is what the link proves too. Joining accepts the invitation.
+- **An organisation that has confirmed the domain** ([single sign-on](single-sign-on.md)) and lets its people join
+  (`orgs.domainJoin.set`, `settings.joinByDomain`) is offered with the role of the setting. The person sees its name, how
+  many people are in it, up to four of their names, and up to three owners or administrators.
+- **An organisation that has confirmed the domain and does not let people join** is not named: `isHere` is true, and the
+  page says to ask an administrator for an invitation.
+- **Nothing of this**: a new organisation, with a name made from the domain (`suggestedName`), or a personal space.
+
+The address must be confirmed (`users.email_verified`) and the domain must match exactly: `mail.acme.com` is another domain
+than `acme.com`. Domains of public mail providers count as no domain (`sso/public-email-domains.ts`). Joining checks all of
+it again under the lock of the organisation's seats, and answers 404 when one part fails, 409 `already_member` for a member
+and 402 `quota_exceeded` without a free seat. Whom an owner or admin removed is not let in again without an invitation, as
+with single sign-on. Joining writes `member.domain_joined`, notifies the owners and administrators (`member.joined`) and
+makes the organisation the session's current one. A change of the setting writes `org.domain_join_changed`.
 
 ### Rate limits
 

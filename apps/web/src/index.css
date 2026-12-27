@@ -52,7 +52,7 @@
 
 /* The three products' own colours: small marks, icons and tints. Buttons keep the accent. */
 :root {
-  --product-cowork: #00857a;
+  --product-cowork: #006c63;
   --product-cowork-tint: #e9f4f2;
   --product-specs: #395fa5;
   --product-specs-tint: #ebf0fb;

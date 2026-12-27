@@ -55,14 +55,13 @@ you land on **Welcome**.
 your email address and the code sent to it, or with your Nexgile account. When the site is built with
 `NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL`, the page also links to the Nexgile account's own registration page.
 
-After the first sign-in **Before you continue** lists the documents to accept: the terms of service, the acceptable use
-policy and the privacy statement. The same page comes back when a new version of one of them asks for it.
+After the first sign-in one page asks for your name, your area and the documents to accept, and takes you where you work:
+into your company, if it is here, into a company you set up, or into a personal space
+([You and where you work](#you-and-where-you-work)). Somebody you invited signs up with the invited address the same way;
+the page offers your organisation even when they lost the invitation's link ([Invitations](#invitations)).
 
-Then you land on **Welcome**. If you signed up with your email address it first asks **What should
-we call you?**: enter your own name, not your company's or team's. Then it asks where you want to work: **On your
-own**, in a personal space, or **With a team**, in an organisation you create; its **Members** page then invites the
-people of your team by email ([You and where you work](#you-and-where-you-work), [Invitations](#invitations)). Someone
-you invited signs up with the invited address the same way and joins from the invitation's link.
+**Before you continue** comes when a new version of a document asks for acceptance again, and for somebody who opened a page
+other than the start page first.
 
 ### Signing in again for a sensitive action
 
@@ -78,18 +77,32 @@ in before, and back to the document you sign ([signatures](../specs/signatures.m
 
 Three things have a name, and the web app asks for each in its own place:
 
-- **You.** Your own name, which the people you work with see. **Welcome** asks for it once if you have none, and
-  **Account** has the field (**Your name**).
+- **You.** Your own name, which the people you work with see, and your area. The first page asks for both, and
+  **Account** has the fields (**Your name**, **Your area**).
 - **Your personal space.** A space that is yours alone: nobody else can see it or join it. It is called **Personal**
   everywhere and has no name of its own to choose. You have at most one.
 - **Your organisations.** An organisation is a shared space for a company or a team. You name it, invite people and
   give them roles. You can be in several.
 
-**Welcome** (`/welcome`) shows one question at a time. Without a name it shows only **What should we call you?**; the start page brings you here until
-you have one, also when your organisation's own sign-in made your account without a name.
-With a name and no space it offers **On your own** (**Start a personal space**) and **With a team** (**Create an
-organisation**). Once you have spaces it lists them, your personal space first, and offers what you do not have yet.
-If a teammate invited you, open the invitation link they sent instead.
+**The first page.** When you sign in for the first time and are in no organisation yet, one page asks for what your email
+address does not say, and one button takes you where you work. It asks for **Full name**, **Your area** (Product, Engineering,
+Operations, or IT and security; optional, it decides what your home page shows first and changes no rights) and the
+[documents to accept](../legal/publishing.md). What the button does depends on your confirmed address:
+
+- **Join your company.** Somebody invited your address, or your company has confirmed its email domain here and lets its
+  people join ([People of your domains](single-sign-on.md#people-of-your-domains)). The page says how many colleagues are
+  there, the role you get and who can change it.
+- **Set up your company.** Nobody from your company's domain is here yet. Its name is filled in from the domain, its URL name
+  from that name (**Change** shows the field), and you become its owner.
+- **Start on your own.** Your address is at a public mail provider such as gmail.com, or your company is here and wants its people
+  invited: ask an administrator there, then press **Look again**. Until then you work in a personal space.
+
+The other ways stand as links under the button. You are never asked for a workspace, and nobody gets a personal space
+without choosing it. **Not you?** signs you out.
+
+**Welcome** (`/welcome`) lists your spaces once you have some, your personal space first, and offers what you do not have yet.
+It asks a person who has a space but no name for the name first, also when their organisation's own sign-in made their
+account without one.
 
 **Start a personal space** makes your personal space and opens its Agents home. Pressing it twice still makes one.
 Everything works there as in an organisation, except what needs other people: its settings have no **Members** and no

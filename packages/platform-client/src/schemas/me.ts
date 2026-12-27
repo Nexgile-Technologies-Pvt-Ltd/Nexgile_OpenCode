@@ -19,12 +19,19 @@ export const MembershipItem = z.strictObject({
   personal: z.literal(true).optional(),
 })
 
+/** What a person mostly does. It decides what their home page shows first, and gives no rights. */
+export const WORK_AREAS = ['product', 'engineering', 'operations', 'it'] as const
+export const WorkAreaSchema = z.enum(WORK_AREAS)
+export type WorkArea = z.infer<typeof WorkAreaSchema>
+
 export const MeResponse = z.strictObject({
   user: z.strictObject({
     id: Id,
     email: z.string().max(320).nullable(),
     emailVerified: z.boolean(),
     displayName: z.string().max(200).nullable(),
+    /** Null until they say. Older servers omit it. */
+    workArea: WorkAreaSchema.nullable().optional(),
   }),
   /** Send it as `X-CSRF-Token` on POST, PUT, PATCH and DELETE in cookie mode. New at every sign-in. */
   csrfToken: z.string().min(1).max(512),
@@ -58,8 +65,12 @@ export const DisplayName = z
   .regex(/^[^\p{Cc}]*$/u, 'must not contain control characters')
   .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
-export const UpdateMeBody = z.strictObject({ displayName: DisplayName })
-export const UpdateMeResponse = z.strictObject({ displayName: z.string().max(200) })
+/** What to change: the name, the work area (null takes it back), or both. */
+export const UpdateMeBody = z
+  .strictObject({ displayName: DisplayName.optional(), workArea: WorkAreaSchema.nullable().optional() })
+  .refine((body) => body.displayName !== undefined || body.workArea !== undefined, { message: 'needs displayName or workArea' })
+/** Both as they are now. */
+export const UpdateMeResponse = z.strictObject({ displayName: z.string().max(200).nullable(), workArea: WorkAreaSchema.nullable().optional() })
 
 export const CurrentOrgBody = z.strictObject({ orgId: Id })
 export const CurrentOrgResponse = z.strictObject({ currentOrgId: Id })
@@ -105,7 +116,7 @@ export const ME_ROUTES = {
     auth: 'session',
     scope: 'user',
   }),
-  /** The person's own name (ADR 0013: someone who signed up with their email address has none until they give it). */
+  /** The person's own name (ADR 0013: someone who signed up with their email address has none until they give it) and what they mostly do. */
   'me.update': defineRoute({
     id: 'me.update',
     method: 'PATCH',

@@ -100,6 +100,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.apiTokens.create` (POST /api/v1/orgs/:orgId/me/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.list` (GET /api/v1/me/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/me/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
+| `me.company.get` (GET /api/v1/me/company) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `me.company.join` (POST /api/v1/me/company/join) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `me.company.join` (POST /api/v1/me/company/join) | IP address | 60 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.currentOrg.set` (PUT /api/v1/me/current-org) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.delete` (DELETE /api/v1/me) | person | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `me.export.create` (POST /api/v1/me/export) | person | 5 | 1 day | 429 `rate_limited` with `Retry-After` | OPS-07 |
@@ -149,6 +152,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.delete` (DELETE /api/v1/orgs/:orgId) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.describePictures.get` (GET /api/v1/orgs/:orgId/settings/describe-pictures) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
 | `orgs.describePictures.set` (PUT /api/v1/orgs/:orgId/settings/describe-pictures) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
+| `orgs.domainJoin.get` (GET /api/v1/orgs/:orgId/settings/domain-join) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `orgs.domainJoin.set` (PUT /api/v1/orgs/:orgId/settings/domain-join) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `orgs.egress.get` (GET /api/v1/orgs/:orgId/settings/egress) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RUN-09 |
 | `orgs.egress.set` (PUT /api/v1/orgs/:orgId/settings/egress) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RUN-09 |
 | `orgs.exports.create` (POST /api/v1/orgs/:orgId/exports) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
