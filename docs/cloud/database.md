@@ -1669,7 +1669,8 @@ await db.withOrg(orgId, async (tx) => {
 
 `db.system(task, fn)` runs as `nexgile_system` for the named tasks of `SYSTEM_TASKS` in `packages/db/src/db.ts`:
 `webhook.route`, `runner.reconcile`, `jobs.claim`, `retention.sweep`, `identity.lookup`, `invitations.lookup`
-(PLT-04: an invitation by its token hash), `migrations`, `idempotency` (PLT-13's `Idempotency-Key` store),
+(PLT-04: an invitation by its token hash), `company.lookup` (the organisations that a person's own confirmed address
+lets them join), `migrations`, `idempotency` (PLT-13's `Idempotency-Key` store),
 `keys.signing` (PLT-09: the global `signing_keys` table), `keys.master` (PLT-09: organisation keys by master key
 id across organisations, for the startup check, `keys.ts rotate-master` and `keys.ts verify`), `audit.seal`,
 `audit.verify`, `audit.anchor` and `audit.retention` (PLT-10: sealing, verifying, anchoring and retention of the

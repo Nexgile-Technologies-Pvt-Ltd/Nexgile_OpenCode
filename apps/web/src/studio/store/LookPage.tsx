@@ -215,7 +215,7 @@ function Look({ client, one, opened, hrefOf, onChanged }: LookProps) {
         <ShellLink href={studioStorePath(org.slug)} className={PROJECT_BACK}><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('studio.store.back')}</ShellLink>
         <div className="flex w-full min-w-0 flex-wrap items-start justify-between gap-3 sm:gap-6">
           <div className="flex min-w-0 max-w-4xl flex-1 basis-96 flex-col gap-2">
-            <h1 ref={heading} tabIndex={-1} dir="auto" className={`${PAGE_TITLE} wrap-anywhere`}>{written(title)}</h1>
+            <h1 ref={heading} tabIndex={-1} dir="auto" className={PAGE_TITLE}>{written(title)}</h1>
             <p dir="auto" className={`${PAGE_DESCRIPTION} whitespace-pre-line`}>{written(description)}</p>
             <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm text-secondary">
               <AreaMark area={area} /><StateMark of={one} />

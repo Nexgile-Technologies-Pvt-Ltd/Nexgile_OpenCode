@@ -4,7 +4,7 @@
  */
 import { beforeAll, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 
 const root = resolve(import.meta.dir, '../../..')
 let inputs: string[]
@@ -51,4 +51,19 @@ test('the image is built from all of them', () => {
 test('one place that waits for a call, for the webhooks of a Git server, and nothing that starts another program', () => {
   expect(text.split('Bun.serve').length - 1).toBe(1)
   for (const word of ['createServer', '.listen(', 'node:http2', 'child_process', 'Bun.spawn', 'node:cluster', 'eval(']) expect([word, text.includes(word)]).toEqual([word, false])
+})
+
+test('its types come from little more: an import of a type alone brings no database and no server into its type check', () => {
+  // such an import made the type check of this small program need more memory than a program of node gets
+  const reached = new Set<string>()
+  const next = [join(root, 'apps/relay/src/main.ts')]
+  for (let file = next.pop(); file; file = next.pop()) {
+    if (reached.has(file)) continue
+    reached.add(file)
+    for (const [, path] of readFileSync(file, 'utf8').matchAll(/^(?:import|export|\} from) .*?'(\.[^']+\.ts)'/gm)) next.push(resolve(dirname(file), path!))
+  }
+  const platform = [...reached].map((path) => relative(root, path).replaceAll('\\', '/')).filter((path) => path.startsWith('apps/platform-api/')).toSorted()
+  expect(platform).toContain('apps/platform-api/src/knowledge/connectors/confluence-settings.ts')
+  expect(platform.filter((path) => /\/(?:specs|connections\/service|config|db)\b/.test(path))).toEqual([])
+  expect(platform.length).toBeLessThan(40)
 })

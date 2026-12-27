@@ -13,7 +13,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import type { Db } from '@nexgile/db'
+import type { Db, OrgTx } from '@nexgile/db'
 import { KnowledgeComparison, KnowledgeCopies, type KnowledgeHit } from '@nexgile/platform-client'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
@@ -26,6 +26,7 @@ import { replaceChunks } from '../../ingest.ts'
 import { refuseForSecret } from '../../refuse.ts'
 import { createPgKnowledgeRetriever } from '../../retrieve.ts'
 import { compareFile, runCompare } from '../compare-job.ts'
+import { listCopies } from '../store.ts'
 import { useCopiesSwitch } from '../switch.ts'
 
 setDefaultTimeout(60_000)
@@ -243,6 +244,27 @@ describe('the groups', () => {
     expect((await list(P.viewer, at)).waiting).toBe(1)
     await run()
     expect(names(await list(P.viewer, at))).toEqual([['rowan policy 2026 final.docx', 'rowan policy 2025.docx']])
+  })
+
+  test('a comparison that ends while the groups are read is still waited for', async () => {
+    const at = await project()
+    await threeVersions('hazel', at)
+    await add(at, 'hazel policy 2027.docx', policy('hazel', '60 euros'), 4)
+    const meanwhile = await w.t.db.withOrg(
+      A,
+      (tx) => {
+        /** The fourth file is compared right after the pairs were read. */
+        const named = (name: string) => async (...query: Parameters<ReturnType<OrgTx['named']>>) => {
+          const rows = await tx.named(name)(...query)
+          if (name === 'knowledge.copies.pairs') await run()
+          return rows
+        }
+        return listCopies(new Proxy(tx, { get: (of, key) => (key === 'named' ? named : Reflect.get(of, key)) }), P.viewer.userId, at)
+      },
+      { userId: P.viewer.userId },
+    )
+    expect(meanwhile).toMatchObject({ waiting: 1, groups: [{ total: 3 }] })
+    expect(await list(P.viewer, at)).toMatchObject({ waiting: 0, groups: [{ total: 4 }] })
   })
 
   test('where two texts differ, for a person who may read both', async () => {

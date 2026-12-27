@@ -33,7 +33,7 @@ const startPage = (page: Page) => page.locator('[data-studio-home][data-ready]')
 test('off by default: no link, the address says so without showing the page first, and the route is refused with the flag', async ({ page, org }) => {
   await page.goto(`/o/${org.slug}/agents`)
   await expect(productLink(page, 'specs')).toBeVisible()
-  // The answer about the switches is slow: nothing of Studio shows meanwhile
+  // Who is signed in says which products are on, so a slow answer about the other switches holds nothing up and shows nothing of Studio
   let release = () => {}
   const held = new Promise<void>((resolve) => { release = resolve })
   await page.route(`**/api/v1/orgs/${org.id}/flags`, async (route) => {
@@ -43,11 +43,14 @@ test('off by default: no link, the address says so without showing the page firs
   const asked: string[] = []
   page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/studio') && request.resourceType() === 'fetch') asked.push(request.url()) })
   await page.goto(studioPaths.home(org.slug))
-  await expect(page.getByText(en('web.shell.loading'))).toBeVisible()
+  const isOff = page.getByRole('heading', { level: 1, name: en('web.flags.disabled') })
+  await expect(isOff).toBeVisible()
   await expect(page.locator('[data-studio-area]')).toHaveCount(0)
   await expect(productLink(page, 'studio')).toHaveCount(0)
+  const answered = page.waitForResponse(`**/api/v1/orgs/${org.id}/flags`)
   release()
-  await expect(page.getByRole('heading', { level: 1, name: en('web.flags.disabled') })).toBeVisible()
+  await answered
+  await expect(isOff).toBeVisible()
   await expect(page.locator('[data-feature-flag="studio.enabled"]')).toBeVisible()
   await expect(productLink(page, 'studio')).toHaveCount(0)
   await expect(productLink(page, 'agents')).toBeVisible()

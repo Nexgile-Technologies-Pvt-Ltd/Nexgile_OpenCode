@@ -1,8 +1,8 @@
 /**
- * The frame of `/sign-in` and `/sign-up`: the form on the left on the page's own white, the products on the right on a
- * very light grey (`AuthProducts`), the links to the legal pages at the bottom of the form's side. While the frame
- * shows, the shell's header stands over the form's side alone, without its line (`auth-card.css`). On a page narrower
- * than 64rem the products follow the form, one line each.
+ * The frame of `/sign-in`, `/sign-up` and the first page after a first sign-in: the form on the left on the page's own
+ * white, the products (`AuthProducts`) or what the page gives as `aside` on the right on a very light grey, the links to
+ * the legal pages at the bottom of the form's side. While the frame shows, the shell's header stands over the form's side
+ * alone, without its line (`auth-card.css`). On a page narrower than 64rem the right side follows the form.
  */
 import type { ReactNode } from 'react'
 import { ShieldCheck } from 'lucide-react'
@@ -12,11 +12,12 @@ import { AuthProducts } from './AuthProducts'
 import { AuthFooter } from './page-parts'
 import './auth-card.css'
 
-export function AuthCard({ title, description, step = 'start', children }: {
+export function AuthCard({ title, description, step = 'start', aside, children }: {
   title: string
   description: ReactNode
   /** `start` also says who decides about access; the steps after it have one thing to do and leave that out. */
   step?: 'start' | 'next'
+  aside?: ReactNode
   children: ReactNode
 }) {
   const heading = usePageHeadingFocus()
@@ -39,7 +40,7 @@ export function AuthCard({ title, description, step = 'start', children }: {
           )}
         </div>
       </div>
-      <AuthProducts />
+      {aside ?? <AuthProducts />}
       <AuthFooter />
     </div>
   )

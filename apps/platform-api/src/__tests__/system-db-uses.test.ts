@@ -32,6 +32,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'beta',
       'billing.sweep',
       'billing.webhook',
+      'company.lookup',
       'db.server_stats',
       'email.send',
       'file_transfers.sweep',

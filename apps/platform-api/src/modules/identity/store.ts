@@ -14,7 +14,7 @@
  * `session_revoked` notification is sent with `pg_notify` inside it, so it goes out only on commit (PLT-08 listens).
  */
 import { isIP } from 'node:net'
-import { EMAIL_SIGN_IN_CODE_ATTEMPTS, EMAIL_SIGN_IN_CODE_MINUTES, type SignInWay } from '@nexgile/platform-client'
+import { EMAIL_SIGN_IN_CODE_ATTEMPTS, EMAIL_SIGN_IN_CODE_MINUTES, type SignInWay, type WorkArea } from '@nexgile/platform-client'
 import { sqlState, type Db, type Tx } from '@nexgile/db'
 import { createAuditSink, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
 import type { SignupGate } from '../../beta/allowlist.ts'
@@ -165,6 +165,7 @@ export interface MeRow {
   email: string | null
   emailVerified: boolean
   displayName: string | null
+  workArea: WorkArea | null
 }
 
 export interface SessionListRow {
@@ -577,12 +578,12 @@ export class IdentityStore {
   async me(userId: string): Promise<MeRow | null> {
     const rows = await this.db.withUser(
       userId,
-      (tx) => tx.sql<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null }>`
-        select id, primary_email, email_verified, display_name from users where id = ${userId} and deleted_at is null`,
+      (tx) => tx.sql<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: WorkArea | null }>`
+        select id, primary_email, email_verified, display_name, work_area from users where id = ${userId} and deleted_at is null`,
       { name: 'identity.me' },
     )
     const r = rows[0]
-    return r ? { id: r.id, email: r.primary_email, emailVerified: r.email_verified, displayName: r.display_name } : null
+    return r ? { id: r.id, email: r.primary_email, emailVerified: r.email_verified, displayName: r.display_name, workArea: r.work_area } : null
   }
 
   async listSessions(userId: string): Promise<SessionListRow[]> {
@@ -631,23 +632,36 @@ export class IdentityStore {
   }
 
   /**
-   * The person's own name, as the people of their organisations see it (`PATCH /api/v1/me`). A name the account
-   * server gives at a later sign-in replaces it (finishSignIn); the sign-in by email gives none. False when the
-   * person no longer exists.
+   * What the person says about themselves (`PATCH /api/v1/me`): their name, as the people of their organisations see it,
+   * and what they mostly do. What is left out stays. A name the account server gives at a later sign-in replaces it
+   * (finishSignIn); the sign-in by email gives none. Both as they are afterwards; null when the person no longer exists.
    */
-  async setDisplayName(userId: string, displayName: string, ctx: { ip: string; userAgent: string | null; requestId: string }): Promise<boolean> {
+  async updateProfile(
+    userId: string,
+    change: { displayName?: string | undefined; workArea?: WorkArea | null | undefined },
+    ctx: { ip: string; userAgent: string | null; requestId: string },
+  ): Promise<{ displayName: string | null; workArea: WorkArea | null } | null> {
     return this.db.withUser(
       userId,
       async (tx) => {
-        const rows = await tx.sql<{ id: string }>`update users set display_name = ${displayName} where id = ${userId} and deleted_at is null returning id`
-        if (rows.length === 0) return false
-        await this.audit.record(
-          { orgId: null, actor: { type: 'user', id: userId }, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId, action: 'user.name_changed', outcome: 'success', target: { type: 'user', id: userId }, details: {} },
-          tx,
-        )
-        return true
+        const rows = await tx.named('identity.update_profile')<{ display_name: string | null; work_area: WorkArea | null }>`
+          update users
+          set display_name = coalesce(${change.displayName ?? null}, display_name),
+              work_area = case when ${change.workArea !== undefined} then ${change.workArea ?? null} else work_area end
+          where id = ${userId} and deleted_at is null
+          returning display_name, work_area`
+        const row = rows[0]
+        if (!row) return null
+        // The work area gives no rights and is shown to nobody else, so only a name leaves an event.
+        if (change.displayName !== undefined) {
+          await this.audit.record(
+            { orgId: null, actor: { type: 'user', id: userId }, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId, action: 'user.name_changed', outcome: 'success', target: { type: 'user', id: userId }, details: {} },
+            tx,
+          )
+        }
+        return { displayName: row.display_name, workArea: row.work_area }
       },
-      { name: 'identity.set_display_name' },
+      { name: 'identity.update_profile' },
     )
   }
 

@@ -23,6 +23,7 @@ import { RequestError } from '../notifications/RequestError'
 import { DangerButton, Notice, PageColumn, SecondaryButton } from './page-parts'
 import { publicUrl } from './SignUpPage'
 import { NameForm } from './NameForm'
+import { WorkAreaForm } from './WorkAreaForm'
 import { summariseUserAgent } from './user-agent'
 
 type SessionsState = { status: 'loading' } | { status: 'done'; items: SessionListItem[] } | { status: 'failed'; requestId?: string }
@@ -140,6 +141,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
             <NameForm initial={user?.displayName ?? ''} label={t('web.account.name.label')} hint={t('web.account.name.hint')} />
           </div>
         </div>
+        {user && <WorkAreaForm initial={user.workArea ?? null} />}
         {accountUrl && (
           <p className="text-label-sm text-foreground/70">
             {t('web.account.profile.changeAtAccount')}{' '}

@@ -32,8 +32,11 @@ import type { Db } from '@nexgile/db'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 
-/** Routes a person who has not accepted may still call: what the acceptance screen needs, and sign-out. */
-export const LEGAL_EXEMPT_ROUTES: ReadonlySet<string> = new Set(['legal.required', 'legal.accept', 'auth.signOut'])
+/**
+ * Routes a person who has not accepted may still call: what the acceptance screen needs, what the first page after a first
+ * sign-in shows beside it (which organisation their own address lets them join), and sign-out.
+ */
+export const LEGAL_EXEMPT_ROUTES: ReadonlySet<string> = new Set(['legal.required', 'legal.accept', 'me.company.get', 'auth.signOut'])
 
 /** How many up-to-date people a gate remembers before it reads the table again for the oldest. */
 export const LEGAL_GATE_CACHE_SIZE = 50_000

@@ -10,12 +10,15 @@
  *   for shows. A 409 `legal_version_outdated` (a version published while the screen was open) lists the documents again
  *   and asks for the checkbox again.
  * - Sign out works without accepting.
+ * - Somebody new, who is in no organisation (`newcomer`), accepts on their first page (`pages/first-run`) beside their name
+ *   and their company, when they came to `/` or `/welcome`; any other address keeps this screen before its own page.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, FileCheck2, FileText, LoaderCircle } from 'lucide-react'
-import type { LegalRequirement } from '@nexgile/platform-client'
+import type { LegalRequired, LegalRequirement } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { sessionStore } from '../shell/session'
@@ -23,7 +26,16 @@ import { LEGAL_LINK_LABELS } from './links'
 import { LegalAction } from './LegalAction'
 import { formatLegalDate } from './dates'
 
-type Load = { status: 'loading' } | { status: 'ready'; required: LegalRequirement[] } | { status: 'failed' }
+type Load =
+  | { status: 'loading' }
+  | { status: 'ready'; required: LegalRequirement[] }
+  | { status: 'newcomer'; required: LegalRequirement[]; person: NonNullable<LegalRequired['newcomer']> }
+  | { status: 'failed' }
+
+const FirstRunPage = lazy(() => import('../pages/first-run/FirstRunPage').then(m => ({ default: m.FirstRunPage })))
+
+/** The addresses that lead nowhere in particular: `/`, and the welcome page. */
+const startsHere = () => ['/', '/welcome'].includes(window.location.pathname)
 
 export default function AcceptScreen() {
   const { t, i18n } = useTranslation()
@@ -42,7 +54,7 @@ export default function AcceptScreen() {
         await sessionStore.refresh()
         return
       }
-      setLoad({ status: 'ready', required: answer.required })
+      setLoad(answer.newcomer && startsHere() ? { status: 'newcomer', required: answer.required, person: answer.newcomer } : { status: 'ready', required: answer.required })
     } catch {
       setLoad({ status: 'failed' })
     }
@@ -70,6 +82,13 @@ export default function AcceptScreen() {
     }
   }
 
+  if (load.status === 'newcomer') {
+    return (
+      <Suspense fallback={<LoadingScreen />}>
+        <FirstRunPage person={load.person} documents={load.required} />
+      </Suspense>
+    )
+  }
   return (
     <LegalAction className="legal-accept">
       <header className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2 sm:gap-x-3 sm:gap-y-1" data-legal-accept="">

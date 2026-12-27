@@ -3765,6 +3765,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'me.currentOrg.set': { setup: async (ctx) => ({ input: { body: { orgId: A(ctx) } }, ids: [] }) },
   // The caller's own personal space (ADR 0014): nothing of A is read or written.
   'me.personalSpace.create': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
+  // What the caller's own address lets them join: A has invited nobody of B, and confirmed no domain.
+  'me.company.get': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
+  'me.company.join': { setup: async (ctx) => ({ input: { body: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.create': { setup: async () => ({ input: { body: { name: 'B side', slug: freshSlug() } }, ids: [], expect: 201 }) },
   'orgs.list': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'invitations.accept': {
@@ -3797,6 +3800,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'orgs.describePictures.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.describePictures.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.refuseSecretFiles.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.domainJoin.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.domainJoin.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { role: 'editor' } }, ids: [] }) },
   'orgs.keepRecordings.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.keepRecordings.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.refuseSecretFiles.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
@@ -5877,6 +5882,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.versions.package': studioProjectFixture({ params: { version: '1' } }),
   'studio.versions.restore': studioProjectFixture({ params: { version: '1' }, body: { base: 2 } }),
   'studio.versions.compare': studioProjectFixture({ query: { from: '1', to: '2' } }),
+  // #1770: the list of all agents
+  'studio.agents.list': {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: p.ids }
+    },
+  },
   // #1775: the app store
   'studio.store.list': {
     setup: async (ctx) => {

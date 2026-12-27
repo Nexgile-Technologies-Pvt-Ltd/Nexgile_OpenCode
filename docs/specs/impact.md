@@ -128,8 +128,9 @@ see it; a guest who approves is told when it still has to be looked at. What is 
 more you cannot open"), without a name. Test cases are named only to those who may read tests, and, where the organisation lets the agent
 read only what you can open on the Git host, code of other repositories is counted only.
 
-The Specs agent reads a report ([`get_spec_impact`](mcp.md#get_spec_impact)) and can explain an entry. It never adds one,
-leaves one out, or has a report made.
+The Specs agent reads a report ([`get_spec_impact`](mcp.md#get_spec_impact)) and can explain an entry. It is told how many
+entries are open and how many people marked each one, not who they are or why an entry is not affected: that is on the tab.
+It never adds an entry, leaves one out, marks one, or has a report made.
 
 ## For administrators
 

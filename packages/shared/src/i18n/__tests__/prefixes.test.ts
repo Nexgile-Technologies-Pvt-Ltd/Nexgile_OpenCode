@@ -110,7 +110,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the questions of the app store, and the menus of the document's toolbar", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, and the menus of the document's toolbar", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -162,15 +162,10 @@ describe("prefix registry", () => {
       "studio.changes.say.*": "apps/web/src/studio/changes/sentences.ts",
       "studio.changes.unknown.*": "apps/web/src/studio/changes/sentences.ts",
       "studio.changes.word.*": "apps/web/src/studio/changes/values.ts",
+      "studio.store.delete.*": "apps/web/src/studio/store/Decide.tsx",
+      "studio.store.takeBack.*": "apps/web/src/studio/store/Decide.tsx",
+      "studio.store.withdraw.*": "apps/web/src/studio/store/Decide.tsx",
       "studio.form.label.*": "apps/web/src/studio/form/labels.ts",
-      "studio.documents.did.*": "apps/web/src/studio/documents/WhoAsks.tsx",
-      "studio.documents.who.*": "apps/web/src/studio/documents/WhoAsks.tsx",
-      "studio.facts.did.*": "apps/web/src/studio/documents/WhoAsks.tsx",
-      "studio.facts.who.*": "apps/web/src/studio/documents/WhoAsks.tsx",
-      "studio.documents.errors.*": "apps/web/src/studio/documents/reading-store.ts",
-      "studio.tables.dmn.left.*": "apps/web/src/studio/tables/DmnDialog.tsx",
-      "studio.tables.dmn.note.*": "apps/web/src/studio/tables/DmnDialog.tsx",
-      "studio.tables.dmn.refused.*": "apps/web/src/studio/tables/DmnDialog.tsx",
       "studio.form.way.*": "apps/web/src/studio/form/labels.ts",
       "studio.form.choice.*": "apps/web/src/studio/form/labels.ts",
       "studio.form.nameForm.*": "apps/web/src/studio/form/FieldForm.tsx",
@@ -203,9 +198,6 @@ describe("prefix registry", () => {
       "studio.map.results.leftOut.*": "apps/web/src/studio/ontology/FilePage.tsx",
       "studio.map.risk.*": "apps/web/src/studio/ontology/MapList.tsx",
       "studio.map.state.*": "apps/web/src/studio/ontology/EntryView.tsx",
-      "studio.store.delete.*": "apps/web/src/studio/store/Decide.tsx",
-      "studio.store.takeBack.*": "apps/web/src/studio/store/Decide.tsx",
-      "studio.store.withdraw.*": "apps/web/src/studio/store/Decide.tsx",
       "studio.tables.columns.kinds.*": "apps/web/src/studio/tables/ColumnDialog.tsx",
       "studio.tables.columns.missing.*": "apps/web/src/studio/tables/ColumnDialog.tsx",
       "studio.tables.columns.types.*": "apps/web/src/studio/tables/ColumnDialog.tsx",

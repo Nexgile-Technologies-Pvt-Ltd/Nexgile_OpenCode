@@ -21,10 +21,20 @@
   "kit": "Kit and command line",
   "pages": "Pages in the browser",
   "store": "App store and ready projects",
+  "agents": "List of all agents",
   "journeys": "Whole journeys",
   "operation": "Speed, load and faults"
  },
  "scenarios": [
+  {
+   "id": "ACC-agents.list",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "GET studio/agents: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
   {
    "id": "ACC-assistant.get",
    "area": "access",
@@ -969,6 +979,78 @@
    "title": "A session that was signed out opens nothing more",
    "steps": "Sign in, read the projects, sign out, and read them again with the old cookie.",
    "expected": "200 before and 401 after."
+  },
+  {
+   "id": "AGT-001",
+   "area": "agents",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "Every agent of a project stands in the list, with what it may do",
+   "steps": "Make a project with a team of agents and one with an agent that books. Look into the list.",
+   "expected": "Each file in agents/ is one row with its title, its project, its model and its tools. The one with an action can change something."
+  },
+  {
+   "id": "AGT-002",
+   "area": "agents",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "Found by the words that a person would use",
+   "steps": "Look for a word of the name, of the description, of a tool, of the project, in capital letters, without an accent, in another order, and for signs of a database and of a pattern.",
+   "expected": "Each finds the agent. The signs find nothing and are no error."
+  },
+  {
+   "id": "AGT-003",
+   "area": "agents",
+   "kind": "Isolation",
+   "priority": "P0",
+   "title": "Another organisation sees none of them",
+   "steps": "The owner of Globex asks for the list of Acme. Somebody without a session asks too. A viewer of Acme asks.",
+   "expected": "404 for Globex, 401 without a session, and the viewer sees the list."
+  },
+  {
+   "id": "AGT-004",
+   "area": "agents",
+   "kind": "Data integrity",
+   "priority": "P0",
+   "title": "What somebody saves stands in the list at once",
+   "steps": "Rename an agent, add one, take one out, give the project another name, delete the project and bring it back. Look after each step.",
+   "expected": "The list says the same as the project each time."
+  },
+  {
+   "id": "AGT-005",
+   "area": "agents",
+   "kind": "Boundary",
+   "priority": "P1",
+   "title": "A package with fifty agents, page by page",
+   "steps": "Make two projects with 50 and 30 agents. Go through the pages.",
+   "expected": "Each of the 80 stands there once, in the order of the numbers in their names, 50 on a page."
+  },
+  {
+   "id": "AGT-006",
+   "area": "agents",
+   "kind": "Negative",
+   "priority": "P2",
+   "title": "A question that is none",
+   "steps": "Ask with a filter that is none, a page below zero, 201 letters and an unknown word in the address.",
+   "expected": "400 each time, with a code."
+  },
+  {
+   "id": "AGT-007",
+   "area": "agents",
+   "kind": "Usability",
+   "priority": "P1",
+   "title": "A draft that is half written stands there too",
+   "steps": "Make a project whose agent has no title, no model, tools that do not exist and an unknown field.",
+   "expected": "It is in the list by the name of its file, and the others are not hidden."
+  },
+  {
+   "id": "AGT-008",
+   "area": "agents",
+   "kind": "Performance",
+   "priority": "P1",
+   "title": "A hundred projects with six hundred agents",
+   "steps": "Make 100 projects with 6 agents each. Open the list twenty times, with words and without.",
+   "expected": "19 of 20 answers come within a second."
   },
   {
    "id": "FCT-101",
@@ -3031,6 +3113,13 @@
  ],
  "results": [
   {
+   "id": "ACC-agents.list",
+   "status": "pass",
+   "actual": "nobody 401, other organisation 404",
+   "ms": 247,
+   "at": "2026-12-27T00:32:50.880Z"
+  },
+  {
    "id": "ACC-assistant.get",
    "status": "pass",
    "actual": "nobody 401, other organisation 404, viewer 403",
@@ -3764,6 +3853,62 @@
    "actual": "before 200, after 401",
    "ms": 62,
    "at": "2026-12-27T00:21:08.032Z"
+  },
+  {
+   "id": "AGT-001",
+   "status": "pass",
+   "actual": "5 agents, one can change something",
+   "ms": 225,
+   "at": "2026-12-27T00:33:26.715Z"
+  },
+  {
+   "id": "AGT-002",
+   "status": "pass",
+   "actual": "7 ways find it, 7 find nothing",
+   "ms": 603,
+   "at": "2026-12-27T00:33:27.094Z"
+  },
+  {
+   "id": "AGT-003",
+   "status": "pass",
+   "actual": "404 not_found, 401 unauthenticated",
+   "ms": 252,
+   "at": "2026-12-27T00:33:26.743Z"
+  },
+  {
+   "id": "AGT-004",
+   "status": "pass",
+   "actual": "the same as the project after each step",
+   "ms": 482,
+   "at": "2026-12-27T00:33:26.972Z"
+  },
+  {
+   "id": "AGT-005",
+   "status": "pass",
+   "actual": "80 agents on two pages",
+   "ms": 211,
+   "at": "2026-12-27T00:33:26.927Z"
+  },
+  {
+   "id": "AGT-006",
+   "status": "pass",
+   "actual": "6 refusals",
+   "ms": 56,
+   "at": "2026-12-27T00:33:26.798Z"
+  },
+  {
+   "id": "AGT-007",
+   "status": "pass",
+   "actual": "both stand there",
+   "ms": 109,
+   "at": "2026-12-27T00:33:26.907Z"
+  },
+  {
+   "id": "AGT-008",
+   "status": "pass",
+   "actual": "middle 23 ms, 19 of 20 within 38 ms",
+   "ms": 1317,
+   "at": "2026-12-27T00:33:28.224Z"
   },
   {
    "id": "FCT-101",

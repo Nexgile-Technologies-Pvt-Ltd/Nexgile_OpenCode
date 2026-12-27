@@ -12197,8 +12197,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     },
                                   ],
                                 },
+                                "lookedAt": {
+                                  "minimum": 0,
+                                  "type": "integer",
+                                },
                                 "name": {
                                   "type": "string",
+                                },
+                                "notAffected": {
+                                  "minimum": 0,
+                                  "type": "integer",
                                 },
                                 "project": {
                                   "type": [
@@ -12251,6 +12259,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "url",
                                 "project",
                                 "tested",
+                                "lookedAt",
+                                "notAffected",
                                 "heldBy",
                               ],
                               "type": "object",
@@ -12367,6 +12377,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       },
                       "type": "array",
                     },
+                    "open": {
+                      "minimum": 0,
+                      "type": "integer",
+                    },
                     "starts": {
                       "items": {
                         "additionalProperties": false,
@@ -12445,6 +12459,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "missing",
                     "starts",
                     "startsTotal",
+                    "open",
                     "groups",
                   ],
                   "type": "object",

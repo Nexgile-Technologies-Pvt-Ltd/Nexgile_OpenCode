@@ -24,6 +24,7 @@ export const AREAS = {
   kit: 'Kit and command line',
   pages: 'Pages in the browser',
   store: 'App store and ready projects',
+  agents: 'List of all agents',
   journeys: 'Whole journeys',
   operation: 'Speed, load and faults',
 } as const

@@ -19,6 +19,7 @@ test('email sign-up, verification and required terms lead straight to a personal
     if (request.method() !== 'GET') writes.push(path)
     const send = (json: unknown, status = 200) => route.fulfill({ json, status })
     if (path === '/me') {
+      if (request.method() === 'PATCH') return send({ displayName: 'New Member', workArea: null })
       if (!verified) return send(errorAnswer(401, 'unauthenticated').body, 401)
       if (!accepted) return send(errorAnswer(403, 'legal_not_accepted', { required }).body, 403)
       return send(meBody({
@@ -33,12 +34,13 @@ test('email sign-up, verification and required terms lead straight to a personal
       verified = true
       return send({ returnTo: '/' })
     }
-    if (path === '/legal/required') return send({ required: accepted ? [] : required, updated: [], csrfToken: 'test-csrf' })
+    if (path === '/legal/required') return send({ required: accepted ? [] : required, updated: [], csrfToken: 'test-csrf', newcomer: { email: 'new-member@acme.test', displayName: null } })
     if (path === '/legal/accept') {
       accepted = true
       return send({ accepted: [{ document: 'terms', version: '2026-12-02', acceptedAt: '2026-12-03T12:00:00Z' }], required: [] })
     }
     if (path === '/me/guest-orgs') return send({ items: [] })
+    if (path === '/me/company') return send({ domain: null, suggestedName: null, isHere: false, organisations: [] })
     if (path === '/me/personal-space') {
       created = true
       return send({ org: { id: ACME.orgId, slug: personal.slug, name: personal.name, createdAt: '2026-12-03T12:00:00Z', personal: true } })
@@ -60,8 +62,10 @@ test('email sign-up, verification and required terms lead straight to a personal
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
   await page.locator('input[autocomplete=one-time-code]').fill('12345678')
   await page.locator('form button[type=submit]').click()
-  await expect(page.getByRole('checkbox')).toBeVisible()
+  // One page for the name and the terms, and nothing is made before its button is pressed
+  await expect(page.getByRole('heading', { name: 'Start on your own' })).toBeVisible()
   expect(created).toBe(false)
+  await page.getByLabel('Full name').fill('New Member')
   await page.getByRole('checkbox').check()
   await page.locator('form button[type=submit]').click()
   await expect(page).toHaveURL('/o/' + personal.slug + '/agents/open')

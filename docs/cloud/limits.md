@@ -100,6 +100,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.apiTokens.create` (POST /api/v1/orgs/:orgId/me/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.list` (GET /api/v1/me/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/me/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
+| `me.company.get` (GET /api/v1/me/company) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `me.company.join` (POST /api/v1/me/company/join) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `me.company.join` (POST /api/v1/me/company/join) | IP address | 60 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.currentOrg.set` (PUT /api/v1/me/current-org) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.delete` (DELETE /api/v1/me) | person | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `me.export.create` (POST /api/v1/me/export) | person | 5 | 1 day | 429 `rate_limited` with `Retry-After` | OPS-07 |
@@ -149,6 +152,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.delete` (DELETE /api/v1/orgs/:orgId) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.describePictures.get` (GET /api/v1/orgs/:orgId/settings/describe-pictures) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
 | `orgs.describePictures.set` (PUT /api/v1/orgs/:orgId/settings/describe-pictures) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
+| `orgs.domainJoin.get` (GET /api/v1/orgs/:orgId/settings/domain-join) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `orgs.domainJoin.set` (PUT /api/v1/orgs/:orgId/settings/domain-join) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `orgs.egress.get` (GET /api/v1/orgs/:orgId/settings/egress) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RUN-09 |
 | `orgs.egress.set` (PUT /api/v1/orgs/:orgId/settings/egress) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RUN-09 |
 | `orgs.exports.create` (POST /api/v1/orgs/:orgId/exports) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
@@ -1355,6 +1360,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sso.providers.update` (PATCH /api/v1/orgs/:orgId/sso/providers/:providerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.settings.update` (PATCH /api/v1/orgs/:orgId/sso/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `storage.usage` (GET /api/v1/orgs/:orgId/storage/usage) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
+| `studio.agents.list` (GET /api/v1/orgs/:orgId/studio/agents) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | #1770 |
 | `studio.assistant.accept` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/draft/accept) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.addDocument` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/documents) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.chat` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
@@ -2523,6 +2529,7 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Test reports of a project that are kept | project | 20 | — | the oldest one that belongs to no release goes | STU-8 |
 | Sign-in before a person approves or signs a release, makes a signing key or allows an exception | person | not older than 15 minutes | — | 401 `reauth_required` | STU-8 |
 | Days that a test report counts at most, when an organisation says so, and that an exception from a rule of the tests lasts | organisation; exception | 1 to 3,650; 366 | — | 400 `validation_failed` | STU-8 |
+| Agents that the list of all agents looks at | organisation | 10,000 | — | those of the projects that changed last are in it, and the page says that there are more | #1770 |
 | Projects in the app store, those that were taken out too | organisation | 200 | — | 422 `limit_reached` (`details.limit`: `studio_store_entries`) | #1775 |
 | What all versions in the app store have together | organisation | 500 MiB | — | 422 `limit_reached` (`details.limit`: `studio_store_bytes`) | #1775 |
 | Approved versions of a project in the app store that are kept | project in the store | 30 | — | the oldest one goes. What was made from it stays, and nobody can compare it with a newer one | #1775 |

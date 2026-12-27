@@ -1,0 +1,157 @@
+/**
+ * The rules of the first page after a first sign-in, apart from the page so they are unit-tested: which way in is offered
+ * first (join the company, set it up, or a space of one's own), which other ways there are, and what "start" does.
+ *
+ * Everything the page asked for is sent by the one button, in this order: the acceptance of the terms, the person's name
+ * and area, then the way in. Each step may be sent again, so a second press after a failure goes on where it stopped.
+ */
+import type { Company, CompanyOrg, LegalRequirement, PlatformClient, WorkArea } from '@nexgile/platform-client'
+import { codeOf, isHandledBySession, reasonOf, requestIdOf, retryAfterOf } from '../../shell/errors'
+import type { CreateOrgForm, FieldFaults, CreateOrgProblem } from '../create-org'
+import { nameProblem, type NameProblem } from '../display-name'
+import type { PersonalSpaceStarter } from '../personal-space'
+
+export type Way = { kind: 'join'; org: CompanyOrg } | { kind: 'create' } | { kind: 'personal' }
+
+/** Nothing is known about the person's company: their address is a private one, or the server could not say. */
+export const NO_COMPANY: Company = { domain: null, suggestedName: null, isHere: false, organisations: [] }
+
+/** Whether the person may set up a company: not when an organisation has confirmed their domain already. */
+export const mayCreate = (company: Company) => !company.isHere
+
+/** What the page offers first. */
+export function firstWay(company: Company): Way {
+  const org = company.organisations.find(o => o.seatFree) ?? company.organisations[0]
+  if (org) return { kind: 'join', org }
+  return company.domain && mayCreate(company) ? { kind: 'create' } : { kind: 'personal' }
+}
+
+/** The other ways, as the links under the button. */
+export function otherWays(company: Company, way: Way): Way[] {
+  const ways: Way[] = company.organisations.filter(org => way.kind !== 'join' || org.orgId !== way.org.orgId).map(org => ({ kind: 'join', org }))
+  if (way.kind !== 'create' && mayCreate(company)) ways.push({ kind: 'create' })
+  if (way.kind !== 'personal') ways.push({ kind: 'personal' })
+  return ways
+}
+
+export interface FirstRunValues {
+  name: string
+  /** Null: not said. */
+  area: WorkArea | null
+  /** Of the company to set up. */
+  company: { name: string; slug: string }
+}
+
+/** A message above the button. */
+export interface FirstRunProblem {
+  key: string
+  values?: Record<string, string | number>
+}
+
+export type FirstRunOutcome =
+  | { kind: 'opened'; slug: string }
+  /** Something on the page has to be put right first. */
+  | { kind: 'invalid'; name?: NameProblem; company?: FieldFaults }
+  /** The terms changed while the page was open: they are listed again, and the box is empty again. */
+  | { kind: 'terms'; documents: LegalRequirement[] }
+  /** The organisation is not one to join any more: the page asks again which there are. */
+  | { kind: 'gone' }
+  | { kind: 'company'; problem: CreateOrgProblem }
+  | { kind: 'failed'; problem: FirstRunProblem }
+  /** The session ended, or it is a member already: the shell goes on. */
+  | { kind: 'handled' }
+  | { kind: 'busy' }
+
+export interface FirstRunDeps {
+  client: Pick<PlatformClient, 'call'>
+  create: Pick<CreateOrgForm, 'submit'>
+  personal: Pick<PersonalSpaceStarter, 'start'>
+  /** `sessionStore.setCurrentOrg`. */
+  setCurrentOrg(orgId: string): Promise<void>
+  /** `sessionStore.refresh`. */
+  refresh(): Promise<void>
+}
+
+export function unexpected(error: unknown): FirstRunProblem {
+  if (codeOf(error) === 'rate_limited') return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
+  const requestId = requestIdOf(error)
+  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+}
+
+export class FirstRun {
+  private busy = false
+  /** The documents that were accepted on this page, by `document:version`. */
+  private readonly accepted = new Set<string>()
+
+  constructor(private readonly deps: FirstRunDeps) {}
+
+  async start(way: Way, values: FirstRunValues, before: { name: string | null; area: WorkArea | null }, documents: readonly LegalRequirement[]): Promise<FirstRunOutcome> {
+    if (this.busy) return { kind: 'busy' }
+    const problem = nameProblem(values.name)
+    if (problem) return { kind: 'invalid', name: problem }
+    this.busy = true
+    try {
+      const terms = await this.accept(documents)
+      if (terms) return { kind: 'terms', documents: terms }
+      await this.introduce(values, before)
+      return await this.enter(way, values)
+    } catch (error) {
+      return isHandledBySession(error) ? { kind: 'handled' } : { kind: 'failed', problem: unexpected(error) }
+    } finally {
+      this.busy = false
+    }
+  }
+
+  /** The documents that have a newer version than the page listed, or null when all are accepted. */
+  private async accept(documents: readonly LegalRequirement[]): Promise<LegalRequirement[] | null> {
+    const key = (d: LegalRequirement) => `${d.document}:${d.version}`
+    const open = documents.filter(d => !this.accepted.has(key(d)))
+    if (open.length === 0) return null
+    try {
+      await this.deps.client.call('legal.accept', { body: open.map(({ document, version }) => ({ document, version })) })
+    } catch (error) {
+      if (codeOf(error) !== 'legal_version_outdated') throw error
+      return (await this.deps.client.call('legal.required', {})).required
+    }
+    for (const document of open) this.accepted.add(key(document))
+    return null
+  }
+
+  private async introduce(values: FirstRunValues, before: { name: string | null; area: WorkArea | null }): Promise<void> {
+    const name = values.name.trim()
+    const body = { ...(name !== before.name ? { displayName: name } : {}), ...(values.area !== before.area ? { workArea: values.area } : {}) }
+    if (Object.keys(body).length > 0) await this.deps.client.call('me.update', { body })
+  }
+
+  private async enter(way: Way, values: FirstRunValues): Promise<FirstRunOutcome> {
+    if (way.kind === 'join') return this.join(way.org)
+    if (way.kind === 'personal') {
+      const outcome = await this.deps.personal.start()
+      if (outcome.kind === 'opened') return { kind: 'opened', slug: outcome.slug }
+      return outcome.kind === 'failed' ? { kind: 'failed', problem: outcome.problem } : { kind: outcome.kind }
+    }
+    const outcome = await this.deps.create.submit(values.company)
+    if (outcome.kind === 'created') return { kind: 'opened', slug: outcome.slug }
+    if (outcome.kind === 'invalid') return { kind: 'invalid', company: outcome.faults }
+    return outcome.kind === 'failed' ? { kind: 'company', problem: outcome.problem } : { kind: outcome.kind }
+  }
+
+  private async join(org: CompanyOrg): Promise<FirstRunOutcome> {
+    try {
+      const { orgId, slug } = await this.deps.client.call('me.company.join', { body: { orgId: org.orgId } })
+      // A member all the same when this fails: its page makes it the current one (OrgRoute)
+      await this.deps.setCurrentOrg(orgId).catch(() => {})
+      return { kind: 'opened', slug }
+    } catch (error) {
+      const code = codeOf(error)
+      if (code === 'quota_exceeded') return { kind: 'failed', problem: { key: 'web.firstRun.problem.full', values: { name: org.name } } }
+      if (code === 'not_found') return { kind: 'gone' }
+      if (code === 'conflict' && reasonOf(error) === 'already_member') {
+        // Joined in another tab: the session has the organisation now
+        await this.deps.refresh()
+        return { kind: 'handled' }
+      }
+      throw error
+    }
+  }
+}

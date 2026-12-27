@@ -59,7 +59,8 @@ each page says so.
    request. Never change or remove a published version: people's acceptances name it.
 4. **`requiresReacceptance`.** Choose `true` when the change affects people's rights or how their data is used (counsel
    says which). From the version's date, every person is refused by the API (403 `legal_not_accepted`, except
-   `GET /api/v1/legal/required`, `POST /api/v1/legal/accept` and sign-out) until they accept it on the acceptance screen,
+   `GET /api/v1/legal/required`, `POST /api/v1/legal/accept`, `GET /api/v1/me/company` for the first page of somebody new,
+   and sign-out) until they accept it on the acceptance screen,
    which the web app shows at their next page load; API tokens and OAuth clients of that person are refused too, with
    the same answer. Tell people at least 30 days before (the terms promise it). With `false`, nobody is refused: people
    who accepted an earlier version see a line about the change in the web app for 30 days

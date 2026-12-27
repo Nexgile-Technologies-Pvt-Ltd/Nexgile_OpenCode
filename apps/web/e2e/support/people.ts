@@ -119,13 +119,13 @@ export interface SignInOptions {
 }
 
 /**
- * Waits for the page the sign-in landed on to show its heading (every shell page has one `h1`), so
+ * Waits for the page the sign-in landed on to show its heading (a shell page has one `h1`) or Cowork's app, so
  * its lazily loaded code has arrived. A test that goes elsewhere at once would otherwise cancel that
  * import, which Firefox reports as an uncaught "error loading dynamically imported module". Pages
  * with no heading are left as they are after 15 seconds.
  */
 async function landed(page: Page): Promise<void> {
-  await page.locator('h1').first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {})
+  await page.locator('h1:visible, [data-workspace-app]:visible').first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {})
 }
 
 /**

@@ -2,6 +2,7 @@
 import { unreadableBecause, valueOfFile, type FileProblem } from '@nexgile/agent-spec/files'
 import { joinPackages, type JoinedPackage } from '@nexgile/agent-spec/merge'
 import { packPackage } from '@nexgile/agent-spec/release'
+import { agentsSay, type AgentSays } from '../agents/says.ts'
 import { propose, type Proposed, type ProposeTask } from '../assistant/propose.ts'
 import { shelve, type Shelved, type ShelveTask } from '../store/shelve.ts'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
@@ -13,6 +14,8 @@ export type ReadingTask =
   | { task: 'problems'; files: Texts }
   /** What each of these files says; null for one that nobody can read. */
   | { task: 'values'; files: Texts }
+  /** What the list of agents says about each of these files of agents; null for one that nobody can read (#1770). */
+  | { task: 'agents'; files: Texts }
   /** Two changes of the same files in one. */
   | { task: 'join'; base: Texts; theirs: Texts; mine: Texts; prefer?: 'mine' | 'theirs' }
   /** What is different between two versions (STU-7). */
@@ -36,7 +39,9 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
           ? Proposed
           : T extends { task: 'shelve' }
             ? Shelved
-            : Compared
+            : T extends { task: 'agents' }
+              ? Array<AgentSays | null>
+              : Compared
 
 const encoder = new TextEncoder()
 
@@ -47,6 +52,8 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return task.files.flatMap(([path, content]) => unreadableBecause(path, encoder.encode(content)))
     case 'values':
       return task.files.map(([path, content]) => valueOfFile(path, encoder.encode(content)) ?? null)
+    case 'agents':
+      return agentsSay(task.files)
     case 'join':
       return joinPackages(new Map(task.base), new Map(task.theirs), new Map(task.mine), task.prefer)
     case 'compare':

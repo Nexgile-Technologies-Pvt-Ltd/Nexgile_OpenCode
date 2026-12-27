@@ -27,6 +27,7 @@ import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { KEY_ROUTES } from './schemas/keys.ts'
 import { LEGAL_ROUTES } from './schemas/legal.ts'
 import { ME_ROUTES } from './schemas/me.ts'
+import { COMPANY_ROUTES } from './schemas/company.ts'
 import { MCP_ROUTES } from './schemas/mcp.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
@@ -42,6 +43,7 @@ import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { STUDIO_ROUTES } from './schemas/studio.ts'
 import { STUDIO_ASSISTANT_ROUTES } from './schemas/studio-assistant.ts'
 import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
+import { STUDIO_AGENT_ROUTES } from './schemas/studio-agents.ts'
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
 import { STUDIO_GIT_ROUTES } from './schemas/studio-git.ts'
 import { STUDIO_MAP_ROUTES } from './schemas/studio-map.ts'
@@ -168,6 +170,7 @@ export const ROUTES = {
   ...HEALTH_ROUTES,
   ...AUTH_ROUTES,
   ...ME_ROUTES,
+  ...COMPANY_ROUTES,
   ...ORG_ROUTES,
   ...MEMBER_ROUTES,
   ...INVITATION_ROUTES,
@@ -314,6 +317,7 @@ export const ROUTES = {
   ...STUDIO_ASSISTANT_ROUTES,
   ...STUDIO_DOCUMENT_ROUTES,
   ...STUDIO_STORE_ROUTES,
+  ...STUDIO_AGENT_ROUTES,
   ...STUDIO_GIT_ROUTES,
   ...STUDIO_MAP_ROUTES,
   ...STUDIO_PROJECT_ROUTES,

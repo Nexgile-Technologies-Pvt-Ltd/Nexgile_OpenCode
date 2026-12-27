@@ -292,7 +292,9 @@ test("DSI-2: a company's numbered rules, what a design does with them, and an ex
     await expect(ruleIn(eddie, 'excepted', '3').locator('[data-rule-ask]')).toHaveText(en('specs.standards.panel.extend'))
     await openDocument(olivia, team, target, 'design')
     await olivia.locator('[data-workflow-phase="design"] [data-step-action="approve"]').click()
-    await expect(dialog(olivia, 'approve-phase').locator('[data-approve-standards="checked"]')).toHaveText(en('specs.standards.approve.must_one', { count: 1 }))
+    await expect(dialog(olivia, 'approve-phase').locator('[data-approve-standards="checked"] p')).toHaveText([
+      en('specs.standards.approve.must_one', { count: 1 }), en('specs.standards.approve.unclear_one', { count: 1 }),
+    ])
     await expect(dialog(olivia, 'approve-phase').locator('[data-approve-confirm]')).toBeEnabled()
     await expectNoSeriousViolations(olivia, { include: '[data-settings-dialog="approve-phase"]' })
     await olivia.keyboard.press('Escape')

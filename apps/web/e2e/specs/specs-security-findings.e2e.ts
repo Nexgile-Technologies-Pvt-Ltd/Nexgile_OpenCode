@@ -57,7 +57,7 @@ async function agentTurn(team: SpecsTeam, email: string, projectId: string, call
   await expect
     .poll(async () => {
       const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chat.id } })
-      messageId = detail.messages.find((m) => m.role === 'agent' && m.status === 'streaming')?.id ?? ''
+      messageId = detail.messages.find((m) => m.role === 'agent')?.id ?? ''
       return messageId !== ''
     }, { timeout: 15_000 })
     .toBe(true)
@@ -68,6 +68,11 @@ async function agentTurn(team: SpecsTeam, email: string, projectId: string, call
     "import { issueInternalAgentToken } from './src/modules/oauth/internal-agent.ts'",
     'const db = await connectDatabase(loadConfig(process.env))',
     `const input = ${JSON.stringify(input)}`,
+    // On a machine without the runner's image the project's agent cannot start, and once that is known the next answer ends
+    // at once. The test speaks for the agent, so the answer goes on.
+    'const sql = new Bun.SQL(process.env.DATABASE_SYSTEM_URL || process.env.DATABASE_URL, { max: 1 })',
+    "await sql`update spec_agent_chat_messages set status = 'streaming', error_code = null, finished_at = null where id = ${input.messageId} and org_id = ${input.orgId} and error_code = 'runner_unavailable'`",
+    'await sql.end()',
     "const t = await issueInternalAgentToken(db, { userId: input.userId, orgId: input.orgId, projectId: input.projectId, scopes: ['specs:read'], ttlSeconds: 900, now: new Date(), turn: { chatId: input.chatId, messageId: input.messageId } })",
     'await db.close()',
     'console.log(JSON.stringify({ token: t.accessToken }))',

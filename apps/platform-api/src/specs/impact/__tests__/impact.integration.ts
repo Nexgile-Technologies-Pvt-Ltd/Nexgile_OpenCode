@@ -688,6 +688,42 @@ describe('the agent reads it', () => {
     expect(one.answer.report.groups.map((g: { group: string; entries: unknown[] }) => [g.group, g.entries.length])).toEqual([['code', 40]])
   })
 
+  test('#1118: it is told how many entries are open and how many people marked each one, never who or why', async () => {
+    runner.onCall('codeGraph:reach', recorded({}, [REACHED, { ...REACHED, name: 'PAY_BONUS', line: 9, print: 'p9' }]))
+    const seen = await report(P.ann, spec)
+    const keyOf = (name: string) => seen.groups.code.entries.find((e) => e.name === name)!.key
+    const told = async () => {
+      const { answer, text } = await tool(P.vic, pay, { spec: spec.slug })
+      const entries = answer.report.groups.flatMap((g: { entries: Array<{ name: string; lookedAt: number; notAffected: number }> }) => g.entries)
+      return { answer, text, open: answer.report.open as number, marks: Object.fromEntries(entries.map((e: { name: string; lookedAt: number; notAffected: number }) => [e.name, [e.lookedAt, e.notAffected]])) }
+    }
+    const before = await told()
+    expect(before.open).toBe(seen.open)
+    expect(before.open).toBeGreaterThan(1)
+    expect(before.marks).toMatchObject({ RAISE_SALARY: [0, 0], PAY_BONUS: [0, 0] })
+    expect(before.text).toContain(`${seen.open} entries are open: nobody marked them as looked at or as not affected yet.`)
+    expect(before.text).toMatch(/\*\*RAISE_SALARY\*\* \([^\n]*\) [^\n]*\[open: nobody looked at it\]/)
+
+    const marks = `${org()}/specs/${spec.id}/impact/marks`
+    expect((await w.call(P.ann, 'PUT', marks, { reportId: seen.id, keys: [keyOf('RAISE_SALARY')], mark: 'looked_at' })).status).toBe(200)
+    expect((await w.call(P.olga, 'PUT', marks, { reportId: seen.id, keys: [keyOf('RAISE_SALARY')], mark: 'not_affected', reason: 'Only the night shift bonus uses it.' })).status).toBe(200)
+    const after = await told()
+    expect(after.open).toBe(seen.open - 1)
+    expect(after.marks).toMatchObject({ RAISE_SALARY: [1, 1], PAY_BONUS: [0, 0] })
+    expect(after.text).toMatch(/\*\*RAISE_SALARY\*\* [^\n]*\[looked at by 1; not affected, says 1\]/)
+    expect(after.text).toMatch(/\*\*PAY_BONUS\*\* [^\n]*\[open: nobody looked at it\]/)
+    // who marked it and the reason are a person's words: they stay on the page
+    const onThePage = (await read(P.ann, spec)).report!.groups.code.entries.find((e) => e.name === 'RAISE_SALARY')!.marks
+    expect(onThePage.map((m) => [m.mark, m.reason])).toEqual(expect.arrayContaining([['looked_at', null], ['not_affected', 'Only the night shift bonus uses it.']]))
+    for (const word of ['night shift', ...onThePage.map((m) => m.byName!)]) expect(JSON.stringify([after.answer, after.text])).not.toContain(word)
+
+    const keys = Object.values(seen.groups).flatMap((g) => g.entries.map((e) => e.key))
+    expect((await w.call(P.ann, 'PUT', marks, { reportId: seen.id, keys, mark: 'looked_at' })).status).toBe(200)
+    const done = await told()
+    expect(done.open).toBe(0)
+    expect(done.text).toContain('Every entry was looked at: somebody marked each one as it is now.')
+  })
+
   test('what the person may not see is counted, as on the page; no tool changes the list or has it made', async () => {
     const { answer, text, names } = await tool(P.vic, pay, { spec: spec.slug, group: 'rules' })
     expect(answer.report.groups).toEqual([{ group: 'rules', total: 1, hidden: 1, entries: [] }])

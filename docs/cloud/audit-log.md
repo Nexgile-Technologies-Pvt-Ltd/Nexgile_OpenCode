@@ -292,11 +292,13 @@ audit rows until retention or OPS-07 removes them.
 | `org.time_zone_changed` | `organization` | `time_zone` |  | The time zone whose calendar decides which day it is for the organisation was chosen, or taken back to UTC (TRC-4). |
 | `org.refuse_secret_files_changed` | `organization` | `enabled` |  | A file with a line that looks like a secret is refused as a whole, or read without that line again (DRD-9). |
 | `org.keep_recordings_changed` | `organization` | `enabled` |  | The recordings of meetings are kept beside their transcripts from now on, or deleted once the transcript is there (DRD-14). |
+| `org.domain_join_changed` | `organization` | `from`, `to` |  | People with an address at the organisation's confirmed domains may join by themselves with this role, or no longer (null). |
 | `org.personal_data_policy_changed` | `organization` | `changes` |  | What happens with a kind of personal data that is found (ask, mask, refuse, allow) was changed for the organisation (DSI-6). |
 | `org.deleted` | `organization` | `invitations_revoked` |  | An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it). |
 | `org.transferred` | `user` | `from_user_id`, `previous_role` | `org.transferred` (org) | Ownership moved to another member; the previous owner became an admin. |
 | `member.role_changed` | `user` | `from`, `to` | `member.role_changed` (org) | A member's role changed. |
 | `member.left` | `user` | `role` | `member.left` (org) | A member left the organisation. |
+| `member.domain_joined` | `user` | `role` | `member.joined` (org) | A person joined by themselves, because their confirmed address is at a domain of the organisation that lets its people join. |
 | `member.end_changed` | `user` | `from`, `to` |  | The last day of a membership was set, moved or taken away (null: none), by the actor (SGN-10). |
 | `member.removed` | `user` | `role`, `reason` | `member.removed` (org) | A member was removed by an owner or admin, or by the system because the last day of the membership was over (`last_day`, SGN-10). |
 | `member.work_passed_on` | `organization` | `from_user_id`, `removed`, `projects`, `groups` |  | An owner or admin passed on what a member looks after, or looked after before they left (SGN-9): how many things of each kind and to whom, and whether the member was removed with it. |

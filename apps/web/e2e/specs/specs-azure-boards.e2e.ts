@@ -200,8 +200,8 @@ test('service hooks bring a change to the open page, a state goes the other way,
   await test.step('made by hand instead: the address and the header stand there once', async () => {
     await openShown(page, team, settings, page.locator('[data-sync-webhook-action="remove"]'))
     await page.locator('[data-sync-webhook-action="remove"]').click()
-    // asked first, in Azure DevOps' words
-    const question = dialog(page, 'sync-end-webhook')
+    // asked first
+    const question = page.locator('[data-settings-dialog="sync-end-webhook"]')
     await expect(question).toContainText(w('sync.webhook.removeTitle'))
     await question.getByRole('button', { name: w('sync.webhook.remove') }).click()
     await expect(page.locator('[data-sync-webhook]')).toHaveAttribute('data-sync-webhook', 'none')

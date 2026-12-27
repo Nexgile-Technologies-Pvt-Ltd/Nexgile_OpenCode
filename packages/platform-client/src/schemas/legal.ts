@@ -52,6 +52,11 @@ export const LegalRequiredResponse = z.strictObject({
   updated: z.array(LegalRequirementSchema).max(ACCEPTED_DOCUMENTS.length),
   /** The session's CSRF token, as `GET /api/v1/me` gives it (which answers 403 until the documents are accepted). */
   csrfToken: z.string().min(1).max(512),
+  /**
+   * Who they are, for somebody who has accepted nothing yet and is in no organisation, nor a guest of one: the web app asks
+   * for the acceptance on its first page, beside their name and their company. Absent for everybody else.
+   */
+  newcomer: z.strictObject({ email: z.string().max(320).nullable(), displayName: z.string().max(200).nullable() }).optional(),
 })
 
 /** One acceptance: a document's current version. */

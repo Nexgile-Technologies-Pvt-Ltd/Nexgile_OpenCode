@@ -60,12 +60,12 @@
 }
 .auth-description strong { font-weight: 600; color: var(--foreground); }
 
-.auth-card :is(.auth-button, button[type='submit'], input, textarea) {
+.auth-card :is(.auth-button, button[type='submit'], input:not([type='checkbox'], [type='radio']), textarea) {
   min-height: 3rem;
   border-radius: .75rem;
 }
-.auth-card :is(input, textarea) { font-size: var(--fs-copy); }
-.auth-card :is(input, textarea):not([aria-invalid='true']) { border-color: var(--border-control); }
+.auth-card :is(input:not([type='checkbox'], [type='radio']), textarea) { font-size: var(--fs-copy); }
+.auth-card :is(input:not([type='checkbox'], [type='radio']), textarea):not([aria-invalid='true']) { border-color: var(--border-control); }
 
 .auth-card :is(.auth-button, button[type='submit']) {
   gap: .625rem;
@@ -98,8 +98,8 @@
 .auth-page > footer ul { justify-content: flex-start; margin-inline: -.5rem; gap: 0; }
 .auth-page > footer a { min-height: 1.75rem; }
 
-/* The products */
-.auth-products {
+/* The right side: the products, or what the page shows in their place */
+:is(.auth-products, .auth-aside) {
   display: grid;
   grid-area: products;
   min-width: 0;
@@ -110,6 +110,7 @@
   overflow-wrap: anywhere;
 }
 .auth-products > div { width: 100%; max-width: 46rem; }
+.auth-aside > div { width: 100%; max-width: 37.5rem; }
 
 .auth-slogan {
   margin-bottom: 1.875rem;
@@ -220,6 +221,8 @@
   [data-shell-frame]:has(.auth-page) > .shell-header .shell-bar { padding-inline: clamp(1.25rem, 5vw, 3rem); }
 
   .auth-products { padding: 2rem var(--auth-gutter) .5rem; background: transparent; }
+  .auth-aside { margin-top: 2.5rem; padding: 2rem var(--auth-gutter); }
+  .auth-aside > div { max-width: 25rem; }
   .auth-products > div { max-width: 25rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
   .auth-slogan, .auth-example, .auth-also, .auth-product .auth-long { display: none; }
   .auth-product-list { gap: .875rem; }

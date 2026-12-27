@@ -17,16 +17,16 @@ export async function recordedTargets(tx: Tx, action: AuditAction, targetIds: re
 
 /**
  * True when someone other than the person removed them from the organisation (`member.removed`) after they last
- * joined it (`invitation.accepted` by them, or `sso.member.jit_added` for them).
+ * joined it (`invitation.accepted` or `member.domain_joined` by them, or `sso.member.jit_added` for them).
  */
 export async function removedByOthersSinceJoined(tx: OrgTx, userId: string): Promise<boolean> {
   const rows = await tx.named('audit.removed_since_joined')<{ removed: Date | null; joined: Date | null }>`
     select
       max(occurred_at) filter (where action = 'member.removed' and target_type = 'user' and target_id = ${userId} and actor_id is distinct from ${userId}) as removed,
-      max(occurred_at) filter (where (action = 'invitation.accepted' and actor_id = ${userId})
+      max(occurred_at) filter (where (action in ('invitation.accepted', 'member.domain_joined') and actor_id = ${userId})
         or (action = 'sso.member.jit_added' and target_type = 'user' and target_id = ${userId})) as joined
     from audit_events
-    where org_id = ${tx.orgId} and action in ('member.removed', 'invitation.accepted', 'sso.member.jit_added')`
+    where org_id = ${tx.orgId} and action in ('member.removed', 'invitation.accepted', 'member.domain_joined', 'sso.member.jit_added')`
   const r = rows[0]
   if (!r?.removed) return false
   return !r.joined || new Date(r.removed).getTime() > new Date(r.joined).getTime()

@@ -79,7 +79,7 @@ describe('who it applies to', () => {
   })
 
   test('the routes of the acceptance screen and sign-out are exempt, and are session routes of ROUTES', async () => {
-    expect([...LEGAL_EXEMPT_ROUTES].sort()).toEqual(['auth.signOut', 'legal.accept', 'legal.required'])
+    expect([...LEGAL_EXEMPT_ROUTES].sort()).toEqual(['auth.signOut', 'legal.accept', 'legal.required', 'me.company.get'])
     const routes = ROUTES as Record<string, { auth: string; path: string }>
     for (const id of LEGAL_EXEMPT_ROUTES) expect({ id, auth: routes[id]?.auth }).toEqual({ id, auth: 'session' })
     expect([routes['legal.required']?.path, routes['legal.accept']?.path]).toEqual(['/api/v1/legal/required', '/api/v1/legal/accept'])

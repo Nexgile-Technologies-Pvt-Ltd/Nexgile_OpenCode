@@ -11,12 +11,14 @@
  * (`deps.legal.versions`: LEGAL_VERSIONS in the process).
  */
 import { currentLegalVersion, legalStatus, type AcceptedDocument, type ROUTES } from '@nexgile/platform-client'
+import type { Db } from '@nexgile/db'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { sessionOf } from '../modules/identity/sessions.ts'
 import { cut } from '../modules/identity/store.ts'
+import { readGuestOrgs } from '../specs/guests/documents.ts'
 import { csrfTokenFor } from '../modules/identity/tokens.ts'
 import { readAcceptances, withPages } from './acceptance.ts'
 
@@ -28,6 +30,19 @@ interface StoredRow {
   document: AcceptedDocument
   version: string
   accepted_at: Date
+}
+
+/** Who somebody is that belongs nowhere yet; null for a member and for a guest, who has a page to go to. */
+async function newcomerOf(db: Db, userId: string): Promise<{ email: string | null; displayName: string | null } | null> {
+  const [person] = await db.withUser(
+    userId,
+    (tx) => tx.named('legal.newcomer')<{ primary_email: string | null; display_name: string | null }>`
+      select primary_email::text as primary_email, display_name from users u
+      where u.id = ${userId} and u.deleted_at is null and not exists (select 1 from memberships m where m.user_id = u.id)`,
+    { name: 'legal.newcomer' },
+  )
+  if (!person || (await readGuestOrgs(db, userId)).items.length > 0) return null
+  return { email: person.primary_email, displayName: person.display_name }
 }
 
 export function legalHandlers(deps: AppDeps): {
@@ -50,9 +65,11 @@ export function legalHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx) {
         const s = session(ctx)
-        const { required, updated } = await status(s.userId)
+        const accepted = await readAcceptances(deps.db, s.userId)
+        const { required, updated } = legalStatus(accepted, new Date(deps.now()), deps.legal.versions)
+        const newcomer = required.length > 0 && accepted.length === 0 ? await newcomerOf(deps.db, s.userId) : null
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { required: withPages(required), updated: withPages(updated), csrfToken: csrfTokenFor(s.token) }
+        return { required: withPages(required), updated: withPages(updated), csrfToken: csrfTokenFor(s.token), ...(newcomer ? { newcomer } : {}) }
       },
     },
 

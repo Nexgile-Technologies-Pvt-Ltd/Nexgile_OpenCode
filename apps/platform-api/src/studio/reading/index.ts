@@ -7,6 +7,7 @@ import type { FileProblem } from '@nexgile/agent-spec/files'
 import type { Conflict, JoinedPackage, TextFiles } from '@nexgile/agent-spec/merge'
 import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type RunnerWorker } from '../../specs/checks/runner.ts'
+import type { AgentSays } from '../agents/says.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
 import type { Shelved, ShelveTask } from '../store/shelve.ts'
@@ -36,6 +37,8 @@ export interface PackageReading {
   problems(files: ReadonlyArray<{ path: string; content: string }>): Promise<FileProblem[]>
   /** What each of these files says, in the order in which they came: null for one that nobody can read, or that takes too long. */
   values(files: ReadonlyArray<{ path: string; content: string }>): Promise<unknown[]>
+  /** What the list of agents says about each of these files. Undefined for one that took too long this time. */
+  agents(files: ReadonlyArray<{ path: string; content: string }>): Promise<Array<AgentSays | null | undefined>>
   /** `joinPackages`. Files that take too long to join are places that a person has to decide. */
   join(base: TextFiles, theirs: TextFiles, mine: TextFiles, prefer?: 'mine' | 'theirs'): Promise<JoinedPackage>
   /** What is different between two versions, or null when the packages are too large for it. */
@@ -90,6 +93,10 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       const values: unknown[] = []
       for (const part of partsOf(files)) values.push(...((await run({ task: 'values', files: part }, size(part))) ?? part.map(() => null)))
       return values
+    },
+    async agents(files) {
+      const parts = await Promise.all([...partsOf(files)].map(async (part) => (await run({ task: 'agents', files: part }, size(part))) ?? part.map(() => undefined)))
+      return parts.flat()
     },
     async join(base, theirs, mine, prefer) {
       const task = { task: 'join' as const, base: [...base], theirs: [...theirs], mine: [...mine], ...(prefer && { prefer }) }
