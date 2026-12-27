@@ -558,7 +558,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.test_case.assigned': (data, ctx) => testCaseEmail('assigned', data, ctx),
   'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
   'specs.test_run.assigned': (data, ctx) => testRunEmail(data, ctx),
-  'specs.test_bug.assigned': (data, ctx) => testBugEmail(data, ctx),
+  'specs.test_bug.assigned': (data, ctx) => testBugEmail('assigned', data, ctx),
+  'specs.test_bug.mentioned': (data, ctx) => testBugEmail('mentioned', data, ctx),
   'specs.security_finding.reported': (data, ctx) => securityFindingEmail('reported', data, ctx),
   'specs.security_finding.shared': (data, ctx) => securityFindingEmail('shared', data, ctx),
   'specs.standards.exception_requested': (data, ctx) => standardExceptionEmail('exception_requested', data, ctx),
@@ -951,14 +952,14 @@ export function testBugPath(ctx: RenderContext, data: { projectKey: string; bugK
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/tests/bugs${number ? `/${number}` : ''}`
 }
 
-/** TST-5: a bug the recipient was made the assignee of (its key; never its title or description). */
-function testBugEmail(data: NotificationPayload<'specs.test_bug.assigned'>, ctx: RenderContext): EmailBody {
+/** TST-5: a bug the recipient was made the assignee of, or a mention in its discussion (its key; never its title, description or the comment's text). */
+function testBugEmail(kind: 'assigned' | 'mentioned', data: NotificationPayload<'specs.test_bug.assigned'>, ctx: RenderContext): EmailBody {
   const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.test_case.someone`)), projectKey: data.projectKey, bugKey: data.bugKey }
-  const subject: Msg = { key: `${P}.specs.test_bug.assigned.subject`, params }
+  const subject: Msg = { key: `${P}.specs.test_bug.${kind}.subject`, params }
   return {
     subject,
     heading: subject,
-    paragraphs: [{ key: `${P}.specs.test_bug.assigned.body`, params }],
+    paragraphs: [{ key: `${P}.specs.test_bug.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.test_bug.action` }, href: testBugPath(ctx, data) },
     reason: reason(ctx),
   }

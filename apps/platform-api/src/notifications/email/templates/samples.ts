@@ -158,6 +158,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.release_fixes.missing': { projectId: TEST_CASE.projectId, projectKey: 'NEX', fixes: 2 },
   'specs.new_code.waiting': { projectId: TEST_CASE.projectId, projectKey: 'NEX', folders: 1, files: 10, days: 14 },
   'specs.test_bug.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Dana Owner' },
+  'specs.test_bug.mentioned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Ben Editor' },
   'specs.test_run.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', runId: '0195d8a4-6c1e-7a00-8000-0000000000e5', actorName: 'Dana Owner' },
   'automations.run_as_requested': {
     automationId: '0195d8a4-6c1e-7a00-8000-0000000000f1',
