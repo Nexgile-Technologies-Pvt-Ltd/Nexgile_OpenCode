@@ -112,7 +112,7 @@ import { listLiveFeaturesTool } from './list-live-features.ts'
 import { listParityTool } from './list-parity.ts'
 import { isProgrammeTool, programmeToolsOn, PROGRAMMES_OFF, readProgrammeStateTool, writeProgrammeWeekTool } from './programme-week.ts'
 import { noteProgramTool, readProgramTool, recordScreenTool, recordTryTool } from './program.ts'
-import { proposePackageChangeTool, readBusinessMapTool, readDocumentsTool, readPackageFormatTool, readPackageTool } from './studio.ts'
+import { proposePackageChangeTool, readBusinessMapTool, readDocumentsTool, readPackageFormatTool, readPackageTool, readTestReportTool } from './studio.ts'
 import { checkPlatformUpgradeTool, PLATFORM_UPGRADES_OFF, platformUpgradeToolOn } from './check-platform-upgrade.ts'
 import { CLOSING_OFF, closingToolOn, proposeClosingTool } from './propose-closing.ts'
 import { MERGE_OFF, mergeToolOn, proposeMergeTool } from './propose-merge.ts'
@@ -288,6 +288,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   readPackageFormatTool,
   readBusinessMapTool,
   readDocumentsTool,
+  readTestReportTool,
   proposePackageChangeTool,
   submitFeedbackTool,
   createWorkItemTool,

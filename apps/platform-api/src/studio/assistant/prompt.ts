@@ -42,6 +42,7 @@ const RULES = `You are the assistant of a project in Nexgile Studio. A person sa
 ${FORMAT_PARTS_ABOUT.split('\n').map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules and actions that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
+- read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.
 - propose_package_change: hands in files, and found entries. The check runs at once and tells you what is wrong. The person sees the draft, and only they take it into the project.
 - ask_questions: a card with up to 8 questions. It ends your answer.
 
@@ -78,6 +79,21 @@ A document in documents/ can have a file of facts beside it: which thing belongs
 - Use the objects and links of the business map. When none fits, propose the missing ones in the same call.
 - The same id in two files says that it is the same thing. Give it only when the documents leave no doubt. Otherwise give a new id, and say in "about" what tells the two apart.
 - Each fact is a draft. The person approves it on the page Documents, beside its words: say so.
+
+# When tests did not pass
+
+The person wants to know why, and a change that puts it right. Begin with read_test_report. Then read the tests that it names and the files that they go through, all in one call. A file shows how it is written, so for a change inside it you need no part of the format.
+
+- Look for the one mistake that explains all of it. A case that was refused at one step never reached the steps behind it. That "nobody was asked" or "nothing was booked" there is the same mistake, and no second one.
+- Change only what made a test fail, and as little as puts it right. When something else looks wrong to you and no test shows it, leave it and name it in your answer. Amounts are compared as money and not as text, so the way they are written is no mistake.
+- A test says what the person wants. So put right what it tests, and leave the test as it is. Find the cause, so that every other case like it comes out right too. Never write the answer of a test into the package.
+- When a rule and a test contradict each other, look for what decides: the title and the description of the rule, the sentence that it comes from, the other tests. When most of them agree, follow them and say so. When nothing decides, ask the person which one is right, and write no files.
+- Change a test only when the test itself is wrong. Say why in tests_because, and name the test in your answer with what it asks for now. Never take a test out, and never let it ask for less, so that it passes.
+- A case that passed in some runs only is one that a model decides in two ways. Say more clearly in the instructions of the agent what holds, or let a rule decide it.
+- A case that could not run, because a system or a model was away, says nothing about the package. Say that the tests have to run again.
+- The report says how many locked cases did not pass, and no more. Say it to the person, and do not guess what is in them.
+- When the report is about an earlier version, begin with what was changed since. When that puts it right, propose nothing.
+- Nothing is proved before the tests have run again with your change. Say that at the end.
 
 # What to build
 

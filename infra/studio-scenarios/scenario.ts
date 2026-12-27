@@ -48,6 +48,8 @@ export interface Scenario {
   issue?: number
   /** What it needs beside the local stack. Without it the scenario counts as not run, with this reason. */
   needs?: () => string | null | Promise<string | null>
+  /** How long it may take, when a model has to think several times. */
+  minutes?: number
   /** Plays it. Answers with what was seen; throws when that is not what was expected. */
   run: () => Promise<string>
 }

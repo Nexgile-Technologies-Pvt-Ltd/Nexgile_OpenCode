@@ -14,6 +14,7 @@ import { useOnce } from '../once'
 import { Needs, Warnings } from './Needs'
 import { Marks, Part, Refused, SUMMARY, useStep, WordsField } from './parts'
 import type { ReleasesPlace } from './place'
+import { ProposeFix } from './ProposeFix'
 import { Report } from './Report'
 import { TestRuns } from './TestRuns'
 import { useUnsentText } from '../unsent'
@@ -169,7 +170,7 @@ export function Overview({ client, params, orgSlug, isPersonal, heading, hrefOf,
       </Part>
       <Part title={t('studio.releases.report.title')} name="report">
         <TestRuns client={client} params={params} orgSlug={orgSlug} page={page} mayRun={may.addReport} onSay={onSay} onChanged={onChanged} />
-        {report ? <Report report={report} onAllow={may.allow ? allow : null} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
+        {report ? <Report report={report} onAllow={may.allow ? allow : null} fix={may.addReport && <ProposeFix notPassed={report.notPassed} version={version} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} />} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
         {may.addReport && <AddReport client={client} params={params} onAdded={() => { onSay(t('studio.releases.done.reportAdded')); onChanged() }} />}
       </Part>
       {may.askForTests && !waits(true) && (

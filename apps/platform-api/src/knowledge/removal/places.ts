@@ -119,7 +119,7 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(d.name, d.content)) from studio_chat_documents d where d.org_id = c.org_id and d.chat_id = c.id),
         (select jsonb_agg(r.answer) from studio_chat_readings r where r.org_id = c.org_id and r.chat_id = c.id),
         (select jsonb_agg(jsonb_build_array(m.text, m.questions, m.answers)) from studio_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id),
-        (select jsonb_build_array(d.summary, d.files) from studio_drafts d where d.org_id = c.org_id and d.chat_id = c.id)) as text
+        (select jsonb_build_array(d.summary, d.files, d.tests_because) from studio_drafts d where d.org_id = c.org_id and d.chat_id = c.id)) as text
       from studio_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },
   {

@@ -177,6 +177,9 @@ says who that was.
 Where several agents work on a case, the page shows the team [beside one agent alone](test-report.md#a-team-beside-one-agent): what they
 solve, what a run costs and how long it takes. A team that is not better needs an exception with a reason.
 
+When cases did not pass, **Propose a fix** takes the question to the assistant, which looks for the cause and proposes a change
+([when tests did not pass](assistant.md#when-tests-did-not-pass)). It never sees a locked case.
+
 The last 20 reports of a project stay, and those of a release as long as the release.
 
 ### Started from here

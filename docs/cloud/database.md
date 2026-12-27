@@ -1593,6 +1593,8 @@ The base tables:
   from. Expand only.
 - `0393_studio_texts.sql` (#1771, [Shared texts](../agents/shared-texts.md)) adds `studio_texts` and `studio_text_versions`: the texts that an
   organisation writes once for all its projects, and `studio_text_uses`: which project took over which version. Expand only.
+- `0394_studio_draft_tests.sql` (#1767, [Assistant](../agents/assistant.md#when-tests-did-not-pass)) adds `studio_drafts.tests_because`: why a draft of the
+  assistant changes a test of the project. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

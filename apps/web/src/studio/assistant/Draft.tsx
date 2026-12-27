@@ -94,6 +94,26 @@ function Check({ check, mapPath }: { check: StudioDraftCheck | null; mapPath: st
   )
 }
 
+/** A draft that changes what the project's own tests ask for says so before anything else, whatever the assistant wrote about it (#1767). */
+function TestsTouched({ tests: { changed, deleted, because }, names, hrefOf }: { tests: StudioDraft['tests']; names: ReadonlyMap<string, string>; hrefOf(file: string): string }) {
+  const { t } = useTranslation()
+  const count = changed.length + deleted.length
+  if (count === 0) return null
+  const line = (file: string, words: string) => <li key={file}><ShellLink href={hrefOf(file)} className={LINK} data-draft-test={file}>{t(words, { name: names.get(file) ?? file })}</ShellLink></li>
+  return (
+    <Notice>
+      <p>{t('studio.assistant.draft.tests.title', { count, number: formatNumber(count) })}</p>
+      <ul role="list" className="ms-4 list-disc wrap-anywhere" data-draft-tests={count}>
+        {deleted.map((file) => line(file, 'studio.assistant.draft.tests.deleted'))}
+        {changed.map((file) => line(file, 'studio.assistant.draft.tests.changed'))}
+      </ul>
+      {because === ''
+        ? <p className="mt-1" data-draft-tests-why="">{t('studio.assistant.draft.tests.noReason')}</p>
+        : <p className="mt-1 wrap-anywhere" data-draft-tests-why="">{t('studio.assistant.draft.tests.why')} <bdi className="whitespace-pre-wrap">{because}</bdi></p>}
+    </Notice>
+  )
+}
+
 /** "Workflow Refund a customer" by the file, from the sentences about it. */
 function namesOf(t: TFunction, draft: StudioDraft): ReadonlyMap<string, string> {
   const names = new Map<string, string>()
@@ -169,6 +189,7 @@ export function Draft({ draft, before, place, pathOf, mapPath, isWriting, doing,
           <SecondaryButton className="mt-2" disabled={isBusy} onClick={() => onAsk(t('studio.assistant.draft.writeAgainText', { files: formatList(inConflict) }))} data-draft-write-again="">{t('studio.assistant.draft.writeAgain')}</SecondaryButton>
         </Notice>
       )}
+      <TestsTouched tests={draft.tests} names={names} hrefOf={(file) => pathOf({ form: 'files', file })} />
       {files.length > 0 && <Check check={draft.check} mapPath={mapPath} />}
 
       <section aria-label={t('studio.assistant.draft.decide')} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-raised p-3">

@@ -256,11 +256,13 @@ export interface DraftRow {
   revision: number
   summary: string
   files: Changes
+  /** Why the draft changes tests of the project. Empty when it leaves them as they are. */
+  testsBecause: string
 }
 
 export async function readDraft(tx: OrgTx, chatId: string): Promise<DraftRow | null> {
   const [row] = await tx.named('studio.assistant.draft')<DraftRow>`
-    select base_version as "baseVersion", revision, summary, files from studio_drafts where org_id = ${tx.orgId} and chat_id = ${chatId}`
+    select base_version as "baseVersion", revision, summary, files, tests_because as "testsBecause" from studio_drafts where org_id = ${tx.orgId} and chat_id = ${chatId}`
   return row ?? null
 }
 
@@ -272,11 +274,11 @@ export async function writeDraft(tx: OrgTx, chatId: string, revision: number | n
   const rows =
     revision === null
       ? await tx.named('studio.assistant.draft_insert')`
-          insert into studio_drafts (org_id, chat_id, base_version, revision, summary, files, updated_at)
-          values (${tx.orgId}, ${chatId}, ${draft.baseVersion}, 1, ${draft.summary}, ${files}::text::jsonb, ${at})
+          insert into studio_drafts (org_id, chat_id, base_version, revision, summary, files, tests_because, updated_at)
+          values (${tx.orgId}, ${chatId}, ${draft.baseVersion}, 1, ${draft.summary}, ${files}::text::jsonb, ${draft.testsBecause}, ${at})
           on conflict do nothing returning 1`
       : await tx.named('studio.assistant.draft_update')`
-          update studio_drafts set base_version = ${draft.baseVersion}, revision = revision + 1, summary = ${draft.summary}, files = ${files}::text::jsonb, updated_at = ${at}
+          update studio_drafts set base_version = ${draft.baseVersion}, revision = revision + 1, summary = ${draft.summary}, files = ${files}::text::jsonb, tests_because = ${draft.testsBecause}, updated_at = ${at}
           where org_id = ${tx.orgId} and chat_id = ${chatId} and revision = ${revision} returning 1`
   return rows.length > 0
 }
