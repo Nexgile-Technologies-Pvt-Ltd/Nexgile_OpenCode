@@ -113,6 +113,8 @@ test('a triple click below the text of a table cell selects that cell and not th
   const { page } = team.people[EDITOR]!
   await openDocument(page, team, target, 'requirements')
   const cells = editorContent(page).locator('td')
+  // what stands above the document decides whether the table is in the window; a click below it meets nothing
+  await cells.nth(1).scrollIntoViewIfNeeded()
   const box = (await cells.nth(1).boundingBox())!
   // the menu of the word that the second click selects comes up where the pointer is
   const [x, y] = [box.x + box.width / 2, box.y + 44]
