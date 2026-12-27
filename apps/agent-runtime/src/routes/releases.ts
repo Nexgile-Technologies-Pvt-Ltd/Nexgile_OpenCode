@@ -41,6 +41,8 @@ const Missing = {
   missingModels: z.array(z.string()),
   /** Roles that stand in for a model. It works without them, until that model is away. */
   missingReserves: z.array(z.string()),
+  /** Its agents and workflows that call a system and may not. Each of these calls is refused until an administrator gives the access. Empty in an area for tests. */
+  missingAccess: z.array(z.object({ kind: z.enum(['agent', 'workflow']), package: z.string(), id: z.string(), title: z.string(), connections: z.array(z.string()) })),
 }
 
 /** Why the tests of a release are no proof in this area: `failed`, `too_old`, `another_model`, `no_report`. `docs/agents/test-report.md` has all of them. */
@@ -113,8 +115,8 @@ function refused({ reason, message, names = [], reasons = [] }: Pick<Refused, 'm
 export async function installedAnswer(runtime: Runtime, area: string, result: InstallResult): Promise<Response> {
   if (result.kind === 'refused') throw refused(result, result.problems)
   const [release] = await runtime.store.inArea(area, (tx) => described(tx, [result.release]), 'releases.get')
-  const { connections, models, reserves } = result.missing
-  return Response.json(Installed.parse({ release, missingConnections: connections, missingModels: models, missingReserves: reserves }), { status: result.isNew ? 201 : 200 })
+  const { connections, models, reserves, access } = result.missing
+  return Response.json(Installed.parse({ release, missingConnections: connections, missingModels: models, missingReserves: reserves, missingAccess: access }), { status: result.isNew ? 201 : 200 })
 }
 
 const change = { who: { kind: 'roles', roles: ['operator'] }, params: Path, body: z.strictObject({ reason: Why }), errors: ['conflict'] } as const
@@ -154,7 +156,7 @@ export const releaseRoutes = [
       const missing = await runtime.releases.missing(area, found.digest)
       const tests = missing && (await runtime.releases.tests(area, found.digest))
       const report = tests?.report ?? null
-      return { ...found, tests: tests && { result: report?.result ?? null, testedAt: report && new Date(report.made_at), testedBy: report?.made_by ?? null, reasons: tests.reasons }, canBeOpened: missing !== null, missingConnections: missing?.connections ?? [], missingModels: missing?.models ?? [], missingReserves: missing?.reserves ?? [] }
+      return { ...found, tests: tests && { result: report?.result ?? null, testedAt: report && new Date(report.made_at), testedBy: report?.made_by ?? null, reasons: tests.reasons }, canBeOpened: missing !== null, missingConnections: missing?.connections ?? [], missingModels: missing?.models ?? [], missingReserves: missing?.reserves ?? [], missingAccess: missing?.access ?? [] }
     },
   }),
   route({
@@ -240,13 +242,13 @@ export const releaseRoutes = [
     path: '/api/v1/areas/:area/releases/:release/activate',
     summary: 'New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes.',
     body: z.strictObject({ reason: Why, instead: Id.nullable().optional() }),
-    answer: z.object({ release: Release, /** The one that was active before. */ before: Release.nullable(), missingReserves: Missing.missingReserves, /** When you step back to a release whose tests have become too old, or whose exception has ended: it works all the same. */ warnings: z.array(TestsReason) }),
+    answer: z.object({ release: Release, /** The one that was active before. */ before: Release.nullable(), missingReserves: Missing.missingReserves, missingAccess: Missing.missingAccess, /** When you step back to a release whose tests have become too old, or whose exception has ended: it works all the same. */ warnings: z.array(TestsReason) }),
     handle: async ({ runtime, area, caller, params, body }) => {
       const result = await runtime.releases.activate({ areaId: area, releaseId: params.release, actor: actorOf(caller), ...body })
       if (result.kind === 'refused') throw refused(result)
       const { before, missing } = result
       const [release, previous] = await runtime.store.inArea(area, (tx) => described(tx, [result.release, ...(before ? [before] : [])]), 'releases.get')
-      return { release: release!, before: previous ?? null, missingReserves: missing.reserves, warnings: result.warnings }
+      return { release: release!, before: previous ?? null, missingReserves: missing.reserves, missingAccess: missing.access, warnings: result.warnings }
     },
   }),
   route({

@@ -438,6 +438,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.workItems.ticketTargets', 'JSY-2'],
   ['specs.workItems.makeTicket', 'JSY-2'],
   ['specs.workItems.retryTicket', 'JSY-2'],
+  ['specs.workItems.planTickets', 'JSY-2'],
+  ['specs.workItems.makePlanTickets', 'JSY-2'],
   ['specs.views.*', 'SPC-11'],
   ['specs.phases.list', 'SPC-11'],
   ['specs.phases.create', 'SPC-11'],

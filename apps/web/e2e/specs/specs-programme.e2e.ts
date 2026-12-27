@@ -39,7 +39,8 @@ test('SGN-4: a programme takes projects in without opening them, their people de
   await addProjectMember(team, orders.id, ANN, 'viewer')
   const payroll = await createProject(team, { name: 'Payroll', key: 'ROL', description: 'Nobody may know' }, { as: ben })
 
-  // Ann makes the programme from the home
+  // Ann makes the programme from the home. The page asks whether the key is free, which is a 404 that browsers log
+  team.people[ANN]!.consoleGuard.allow(/\/spec-projects\/by-key\/TAX$/)
   await openShown(ann, team, specsPaths.home(team.orgSlug), ann.locator('[data-new-programme]'))
   await expectNoSeriousViolations(ann)
   await ann.locator('[data-new-programme]').click()

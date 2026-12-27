@@ -16,10 +16,13 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { workItemThreadTask, type StartWorkItemThreadRequest } from '@nexgile/shared/threads/work-items'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from './helpers/fake-runner-calls.ts'
-import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
+import { issueTestGrant } from './helpers/oauth.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 import type { HandoffConfig } from '../src/config.ts'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
@@ -27,11 +30,14 @@ import { RunnerCallError } from '../src/modules/runners/call-runner.ts'
 import { RunnerEventSinks } from '../src/modules/runners/event-sinks.ts'
 import { forgetRunnerWorkspace } from '../src/specs/agent-jobs/runner-workspace.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
-import { addDependency, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
+import { specsActivityJobKind } from '../src/specs/activity.ts'
+import { registerSpecsJobs } from '../src/specs/jobs.ts'
+import { addDependency, createWorkItem, removeDependency, updateWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
 import { registerHandoffJobs } from '../src/handoff/dispatcher.ts'
 import { handoffEnvOf } from '../src/handoff/env.ts'
-import { configureHandoff, createCloudRun, DISPATCH_JOB, registerHandoffClaimCheck, RESYNC_EVERY_MS, RESYNC_JOB, WATCHDOG_JOB, type HandoffEnv } from '../src/handoff/service.ts'
+import { configureHandoff, createCloudRun, DISPATCH_JOB, registerHandoffClaimCheck, RESYNC_EVERY_MS, RESYNC_JOB, WAITING_EVERY_MS, WAITING_JOB, WATCHDOG_JOB, type HandoffEnv } from '../src/handoff/service.ts'
 import { NO_PR_GRACE_MS, registerHandoffEventSink, type ThreadChangeInput } from '../src/handoff/sync.ts'
+import { WAITING_MAX_MS, watchWaitingRuns } from '../src/handoff/stories.ts'
 import { startCloudTask, type StartCloudTaskInput } from '../src/handoff/start-cloud-task.ts'
 import { readRun, type RunRow } from '../src/handoff/store.ts'
 
@@ -51,6 +57,7 @@ let sctx: SpecsContext
 let wctx: WorkItemsContext
 let removeSink: () => void
 let removeClaimCheck: () => void
+let removeWatch: () => void
 let A = ''
 let projectId = ''
 let projectKey = ''
@@ -151,7 +158,9 @@ beforeAll(async () => {
   removeSink = registerHandoffEventSink()
   // main.ts registers SPC-10's claim check `run_active`; the test world's apps are built without main.ts
   removeClaimCheck = registerHandoffClaimCheck()
+  removeWatch = watchWaitingRuns()
   registerHandoffJobs(registry)
+  registerSpecsJobs(registry)
   queue = createJobQueue(w.t.db)
 }, 120_000)
 
@@ -164,6 +173,7 @@ afterAll(async () => {
   configureHandoff(null)
   removeSink?.()
   removeClaimCheck?.()
+  removeWatch?.()
   // no thread text in a log line, an audit row or a job payload
   const logs = [...(w?.lines ?? []), ...apps.flatMap((a) => a.lines)].join('\n')
   const audit = ((await w.t.admin`select details::text as t from audit_events where action like 'work_item.cloud_run_%'`) as Array<{ t: string }>).map((r) => r.t).join('\n')
@@ -1604,11 +1614,300 @@ describe('startCloudTask (SAG-04)', () => {
   })
 })
 
+describe('stories of a spec', () => {
+  const REQUIREMENTS = `# Requirements Document: Returns
+
+### Requirement 1: A customer sends something back
+
+#### Acceptance Criteria
+
+1. WHEN a customer opens a delivered order THEN the shop SHALL offer to send it back
+2. WHEN 30 days are over THEN the shop SHALL say that it is too late
+
+### Requirement 2: The money goes back
+
+#### Acceptance Criteria
+
+1. WHEN a parcel arrives THEN the shop SHALL pay the customer within 3 days
+2. WHEN it is paid THEN the shop SHALL write an email
+
+### Requirement 3: A clerk sees all returns
+
+#### Acceptance Criteria
+
+1. WHEN a clerk opens the list THEN the shop SHALL show the newest return first
+`
+  const person = () => ({ userId: P.owner.userId, source: 'person' as const })
+  const inA = <T>(fn: Parameters<typeof w.t.db.withOrg<T>>[1]) => w.t.db.withOrg(A, fn, { userId: P.owner.userId })
+  const status = (id: string, to: 'done' | 'canceled') => inA((tx) => updateWorkItem(tx, wctx, person(), id, { status: to }, { ignoreVersion: true }))
+  interface Made { id: string; key: string }
+
+  /** A spec with three stories: two tasks, two tasks of which the second waits for the first story, and one. */
+  async function returns(): Promise<{ specId: string; a: Made; b: Made; c: Made; d: Made; e: Made }> {
+    return inA(async (tx) => {
+      const { spec } = await createSpec(tx, sctx, person(), projectId, { name: `Returns ${++items}`, type: 'feature', markdown: { requirements: REQUIREMENTS } })
+      const task = async (title: string, requirementIds: string[], waitsFor?: Made): Promise<Made> => {
+        const made = await createWorkItem(tx, wctx, person(), projectId, { title, specId: spec.id, requirementIds, description: { purpose: `${title}, as the design says.` } })
+        if (waitsFor) await addDependency(tx, wctx, person(), made.id, waitsFor.key)
+        return { id: made.id, key: `${projectKey}-${made.number}` }
+      }
+      const a = await task('Offer it on the order', ['1.1'])
+      const b = await task('Say that it is too late', ['1.2'])
+      const c = await task('Pay the customer', ['2.1'])
+      const d = await task('Write the email', ['2.2'], a)
+      const e = await task('List the returns', ['3.1'])
+      return { specId: spec.id, a, b, c, d, e }
+    })
+  }
+  const storiesPath = (id: string) => `/api/v1/orgs/${A}/specs/${id}/cloud-runs`
+  const start = (who: Person | null, id: string, stories: string[], body: Record<string, unknown> = {}) => api.call(who, 'POST', storiesPath(id), { stories, workspaceId: WS.dana, repositoryId: repoId, ...body })
+  const jobsOf = async (runId: string) => ((await w.t.admin`select kind from jobs where payload->>'runId' = ${runId} order by kind`) as Array<{ kind: string }>).map((j) => j.kind)
+  const planRuns = async (id: string) => (await api.call(P.viewer, 'GET', `/api/v1/orgs/${A}/specs/${id}/plan`)).body.runs as Array<Record<string, unknown>>
+  const look = async () => runQueued(specsActivityJobKind('handoff.waiting'))
+
+  test('each story is one run with all of its tasks; one that waits for another story starts when that is done', async () => {
+    const s = await returns()
+    const res = await start(P.dana, s.specId, ['1', '2', '3'], { budgetUsd: 2 })
+    expect(res.status, res.text).toBe(202)
+    const [one, two, three] = res.body.runs as Array<{ id: string; status: string }>
+    expect(one).toMatchObject({ status: 'queued', itemKey: s.a.key, itemKeys: [s.a.key, s.b.key], story: { id: '1', title: 'A customer sends something back' }, waitsFor: [], budgetUsd: 2 })
+    expect(two).toMatchObject({ status: 'queued', itemKeys: [s.c.key, s.d.key], story: { id: '2', title: 'The money goes back' }, waitsFor: [s.a.key] })
+    expect(three).toMatchObject({ itemKeys: [s.e.key], waitsFor: [] })
+    // every task is the person's; the one that waits has no dispatch job yet
+    for (const { key } of [s.a, s.b, s.c, s.d, s.e]) expect((await item(key)).assigneeId).toBe(P.dana.userId)
+    expect(await jobsOf(one!.id)).toEqual([DISPATCH_JOB, WATCHDOG_JOB])
+    expect(await jobsOf(two!.id)).toEqual([WAITING_JOB])
+    expect((await auditOf(two!.id))[0]!.details).toMatchObject({ item: s.c.key, items: 2, waitsFor: 1 })
+    expect(await planRuns(s.specId)).toEqual([
+      { id: one!.id, storyId: '1', itemKeys: [s.a.key, s.b.key], status: 'queued', waitsFor: [], requestedByName: expect.any(String) },
+      { id: two!.id, storyId: '2', itemKeys: [s.c.key, s.d.key], status: 'queued', waitsFor: [s.a.key], requestedByName: expect.any(String) },
+      { id: three!.id, storyId: '3', itemKeys: [s.e.key], status: 'queued', waitsFor: [], requestedByName: expect.any(String) },
+    ])
+
+    await due(DISPATCH_JOB, one!.id)
+    await runQueued()
+    const [request] = startsOf(one!.id)
+    expect(request!.input).toMatchObject({ item: { key: s.a.key }, title: 'A customer sends something back' })
+    const { brief, acceptance } = request!.input!
+    expect(brief).toStartWith(`# ${s.a.key}: A customer sends something back\n\nStory 1 of the spec Returns`)
+    for (const text of [`stands for all of them`, '**1.1** WHEN a customer opens', `### ${s.a.key}: Offer it on the order`, 'Offer it on the order, as the design says.', `### ${s.b.key}: Say that it is too late`, `"Closes ${s.a.key}, ${s.b.key}"`]) expect(brief).toContain(text)
+    expect(brief).not.toContain(s.c.key)
+    expect(acceptance).toEqual(['1.1 WHEN a customer opens a delivered order THEN the shop SHALL offer to send it back', '1.2 WHEN 30 days are over THEN the shop SHALL say that it is too late'])
+    expect(startsOf(two!.id)).toHaveLength(0)
+
+    // the thread moves both tasks; what it asks is said once
+    const row = (await runRow(one!.id))!
+    await event(row, { state: 'working' })
+    expect([(await item(s.a.key)).status, (await item(s.b.key)).status]).toEqual(['in_progress', 'in_progress'])
+    await event(row, { state: 'blocked', summary: 'Which carrier?' })
+    expect([(await item(s.a.key)).status, (await item(s.b.key)).status]).toEqual(['blocked', 'in_progress'])
+    await event(row, { state: 'finished', pr: pr(31), summary: 'The button is there.' })
+    for (const { key } of [s.a, s.b]) {
+      const now = await item(key)
+      expect(now.status).toBe('in_review')
+      expect(now.links.filter((l) => l.kind === 'pull_request').map((l) => l.ref.number)).toEqual([31])
+      expect(now.links.filter((l) => l.kind === 'thread')).toHaveLength(1)
+    }
+    // both tasks show the run in their history
+    for (const { key } of [s.a, s.b]) expect((await api.call(P.viewer, 'GET', runsPath(key))).body.runs.map((r: { id: string }) => r.id)).toEqual([one!.id])
+
+    // merged: the first task is done, and with it all that story 2 waited for
+    await status(s.b.id, 'done')
+    expect((await look()).filter(Boolean)).toEqual([])
+    expect((await runRow(two!.id))!.waitsFor).toEqual([s.a.key])
+    await status(s.a.id, 'done')
+    await look()
+    expect((await runRow(two!.id))!).toMatchObject({ status: 'queued', waitsFor: [], releasedAt: expect.any(Date) })
+    expect(await jobsOf(two!.id)).toEqual([DISPATCH_JOB, WAITING_JOB, WATCHDOG_JOB])
+    await due(DISPATCH_JOB, two!.id)
+    await runQueued()
+    expect((await runRow(two!.id))!.status).toBe('running')
+    expect(startsOf(two!.id)[0]!.input!.forcedWaits).toBeUndefined()
+    await stopActive()
+  })
+
+  test('a story whose first task was finished while it waited starts with the next one; one with nothing left ends', async () => {
+    const s = await returns()
+    await inA((tx) => addDependency(tx, wctx, person(), s.e.id, s.a.key))
+    const [two, three] = (await start(P.dana, s.specId, ['2', '3'])).body.runs as Array<{ id: string }>
+    await status(s.c.id, 'done')
+    await status(s.e.id, 'done')
+    await look()
+    expect((await runRow(three!.id))!).toMatchObject({ status: 'stopped', errorCode: 'nothing_left' })
+    expect((await runRow(two!.id))!).toMatchObject({ status: 'queued', waitsFor: [s.a.key] })
+    // a dependency that is taken away is no change of an item: the look every ten minutes finds it
+    await inA((tx) => removeDependency(tx, wctx, person(), s.d.id, s.a.key))
+    await due(WAITING_JOB, two!.id)
+    await runQueued(WAITING_JOB)
+    expect((await runRow(two!.id))!.waitsFor).toEqual([])
+    await due(DISPATCH_JOB, two!.id)
+    await runQueued()
+    const { input } = startsOf(two!.id)[0]!
+    expect(input!.item.key).toBe(s.d.key)
+    expect(input!.brief).toContain(`Done already: ${s.c.key}.`)
+    expect(input!.acceptance).toEqual(['2.1 WHEN a parcel arrives THEN the shop SHALL pay the customer within 3 days', '2.2 WHEN it is paid THEN the shop SHALL write an email'])
+    await stopActive()
+  })
+
+  test('two stories that wait for each other: the later one starts, and its task says what may be missing', async () => {
+    const s = await returns()
+    await inA((tx) => addDependency(tx, wctx, person(), s.b.id, s.c.key))
+    const [one, two] = (await start(P.dana, s.specId, ['1', '2'])).body.runs as Array<{ id: string; waitsFor: string[] }>
+    expect(one!.waitsFor).toEqual([s.c.key])
+    expect(two!.waitsFor).toEqual([])
+    await due(DISPATCH_JOB, two!.id)
+    await runQueued()
+    expect(startsOf(two!.id)[0]!.input!.forcedWaits).toEqual([s.a.key])
+    await stopActive()
+  })
+
+  test('it is looked at every ten minutes, and ends after 30 days', async () => {
+    const s = await returns()
+    const [two] = (await start(P.dana, s.specId, ['2'])).body.runs as Array<{ id: string }>
+    const before = w.clock.now
+    try {
+      await due(WAITING_JOB, two!.id)
+      expect(await runQueued(WAITING_JOB)).toEqual([null])
+      const next = (await w.t.admin`select run_at as "runAt" from jobs where kind = ${WAITING_JOB} and payload->>'runId' = ${two!.id} and status = 'queued'`) as Array<{ runAt: Date }>
+      expect(next.map((j) => j.runAt.getTime())).toEqual([w.clock.now + WAITING_EVERY_MS])
+      w.clock.now += WAITING_MAX_MS
+      await due(WAITING_JOB, two!.id)
+      expect(await runQueued(WAITING_JOB)).toEqual([null])
+      expect((await runRow(two!.id))!).toMatchObject({ status: 'stopped', errorCode: 'waited_too_long' })
+    } finally {
+      w.clock.now = before
+    }
+  })
+
+  test('all of them or none: a task of somebody else, a task with a run, a story without work, one that is not there', async () => {
+    const s = await returns()
+    await inA((tx) => updateWorkItem(tx, wctx, person(), s.e.id, { assigneeId: P.ravi.userId }, { ignoreVersion: true }))
+    const count = async () => (await planRuns(s.specId)).length
+    const refused = async (stories: string[], body?: Record<string, unknown>) => {
+      const res = await start(P.dana, s.specId, stories, body)
+      return [res.status, res.body.error?.code ?? res.body.code]
+    }
+    expect(await refused(['1', '3'])).toEqual([409, 'assigned_to_other'])
+    expect(await refused(['1', '9'])).toEqual([400, 'validation_failed'])
+    expect(await refused(['1'], { budgetUsd: 51 })).toEqual([422, 'budget_invalid'])
+    expect(await refused(['1'], { workspaceId: WS.ravi })).toEqual([403, 'forbidden'])
+    expect(await count()).toBe(0)
+    // a task that has a run of its own
+    const alone = await created(P.dana, s.b.key)
+    expect(await refused(['1'])).toEqual([409, 'run_active'])
+    await stopActive()
+    // taken over: the person it belonged to is named in the audit log
+    const res = await start(P.dana, s.specId, ['1', '3'], { takeOver: true })
+    expect(res.status, res.text).toBe(202)
+    expect((await auditOf(res.body.runs[1].id)).map((a) => a.action)).toEqual(['work_item.cloud_run_requested', 'work_item.cloud_run_taken_over'])
+    // a further task of a story has a run too: nobody else starts one on it, or takes it into work
+    expect((await create(P.ravi, s.b.key, { workspaceId: WS.ravi, takeOver: true })).status).toBe(409)
+    expect((await api.call(P.ravi, 'PATCH', `/api/v1/orgs/${A}/work-items/${s.b.key}`, { version: (await item(s.b.key)).version, status: 'in_progress' })).status).toBe(409)
+    expect(alone.storyId).toBeNull()
+    await stopActive()
+    for (const { id } of [s.a, s.b]) await status(id, 'done')
+    expect(await refused(['1'])).toEqual([409, 'item_closed'])
+  })
+
+  test('who may: an editor who may work in the workspace; a viewer sees the options and starts nothing; nobody of another organisation', async () => {
+    const s = await returns()
+    const options = `/api/v1/orgs/${A}/specs/${s.specId}/cloud-run-options`
+    const seen = await api.call(P.dana, 'GET', options)
+    expect(seen.status, seen.text).toBe(200)
+    expect(seen.body).toMatchObject({ defaultBudgetUsd: 5, maxBudgetUsd: 50, repositories: [{ id: repoId }, { id: otherRepoId }] })
+    expect(seen.body.workspaces.map((x: { id: string }) => x.id)).toContain(WS.dana)
+    expect((await api.call(P.viewer, 'GET', options)).body.workspaces).toEqual([])
+    expect((await start(P.viewer, s.specId, ['1'])).status).toBe(403)
+    expect((await api.call(P.outsider, 'GET', options)).status).toBe(404)
+    expect((await start(P.outsider, s.specId, ['1'])).status).toBe(404)
+    expect((await start(null, s.specId, ['1'])).status).toBe(401)
+    expect(await planRuns(s.specId)).toEqual([])
+  })
+
+  test("get_work_item tells an agent the item's story, gives the brief of the whole story, and says who works on it in the cloud", async () => {
+    const s = await returns()
+    const read = async (who: Person, tool: 'get_work_item' | 'list_work_items', args: Record<string, unknown>) => {
+      const { accessToken } = await issueTestGrant({ db: w.t.db, userId: who.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
+      const client = new Client({ name: 'A coding agent', version: '1.0.0' })
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => w.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))
+      try {
+        // listed first: from then on the client checks each answer against the tool's schema
+        await client.listTools()
+        const result = await client.callTool({ name: tool, arguments: args })
+        expect(result.isError, JSON.stringify(result.content)).toBeFalsy()
+        return result.structuredContent as Record<string, any>
+      } finally {
+        await client.close()
+      }
+    }
+    const listed = await read(P.dana, 'list_work_items', { project: projectKey, spec: s.specId, assignee: 'anyone' })
+    expect(Object.fromEntries((listed.items as Array<{ key: string; story?: unknown }>).map((i) => [i.key, i.story]))).toEqual({
+      [s.a.key]: { id: '1', title: 'A customer sends something back' },
+      [s.b.key]: { id: '1', title: 'A customer sends something back' },
+      [s.c.key]: { id: '2', title: 'The money goes back' },
+      [s.d.key]: { id: '2', title: 'The money goes back' },
+      [s.e.key]: { id: '3', title: 'A clerk sees all returns' },
+    })
+
+    const one = await read(P.dana, 'get_work_item', { item: s.d.key })
+    expect(one.story).toEqual({
+      id: '2',
+      title: 'The money goes back',
+      tasks: [{ key: s.c.key, title: 'Pay the customer', status: 'backlog', statusName: 'Backlog', assignee: null }, { key: s.d.key, title: 'Write the email', status: 'backlog', statusName: 'Backlog', assignee: null }],
+    })
+    expect(one.brief).toStartWith(`# ${s.d.key}: Write the email`)
+    expect(one.dependencies.map((d: { key: string }) => d.key)).toEqual([s.a.key])
+    const place = one.url.slice(0, one.url.indexOf('/items/'))
+    expect(one.startInCloud).toEqual({ item: `${one.url}?runInCloud=1`, story: expect.stringMatching(/\/plan\?build=2$/) })
+    expect(one.startInCloud.story).toStartWith(`${place}/s/`)
+    expect(one.cloudRun).toBeUndefined()
+
+    // the whole story, asked for with its second task: the brief is the one that a run in the cloud gets
+    const whole = await read(P.dana, 'get_work_item', { item: s.d.key, wholeStory: true })
+    expect(whole.key).toBe(s.d.key)
+    expect(whole.brief).toStartWith(`# ${s.c.key}: The money goes back\n\nStory 2 of the spec Returns`)
+    for (const text of ['stands for all of them', `### ${s.c.key}: Pay the customer`, `### ${s.d.key}: Write the email`, `## Waits for\n\n- ${s.a.key}`]) expect(whole.brief).toContain(text)
+    expect(whole.acceptance).toEqual(['2.1 WHEN a parcel arrives THEN the shop SHALL pay the customer within 3 days', '2.2 WHEN it is paid THEN the shop SHALL write an email'])
+    expect(whole.dependencies.map((d: { key: string }) => d.key)).toEqual([s.a.key])
+
+    // a viewer reads the story and is offered nothing
+    const seen = await read(P.viewer, 'get_work_item', { item: s.d.key })
+    expect(seen.story.id).toBe('2')
+    expect(seen.startInCloud).toBeUndefined()
+
+    const run = (await start(P.dana, s.specId, ['2'])).body.runs[0]
+    expect(run.waitsFor).toEqual([s.a.key])
+    const running = await read(P.viewer, 'get_work_item', { item: s.d.key })
+    expect(running.cloudRun).toEqual({ status: 'queued', requestedBy: expect.any(String), createdAt: expect.any(String), waitsFor: [s.a.key] })
+    expect((await read(P.dana, 'get_work_item', { item: s.d.key })).startInCloud).toBeUndefined()
+    await stopActive()
+
+    // nothing left of a story: the brief is the item's own
+    for (const { id } of [s.c, s.d]) await status(id, 'done')
+    const done = await read(P.dana, 'get_work_item', { item: s.d.key, wholeStory: true })
+    expect(done.brief).toStartWith(`# ${s.d.key}: Write the email`)
+    expect(done.startInCloud).toBeUndefined()
+  })
+
+  test('every story counts for the limits of the organisation: a request over them starts none', async () => {
+    const s = await returns()
+    const saved = { ...cfg }
+    try {
+      cfg.activePerOrg = 2
+      const res = await start(P.dana, s.specId, ['1', '2', '3'])
+      expect(res.status, res.text).toBe(402)
+      expect(await planRuns(s.specId)).toEqual([])
+    } finally {
+      Object.assign(cfg, saved)
+    }
+  })
+})
+
 describe('audit and metrics', () => {
   test('audit rows carry ids, the key, status, codes and amounts only; /metrics has no id-shaped label', async () => {
     const rows = (await w.t.admin`select action, details from audit_events where action like 'work_item.cloud_run_%'`) as Array<{ action: string; details: Record<string, unknown> }>
     expect(rows.length).toBeGreaterThan(10)
-    const allowed = new Set(['runId', 'item', 'status', 'source', 'workspaceId', 'repositoryId', 'budgetUsd', 'mode', 'forcedWaits', 'errorCode', 'spentUsd', 'durationMs', 'previousAssigneeId'])
+    const allowed = new Set(['runId', 'item', 'status', 'source', 'workspaceId', 'repositoryId', 'budgetUsd', 'mode', 'forcedWaits', 'errorCode', 'spentUsd', 'durationMs', 'previousAssigneeId', 'items', 'waitsFor'])
     for (const r of rows) for (const k of Object.keys(r.details)) expect(allowed.has(k)).toBe(true)
     const text = w.deps.metrics.registry.render()
     expect(text).toMatch(/handoff_cloud_runs_total\{outcome="finished",source="person",error_code="none"\} [1-9]/)

@@ -3,6 +3,8 @@ import { useCallback, useState, type ClipboardEvent, type DragEvent } from 'reac
 import type { AgentsProblem } from './agents-errors'
 import { addFiles } from './chat-files'
 
+type AddFiles = (files: readonly File[], given: readonly File[]) => { files: readonly File[]; problem: AgentsProblem | null }
+
 export interface ChatFiles {
   files: readonly File[]
   problem: AgentsProblem | null
@@ -16,9 +18,10 @@ export interface ChatFiles {
   }
 }
 
-export function useChatFiles(initial: readonly File[] = []): ChatFiles & { set(files: readonly File[]): void } {
-  const [{ files, problem }, setState] = useState<{ files: readonly File[]; problem: AgentsProblem | null }>({ files: initial, problem: null })
-  const add = useCallback((given: readonly File[]) => setState(now => addFiles(now.files, given)), [])
+/** `add` says which of the given files are taken, and why one is not. */
+export function useChatFiles(initial: readonly File[] = [], addTo: AddFiles = addFiles): ChatFiles & { set(files: readonly File[]): void } {
+  const [{ files, problem }, setState] = useState<{ files: readonly File[]; problem: AgentsProblem | null }>(() => (initial.length > 0 ? addTo([], initial) : { files: [], problem: null }))
+  const add = useCallback((given: readonly File[]) => setState(now => addTo(now.files, given)), [addTo])
   const take = (event: DragEvent | ClipboardEvent, given: FileList | undefined) => {
     if (!given || given.length === 0) return
     event.preventDefault()

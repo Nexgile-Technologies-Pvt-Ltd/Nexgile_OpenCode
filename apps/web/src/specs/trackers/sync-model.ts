@@ -3,7 +3,7 @@
  * person changes before they save it, what is sent, how a webhook is doing, and the sentence of a failed call. Who may be
  * chosen, and what a ticket makes of its work item, is decided by the server.
  */
-import { TRACKER_SYNC_LIMITS, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type Tracker, type TrackerSending, type TrackerSync, type TrackerSyncBody, type TrackerWebhook, type TrackerWebhookProblem, type WorkItemPriority, type WorkItemStatus } from '@nexgile/platform-client'
+import { TRACKER_SYNC_LIMITS, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type Tracker, type TrackerSync, type TrackerSyncBody, type TrackerWebhook, type TrackerWebhookProblem, type WorkItemPriority, type WorkItemStatus } from '@nexgile/platform-client'
 import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, invalidFields } from '../../shell/errors'
 import { projectSettingsPath } from '../paths'
@@ -34,6 +34,9 @@ export const draftOf = ({ owners, priorities, people, sending, newTickets }: Tra
   })) as SyncDraft['statuses'],
   newTickets: { on: newTickets.on, types: newTickets.types, labels: newTickets.labels.join(', ') },
 })
+/** What most teams choose: what is built is said in the spec, and how far it is in the tracker. */
+export const USUAL_OWNERS: TrackerSync['owners'] = { title: 'nexgile', purpose: 'nexgile', status: 'jira', assignee: 'jira', priority: 'jira', dueDate: 'jira', labels: 'none', phase: 'none' }
+export const isUsual = (owners: TrackerSync['owners']): boolean => WORK_ITEM_TICKET_FIELDS.every((field) => owners[field] === USUAL_OWNERS[field])
 export const labelsOf = (text: string): string[] => [...new Map(text.split(/[,\n]/).map((l) => l.trim()).filter(Boolean).map((l) => [l.toLowerCase(), l])).values()]
 /** What of the rule for new tickets cannot be saved. */
 export const labelsProblem = (text: string): { key: string; values: Record<string, number> } | null => (labelsOf(text).length > TRACKER_SYNC_LIMITS.newLabels ? { key: 'specs.trackers.sync.new.labelsTooMany', values: { max: TRACKER_SYNC_LIMITS.newLabels } } : labelsOf(text).some((l) => l.length > 255) ? { key: 'specs.trackers.sync.new.labelLong', values: { max: 255 } } : null)
@@ -120,7 +123,7 @@ export const azureHeader = (secret: string): string => `X-Nexgile-Secret:${secre
 // ── what is sent to the tracker ─────────────────────────────────────────────────────
 
 /** What nothing gets through for, in words; `when` and `rights` are for the sentences that take them. Null: all is well. */
-export function sendingProblem({ problem, waitsUntil }: Pick<TrackerSending, 'problem' | 'waitsUntil'>): { key: string; waits: boolean } | null {
+export function sendingProblem({ problem, waitsUntil }: { problem: string | null; waitsUntil: string | null }): { key: string; waits: boolean } | null {
   if (problem === null) return null
   if (waitsUntil !== null && problem === 'too_many_requests') return { key: 'specs.trackers.sync.sending.asksToWait', waits: true }
   if (waitsUntil !== null && problem === 'unreachable') return { key: 'specs.trackers.sync.sending.away', waits: true }

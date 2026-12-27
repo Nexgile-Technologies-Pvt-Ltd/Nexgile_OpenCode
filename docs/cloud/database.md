@@ -1595,6 +1595,12 @@ The base tables:
   organisation writes once for all its projects, and `studio_text_uses`: which project took over which version. Expand only.
 - `0394_studio_draft_tests.sql` (#1767, [Assistant](../agents/assistant.md#when-tests-did-not-pass)) adds `studio_drafts.tests_because`: why a draft of the
   assistant changes a test of the project. Expand only.
+- `0395_work_item_run_stories.sql` ([work items](../specs/work-items.md#hand-stories-to-an-agent)) lets a cloud run do a whole story of a
+  spec: `work_item_run_items` (tenant convention, key `(org_id, run_id, item_id)`) holds the tasks it does besides its first one, and
+  `work_item_runs` gets `story_id` and `story_title`, `waits_for` (the keys it is queued behind) and `released_at`. Expand only.
+- `0396_plan_tickets.sql` ([../specs/jira.md](../specs/jira.md#make-a-whole-spec-in-jira)) adds, on the tenant convention, `plan_tickets`: the
+  ticket of a spec (its epic) and of each of its requirements (a story) in a tracker, above those of the work items in `tracker_links`; and
+  `plan_ticket_runs`: which types of ticket somebody chose for a spec last, and how far the job is that makes them. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -1972,7 +1978,7 @@ connection. PostgreSQL's `max_connections` must cover every instance, the migrat
   ```bash
   TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run test:platform
   bun run test:platform migrate        # only files whose path contains "migrate"
-  bun run test:platform --shard=1/4    # every fourth file, to divide them over four machines
+  bun run test:platform --shard=1/4    # the first of four parts that take about as long, to divide them over four machines
   bun run test:platform --jobs=2       # two files at a time; a test that measures a time can fail then. A file opens about
                                        # 25 connections and the running local stack 27, of the 100 that PostgreSQL allows
   bun packages/db/src/testing.ts --drop-all   # drop every nexgile_test_* database afterwards (development and test only)

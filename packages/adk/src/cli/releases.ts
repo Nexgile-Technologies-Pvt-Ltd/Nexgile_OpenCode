@@ -28,6 +28,13 @@ export const nameOf = (release: Release): string => `${release.package}@${releas
 export const listed = (names: readonly string[], word: string): string => `the ${word}${names.length === 1 ? '' : 's'} ${names.join(', ')}`
 /** Roles of models that only stand in for others, and that nobody has set up. */
 export const reserveNote = (roles: readonly string[], area: string): string[] => (roles.length === 0 ? [] : [`The settings of the Runtime name no model for ${listed(roles, 'role')} in ${area}. It only stands in when another model is away, so everything works without it.`])
+/** Agents and workflows of a release that may not use a system yet, as the Runtime names them. */
+export interface MissingAccess { kind: 'agent' | 'workflow'; id: string; title: string; connections: string[] }
+/** A Runtime of an older version does not say it. */
+export const accessNote = (missing: readonly MissingAccess[] = [], area: string): string[] =>
+  missing.length === 0
+    ? []
+    : [`Nobody has given these the access to their systems in ${area} yet. An administrator does it in the Console, under "People and keys", when the release is active:`, ...missing.map(({ kind, id, title, connections }) => `  the ${kind} ${id} (${title}): ${connections.join(', ')}`)]
 export const stateOf = ({ isActive, state }: Release): string => (isActive ? 'active' : state)
 
 async function everyRelease(runtime: Runtime, name: string): Promise<ListedRelease[]> {

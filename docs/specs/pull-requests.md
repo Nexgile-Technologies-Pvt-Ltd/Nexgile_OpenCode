@@ -42,7 +42,7 @@ A pull request is linked to an item when it names the item's key (`NEX-12`):
   one of its tabs, such as Files changed, will do.
 
 The item page lists each linked pull request with its state (Open, Draft, Merged, Closed), its checks (Pending,
-Passing, Failing), its review (Review required, Changes requested, Approved), its branch, its author, when it last
+Passing, Failing), its review (No review, Review required, Changes requested, Approved), its branch, its author, when it last
 changed on GitHub, and how it was linked. Titles, branches and logins are shown as text. A pull request that merged or closed
 while its checks still ran shows none: GitHub no longer tells how they ended.
 

@@ -88,6 +88,8 @@ const ROUTES = [
   // work items
   'specs.workItems.list',
   'specs.workItems.groups',
+  'specs.workItems.plan',
+  'specs.workItems.epics',
   'specs.workItems.export',
   'specs.workItems.get',
   'specs.workItems.events',

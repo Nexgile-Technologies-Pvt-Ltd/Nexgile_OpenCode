@@ -8,7 +8,7 @@
  *   ... --jobs=2       two files at a time (one without it), quicker on a machine of your own; a file's output is
  *                      printed once it is done. A test that measures a time can fail beside others, and more than two
  *                      need more connections than the local stack's PostgreSQL allows (docs/cloud/database.md)
- *   ... --shard=1/4    every fourth file, from the first, to divide the files over four machines
+ *   ... --shard=1/4    the first of four parts that take about as long, to divide the files over four machines
  *
  * Each file runs as `bun test ./<file>` (the leading `./` is needed: on Bun 1.3.10 a bare path is read as a name
  * filter) with this process's environment. Afterwards the captured output is searched for database passwords
@@ -62,12 +62,55 @@ export function findIntegrationTests(root = ROOT, folders = PLATFORM_TEST_FOLDER
 /** The value of `--<name>=` in `args`, or undefined. */
 const option = (args: string[], name: string): string | undefined => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 
-/** The files of `--shard=<i>/<n>`: every nth from the ith, so that neighbours, which take about as long, go to different shards. */
+/**
+ * The seconds that the longest files took on GitHub's machine (27 December 2026); each of the others took under 100, most
+ * of them a few. A file that got longer or shorter only makes the shards less even.
+ */
+export const LONG_FILES: Readonly<Record<string, number>> = {
+  'apps/platform-api/test/guest-project-routes.integration.ts': 777,
+  'apps/platform-api/src/specs/__tests__/api.integration.ts': 642,
+  'apps/platform-api/test/tenant-isolation.integration.ts': 495,
+  'apps/platform-api/test/area-routes.integration.ts': 298,
+  'apps/agent-runtime/src/__tests__/worker-load.integration.ts': 296,
+  'infra/load/agents/agents.integration.ts': 283,
+  'apps/platform-api/src/knowledge/__tests__/knowledge-confluence.integration.ts': 253,
+  'packages/db/test/migrate.integration.ts': 210,
+  'infra/load/agents/as-tested.integration.ts': 181,
+  'infra/load/agents/change-secrets.integration.ts': 178,
+  'apps/platform-api/src/specs/agent-chat/__tests__/turns.integration.ts': 156,
+  'apps/agent-runtime/src/__tests__/changed-settings.integration.ts': 152,
+  'apps/platform-api/src/knowledge/__tests__/knowledge-places.integration.ts': 151,
+  'infra/load/agents/faults/bad-day.integration.ts': 148,
+  'apps/agent-runtime/src/__tests__/test-command.integration.ts': 141,
+  'infra/load/agents/templates-as-tested.integration.ts': 123,
+  'apps/platform-api/test/guest-routes.integration.ts': 122,
+  'apps/platform-api/src/studio/runtimes/__tests__/real-runtime.integration.ts': 122,
+  'apps/platform-api/src/specs/rule-evidence/__tests__/pushes.integration.ts': 119,
+  'apps/platform-api/src/specs/__tests__/recovery-work.integration.ts': 118,
+  'packages/agent-runtime/src/engine/__tests__/stops.integration.ts': 117,
+  'infra/load/agents/faults/faults.integration.ts': 114,
+  'apps/agent-runtime/src/__tests__/tries.integration.ts': 109,
+  'apps/platform-api/src/specs/search/__tests__/search.integration.ts': 104,
+}
+/** The seconds of a file that is not one of them. */
+const OTHER_FILE = 14
+
+/**
+ * The files of `--shard=<i>/<n>`, in their order. The longest file goes first, each to the shard with the least to do, so
+ * that two long ones are not in one job (which then ran out of its hour) and neighbours are in different ones.
+ */
 export function shardOf(files: string[], shard: string | undefined): string[] {
   if (shard === undefined) return files
   const [, i, n] = /^(\d+)\/(\d+)$/.exec(shard)?.map(Number) ?? []
   if (!i || !n || i > n) throw new Error(`--shard is <i>/<n>, from 1/n to n/n; got ${JSON.stringify(shard)}`)
-  return files.filter((_, at) => at % n === i - 1)
+  const seconds = (file: string) => LONG_FILES[file] ?? OTHER_FILE
+  const shards = Array.from({ length: n }, () => ({ files: new Set<string>(), seconds: 0 }))
+  for (const file of [...files].sort((a, b) => seconds(b) - seconds(a))) {
+    const least = shards.reduce((a, b) => (b.seconds < a.seconds ? b : a))
+    least.files.add(file)
+    least.seconds += seconds(file)
+  }
+  return files.filter((file) => shards[i - 1]!.files.has(file))
 }
 
 /** How many files run at a time: `--jobs=<n>`, else one. */

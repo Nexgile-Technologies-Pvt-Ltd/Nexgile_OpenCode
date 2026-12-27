@@ -5,10 +5,12 @@
  * that is going: Open thread, "Status is now set by people", what waits to be sent and a comment that is Not sent,
  * with Retry.
  *
+ * With `wholeStory` the start does every task that is left of the item's story (`WorkItemPlace.tsx` asks).
+ *
  * Only the person's press starts anything. A refusal because someone else works on the item names them and offers
  * **Take over** (not for another person's cloud run).
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { FolderOpen, ListChecks, MessageSquareWarning, Play, SquareArrowOutUpRight } from 'lucide-react'
@@ -31,6 +33,8 @@ export function WorkItemRun({
   workspaceId,
   organisation,
   loaded,
+  wholeStory,
+  canStart,
   onChanged,
   announce,
   onSignIn,
@@ -38,6 +42,10 @@ export function WorkItemRun({
   workspaceId: string
   organisation: string
   loaded: Loaded
+  /** A start does every task that is left of the item's story. */
+  wholeStory: boolean
+  /** Start is offered (not while an agent in the cloud has the item, or the cloud is chosen). */
+  canStart: boolean
   /** The item's page should be read again. */
   onChanged: () => void
   announce: (text: string) => void
@@ -54,7 +62,13 @@ export function WorkItemRun({
   const [problem, setProblem] = useState<{ problem: WorkItemsProblem; kind: StartKind; options: WorkItemStartOptions } | null>(null)
   const [refusal, setRefusal] = useState<{ refusal: WorkItemStartRefusal; kind: StartKind; options: WorkItemStartOptions } | null>(null)
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })
+  const list = new Intl.ListFormat(i18n.language, { style: 'long', type: 'conjunction' })
   const going = run && !run.ended && !run.gone ? run : null
+  // What a start was refused for says nothing about another choice
+  useEffect(() => {
+    setProblem(null)
+    setRefusal(null)
+  }, [wholeStory, canStart])
   const chosen = targets.find(target => target.projectId === projectId) ?? targets[0]
 
   const openThread = useCallback((threadProjectId: string, threadId: string) => {
@@ -95,8 +109,8 @@ export function WorkItemRun({
 
   const chooseFolder = useCallback(async () => {
     const folder = await window.electronAPI.openFolderDialog()
-    if (folder) await start('thread', { folder })
-  }, [start])
+    if (folder) await start('thread', { folder, ...(wholeStory ? { wholeStory } : {}) })
+  }, [start, wholeStory])
 
   const trustAndStart = useCallback(async (folder: string, kind: StartKind, options: WorkItemStartOptions) => {
     setBusy('trust')
@@ -123,16 +137,18 @@ export function WorkItemRun({
   }, [workspaceId, item.key, organisation, onChanged])
 
   const refusalView = refusal ? startRefusalView(refusal.refusal) : null
+  const story = wholeStory ? { wholeStory } : {}
   const startedAt = going ? date.format(new Date(going.startedAt)) : ''
 
   return (
     <div className="flex flex-col gap-2" data-testid="work-item-run">
       {going && (
         <div className="flex flex-wrap items-center gap-2 text-label" data-testid="work-item-run-going">
-          <span>
+          <span className="min-w-0">
             {going.kind === 'thread'
               ? t('specs.workItems.desktop.runThread', { date: startedAt })
               : t('specs.workItems.desktop.runSpecTask', { task: going.taskId ?? '', spec: going.specName ?? '', date: startedAt })}
+            {going.story && <span className="block text-secondary" data-testid="work-item-run-story">{t('specs.workItems.desktop.runStory', { story: going.story.title, keys: list.format(going.story.keys) })}</span>}
           </span>
           {going.threadId && (
             <Button type="button" variant="ghost" size="sm" onClick={() => openThread(going.projectId, going.threadId!)} data-testid="work-item-open-thread">
@@ -141,6 +157,7 @@ export function WorkItemRun({
           )}
         </div>
       )}
+      {going && <p className="text-label-sm text-tertiary">{t('specs.workItems.desktop.everybodySees')}</p>}
       {run?.gone && <p className="text-label text-tertiary">{t('specs.workItems.desktop.notFound')}</p>}
       {run?.statusSetByPeople && !run.ended && (
         <p className="text-label" data-testid="work-item-status-by-people">
@@ -168,7 +185,7 @@ export function WorkItemRun({
         </div>
       )}
 
-      {!going && (
+      {!going && canStart && (
         <div className="flex flex-wrap items-center gap-2">
           {targets.length > 1 && (
             <Select value={chosen?.projectId ?? ''} onValueChange={setProjectId}>
@@ -181,7 +198,7 @@ export function WorkItemRun({
             </Select>
           )}
           {targets.length > 0 ? (
-            <Button type="button" size="sm" disabled={busy !== null} onClick={() => void start('thread', { projectId: chosen!.projectId })} data-testid="work-item-start-thread">
+            <Button type="button" size="sm" disabled={busy !== null} onClick={() => void start('thread', { projectId: chosen!.projectId, ...story })} data-testid="work-item-start-thread">
               {busy === 'thread' ? <Spinner className="size-3" /> : <Play />}
               {t('specs.workItems.desktop.startThread')}
             </Button>
@@ -191,7 +208,7 @@ export function WorkItemRun({
               {t('specs.workItems.desktop.chooseFolder')}
             </Button>
           )}
-          {specTask && (
+          {specTask && !wholeStory && (
             <Button type="button" size="sm" variant="secondary" disabled={busy !== null} onClick={() => void start('spec_task', { projectId: specTask.projectId })} data-testid="work-item-start-spec-task">
               {busy === 'spec_task' ? <Spinner className="size-3" /> : <ListChecks />}
               {t('specs.workItems.desktop.startSpecTask')}
@@ -199,7 +216,7 @@ export function WorkItemRun({
           )}
         </div>
       )}
-      {!going && specTask && (
+      {!going && canStart && !wholeStory && specTask && (
         <p className="text-label-sm text-tertiary">{t('specs.workItems.desktop.specTaskLine', { task: specTask.taskId, spec: specTask.specName, title: specTask.title })}</p>
       )}
 

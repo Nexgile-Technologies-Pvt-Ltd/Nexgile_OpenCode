@@ -30,6 +30,7 @@
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/s/<specSlug>/contract/<id>'   an API contract of a spec (DSI-1), by its document's id
  *   '<KEY>/s/<specSlug>/impact'          what the spec touches (IMP-1); `?approval=<id>`: the report an approval was given with
+ *   '<KEY>/s/<specSlug>/plan'            the spec as epic, stories and tasks, with their work items
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
  *   '<KEY>/design'                       the project's system design documents (SPC-09)
@@ -171,6 +172,7 @@ export type SpecsRoute =
   | { page: 'contract'; key: string; specSlug: string; documentId: string }
   /** IMP-1: what a spec touches. */
   | { page: 'specImpact'; key: string; specSlug: string }
+  | { page: 'specPlan'; key: string; specSlug: string }
   | { page: 'product'; key: string }
   | { page: 'projectDoc'; key: string; name: string }
   | { page: 'design'; key: string }
@@ -197,6 +199,8 @@ export type SpecsRoute =
   | { page: 'unusedCode'; key: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
+  /** The project's work items by epic: a spec, its stories and their tasks. */
+  | { page: 'epics'; key: string }
   | { page: 'item'; key: string; itemKey: string }
   /** The project's timeline of versions (SPC-06). */
   | { page: 'history'; key: string }
@@ -342,6 +346,10 @@ const KNOWLEDGE_SEGMENT = 'knowledge'
 const CONTRACT_SEGMENT = 'contract'
 /** After a spec's slug: what it touches (IMP-1). No document kind has the name. */
 const IMPACT_SEGMENT = 'impact'
+/** After a spec's slug: its stories and tasks. No document kind has the name either. */
+const PLAN_SEGMENT = 'plan'
+/** Among a project's work items; no item has such a key (`NEX-12`). */
+const EPICS_SEGMENT = 'epics'
 
 /** An automation's or a run's id (a UUID). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -412,6 +420,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth === undefined) return { page: 'spec', key, specSlug: third, documentKind: null }
     if (contractId !== undefined) return UUID.test(contractId) ? { page: 'contract', key, specSlug: third, documentId: contractId.toLowerCase() } : NOT_FOUND
     if (fourth === IMPACT_SEGMENT) return { page: 'specImpact', key, specSlug: third }
+    if (fourth === PLAN_SEGMENT) return { page: 'specPlan', key, specSlug: third }
     return isDocumentKind(fourth) ? { page: 'spec', key, specSlug: third, documentKind: fourth } : NOT_FOUND
   }
   if (second === 'product') {
@@ -449,6 +458,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'items') {
     if (third === undefined) return { page: 'items', key }
     if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
+    if (third === EPICS_SEGMENT && fourth === undefined) return { page: 'epics', key }
     if (fourth !== undefined || !isItemKeyOf(key, third)) return NOT_FOUND
     return { page: 'item', key, itemKey: third }
   }
@@ -776,6 +786,11 @@ export function specPath(orgSlug: string, key: string, specSlug: string, documen
   return documentKind && threadId ? `${base}?thread=${enc(threadId)}` : base
 }
 
+/** A new spec whose first draft the agent writes now: the page opens with the Agent tab. */
+const AGENT_PANEL = 'agent'
+export const newSpecPath = (orgSlug: string, key: string, specSlug: string): string => `${specPath(orgSlug, key, specSlug, 'requirements')}?panel=${AGENT_PANEL}`
+export const asksForAgentPanel = (search: string): boolean => new URLSearchParams(search).get('panel') === AGENT_PANEL
+
 /** The suggestions of one drift check, and only those, in the first document that has one (the Suggestions tab reads `?drift=`). */
 export const driftSuggestionsPath = (orgSlug: string, key: string, driftCheckId: string, toReview: { specSlug: string; document: string }): string =>
   `${specPath(orgSlug, key, toReview.specSlug)}/${enc(toReview.document)}?drift=${enc(driftCheckId)}`
@@ -794,6 +809,11 @@ export function specContractPath(orgSlug: string, key: string, specSlug: string,
 export function specImpactPath(orgSlug: string, key: string, specSlug: string, approvalId?: string | null): string {
   const base = `${projectPath(orgSlug, key)}/s/${enc(specSlug)}/${IMPACT_SEGMENT}`
   return approvalId ? `${base}?approval=${enc(approvalId)}` : base
+}
+
+/** A spec as epic, stories and tasks, with their work items. */
+export function specPlanPath(orgSlug: string, key: string, specSlug: string): string {
+  return `${projectPath(orgSlug, key)}/s/${enc(specSlug)}/${PLAN_SEGMENT}`
 }
 
 /** The page of a spec's document of any kind: its own by its kind, an API contract by its id (DSI-1); null for a kind a spec does not have. */
@@ -1254,6 +1274,11 @@ export function specOfPath(pathname: string): { orgSlug: string; key: string; sl
 /** The project's work items: SPC-11's table (in SPC-10's list's place), board or roadmap. */
 export function workItemsPath(orgSlug: string, key: string, view: 'table' | 'board' | 'roadmap' = 'table'): string {
   return `${projectPath(orgSlug, key)}/items${view === 'table' ? '' : `/${view}`}`
+}
+
+/** The work items of a project by epic, story and task. */
+export function epicsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/items/${EPICS_SEGMENT}`
 }
 
 export function workItemPath(orgSlug: string, key: string, itemKey: string): string {

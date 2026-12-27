@@ -365,7 +365,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page } = await at(bench, context, AREA, 'releases', ['operator'])
       const made = (): object => {
         count += 1
-        return { release: of, missingConnections: [], missingModels: [], missingReserves: [] }
+        return { release: of, missingConnections: [], missingModels: [], missingReserves: [], missingAccess: [] }
       }
       return { page, made, button: () => page.getByRole('button', { name: 'Install refund 3.0.0 from Studio' }), shows: says(page, 'refund 3.0.0 is installed'), count: async () => count }
     },

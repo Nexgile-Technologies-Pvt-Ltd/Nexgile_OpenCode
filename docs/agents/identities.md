@@ -23,6 +23,7 @@ PUT /api/v1/areas/finance/identities/agent/refunds/refund-agent
 | --- | --- | --- |
 | `GET /api/v1/areas/<area>/identities` | All of them with their state. `missing` lists the agents and workflows of the active packages that still have no access | Builder, operator, auditor, administrator |
 | `PUT …/identities/<agent or workflow>/<package>/<id>` | Sets one, or puts another in its place. It holds from the next call on, without a restart | Administrator, signed in as a person |
+| `GET …/releases/<release>` | `missingAccess`: the agents and workflows of this release that still have no access. Whoever installs or activates it reads the same | Every role |
 | `DELETE …` | Nothing leaves for it any more. What is out at a system comes to its end, and an operator can still take back what it did | Administrator, signed in as a person |
 
 Each change stands in the record of the area, with the person who made it.

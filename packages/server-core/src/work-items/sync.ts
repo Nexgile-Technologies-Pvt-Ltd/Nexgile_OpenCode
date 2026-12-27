@@ -10,6 +10,8 @@
  *   with Retry, its words made again from the thread then (no text is kept).
  * - `not_found` (the item was deleted, or access lost): the run stops syncing and the page says "No longer available".
  * - One change of a run at a time, in order.
+ * - A thread that does a whole story moves each of its tasks and links the pull request on each; a question, a reason for
+ *   Blocked and a comment are said once, on the first task (as a run in the cloud does).
  */
 import type { CloudWorkItemStatus } from '@nexgile/shared/cloud/work-items'
 import { workItemSyncFor, type WorkItemSync, type WorkItemThreadNow } from '@nexgile/shared/threads/work-items'
@@ -78,8 +80,13 @@ export class WorkItemRunSync {
   /** HND-02's change of a work item thread; only this computer's runs (`desktop-…`) are read. */
   threadChanged(change: WorkItemThreadChanged): Promise<void> {
     if (!change.runId.startsWith('desktop-')) return Promise.resolve()
-    return this.inOrder(change.runId, async () => {
-      const run = this.deps.runs.get(change.runId)
+    return Promise.all(this.deps.runs.ofThread(change.runId).map(({ runId }) => this.runChanged(runId, change))).then(() => {})
+  }
+
+  /** What the thread's change says of one task of its run. */
+  private runChanged(runId: string, change: WorkItemThreadChanged): Promise<void> {
+    return this.inOrder(runId, async () => {
+      const run = this.deps.runs.get(runId)
       if (!run || run.kind !== 'thread' || run.gone || run.endedAt) return
       const now: WorkItemThreadNow = {
         state: change.state,
@@ -88,7 +95,10 @@ export class WorkItemRunSync {
         ...(change.stopReason ? { stopReason: change.stopReason } : {}),
       }
       const previous = (run.lastState ?? null) as ThreadState | null
-      const sync = workItemSyncFor(previous, now, DESKTOP_RUN)
+      const all = workItemSyncFor(previous, now, DESKTOP_RUN)
+      const sync: WorkItemSync = run.leadRunId
+        ? { ...(all.linkPr ? { linkPr: all.linkPr } : {}), ...(all.status && all.status !== 'blocked' ? { status: all.status } : {}) }
+        : all
       const updated = this.deps.runs.update(run.runId, r => {
         r.lastState = change.state
         if (!r.threadId) r.threadId = change.threadId

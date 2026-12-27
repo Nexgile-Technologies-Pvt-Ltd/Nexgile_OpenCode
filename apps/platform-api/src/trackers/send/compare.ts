@@ -3,7 +3,7 @@
  * that shows what would be sent. Nothing here calls Jira or changes a row.
  */
 import type { OrgTx } from '@nexgile/db'
-import { TRACKER_SENDING_LIMITS, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerChanges, type TrackerOwners, type TrackerSending } from '@nexgile/platform-client'
+import { TRACKER_SENDING_LIMITS, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerChanges, type TrackerOwners, type TrackerSending, type WorkItemTicketField } from '@nexgile/platform-client'
 import { keyOf, readItemsByIds, type WorkItemRow } from '../../specs/work-items/records.ts'
 import { ticketAddress } from '../client.ts'
 import { stateOf, type ResolvedMapping } from '../mapping.ts'
@@ -11,9 +11,9 @@ import { mappingOf } from '../mappings.ts'
 import { productOf } from '../products.ts'
 import type { TrackerRow } from '../store.ts'
 import { sendsOf } from '../sync/rules.ts'
-import { meaningOfPriority, type SyncRow } from '../sync/store.ts'
+import { linksToPair, meaningOfPriority, type SyncRow } from '../sync/store.ts'
 import { planFor, statusesFor, type ItemNow, type MeaningsThere, type Plan, type TicketNow } from './rules.ts'
-import { accountsAt, pairsToSend, type PairToSend, type StateIn } from './store.ts'
+import { accountsAt, pairsToBe, pairsToSend, type PairToSend, type StateIn } from './store.ts'
 
 /** How one project's words are translated; good for one turn of a job. */
 export interface Meant {
@@ -92,20 +92,37 @@ export async function compare(tx: OrgTx, pairs: readonly PairToSend[], owners: T
 
 const SCANNED_AT_ONCE = 200
 
-/** What would be sent if it were sent now, and what stands in the way, both ways. */
-export async function changesToSend(tx: OrgTx, tracker: TrackerRow, sync: SyncRow, now: Date): Promise<TrackerChanges> {
+/** The owners when exactly these fields are set here, and which of them that changes. */
+export function ownersWith(owners: TrackerOwners, sends: readonly WorkItemTicketField[]): { owners: TrackerOwners; changed: WorkItemTicketField[] } {
+  const changed = WORK_ITEM_TICKET_FIELDS.filter((field) => (owners[field] === 'nexgile') !== sends.includes(field))
+  return { owners: { ...owners, ...Object.fromEntries(changed.map((field) => [field, sends.includes(field) ? 'nexgile' : 'none'])) }, changed }
+}
+
+/**
+ * What would be sent if it were sent now, and what stands in the way, both ways. `sends`: with these fields set here, which
+ * nobody saved yet. While the two are not kept in step it is what the first sending would be: each link of a work item to a
+ * ticket counts as the pair that it becomes.
+ */
+export async function changesToSend(tx: OrgTx, tracker: TrackerRow, sync: SyncRow, now: Date, asked: readonly WorkItemTicketField[] | null = null): Promise<TrackerChanges> {
   const { shown, scanned } = TRACKER_SENDING_LIMITS
+  const { owners, changed } = asked ? ownersWith(sync.owners, asked) : { owners: sync.owners, changed: [] }
+  /** Not only what is due: every pair is looked at then. */
+  const all = !sync.on || changed.length > 0
+  const links = sync.on ? [] : await linksToPair(tx, tracker)
   const out: TrackerChanges = { changes: [], moreChanges: false, problems: [], moreProblems: false }
   const of = (item: { key: string; title: string }, key: string) => ({ item, ticket: { key, url: ticketAddress(tracker.address, key) } })
-  const sends = sync.on ? sendsOf(sync.owners) : []
+  const sends = sendsOf(owners)
   /** What stops a change is found by comparing, too: in a test nothing was sent that Jira could refuse. */
   const found = new Set<string>()
-  if (sync.on) {
+  if (sends.length > 0) {
     const meant = await meantBy(tx, tracker, sync)
     const seen: string[] = []
+    // of a field that the other side set until now nothing is known
+    const forgets = (pair: PairToSend): PairToSend => (changed.length > 0 ? { ...pair, known: Object.fromEntries(Object.entries(pair.known).filter(([field]) => !changed.includes(field as WorkItemTicketField))) } : pair)
     while (!out.moreChanges) {
-      const pairs = await pairsToSend(tx, tracker.id, { limit: SCANNED_AT_ONCE, except: seen })
-      for (const { pair, item, plan } of await compare(tx, pairs, sync.owners, meant, now)) {
+      const there = await pairsToSend(tx, tracker.id, { limit: SCANNED_AT_ONCE, all, except: seen })
+      const pairs = there.length < SCANNED_AT_ONCE ? [...there, ...(await pairsToBe(tx, tracker.id, links, scanned))] : there
+      for (const { pair, item, plan } of await compare(tx, pairs.map(forgets), owners, meant, now)) {
         const about = of({ key: keyOf(item), title: item.title }, pair.key)
         for (const step of plan.steps) {
           if (out.changes.length < shown) out.changes.push({ ...about, ...step })
@@ -118,10 +135,11 @@ export async function changesToSend(tx: OrgTx, tracker: TrackerRow, sync: SyncRo
         }
       }
       seen.push(...pairs.map((p) => p.id))
-      if (pairs.length < SCANNED_AT_ONCE) break
+      if (there.length < SCANNED_AT_ONCE) break
       if (seen.length >= scanned) out.moreChanges = true
     }
   }
+  if (!sync.on) return out
   const kept = await tx.named('trackers.sending.problems')<{ id: string; itemId: string; key: string; problems: TrackerChanges['problems']; sent: TrackerChanges['problems'] }>`
     select l.id, l.item_id as "itemId", l.key, l.problems, l.send_problems as sent from tracker_links l join work_item_links k on k.id = l.link_id and k.org_id = l.org_id and k.unlinked_at is null
     where l.org_id = ${tx.orgId} and l.tracker_id = ${tracker.id} and l.state = 'linked' and (l.problems <> '[]'::jsonb or l.send_problems <> '[]'::jsonb) order by l.external_id limit ${shown + 1}`

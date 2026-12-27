@@ -15,7 +15,7 @@
 .chat-files li button { display: grid; width: 2.5rem; height: 2.5rem; flex: none; place-items: center; border-radius: .75rem; color: var(--text-secondary); }
 .chat-files li button:hover { color: var(--foreground); }
 .chat-files li button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
-.chat-files-problem { color: var(--destructive); font-size: var(--fs-label-sm); line-height: 1.25rem; }
+.chat-files-problem { color: var(--destructive-text); font-size: var(--fs-label-sm); line-height: 1.25rem; }
 .chat-files-problem:not(:empty) { padding-block: .25rem .5rem; }
 
 .chat-where { display: grid; grid-template-columns: minmax(0, 1.17fr) minmax(0, 1fr); gap: 1.5rem 2.25rem; padding: 1.25rem 1.5rem 1.5rem; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface-sunken) 60%, var(--surface-raised)); }
@@ -42,7 +42,7 @@
 .code-choice b { display: block; font-size: var(--fs-label); font-weight: 600; line-height: 1.25rem; overflow-wrap: anywhere; }
 .code-choice small { display: block; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.125rem; }
 .code-choice:hover { border-color: var(--accent-text); }
-.code-choice:has(input:checked) { border-color: var(--product-cowork); background: var(--product-cowork-tint); box-shadow: inset 0 0 0 1px var(--product-cowork); }
+.code-choice:has(input:checked) { border-color: var(--area, var(--product-cowork)); background: var(--tint, var(--product-cowork-tint)); box-shadow: inset 0 0 0 1px var(--area, var(--product-cowork)); }
 .code-choice:has(input:disabled) { cursor: not-allowed; opacity: .7; }
 .code-choice:has(input:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 

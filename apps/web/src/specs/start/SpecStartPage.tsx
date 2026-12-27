@@ -1,11 +1,16 @@
 /**
- * Where a spec begins, `/o/:orgSlug/specs/start` (docs/cloud/home.md): one question. The project is the one the person
- * worked in last, or a new one that only they see; a name, a type and a flow are nobody's first question. The words of the
- * first page (`home/draft.ts`) are in the box already.
+ * Where a spec begins, `/o/:orgSlug/specs/start` (docs/cloud/home.md): one question, and what is there already: only the
+ * idea, code, or documents, which the agent reads before it writes. The project is the one the person worked in last, or a
+ * new one that only they see; a name, a type and a flow are nobody's first question. The words, the files and the
+ * repository of the first page (`home/draft.ts`) are in the box already.
  */
 import { ArrowRight, Check, LoaderCircle } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from '@/lib/host-toast'
+import type { ChatRepository } from '../../cloud/agents/repository-search'
+import { useChatFiles } from '../../cloud/agents/use-chat-files'
+import { formatList } from '../../format'
 import { takeDraft } from '../../home/draft'
 import { StartLayout } from '../../home/StartLayout'
 import { Notice } from '../../pages/page-parts'
@@ -15,12 +20,19 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
+import { useCanConnectPlaces, usePlacesOffered } from '../knowledge/use-can-connect'
 import { SPEC_DESCRIPTION_MAX } from '../new-spec-form'
-import { specPath, specsHomePath } from '../paths'
+import { newSpecPath, specsHomePath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { SpecStarter, startableProjects } from './start-spec'
+import { AlreadyThere, CodeThere, DocumentsThere, mayConnectCode, type Already } from './AlreadyThere'
+import { addDocuments } from './documents'
+import { ProjectSpecs } from './ProjectSpecs'
+import { SpecStarter, startableProjects, type StartStep } from './start-spec'
+import './spec-start.css'
+
+const ChoosePlaceDialog = lazy(() => import('../knowledge/ChoosePlaceDialog').then(module => ({ default: module.ChoosePlaceDialog })))
 
 const NEXT = [
   { name: 'specs.start.next.requirements', does: 'specs.start.next.requirementsDoes', person: 'specs.start.next.approves' },
@@ -37,15 +49,25 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const org = useCurrentOrg()
   const id = useId()
   const heading = usePageHeadingFocus()
-  const { snapshot } = useSpecsProjects(org.orgId, client)
+  const { snapshot, store } = useSpecsProjects(org.orgId, client)
   const projects = useMemo(() => startableProjects(snapshot.items), [snapshot.items])
   const mayCreate = canCreateProject(org.role)
+  const hasPlaces = usePlacesOffered(org.orgId)
+  const mayConnectPlaces = useCanConnectPlaces(org)
   const starter = useMemo(() => new SpecStarter(client, org.orgId), [client, org.orgId])
-  const [text, setText] = useState(() => takeDraft('specs', org.slug)?.text ?? '')
+  const [draft] = useState(() => takeDraft('specs', org.slug))
+  const [text, setText] = useState(draft?.text ?? '')
+  const [already, setAlready] = useState<readonly Already[]>(() => [...(draft?.repository ? ['code' as const] : []), ...(draft?.files?.length ? ['documents' as const] : [])])
+  const [repository, setRepository] = useState<ChatRepository | null>(draft?.repository ?? null)
+  const files = useChatFiles(draft?.files ?? [], addDocuments)
   // null: the person said nothing yet, and the project with the latest work is taken
   const [chosen, setChosen] = useState<string | null>(null)
   const [name, setName] = useState(org.personal ? '' : org.name)
+  /** The place of a document system that is chosen now, in the project it is for. */
+  const [placing, setPlacing] = useState<{ projectId: string; connectionId: string } | null>(null)
+  const [places, setPlaces] = useState<ReadonlyArray<{ id: string; name: string; projectId: string }>>([])
   const [busy, setBusy] = useState(false)
+  const [step, setStep] = useState<StartStep | null>(null)
   const [missing, setMissing] = useState<'text' | 'name' | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -60,6 +82,17 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const selected = chosen ?? projects[0]?.id ?? NEW
   const project = projects.find(one => one.id === selected)
   const isNew = isRead && !project && mayCreate
+  const hasCode = already.includes('code')
+  const hasDocuments = already.includes('documents')
+
+  /** The project it is for, by its id or its name; null once the missing name is asked for. */
+  function projectFor(): { id: string; key: string } | { name: string } | null {
+    if (project) return { id: project.id, key: project.key }
+    if (name.trim() !== '') return { name: name.trim() }
+    setMissing('name')
+    nameField.current?.focus()
+    return null
+  }
 
   async function start(event?: FormEvent) {
     event?.preventDefault()
@@ -68,19 +101,46 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
       setMissing('text')
       return box.current?.focus()
     }
-    if (!project && name.trim() === '') {
-      setMissing('name')
-      return nameField.current?.focus()
-    }
+    const target = projectFor()
+    if (!target) return
     setMissing(null)
     setProblem(null)
     setBusy(true)
     try {
-      const started = await starter.start({ text, project: project ? { id: project.id, key: project.key } : { name: name.trim() } })
-      if (here.current) navigateShell(specPath(org.slug, started.projectKey, started.spec.slug))
+      const started = await starter.start({
+        text, project: target,
+        repositoryId: hasCode && mayConnectCode(project ?? null) ? repository?.id : null,
+        files: hasDocuments ? files.files : [],
+        sourceIds: hasDocuments ? places.filter(one => one.projectId === project?.id).map(one => one.id) : [],
+      }, now => here.current && setStep(now))
+      const { late, unreadable } = started.missing
+      if (late.length > 0) toast.info(t('specs.start.documents.late', { count: late.length, names: formatList(late) }), { duration: Infinity })
+      if (unreadable.length > 0) toast.warning(t('specs.start.documents.unreadable', { count: unreadable.length, names: formatList(unreadable) }), { duration: Infinity })
+      if (!here.current) return
+      navigateShell(newSpecPath(org.slug, started.projectKey, started.spec.slug))
     } catch (error) {
       if (!here.current) return
       setProblem(specsProblem(error))
+      setBusy(false)
+      setStep(null)
+    }
+  }
+
+  /** A place is connected to a project that is there, so a new one is made now. */
+  async function place(connectionId: string) {
+    const target = projectFor()
+    if (!target || busy) return
+    if ('id' in target) return setPlacing({ projectId: target.id, connectionId })
+    setBusy(true)
+    setProblem(null)
+    try {
+      const made = await starter.project(target.name)
+      await store.refresh()
+      setChosen(made.id)
+      setPlacing({ projectId: made.id, connectionId })
+    } catch (error) {
+      setProblem(specsProblem(error))
+    } finally {
       setBusy(false)
     }
   }
@@ -112,8 +172,11 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
     )
   }
   return (
-    <StartLayout product="specs" title={t('specs.start.title')} line={t('specs.start.line')} heading={heading} aside={aside}>
-      <form className="start-box" onSubmit={event => void start(event)} aria-busy={busy} data-spec-start="">
+    <StartLayout
+      product="specs" title={t('specs.start.title')} line={t('specs.start.line')} heading={heading} aside={aside}
+      below={project && <ProjectSpecs key={project.id} client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />}
+    >
+      <form className="start-box" onSubmit={event => void start(event)} aria-busy={busy} data-spec-start="" {...(hasDocuments && !busy ? files.drop : {})}>
         <textarea
           ref={box} value={text} maxLength={SPEC_DESCRIPTION_MAX} readOnly={busy} dir="auto" autoFocus
           aria-label={t('specs.start.title')} placeholder={t('specs.start.placeholder')} aria-invalid={missing === 'text' || undefined} aria-describedby={missing === 'text' ? `${id}-missing` : undefined}
@@ -124,11 +187,25 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
         />
         <div className="start-foot">
           {missing === 'text' && <p id={`${id}-missing`} role="alert" className="text-label-sm text-destructive">{t('specs.start.textMissing')}</p>}
+          <AlreadyThere value={already} disabled={busy} hasPlaces={hasPlaces} onChange={setAlready} />
+          {hasCode && <CodeThere client={client} project={project ?? null} value={repository} onChange={setRepository} disabled={busy} />}
+          {hasDocuments && (
+            <DocumentsThere
+              client={client} files={files} disabled={busy} isInProject={!!project} hasPlaces={hasPlaces} mayConnect={mayConnectPlaces}
+              places={places.filter(one => one.projectId === project?.id)} onPlace={connectionId => void place(connectionId)}
+            />
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             {(projects.length > 0 || !isRead) && (
               <div className="start-field">
                 <label htmlFor={`${id}-project`}>{t('specs.start.project')}</label>
-                <select id={`${id}-project`} value={selected} disabled={busy || !isRead} onChange={event => setChosen(event.target.value)} data-spec-start-project="">
+                <select
+                  id={`${id}-project`} value={selected} disabled={busy || !isRead} data-spec-start-project=""
+                  onChange={(event) => {
+                    setChosen(event.target.value)
+                    if (missing === 'name') setMissing(null)
+                  }}
+                >
                   {!isRead && <option value={NEW}>{t('specs.start.projectsLoading')}</option>}
                   {projects.map(one => <option key={one.id} value={one.id}>{one.name}</option>)}
                   {isRead && mayCreate && <option value={NEW}>{t('specs.start.newProject')}</option>}
@@ -152,7 +229,9 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
           </div>
           <SpecsProblemNotice problem={problem} />
           <div className="start-go">
-            <p>{project ? (project.visibility === 'private' ? t('specs.start.seenByMembers') : t('specs.start.seenByAll')) : t('specs.start.seenByYou')}</p>
+            <p role="status" data-spec-start-step={step?.at ?? ''}>
+              {step ? stepWords(step) : project ? (project.visibility === 'private' ? t('specs.start.seenByMembers') : t('specs.start.seenByAll')) : t('specs.start.seenByYou')}
+            </p>
             <button type="submit" className="start-button" disabled={busy || !isRead} data-spec-start-go="">
               {busy ? t('specs.start.starting') : t('specs.start.go')}
               {busy ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : <ArrowRight aria-hidden="true" className="size-4 rtl:rotate-180" />}
@@ -160,6 +239,24 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
           </div>
         </div>
       </form>
+      {placing && (
+        <Suspense fallback={null}>
+          <ChoosePlaceDialog
+            scope={{ orgId: org.orgId, projectId: placing.projectId }} orgSlug={org.slug} client={client} connection={placing.connectionId}
+            onChanged={() => {}} onKept={() => setPlacing(null)} onClose={() => setPlacing(null)}
+            onStarted={(source) => {
+              setPlaces(before => [...before.filter(one => one.id !== source.id), { id: source.id, name: source.name, projectId: placing.projectId }])
+              setPlacing(null)
+            }}
+          />
+        </Suspense>
+      )}
     </StartLayout>
   )
+
+  function stepWords(now: StartStep): string {
+    if (now.at === 'documents') return t('specs.start.steps.documents', { read: now.read, total: now.total })
+    if (now.at === 'places') return t('specs.start.steps.places')
+    return t(now.at === 'code' ? 'specs.start.steps.code' : now.at === 'spec' ? 'specs.start.steps.spec' : 'specs.start.steps.project')
+  }
 }

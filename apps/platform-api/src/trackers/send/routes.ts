@@ -18,10 +18,11 @@ import { specsCheckOf } from '../../specs/authz.ts'
 import { actorOf, READS, traceProject } from '../../specs/http.ts'
 import { itemJson, itemResource, readItem, requireItem } from '../../specs/work-items/records.ts'
 import { workItemsContext } from '../../specs/work-items/routes.ts'
+import { commentsOnOf } from '../comments.ts'
 import type { TrackerRow } from '../store.ts'
 import { applySoon } from '../sync/queue.ts'
 import { sendingEnabled, syncEnabled } from '../sync/routes.ts'
-import { requireTracker, syncView } from '../sync/settings.ts'
+import { requireTracker, syncView, updateSync } from '../sync/settings.ts'
 import { syncOf } from '../sync/store.ts'
 import { changesToSend } from './compare.ts'
 import { makeTicket, ticketTargets } from './make.ts'
@@ -68,7 +69,8 @@ export function trackerSendingHandlers(deps: AppDeps): Handlers<typeof SPECS_TRA
       audit: { none: OWN_ROWS },
       async handle(ctx, { params: { orgId, trackerId }, body }) {
         requireOn(orgId)
-        await startSending(calls, callerOf(ctx, orgId), trackerId, body, sees(ctx))
+        const caller = callerOf(ctx, orgId)
+        await startSending(calls, caller, trackerId, body, sees(ctx), (tx, sync) => updateSync(tx, { ...deps, comments: commentsOnOf(deps) }, caller, trackerId, sync))
         return { sync: await deps.db.withOrg(orgId, (tx) => view(tx, orgId, trackerId), { name: 'trackers.sync' }) }
       },
     },
@@ -88,10 +90,10 @@ export function trackerSendingHandlers(deps: AppDeps): Handlers<typeof SPECS_TRA
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: trackerResource },
       rateLimit: READS,
       audit: null,
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
         const { tx } = orgScope(ctx)
         const tracker = await requireTracker(tx, params.trackerId)
-        return changesToSend(tx, tracker, await syncOf(tx, tracker.id), new Date(deps.now()))
+        return changesToSend(tx, tracker, await syncOf(tx, tracker.id), new Date(deps.now()), query.sends ?? null)
       },
     },
 

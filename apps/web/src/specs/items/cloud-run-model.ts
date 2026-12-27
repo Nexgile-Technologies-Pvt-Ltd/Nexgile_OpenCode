@@ -40,8 +40,12 @@ export function threadGoesOn(run: Pick<CloudRun, 'status' | 'threadState'>): 'wo
   return run.threadState === 'needs_you' || run.threadState === 'blocked' ? 'asks' : null
 }
 
+/** It has not begun: the tasks of its story wait for others, and it starts by itself when those are done. */
+export const waitsForWork = (run: Pick<CloudRun, 'status' | 'waitsFor'>): boolean => run.status === 'queued' && run.waitsFor.length > 0
+
 /** The words of a run's status: a run is running for the server from its thread's first word, also when that is "queued". */
-export function runStatusKey(run: Pick<CloudRun, 'status' | 'threadState'>): string {
+export function runStatusKey(run: Pick<CloudRun, 'status' | 'threadState' | 'waitsFor'>): string {
+  if (waitsForWork(run)) return 'specs.cloudRun.status.waiting'
   return RUN_STATUS_KEYS[waitsForTurn(run) ? 'queued' : run.status]
 }
 

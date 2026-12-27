@@ -54,6 +54,7 @@ import { TableStore, type MoveTarget, type TableClient, type TableSnapshot } fro
 import { PhasesDialog } from './PhasesDialog'
 import { RoadmapView, type ScheduleChange } from './RoadmapView'
 import { TableView, type TableRow } from './TableView'
+import { KindsNav } from './KindsNav'
 import { ViewsBar } from './ViewsBar'
 import { pickerKinds } from '../items/context-model'
 import { isStatusId, statusChange, statusChoices } from '../items/statuses'
@@ -86,7 +87,6 @@ export function storesFor(client: TableClient, scope: { orgId: string; projectId
 }
 
 /** The tab and the heading of each kind of view. */
-const KIND_TABS: Readonly<Record<ViewKind, string>> = { table: 'specs.views.kinds.table', board: 'specs.views.kinds.board', roadmap: 'specs.views.kinds.roadmap' }
 const KIND_TITLES: Readonly<Record<ViewKind, string>> = { table: 'specs.workItems.list.title', board: 'specs.views.kinds.board', roadmap: 'specs.views.kinds.roadmap' }
 const NO_SNAPSHOT: TableSnapshot = { status: 'ready', error: null, sections: [], total: null, truncated: false, cutOff: false, saving: new Set(), failure: null, bulkBusy: false }
 const noSubscribe = () => () => {}
@@ -534,22 +534,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             )}
             {props.headerActions}
             {csv && <ExportCsvButton status={csvExport.status} onRun={csvExport.run} />}
-            <nav aria-label={t('specs.views.kinds.label')}>
-              <ul data-specs-segments="compact" className="flex flex-wrap gap-0.5 border border-border bg-sunken">
-                {(['table', 'board', 'roadmap'] as const).map((k) => (
-                  <li key={k}>
-                    <ShellLink
-                      href={`${workItemsPath(org.slug, project.key, k)}${kindSearch}`}
-                      aria-current={k === kind ? 'page' : undefined}
-                      className={`inline-flex min-h-8 items-center px-2.5 text-label-sm font-medium no-underline ${k === kind ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
-                      data-view-kind={k}
-                    >
-                      {t(KIND_TABS[k])}
-                    </ShellLink>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+            <KindsNav orgSlug={org.slug} projectKey={project.key} current={kind} search={kindSearch} />
           </div>
         )}
       </div>

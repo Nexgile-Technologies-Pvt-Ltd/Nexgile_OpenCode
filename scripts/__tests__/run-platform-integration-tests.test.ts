@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { join, relative } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { findIntegrationTests, jobsOf, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, RUNS_ALONE, SECRET_GUARD_FILE_VAR, secretsToFind, shardOf, testCommand, TRACE_CAPTURE_FILE_VAR, turnsOf } from '../run-platform-integration-tests.ts'
+import { findIntegrationTests, jobsOf, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, LONG_FILES, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, RUNS_ALONE, SECRET_GUARD_FILE_VAR, secretsToFind, shardOf, testCommand, TRACE_CAPTURE_FILE_VAR, turnsOf } from '../run-platform-integration-tests.ts'
 import { SECRET_GUARD_FILE_VAR as HELPER_VAR } from '../../apps/platform-api/test/helpers/secret-guard.ts'
 import { LOG_CAPTURE_FILE_VAR as LOGGER_VAR } from '../../apps/platform-api/src/observability/logger.ts'
 import { TRACE_CAPTURE_FILE_VAR as TRACER_VAR } from '../../apps/platform-api/src/observability/tracing.ts'
@@ -64,11 +64,23 @@ describe('test:platform runner', () => {
     const files = findIntegrationTests()
     const shards = ['1/3', '2/3', '3/3'].map((shard) => shardOf(files, shard))
     expect(shards.flat().sort()).toEqual(files)
-    expect(Math.max(...shards.map((s) => s.length)) - Math.min(...shards.map((s) => s.length))).toBeLessThanOrEqual(1)
     expect(shardOf(files, undefined)).toEqual(files)
     for (const shard of ['0/2', '3/2', '1', '', 'a/b', '1/0']) expect(() => shardOf(files, shard)).toThrow('--shard is <i>/<n>')
     const listed = await run({}, ['--list', '--shard=2/3'])
     expect(listed.stdout.trim().split('\n')).toEqual(shards[1]!)
+  })
+
+  test('--shard: the longest files are divided first, so that no part takes much longer than another', () => {
+    const files = findIntegrationTests()
+    // a file that was renamed or taken away leaves the list too
+    expect(Object.keys(LONG_FILES).filter((file) => !files.includes(file))).toEqual([])
+    const parts = Array.from({ length: 8 }, (_, i) => shardOf(files, `${i + 1}/8`))
+    for (const part of parts) expect(part).toEqual(files.filter((file) => part.includes(file)))
+    const longest = Object.entries(LONG_FILES).sort(([, a], [, b]) => b - a).slice(0, 8).map(([file]) => file)
+    expect(parts.map((part) => part.filter((file) => longest.includes(file)).length)).toEqual([1, 1, 1, 1, 1, 1, 1, 1])
+    // the other files take 14 seconds on average
+    const minutes = parts.map((part) => part.reduce((sum, file) => sum + (LONG_FILES[file] ?? 14), 0) / 60)
+    expect(Math.max(...minutes) - Math.min(...minutes)).toBeLessThan(1)
   })
 
   test('--jobs: one file at a time without it; anything but a number is refused', () => {

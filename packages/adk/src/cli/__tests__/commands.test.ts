@@ -319,6 +319,15 @@ describe('build', () => {
 describe('files are written whole or not at all', () => {
   const root = process.getuid?.() === 0
 
+  onUnix('a pipe or a device is no place for a file, and stays what it is', async () => {
+    refund(join(cwd, 'p'))
+    const pipe = join(cwd, 'pipe')
+    expect(spawnSync('mkfifo', [pipe]).status).toBe(0)
+    const { exit, error } = await call('build', 'p', '--out', 'pipe')
+    expect({ exit, error }).toEqual({ exit: 1, error: 'Cannot write pipe: this is a device or a pipe, and no file. Name a file.\n' })
+    expect(statSync(pipe).isFIFO()).toBe(true)
+  })
+
   onUnix('a folder in which nobody may write', async () => {
     refund(join(cwd, 'p'))
     mkdirSync(join(cwd, 'locked'))

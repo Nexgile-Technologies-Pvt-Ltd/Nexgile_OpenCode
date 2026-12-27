@@ -10,9 +10,9 @@ import { SPECS_PAGE } from './specs-styles'
 // Standalone file viewers have no project tabs.
 type ProjectPage = Extract<SpecsRoute, { key: string }>['page']
 const pageTabs: Record<ProjectPage, ProjectTab | null> = {
-  project: 'specs', spec: 'specs', contract: 'specs', specImpact: 'specs',
+  project: 'specs', spec: 'specs', contract: 'specs', specImpact: 'specs', specPlan: 'specs',
   programme: 'programme', programmeReleases: 'programme', programmeRelease: 'programme', programmeWeeks: 'programme', programmeWeek: 'programme',
-  items: 'items', item: 'items', projectRequests: 'items', projectRequest: 'items', urgentFixes: 'items', urgentFix: 'items',
+  items: 'items', epics: 'items', item: 'items', projectRequests: 'items', projectRequest: 'items', urgentFixes: 'items', urgentFix: 'items',
   tests: 'tests', testCase: 'tests', testRuns: 'tests', testRun: 'tests', testBugs: 'tests', testBug: 'tests',
   testLinks: 'tests', aiTestSets: 'tests', aiTestSet: 'tests',
   feedback: 'feedback', feedbackItem: 'feedback', themes: 'feedback', theme: 'feedback', compareCases: 'feedback',
@@ -41,7 +41,7 @@ export function SpecsPageBoundary({ route, children }: { route: SpecsRoute; chil
     if (!frame || frame.org !== org || frame.key !== key || route.page === 'documentFile' || route.page === 'knowledgeFile') return null
     return frame.render(tab)
   }, [frame, key, org, route.page, tab])
-  // Documents, contracts and Impact share a live editor. Keep it mounted within the same spec.
+  // Documents, contracts, Impact and Plan share a live editor. Keep it mounted within the same spec.
   const page = 'specSlug' in route ? 'spec' : route.page
   return (
     <PublishFrame.Provider value={publish}>

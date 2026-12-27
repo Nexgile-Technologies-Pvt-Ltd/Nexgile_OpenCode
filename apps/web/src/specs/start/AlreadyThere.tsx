@@ -1,0 +1,161 @@
+/**
+ * "What is there already?" (docs/cloud/home.md): only the idea, code, documents, or both of these. What a person picks opens
+ * the one question that belongs to it. Everybody may give files; a repository and a place of a document system are for those
+ * who may connect one, and the others read who that is.
+ */
+import { useEffect, useId, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Check, FileText, FolderSync, GitBranch, Lightbulb } from 'lucide-react'
+import type { KnowledgeConnection, SpecProjectListItem, SpecProjectRepository } from '@nexgile/platform-client'
+import { canInstallApp } from '../../cloud/agents/agents-model'
+import { AttachButton, AttachedFiles } from '../../cloud/agents/ChatFiles'
+import { CodePicker } from '../../cloud/agents/CodePicker'
+import type { ChatRepository } from '../../cloud/agents/repository-search'
+import type { ChatFiles } from '../../cloud/agents/use-chat-files'
+import { formatList } from '../../format'
+import { nameProps } from '../../shell/display'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useKnownSession } from '../../shell/session'
+import { ShellLink } from '../../shell/ShellLink'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { choosable } from '../knowledge/choose-model'
+import { KNOWLEDGE_ACCEPT } from '../knowledge/model'
+
+export type Already = 'code' | 'documents'
+
+const CHOICES = [
+  { value: null, name: 'specs.start.already.idea', does: 'specs.start.already.ideaDoes', Icon: Lightbulb },
+  { value: 'code', name: 'specs.start.already.code', does: 'specs.start.already.codeDoes', Icon: GitBranch },
+  { value: 'documents', name: 'specs.start.already.documents', does: 'specs.start.already.documentsDoes', Icon: FileText },
+] as const
+
+export function AlreadyThere({ value, disabled, hasPlaces, onChange }: {
+  value: readonly Already[]
+  disabled: boolean
+  /** Pages of a document system can be read where they are. */
+  hasPlaces: boolean
+  onChange(value: readonly Already[]): void
+}) {
+  const { t } = useTranslation()
+  return (
+    <fieldset className="spec-already" disabled={disabled}>
+      <legend>{t('specs.start.already.title')}</legend>
+      <div>
+        {CHOICES.map(({ value: one, name, does, Icon }) => {
+          const isOn = one === null ? value.length === 0 : value.includes(one)
+          return (
+            <button
+              key={name} type="button" aria-pressed={isOn} data-already={one ?? 'idea'}
+              onClick={() => onChange(one === null ? [] : isOn ? value.filter(other => other !== one) : [...value, one])}
+            >
+              {isOn ? <Check aria-hidden="true" className="size-4" /> : <Icon aria-hidden="true" className="size-4" />}
+              <span>
+                <b>{t(name)}</b>
+                <small>{t(one === 'documents' && !hasPlaces ? 'specs.start.already.filesDoes' : does)}</small>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </fieldset>
+  )
+}
+
+/** Whether the person may connect a repository to it (`repositories.manage`); a new project is their own. */
+export const mayConnectCode = (project: SpecProjectListItem | null): boolean => project === null || project.myRole === 'owner' || project.myRole === 'admin'
+
+export function CodeThere({ client, project, value, disabled, onChange }: {
+  client: SpecsClient
+  /** null: a new one. */
+  project: SpecProjectListItem | null
+  value: ChatRepository | null
+  disabled: boolean
+  onChange(value: ChatRepository | null): void
+}) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const userId = useKnownSession().session?.user.id
+  const [connected, setConnected] = useState<{ projectId: string; items: readonly SpecProjectRepository[] } | null>(null)
+  const projectId = project?.id
+  useEffect(() => {
+    if (!projectId) return
+    let isLeft = false
+    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId }, query: {} }).then(
+      ({ items }) => { if (!isLeft) setConnected({ projectId, items }) },
+      () => { if (!isLeft) setConnected({ projectId, items: [] }) },
+    )
+    return () => { isLeft = true }
+  }, [client, org.orgId, projectId])
+  const items = useMemo(() => (projectId && connected?.projectId === projectId ? connected.items : []), [projectId, connected])
+  const there = useMemo(() => items.map(one => one.gitRepositoryId), [items])
+  const names = formatList(items.map(one => one.fullName))
+  const without = items.length > 0 ? { name: t('specs.start.code.enough'), does: t('specs.start.code.enoughDoes') } : { name: t('specs.start.code.later'), does: t('specs.start.code.laterDoes') }
+  const isRead = !projectId || connected?.projectId === projectId
+  return (
+    <fieldset className="spec-there" disabled={disabled} data-spec-code="">
+      {items.length > 0 && <p className="chat-note" data-spec-code-there="">{t('specs.start.code.reads', { count: items.length, names })}</p>}
+      {userId && mayConnectCode(project)
+        ? <CodePicker orgId={org.orgId} orgSlug={org.slug} userId={userId} value={value} onChange={onChange} mayConnect={canInstallApp(org.role)} without={without} leftOut={there} />
+        : isRead && project && value && !there.includes(value.id)
+          ? <p className="chat-note" data-spec-code-not-here="">{t('specs.start.code.notHere', { name: value.fullName, project: project.name })}</p>
+          : isRead && items.length === 0 && <p className="chat-note">{t('specs.start.code.ask')}</p>}
+    </fieldset>
+  )
+}
+
+export function DocumentsThere({ client, files, disabled, isInProject, hasPlaces, mayConnect, places, onPlace }: {
+  client: SpecsClient
+  files: ChatFiles
+  disabled: boolean
+  isInProject: boolean
+  /** The organisation can connect a document system. */
+  hasPlaces: boolean
+  /** May choose what a connection copies (`useCanConnectPlaces`). */
+  mayConnect: boolean
+  /** Chosen here just now; their files are copied. */
+  places: ReadonlyArray<{ id: string; name: string }>
+  onPlace(connectionId: string): void
+}) {
+  const { t, i18n } = useTranslation()
+  const { orgId, slug } = useCurrentOrg()
+  const id = useId()
+  const [connections, setConnections] = useState<readonly KnowledgeConnection[] | null>(null)
+  useEffect(() => {
+    if (!mayConnect) return
+    let isLeft = false
+    client.call('specs.knowledgeConnections.list', { params: { orgId } }).then(
+      (answer) => { if (!isLeft) setConnections(choosable(answer.connections, i18n.language || 'en').filter(one => one.state !== 'paused')) },
+      () => { if (!isLeft) setConnections(null) },
+    )
+    return () => { isLeft = true }
+  }, [client, orgId, mayConnect, i18n.language])
+  return (
+    <fieldset className="spec-there" disabled={disabled} data-spec-documents="">
+      <div className="spec-row">
+        <AttachButton files={files} accept={KNOWLEDGE_ACCEPT} label={t('specs.start.documents.add')} />
+        <p className="chat-note">{t(isInProject ? 'specs.start.documents.hintProject' : 'specs.start.documents.hint')}</p>
+      </div>
+      <AttachedFiles files={files} />
+      {hasPlaces && !mayConnect && <p className="chat-note">{t('specs.start.documents.askPlaces')}</p>}
+      {mayConnect && connections !== null && (
+        <div role="group" aria-labelledby={`${id}-places`} className="spec-places">
+          <p id={`${id}-places`}>{t('specs.start.documents.places')}</p>
+          {connections.map(one => (
+            <button key={one.id} type="button" className="chat-tool" onClick={() => onPlace(one.id)} data-spec-place={one.kind}>
+              <FolderSync aria-hidden="true" className="size-4" />
+              <span {...nameProps(one.name, 60)} />
+            </button>
+          ))}
+          <ShellLink href={`/o/${encodeURIComponent(slug)}/settings/connections`} className="font-medium underline underline-offset-2">
+            {t(connections.length === 0 ? 'specs.start.documents.connect' : 'specs.start.documents.connectMore')}
+          </ShellLink>
+        </div>
+      )}
+      {places.length > 0 && (
+        <ul className="spec-copying" aria-label={t('specs.start.documents.copying')}>
+          {places.map(one => <li key={one.id}><FolderSync aria-hidden="true" className="size-4" /><span {...nameProps(one.name, 60)} /><small>{t('specs.start.documents.isCopied')}</small></li>)}
+        </ul>
+      )}
+    </fieldset>
+  )
+}

@@ -54,6 +54,49 @@ describe('a test, Start and Stop', () => {
     expect(await history(items[0]!, 'tracker')).toEqual([])
   })
 
+  test('before the two are kept in step the test says what the first sending would be, and one Start turns both on', async () => {
+    const { id, keys, items } = await shop([{ title: 'Refunds', status: 'In Progress', item: { title: 'Refunds within 14 days' } }, { title: 'Pay later' }, { title: 'Gift cards', item: { title: 'Gift cards for friends', status: 'ready' } }], {}, 'cloud', false)
+    expect(await told(id)).toEqual([])
+    const titles = [`${keys[0]} title: Refunds > Refunds within 14 days`, `${keys[2]} title: Gift cards > Gift cards for friends`]
+    expect((await told(id, ['title'])).toSorted()).toEqual(titles)
+    expect((await told(id, ['status', 'title'])).filter((line) => line.includes('title')).toSorted()).toEqual(titles)
+    // looking stores nothing
+    expect(await settings(id)).toMatchObject({ on: false, pairs: { all: 0 }, sending: { on: false, waiting: 0 }, owners: { title: 'none' } })
+    expect((await app.call(P.owner, 'GET', `${syncPath(id)}/changes?sends=phase`)).status).toBe(400)
+
+    const sync = { on: true, owners: { title: 'nexgile', status: 'jira' } }
+    // what is refused leaves everything as it was: the token, a right that only the new choice needs, and Start with both kept apart
+    expect((await start(id, { credential: { token: `nobody-${crypto.randomUUID()}` }, sync })).status).toBe(400)
+    writerIn(cloud, { without: ['TRANSITION_ISSUES'] })
+    const lacks = await start(id, { credential: { token: writerTokens.cloud }, sync: { on: true, owners: { status: 'nexgile' } } })
+    expect([lacks.status, lacks.body.error.details[0].rights]).toEqual([400, ['TRANSITION_ISSUES']])
+    writerIn(cloud)
+    const apart = await start(id, { credential: { token: writerTokens.cloud }, sync: { on: false, owners: { title: 'nexgile' } } })
+    expect([apart.status, apart.body.error.details]).toEqual([409, { reason: 'sync_off' }])
+    expect(await settings(id)).toMatchObject({ on: false, sending: { on: false, writer: null }, owners: { title: 'none', status: 'none' } })
+    expect(cloud.writes).toEqual([])
+
+    expect(await started(id, { credential: { token: writerTokens.cloud }, sync })).toMatchObject({ on: true, sending: { on: true }, owners: { title: 'nexgile', status: 'jira' } })
+    await settle()
+    expect(keys.map((key) => cloud.see(key).title)).toEqual(['Refunds within 14 days', 'Pay later', 'Gift cards for friends'])
+    expect(cloud.writes.map((write) => write.what)).toEqual(['edit', 'edit'])
+    expect(await read(items[0]!)).toMatchObject({ title: 'Refunds within 14 days', status: 'in_progress', ticket: { sends: ['title'], sets: ['status'], sending: true } })
+    // the choice of a field is looked at before it is saved here, too: of a field that Jira set nothing is known
+    expect(await told(id, ['title'])).toEqual([])
+    expect(await told(id, ['title', 'dueDate'])).toEqual([])
+    // off again, the pairs that are there are the ones that would be sent; following the tickets again does not send again
+    await set(id, { on: false })
+    expect((await settings(id)).sending).toMatchObject({ on: false, writer: { setBy: expect.any(String) } })
+    await patch(items[1]!, { title: 'Pay in 30 days' })
+    expect(await told(id, ['title'])).toEqual([`${keys[1]} title: Pay later > Pay in 30 days`])
+    await set(id, { on: true })
+    await settle()
+    expect(cloud.see(keys[1]!).title).toBe('Pay later')
+    await started(id, {})
+    await settle()
+    expect(cloud.see(keys[1]!).title).toBe('Pay in 30 days')
+  })
+
   test('Stop counts before the next call, also between two calls for one ticket, and leaves both sides as they are', async () => {
     writerIn(cloud)
     const { id, keys, items } = await shop([{ title: 'One' }, { title: 'Two' }, { title: 'Three' }], { status: 'nexgile', title: 'nexgile' })

@@ -1,34 +1,41 @@
 /**
  * The one box of the first page: a person writes what they want to get done, and the button leads to the product that fits
- * the words (`suggest-product.ts`). Enter starts, Shift+Enter is a new line. The words travel in the tab's memory only
- * (`draft.ts`).
+ * the words (`suggest-product.ts`). Enter starts, Shift+Enter is a new line. Files and the repository it is about can be
+ * given here already. All of it travels in the tab's memory only (`draft.ts`).
  */
-import { useId, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { ArrowRight, GitBranch } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { AttachButton, AttachedFiles } from '../cloud/agents/ChatFiles'
+import { CodePicker } from '../cloud/agents/CodePicker'
+import type { ChatRepository } from '../cloud/agents/repository-search'
+import type { ChatFiles } from '../cloud/agents/use-chat-files'
 import { navigateShell } from '../shell/router'
-import { handOver } from './draft'
+import { handOver, type HomeDraft } from './draft'
 import { PRODUCTS, startPath } from './products'
-import { isAboutCode, type HomeProduct } from './suggest-product'
+import type { HomeProduct } from './suggest-product'
 
 /** What an agent takes as one message (`AGENT_CHAT_LIMITS.messageChars` is less than a spec's description may be). */
 export const START_TEXT_MAX = 10_000
 
-export function StartBox({ orgSlug, text, onText, product, slim, hasCode }: {
+export function StartBox({ orgSlug, draft, files, code, onText, product, slim }: {
   orgSlug: string
-  text: string
+  draft: HomeDraft
   onText(text: string): void
-  /** The product that fits the words; null while there are none. */
+  files: ChatFiles
+  /** Where the repository is chosen; null while there is none to choose and the person may not connect one. */
+  code: { orgId: string; userId: string; mayConnect: boolean; onChoose(repository: ChatRepository | null): void } | null
+  /** The product that fits; null while there is nothing to start with. */
   product: HomeProduct | null
   /** One line high, below the things that wait. */
   slim: boolean
-  /** The organisation connected repositories: a task about code is asked where it is. */
-  hasCode: boolean
 }) {
   const { t } = useTranslation()
   const id = useId()
   const box = useRef<HTMLTextAreaElement>(null)
   const words = product ? PRODUCTS[product] : null
+  const { text } = draft
+  const [isCodeOpen, setCodeOpen] = useState(false)
   useLayoutEffect(() => {
     // the box is as high as its words, up to ten lines
     const area = box.current
@@ -39,7 +46,7 @@ export function StartBox({ orgSlug, text, onText, product, slim, hasCode }: {
 
   const start = () => {
     if (product === null) return box.current?.focus()
-    handOver(product, orgSlug, { text, isWhereAsked: hasCode && isAboutCode(text) })
+    handOver(product, orgSlug, draft)
     navigateShell(startPath(orgSlug, product))
   }
   const onSubmit = (event: FormEvent) => {
@@ -52,7 +59,7 @@ export function StartBox({ orgSlug, text, onText, product, slim, hasCode }: {
     start()
   }
   return (
-    <form onSubmit={onSubmit} className="home-box" data-slim={slim || undefined} data-home-box="">
+    <form onSubmit={onSubmit} className="home-box" data-slim={slim || undefined} data-home-box="" {...(slim ? {} : files.drop)}>
       <label htmlFor={id} className="sr-only">{t('web.home.box.label')}</label>
       <textarea
         ref={box} id={id} rows={1} value={text} maxLength={START_TEXT_MAX} dir="auto"
@@ -60,13 +67,30 @@ export function StartBox({ orgSlug, text, onText, product, slim, hasCode }: {
         aria-describedby={`${id}-reason`}
         onChange={event => onText(event.target.value)} onKeyDown={onKeyDown}
       />
+      {!slim && <AttachedFiles files={files} />}
       <div className="home-box-foot">
+        {!slim && (
+          <div className="home-box-tools">
+            <AttachButton files={files} />
+            {code && (
+              <button type="button" className="chat-tool" data-on={draft.repository ? '' : undefined} aria-expanded={isCodeOpen} aria-controls={`${id}-code`} onClick={() => setCodeOpen(now => !now)} data-home-code="">
+                <GitBranch aria-hidden="true" className="size-4" />
+                <span>{draft.repository?.fullName ?? t('cloud.start.code.add')}</span>
+              </button>
+            )}
+          </div>
+        )}
         <p id={`${id}-reason`} role="status" data-home-reason={product ?? ''}>{words ? t(words.reason) : slim ? '' : t('web.home.box.hint')}</p>
         <button type="submit" className="home-button" data-area={product ?? 'agents'} data-home-start="">
           {words ? t(words.start) : t('web.home.box.start')}
           <ArrowRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
         </button>
       </div>
+      {!slim && code && (
+        <div id={`${id}-code`} className="home-box-code" hidden={!isCodeOpen}>
+          {isCodeOpen && <CodePicker orgId={code.orgId} orgSlug={orgSlug} userId={code.userId} value={draft.repository ?? null} onChange={code.onChoose} mayConnect={code.mayConnect} />}
+        </div>
+      )}
     </form>
   )
 }

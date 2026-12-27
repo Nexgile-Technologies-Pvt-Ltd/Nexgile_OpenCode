@@ -54,6 +54,8 @@ const memberId = (userId: string) => `nexgile:user:${userId}`
 
 /** Rows of one statement. */
 const PRINCIPALS_AT_ONCE = 5_000
+/** From so many principals on, the connection plans its statements anew (`storePrincipals`). */
+const MANY_PRINCIPALS = 1_000
 
 const uuids = (ids: Iterable<string>) => textArray([...new Set(ids)])
 
@@ -91,6 +93,9 @@ export async function storePrincipals(tx: OrgTx, sourceId: string, principals: r
       select id, external_id as "externalId" from known union all select id, external_id from told`
     for (const row of stored) ids.set(row.externalId, row.id)
   }
+  // Each member of a group, and each reader of a list, is checked against this table by a plan that the connection keeps.
+  // One from when the table was small reads all of it: 50,000 people took a minute, more than a statement may.
+  if (all.length >= MANY_PRINCIPALS) await tx.named('knowledge.readers.plan_anew')`discard plans`
   return ids
 }
 

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { build, type Rollup } from 'vite'
-import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, namedAs, shellModules, splitMessages, webLocaleSplit, type GraphModule } from '../locale-split'
+import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, namedAs, shellModules, splitMessages, studioTextsNobodyNames, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 
@@ -82,6 +82,12 @@ describe('splitMessages', () => {
     expect(Object.keys(parts.studio)).toEqual(['common.save', 'studio.a', 'studio.both', 'studio.app'])
     expect(Object.keys(parts.specs)).toEqual(['specs.a', 'studio.both'])
     expect(Object.keys(parts.app)).toEqual(['common.save', 'studio.app', 'studio.unnamed'])
+  })
+
+  test('a text of Studio that no module names is said, so that no page shows its key', () => {
+    const messages = { 'specs.unnamed': 'By nobody', 'studio.a': 'A', 'studio.did.one': 'One', 'studio.did.two_other': 'Two', 'studio.who.title': 'Title' }
+    expect(studioTextsNobodyNames(messages, ["t('studio.a')", 't(`studio.did.${what}`)', "const words = 'studio'; t(`${words}.who.title`)"])).toEqual(['studio.who.title'])
+    expect(studioTextsNobodyNames(messages, ["t('studio.a')", "'studio.did.' + what", "t('studio.who.title')"])).toEqual([])
   })
 
   test('code that only looks like a key (a property path, a sentence) names nothing', () => {

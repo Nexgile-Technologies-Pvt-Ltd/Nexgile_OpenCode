@@ -1,6 +1,6 @@
 /** Tries and tests of a draft in the Runtime "Scenarios" (prepare.ts), looked at until they are over or wait for a person. */
 import type { TryResult, TrySaid, TryStep } from '../../packages/agent-spec/src/studio-link/index.ts'
-import { owner } from './people.ts'
+import { owner, type Person } from './people.ts'
 import { must, short } from './scenario.ts'
 import { at, project, studio, type TextFile } from './studio.ts'
 
@@ -63,13 +63,12 @@ export interface Report {
   counts: { cases: number; runs: number }
   notPassed: Array<{ id: string; passed: number; runs: number; why: string | null }>
 }
-/** Runs the tests of a new project in an area of the Runtime, and answers with their report. */
-export async function runTests(files: TextFile[], area: string, limitMs = 270_000): Promise<Report> {
-  const by = await owner()
-  const { id } = await project(files)
-  await by.take(await at(id, '/test-runs'), { method: 'POST', body: { version: 1, runtimeId: await runtimeId(), area } })
+/** Runs the tests of a version in an area of the Runtime, as the page "Releases" does it, and answers with their report. */
+export async function testProject(id: string, version: number, area: string, { by = owner(), limitMs = 270_000 }: { by?: Promise<Person>; limitMs?: number } = {}): Promise<Report> {
+  const who = await by
+  await who.take(await at(id, '/test-runs'), { method: 'POST', body: { version, runtimeId: await runtimeId(), area } })
   for (const end = Date.now() + limitMs; ;) {
-    const page = await by.take<{ report: Report | null; tests: { last: { state: string; message: string | null } | null } }>(await at(id, '/release'))
+    const page = await who.take<{ report: Report | null; tests: { last: { state: string; message: string | null } | null } }>(await at(id, '/release'))
     if (page.report) return page.report
     const { state = '', message = '' } = page.tests.last ?? {}
     must(state !== 'failed' && state !== 'stopped', `the tests gave no report: ${message}`)
@@ -77,6 +76,7 @@ export async function runTests(files: TextFile[], area: string, limitMs = 270_00
     await Bun.sleep(1_000)
   }
 }
+export const runTests = async (files: TextFile[], area: string): Promise<Report> => testProject((await project(files)).id, 1, area)
 
 export const valueOf = (value: TryStep['input']): any => (value && 'value' in value ? value.value : value)
 /** What the tools of a try gave, from those whose id fits: a read of an agent stands inside its step. */

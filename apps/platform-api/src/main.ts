@@ -75,6 +75,7 @@ import { registerStandardsJobs, standardsSweepEnv, startStandards } from './stan
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { startProjectMembers } from './specs/members.ts'
 import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
+import { scopeOn } from './specs/scope/flag.ts'
 import { registerFindingResolver } from './specs/finding-access.ts'
 import { registerWorkItemResolver } from './specs/work-items/records.ts'
 import { createAttachmentMetrics, registerAttachmentJobs, registerAttachmentResolver, specAttachmentHooks } from './specs/attachments.ts'
@@ -133,6 +134,7 @@ import { handoffEnvOf } from './handoff/env.ts'
 import { registerHandoffJobs } from './handoff/dispatcher.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
+import { watchWaitingRuns } from './handoff/stories.ts'
 import { registerHandoffEventSink } from './handoff/sync.ts'
 import { registerAgentChatResolver } from './specs/agent-chat/handlers.ts'
 import { configureAgentChat, agentChatEnvOf } from './specs/agent-chat/env.ts'
@@ -197,6 +199,7 @@ import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
 import { commentsOnOf } from './trackers/comments.ts'
 import { registerTrackerRemovalJob } from './trackers/removal.ts'
 import { registerTrackerResolver } from './trackers/routes.ts'
+import { registerTrackerLevelsJobs } from './trackers/levels/jobs.ts'
 import { registerTrackerSendingJobs } from './trackers/send/jobs.ts'
 import { registerTrackerSyncJobs } from './trackers/sync/jobs.ts'
 import { sendingEnabled, syncEnabled } from './trackers/sync/routes.ts'
@@ -469,6 +472,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerHandoffClaimCheck()
   const removeHandoffSink = registerHandoffEventSink()
   deps.lifecycle.onShutdown('handoff.event_sink', async () => removeHandoffSink())
+  // the run of a story starts when the work it waits for is done
+  watchWaitingRuns()
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -919,14 +924,17 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       syncMetrics: { changes: metrics.trackerChanges, checks: metrics.trackerWebhookChecks },
     })
     // JSY-2.2: what a person or an agent changed in a work item is sent to its ticket
-    registerTrackerSendingJobs(registry, {
+    const trackerSending = {
       connections: deps.knowledgeConnections,
       auditSink: deps.auditSink,
       publicUrl: config.publicUrl,
-      enabled: (orgId) => sendingEnabled(deps, orgId),
-      onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+      enabled: (orgId: string) => sendingEnabled(deps, orgId),
+      onActivityJob: (subscriber: string) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
       sends: metrics.trackerSends,
-    })
+    }
+    registerTrackerSendingJobs(registry, trackerSending)
+    // the tickets of a whole spec: one for the spec, one for each requirement and one for each work item
+    registerTrackerLevelsJobs(registry, { ...trackerSending, check: specsCheckOf(deps), scope: (orgId, userId) => scopeOn(deps.flags, orgId, userId) })
     // DSI-5: the files in Figma whose frames requirements show, asked for when they are due or their webhook says so
     registerFigmaJobs(registry, () => ({
       connections: deps.knowledgeConnections,

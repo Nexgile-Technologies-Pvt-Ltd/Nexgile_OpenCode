@@ -13,6 +13,7 @@
  * - A phone (320 px), the keyboard, axe in both themes, reload and back.
  */
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -555,11 +556,15 @@ test('somebody without a Runtime tries a draft in ours: the real program, from t
     await field(page, 'letterId').fill('letter-1')
     await field(page, 'customerId').fill('cus-1004')
     await field(page, 'letter').fill('The lamp of inv-1012 arrived broken, pay back 500.01 euros. 💶')
-    const began = Date.now()
-    await startButton(page).click()
-    await expect(page.locator('[data-try-step]').first()).toBeVisible({ timeout: 5_000 })
-    test.info().annotations.push({ type: 'first step', description: `${Date.now() - began} ms` })
-    expect(Date.now() - began).toBeLessThan(5_000)
+    // With the machine to itself (support/alone.ts): the Runtime of this test shares the machine with the other worker's test
+    const { value: firstStep } = await alone(async () => {
+      const began = Date.now()
+      await startButton(page).click()
+      await expect(page.locator('[data-try-step]').first()).toBeVisible({ timeout: 15_000 })
+      return Date.now() - began
+    })
+    test.info().annotations.push({ type: 'first step', description: `${firstStep} ms` })
+    expect(firstStep).toBeLessThan(5_000)
 
     // two days are over when the person says so, and the approval is asked on the same page
     await stepOf(page, 'rest').locator('[data-go-on]').click()

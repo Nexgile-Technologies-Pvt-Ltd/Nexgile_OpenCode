@@ -16,7 +16,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { EntraClientId, EntraPem, EntraSecret, EntraTenant } from './entra.ts'
 import { ConfluenceCloudCredential } from './knowledge-connections.ts'
-import { TrackerSyncResult } from './specs-tracker-sync.ts'
+import { TrackerSyncBody, TrackerSyncResult } from './specs-tracker-sync.ts'
 import { WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WORK_ITEM_TICKET_FIELDS, WORK_ITEM_TICKET_KINDS, WORK_ITEM_TICKET_PROBLEMS, WorkItem, WorkItemKey } from './specs-work-items.ts'
 
 export const TRACKER_SENDING_LIMITS = {
@@ -58,6 +58,16 @@ export const TrackerChanges = z.strictObject({
   moreProblems: z.boolean(),
 })
 export type TrackerChanges = z.infer<typeof TrackerChanges>
+/** `sends`: the fields that are set here, with commas between them, as if they were saved. Without it, what is saved counts. */
+export const TrackerChangesQuery = z.strictObject({
+  sends: z
+    .string()
+    .max(200)
+    .transform((fields) => fields.split(',').filter(Boolean))
+    .pipe(z.array(z.enum(WORK_ITEM_TICKET_FIELDS).exclude(['phase'])).max(WORK_ITEM_TICKET_FIELDS.length))
+    .optional(),
+})
+export type TrackerChangesQuery = z.infer<typeof TrackerChangesQuery>
 
 /**
  * Who writes: the token of an account, or in Azure DevOps also an app of the tenant. An app that writes
@@ -73,8 +83,9 @@ export type TrackerWriterCredential = z.infer<typeof TrackerWriterCredential>
 /**
  * `credential`: who may write in the project. It is asked for here and nowhere before; without it the one that is stored
  * counts. One that lacks a right answers 400 `validation_failed` with `reason: 'rights_missing'` and `rights`.
+ * `sync`: saved with it, once the sign-in was accepted. So one Start turns on that both are kept in step, too.
  */
-export const TrackerSendingBody = z.strictObject({ credential: TrackerWriterCredential.optional(), credentialExpiresAt: Timestamp.nullable().optional() })
+export const TrackerSendingBody = z.strictObject({ credential: TrackerWriterCredential.optional(), credentialExpiresAt: Timestamp.nullable().optional(), sync: TrackerSyncBody.optional() })
 export type TrackerSendingBody = z.infer<typeof TrackerSendingBody>
 /** `writer=delete`: the token goes too, and nothing is sent for the connection's other projects any more. */
 export const TrackerSendingStopQuery = z.strictObject({ writer: z.enum(['keep', 'delete']).default('keep') })
@@ -119,7 +130,7 @@ export const SPECS_TRACKER_SENDING_ROUTES = {
     ...session,
   }),
   'specs.trackerSending.stop': defineRoute({ id: 'specs.trackerSending.stop', method: 'DELETE', path: `${PATH}/sending`, params: TrackerParams, query: TrackerSendingStopQuery, response: TrackerSyncResult, ...session }),
-  'specs.trackerSending.changes': defineRoute({ id: 'specs.trackerSending.changes', method: 'GET', path: `${PATH}/changes`, params: TrackerParams, response: TrackerChanges, ...session }),
+  'specs.trackerSending.changes': defineRoute({ id: 'specs.trackerSending.changes', method: 'GET', path: `${PATH}/changes`, params: TrackerParams, query: TrackerChangesQuery, response: TrackerChanges, ...session }),
   'specs.trackerSending.retry': defineRoute({ id: 'specs.trackerSending.retry', method: 'POST', path: `${PATH}/retry`, params: TrackerParams, response: TrackerSyncResult, ...session }),
   'specs.workItems.ticketTargets': defineRoute({ id: 'specs.workItems.ticketTargets', method: 'GET', path: ITEM, params: ItemParams, response: WorkItemTicketTargets, ...session }),
   'specs.workItems.makeTicket': defineRoute({ id: 'specs.workItems.makeTicket', method: 'POST', path: ITEM, params: ItemParams, body: MakeWorkItemTicketBody, response: WorkItem, status: 201, idempotency: 'supported', ...session }),

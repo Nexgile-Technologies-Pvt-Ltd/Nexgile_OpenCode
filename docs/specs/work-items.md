@@ -89,6 +89,43 @@ to the list itself are in the organisation's audit log (with counts, never the n
 for. An agent cannot start an item assigned to someone else unless it asks to take it over and its person may edit the
 item; the previous assignee is then told. People can always change the assignee.
 
+## Epic, story and task
+
+Teams that plan in epics and stories find them here without writing them down a second time:
+
+| In the spec | In the plan |
+| --- | --- |
+| The spec | An **epic** |
+| A requirement of `requirements.md`, or a line of a bug report | A **story**, with its acceptance criteria |
+| A step of `tasks.md` that has no steps under it | A **task**, which is a work item once the plan is approved |
+
+The levels are read from the documents each time, so the plan cannot say something else than the spec. A task belongs to
+the first requirement that its `_Requirements:` line names, or that a step above it names. One without any stands under
+**Tasks without a requirement**. A step with steps under it is a heading: its tasks say **Part of** it.
+
+- **On the spec**, **Plan** beside the documents shows the tree. Before `tasks.md` is approved it shows what the approval is
+  going to make (**Approve and create**); afterwards how far each story is. A new step gets its work item there with
+  **Create work items**, as in the document.
+- **On the project's Work items**, the view **Epics** lists the specs with how much of each is done, those with open work
+  first. An epic opens to its stories.
+- A story is done once all of its tasks are. Canceled tasks do not count. A story the team left out for now says
+  **Not now**, and nothing is made of it.
+
+### The plan in your tracker
+
+When the team plans in Jira or Azure DevOps, the epic, its stories and its tasks can be tickets there, each under the one
+above it. This needs a project of the tracker that is [copied here](jira.md) and to which
+[changes are sent](jira.md#changes-that-go-to-jira). The Plan page then has **Make them in Jira, too**:
+
+- **With the approval**: tick it beside **Approve and create**. The tickets are made as soon as the work items are there.
+- **Afterwards**: the card counts what is missing. **Make 6 tickets in Jira** makes it.
+- **Before anybody pressed Start** the card is a test. It shows how the first ticket would look and how many there would be,
+  and links to the page where an Owner or Admin starts it. Nothing is sent.
+
+Under **The epic becomes**, **A story becomes** and **A task becomes** you choose the type of ticket, or **No ticket**. Each line of
+the plan then links to its ticket. What a ticket says, what is not made and what happens when the tracker refuses one is under
+[Make a whole spec in Jira](jira.md#make-a-whole-spec-in-jira).
+
 ## Items and tasks.md
 
 A task line that has an item carries a line `_Item: NEX-12_` under it:
@@ -299,6 +336,28 @@ thread of one of your cloud workspaces: it moves the item to In progress, then t
 linked, and a person merges the pull request to make it Done. A run that is **Read only** answers in a comment and leaves the
 status alone. The dialog, the run panel, what the thread is told and
 the limits are in [run-in-cloud.md](run-in-cloud.md).
+
+### Hand stories to an agent
+
+On a spec's [plan](#epic-story-and-task), a person who may change work items checks the stories that should be built now;
+the next one nobody has begun is checked already. The card beside them asks who builds them:
+
+- **An agent in the cloud.** Each story is one run with one pull request that does all of its tasks
+  ([run-in-cloud.md](run-in-cloud.md#stories)). You choose after how many US dollars a story stops and asks you, and the card
+  says what all of them cost at most. When you have no workspace with the repository, one is made: its page shows what
+  the repository brings along, and once you trusted it you are back on the plan and the work begins. What you asked for
+  is kept in the browser tab meanwhile, so the address alone starts nothing.
+- **An agent on my computer.** The tasks are assigned to you, and the desktop app opens on the first one.
+- **My own coding agent.** Copies the request with the keys of the tasks, for an agent that is
+  [connected](connect-coding-agents.md).
+- **A colleague.** Assigns the tasks, which tells the person and sets it in a linked ticket. Somebody who has tasks of the spec
+  already is proposed.
+
+Tasks that belong to somebody else are taken over only after you said so on the card.
+
+A story whose tasks wait for tasks of another story starts by itself when those are done, which is when a person merged
+their pull request. Until then the plan says what it waits for. A story that an agent works on, or that is built and waits for
+its review, cannot be chosen.
 
 ## Notifications
 

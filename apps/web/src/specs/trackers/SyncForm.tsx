@@ -1,31 +1,38 @@
 /**
- * Which side sets each field of the work items and tickets of one project that are kept in step, what its priorities
- * mean, who its people are, which status a ticket gets, and which new tickets become work items (JSY-2). Presentation only: `SyncPage.tsx` reads and saves. A person who may not change it reads the
+ * What a person chooses for the work items and tickets of one project (JSY-2): which side decides about each field
+ * (`SyncOwners`), and (`SyncForm`) what its priorities mean, who its people are, which status a ticket gets, and which new
+ * tickets become work items. Presentation only: `SyncPage.tsx` reads and saves. A person who may not change it reads the
  * same rows with the choice as words. Names come from the tracker: they are shown as text.
  */
 import { useId, useMemo, useState } from 'react'
-import { trackerOwnersOf, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerFieldOwner, type TrackerSync, type WorkItemPriority } from '@nexgile/platform-client'
+import { trackerOwnersOf, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerFieldOwner, type TrackerSync, type WorkItemPriority, type WorkItemTicketField } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { FIELD_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
-import { Row, Section } from './parts'
-import { labelsProblem, nobodyYet, sameNames, sharedNames, type Member, type SyncDraft } from './sync-model'
+import { Choice, Row, Section } from './parts'
+import { isUsual, labelsProblem, nobodyYet, sameNames, sharedNames, USUAL_OWNERS, type Member, type SyncDraft } from './sync-model'
 import { useTrackerWords } from './words'
 
 /** People shown at first, and with each press of the button below them. */
 export const PEOPLE_STEP = 25
 
+/** What is built first, then how far it is. */
+const FIELDS = ['title', 'purpose', 'status', 'assignee', 'priority', 'dueDate', 'labels', 'phase'] as const satisfies readonly WorkItemTicketField[]
+/** The sides in the order they stand in. */
+const SIDES: readonly TrackerFieldOwner[] = ['nexgile', 'jira', 'none']
 const OWNER_KEYS: Readonly<Record<TrackerFieldOwner, string>> = { jira: 'specs.trackers.sync.owner.jira', nexgile: 'specs.trackers.sync.owner.nexgile', none: 'specs.trackers.sync.owner.none' }
 /** What a field needs to know of the tracker, under its name. */
 const FIELD_HINTS: Partial<Record<(typeof WORK_ITEM_TICKET_FIELDS)[number], string>> = {
   status: 'specs.trackers.sync.hint.status',
   title: 'specs.trackers.sync.hint.title',
+  purpose: 'specs.trackers.sync.hint.purpose',
   phase: 'specs.trackers.sync.hint.phase',
 }
 /** What a field needs to know where it is set here. */
 const SENT_HINTS: typeof FIELD_HINTS = {
   title: 'specs.trackers.sync.hint.titleSent',
+  purpose: 'specs.trackers.sync.hint.purpose',
   priority: 'specs.trackers.sync.hint.prioritySent',
   labels: 'specs.trackers.sync.hint.labelsSent',
 }
@@ -41,11 +48,43 @@ export interface SyncFormProps {
   onChange(change: Partial<SyncDraft>): void
 }
 
-export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncFormProps) {
+const isEditable = (view: TrackerSync): boolean => view.canManage && view.enabled && view.tracker.state !== 'disconnected'
+
+/** Who decides: one side for each field, so that the two never overwrite each other. */
+export function SyncOwners({ view, draft, busy, onChange }: Pick<SyncFormProps, 'view' | 'draft' | 'busy' | 'onChange'>) {
   const { t } = useTrackerWords(view.tracker.kind)
   const sentHints = view.tracker.kind === 'azure_devops' ? AZURE_SENT_HINTS : SENT_HINTS
+  const editable = isEditable(view)
+  return (
+    <Section name="owners" title={t('specs.trackers.sync.owners')} help={t('specs.trackers.sync.ownersHelp')}>
+      {editable && !view.on && !isUsual(draft.owners) && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-label-sm" data-sync-usual="">
+          <p className="min-w-0 flex-1 basis-60">{t('specs.trackers.sync.usual')}</p>
+          <SecondaryButton className="min-h-9" disabled={busy} onClick={() => onChange({ owners: USUAL_OWNERS })} data-sync-usual-use="">{t('specs.trackers.sync.useUsual')}</SecondaryButton>
+        </div>
+      )}
+      <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-background">
+        {FIELDS.map((field) => {
+          const name = t(FIELD_KEYS[field] as string)
+          const owner = draft.owners[field]
+          const hint = (owner === 'nexgile' ? sentHints : FIELD_HINTS)[field]
+          return (
+            <Row key={field} id={field} name={name} facts={[hint ? t(hint) : null]}>
+              {editable
+                ? <Choice label={t('specs.trackers.sync.ownerOf', { field: name })} value={owner} options={SIDES.filter((side) => trackerOwnersOf(field).includes(side)).map((side) => [side, t(OWNER_KEYS[side])] as const)} disabled={busy} onChange={(side) => onChange({ owners: { ...draft.owners, [field]: side } })} />
+                : <span className="wrap-anywhere">{t(OWNER_KEYS[owner])}</span>}
+            </Row>
+          )
+        })}
+      </ul>
+    </Section>
+  )
+}
+
+export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncFormProps) {
+  const { t } = useTrackerWords(view.tracker.kind)
   const [shown, setShown] = useState(PEOPLE_STEP)
-  const editable = view.canManage && view.enabled && view.tracker.state !== 'disconnected'
+  const editable = isEditable(view)
   const tickets = (count: number) => t('specs.trackers.tickets', { count, number: formatNumber(count, { locale }) })
   const choice = (label: string, value: string, options: ReadonlyArray<readonly [value: string, label: string]>, pick: (value: string) => void) =>
     editable ? (
@@ -69,20 +108,6 @@ export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncF
 
   return (
     <>
-      <Section name="owners" title={t('specs.trackers.sync.owners')} help={t('specs.trackers.sync.ownersHelp')}>
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-background">
-          {WORK_ITEM_TICKET_FIELDS.map((field) => {
-            const name = t(FIELD_KEYS[field] as string)
-            const hint = (draft.owners[field] === 'nexgile' ? sentHints : FIELD_HINTS)[field]
-            return (
-              <Row key={field} id={field} name={name} facts={[hint ? t(hint) : null]}>
-                {choice(t('specs.trackers.sync.ownerOf', { field: name }), draft.owners[field], trackerOwnersOf(field).map((owner) => [owner, t(OWNER_KEYS[owner])] as const), (owner) => onChange({ owners: { ...draft.owners, [field]: owner as TrackerFieldOwner } }))}
-              </Row>
-            )
-          })}
-        </ul>
-      </Section>
-
       {draft.owners.status === 'nexgile' && (
         <Section name="statuses" title={t('specs.trackers.sync.statuses')} help={t('specs.trackers.sync.statusesHelp')}>
           <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-background">

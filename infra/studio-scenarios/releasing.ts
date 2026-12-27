@@ -1,9 +1,9 @@
 /** Projects of the scenarios on their way to a release: the map approved, a test report, the second person, the signature. */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { StudioRelease, StudioReleaseDetails, StudioReleasePage, StudioSigning, StudioTestReport } from '@nexgile/platform-client'
+import { keySigner } from '@nexgile/agent-spec/release'
 import { reportOf, type ReportOptions } from '../../apps/platform-api/src/studio/releases/__tests__/releases-world.ts'
-import { RELEASE_KEY_FILE } from '../../scripts/agents-dev.ts'
 import { Person, WEB, type Answer } from './people.ts'
 import { must, short } from './scenario.ts'
 import { packageOf } from './shelf.ts'
@@ -97,8 +97,6 @@ export const approve = async (...of: Parameters<typeof approving>): Promise<Stud
 export const signingStep = async (method: string, rest: string, body: unknown, who: Person | Promise<Person> = boss()): Promise<Answer> => (await who).ask(`${await studio()}/signing${rest}`, { method, body })
 const setKey = async (body: Record<string, unknown>): Promise<StudioSigning> => ok(signingStep('POST', '/key', { instead: (await signing()).key?.id ?? null, ...body }), 'the new key')
 export const studioKey = (): Promise<StudioSigning> => setKey({ heldBy: 'studio', name: 'Scenarios' })
-/** The key of `agents:dev`, which the Runtimes of this machine know. Only its public half goes to Studio. */
-export const localKey = () => readFileSync(join(ROOT, 'infra/.data', RELEASE_KEY_FILE), 'utf8')
 export const customerKey = (publicKey: string, name = 'Kept by the customer'): Promise<StudioSigning> => setKey({ heldBy: 'customer', name, publicKey })
 
 /** `signature`: of a key that the customer keeps. */
@@ -112,6 +110,25 @@ export const sign = async (id: string, releaseId: string): Promise<StudioRelease
   if ((await signing()).key?.heldBy !== 'studio') await studioKey()
   return ok(signingRelease(id, releaseId), 'signing')
 })
+const KEYS = join(ROOT, 'infra/.data/scenarios/keys')
+/** Signs as a customer does it who keeps their own key, with one that the Runtime "Scenarios" trusts (prepare.ts). */
+export const signHere = (id: string, releaseId: string): Promise<StudioRelease> => alone(async () => {
+  const plain = (text: string) => text.replace(/\s/g, '')
+  const { key: now, older } = await signing(), known = new Set([...older, ...(now ? [now] : [])].map(({ publicKey }) => plain(publicKey)))
+  const next = readdirSync(KEYS).filter((name) => name.endsWith('.pem')).find((name) => !known.has(plain(readFileSync(join(KEYS, `${name}.pub`), 'utf8'))))
+  must(next, 'Studio knows every key of the scenarios: run infra/studio-scenarios/prepare.ts')
+  const key = await keySigner(readFileSync(join(KEYS, next), 'utf8'))
+  must(key.ok, `the key ${next} cannot be read`)
+  await customerKey(readFileSync(join(KEYS, `${next}.pub`), 'utf8'), next)
+  try {
+    const { toSign } = await ok<{ toSign: string }>(step(boss(), 'GET', id, `/releases/${releaseId}/statement`), 'the bytes to sign')
+    return await ok(signingRelease(id, releaseId, { signature: base64(await key.signer.sign(Buffer.from(toSign, 'base64'))) }), 'signing')
+  } finally {
+    await studioKey()
+  }
+})
+/** Of a release that `signHere` signed: the key is called like its file. */
+export const publicKeyOf = ({ published }: StudioRelease): string => readFileSync(join(KEYS, `${published!.key}.pub`), 'utf8')
 export async function fileOf(id: string, releaseId: string, who: Person | Promise<Person> = boss()): Promise<Uint8Array> {
   const by = await who
   const answer = await fetch(`${WEB}${await at(id, `/releases/${releaseId}/file`)}`, { headers: { cookie: by.cookies } })

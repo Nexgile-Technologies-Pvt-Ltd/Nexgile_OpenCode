@@ -7,17 +7,17 @@ import { nameProps } from '../../shell/display'
 import type { ChatFiles } from './use-chat-files'
 import './chat-parts.css'
 
-export function AttachButton({ files }: { files: ChatFiles }) {
+export function AttachButton({ files, label, accept }: { files: ChatFiles; label?: string; accept?: string }) {
   const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   return (
     <>
       <button type="button" className="chat-tool" onClick={() => input.current?.click()} data-chat-attach="">
         <Paperclip aria-hidden="true" className="size-4" />
-        {t('cloud.start.files.add')}
+        {label ?? t('cloud.start.files.add')}
       </button>
       <input
-        ref={input} type="file" multiple hidden data-chat-files-input=""
+        ref={input} type="file" multiple hidden accept={accept} data-chat-files-input=""
         onChange={(event) => {
           files.add([...(event.target.files ?? [])])
           // The same file can be chosen again after it was left out

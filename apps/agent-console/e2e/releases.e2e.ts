@@ -65,6 +65,44 @@ test('a new limit is read before it is activated, open runs stay with the old on
   expect(((await (await page.request.get(`${at}?only=active`)).json()) as { releases: unknown[] }).releases).toMatchObject([{ id: first, before: { id: second }, activated: { reason: 'It was too much' } }])
 })
 
+test('a release whose agents may not use a system yet says so before and after it is activated, until somebody gives the access', async ({ context, bench }) => {
+  const { releaseId: first } = await bench.tell('bookings', { area: 'fjord' })
+  const { releaseId: second } = await bench.tell('bookingRelease', { area: 'fjord', limit: LIMIT('8000.00') })
+  const operator = await open(bench, context, 'fjord', `/${second}`)
+  const title = (text: string) => main(operator).getByText(text)
+  await expect(title('Before it can use its systems here, somebody has to give the access')).toBeVisible()
+  await expect(main(operator)).toContainText('“Books refunds” may not use yet: ledgerly.')
+  await expect(main(operator)).toContainText('An administrator of this area gives the access, under “People and keys”.')
+  await expectAccessible(operator)
+  await main(operator).getByRole('button', { name: /^Activate 1\.0\.\d+$/ }).click()
+  await confirm(operator, 'Finance asked for it', 'Activate now')
+  await expect(title('It is active, and its calls to these systems are refused')).toBeVisible()
+  await expectAccessible(operator)
+
+  const other = await context.browser()!.newContext()
+  try {
+    const page = await open(bench, other, 'fjord', `/${second}`, ['administrator'], 'Dora of access')
+    await main(page).getByRole('link', { name: 'Say who answers for it and what it may use' }).click()
+    await expect(page).toHaveURL(`${bench.address}/areas/fjord/access`)
+    const { missing } = (await (await page.request.get(`${bench.address}/api/v1/areas/fjord/identities`)).json()) as { missing: Array<{ kind: string; package: string; id: string; connections: string[] }> }
+    expect(missing.length).toBeGreaterThan(0)
+    const { id: sponsor } = await bench.signInAs(await context.browser()!.newContext(), 'Paula Sponsor', { fjord: ['approver'] })
+    for (const { kind, package: of, id, connections } of missing) {
+      const until = new Date(Date.now() + 100 * 86_400_000).toISOString().slice(0, 10)
+      const answer = await page.request.put(`${bench.address}/api/v1/areas/fjord/identities/${kind}/${of}/${id}`, { data: { sponsor, until, connections: Object.fromEntries(connections.map((one) => [one, one])) }, headers: { origin: new URL(bench.address).origin } })
+      expect(answer.ok(), await answer.text()).toBe(true)
+    }
+  } finally {
+    await other.close()
+  }
+  // the page of the operator hears of it by itself
+  await expect(title('It is active, and its calls to these systems are refused')).toHaveCount(0, { timeout: 20_000 })
+  await expect(main(operator)).not.toContainText('may not use yet')
+  await operator.goto(`${bench.address}/areas/fjord/releases/${first}`)
+  await expect(region(operator, 'Release')).toBeVisible()
+  await expect(main(operator)).not.toContainText('may not use yet')
+})
+
 test('the page of a release asks for its comparison once, whether it is the active one or not', async ({ context, bench }) => {
   const { releaseId: first } = await bench.tell('bookings', { area: 'dale', limit: LIMIT('5000.00') })
   const { releaseId: second } = await bench.tell('bookingRelease', { area: 'dale', limit: LIMIT('8000.00') })

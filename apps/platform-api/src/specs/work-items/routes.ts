@@ -20,6 +20,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { findingOfWorkItem } from '../finding-access.ts'
+import { activeRunsOfSpec, itemKeysOf, type ActiveRunStatus } from '../../handoff/store.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { requestsOfItem } from '../project-requests/links.ts'
 import { scopeOn } from '../scope/flag.ts'
@@ -40,6 +41,7 @@ import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import { addContext, contextLinkJson, contextReader, contextTargets, readContext, registerContextBriefSection, removeContext } from './context.ts'
 import { generateWorkItems } from './generate.ts'
 import { workItemsEnv } from './live.ts'
+import { listEpics, readWorkPlan } from './plan.ts'
 import { listStatuses, replaceStatuses, resetStatuses } from './statuses.ts'
 import { workItemViewHandlers } from './view-routes.ts'
 import {
@@ -407,6 +409,31 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const env = workItemsEnv(deps)
         return generateWorkItems({ ...env, work: workItemsContext(deps, ctx), logger: ctx.log }, params.orgId, params.specId, actorOf(ctx))
+      },
+    },
+
+    'specs.workItems.plan': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const plan = await readWorkPlan(orgScope(ctx).tx, params.specId, { scope: scopeOn(deps.flags, params.orgId, actorOf(ctx).userId) })
+        if (!plan) throw new ApiError('not_found')
+        traceProject(ctx, plan.spec.projectId)
+        const runs = await activeRunsOfSpec(orgScope(ctx).tx, params.specId)
+        return {
+          ...plan,
+          runs: runs.map((run) => ({ id: run.id, storyId: run.storyId, itemKeys: itemKeysOf(run), status: run.status as ActiveRunStatus, waitsFor: run.waitsFor, requestedByName: run.requestedByName?.slice(0, 200) ?? null })),
+        }
+      },
+    },
+
+    'specs.workItems.epics': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return listEpics(orgScope(ctx).tx, params.projectId)
       },
     },
 

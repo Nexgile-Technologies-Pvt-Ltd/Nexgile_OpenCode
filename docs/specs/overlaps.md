@@ -32,7 +32,8 @@ leaves the line of the others at once, and is back when somebody opens it again.
 ## Who is told
 
 The authors of both specs (who made the spec, or [had it passed on to them](handover.md), and who linked its criteria to
-rules) get one notice for each pair, in the app, and by email when both change the same rule. When a spec has no author
+rules) get one notice for each pair, in the app, and by email when both change the same rule. A pair that shared only
+a feature or a file and now shares a rule is told once more. When a spec has no author
 left who can see it, the project's Owners and Admins get it. Everyone can turn these off under **Notifications**.
 
 A few seconds pass between a change and the line: a job compares the specs after the change is saved, so that saving

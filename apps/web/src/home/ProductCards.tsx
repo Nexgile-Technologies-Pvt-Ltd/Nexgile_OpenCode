@@ -1,14 +1,14 @@
 /**
  * The three products below the box: what each is for in four or five words, and on somebody's first day a small picture of
- * a piece of work in it. A card is a link to where one starts in it and takes the words of the box along.
+ * a piece of work in it. A card is a link to where one starts in it and takes what is in the box along.
  */
 import { FileText, ShieldCheck, Check, UserRound } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShellLink } from '../shell/ShellLink'
-import { handOver } from './draft'
+import { handOver, type HomeDraft } from './draft'
 import { PRODUCTS, startPath } from './products'
-import { isAboutCode, type HomeProduct } from './suggest-product'
+import type { HomeProduct } from './suggest-product'
 
 /** Made-up work, for the eyes only: the card's name and its line say the same in words. */
 function CoworkPicture() {
@@ -71,7 +71,7 @@ function StudioPicture() {
 
 const PICTURES: Readonly<Record<HomeProduct, () => ReactNode>> = { agents: CoworkPicture, specs: SpecsPicture, studio: StudioPicture }
 
-export function ProductCards({ orgSlug, products, fits, text, pictures, hasCode }: { orgSlug: string; hasCode: boolean; products: readonly HomeProduct[]; fits: HomeProduct | null; text: string; pictures: boolean }) {
+export function ProductCards({ orgSlug, products, fits, draft, pictures }: { orgSlug: string; products: readonly HomeProduct[]; fits: HomeProduct | null; draft: HomeDraft; pictures: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -88,7 +88,7 @@ export function ProductCards({ orgSlug, products, fits, text, pictures, hasCode 
                 {fits === product && <span className="home-fits">{t('web.home.products.fits')}</span>}
               </p>
               <h2>
-                <ShellLink href={startPath(orgSlug, product)} onClick={() => handOver(product, orgSlug, { text, isWhereAsked: hasCode && isAboutCode(text) })} aria-describedby={`${id}-${product}`} className="home-cover" data-home-product={product}>{t(does)}</ShellLink>
+                <ShellLink href={startPath(orgSlug, product)} onClick={() => handOver(product, orgSlug, draft)} aria-describedby={`${id}-${product}`} className="home-cover" data-home-product={product}>{t(does)}</ShellLink>
               </h2>
               {pictures && <div className="home-picture" aria-hidden="true"><Picture /></div>}
             </li>

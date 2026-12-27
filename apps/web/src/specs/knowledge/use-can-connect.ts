@@ -8,11 +8,16 @@ import { canConnectPlaces } from './choose-model'
 import { canDecideKnowledge } from './sources-model'
 
 export function useCanConnectPlaces(org: { orgId: string; role: OrgRole }): boolean {
-  const connections = useFlag('specs.knowledge_connections', org.orgId)
-  const sync = useFlag('specs.knowledge_sync', org.orgId)
+  return usePlacesOffered(org.orgId) && canConnectPlaces(org.role)
+}
+
+/** Whether anybody in the organisation can: the feature is on for it. */
+export function usePlacesOffered(orgId: string): boolean {
+  const connections = useFlag('specs.knowledge_connections', orgId)
+  const sync = useFlag('specs.knowledge_sync', orgId)
   // `useFlag` keeps the answer fresh; an answer that is not there yet is no yes here
-  useFlag('specs.knowledge_connected_sources', org.orgId)
-  return canConnectPlaces(org.role) && connections && sync && flagsStore.isSetOn(org.orgId, 'specs.knowledge_connected_sources')
+  useFlag('specs.knowledge_connected_sources', orgId)
+  return connections && sync && flagsStore.isSetOn(orgId, 'specs.knowledge_connected_sources')
 }
 
 /**

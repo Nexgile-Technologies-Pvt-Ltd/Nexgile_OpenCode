@@ -152,7 +152,8 @@ The organisation has one key that signs now. There are two ways:
 
 Somebody who pastes a private key by mistake is told so, and it is not stored.
 
-When the key changes, nothing that is signed becomes invalid. The operator of a Runtime puts the new public key beside the old one
+When the key changes, nothing that is signed becomes invalid. A key that was replaced does not come back, because it may be in the wrong hands:
+make a new one. The operator of a Runtime puts the new public key beside the old one
 ([keys](release.md)). When the key changes between the approval and the signature, the person who signs reads the name of the new one and
 confirms it.
 

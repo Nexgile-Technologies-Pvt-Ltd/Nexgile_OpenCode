@@ -287,6 +287,8 @@ export interface FakeJira extends SourceFake {
   webhook(of: { url: string; secret?: string; project?: string }): JiraWebhook
   readonly webhooks: JiraWebhook[]
   see(key: string): JiraTicketView
+  /** The key of the ticket above it. */
+  parentOf(key: string): string | null
   /** The ways between the statuses, instead of every one from each. */
   workflow(ways: JiraWay[]): void
   /** The names of the priorities, instead of Jira's five. */
@@ -309,6 +311,8 @@ const CATEGORY: Record<JiraCategory, { id: number; colorName: string; name: stri
   done: { id: 3, colorName: 'green', name: 'Done' },
 }
 export const EPIC_LINK = 'customfield_10008'
+/** What Jira Software of a Data Center wants filled in for an epic. */
+export const EPIC_NAME = 'customfield_10009'
 export const SPRINT = 'customfield_10020'
 const system = (id: string, name: string, type: string, items?: string) => ({ id, name, type, ...(items ? { items } : {}) })
 const SYSTEM_FIELDS = [
@@ -410,6 +414,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   status('Done', 'done')
   // Data Center has no `parent` for a story in an epic: a field of Jira Software says it
   if (!cloud) fields.set(EPIC_LINK, { id: EPIC_LINK, name: 'Epic Link', type: 'any', custom: 'com.pyxis.greenhopper.jira:gh-epic-link' })
+  if (!cloud) fields.set(EPIC_NAME, { id: EPIC_NAME, name: 'Epic Name', type: 'string', custom: 'com.pyxis.greenhopper.jira:gh-epic-label' })
 
   fields.set(SPRINT, { id: SPRINT, name: 'Sprint', type: 'array', items: cloud ? 'json' : 'string', custom: 'com.pyxis.greenhopper.jira:gh-sprint' })
 
@@ -693,17 +698,23 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   function answerIssue(request: SourceRequest, id: string | undefined, below: string, who: JiraPerson): SourceAnswer {
     const { method } = request
     if (id === undefined) {
-      const input = (bodyOf(request).fields ?? {}) as { project?: { key?: string; id?: string }; summary?: string; issuetype?: { id?: string; name?: string } }
+      const input = (bodyOf(request).fields ?? {}) as { project?: { key?: string; id?: string }; summary?: string; issuetype?: { id?: string; name?: string }; parent?: { id?: string }; [EPIC_LINK]?: string; [EPIC_NAME]?: string }
       const project = [...projects.values()].find((p) => p.key === input.project?.key || p.id === input.project?.id)
       if (!project || !sees(project, who)) return fieldErrors({ project: 'Specify a valid project ID or key' })
       if (!may(who, 'CREATE_ISSUES')) return fieldErrors({ project: 'You cannot create issues in this project.' })
       const type = input.issuetype && project.types.map((n) => types.get(n)!).find((t) => t.id === input.issuetype!.id || t.name === input.issuetype!.name)
       if (!type) return fieldErrors({ issuetype: input.issuetype ? 'The issue type selected is invalid.' : 'Specify an issue type' })
-      const { project: _project, issuetype: _type, ...rest } = input
+      const { project: _project, issuetype: _type, parent, [EPIC_LINK]: epicLink, [EPIC_NAME]: epicName, ...rest } = input
       const { change, wrong } = edited(rest, who, project.key)
       if (!change.title && !wrong.summary) wrong.summary = 'You must specify a summary of the issue.'
+      const above = parent ? tickets.get(Number(parent.id)) : epicLink ? byKey.get(epicLink) : undefined
+      const [own, over] = [types.get(type.name)!.level, above && types.get(above.type)!.level]
+      if ((parent || epicLink) && !above) wrong[parent ? 'parent' : EPIC_LINK] = 'Could not find issue by id or key.'
+      else if (own === -1 ? over !== 0 : over !== undefined && over !== own + 1) wrong.parent = own === -1 && over === undefined ? 'Issue type is a sub-task but parent issue key or id not specified.' : 'Given parent work item does not belong to appropriate hierarchy.'
+      else if (!cloud && parent && own !== -1) wrong.parent = "Field 'parent' cannot be set. It is not on the appropriate screen, or unknown."
+      if (!cloud && own === 1 && !epicName) wrong[EPIC_NAME] = 'Epic Name is required.'
       if (Object.keys(wrong).length > 0) return fieldErrors(wrong)
-      const key = project.addTicket({ ...(change as AddTicket), type: type.name, by: who })
+      const key = project.addTicket({ ...(change as AddTicket), type: type.name, by: who, ...(above ? { parent: above.key } : {}) })
       writes.push({ key, what: 'create', said: change.title!, by: who.name })
       return { status: 201, body: linkedShort(key) }
     }
@@ -1074,6 +1085,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const t = ticketOf(key)
       return { id: String(t.id), title: t.title, type: t.type, status: t.status, resolution: t.resolution, priority: t.priority, assignee: t.assignee?.name ?? null, due: t.due, labels: t.labels, text: wiki(textOf(t)), comments: t.comments.map((x) => wiki(x.text)!) }
     },
+    parentOf: (key) => ticketOf(key).parent?.key ?? null,
     workflow: (given) => void (ways = given),
     priorities: (given) => void (priorities = given),
     refuse: (id, words, project = '') => void (words === null ? refused.delete(`${project}/${id}`) : refused.set(`${project}/${id}`, words)),

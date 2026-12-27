@@ -28,7 +28,11 @@ const AT_ONCE = 3
 const LONGEST_WAIT = 60
 
 /** The sentences for the assistant say what to do in a chat. These say it for a project. */
-const ofThisPage = (problem: StudioProblem): StudioProblem => ({ ...problem, key: problem.key.replace(/^studio\.assistant\.documents\.errors\./, 'studio.documents.errors.') })
+const ofThisPage = (problem: StudioProblem): StudioProblem => {
+  const [, what] = /^studio\.assistant\.documents\.errors\.(\w+)$/.exec(problem.key) ?? []
+  // written as a template with its beginning, so that the build finds the texts (build/locale-split.ts)
+  return what ? { ...problem, key: `studio.documents.errors.${what}` } : problem
+}
 const withoutEnding = (name: string): string => name.replace(/\.[a-z0-9]{1,8}$/i, '').replace(/[_]+/g, ' ').trim() || name
 
 const pause = (seconds: number, signal: AbortSignal): Promise<void> => new Promise((go, stop) => {

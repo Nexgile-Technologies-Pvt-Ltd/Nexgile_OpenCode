@@ -12,7 +12,11 @@ import { CARD, SECTION_TITLE } from '../layout'
 import { studioProjectPath } from '../paths'
 import { askersOf, letAsk, readsOf, stopAsking, type Asking } from './shelf'
 
-const WORDS = { search: 'studio.documents', facts: 'studio.facts' } as const
+/** Whole keys: the build gives the pages of Studio only the texts that their code names (build/locale-split.ts). */
+const WORDS = {
+  search: { searches: 'studio.documents.did.searches', stopped: 'studio.documents.did.stopped', title: 'studio.documents.who.title', about: 'studio.documents.who.about', draft: 'studio.documents.who.draft', nobody: 'studio.documents.who.nobody', noAgents: 'studio.documents.who.noAgents' },
+  facts: { searches: 'studio.facts.did.searches', stopped: 'studio.facts.did.stopped', title: 'studio.facts.who.title', about: 'studio.facts.who.about', draft: 'studio.facts.who.draft', nobody: 'studio.facts.who.nobody', noAgents: 'studio.facts.who.noAgents' },
+} as const
 
 export function WhoAsks({ asking, projectId, files, model, editing }: { asking: Asking; projectId: string; files: PackageFiles; model: PackageModel; editing: Editing | null }) {
   const { t } = useTranslation()
@@ -22,14 +26,14 @@ export function WhoAsks({ asking, projectId, files, model, editing }: { asking: 
   const words = WORDS[asking]
   const turn = (id: string, asks: boolean) => {
     const { agent } = askers.find((one) => one.agent.id === id)!
-    if (asks) editing!.run(letAsk(t, files, model, asking, agent, today()), t(`${words}.did.searches`, { agent: agent.title }))
-    else editing!.run(stopAsking(model, asking, agent), t(`${words}.did.stopped`, { agent: agent.title }))
+    if (asks) editing!.run(letAsk(t, files, model, asking, agent, today()), t(words.searches, { agent: agent.title }))
+    else editing!.run(stopAsking(model, asking, agent), t(words.stopped, { agent: agent.title }))
   }
   return (
     <section aria-labelledby={`studio-who-${asking}`} className={CARD} data-who-searches={askers.filter(({ asks }) => asks === 'yes').length}>
       <div className="flex min-w-0 flex-col gap-1">
-        <h3 id={`studio-who-${asking}`} className={SECTION_TITLE}>{t(`${words}.who.title`)}</h3>
-        <p className="text-label-sm text-secondary">{t(askers.length === 0 ? `${words}.who.noAgents` : askers.every(({ asks }) => asks !== 'yes') ? `${words}.who.nobody` : `${words}.who.about`)}</p>
+        <h3 id={`studio-who-${asking}`} className={SECTION_TITLE}>{t(words.title)}</h3>
+        <p className="text-label-sm text-secondary">{t(askers.length === 0 ? words.noAgents : askers.every(({ asks }) => asks !== 'yes') ? words.nobody : words.about)}</p>
       </div>
       {askers.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col divide-y divide-border">
@@ -48,7 +52,7 @@ export function WhoAsks({ asking, projectId, files, model, editing }: { asking: 
       )}
       {askers.some(({ asks }) => asks !== 'no') && reads.every(({ state }) => state !== 'approved') && (
         <p className="text-label-sm text-secondary" data-search-draft="">
-          {t(`${words}.who.draft`)} <ShellLink href={studioProjectPath(org.slug, projectId, 'map', { entry: `read/${reads[0]!.id}` })} className={LINK}>{t('studio.documents.who.toMap')}</ShellLink>
+          {t(words.draft)} <ShellLink href={studioProjectPath(org.slug, projectId, 'map', { entry: `read/${reads[0]!.id}` })} className={LINK}>{t('studio.documents.who.toMap')}</ShellLink>
         </p>
       )}
     </section>

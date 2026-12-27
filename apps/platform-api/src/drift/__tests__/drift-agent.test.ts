@@ -153,6 +153,22 @@ describe('what GitHub shows of a verdict', () => {
     expect(verdictTitle({ items: 2, matches: 2, specUpdates: 2, unexpected: 1, contractChanges: 1 })).toBe('2 of 2 work items match the spec, but 2 spec sections would change, 1 change is covered by no linked item and 1 breaking difference from an API contract')
     // an item that does not match is reason enough
     expect(verdictTitle({ items: 2, matches: 1, specUpdates: 2, unexpected: 1 })).toBe('1 of 2 work items match the spec')
+    // #1118: a difference of an API file that the pull request leaves alone is information only: the check is a success,
+    // so its title gives no "but"; one in a file it changes counts, and so does a changed file that is gone
+    const contract = (changed: boolean, breaking: number, state: 'compared' | 'file_missing' = 'compared') =>
+      ({ documentId: '00000000-0000-7000-8000-000000000001', spec: 'orders', name: 'orders.yaml', path: 'api/orders.yaml', changed, state, breaking, notes: 0, changes: [] })
+    const matching = { items: [{ key: 'NEX-1', verdict: 'matches' as const, evidence: 'src/a.ts:1 does it' }], unexpected: [], specUpdates: [] }
+    const of = (items: ReturnType<typeof contract>[]) => {
+      const contracts = { items, total: items.length }
+      const all = { items: 1, matches: 1, partial: 0, differs: 0, notAddressed: 0, specUpdates: 0, unexpected: 0, suggestions: 0, contractChanges: items.reduce((n, c) => n + c.breaking, 0) }
+      return { conclusion: driftConclusion(matching, 'neutral', contracts), title: verdictOutput({ repositoryPrivate: true, counts: all, verdict: { ...matching, contracts }, detailsUrl: 'https://app.test/d', itemUrl: (k) => `https://app.test/i/${k}`, reviewUrl: null }).title }
+    }
+    expect(of([contract(false, 3)])).toEqual({ conclusion: 'success', title: '1 of 1 work item matches the spec' })
+    expect(of([contract(false, 3), contract(true, 2)])).toEqual({ conclusion: 'neutral', title: '1 of 1 work item matches the spec, but 2 breaking differences from an API contract' })
+    expect(of([contract(true, 0, 'file_missing')])).toEqual({ conclusion: 'neutral', title: '1 of 1 work item matches the spec, but 1 API file of a contract is gone or cannot be read' })
+    expect(of([contract(true, 0)])).toEqual({ conclusion: 'success', title: '1 of 1 work item matches the spec' })
+    // the report is gone (cleared): the title has the counts alone, as before
+    expect(verdictOutput({ repositoryPrivate: true, counts: { items: 1, matches: 1, partial: 0, differs: 0, notAddressed: 0, specUpdates: 0, unexpected: 0, suggestions: 0, contractChanges: 3 }, verdict: null, detailsUrl: 'https://app.test/d', itemUrl: (k) => k, reviewUrl: null }).title).toBe('1 of 1 work item matches the spec, but 3 breaking differences from an API contract')
     expect(commentBody({ title: 't', summary: 's' })).toBe(`${COMMENT_MARKER}\n### Nexgile drift check: t\n\ns`)
     const row = { repositoryPrivate: true, reason: null, counts, status: 'completed' as const, staleFrom: null }
     expect(wantsComment(row, true)).toBe(true)

@@ -26,7 +26,7 @@ interface Running extends Omit<OrgHomeRunEntry, 'startedAt' | 'itemKey'> {
 /** Tasks that an agent does in the cloud now: the person's own first, then those of the projects they see. */
 export async function runningFor(tx: OrgTx, person: HomePerson): Promise<OrgHomeRunEntry[]> {
   const rows = await tx.named('home.running')<Running>`
-    select r.id as "runId", left(coalesce(w.title, r.task_title, ''), 300) as title, w.number, p.key as "projectKey", left(p.name, 200) as "projectName",
+    select r.id as "runId", left(coalesce(r.story_title, w.title, r.task_title, ''), 300) as title, w.number, p.key as "projectKey", left(p.name, 200) as "projectName",
       left(u.display_name, 200) as "startedBy", r.requested_by is not distinct from ${person.userId}::uuid as mine, r.status, coalesce(r.started_at, r.created_at) as "startedAt",
       coalesce(r.spent_usd, 0)::float8 as "spentUsd", r.budget_usd::float8 as "limitUsd", a.user_id is not null as "mayOpen",
       r.workspace_id as "workspaceId", r.runner_project_id as "runnerProjectId", r.thread_id as "threadId"

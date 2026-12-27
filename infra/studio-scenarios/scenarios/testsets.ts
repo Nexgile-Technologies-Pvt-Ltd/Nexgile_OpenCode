@@ -237,7 +237,7 @@ const formats: Scenario[] = [
     same(strange.read?.cases, 1, 'names that every object has')
     return `refused: ${said.join(', ')}`
   }),
-  row('TST-023', 'Data integrity', 'P0', 'Rows that cannot be used say why', 'Send a file with a formula, a #REF! error, an unknown status, an amount that is none, another currency, an empty amount, too many cells, a day that does not exist and one before the rule began, next to one good row.', 'One case. Every other row stands in the list with its line and its reason, and no formula is ever worked out.', async () => {
+  row('TST-023', 'Data integrity', 'P0', 'Rows that cannot be used say why', 'Send a file with a formula, the error of a spreadsheet, an unknown status, an amount that is none, another currency, an empty amount, too many cells, a day that does not exist and one before the rule began, next to one good row.', 'One case. Every other row stands in the list with its line and its reason, and no formula is ever worked out.', async () => {
     const { id, set } = await made()
     const bad: Array<[string, string]> = [
       ['=1+1;paid;yes;2027-02-15;X', 'formula'], ['#REF!;paid;yes;2027-02-15;X', 'formula'], ['5.00;sent;yes;2027-02-15;X', 'does_not_fit not_readable'], ['five;paid;yes;2027-02-15;X', 'not_readable'], ['5.00 USD;paid;yes;2027-02-15;X', 'not_readable does_not_fit'],

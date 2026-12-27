@@ -132,14 +132,17 @@ export async function overlappingLinks(tx: OrgTx, projectId: string, at: Pick<Ne
 
 /** Something changed here or there: a job brings the two in step. Nothing for a project that is not connected. */
 export async function askGit(queue: JobQueue, tx: OrgTx, projectId: string, runAt?: Date): Promise<boolean> {
-  const [row] = await tx.named('studio.git.ask')<{ asked: number }>`update studio_git_links set asked = asked + 1 where org_id = ${tx.orgId} and project_id = ${projectId} returning asked`
+  const [row] = await tx.named('studio.git.ask')<{ asked: number; connectedAt: Date }>`
+    update studio_git_links set asked = asked + 1 where org_id = ${tx.orgId} and project_id = ${projectId} returning asked, connected_at as "connectedAt"`
   if (!row) return false
-  await queueSync(queue, tx, projectId, String(row.asked), runAt)
+  // a project that is connected again counts from the start, and the queue takes no key a second time
+  await queueSync(queue, tx, projectId, `${row.connectedAt.getTime()}:${row.asked}`, { ...(runAt && { runAt }) })
   return true
 }
 
-export async function queueSync(queue: JobQueue, tx: OrgTx, projectId: string, key: string, runAt?: Date): Promise<void> {
-  await queue.enqueue({ kind: SYNC_JOB, payload: { projectId }, dedupeKey: `${SYNC_JOB}:${projectId}:${key}`, ...(runAt && { runAt }) }, tx)
+/** `crowded`: how many jobs in a row gave up before this one, because others pushed to the branch all the time. */
+export async function queueSync(queue: JobQueue, tx: OrgTx, projectId: string, key: string, { runAt, crowded = 0 }: { runAt?: Date; crowded?: number } = {}): Promise<void> {
+  await queue.enqueue({ kind: SYNC_JOB, payload: { projectId, ...(crowded > 0 && { crowded }) }, dedupeKey: `${SYNC_JOB}:${projectId}:${key}`, ...(runAt && { runAt }) }, tx)
 }
 
 /** Every step at a host is shorter than this: whoever holds a project longer without a sign is gone. */
@@ -209,13 +212,13 @@ export async function keepWritten(tx: OrgTx, projectId: string, version: number,
 }
 
 /**
- * The version that came from this commit (`read`) or went into it. After a commit that was read, Studio's own part of the version can still
- * be on its way.
+ * The version that came from one of these commits (`read`) or went into it. After a commit that was read, Studio's own part of the version
+ * can still be on its way.
  */
-export async function versionAt(tx: OrgTx, projectId: string, commit: string): Promise<{ version: number; read: boolean } | null> {
+export async function versionAt(tx: OrgTx, projectId: string, commit: string, orCommit = commit): Promise<{ version: number; read: boolean } | null> {
   const [row] = await tx.named('studio.git.version_at')<{ version: number; read: boolean }>`
-    select version, written_commit is distinct from ${commit} as read from studio_git_commits
-    where org_id = ${tx.orgId} and project_id = ${projectId} and (written_commit = ${commit} or read_commit = ${commit}) order by read, version desc limit 1`
+    select version, coalesce(written_commit not in (${commit}, ${orCommit}), true) as read from studio_git_commits
+    where org_id = ${tx.orgId} and project_id = ${projectId} and (written_commit in (${commit}, ${orCommit}) or read_commit in (${commit}, ${orCommit})) order by read, version desc limit 1`
   return row ?? null
 }
 

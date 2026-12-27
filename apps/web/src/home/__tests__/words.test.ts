@@ -38,6 +38,11 @@ describe('suggestProduct', () => {
     // "shallow", "mustard" and "special" hold "shall", "must" and "spec"
     expect(suggestProduct('A shallow mustard with a special taste', ALL)).toBe('agents')
   })
+  test('files or a repository without words begin a chat, and work on a repository is never a routine of Studio', () => {
+    expect([suggestProduct('', ALL, { files: true }), suggestProduct(' ', ALL, { repository: true })]).toEqual(['agents', 'agents'])
+    expect(suggestProduct('Every Monday, check the open invoices', ALL, { files: true })).toBe('studio')
+    expect(suggestProduct('Every Monday, check the open invoices', ALL, { repository: true })).toBe('agents')
+  })
   test('a very long text is read in no time', () => {
     const started = performance.now()
     suggestProduct('when a '.repeat(200_000), ALL)
@@ -83,6 +88,14 @@ describe('the draft on its way', () => {
     handOver('agents', 'acme', { text: '  ' })
     expect(takeDraft('specs', 'acme')).toBeNull()
     expect(takeDraft('agents', 'acme')).toBeNull()
+  })
+  test('files or a repository are something to start with, also without words', () => {
+    const files = [new File(['words'], 'rules.md')]
+    handOver('specs', 'acme', { text: '', files })
+    expect(takeDraft('specs', 'acme')).toEqual({ text: '', files })
+    const repository = { id: 'r1', fullName: 'acme/shop', provider: 'github' as const }
+    handOver('agents', 'acme', { text: ' ', files: [], repository })
+    expect(takeDraft('agents', 'acme')?.repository).toEqual(repository)
   })
 })
 

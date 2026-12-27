@@ -42,7 +42,7 @@ import { AzureSignInError } from '../../modules/git/azure-devops/entra.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { HostUnavailableError } from '../../modules/git/gitlab.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type GitFileAt, type GitCommitText, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, type GitFileAt, type GitCommitText, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { outermost, rootsOf } from './gitlab-host-client.ts'
 import { TreeParts } from './tree-parts.ts'
 import { unifiedDiff } from './unified-diff.ts'
@@ -565,10 +565,11 @@ export class AzureDevOpsHostClient implements GitHostClient {
     return historyOf(list.map((c) => ({ sha: sha(c.commitId), date: obj(c.committer).date })), list.length < HISTORY_PAGE ? null : String(skip + HISTORY_PAGE))
   }
 
-  async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<Date | null> {
+  async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<GitLastChange | null> {
     const version = `searchCriteria.itemVersion.version=${enc(ref)}&searchCriteria.itemVersion.versionType=${SHA.test(ref) ? 'commit' : 'branch'}`
     const list = await this.find('commits.list', `/commits?searchCriteria.itemPath=${enc(`/${path}`)}&${version}&searchCriteria.$top=1`)
-    return Array.isArray(list?.value) ? day(obj(obj(list.value[0]).committer).date) : null
+    const last = obj(Array.isArray(list?.value) ? list.value[0] : null)
+    return lastChange(last.commitId, obj(last.committer).date)
   }
 
   // ── a commit on a branch ─────────────────────────────────────────────────

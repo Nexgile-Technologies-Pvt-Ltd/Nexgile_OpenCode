@@ -171,6 +171,8 @@ test('an approval that waits comes first, and is gone once it is given; a viewer
   await shot(editor.page, 'approval-waits')
   await card.locator('[data-home-act]').click()
   await expect(editor.page).toHaveURL(url => url.pathname === `/o/${team.orgSlug}/specs/CHK/s/${spec.slug}/requirements`)
+  // The code of the page has loaded: leaving before it does is an uncaught import error
+  await expect(editor.page.locator('[data-spec-page]')).toBeVisible({ timeout: 60_000 })
   const approvals = await clientOf(team, editor).call('specs.approvals.get', { params: { orgId: team.orgId, specId: spec.id } })
   await clientOf(team, editor).call('specs.phases.approve', { params, body: { revision: approvals.phases[0]!.revision! } })
   await editor.page.goto(homePath(team.orgSlug))
@@ -203,6 +205,14 @@ test('everything that waits, over all products: three cards, then rows, each wit
   await expectNoSeriousViolations(page)
   await shot(page, 'waiting')
   await onPhones(page, 'waiting')
+  // On a narrow phone the words of a long button take a second line: they stay in their row
+  const { width, height } = page.viewportSize()!
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await page.locator('[data-home-rest] > li').evaluateAll(rows => rows.flatMap((row) => {
+    const end = row.getBoundingClientRect().right
+    return [...row.children].filter(part => part.getBoundingClientRect().right > end + 1).map(part => part.textContent)
+  }))).toEqual([])
+  await page.setViewportSize({ width, height })
   await page.emulateMedia({ colorScheme: 'dark' })
   await expectNoSeriousViolations(page)
 })

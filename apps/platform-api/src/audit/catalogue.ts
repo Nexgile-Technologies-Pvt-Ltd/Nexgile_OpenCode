@@ -82,6 +82,7 @@ import {
   RECOVERY_CHANGES,
   RELEASE_KINDS,
   PAST_VERSION_ORIGINS,
+  TICKET_LEVELS,
   TRACKER_COMMENT_READING,
   TRACKER_GROUPINGS,
   CONTROL_EXPORT_FORMATS,
@@ -409,6 +410,10 @@ const CloudRunDetails = z.strictObject({
   mode: z.enum(CLOUD_RUN_MODES).optional(),
   /** How many items it waits for were not done when the person started it anyway. */
   forcedWaits: Count.optional(),
+  /** How many items the run does, when it does a whole story. */
+  items: Count.optional(),
+  /** How many items outside the run it is queued behind. */
+  waitsFor: Count.optional(),
   errorCode: Code.optional(),
   spentUsd: z.number().min(0).max(1_000_000).optional(),
   durationMs: Count.optional(),
@@ -4369,6 +4374,18 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, item: z.string().max(40) }),
     description: 'JSY-2: a person made a ticket of a work item (`item`: its key).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', item: 'NEX-12' },
+  },
+  'specs.tracker.spec_tickets_asked': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, levels: z.array(z.enum(TICKET_LEVELS)).max(3) }),
+    description: 'A person had the tickets of a whole spec made that are missing: for the spec (`epic`), its requirements (`story`) and its work items (`task`), as `levels` says.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', levels: ['epic', 'story', 'task'] },
+  },
+  'specs.tracker.spec_tickets_made': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, made: Count, refused: Count, stopped: z.boolean() }),
+    description: 'The making that `specs.tracker.spec_tickets_asked` started is over, for the person who asked: how many tickets were `made` and how many the tracker `refused`. `stopped`: some are missing still, because it could not go on.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', made: 49, refused: 0, stopped: false },
   },
   'specs.tracker.webhook_made': {
     targetType: 'tracker_project',

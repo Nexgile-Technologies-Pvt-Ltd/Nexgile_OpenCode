@@ -76,7 +76,8 @@ test('email sign-up, verification and required terms lead straight to Home, and 
   expect(writes.filter(path => path.endsWith('/workspaces'))).toHaveLength(0)
   await page.locator('[data-product-link="agents"]').click()
   await expect(page).toHaveURL('/o/' + personal.slug + '/agents/open')
-  await expect(page.getByRole('textbox', { name: /Describe what/ })).toBeVisible()
+  // The first look at Cowork loads its code, which takes the development server long beside another test
+  await expect(page.getByRole('textbox', { name: /Describe what/ })).toBeVisible({ timeout: 60_000 })
   await expect(page.locator('[data-product-nav] a')).toHaveText(['Home', 'Cowork', 'Specs', 'Studio'])
   for (const width of [320, 390, 720, 1024, 1536]) {
     await page.setViewportSize({ width, height: 860 })
@@ -175,7 +176,7 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
   const documentStart = await page.evaluate(() => performance.timeOrigin)
   await page.getByRole('link', { name: 'Cowork', exact: true }).click()
   const app = page.locator('[data-workspace-app]')
-  await expect(app).toBeVisible()
+  await expect(app).toBeVisible({ timeout: 60_000 })
   await expect(app.getByRole('heading', { name: 'What should we work on?' })).toBeVisible()
   const composer = app.getByRole('textbox', { name: 'Describe what you’d like to work on' })
   await expect(composer).toBeVisible()
@@ -324,7 +325,8 @@ for (const [who, role, items, reason] of [
 test('the address of a stopped personal workspace offers Start, without the steps of repositories it does not have (#1812)', async ({ page }) => {
   for (const [ws, steps] of [
     [workspace({ name: 'Personal Workspace', repositories: [], state: 'stopped', desiredState: 'stopped', cowork: { canRun: true } }), 0],
-    [workspace({ name: 'price-match', state: 'stopped', desiredState: 'stopped' }), 3],
+    // whether a repository is trusted is asked in the chat, so there are the start and the checkout
+    [workspace({ name: 'price-match', state: 'stopped', desiredState: 'stopped' }), 2],
   ] as const) {
     await page.unrouteAll()
     await page.route('**/api/**', async route => {
@@ -337,7 +339,7 @@ test('the address of a stopped personal workspace offers Start, without the step
     await page.goto('/o/acme-dev/agents/w/' + ws.id)
     const startup = page.locator('[data-startup=stopped]')
     await expect(startup.getByRole('button', { name: 'Start', exact: true })).toBeVisible()
-    await expect(startup.getByText(/^Step \d of 3/)).toHaveCount(steps)
+    await expect(startup.getByText(/^Step \d of 2/)).toHaveCount(steps)
   }
 })
 

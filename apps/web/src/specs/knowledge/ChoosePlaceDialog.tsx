@@ -56,6 +56,8 @@ export interface ChoosePlaceDialogProps {
   review?: string
   /** A source that is copied from SharePoint, to leave other files of it out. */
   change?: Pick<KnowledgeSource, 'id' | 'name'>
+  /** The connection that is chosen when the dialog opens. */
+  connection?: string
   /** SRC-19: after how many days that source deletes the copy of a file that is gone there. */
   deleteAfter?: number | null
   /** A count was started or given up: the list of sources is not what it was. */
@@ -81,14 +83,14 @@ const NOWHERE: Trail = []
 /** A connection has at most some thousands of spaces; a list that never ends is not read for ever. */
 const SPACE_PARTS = 100
 
-export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, deleteAfter = null, onChanged, onStarted, onKept, onClose }: ChoosePlaceDialogProps) {
+export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, connection: chosenConnection, deleteAfter = null, onChanged, onStarted, onKept, onClose }: ChoosePlaceDialogProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
   const { orgId, projectId } = scope
   const [connections, setConnections] = useState<Connections>({ status: 'loading' })
   const [connectionsRound, setConnectionsRound] = useState(0)
-  const [connectionId, setConnectionId] = useState<string | null>(null)
+  const [connectionId, setConnectionId] = useState<string | null>(chosenConnection ?? null)
   const [typedSpace, setTypedSpace] = useState('')
   const [space, setSpace] = useState<KnowledgePlace | null>(null)
   const [part, setPart] = useState<Part>('all')

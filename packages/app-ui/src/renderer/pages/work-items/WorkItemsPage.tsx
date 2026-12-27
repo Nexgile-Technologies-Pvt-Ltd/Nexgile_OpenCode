@@ -213,6 +213,7 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
                 itemKey={selected.key}
                 reloadToken={detailToken}
                 onRetrySignIn={openSettings}
+                onOpenItem={key => navigate(routes.view.workItems({ organisation: selected.organisation, key }))}
               />
             ) : (
               <div className="flex h-full items-center justify-center p-6 text-label text-tertiary">{t('specs.workItems.desktop.selectItem')}</div>

@@ -4,11 +4,13 @@
  */
 import { describe, expect, it } from 'bun:test'
 import en from '../../../../../../../packages/shared/src/i18n/locales/en.json'
-import { setupI18n } from '@nexgile/shared/i18n'
-import { CLOUD_WORK_ITEM_STATUSES, type WorkItemsProblem } from '@nexgile/shared/cloud/work-items'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { CLOUD_WORK_ITEM_STATUSES, type CloudWorkItemStatus, type WorkItemsProblem } from '@nexgile/shared/cloud/work-items'
 import {
   briefForReading,
+  byEpic,
   claimantName,
+  cloudRunWord,
   isOpenableUrl,
   isSignInProblem,
   PRIORITY_LABEL_KEYS,
@@ -20,6 +22,7 @@ import {
   startRefusalView,
   STATUS_LABEL_KEYS,
   statusesOf,
+  storyChoice,
   TYPE_LABEL_KEYS,
 } from '../work-items-view'
 
@@ -96,6 +99,7 @@ describe('work items view', () => {
   it('words the refusals of Start, a folder by its name, and any other by its message', () => {
     expect(startRefusalView({ code: 'not_trusted', message: 'x', folder: '/home/edith/code/web' })).toEqual({ key: 'specs.workItems.desktop.refusal.notTrusted', values: { folder: 'web' } })
     expect(startRefusalView({ code: 'no_target', message: 'x' })).toEqual({ key: 'specs.workItems.desktop.refusal.noTarget' })
+    expect(startRefusalView({ code: 'task_running', message: 'x', key: 'NEX-6' })).toEqual({ key: 'specs.workItems.desktop.refusal.taskRunning', values: { key: 'NEX-6' } })
     expect(startRefusalView({ code: 'daily_cap', message: 'The daily cap of 20 threads is reached.' })).toEqual({ key: 'specs.workItems.desktop.refusal.other', values: { message: 'The daily cap of 20 threads is reached.' } })
   })
 
@@ -105,6 +109,43 @@ describe('work items view', () => {
     expect(isOpenableUrl('javascript:alert(1)')).toBe(false)
     expect(isOpenableUrl('file:///etc/passwd')).toBe(false)
     expect(isOpenableUrl(null)).toBe(false)
+  })
+})
+
+describe('the levels of a plan', () => {
+  const me = { id: 'me', name: 'Edith' }
+  const dana = { id: 'dana', name: 'Dana' }
+  const task = (key: string, status: CloudWorkItemStatus, assignee: { id: string; name: string } | null = null) => ({ key, title: key, status, assignee })
+  const of = (key: string, tasks: ReturnType<typeof task>[]) => ({ key, status: 'ready' as const, assignee: me, story: { id: '1', title: 'Up or down', tasks } })
+
+  it('puts the items under their epic, in the order of the list, and those of none last', () => {
+    const row = (key: string, spec: string | null, organisation = 'acme-dev') => ({ organisation, key, spec: spec ? { slug: spec, title: `Epic ${spec}` } : null })
+    const items = [row('NEX-3', 'health'), row('NEX-9', null), row('WEB-1', 'health'), row('NEX-1', 'health'), row('NEX-2', 'health', 'globex-dev')]
+    expect(byEpic(items).map(epic => [epic.title, epic.items.map(item => item.key)])).toEqual([
+      ['Epic health', ['NEX-3', 'NEX-1']],
+      // the same name in another project, or in another organisation, is another spec
+      ['Epic health', ['WEB-1']],
+      ['Epic health', ['NEX-2']],
+      [null, ['NEX-9']],
+    ])
+    expect(byEpic([])).toEqual([])
+  })
+
+  it('offers the whole story while other tasks of it are left, and suggests it when nobody else has one', () => {
+    expect(storyChoice(of('NEX-1', [task('NEX-1', 'ready', me), task('NEX-2', 'done', dana), task('NEX-3', 'backlog')]))).toEqual({ keys: ['NEX-1', 'NEX-3'], suggested: true })
+    expect(storyChoice(of('NEX-1', [task('NEX-1', 'ready', me), task('NEX-3', 'backlog', dana)]))).toEqual({ keys: ['NEX-1', 'NEX-3'], suggested: false })
+    expect(storyChoice(of('NEX-1', [task('NEX-1', 'ready', me), task('NEX-2', 'canceled')]))).toBeNull()
+    expect(storyChoice(of('NEX-1', [task('NEX-1', 'done', me), task('NEX-2', 'ready'), task('NEX-3', 'ready')]))).toBeNull()
+    expect(storyChoice({ key: 'NEX-1', status: 'ready', assignee: null })).toBeNull()
+  })
+
+  it('says what the agent in the cloud does', () => {
+    const run = { requestedBy: 'Dana', createdAt: '2026-12-01T09:00:00.000Z', waitsFor: [] as string[] }
+    const say = (status: 'queued' | 'starting' | 'running' | 'needs_you', waitsFor: string[] = []) => {
+      const view = cloudRunWord({ ...run, status, waitsFor })
+      return i18n.t(view.key, view.values ? { keys: view.values.keys.join(', ') } : {})
+    }
+    expect([say('running'), say('needs_you'), say('starting'), say('queued'), say('queued', ['NEX-4'])]).toEqual(['An agent works on it', 'The agent asks you something', 'An agent starts', 'An agent starts', 'An agent starts when NEX-4 is done'])
   })
 })
 

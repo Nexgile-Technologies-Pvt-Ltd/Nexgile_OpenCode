@@ -66,7 +66,7 @@ suggest_spec_change, never by editing the spec files in the repository.
 ## The desktop app
 
 The Nexgile desktop app connects to the same work items: open **Settings > Account**, sign in under **Nexgile Cloud**,
-then open **Work items** in the sidebar and start an item with **Start as a thread** or **Start as a spec task**.
+then open **Work items** in the sidebar and start an item (or its whole story) with **Start here** or **Start as a spec task**.
 
 ## Limits
 

@@ -263,6 +263,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   sourceQuestions: 'specs',
   // The page where a spec begins with one question (docs/cloud/home.md).
   start: 'specs',
+  // A spec as epic, stories and tasks (docs/specs/work-items.md).
+  plan: 'specs',
   // Specs product: DBR epic (imported databases, DBR-1.2).
   database: 'specs',
   // Specs product: DSI epic (API contracts of a spec, DSI-1).
@@ -505,10 +507,6 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // STU-5: the fields, the choices and the forms of the package format, by their names in the file, and what the canvas says about a save.
   'studio.form.label.*': 'apps/web/src/studio/form/labels.ts',
   // The documents and the facts of a package say who asks for them in words of their own, by the words the page hands over.
-  'studio.documents.did.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
-  'studio.documents.who.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
-  'studio.facts.did.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
-  'studio.facts.who.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
   'studio.documents.errors.*': 'apps/web/src/studio/documents/reading-store.ts',
   'studio.tables.dmn.left.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
   'studio.tables.dmn.note.*': 'apps/web/src/studio/tables/DmnDialog.tsx',

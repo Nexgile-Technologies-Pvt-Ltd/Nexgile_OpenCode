@@ -22,7 +22,7 @@ const KEPT_MS = 24 * 3_600_000
 /** Items that are noted at once. */
 export const MAKING_AT_ONCE = 200
 /** Clocks differ. */
-const EARLIER_MS = 5 * 60_000
+export const EARLIER_MS = 5 * 60_000
 
 export interface Making {
   /** When Jira was asked. */

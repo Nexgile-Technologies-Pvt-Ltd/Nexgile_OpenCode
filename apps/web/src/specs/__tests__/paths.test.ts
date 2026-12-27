@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, lostProgramPath, lostProgramsPath, measurementsPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
+import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, lostProgramPath, lostProgramsPath, measurementsPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specPlanPath, epicsPath, specOfPath, specPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -58,6 +58,8 @@ describe('matchSpecsRoute', () => {
     ['NEX/s/demo/tasks', { page: 'spec', key: 'NEX', specSlug: 'demo', documentKind: 'tasks' }],
     // IMP-1: what a spec touches
     ['NEX/s/demo/impact', { page: 'specImpact', key: 'NEX', specSlug: 'demo' }],
+    ['NEX/s/demo/plan', { page: 'specPlan', key: 'NEX', specSlug: 'demo' }],
+    ['NEX/items/epics', { page: 'epics', key: 'NEX' }],
     ['NEX/s/demo/impact/x', { page: 'notFound' }],
     ['NEX/items', { page: 'items', key: 'NEX' }],
     ['NEX/items/board', { page: 'items', key: 'NEX', view: 'board' }],
@@ -336,6 +338,8 @@ describe('paths', () => {
   })
 
   test('IMP-1: the Impact tab of a spec, the report of an approval, and the spec of any of its tabs', () => {
+    expect(specPlanPath('acme-dev', 'NEX', 'demo')).toBe('/o/acme-dev/specs/NEX/s/demo/plan')
+    expect(epicsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/items/epics')
     expect(specImpactPath('acme-dev', 'NEX', 'demo')).toBe('/o/acme-dev/specs/NEX/s/demo/impact')
     expect(specImpactPath('a/b', 'NEX', '../x', 'a&b')).toBe('/o/a%2Fb/specs/NEX/s/..%2Fx/impact?approval=a%26b')
     for (const rest of ['', '/design', '/impact', '/contract/01a2273d-97a2-7000-9e62-918f72541cb0']) expect(specOfPath(`/o/acme%20dev/specs/NEX/s/demo${rest}`)).toEqual({ orgSlug: 'acme dev', key: 'NEX', slug: 'demo' })

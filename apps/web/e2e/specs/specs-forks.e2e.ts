@@ -247,6 +247,8 @@ test('RPO-15: naming the forks, the table, the evidence, the cost, a feature tha
     expect(await sideways(editor)).toEqual([])
     // the table scrolls inside its own box, also from the keyboard
     const box = editor.getByRole('region', { name: w('table.label') })
+    // In sight first, as when a person comes to it with Tab: WebKit leaves it below the window when it gets the focus here
+    await box.scrollIntoViewIfNeeded()
     await box.focus()
     await editor.keyboard.press('ArrowRight')
     await expect.poll(() => box.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)

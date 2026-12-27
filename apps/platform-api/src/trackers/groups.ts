@@ -120,7 +120,9 @@ function grouped(tx: OrgTx, { trackerId, linked, mapping }: GroupQuery, by: Trac
     t as materialized (
       select i.id, i.external_id, i.key, i.parent_key, i.type_id, i.type, i.status_id, i.status, i.category, i.facts->>'resolution' as resolution, i.facts->'components'->>0 as component,
         f.id is not null as feature, coalesce(i.changed_on < ${mapping.notChangedSince}::date::timestamp at time zone 'UTC', false) as old,
-        case when l.key is not null then l.key when i.history @> '[{"what":"key"}]'::jsonb then (
+        -- the ticket of a spec or of a requirement (levels/) is here already too, and is no work item
+        case when l.key is not null then l.key when exists (select 1 from plan_tickets p where p.org_id = i.org_id and p.tracker_id = i.tracker_id and p.external_id = i.external_id) then ''
+          when i.history @> '[{"what":"key"}]'::jsonb then (
           select min(before.key) from jsonb_array_elements(i.history) h join linked before on before.key = upper(h->>'from') where h->>'what' = 'key') end as linked_as
       from tracker_items i left join linked l on l.key = upper(i.key) left join features f on f.id = i.type_id
       where i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId} and i.state = 'here'

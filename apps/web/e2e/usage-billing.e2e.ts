@@ -23,6 +23,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { platformScript } from './support/admin.ts'
+import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
@@ -83,22 +84,24 @@ test('Usage as the owner: the plan, every meter as usage.summary has it, the day
     })
     return await answer.json() as Summary & { period: { start: string } }
   }
-  const currentAnswer = summaryOf('current')
-  const started = Date.now()
-  await page.goto(usagePage(org))
-  await expect(page.getByRole('heading', { level: 1, name: en('web.settings.usage.title') })).toBeVisible()
-
-  // The plan block
+  // The plan block. Timed with the machine to itself (support/alone.ts): the development server sends the page's modules one by one
   const plan = await client.call('plan.get', { params: { orgId: org.id } })
-  await expect(page.locator(`[data-usage-plan="${plan.plan.id}"] [data-usage-plan-name]`)).toHaveText(plan.plan.name)
-  expect(Date.now() - started, 'the first data within a second or so of opening').toBeLessThan(5_000)
+  const { value: opened } = await alone(async () => {
+    const summary = summaryOf('current')
+    const started = Date.now()
+    await page.goto(usagePage(org))
+    await expect(page.getByRole('heading', { level: 1, name: en('web.settings.usage.title') })).toBeVisible()
+    await expect(page.locator(`[data-usage-plan="${plan.plan.id}"] [data-usage-plan-name]`)).toHaveText(plan.plan.name)
+    return { ms: Date.now() - started, summary: await summary }
+  })
+  expect(opened.ms, 'the first data within a second or so of opening').toBeLessThan(5_000)
   await expect(page.locator('[data-usage-limit]')).toHaveCount(Object.keys(plan.limits).length)
   if ('members.max' in plan.limits) {
     await expect(page.locator('[data-usage-limit="members.max"]')).toContainText(plan.limits['members.max'] === null ? en('web.settings.usage.noLimit') : String(plan.limits['members.max']))
   }
 
   // The meters: this period, then the previous one
-  const current = await currentAnswer
+  const current = opened.summary
   await expect(page.locator('[data-usage-meters] tbody tr')).toHaveCount(current.meters.length)
   expectMetersOf(await shownMeters(page), current)
   const members = current.meters.find(m => m.meter === 'members')

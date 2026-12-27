@@ -3,6 +3,7 @@
  * "Move to…" makes, or the one of before.
  */
 import type { CDPSession, Locator, Page } from '@playwright/test'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -305,20 +306,23 @@ test('200 steps: the picture scrolls at its edge while a step is held, and stays
   const project = await makeProject(page.request, org, 'Many', [workflow('many', 'Many', { steps: Array.from({ length: 200 }, (_, n) => ({ id: `s${n}`, title: `Wait ${n}`, kind: 'wait', for: '1h' })) })])
   await page.goto(projectPath(org, project, { workflow: 'many' }))
   await expect(step(page, 's0')).toBeVisible()
-  await take(page, 's0')
-  const picture = (await page.locator('[data-canvas-picture]').boundingBox())!
-  await page.mouse.move(picture.x + picture.width / 2, picture.y + picture.height - 4, { steps: 5 })
-  const frames = await page.evaluate(() => new Promise<number[]>((done) => {
-    const all: number[] = []
-    let last = performance.now()
-    const next = (at: number) => {
-      all.push(at - last)
-      last = at
-      if (all.length < 180) requestAnimationFrame(next)
-      else done(all.slice(1))
-    }
-    requestAnimationFrame(next)
-  }))
+  // With the machine to itself (support/alone.ts): beside another worker's test one frame took Firefox and WebKit up to twice as long
+  const { value: frames } = await alone(async () => {
+    await take(page, 's0')
+    const picture = (await page.locator('[data-canvas-picture]').boundingBox())!
+    await page.mouse.move(picture.x + picture.width / 2, picture.y + picture.height - 4, { steps: 5 })
+    return page.evaluate(() => new Promise<number[]>((done) => {
+      const all: number[] = []
+      let last = performance.now()
+      const next = (at: number) => {
+        all.push(at - last)
+        last = at
+        if (all.length < 180) requestAnimationFrame(next)
+        else done(all.slice(1))
+      }
+      requestAnimationFrame(next)
+    }))
+  })
   const sorted = [...frames].sort((a, b) => a - b)
   const [middle, late] = [sorted[Math.floor(sorted.length / 2)]!, sorted[Math.floor(sorted.length * 0.95)]!]
   console.log(`200 steps while one is held and the picture scrolls: ${middle.toFixed(1)} ms a frame in the middle, ${late.toFixed(1)} ms for 95 of 100, ${sorted.at(-1)!.toFixed(1)} ms at most`)

@@ -33,8 +33,8 @@ test("the email's button signs in, in the tab that waits for the code", async ({
   const link = /http\S+\/sign-in#code=\d{8}/.exec((await waitForMail(email, /sign-in code$/)).Text)?.[0]
   expect(link, 'the email has a link with the code').toBeTruthy()
   await tab.goto(link!)
-  // Someone new lands on the documents to accept: signed in
-  await expect(tab.getByRole('heading', { level: 1, name: en('web.legal.accept.title') })).toBeVisible()
+  // Someone new lands on the page that sets their company up: signed in
+  await expect(tab.getByRole('heading', { level: 1, name: en('web.firstRun.create.heading') })).toBeVisible()
   expect(tab.url()).not.toContain('code=')
   await waitForSignedIn(context.request, email)
   await context.close()

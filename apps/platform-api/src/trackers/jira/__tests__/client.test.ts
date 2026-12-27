@@ -86,7 +86,7 @@ for (const kind of ['jira_cloud', 'jira_datacenter'] as const) {
       const shape = await client.shape(await idOfProject(client, 'SHAPE'))
       expect(shape.types.map((t) => [t.name, t.level])).toEqual([['Epic', 'epic'], ['Anforderung', 'item'], ['Sub-task', 'part']])
       expect(shape.statuses.map((s) => [s.name, s.category])).toEqual([['To Do', 'todo'], ['In Progress', 'doing'], ['Done', 'done'], ['Erledigt', 'done']])
-      expect(shape.fields.map((f) => [f.name, f.kind])).toEqual([['Akzeptanzkriterien', 'text'], ['Story Points', 'number']])
+      expect(shape.fields.map((f) => [f.name, f.kind])).toEqual([['Akzeptanzkriterien', 'text'], ...(kind === 'jira_datacenter' ? [['Epic Name', 'text']] : []), ['Story Points', 'number']])
       expect(shape.linkTypes.map((l) => l.inward)).toContain('is blocked by')
       expect(shape.epicField).toBe(kind === 'jira_cloud' ? null : EPIC_LINK)
     })

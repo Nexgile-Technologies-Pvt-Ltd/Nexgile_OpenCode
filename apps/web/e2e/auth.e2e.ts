@@ -103,8 +103,8 @@ for (const returnTo of ['//evil.example', 'https://evil.example']) {
     expect(new URL((await start).url()).searchParams.get('returnTo')).toBe('/')
     await chooseOnProvider(page, 'editor@acme.test', true)
     await expect(page).toHaveURL(url => onWeb(url) && url.pathname.startsWith('/o/'))
-    // The code of Cowork has loaded: leaving before it does is an uncaught import error in WebKit and Firefox
-    await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
+    // The code of Home has loaded: leaving before it does is an uncaught import error in WebKit and Firefox
+    await expect(page.locator('[data-home-box]')).toBeVisible({ timeout: 60_000 })
 
     // And the server itself sends the unsafe value to `/`. The three redirects are followed with the
     // page's own cookies rather than by one navigation: in WebKit a navigation that leaves the app's

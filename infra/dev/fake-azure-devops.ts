@@ -242,7 +242,7 @@ function commandsOf(azure: FakeAzureDevOps, server: () => SourceServer): Command
         }
         if (Object.keys(more).length > 0) boards.change(i.id, more)
         if (i.moveTo) boards.move(i.id, i.moveTo)
-        return boards.see(i.id)
+        return { ...boards.see(i.id), parent: boards.parentOf(i.id) }
       },
     },
     service_hook: {

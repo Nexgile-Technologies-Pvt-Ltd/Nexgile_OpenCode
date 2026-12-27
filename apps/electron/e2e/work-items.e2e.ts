@@ -11,6 +11,9 @@
  *   comment of a run that ended without a pull request.
  * - The cloud's three answers (503 mcp_disabled, 403 legal_not_accepted, 429 with Retry-After) as the view words them;
  *   a status set while the cloud is away waits in the outbox and is sent once the cloud answers again.
+ * - The list stands under its epics. A task of a story starts with the other tasks that are left of it: one thread, each of
+ *   them claimed and In review with its report; one that somebody else has is named first. **In the cloud** opens the web
+ *   app's page for the item or the story and starts nothing here, and an item an agent in the cloud has offers no start.
  * - Signed out of the workspace, the open view shows the sign-in state; its Sign in button opens Settings, and once the
  *   source's own sign-in has finished the view lists the items again by itself (no Refresh).
  * - No axe violation at FAILING_IMPACTS in the Settings section, the list and the item's page.
@@ -48,7 +51,7 @@ test.beforeEach(async () => {
       // The project's coordinator, woken when the thread reports: nothing to say
       if (offeredToolName(body, /start_thread$/)) return { content: 'NO_REPLY' }
       const report = offeredToolName(body, /report_to_project$/)
-      if (!report || !allMessagesText(body).includes('NEX-2')) return undefined
+      if (!report || !/NEX-[26]\b/.test(allMessagesText(body))) return undefined
       if (lastMessageRole(body) === 'tool') return { content: 'Reported.' }
       return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: SUMMARY, did: 'Added GET /health.' } }] }
     },
@@ -75,14 +78,14 @@ async function expectNoViolations(window: Page, include: string): Promise<void> 
   expect(violations, formatViolations(violations)).toEqual([])
 }
 
-/** A git checkout of acme/web with one commit on main. */
-function checkout(home: string): string {
-  const folder = join(home, 'code', 'web')
+/** A git checkout of acme/<name> with one commit on main. */
+function checkout(home: string, name = 'web'): string {
+  const folder = join(home, 'code', name)
   mkdirSync(folder, { recursive: true })
   const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', ...args], { cwd: folder })
   git('init', '-q', '-b', 'main')
-  git('remote', 'add', 'origin', 'https://github.com/acme/web.git')
-  writeFileSync(join(folder, 'README.md'), '# web\n')
+  git('remote', 'add', 'origin', `https://github.com/acme/${name}.git`)
+  writeFileSync(join(folder, 'README.md'), `# ${name}\n`)
   git('add', 'README.md')
   git('commit', '-q', '-m', 'First commit')
   return folder
@@ -212,6 +215,82 @@ test('sign in, list the assigned items, start NEX-2 as a thread, and keep a stat
   await expect(window.getByTestId('project-panel')).toContainText('Finished')
   await screenshot(window, 'hnd03-4-thread')
 
+  expect(pageErrors).toEqual([])
+})
+
+test('a whole story starts here as one thread, or goes on in the web app for an agent in the cloud', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const { cloud, address } = served
+  const browser = fakeBrowser(profile.home)
+  const { app, window, pageErrors } = await launch({ env: { ...browser.env, NEXGILE_CLOUD_URL: address } })
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openSettingsPage(window, 'Account')
+  await window.getByTestId('cloud-section').getByTestId('cloud-sign-in').click()
+  await expect(window.getByTestId('cloud-section').getByTestId('cloud-status')).toHaveText(`Signed in as ${ME_EMAIL}`)
+  await closeSettings(window)
+  await window.getByRole('button', { name: 'Work items', exact: true }).first().click()
+
+  // Under their epics, each task with its story
+  const page = window.getByTestId('work-items-page')
+  await expect(page.getByTestId('work-item-epic').getByRole('heading')).toHaveText(['Epic: The web app', 'Epic: Health checks', 'Without an epic'])
+  await expect(page.getByTestId('work-item-row-NEX-8')).toContainText('Story: A monitor asks whether the service is up')
+
+  // NEX-8 with the rest of its story: what is left of it is one thread
+  await page.getByTestId('work-item-row-NEX-8').click()
+  const detail = page.getByTestId('work-item-detail')
+  await expect(detail.getByTestId('work-item-epic-of')).toHaveText('Epic: Health checks')
+  await expect(detail.getByTestId('work-item-story-tasks').getByRole('button')).toHaveCount(3)
+  await expect(detail.getByTestId('work-item-whole-story')).toBeChecked()
+  await expect(detail.getByTestId('work-item-here')).toBeChecked()
+  await expectNoViolations(window, '[data-testid="work-items-page"]')
+  await screenshot(window, 'desktop-1-story')
+  const folder = checkout(profile.home, 'specs-demo')
+  await answerOpenDialog(app, [folder])
+  await detail.getByTestId('work-item-choose-folder').click()
+  await detail.getByTestId('work-item-trust-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await expect(detail.getByTestId('work-item-run-story')).toContainText('NEX-6 and NEX-8')
+  expect(cloud.callsOf('update_work_item_status').map(args => [args.item, args.status])).toEqual([['NEX-6', 'in_progress'], ['NEX-8', 'in_progress']])
+  await screenshot(window, 'desktop-2-story-running')
+
+  // The other task says the same, and the thread's report is said once, on the first of them
+  await detail.getByTestId('work-item-story-tasks').getByRole('button', { name: /NEX-6/ }).click()
+  await expect(detail.locator('#work-item-title')).toHaveText('Specs demo item 6')
+  await expect(detail.getByTestId('work-item-run-story')).toContainText('NEX-6 and NEX-8')
+  await expect.poll(() => cloud.comments.map(c => c.key), { timeout: 90_000 }).toEqual(['NEX-6'])
+  await detail.getByTestId('work-item-open-thread').click()
+  await expect(window.getByTestId('project-panel')).toContainText('NEX-6: A monitor asks whether the service is up')
+  await window.getByRole('button', { name: 'Work items', exact: true }).first().click()
+
+  // Dana has a task of the other story: only NEX-10 is suggested, and the whole story says who has the other one
+  const writes = () => cloud.callsOf('update_work_item_status').filter(args => args.item === 'NEX-10' || args.item === 'NEX-12').length
+  await page.getByTestId('work-item-row-NEX-10').click()
+  await expect(detail.getByTestId('work-item-only-this')).toBeChecked()
+  await detail.getByTestId('work-item-whole-story').check()
+  await detail.getByTestId('work-item-start-thread').click()
+  await expect(detail.getByTestId('work-items-problem')).toContainText('Dana is working on this')
+  expect(writes()).toBe(0)
+  await screenshot(window, 'desktop-3-somebody-else')
+
+  // In the cloud: the web app asks for the workspace and the limit, for the story or for the one task
+  await detail.getByTestId('work-item-cloud').check()
+  await expect(detail.getByTestId('work-item-start-thread')).toHaveCount(0)
+  await expect(detail.getByTestId('work-items-problem')).toHaveCount(0)
+  await expectNoViolations(window, '[data-testid="work-item-detail"]')
+  await screenshot(window, 'desktop-4-cloud')
+  await detail.getByTestId('work-item-start-cloud').click()
+  await expect.poll(() => browser.opened().at(-1)).toBe(`${address}/o/acme-dev/specs/NEX/s/health/plan?build=2`)
+  await detail.getByTestId('work-item-only-this').check()
+  await detail.getByTestId('work-item-start-cloud').click()
+  await expect.poll(() => browser.opened().at(-1)).toBe(`${address}/o/acme-dev/specs/items/NEX-10?runInCloud=1`)
+  expect(writes()).toBe(0)
+
+  // It started there: the page says so and offers no second start
+  cloud.activeRuns.add('NEX-10')
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await expect(detail.getByTestId('work-item-cloud-run')).toContainText('An agent works on it · asked for by Dana')
+  await expect(detail.getByTestId('work-item-start-thread')).toHaveCount(0)
+  await expect(detail.getByTestId('work-item-start-cloud')).toHaveCount(0)
+  await screenshot(window, 'desktop-5-in-the-cloud')
   expect(pageErrors).toEqual([])
 })
 

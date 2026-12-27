@@ -131,6 +131,13 @@ export function DeletedProject({ error, orgSlug, onBringBack }: { error: unknown
   )
 }
 
+/** The heading of a page that has no project to name: without it a screen reader finds no beginning, and the focus has no place after a move. */
+function NoProject() {
+  const { t } = useTranslation()
+  const heading = usePageHeadingFocus()
+  return <h1 ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.project.notOpen')}</h1>
+}
+
 /** How often a live view looks for what others have saved. They should see each other's changes within five seconds. */
 const LOOK_MS = 3_000
 
@@ -183,6 +190,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={roleAllows(org.role, 'studio.project.create') ? bringBack : null} /></div>}
       {problem && !isDeleted && !problem.silent && (
         <div className="flex flex-col items-start gap-2 p-4 sm:p-6" data-studio-problem={problem.key}>
+          {!open && <NoProject />}
           <Notice>{t(problem.key, problem.values)}</Notice>
           <div className="flex flex-wrap items-center gap-3">
             <SecondaryButton onClick={() => void store.read()} disabled={reading}>{t('common.retry')}</SecondaryButton>

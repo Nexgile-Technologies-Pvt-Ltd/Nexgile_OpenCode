@@ -58,6 +58,15 @@ describe('WorkItemList', () => {
     expect(html.match(/<button[^>]*data-testid="work-item-row-NEX-1"[^>]*>/)?.[0]).not.toContain('aria-current')
   })
 
+  test('the items stand under their epic, each with its story', () => {
+    const html = draw([
+      { ...item('NEX-1', 'Write the docs', 'in_progress'), spec: { slug: 'health', title: 'Health checks' }, story: { id: '1', title: 'A monitor asks' } },
+      item('NEX-2', 'Tidy up', 'ready'),
+    ])
+    expect(html.match(/<h2[^>]*>([^<]*)<\/h2>/g)?.map(heading => heading.replace(/<[^>]*>/g, ''))).toEqual(['Epic: Health checks', 'Without an epic'])
+    expect(html).toContain('Story: A monitor asks')
+  })
+
   test('an empty list says no items are assigned, or that none match the filters', () => {
     expect(draw([])).toContain('No work items are assigned to you.')
     expect(draw([], { ...DEFAULT, status: 'done' })).toContain('No work items match these filters.')

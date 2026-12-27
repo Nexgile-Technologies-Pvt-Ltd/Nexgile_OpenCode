@@ -68,7 +68,7 @@ export async function ticketTargets(tx: OrgTx, item: WorkItemRow): Promise<WorkI
 }
 
 /** Whether the tracker surely made nothing: it refused the call, or never got it. An error of its own, or no answer in time, says nothing. */
-const madeNothing = (problem: ConnectionProblem): boolean => problem.code !== 'unreachable'
+export const madeNothing = (problem: ConnectionProblem): boolean => problem.code !== 'unreachable'
 
 export async function makeTicket(deps: MakeDeps, c: WorkItemsContext, actor: WorkItemActor, orgId: string, itemId: string, body: MakeWorkItemTicketBody): Promise<void> {
   const inTx = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => deps.db.withOrg(orgId, work, { name: `trackers.${name}` })

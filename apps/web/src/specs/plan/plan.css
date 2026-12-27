@@ -1,0 +1,157 @@
+/* The plan of a spec: epic, stories, tasks (docs/specs/work-items.md). */
+.plan { --area: var(--product-specs); --tint: var(--product-specs-tint); display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem); align-items: start; gap: 1.25rem; }
+.plan-card { min-width: 0; overflow: clip; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface-raised); }
+.plan small, .plan-epics small { color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.25rem; }
+
+.plan-kind { display: inline-block; padding: .125rem .5rem; border-radius: .4375rem; background: var(--surface-sunken); color: var(--text-secondary); font-size: var(--fs-label-sm); font-weight: 600; line-height: 1.25rem; white-space: nowrap; }
+.plan-kind[data-kind='story'] { background: var(--product-specs-tint); color: var(--product-specs); }
+.plan-kind[data-kind='epic'] { background: var(--product-specs); color: var(--on-product); }
+
+.plan-epic { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .875rem; padding: 1rem 1.25rem; background: var(--product-specs-tint); }
+.plan-epic h2 { flex: 1 1 12rem; min-width: 0; font-size: var(--fs-title); font-weight: 600; line-height: 1.625rem; overflow-wrap: anywhere; }
+
+.plan-tree > ol > li, .plan-tree > section { border-top: 1px solid var(--border); }
+.plan-story { display: flex; align-items: flex-start; gap: .875rem; padding: .875rem 1.25rem; }
+.plan-story > div { display: grid; min-width: 0; flex: 1; gap: .125rem; }
+.plan-story > .plan-kind { margin-top: .125rem; }
+.plan-story h3, .plan-tree > section > h3 { font-size: var(--fs-copy); font-weight: 600; line-height: 1.5rem; overflow-wrap: anywhere; }
+.plan-tree > section > h3 { padding: .875rem 1.25rem .25rem; }
+.plan-story > button { display: grid; width: 2rem; height: 2rem; flex: none; place-items: center; border-radius: .5rem; color: var(--text-secondary); }
+.plan-story > button:hover { background: var(--surface-sunken); color: var(--foreground); }
+.plan-story > button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.plan-story > button svg { transition: transform .15s ease; }
+.plan-story > button[aria-expanded='false'] svg { transform: rotate(-90deg); }
+.plan-tree li[data-not-now] .plan-story h3 { color: var(--text-secondary); }
+
+.plan-tasks { padding: 0 1.25rem .625rem; }
+.plan-tasks li { position: relative; display: flex; align-items: flex-start; gap: .75rem; padding: .5rem 0 .5rem 1.625rem; }
+/* the line from the story down to its tasks */
+.plan-tasks li::before { position: absolute; top: 0; bottom: 0; left: .625rem; width: .5rem; border-left: 1px solid var(--border-control); content: ''; opacity: .55; }
+.plan-tasks li:last-child::before { bottom: calc(100% - 1.125rem); border-bottom: 1px solid var(--border-control); border-bottom-left-radius: .5rem; }
+.plan-tasks li > svg { flex: none; margin-top: .1875rem; color: var(--text-secondary); }
+.plan-tasks li[data-status='done'] > svg { color: var(--success-text); }
+.plan-tasks li:is([data-status='in_progress'], [data-status='in_review']) > svg { color: var(--accent-text); }
+.plan-tasks li[data-status='blocked'] > svg { color: var(--destructive-text); }
+.plan-tasks li > div { display: grid; min-width: 0; flex: 1 1 14rem; gap: .125rem; font-size: var(--fs-label); line-height: 1.5rem; overflow-wrap: anywhere; }
+.plan-tasks a { font-weight: 500; }
+.plan-tasks a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.plan-tasks li > div .plan-kind { margin-inline-end: .25rem; }
+.plan-facts { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .125rem .75rem; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.5rem; }
+.plan-person > span[aria-hidden] { display: grid; width: 1.5rem; height: 1.5rem; place-items: center; border-radius: 999px; background: var(--product-specs-tint); color: var(--product-specs); font-size: .6875rem; font-weight: 600; }
+
+.plan-progress { display: inline-flex; flex: none; align-items: center; gap: .5rem; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.75rem; white-space: nowrap; }
+.plan-progress > i { display: block; width: 4.5rem; height: .3125rem; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--border-control) 40%, transparent); }
+.plan-progress > i > i { display: block; height: 100%; border-radius: inherit; background: var(--product-specs); }
+.plan-progress[data-plan-progress='done'] > i > i { background: var(--success-solid); }
+
+.plan-side { display: grid; gap: 1rem; padding: 1.25rem; }
+.plan-side h2 { font-size: var(--fs-title); font-weight: 600; line-height: 1.625rem; }
+.plan-side p { color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; }
+.plan-side dl > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .625rem; border-top: 1px solid var(--border); font-size: var(--fs-label); line-height: 1.375rem; }
+.plan-side dl > div:last-child { border-bottom: 1px solid var(--border); }
+.plan-side dt { display: flex; align-items: center; gap: .625rem; }
+.plan-side dt svg { flex: none; color: var(--product-specs); }
+.plan-side dd { font-weight: 600; text-align: end; }
+.plan-side .plan-total { color: var(--foreground); font-weight: 500; }
+.plan-side a { font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+
+.plan-column { display: grid; min-width: 0; gap: 1.25rem; }
+.plan-ask { padding: .875rem 1.25rem; border-top: 1px solid var(--border); }
+.plan-ask h3 { font-size: var(--fs-copy); font-weight: 600; line-height: 1.5rem; }
+.plan-ask p { color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; }
+.plan-story > input[type='checkbox'] { width: 1.125rem; height: 1.125rem; flex: none; margin: .3125rem 0; accent-color: var(--product-specs); }
+.plan-run { display: flex; align-items: flex-start; gap: .4375rem; margin-top: .25rem; color: var(--product-specs); font-size: var(--fs-label-sm); font-weight: 500; line-height: 1.25rem; overflow-wrap: anywhere; }
+.plan-run svg { flex: none; margin-top: .125rem; }
+.plan-run a { text-decoration: underline; text-underline-offset: 2px; }
+.plan-run[data-plan-run='asks'] { color: var(--destructive-text); }
+/* from a long list of stories to the card about the chosen ones */
+.plan-next { position: sticky; bottom: 0; display: none; padding: .75rem 1.25rem; border: 0; border-top: 1px solid var(--border); background: var(--surface-raised); font-size: var(--fs-label); font-weight: 600; text-align: start; }
+.plan-next[data-long] { display: block; width: 100%; }
+.plan-next span { text-decoration: underline; text-underline-offset: 2px; }
+.plan-next:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.plan-done { display: flex; align-items: flex-start; gap: .625rem; padding: .875rem 1.125rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--product-specs-tint); font-size: var(--fs-label); line-height: 1.375rem; outline: none; }
+.plan-done svg { flex: none; margin-top: .125rem; color: var(--product-specs); }
+
+/* who builds the chosen stories */
+.build h2 { outline: none; }
+.build b { display: block; font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; overflow-wrap: anywhere; }
+.build small { display: block; }
+.build-who { display: grid; gap: .5rem; }
+.build-who label { position: relative; display: flex; align-items: center; gap: .75rem; padding: .625rem .875rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: .75rem; cursor: pointer; }
+.build-who label:hover { border-color: var(--border-control); }
+.build-who svg { flex: none; color: var(--text-secondary); }
+.build-who input, .build-limit input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.build-who label:has(:checked), .build-limit label:has(:checked) { border-color: var(--product-specs); background: var(--product-specs-tint); box-shadow: inset 0 0 0 1px var(--product-specs); }
+.build-who label:has(:checked) svg { color: var(--product-specs); }
+.build-who label:has(:focus-visible), .build-limit label:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.build-limit legend, .build-field > label { margin-bottom: .5rem; font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; }
+.build-limit > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr)); gap: .5rem; }
+.build-limit label { position: relative; display: grid; min-height: 2.75rem; place-items: center; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: .75rem; font-size: var(--fs-label); font-weight: 600; cursor: pointer; }
+.build-limit > p { margin-top: .5rem; }
+.build-field { display: grid; }
+.build-field select, .build-field textarea { width: 100%; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--border-control); border-radius: .625rem; background: var(--surface-raised); font-size: var(--fs-label); line-height: 1.375rem; }
+.build-field textarea { resize: vertical; }
+.build-field :is(select, textarea):focus-visible { outline: 2px solid var(--accent-text); outline-offset: -1px; }
+.plan-side .build-code { display: flex; align-items: center; gap: .625rem; color: var(--foreground); overflow-wrap: anywhere; }
+.build-code svg { flex: none; color: var(--product-specs); }
+.build summary { cursor: pointer; font-size: var(--fs-label); font-weight: 500; line-height: 1.375rem; }
+.build-person { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; padding: .625rem .875rem; border: 1px solid var(--border); border-radius: .75rem; }
+.build-take { display: flex; align-items: flex-start; gap: .625rem; font-size: var(--fs-label); line-height: 1.375rem; }
+.build-take input { width: 1.125rem; height: 1.125rem; flex: none; margin-top: .125rem; accent-color: var(--product-specs); }
+.plan-side .build-merge { font-size: var(--fs-label-sm); line-height: 1.25rem; }
+
+/* the plan in the tracker */
+.plan-tickets { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .125rem .625rem; font-family: var(--font-mono); font-size: var(--fs-label-sm); line-height: 1.5rem; }
+.plan-epic > .plan-tickets { flex: none; }
+.plan-story .plan-tickets { justify-self: start; }
+.tickets b, .tickets-option b { display: block; font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; overflow-wrap: anywhere; }
+.plan-side .tickets-test { margin: -1.25rem -1.25rem 0; padding: .625rem 1.25rem; background: var(--info-tint); color: var(--info-text); font-weight: 600; }
+.plan-side .tickets-types > div { gap: .75rem; padding-block: .5rem; }
+.tickets-types dt { flex: none; }
+.tickets-types dd { min-width: 0; flex: 0 1 11rem; }
+.tickets-types select { width: 100%; min-height: 2.25rem; padding: .25rem .5rem; border: 1px solid var(--border-control); border-radius: .5rem; background: var(--surface-raised); font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; text-overflow: ellipsis; }
+.tickets-types select:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -1px; }
+.tickets summary { cursor: pointer; font-size: var(--fs-label); font-weight: 500; line-height: 1.375rem; }
+.tickets-sample { display: grid; gap: .375rem; margin-top: .625rem; padding: .875rem 1rem; border: 1px solid var(--border-control); border-radius: .75rem; overflow-wrap: anywhere; }
+.plan-side .tickets-sample > p { padding-top: .5rem; border-top: 1px solid var(--border); font-size: var(--fs-label-sm); }
+/* an announcement that says nothing yet takes no row of the card */
+.tickets > [role='status']:empty { position: absolute; }
+.plan-side .tickets-stopped { color: var(--destructive-text); }
+.tickets-refused ul { display: grid; gap: .375rem; margin-top: .375rem; font-size: var(--fs-label); line-height: 1.375rem; overflow-wrap: anywhere; }
+.tickets-refused small { display: block; }
+.tickets-option { display: grid; gap: .875rem; }
+.tickets-option > label { position: relative; display: flex; align-items: center; gap: .75rem; padding: .75rem .875rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: .75rem; cursor: pointer; }
+.tickets-option > label:hover { border-color: var(--border-control); }
+.tickets-option > label > span { min-width: 0; flex: 1; }
+.tickets-option small { display: block; }
+.tickets-option > label > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.tickets-option > label > svg { flex: none; color: transparent; }
+.tickets-option > label:has(:checked) { border-color: var(--product-specs); background: var(--product-specs-tint); box-shadow: inset 0 0 0 1px var(--product-specs); }
+.tickets-option > label:has(:checked) > svg { color: var(--product-specs); }
+.tickets-option > label:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+.plan-epics { display: grid; gap: .875rem; }
+.plan-epics .plan-epic > div { display: grid; min-width: 0; flex: 1 1 12rem; }
+.plan-epics h3 { font-size: var(--fs-copy); font-weight: 600; line-height: 1.5rem; overflow-wrap: anywhere; }
+.plan-epics h3 a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.plan-alone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; padding: .75rem 1.25rem; border: 1px dashed var(--border-control); border-radius: 1rem; font-size: var(--fs-label); line-height: 1.5rem; }
+.plan-epics > li > .plan-epic > button { display: grid; width: 2rem; height: 2rem; flex: none; place-items: center; border-radius: .5rem; color: var(--text-secondary); }
+.plan-epics > li > .plan-epic > button:hover { background: color-mix(in srgb, var(--product-specs) 12%, transparent); }
+.plan-epics > li > .plan-epic > button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.plan-epics > li > .plan-epic > button svg { transition: transform .15s ease; }
+.plan-epics > li > .plan-epic > button[aria-expanded='false'] svg { transform: rotate(-90deg); }
+
+@media (max-width: 60rem) {
+  .plan { grid-template-columns: minmax(0, 1fr); }
+  /* what is left to do stands above a long tree */
+  .plan-column:has(> .plan-side[data-first]) { order: -1; }
+  .plan-next { display: block; width: 100%; }
+}
+@media (max-width: 40rem) {
+  .plan-epic, .plan-ask, .plan-story { padding-inline: .875rem; }
+  .plan-story { flex-wrap: wrap; gap: .5rem .625rem; }
+  .plan-story > div { flex: 1 1 60%; }
+  .plan-tasks { padding-inline: .875rem; }
+  .plan-tasks li { flex-wrap: wrap; }
+  .plan-facts { flex: 1 0 100%; justify-content: flex-start; padding-inline-start: 1.875rem; }
+}

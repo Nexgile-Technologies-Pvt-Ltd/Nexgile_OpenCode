@@ -177,7 +177,9 @@ test('with two organisations, the switcher changes the URL and the current organ
   await expect(page.getByRole('button', { name: `Organisation: ${org.name}, Owner` })).toBeVisible()
   await expect.poll(async () => ((await (await page.request.get('/api/v1/me')).json()) as { currentOrgId: string }).currentOrgId).toBe(org.id)
 
-  // Escape closes the menu and gives the focus back to the button
+  // Escape closes the menu and gives the focus back to the button. The page is there first: its heading takes the focus
+  // when it shows
+  await expect(page.locator('[data-home]')).toBeVisible()
   const switcher = page.getByRole('button', { name: `Organisation: ${org.name}, Owner` })
   await switcher.focus()
   await page.keyboard.press('ArrowDown')

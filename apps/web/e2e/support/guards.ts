@@ -322,7 +322,8 @@ export class RequestGuard {
   }
 
   isAllowed(url: string): boolean {
-    if (/^(data|blob|about|chrome|chrome-extension|moz-extension|resource):/i.test(url)) return true
+    // the last one opens the desktop app: it leaves the browser, not the machine
+    if (/^(data|blob|about|chrome|chrome-extension|moz-extension|resource|nexgilecode):/i.test(url)) return true
     try {
       return this.allowedOrigins.has(originOf(url))
     } catch {

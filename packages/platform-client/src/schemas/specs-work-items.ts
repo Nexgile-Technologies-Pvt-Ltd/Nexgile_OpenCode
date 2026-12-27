@@ -31,6 +31,8 @@
  * GET    /api/v1/orgs/:orgId/work-items/:key/comments                       specs.workItems.comments          specs.project.view
  * POST   /api/v1/orgs/:orgId/work-items/:key/comments                       specs.workItems.comment           specs.document.comment
  * POST   /api/v1/orgs/:orgId/specs/:specId/work-items/generate              specs.workItems.generate          specs.workItem.write
+ * GET    /api/v1/orgs/:orgId/specs/:specId/plan                             specs.workItems.plan              specs.project.view
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/epics                 specs.workItems.epics             specs.project.view
  *
  * WI-3: an item's **Context** links it to items of its own project that explain it: documents (a heading of one, or
  * all of it), knowledge files (SAG-02's `knowledge_links`), feedback items and themes, at most 50 together. The list
@@ -1068,6 +1070,84 @@ export const GenerateWorkItemsResult = z.strictObject({
 })
 export type GenerateWorkItemsResult = z.infer<typeof GenerateWorkItemsResult>
 
+// ---- epic, story and task ----
+
+/** The most one answer lists; a spec with more than that is one that nobody plans as one piece. */
+export const WORK_PLAN_LIMITS = { stories: 1000, tasks: 5000, epics: 2000, titleChars: 300 } as const
+
+/** The item of a task, as the tree shows it. */
+export const WorkPlanItem = WorkItemRefView.extend({
+  type: z.enum(WORK_ITEM_TYPES),
+  /** What a change of it is sent with (`specs.workItems.bulk`). */
+  version: z.number().int().min(1),
+  assigneeId: Id.nullable(),
+  assigneeName: z.string().max(200).nullable(),
+  /** The items it waits for that are not finished. */
+  waitsFor: z.array(WorkItemKey).max(WORK_ITEM_LIMITS.dependenciesPerItem),
+})
+export type WorkPlanItem = z.infer<typeof WorkPlanItem>
+
+/** A step of `tasks.md` without steps under it, or an item of the spec that has no line there. */
+export const WorkPlanTask = z.strictObject({
+  /** Its id in `tasks.md` (`2.1`); of an item without a line, the item's. */
+  id: z.string().max(64),
+  title: z.string(),
+  /** Its line in `tasks.md`; null: it has none. */
+  line: z.number().int().min(1).nullable(),
+  optional: z.boolean(),
+  /** The step it stands under, which is a heading of the plan and no task. */
+  under: z.strictObject({ id: z.string().max(64), title: z.string() }).nullable(),
+  /** Null: nobody made a work item of it yet. */
+  item: WorkPlanItem.nullable(),
+})
+export type WorkPlanTask = z.infer<typeof WorkPlanTask>
+
+export const WorkPlanStory = z.strictObject({
+  /** The requirement: `3`, `REQ-CHK-003`, `E2` in a bug report. */
+  id: z.string().max(64),
+  title: z.string().max(WORK_PLAN_LIMITS.titleChars),
+  /** Its acceptance criteria. */
+  criteria: z.number().int().min(0),
+  /** SCP-11: the team left it out for now. */
+  notNow: z.boolean(),
+  tasks: z.array(WorkPlanTask).max(WORK_PLAN_LIMITS.tasks),
+})
+export type WorkPlanStory = z.infer<typeof WorkPlanStory>
+
+/** An agent in the cloud that works on tasks of the spec, or that starts when what they wait for is done (HND-02). */
+export const WorkPlanRun = z.strictObject({
+  id: Id,
+  /** The story it does as a whole; null: one item. */
+  storyId: z.string().max(100).nullable(),
+  itemKeys: z.array(WorkItemKey).max(200),
+  status: z.enum(['queued', 'starting', 'running', 'needs_you']),
+  waitsFor: z.array(z.string().max(20)).max(1000),
+  requestedByName: z.string().max(200).nullable(),
+})
+export type WorkPlanRun = z.infer<typeof WorkPlanRun>
+
+/** `GET …/specs/:specId/plan`: the spec as an epic, its requirements as stories and the steps of its plan as tasks. */
+export const SpecWorkPlan = z.strictObject({
+  spec: z.strictObject({ id: Id, projectId: Id, slug: z.string().max(64), title: z.string().max(200), type: z.enum(['feature', 'bugfix']) }),
+  stories: z.array(WorkPlanStory).max(WORK_PLAN_LIMITS.stories),
+  /** Tasks that name no requirement of the document. */
+  others: z.array(WorkPlanTask).max(WORK_PLAN_LIMITS.tasks),
+  /** The runs that have not ended. */
+  runs: z.array(WorkPlanRun).max(1000),
+})
+export type SpecWorkPlan = z.infer<typeof SpecWorkPlan>
+
+/** Items by how far they are; canceled ones, and those with items under them, are not counted. */
+const workCounts = { todo: z.number().int().min(0), doing: z.number().int().min(0), done: z.number().int().min(0) }
+
+/** `GET …/spec-projects/:projectId/epics`: the project's specs with how far their tasks are, those with open work first. */
+export const WorkEpics = z.strictObject({
+  epics: z.array(z.strictObject({ specId: Id, slug: z.string().max(64), title: z.string().max(200), type: z.enum(['feature', 'bugfix']), ...workCounts })).max(WORK_PLAN_LIMITS.epics),
+  /** The items of the backlog that belong to no spec. */
+  withoutSpec: z.strictObject(workCounts),
+})
+export type WorkEpics = z.infer<typeof WorkEpics>
+
 export const AddWorkItemDependencyBody = z.strictObject({
   /** The item this one waits for: a key or an id of the same project. */
   waitsFor: WorkItemRef,
@@ -1625,6 +1705,24 @@ export const SPECS_WORK_ITEM_ROUTES = {
     path: '/api/v1/orgs/:orgId/specs/:specId/work-items/generate',
     params: z.strictObject({ orgId: Id, specId: Id }),
     response: GenerateWorkItemsResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.plan': defineRoute({
+    id: 'specs.workItems.plan',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/specs/:specId/plan',
+    params: z.strictObject({ orgId: Id, specId: Id }),
+    response: SpecWorkPlan,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.epics': defineRoute({
+    id: 'specs.workItems.epics',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/epics',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    response: WorkEpics,
     auth: 'session',
     scope: 'org',
   }),

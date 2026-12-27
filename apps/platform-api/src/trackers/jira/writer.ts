@@ -4,6 +4,8 @@
  *
  * - A ticket that is being changed by somebody else at the same moment (409) is asked for again a little later.
  * - **A transition** is found by the status it leads to; the names of transitions say nothing for sure.
+ * - **A ticket in another one** names it as its parent. In Data Center a story names its epic in a field of Jira Software
+ *   instead, and an epic wants its name in one more field.
  * - Data Center wants a person's sign-in name, and the copy knows their key, which stays: the name is asked for.
  *
  * Sources (read on 22 December 2026): https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/,
@@ -31,6 +33,7 @@ export function rightsFor(sends: readonly WorkItemTicketField[]): string[] {
 }
 
 const WORDS_CHARS = 255
+const EPIC_NAME = 'com.pyxis.greenhopper.jira:gh-epic-label'
 const FIELD_OF: Readonly<Record<string, WorkItemTicketField>> = { summary: 'title', description: 'purpose', priority: 'priority', duedate: 'dueDate', labels: 'labels', assignee: 'assignee', status: 'status', resolution: 'status' }
 const ID_OF: Readonly<Record<keyof TicketEdit, string>> = { title: 'summary', purpose: 'description', priority: 'priority', dueDate: 'duedate', labels: 'labels', assignee: 'assignee' }
 
@@ -87,6 +90,10 @@ export function jiraWriter(session: ConnectionSession): TicketWriter {
       throw new TrackerError('not_understood')
     }
   }
+
+  /** The field that a Data Center wants filled in for an epic; null: it has none. */
+  let epicNames: Promise<string | null> | null = null
+  const epicName = () => (epicNames ??= readList(`${api}/field`).then((fields) => idOf(fields.find((f) => isObject(f.schema) && f.schema.custom === EPIC_NAME)?.id)))
 
   /** How Data Center names the person to assign; the key itself for one it does not tell. */
   async function nameOf(account: string): Promise<string> {
@@ -171,9 +178,11 @@ export function jiraWriter(session: ConnectionSession): TicketWriter {
 
     comment: (ticket, markdown) => write(issue(ticket, '/comment'), asJson('POST', { body: textThere(markdown) })),
 
-    async create({ project, type, title, purpose }) {
+    async create({ project, type, title, purpose, epic = false, above = null, epicField = null }) {
       const text = textThere(purpose)
-      const res = await session.request(`${api}/issue`, asJson('POST', { fields: { project: { id: project }, issuetype: { id: type }, summary: title, ...(text ? { description: text } : {}) } }))
+      const named = epic && !cloud ? await epicName() : null
+      const under = above === null ? {} : !cloud && above.epic && epicField ? { [epicField]: above.key } : { parent: { id: above.id } }
+      const res = await session.request(`${api}/issue`, asJson('POST', { fields: { project: { id: project }, issuetype: { id: type }, summary: title, ...(text ? { description: text } : {}), ...(named ? { [named]: title } : {}), ...under } }))
       if (res.status !== 201) return refusedOf(res)
       const made = jsonOf(res)
       const [id, key] = [numberIdOf(made.id), lineOf(made.key)]

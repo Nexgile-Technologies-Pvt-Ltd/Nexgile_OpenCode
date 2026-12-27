@@ -21,6 +21,13 @@ export interface Delivered {
   end: 'done' | 'stopped' | 'gone'
 }
 
+/** Where the fields of the ticket are changed: a work item by its key, or a spec by its title. */
+export interface KeptHere {
+  key: string
+  url: string
+  what?: 'spec'
+}
+
 /** Names of a ticket's fields as a comment in Jira has them. */
 const FIELD_WORDS: Readonly<Record<WorkItemTicketField, string>> = { status: 'Status', assignee: 'Assignee', title: 'Title', purpose: 'Description', priority: 'Priority', dueDate: 'Due date', labels: 'Labels', phase: 'Sprint' }
 /** A value as text in Markdown: names of Jira and of people start no form. */
@@ -31,15 +38,15 @@ const DONE_WORDS = /^(?:done|fixed|resolved|completed?|erledigt|fertig|gelöst|b
  * `got`: the names of the priority and the status that the ticket got. The plan holds the word of Nexgile for a priority, and
  * for a status the first of those that mean the same, which another type of ticket may have.
  */
-export function putRightComment(plan: Pick<Plan, 'steps'>, took: ReadonlySet<WorkItemTicketField>, item: { key: string; url: string }, got: { priority?: string | null; status?: string | null } = {}): string | null {
+export function putRightComment(plan: Pick<Plan, 'steps'>, took: ReadonlySet<WorkItemTicketField>, item: KeptHere, got: { priority?: string | null; status?: string | null } = {}): string | null {
   const back = plan.steps.filter((s) => s.putsBack && took.has(s.field))
   if (back.length === 0) return null
   const said = (value: string | null) => (value === null ? 'empty' : `“${asWords(value)}”`)
-  const lines = back.map((s) => (s.field === 'purpose' ? `- ${FIELD_WORDS.purpose}: the text of the work item is here again.` : `- ${FIELD_WORDS[s.field]}: it was ${said(s.from)} here and is ${said((s.field === 'priority' || s.field === 'status' ? got[s.field] : null) ?? s.to)} again.`))
-  return `${PUT_RIGHT}, so a change that was made here was put right:\n\n${lines.join('\n')}\n\nChange them in the work item [${item.key}](${item.url}).`
+  const lines = back.map((s) => (s.field === 'purpose' ? `- ${FIELD_WORDS.purpose}: the text of the ${item.what ?? 'work item'} is here again.` : `- ${FIELD_WORDS[s.field]}: it was ${said(s.from)} here and is ${said((s.field === 'priority' || s.field === 'status' ? got[s.field] : null) ?? s.to)} again.`))
+  return `${PUT_RIGHT}, so a change that was made here was put right:\n\n${lines.join('\n')}\n\nChange them in the ${item.what ?? 'work item'} [${item.what ? asWords(item.key) : item.key}](${item.url}).`
 }
 
-export async function deliver(writer: TicketWriter, ticket: { id: string; closed: boolean; statusId: string }, plan: Plan, item: { key: string; url: string }, mean: Pick<MeaningsThere, 'priority' | 'dropped'>, may: () => Promise<boolean>): Promise<Delivered> {
+export async function deliver(writer: TicketWriter, ticket: { id: string; closed: boolean; statusId: string }, plan: Plan, item: KeptHere, mean: Pick<MeaningsThere, 'priority' | 'dropped'>, may: () => Promise<boolean>): Promise<Delivered> {
   const out: Delivered = { took: new Set(), problems: [], end: 'done' }
   const problem = (field: WorkItemTicketField, code: WorkItemTicketProblem, value: string | null) => void out.problems.push({ field, code, value: value === null ? null : lineOf(value) })
   const refused = (fields: readonly WorkItemTicketField[], why: Refused) => fields.forEach((f) => problem(f, 'refused', why.fields[f] ?? why.words))

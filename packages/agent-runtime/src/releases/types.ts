@@ -2,6 +2,7 @@
 import type { ReleaseRefusal, TrustedKey } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../contracts/index.ts'
+import type { AccessNeed } from '../identity/needs.ts'
 import type { AreaActor, ReleaseRow, Store } from '../store/index.ts'
 import type { AreaModels, TestsReason } from './tests-of.ts'
 
@@ -29,6 +30,8 @@ export interface Missing {
   models: string[]
   /** Roles that only stand in for a model. Without them it works, and nothing answers when that model is away. */
   reserves: string[]
+  /** Its agents and workflows that call a system and may not: without access each of these calls is refused. In an area for tests nobody needs it. */
+  access: AccessNeed[]
 }
 
 export type InstallResult =

@@ -2822,6 +2822,8 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
 | `PUT /spec-projects/:projectId/work-item-statuses` `{ revision?, statuses: [{ id?, name, category, isDefault?, builtin? }] }`, `DELETE …` (back to the built-in ones) | `specs.workItemStatuses.replace`, `.reset` (both answer the list) | `specs.project.manage` |
 | `GET`, `POST /work-items/:key/comments` `{ body }` | `specs.workItems.comments`, `.comment` (201) | `specs.project.view`, `specs.document.comment` |
 | `POST /specs/:specId/work-items/generate` | `specs.workItems.generate` → `{ created, linked, notNow }` | `specs.workItem.write` |
+| `GET /specs/:specId/plan` | `specs.workItems.plan` → `{ spec, stories, others }`: the spec as an epic, its requirements as stories, the steps of `tasks.md` as tasks with their items (`plan.ts`; nothing of it is stored) | `specs.project.view` |
+| `GET /spec-projects/:projectId/epics` | `specs.workItems.epics` → `{ epics, withoutSpec }`: the project's specs with how many of their tasks are to do, going on and done | `specs.project.view` |
 
 - **The item** (`WorkItemDetail`): its fields, `labels`, the description (`purpose`, the item's own `acceptance`
   lines, `outOfScope`), `requirementIds` and `criteria` (each linked criterion with its text in the spec's requirements
@@ -5791,7 +5793,12 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
     waits. *A fault of ours* with one ticket keeps no other back and counts as `failed`.
   - *The token that may write* (`tracker_writers`) is another one than the connection's. `specs.trackerSending.start` asks for it,
     asks Jira for the rights that the chosen fields need, and stores nothing when one is missing. It signs only the calls of
-    `jira/writer.ts`; reading goes on with the first one.
+    `jira/writer.ts`; reading goes on with the first one. With `sync` in the body, what a person chose on the page is saved in the
+    transaction that starts the sending, so one Start turns both directions on or leaves everything as it was. Turning the
+    project off stops the sending, too.
+  - *The test* (`compare.ts`, `specs.trackerSending.changes`): what would be sent, with `?sends=title,status` for a choice that
+    nobody saved. While the project is off, each link of a work item to a ticket counts as the pair it would become
+    (`pairsToBe`). Nothing is stored for it.
   - *A ticket of a work item* (`make.ts`, `making.ts`): only when a person asks. The item is noted before Jira is, so an answer that
     got lost makes no second ticket, and the item finds the one that was made. *Work items of new tickets* (`sync/arrivals.ts`):
     by a rule of types and labels, once a ticket.
@@ -5802,6 +5809,17 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
   - Tests: `send/__tests__/{rules,deliver}.test.ts`, `jira/__tests__/{text,writer}.test.ts`, `sending.integration.ts` (Stop between two
     calls, a refusal, a week away, 1,000 changes within Jira's limits), `making.integration.ts`, and
     `apps/web/e2e/specs/specs-jira-sending.e2e.ts`. The made-up Jira refuses, limits and writes as Atlassian describes it.
+- **The levels of a spec** (`src/trackers/levels`, migration 0396; for people [jira.md](../../docs/specs/jira.md#make-a-whole-spec-in-jira)): the spec as an
+  epic, its requirements as stories, its work items under them.
+  - `rules.ts` decides without a database and without the tracker: the types of each level, what is made next and below what, what a ticket
+    says. `products.ts` has what differs (`LevelWords`: the names of an epic, and whether a task can stand under a story as it is).
+  - Routes (`routes.ts`): `specs.workItems.planTickets` shows what is there and what would be made; `specs.workItems.makePlanTickets` notes who
+    asked (`plan_ticket_runs`) and queues `trackers.levels`. One job makes the tickets one after the other (`make.ts`), each noted before the
+    tracker is asked (`plan_tickets` for the spec and its requirements, `making.ts` for a work item), so a lost answer makes no second one.
+  - `trackers.levels_follow` (`follow.ts`) keeps the tickets of the spec and its requirements in step; `trackers.levels_due` finds each minute what
+    waited or changed. Tickets of work items follow through `send/` as every other one.
+  - Kill switch: `specs.tracker_sending`. Audit: `specs.tracker.{spec_tickets_asked,spec_tickets_made}`.
+  - Tests: `levels/__tests__/{rules.test,levels.integration}.ts`, and in the browser `apps/web/e2e/specs/specs-plan-tickets.e2e.ts`.
 - **Tests**: `trackers/**/*.test.ts` (Markdown, fields, both clients against `test/fakes/fake-jira.ts`, whose answers are
   checked against Atlassian's published shapes), `trackers/__tests__/trackers.integration.ts`,
   `trackers-many.integration.ts` (40,000 tickets in 12 projects with a stop and a limit answer; prints the space they take),

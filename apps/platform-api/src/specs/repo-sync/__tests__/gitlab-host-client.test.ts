@@ -548,10 +548,10 @@ describe('RPO-2.1: the whole tree in pages, comparisons, and one file', () => {
     // the same change, made on a day of its own: the two commits differ in their time
     const later = { GIT_AUTHOR_NAME: 'A', GIT_AUTHOR_EMAIL: 'a@gitlab.test', GIT_COMMITTER_NAME: 'A', GIT_COMMITTER_EMAIL: 'a@gitlab.test', GIT_COMMITTER_DATE: '2031-02-03T04:05:06+02:00' }
     const second = git(['commit-tree', `${changed}^{tree}`, '-p', first, '-m', 'Two'], { cwd, env: { ...process.env, ...later } as Record<string, string> }).stdout.trim()
-    expect(await s.client.lastChangeOf(REF, second, 'src/a b/one.ts')).toEqual(new Date('2031-02-03T02:05:06Z'))
-    expect(await s.client.lastChangeOf(REF, second, 'src')).toEqual(dayOf(second))
-    expect(await s.client.lastChangeOf(REF, second, 'docs')).toEqual(dayOf(first))
-    expect(await s.client.lastChangeOf(REF, first, 'src/a b')).toEqual(dayOf(first))
+    expect(await s.client.lastChangeOf(REF, second, 'src/a b/one.ts')).toEqual({ commitSha: second, at: new Date('2031-02-03T02:05:06Z') })
+    expect(await s.client.lastChangeOf(REF, second, 'src')).toEqual({ commitSha: second, at: dayOf(second) })
+    expect(await s.client.lastChangeOf(REF, second, 'docs')).toEqual({ commitSha: first, at: dayOf(first) })
+    expect(await s.client.lastChangeOf(REF, first, 'src/a b')).toEqual({ commitSha: first, at: dayOf(first) })
     expect(await s.client.lastChangeOf(REF, second, 'nowhere')).toBeNull()
     expect(await s.client.lastChangeOf(REF, 'd'.repeat(40), 'src')).toBeNull()
   })

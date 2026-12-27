@@ -65,6 +65,7 @@ export class Round {
   private others: LinkRow['others'] | undefined
   private newest = 0
   private readonly versions: VersionFiles
+  private readonly last = new Map<string, string>()
 
   constructor(private readonly o: RoundOptions) {
     this.place = o.link.place
@@ -105,6 +106,20 @@ export class Round {
     return folderOf(entries, link.folder)
   }
 
+  /**
+   * The commit that changed the folder last, as of this one: others work in the same repository, and theirs can be on top. Versions,
+   * problems and decisions are about it, so that a commit beside the folder does not change them.
+   */
+  private async lastOfFolder(commit: string): Promise<string> {
+    const { host, ref, link } = this.o
+    let last = this.last.get(commit)
+    if (last === undefined) {
+      last = link.folder === '' ? commit : ((await host.lastChangeOf?.(ref, commit, link.folder))?.commitSha ?? commit)
+      this.last.set(commit, last)
+    }
+    return last
+  }
+
   /** Whether the branch still has the commit up to which it was taken over. */
   private async holds(earlier: string, head: string): Promise<boolean> {
     const { host, ref } = this.o
@@ -135,7 +150,8 @@ export class Round {
       await this.take(request, request.commit, { commitSha: commit, treeSha: head.treeSha }, (at) => ({ request: { ...request, ...(at as At) } }), false)
       return this.request!
     }
-    const found = await inOrg((tx) => versionAt(tx, link.projectId, commit))
+    const last = await this.lastOfFolder(commit)
+    const found = await inOrg((tx) => versionAt(tx, link.projectId, commit, last))
     if (found && !found.read) return { ...request, version: found.version, commit, together: null }
     return { ...request, version: found ? found.version - 1 : this.place.version, commit, together: request.version }
   }
@@ -152,8 +168,9 @@ export class Round {
     const mine = await this.versions.of(this.newest)
     if (folder.links.length === 0 && same(mine, folder.files)) return keep({ version: this.newest, commit, together: null })
     if (mine.size > 0) {
-      if (this.wantsStudio(commit)) return keep(this.over(this.newest, commit))
-      if (!this.decided('both_have_package', commit)) throw this.problem('both_have_package', commit)
+      const last = await this.lastOfFolder(commit)
+      if (this.wantsStudio(last)) return keep(this.over(this.newest, commit))
+      if (!this.decided('both_have_package', last)) throw this.problem('both_have_package', last)
     }
     this.others = others
     await this.takeWhole(folder, head, (place) => ({ place }))
@@ -204,15 +221,16 @@ export class Round {
     if (known !== null) {
       return this.keep(to({ version: known.version, commit, together: null }), known.written ? { written: { version: known.version, commit, within: await this.between(from, known.version) } } : {})
     }
-    if (this.wantsStudio(commit)) return this.keep(to(this.over(from.version, commit)))
-    if (now.size === 0) throw this.problem('folder_gone', commit)
+    const last = await this.lastOfFolder(commit)
+    if (this.wantsStudio(last)) return this.keep(to(this.over(from.version, commit)))
+    if (now.size === 0) throw this.problem('folder_gone', last)
     if (!(await this.holds(earlier, commit))) {
-      if (!this.decided('history_rewritten', commit)) throw this.problem('history_rewritten', commit)
+      if (!this.decided('history_rewritten', last)) throw this.problem('history_rewritten', last)
       return this.takeWhole(folder, head, to)
     }
 
     const { changed, gone: missing } = changedBlobs(before, now)
-    let [texts, gone] = [await this.textsOf(folder, changed, commit), missing]
+    let [texts, gone] = [await this.textsOf(folder, changed, last), missing]
     let exact = from.together === null
     let old: TextFiles | undefined
     if (beside || !exact || from.version !== this.newest) {
@@ -249,7 +267,7 @@ export class Round {
   private async takeWhole(folder: Folder, head: Head, to: (place: Place) => Kept): Promise<void> {
     const commit = head.commitSha
     const { changed, gone } = changedBlobs(await this.versions.of(this.newest), heldBy(folder))
-    await this.save({ base: this.newest, files: await this.textsOf(folder, changed, commit), deleted: gone }, head, (version, joined) => to(joined ? this.over(this.newest, commit, version) : { version, commit, together: null }))
+    await this.save({ base: this.newest, files: await this.textsOf(folder, changed, await this.lastOfFolder(commit)), deleted: gone }, head, (version, joined) => to(joined ? this.over(this.newest, commit, version) : { version, commit, together: null }))
   }
 
   /** What stood at the package's paths when the branch was last taken over. */
@@ -299,8 +317,9 @@ export class Round {
   private async save(change: { base: number; files: TextFiles; deleted: string[]; before?: TextFiles }, head: Head, to: (version: number, joined: boolean) => Kept): Promise<void> {
     const { env, inOrg, host, ref, link } = this.o
     const commit = head.commitSha
-    const text = await host.textOfCommit?.(ref, commit)
-    const decision = this.decided('both_changed', commit)
+    const last = await this.lastOfFolder(commit)
+    const text = await host.textOfCommit?.(ref, last)
+    const decision = this.decided('both_changed', last)
     const wanted: Change = {
       base: change.base,
       message: sentenceOf(text?.message ?? '', L.message),
@@ -311,21 +330,21 @@ export class Round {
     }
     try {
       this.newest = await env.places.hold({ orgId: ref.orgId, userId: null, waitMs: PLACE_WAIT_MS }, () => inOrg(async (tx) => {
-        const { saved, version, joined } = await saveVersion(env, tx, this.pusherOf(commit), link.projectId, wanted, 'git')
-        if (saved) await keepRead(tx, link.projectId, version.version, commit, text?.author ?? null)
+        const { saved, version, joined } = await saveVersion(env, tx, this.pusherOf(commit, last), link.projectId, wanted, 'git')
+        if (saved) await keepRead(tx, link.projectId, version.version, last, text?.author ?? null)
         await this.keepIn(tx, to(version.version, joined !== null || !saved))
         return version.version
       }))
     } catch (err) {
       const facts = problemOfSave(err)
-      throw facts ? this.problem(facts.code, commit, facts) : err
+      throw facts ? this.problem(facts.code, last, facts) : err
     }
   }
 
-  /** The member whose linked account pushed this commit. A name in a commit proves nothing, so without one the version names nobody. */
-  private pusherOf(commit: string): StudioActor {
+  /** The member whose linked account pushed one of these commits. A name in a commit proves nothing, so without one the version names nobody. */
+  private pusherOf(...commits: string[]): StudioActor {
     const { pushedBy, pushedCommit } = this.o.link
-    const userId = pushedCommit === commit ? pushedBy : null
+    const userId = pushedCommit !== null && commits.includes(pushedCommit) ? pushedBy : null
     return { userId, audit: userId ? { type: 'user', id: userId } : { type: 'webhook', id: null }, meta: { requestId: null, ip: null, userAgent: null } }
   }
 
@@ -457,7 +476,7 @@ export class Round {
     return this.o.inOrg((tx) => versionNumbers(tx, this.o.link.projectId, at.version + 1, version - 1))
   }
 
-  /** What a person decided about this commit and the version that is the newest one still. */
+  /** What a person decided about this commit of the folder and the version that is the newest one still. */
   private decided(code: StudioGitProblemCode, commit: string): Decision | null {
     const { decision } = this.o.link
     return decision?.code === code && decision.commit === commit && decision.version === this.newest ? decision : null

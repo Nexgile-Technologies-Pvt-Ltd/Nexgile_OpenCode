@@ -1,24 +1,24 @@
 /**
- * A work item's page in the desktop (HND-03, #435): title, status, the brief (other people's text: the app's Markdown
- * view with raw HTML shown as text and no preview blocks, links opened only in the browser), the acceptance criteria,
- * dependencies and links, **Set status** (In progress or In review only), **Open in browser**, where the item can
- * run on this computer (the local projects checked out from its repository) with **Start as a thread** and **Start as a
- * spec task** (`WorkItemRun.tsx`).
+ * A work item's page in the desktop (HND-03, #435): the epic and the story it is for, title, status, the acceptance criteria,
+ * the other tasks of the story, **Where should the agent work?** (`WorkItemPlace.tsx`: this computer or the cloud), **Set
+ * status** (In progress or In review only), the brief (other people's text: the app's Markdown view with raw HTML shown as
+ * text and no preview blocks, links opened only in the browser), dependencies and links, and **Open in browser**.
  *
  * Status changes are announced (`aria-live="polite"`); a refusal because someone else works on the item names them and
  * offers **Take over**.
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink, FolderGit2 } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { Markdown, Spinner } from '@nexgile/ui'
 import { Button } from '@/components/ui/button'
 import type { DesktopSetStatus, WorkItemGetResult, WorkItemsProblem } from '@nexgile/shared/cloud/work-items'
 import { DESKTOP_SET_STATUSES } from '@nexgile/shared/cloud/work-items'
+import { cn } from '@/lib/utils'
 import { StatusPill } from './WorkItemList'
 import { briefForReading, isOpenableUrl, PRIORITY_LABEL_KEYS, STATUS_LABEL_KEYS, TYPE_LABEL_KEYS } from './work-items-view'
 import { ProblemNote } from './ProblemNote'
-import { WorkItemRun } from './WorkItemRun'
+import { WorkItemPlace } from './WorkItemPlace'
 
 /** Preview blocks a brief never renders (its HTML, PDFs, images and nested Markdown previews). */
 const UNTRUSTED_PREVIEW_BLOCKS = new Set(['markdown-preview', 'html-preview', 'pdf-preview', 'image-preview'] as const)
@@ -53,6 +53,7 @@ export function WorkItemDetail({
   itemKey,
   reloadToken,
   onRetrySignIn,
+  onOpenItem,
 }: {
   workspaceId: string
   organisation: string
@@ -60,6 +61,8 @@ export function WorkItemDetail({
   /** Changes when the item should be read again (focus, a push, the 2-minute refresh). */
   reloadToken: number
   onRetrySignIn: () => void
+  /** Shows another item (a task of the same story). */
+  onOpenItem: (key: string) => void
 }) {
   const { t } = useTranslation()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -129,9 +132,7 @@ export function WorkItemDetail({
     )
   }
 
-  const { item, targets } = loaded
-  const repositories = item.repositories.map(repo => repo.fullName)
-  if (item.spec?.repository && !repositories.some(name => name.toLowerCase() === item.spec!.repository!.toLowerCase())) repositories.push(item.spec.repository)
+  const { item } = loaded
 
   return (
     <article className="flex flex-col gap-5 p-4" aria-labelledby="work-item-title" data-testid="work-item-detail">
@@ -148,7 +149,11 @@ export function WorkItemDetail({
             )}
           </div>
         </div>
-        <h2 id="work-item-title" className="text-title font-semibold">{item.title}</h2>
+        <div className="flex flex-col gap-0.5">
+          {item.spec && <p className="text-label-sm text-secondary" data-testid="work-item-epic-of">{t('specs.workItems.desktop.epic', { title: item.spec.title })}</p>}
+          <h2 id="work-item-title" className="text-title font-semibold">{item.title}</h2>
+          {item.story && <p className="text-label text-secondary" data-testid="work-item-story-of">{t('specs.workItems.desktop.story', { title: item.story.title })}</p>}
+        </div>
         {problem && <ProblemNote problem={problem} onRetry={() => void load()} onSignIn={onRetrySignIn} compact />}
       </header>
 
@@ -157,7 +162,6 @@ export function WorkItemDetail({
         <Field label={t('specs.workItems.field.type')}>{t(TYPE_LABEL_KEYS[item.type])}</Field>
         <Field label={t('specs.workItems.field.assignee')}>{item.assignee ? item.assignee.name ?? t('specs.workItems.formerMember') : t('specs.workItems.unassigned')}</Field>
         <Field label={t('specs.workItems.desktop.project')}>{`${item.project.key} · ${item.project.name}`}</Field>
-        {item.spec && <Field label={t('specs.workItems.field.spec')}>{item.spec.title}</Field>}
       </dl>
 
       {item.status === 'blocked' && item.blockedReason && (
@@ -165,6 +169,47 @@ export function WorkItemDetail({
           {t('specs.workItems.page.blockedBecause')}: {item.blockedReason}
         </p>
       )}
+
+      {item.acceptance.length > 0 && (
+        <Section title={t('specs.workItems.desktop.doneWhen')}>
+          <ul className="flex list-disc flex-col gap-1 pl-5 text-label">
+            {item.acceptance.map((line, index) => <li key={index}>{line}</li>)}
+          </ul>
+        </Section>
+      )}
+
+      {item.story && item.story.tasks.length > 1 && (
+        <Section title={t('specs.workItems.desktop.storyTasks')}>
+          <ul className="flex flex-col divide-y divide-subtle border-y border-subtle" data-testid="work-item-story-tasks">
+            {item.story.tasks.map(task => (
+              <li key={task.key}>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-sm px-1 py-2 text-left text-label outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-focus"
+                  aria-current={task.key === item.key ? 'true' : undefined}
+                  onClick={() => onOpenItem(task.key)}
+                >
+                  <span className="font-mono text-label-sm text-secondary">{task.key}</span>
+                  <span className={cn('min-w-0 flex-1 truncate', task.key === item.key && 'font-medium')}>{task.title}</span>
+                  {task.assignee && <span className="truncate text-label-sm text-tertiary">{task.assignee.name ?? t('specs.workItems.formerMember')}</span>}
+                  <StatusPill status={task.status} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      <WorkItemPlace
+        key={`${organisation}/${item.key}`}
+        workspaceId={workspaceId}
+        organisation={organisation}
+        loaded={loaded}
+        onChanged={() => void load()}
+        announce={setAnnouncement}
+        onSignIn={onRetrySignIn}
+        openInBrowser={openInBrowser}
+      />
 
       <Section title={t('specs.workItems.desktop.setStatus')}>
         <div className="flex flex-wrap items-center gap-2">
@@ -205,14 +250,6 @@ export function WorkItemDetail({
         </div>
       </Section>
 
-      {item.acceptance.length > 0 && (
-        <Section title={t('specs.workItems.field.acceptance')}>
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-label">
-            {item.acceptance.map((line, index) => <li key={index}>{line}</li>)}
-          </ul>
-        </Section>
-      )}
-
       {item.dependencies.length > 0 && (
         <Section title={t('specs.workItems.page.waitsFor')}>
           <ul className="flex flex-col gap-1">
@@ -245,36 +282,6 @@ export function WorkItemDetail({
           </ul>
         </Section>
       )}
-
-      <Section title={t('specs.workItems.desktop.onThisComputer')}>
-        {repositories.length === 0 ? (
-          <p className="text-label text-tertiary">{t('specs.workItems.desktop.noRepository')}</p>
-        ) : targets.length === 0 ? (
-          <p className="text-label text-tertiary" data-testid="work-item-no-target">{t('specs.workItems.desktop.noTarget', { repositories: repositories.join(', ') })}</p>
-        ) : (
-          <ul className="flex flex-col gap-1" data-testid="work-item-targets">
-            {targets.map(target => (
-              <li key={target.projectId} className="flex items-center gap-2 text-label">
-                <FolderGit2 className="size-3.5 shrink-0 text-tertiary" />
-                <span className="font-medium">{target.projectName}</span>
-                <span className="min-w-0 truncate font-mono text-label-sm text-tertiary">{target.folder}</span>
-                {!target.trusted && <span className="text-label-sm text-info">{t('specs.workItems.desktop.notTrusted')}</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-        {(repositories.length > 0 || loaded.specTask || loaded.run) && (
-          <WorkItemRun
-            key={`${organisation}/${item.key}`}
-            workspaceId={workspaceId}
-            organisation={organisation}
-            loaded={loaded}
-            onChanged={() => void load()}
-            announce={setAnnouncement}
-            onSignIn={onRetrySignIn}
-          />
-        )}
-      </Section>
     </article>
   )
 }

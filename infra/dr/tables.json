@@ -654,6 +654,12 @@
   "person_deputies": {
     "optional": true
   },
+  "plan_ticket_runs": {
+    "optional": true
+  },
+  "plan_tickets": {
+    "optional": true
+  },
   "plans": {
     "optional": false
   },
@@ -1351,6 +1357,9 @@
     "optional": true
   },
   "work_item_links": {
+    "optional": true
+  },
+  "work_item_run_items": {
     "optional": true
   },
   "work_item_runs": {

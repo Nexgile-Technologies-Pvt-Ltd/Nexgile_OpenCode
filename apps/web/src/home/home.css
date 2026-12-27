@@ -95,6 +95,9 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 38%, va
 }
 .home-box textarea::placeholder { color: var(--text-secondary); opacity: 1; }
 .home-box-foot { display: flex; align-items: center; justify-content: flex-end; gap: 1rem; margin-top: .75rem; }
+.home-box-tools { display: flex; min-width: 0; flex-wrap: wrap; gap: .5rem; margin-inline: -.5rem auto; }
+.home-box .chat-files { margin-inline: -.25rem; padding-inline: 0; }
+.home-box-code { margin: 1rem -.5rem 0; padding: 1.125rem .5rem .375rem; border-top: 1px solid var(--border); }
 .home-box-foot p { color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.25rem; text-align: end; text-wrap: balance; }
 .home-box .home-button { flex: none; min-height: 3rem; margin-inline-end: -.625rem; border-radius: .875rem; }
 .home-box[data-slim] { display: flex; max-width: 56.25rem; align-items: center; gap: 1rem; padding: .625rem .625rem .625rem 1.375rem; border-radius: 1.25rem; }
@@ -226,6 +229,7 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 38%, va
   .home-box { padding: 1.125rem 1.125rem .875rem; border-radius: 1.25rem; }
   .home-box:not([data-slim]) .home-box-foot { flex-direction: column; align-items: stretch; gap: .625rem; }
   .home-box:not([data-slim]) .home-box-foot p { text-align: start; }
+  .home-box-tools { margin-inline: 0; }
   .home-box:not([data-slim]) .home-button { margin-inline-end: 0; }
   .home-box[data-slim] { flex-wrap: wrap; gap: .5rem; padding: .625rem .625rem .625rem 1rem; }
   .home-box[data-slim] textarea { flex: 1 1 100%; }
@@ -245,8 +249,9 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 38%, va
   .home-rest li, .home-setup > ul li { flex-wrap: wrap; }
   .home-rest li > span:nth-child(2) { flex-basis: calc(100% - 3.5rem); }
   .home-setup > ul li > span:nth-child(2) { flex-basis: calc(100% - 4rem); }
-  .home-rest li > .home-act { margin-inline-start: 3rem; }
-  .home-setup > ul .home-act { margin-inline-start: 3.375rem; }
+  /* long words, or wide letters, take a second line instead of leaving the window */
+  .home-rest li > .home-act { max-width: calc(100% - 3rem); margin-inline-start: 3rem; }
+  .home-setup > ul .home-act { max-width: calc(100% - 3.375rem); margin-inline-start: 3.375rem; }
   .home-work li { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
   .home-work li .home-act { width: 100%; }
   .home-setup-side { align-items: start; padding: 1.25rem 1.125rem; gap: 1rem; }

@@ -150,7 +150,7 @@ interface RunRow {
 /** Tasks that the person gave to an agent in the cloud: one that asks them something, and one whose pull request is still open. */
 async function runsAndPullRequests(tx: OrgTx, person: HomePerson, now: Date) {
   const rows = await tx.named('home.runs_waiting')<RunRow>`
-    select r.id, r.status, left(coalesce(w.title, r.task_title, ''), 300) as title, p.key as "projectKey", left(p.name, 200) as "projectName", w.number,
+    select r.id, r.status, left(coalesce(r.story_title, w.title, r.task_title, ''), 300) as title, p.key as "projectKey", left(p.name, 200) as "projectName", w.number,
       r.workspace_id as "workspaceId", r.runner_project_id as "runnerProjectId", r.thread_id as "threadId",
       r.pr_url as url, l.ref ->> 'checks' as checks, l.ref ->> 'review' as review, coalesce(r.finished_at, r.last_event_at, r.updated_at) as at
     from work_item_runs r

@@ -141,7 +141,7 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(s.title, s.messages)) from spec_work_item_shared_chats s where s.org_id = w.org_id and s.item_id = w.id)) as text,
         jsonb_build_array((select jsonb_agg(jsonb_build_array(e.old, e.new)) from work_item_events e where e.org_id = w.org_id and e.item_id = w.id),
           (select jsonb_agg(p.evidence) from work_item_status_proposals p where p.org_id = w.org_id and p.work_item_id = w.id),
-          (select jsonb_agg(jsonb_build_array(r.task_title, r.task_prompt)) from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id)) as old
+          (select jsonb_agg(jsonb_build_array(r.task_title, r.task_prompt, r.story_title)) from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id)) as old
       from work_items w where w.org_id = ${tx.orgId} and w.id > ${after}::uuid order by w.id limit ${limit}`,
   },
   {

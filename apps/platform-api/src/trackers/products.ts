@@ -16,6 +16,7 @@ import { cut } from './jira/fields.ts'
 import { markdownToAdf } from './jira/texts.ts'
 import { jiraWebhooks } from './jira/webhooks.ts'
 import { jiraWriter, rightsFor } from './jira/writer.ts'
+import type { LevelWords } from './levels/rules.ts'
 import type { TrackerWebhooks } from './webhooks.ts'
 import type { TicketWriter } from './writer.ts'
 
@@ -35,6 +36,8 @@ export interface TrackerProduct {
   /** Null: an administrator makes the webhook by hand. */
   webhooks: TrackerWebhooks | null
   forms: FormsThere
+  /** How a spec, its requirements and its tasks stand under each other there (levels/). */
+  levels: LevelWords
   /** What the credential that writes needs for these fields, by the tracker's own names. */
   writerRights(sends: readonly WorkItemTicketField[]): readonly string[]
 }
@@ -46,9 +49,11 @@ const JIRA_FORMS: FormsThere = {
   thereAndBack: (markdown) => [adfToMarkdown(markdownToAdf(markdown))],
 }
 
+const JIRA_LEVELS: LevelWords = { epics: ['Epic'], nests: false }
+
 const PRODUCTS: Readonly<Record<TrackerConnectionKind, TrackerProduct>> = {
-  jira_cloud: { client: cloudClient, writer: jiraWriter, webhooks: jiraWebhooks, forms: JIRA_FORMS, writerRights: rightsFor },
-  jira_datacenter: { client: dataCenterClient, writer: jiraWriter, webhooks: null, forms: JIRA_FORMS, writerRights: rightsFor },
+  jira_cloud: { client: cloudClient, writer: jiraWriter, webhooks: jiraWebhooks, forms: JIRA_FORMS, levels: JIRA_LEVELS, writerRights: rightsFor },
+  jira_datacenter: { client: dataCenterClient, writer: jiraWriter, webhooks: null, forms: JIRA_FORMS, levels: JIRA_LEVELS, writerRights: rightsFor },
   azure_devops: {
     client: azureClient,
     writer: azureWriter,
@@ -58,6 +63,8 @@ const PRODUCTS: Readonly<Record<TrackerConnectionKind, TrackerProduct>> = {
       label: (label) => oneLine(label.replace(/[;,]+/g, ' ')),
       thereAndBack: (markdown) => [htmlToMarkdown(markdownToHtml(markdown)), markdownHere(markdown)],
     },
+    // a feature holds stories there; the Basic process has epics only
+    levels: { epics: ['Feature', 'Epic'], nests: true },
     writerRights: () => [AZURE_WRITER_SCOPE, AZURE_WRITER_PERMISSION],
   },
 }

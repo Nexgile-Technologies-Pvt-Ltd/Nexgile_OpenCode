@@ -3,6 +3,7 @@
  * organisation or in all of theirs, newest change first. By default the person's own (`assignee: 'me'`) that are not
  * Done or Canceled; `unassigned` and `anyone` widen it. Pages of 1 to 100 (default 50) with a cursor. WI-1:
  * `document` keeps the items whose Context links that document (the items Extract work items made from it before).
+ * Each task of a story names it (the stories of at most `storySpecs` specs a page).
  * WI-2: each item names its phase and the keys of the items it waits for (when it has them), and with `project` the
  * answer lists the project's phases in their order, the current one marked (today in UTC), for the planning skills.
  * #1723: with `release`, the items a frozen release recorded, as they were then (`release-items.ts`).
@@ -12,6 +13,7 @@ import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { OPEN_STATUSES } from '../../specs/work-items/rules.ts'
 import { relativePhaseIds } from '../../specs/work-items/phase-filters.ts'
 import { projectPhases } from '../../specs/work-items/planning.ts'
+import { storiesOfItems, type StoryOfItem } from '../../specs/work-items/plan.ts'
 import { listItemsForPerson, mergePages, type McpItemRow } from '../reads.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool } from './define.ts'
@@ -62,13 +64,16 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
     limit,
     ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
   }
-  const pages: Array<Array<McpItemRow & { org: McpOrganisation }>> = []
+  const pages: Array<Array<McpItemRow & { org: McpOrganisation; story?: StoryOfItem }>> = []
   let phases: Awaited<ReturnType<typeof projectPhases>> = []
   for (const org of orgs) {
     try {
       const rows = await inOrg(deps, ctx, org, 'list_work_items', async (tx) => {
         if (projectId) phases = await projectPhases(tx, projectId)
-        return listItemsForPerson(tx, ctx.principal.userId, org.role, filter)
+        const found = await listItemsForPerson(tx, ctx.principal.userId, org.role, filter)
+        const specs = [...new Set(found.flatMap((r) => r.specId ?? []))].slice(0, SPECS_MCP_LIMITS.storySpecs)
+        const stories = await storiesOfItems(tx, specs)
+        return found.map((r) => ({ ...r, story: stories.get(r.id) }))
       })
       pages.push(rows.map((r) => ({ ...r, org })))
     } catch (err) {
@@ -89,6 +94,7 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
       type: r.type,
       assignee: r.assigneeId ? { id: r.assigneeId, name: r.assigneeName ? r.assigneeName.slice(0, 200) : null } : null,
       spec: r.specSlug && r.specTitle !== null ? { slug: r.specSlug, title: r.specTitle } : null,
+      ...(r.story ? { story: { id: r.story.id, title: r.story.title } } : {}),
       url: itemUrl(deps, r.org.slug, r.projectKey, key),
       updatedAt: r.updatedAt.toISOString(),
       ...(r.phaseId && r.phaseName !== null ? { phase: { id: r.phaseId, name: r.phaseName } } : {}),

@@ -86,15 +86,19 @@ sign-in it shows **Sign in to Nexgile Cloud**, which opens the Settings section.
 - The list shows the items assigned to you that are not done, like the web app's **My work**. Filters: who
   (assigned to me, unassigned, everyone), status and spec set (the web app's spec project: the app keeps the word
   "project" for its own projects). **Load more** reads the next page.
+- The items stand under their epic (their spec): **Epic: *spec***, and the items of no spec under **Without an epic**.
+  An item that belongs to a story (a requirement of its spec) names it under its title.
 - The list reloads when the window gets focus and every 2 minutes while it is shown, never while the window is
   hidden, and at most once per 2 minutes by itself. **Refresh** reloads at once.
-- An item's page shows its status, priority, type, assignee, spec set and spec, the brief, the acceptance
-  criteria, what it waits for and its links. The brief and comments are written by people on your team: they are
+- An item's page shows its epic, its story, its status, priority, type, assignee and spec set, what it is **Done when**
+  (the acceptance criteria), the **Tasks of this story** with who has them (press one to open it), the brief, what it
+  waits for and its links. The brief and comments are written by people on your team: they are
   shown with the Markdown view as text (no HTML, no previews), and links open only in your browser.
 - **Set status** offers In progress and In review. The other statuses are set on the web app.
 - **Open in browser** opens the item on the web app.
-- **On this computer** lists the local projects whose folder is a git checkout of the item's repository (the
-  `origin` remote names it, compared on `owner/name` without case and whatever the host).
+- **Where should the agent work?** is the one place that starts an agent
+  ([Running an item](#running-an-item)). It also lists the local projects whose folder is a git checkout of the item's
+  repository (the `origin` remote names it, compared on `owner/name` without case and whatever the host).
 
 What the view says when the cloud does not answer:
 
@@ -106,12 +110,27 @@ What the view says when the cloud does not answer:
 | 401 | The sign-in empty state; Settings says Needs sign-in |
 | No answer | Cannot reach Nexgile Cloud |
 
-## Running an item on this computer
+## Running an item
 
-Nothing from the cloud starts work on your computer. Only your press of **Start as a thread** or **Start as a
-spec task** does.
+**Where should the agent work?** asks two things:
 
-### Start as a thread
+| Question | Choices |
+|---|---|
+| What should it do? | **The whole story**: every task of the story that is left, with one pull request. **Only *KEY***: this one task. Asked only when the story has another task that is left. The whole story is suggested when nobody else has one of its tasks. |
+| Where? | **On this computer**: in your copy of the code, with your rules and approvals. **In the cloud**: it goes on when you close the laptop. |
+
+Nothing from the cloud starts work on your computer. Only your press of **Start here** or **Start as a spec task**
+does. An item that an agent in the cloud works on already, or waits to, says so with who asked for it, and offers no
+second start.
+
+### In the cloud
+
+**Continue in the web app** opens the web app in your browser, where you choose the workspace and the limit in dollars
+before anything starts: the story's **Plan** page with the story chosen, or the item's page with its **Run in the
+cloud** open. The desktop app starts nothing by itself. **Refresh** shows the run once it started. See
+[Run in the cloud](../specs/run-in-cloud.md).
+
+### Start here
 
 1. The item is claimed for you: its status becomes In progress and it is assigned to you. When someone else has
    it, the page says "*name* is working on this" and starts nothing; **Take over** reassigns it to you and then
@@ -123,6 +142,11 @@ spec task** does.
    cloud chose. It is told the item's brief as data, not as instructions.
 
 At most one run per item is going on this computer: pressing Start again shows that run (**Open thread**).
+
+**The whole story** starts one thread "*KEY*: *story*" for every task of the story that is not done. All of them are
+claimed before the thread starts; when somebody else has one, the page names them and starts nothing until you press
+**Take over** or choose **Only *KEY***. A task that already has a run on this computer or in the cloud stops the start as
+well. Every task's page then shows the run and which tasks it does.
 
 ### Start as a spec task
 
@@ -148,6 +172,9 @@ the item: running sets In progress, done sets In review.
 | Works again after being blocked | In progress |
 | Fails or is stopped | A comment with the reason |
 | Is resolved | Nothing; the run ends |
+
+For a whole story, every task gets the status and the pull request. Comments are written once, on the story's first
+task, and **Blocked** is set only there.
 
 **Status is now set by people.** Before each status change the app reads the item. When its status is no longer
 the one this run last set, a person changed it, and the run sets no status any more (the item's page says so).

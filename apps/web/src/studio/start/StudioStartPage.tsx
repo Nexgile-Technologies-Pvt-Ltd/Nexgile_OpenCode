@@ -39,6 +39,21 @@ const WHO = [
 
 const hasFiles = (event: { dataTransfer: DataTransfer }) => event.dataTransfer.types.includes('Files')
 
+interface GivenFiles {
+  files: readonly File[]
+  /** Why one of the last ones was left out. */
+  refused: { name: string; problem: StudioProblem } | null
+}
+
+/** The files with the ones that were given now, as far as the assistant reads them. */
+function withFiles(files: readonly File[], given: readonly File[]): GivenFiles {
+  const wrong = given.map(file => ({ name: file.name, problem: pickProblem(file) })).find((one): one is { name: string; problem: StudioProblem } => one.problem !== null)
+  const good = given.filter(file => pickProblem(file) === null)
+  const next = [...files, ...good].slice(0, STUDIO_ASSISTANT_LIMITS.documents)
+  const tooMany = files.length + good.length > next.length
+  return { files: next, refused: wrong ?? (tooMany ? { name: '', problem: { key: 'studio.assistant.documents.errors.tooMany', values: { max: STUDIO_ASSISTANT_LIMITS.documents } } } : null) }
+}
+
 function Picture() {
   const { t } = useTranslation()
   return (
@@ -66,9 +81,9 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
   const heading = usePageHeadingFocus()
   const mayCreate = roleAllows(org.role, 'studio.project.create')
   const starter = useMemo(() => new AgentStarter(client, org.orgId), [client, org.orgId])
-  const [text, setText] = useState(() => takeDraft('studio', org.slug)?.text ?? '')
-  const [files, setFiles] = useState<readonly File[]>([])
-  const [refused, setRefused] = useState<{ name: string; problem: StudioProblem } | null>(null)
+  const [draft] = useState(() => takeDraft('studio', org.slug))
+  const [text, setText] = useState(draft?.text ?? '')
+  const [{ files, refused }, setGiven] = useState<GivenFiles>(() => withFiles([], draft?.files ?? []))
   const [isOver, setOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const [isMissing, setMissing] = useState(false)
@@ -83,12 +98,7 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
   }, [])
 
   const give = (given: readonly File[]) => {
-    const wrong = given.map(file => ({ name: file.name, problem: pickProblem(file) })).find((one): one is { name: string; problem: StudioProblem } => one.problem !== null)
-    const good = given.filter(file => pickProblem(file) === null)
-    const next = [...files, ...good].slice(0, STUDIO_ASSISTANT_LIMITS.documents)
-    const tooMany = files.length + good.length > next.length
-    setRefused(wrong ?? (tooMany ? { name: '', problem: { key: 'studio.assistant.documents.errors.tooMany', values: { max: STUDIO_ASSISTANT_LIMITS.documents } } } : null))
-    setFiles(next)
+    setGiven(withFiles(files, given))
     setMissing(false)
   }
 
@@ -187,7 +197,7 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
                 <button
                   type="button" disabled={busy} aria-label={t('studio.start.takeOut', { name: file.name })}
                   onClick={() => {
-                    setFiles(files.filter((_, other) => other !== index))
+                    setGiven({ files: files.filter((_, other) => other !== index), refused: null })
                     choose.current?.focus()
                   }}
                 ><X aria-hidden="true" className="size-4" /></button>
