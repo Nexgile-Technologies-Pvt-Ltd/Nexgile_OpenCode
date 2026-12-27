@@ -190,7 +190,9 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const heading = usePageHeadingFocus()
   const org = useCurrentOrg()
   const client = _props.client ?? platform
-  const { status, items, retrying, error, store } = useWorkspaces(org.orgId)
+  const { status, items: workspaces, retrying, error, store } = useWorkspaces(org.orgId)
+  // Keep the private Cowork default in the shared store for chats, but out of this list.
+  const items = workspaces.filter(ws => !ws.cowork)
   const createOn = useFlag('cloud.workspace.create', org.orgId)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [problem, setProblem] = useState<AgentsProblem | null>(null)

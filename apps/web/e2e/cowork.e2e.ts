@@ -476,6 +476,21 @@ function runnerAnswers(name: string, configured: boolean) {
   return { answers, session }
 }
 
+test('All workspaces shows the empty state when only the private Chats workspace exists', async ({ page }) => {
+  const personal = workspace({ name: 'Chats', repositories: [], cowork: { canRun: true } })
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/me')) return route.fulfill({ json: meBody() })
+    if (path.endsWith('/flags')) return route.fulfill({ json: { flags: { 'cloud.workspace.create': true } } })
+    return route.fulfill({ json: { items: path.endsWith('/workspaces') ? [personal] : [], nextCursor: null } })
+  })
+  await page.goto('/o/acme-dev/agents')
+  await expect(page.getByRole('heading', { name: 'No workspaces yet' })).toBeVisible()
+  await expect(page.locator('[data-workspace-id]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'New workspace' })).toBeEnabled()
+  await expect(page.getByRole('link', { name: 'Back to Cowork' })).toHaveAttribute('href', '/o/acme-dev/agents/open')
+})
+
 test('Back to Cowork and the Cowork tab resume the personal chat, keeping repository chats separate', async ({ page }) => {
   const personal = workspace({ name: 'Renamed chats', state: 'running', repositories: [], cowork: { canRun: true } })
   const repo = workspace({ name: 'Chats', state: 'running' })
@@ -532,6 +547,8 @@ test('Back to Cowork and the Cowork tab resume the personal chat, keeping reposi
   await page.locator('[data-host-menu]').first().click()
   await page.getByRole('menuitem', { name: 'All workspaces' }).click()
   await expect(back).toHaveAttribute('href', list + '/open')
+  // The repository is named Chats and the running personal workspace has been renamed.
+  await expect(page.locator('[data-workspace-id]')).toHaveAttribute('data-workspace-id', repo.id)
   await page.locator(`[data-workspace-id="${repo.id}"]`).getByRole('button', { name: 'Open', exact: true }).click()
   await expect(transcript('code')).toBeVisible()
   await page.goto(list)
