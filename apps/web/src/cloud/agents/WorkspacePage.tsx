@@ -9,7 +9,7 @@
  *    start-up view's checkout phase uses that same client, and stays on screen until every repository is there, or the
  *    person presses Open workspace. Whether a repository is trusted is asked in the app (RUN-05 queues threads until
  *    then). With `?returnTo=` (HND-02's Run in cloud, a new workspace or one whose repository is not trusted yet) the
- *    view waits for trust too; then the person goes back there, and the shared app does not open.
+ *    view waits for trust too; then the person goes back there, once, and the shared app does not open (`trust-return.ts`).
  * 3. The shared app mounts on that host (`WorkspaceAppPage` with `host`). A link to a screen takes precedence,
  *    then the last selected chat, then the main repository's project. The switcher lists the organisation's workspaces with
  *    Account and Sign out.
@@ -55,7 +55,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { currentReturnTo, returnToFromQuery, signInPathFor } from '../../shell/return-to'
-import { navigateShell, workspaceVisibility } from '../../shell/router'
+import { workspaceVisibility } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { sessionStore } from '../../shell/session'
 import { ShellFrame } from '../../shell/ShellFrame'
@@ -72,6 +72,7 @@ import { mayKeepTimeZone } from './timezone-notice'
 import { createWorkspaceMenu } from './workspace-menu'
 import { finishHomeChat, HomeChat, useHomeChatEntry } from './HomeChat'
 import { takeChatConnection } from './chat-launch'
+import { forgetTrustReturn, goBackAfterTrust, useTrustReturn } from './trust-return'
 import { WorkspaceStartup } from './WorkspaceStartup'
 import { workspacesStoreFor } from './workspaces-store'
 
@@ -198,7 +199,10 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const visible = useSyncExternalStore(workspaceVisibility.subscribe, workspaceVisibility.isActive)
   const [wantApp, setWantApp] = useState(creation)
   // HND-02: Run in cloud sent the person here to trust the repositories, and has them back then
-  const [backTo] = useState(() => (creation || returnToFromQuery() === '/' ? null : returnToFromQuery()))
+  const addressBackTo = useTrustReturn()
+  const backTo = creation ? null : addressBackTo
+  // What the page was first opened for: the connection is made once, whatever a later visit comes for
+  const [cameForTrust] = useState(() => returnToFromQuery() !== '/')
   const store = useMemo(() => workspacesStoreFor(org.orgId), [org.orgId])
 
   // 1 and 2: the connector, then the host and its watch
@@ -216,7 +220,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
       // Let a discarded StrictMode effect exit before taking sole ownership of the live socket.
       await Promise.resolve()
       if (controller.signal.aborted) return
-      const prepared = !creation && !backTo ? takeChatConnection(org.orgId, workspaceId) : undefined
+      const prepared = !creation && !cameForTrust ? takeChatConnection(org.orgId, workspaceId) : undefined
       if (prepared) {
         remember(prepared.workspace)
         created = prepared.host
@@ -280,7 +284,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
       made?.dispose()
       created?.dispose()
     }
-  }, [org.orgId, workspaceId, validId, store, creation, backTo])
+  }, [org.orgId, workspaceId, validId, store, creation, cameForTrust])
 
   const watchSnap = useSyncExternalStore(watch?.subscribe ?? noWatch, watch?.getSnapshot ?? (() => IDLE_WATCH), watch?.getSnapshot ?? (() => IDLE_WATCH))
   const screen = watchSnap.screen
@@ -379,12 +383,12 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const useAnswerHandoffs = useMemo(() => answerHandoffs({ orgId: org.orgId, slug: org.slug, role: org.role }), [org.orgId, org.slug, org.role])
   const openApp = useCallback(() => {
     // Whoever opens the workspace here stays in it: a reload does not send them back
-    if (backTo) window.history.replaceState(window.history.state, '', window.location.pathname)
+    if (backTo) forgetTrustReturn()
     setWantApp(true)
   }, [backTo])
   const onReady = useCallback((personalReady: boolean) => {
     if (!visible || !workspaceVisibility.isActive()) return
-    if (backTo) navigateShell(backTo)
+    if (backTo) goBackAfterTrust(backTo)
     // Both the platform and the runner confirmed there is no checkout to resolve.
     else if (personalReady) setPhase('app')
     else setWantApp(true)

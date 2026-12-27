@@ -7,9 +7,9 @@
  * are WEB-07's git-settings.e2e.ts.
  *
  * The journeys on the workspace page and its runner connection (WEB-05 M1: the start-up view's checkout and trust
- * phases, the project page, two repositories, a failed clone, an editor who waits for the owner, axe on each phase) need
- * runner containers (`NEXGILE_DEV_RUNNERS=provider`) and skip without them; `startup-phases.test.ts` covers the same
- * phases with a fake runner.
+ * phases, the project page, two repositories, a failed clone, the way back after the trust, an editor who waits for the
+ * owner, axe on each phase) need runner containers (`NEXGILE_DEV_RUNNERS=provider`) and skip without them;
+ * `startup-phases.test.ts` covers the same phases with a fake runner.
  */
 import type { Page, Request } from '@playwright/test'
 import { platformScript } from './support/admin.ts'
@@ -391,6 +391,32 @@ test.describe('the start-up view', () => {
     } finally {
       await fakeGithub.clearFaults()
     }
+  })
+
+  test('sent here to trust a repository, the person goes back once: the workspace they open again keeps them in it (HND-02)', async ({ page, org, fakeGithub }) => {
+    const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+    const ws = await createSettledWorkspace(org, { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] })
+    const at = (path: string) => (url: URL) => url.pathname === path
+    const [workspacePage, specs] = [`/o/${org.slug}/agents/w/${ws.id}`, `/o/${org.slug}/specs`]
+    const app = page.locator('[data-workspace-app]')
+
+    await page.goto(`${workspacePage}?returnTo=${encodeURIComponent(specs)}`)
+    await page.getByRole('button', { name: en('cloud.trust.trust') }).click({ timeout: 120_000 })
+    await expect(page).toHaveURL(at(specs))
+
+    // Without a reload: the page that sent the person back is still mounted
+    await page.goBack()
+    await expect(app).toBeVisible({ timeout: 60_000 })
+    await expect(page).toHaveURL(at(workspacePage))
+    expect(new URL(page.url()).searchParams.has('returnTo')).toBe(false)
+
+    // And so it stays when they look at Specs in between
+    await page.locator('[data-product-link="specs"]').click()
+    await expect(page).toHaveURL(at(specs))
+    await expect(app).toBeHidden()
+    await page.goBack()
+    await expect(app).toBeVisible()
+    await expect(page).toHaveURL(at(workspacePage))
   })
 
   test('a workspace editor reads that only the owner may trust, and the runner refuses their trust call', async ({ page, org, fakeGithub, addMember, signInAs }) => {
