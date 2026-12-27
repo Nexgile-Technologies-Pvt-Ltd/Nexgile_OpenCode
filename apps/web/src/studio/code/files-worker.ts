@@ -4,6 +4,9 @@
  *
  * One run at a time, and the newest wins: what is asked for while a run is going waits, and a later ask takes its place. Only the files
  * that changed since the last run are handed over. A run that fails or takes too long ends the worker, and the next ask starts a new one.
+ *
+ * One ask takes nobody's place: that of a pointer that rests somewhere (`givesWay`), because it is repeated by itself and would keep the
+ * answer from whoever pressed a key and waits for it.
  */
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 
@@ -32,6 +35,7 @@ export class WorkerStopped extends Error {
 interface Ask<Question, Answer> {
   files: PackageFiles
   question: Question
+  givesWay: boolean
   resolve(answer: Answer | null): void
   reject(error: Error): void
 }
@@ -48,11 +52,12 @@ export class FilesWorker<Question, Answer> {
 
   constructor(private readonly start: () => WorkerLike<Question, Answer>, private readonly limitMs: number) {}
 
-  /** Null: something newer was asked for before the run began. The same question about the same files is asked once. */
-  run(files: PackageFiles, question: Question): Promise<Answer | null> {
+  /** Null: this run never began, because something newer took its place or something more urgent waits. The same question about the same files is asked once. */
+  run(files: PackageFiles, question: Question, givesWay = false): Promise<Answer | null> {
     if (this.last?.files === files && this.last.question === question) return this.last.promise
+    if (givesWay && this.waiting && !this.waiting.givesWay) return Promise.resolve(null)
     let ask!: Ask<Question, Answer>
-    const promise = new Promise<Answer | null>((resolve, reject) => { ask = { files, question, resolve, reject } })
+    const promise = new Promise<Answer | null>((resolve, reject) => { ask = { files, question, givesWay, resolve, reject } })
     this.last = { files, question, promise }
     this.waiting?.resolve(null)
     this.waiting = ask

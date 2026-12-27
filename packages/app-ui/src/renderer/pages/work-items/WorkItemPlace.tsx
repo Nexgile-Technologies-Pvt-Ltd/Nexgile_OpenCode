@@ -74,7 +74,7 @@ export function WorkItemPlace({
         <div className="flex flex-wrap items-center gap-2 text-label" data-testid="work-item-cloud-run">
           <Cloud className="size-4 shrink-0 text-secondary" aria-hidden="true" />
           <span>
-            <span className="font-medium">{t(asked.key, asked.values ? { keys: list.format(asked.values.keys) } : undefined)}</span>
+            <span className="font-medium">{t(asked.key, asked.values ? { keys: list.format(asked.values.keys), count: asked.values.keys.length } : undefined)}</span>
             {item.cloudRun.requestedBy && <span className="text-secondary">{' · '}{t('specs.workItems.desktop.cloudAskedBy', { name: item.cloudRun.requestedBy })}</span>}
           </span>
           {isOpenableUrl(item.url) && (

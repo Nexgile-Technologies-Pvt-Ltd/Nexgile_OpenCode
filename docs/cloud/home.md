@@ -165,6 +165,20 @@ Nothing begins before you press the button there, and the chat stays as it is. A
 document, **Answer from a chat.md**. A Viewer, who can begin neither, does not see the last two. The desktop app has none of the three
 below the answer; **Save as creation** is in the answer's menu there.
 
+### Where an answer comes from
+
+In an answer from documents (PDF, Word, Excel, PowerPoint, text), a statement with a dotted line under it names the words it comes
+from. Choose it, and the document opens beside the chat with these words marked: a PDF at their page, any other document at the part
+around them. **Open the whole document** opens it in the preview. Escape closes it.
+
+The app looks for the words in the document itself. When the document does not have them, it says so and shows them as the answer gives
+them: read the document before you rely on that part of the answer. Spaces, line breaks, capitals and the kind of quotation marks
+do not count; every letter and digit does. A scanned PDF is a picture
+without words that can be looked for, and the app says that instead.
+
+The agent writes these links by itself, and not every model does it in every answer. A copy of the answer, and what
+goes on in Specs, in Studio or as a creation, has the words without the links. The desktop app does the same.
+
 ## Specs begin with one question
 
 `/o/<short name>/specs/start`. "What do you want to build or change?" One or two sentences are enough. Choose a project, or

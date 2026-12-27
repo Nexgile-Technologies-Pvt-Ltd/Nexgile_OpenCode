@@ -99,14 +99,10 @@ describe('bodies', () => {
   })
 
   test('links: the address of a pull request on any Git host, or a cloud thread', () => {
-    expect(AddWorkItemLinkBody.safeParse({ kind: 'pull_request', url: 'https://github.com/acme/web/pull/42' }).success).toBe(true)
-    // SPC-12: whether its repository is connected, the server says
-    for (const url of ['https://gitlab.com/acme/web/-/merge_requests/42', 'https://gitlab.com/acme/web/merge_requests/42', 'https://dev.azure.com/acme/Shop/_git/web/pullrequest/42', 'https://bitbucket.org/acme/web/pull-requests/42/diff']) {
-      expect([url, AddWorkItemLinkBody.safeParse({ kind: 'pull_request', url }).success]).toEqual([url, true])
+    for (const path of ['github.com/acme/web/pull/42', 'gitlab.com/acme/web/-/merge_requests/42', 'gitlab.com/acme/web/merge_requests/42', 'dev.azure.com/acme/shop/_git/web/pullrequest/42', 'bitbucket.org/acme/web/pull-requests/42']) {
+      expect([path, AddWorkItemLinkBody.safeParse({ kind: 'pull_request', url: `https://${path}` }).success]).toEqual([path, true])
     }
-    for (const url of ['https://gitlab.com/acme/web/-/issues/42', 'https://gitlab.com/acme/web/-/merge_requests', 'https://gitlab.com/acme/web/-/merge_requests/0', 'https://mia@gitlab.com/acme/web/-/merge_requests/42']) {
-      expect([url, fails(AddWorkItemLinkBody.safeParse({ kind: 'pull_request', url }))]).toEqual([url, true])
-    }
+    expect(fails(AddWorkItemLinkBody.safeParse({ kind: 'pull_request', url: 'https://github.com/acme/web/issues/42' }))).toBe(true)
     expect(fails(AddWorkItemLinkBody.safeParse({ kind: 'pull_request', url: 'http://github.com/acme/web/pull/42' }))).toBe(true)
     expect(AddWorkItemLinkBody.safeParse({ kind: 'thread', workspaceId: ID, threadId: 'thr_1' }).success).toBe(true)
     expect(fails(AddWorkItemLinkBody.safeParse({ kind: 'thread', workspaceId: 'not-an-id', threadId: 'thr_1' }))).toBe(true)

@@ -130,6 +130,22 @@ describe('ConsoleGuard', () => {
     expect(left(OFFLINE_ERRORS, 'spec-projects/01a3/files')).toBe(1)
   })
 
+  it('allows Firefox\'s report of a document\'s connection a navigation cut off, not of another connection or another error', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const file = 'http://localhost:5180/specs/editor/useCollabDocument.ts'
+    const said = (words: string) => message('error', `[JavaScript Error: "${words}" {file: "${file}" line: 81}]`, file)
+    // as Firefox wrote them in Cloud CI run 52044880574 (specs-knowledge-notes.e2e.ts:181)
+    const address = 'ws://localhost:5180/api/v1/orgs/01a2b668-308e-7328-8737-f1883f648fdb/collab?ticket=M-Hf7z_x&documentId=01a2b668-7bf4-7590-8fa1-660837f3b3ea'
+    p.emit('console', said(`Firefox can’t establish a connection to the server at ${address}.`))
+    p.emit('console', said(`The connection to ${address} was interrupted while the page was loading.`))
+    expect(guard.problems()).toEqual([])
+    p.emit('console', said(`Firefox can’t establish a connection to the server at ${address.replace('localhost:5180', 'evil.example')}.`))
+    p.emit('console', said(`Firefox can’t establish a connection to the server at ${address.replace('collab?', 'terminal?')}.`))
+    p.emit('console', message('error', `WebSocket connection to '${address}' failed: Error during WebSocket handshake: Unexpected response code: 403`, file))
+    expect(guard.problems()).toHaveLength(3)
+  })
+
   it('allows WebKit\'s report of an app event stream a navigation cut off, not of another site or another error (#829)', () => {
     const p = page()
     const guard = new ConsoleGuard().attach(p)

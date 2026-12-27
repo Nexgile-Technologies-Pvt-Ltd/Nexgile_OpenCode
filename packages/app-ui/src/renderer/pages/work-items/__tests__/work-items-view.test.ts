@@ -143,9 +143,9 @@ describe('the levels of a plan', () => {
     const run = { requestedBy: 'Dana', createdAt: '2026-12-01T09:00:00.000Z', waitsFor: [] as string[] }
     const say = (status: 'queued' | 'starting' | 'running' | 'needs_you', waitsFor: string[] = []) => {
       const view = cloudRunWord({ ...run, status, waitsFor })
-      return i18n.t(view.key, view.values ? { keys: view.values.keys.join(', ') } : {})
+      return i18n.t(view.key, view.values ? { keys: view.values.keys.join(' and '), count: view.values.keys.length } : {})
     }
-    expect([say('running'), say('needs_you'), say('starting'), say('queued'), say('queued', ['NEX-4'])]).toEqual(['An agent works on it', 'The agent asks you something', 'An agent starts', 'An agent starts', 'An agent starts when NEX-4 is done'])
+    expect([say('running'), say('needs_you'), say('starting'), say('queued'), say('queued', ['NEX-4']), say('queued', ['NEX-4', 'NEX-5'])]).toEqual(['An agent works on it', 'The agent asks you something', 'An agent starts', 'An agent starts', 'An agent starts when NEX-4 is done', 'An agent starts when NEX-4 and NEX-5 are done'])
   })
 })
 

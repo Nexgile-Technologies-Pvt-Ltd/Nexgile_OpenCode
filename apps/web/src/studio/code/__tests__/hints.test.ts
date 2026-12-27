@@ -1,9 +1,10 @@
 /** The list of hints as the editor shows it: what stands beside a hint, in which order, and what is written when somebody takes one. */
 import { describe, expect, test } from 'bun:test'
-import { EditorState } from '@codemirror/state'
-import type { Hint, HintType } from '@nexgile/agent-spec/hints'
+import { EditorState, type TransactionSpec } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import type { About, Hint, HintType } from '@nexgile/agent-spec/hints'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import { detailOf, resultOf, TYPE_WORDS } from '../editor-hints'
+import { detailOf, explainAtCursor, resultOf, TYPE_WORDS } from '../editor-hints'
 import { wordsOfEditor } from '../editor-words'
 
 const words = wordsOfEditor(((key: string) => (en as Record<string, string>)[key]) as never)
@@ -44,5 +45,24 @@ describe('the list', () => {
     expect([fits([field('kind')], 'ki'), fits([field('kind')], 'kind:'), fits([field('kind')], '')]).toEqual([true, false, true])
     const name: Hint = { label: 'read:get-invoice', kind: 'name' }
     expect([fits([name], 'read:get-in'), fits([name], 'Europe/Ber'), fits([name], 'a b')]).toEqual([true, true, false])
+  })
+})
+
+describe('what a word means, for whoever pressed for it', () => {
+  const said = async (about: About | null | undefined) => {
+    const asked: boolean[] = []
+    const heard: string[] = []
+    const view = { state: stateOf('kind'), dispatch: ({ effects }: TransactionSpec) => { for (const effect of [effects].flat()) if (effect!.is(EditorView.announce)) heard.push(effect.value) } }
+    explainAtCursor(() => ({ hintsAt: () => Promise.resolve(null), aboutAt: (_, __, isAsked) => { asked.push(isAsked); return Promise.resolve(about) } }))(view as never)
+    await Promise.resolve()
+    expect(asked).toEqual([true])
+    return heard
+  }
+  test('is said, and that nothing is known is said too', async () => {
+    expect(await said({ from: 0, to: 4, title: 'kind', about: 'What it does.' })).toEqual(['kind. What it does.'])
+    expect(await said(null)).toEqual([en['studio.code.hints.unknown']])
+  })
+  test('is not called unknown when another question took its place', async () => {
+    expect(await said(undefined)).toEqual([])
   })
 })

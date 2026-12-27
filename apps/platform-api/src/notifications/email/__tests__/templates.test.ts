@@ -138,7 +138,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('handover.passed_on', { ...SAMPLE_PAYLOADS['handover.passed_on'], kind: 'declined', count: 1, connectionName: 'fabrikam & Söhne' }, ctx)
   // SRC-9: the access of a connection that ends or ended, to each kind of system, with files that close and without
   for (const system of KNOWLEDGE_CONNECTION_KINDS) {
-    for (const kind of ['ends', 'ended'] as const) one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system, kind, ...(system === 'figma' ? { closesOn: null } : {}) }, ctx)
+    for (const kind of ['ends', 'ended'] as const) one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system, kind, ...(system === 'figma' || system === 'mcp' ? { closesOn: null } : {}) }, ctx)
   }
   // RPO-9: a server that a relay signs in to: its new token goes into the relay's file
   one('git.token_invalid', { ...SAMPLE_PAYLOADS['git.token_invalid'], relay: true }, ctx)

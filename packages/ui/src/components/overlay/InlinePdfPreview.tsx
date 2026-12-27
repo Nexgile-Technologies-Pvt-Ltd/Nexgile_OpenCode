@@ -8,11 +8,14 @@
  *
  * TRC-6: with `mark`, a sentence is looked for in the text of the pages it can be on, the page that has it is shown, and
  * its words are marked in the text layer: with a colour and a line under them. The caller finds it in the pieces of text
- * pdf.js gives (`find`), and hears on which page it is, or that no page has it (`onMark`).
+ * pdf.js gives (`find`), and hears on which page it is, or that no page has it (`onMark`). The words can be in several
+ * places of the page (`PdfMarkPlace.more`): an answer names two sentences of a contract.
  */
 import * as React from 'react'
 import { Document, Page, pdfjs } from 'react-pdf'
+import { markedPieces } from '../../lib/passage'
 import { pdfDocumentOptions } from '../../lib/pdf-options'
+import { cn } from '../../lib/utils'
 import 'react-pdf/dist/Page/TextLayer.css'
 
 // Configure pdf.js worker using Vite's ?url import for cross-platform dev/prod compatibility
@@ -32,9 +35,14 @@ export interface InlinePdfPreviewLabels {
 }
 
 /** Where the words to mark begin and end: the piece of text, and the character in it. */
-export interface PdfMarkPlace {
+export interface PdfMarkStretch {
   start: { piece: number; at: number }
   end: { piece: number; at: number }
+}
+
+/** The first stretch, and those after it. */
+export interface PdfMarkPlace extends PdfMarkStretch {
+  more?: readonly PdfMarkStretch[]
 }
 
 export interface PdfMark {
@@ -61,6 +69,8 @@ export interface InlinePdfPreviewProps {
   onMark?(page: number | null): void
   /** Why the document cannot be shown: it opens only with a password, or it could not be read. */
   onProblem?(problem: PdfProblem): void
+  /** Take the height of the box it stands in (a column of its own) in place of 640 px at most. */
+  fill?: boolean
 }
 
 export type PdfProblem = 'locked' | 'unreadable'
@@ -74,9 +84,10 @@ interface Marked extends PdfMarkPlace {
   page: number
 }
 
-/** The part of a piece of text that is marked, as characters of it; null when none is. */
-const markedPart = ({ start, end }: PdfMarkPlace, piece: number, length: number): [number, number] | null =>
-  piece < start.piece || piece > end.piece ? null : [piece === start.piece ? start.at : 0, piece === end.piece ? end.at : length]
+/** The parts of a piece of text that are marked, as characters of it. */
+const markedParts = (place: PdfMarkPlace, piece: number, length: number): { start: number; end: number }[] =>
+  [place, ...(place.more ?? [])].flatMap(({ start, end }) =>
+    piece < start.piece || piece > end.piece ? [] : [{ start: piece === start.piece ? start.at : 0, end: piece === end.piece ? end.at : length }])
 
 /** The first page from `mark.from` on that has the words, also when they go on over the end of the page; null when none has. */
 async function markedPage(pdf: PdfDocument, mark: PdfMark, isLive: () => boolean): Promise<Marked | null> {
@@ -94,7 +105,7 @@ async function markedPage(pdf: PdfDocument, mark: PdfMark, isLive: () => boolean
   return null
 }
 
-export default function InlinePdfPreview({ data, labels, name, maxWidth = 720, page: asked, onPage, mark = null, onMark, onProblem }: InlinePdfPreviewProps) {
+export default function InlinePdfPreview({ data, labels, name, maxWidth = 720, page: asked, onPage, mark = null, onMark, onProblem, fill = false }: InlinePdfPreviewProps) {
   const box = React.useRef<HTMLDivElement>(null)
   const [width, setWidth] = React.useState(maxWidth)
   const [pages, setPages] = React.useState(0)
@@ -141,9 +152,8 @@ export default function InlinePdfPreview({ data, labels, name, maxWidth = 720, p
   const isMarked = marked?.page === page
   const withMark = React.useCallback(
     ({ str, itemIndex }: { str: string; itemIndex: number }) => {
-      const part = isMarked && marked ? markedPart(marked, itemIndex, str.length) : null
-      if (!part || part[0] >= part[1]) return escaped(str)
-      return `${escaped(str.slice(0, part[0]))}<mark class="${MARK_CLASS}" data-pdf-mark="">${escaped(str.slice(...part))}</mark>${escaped(str.slice(part[1]))}`
+      const parts = isMarked && marked ? markedParts(marked, itemIndex, str.length) : []
+      return markedPieces(str, parts).map(piece => (piece.marked ? `<mark class="${MARK_CLASS}" data-pdf-mark="">${escaped(piece.text)}</mark>` : escaped(piece.text))).join('')
     },
     [isMarked, marked],
   )
@@ -159,7 +169,7 @@ export default function InlinePdfPreview({ data, labels, name, maxWidth = 720, p
 
   if (failed) return <p className="text-sm text-destructive" role="alert" data-pdf-preview-error="">{labels.failed}</p>
   return (
-    <div ref={box} className="flex w-full flex-col gap-2" role="region" aria-label={name} data-pdf-preview="" data-pdf-pages={pages || undefined} data-pdf-page={pages ? page : undefined}>
+    <div ref={box} className={cn('flex w-full flex-col gap-2', fill && 'min-h-0 flex-1')} role="region" aria-label={name} data-pdf-preview="" data-pdf-pages={pages || undefined} data-pdf-page={pages ? page : undefined}>
       {pages > 1 && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <button type="button" className="rounded-md border border-border px-2 py-1 disabled:opacity-50" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1} data-pdf-previous="">
@@ -172,7 +182,7 @@ export default function InlinePdfPreview({ data, labels, name, maxWidth = 720, p
         </div>
       )}
       {/* Focusable, so a keyboard scrolls a page taller or wider than the box (axe: scrollable-region-focusable) */}
-      <div className="max-h-[640px] overflow-auto rounded-md border border-border bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} ref={scroll} data-pdf-scroll="">
+      <div className={cn('overflow-auto rounded-md border border-border bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent', fill ? 'min-h-0' : 'max-h-[640px]')} tabIndex={0} ref={scroll} data-pdf-scroll="">
         <Document
           file={file}
           options={pdfDocumentOptions()}

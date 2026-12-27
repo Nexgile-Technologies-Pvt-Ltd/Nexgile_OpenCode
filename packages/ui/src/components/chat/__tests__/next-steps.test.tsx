@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { AnswerHandoffsContext, HANDOFF_CHARS, NextSteps, type AnswerHandoff } from '../next-steps'
+import { AnswerHandoffsContext, HANDOFF_CHARS, NextSteps, PassageHint, type AnswerHandoff } from '../next-steps'
 
 const SPEC: AnswerHandoff = { id: 'specs', label: 'Turn into a spec', icon: <svg />, run: () => {} }
 const show = (text: string, handoffs: readonly AnswerHandoff[], onSave?: () => void) =>
@@ -21,4 +21,9 @@ describe('what to do with an answer', () => {
     expect(show('Hello! How can I help?', [SPEC], () => {})).toBe('')
     expect(show(`${' '.repeat(HANDOFF_CHARS)}Hello!`, [SPEC], () => {})).toBe('')
   })
+})
+
+test('an answer that names the words of a document says that they can be read there', () => {
+  expect(renderToStaticMarkup(<PassageHint text="It ends [then](<a.pdf#quote=ends on 30 June>)." />)).toContain('data-passage-hint')
+  expect(renderToStaticMarkup(<PassageHint text="See [the notes](notes.md)." />)).toBe('')
 })

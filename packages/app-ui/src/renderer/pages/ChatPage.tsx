@@ -50,6 +50,8 @@ import { filterProjectTools } from '@nexgile/shared/projects/tools'
 // Model resolution: connection.defaultModel (no hardcoded defaults)
 import { resolveEffectiveConnectionSlug, isSessionConnectionUnavailable } from '@config/llm-connections'
 import { TaskUpdateStatusBar } from '@/components/app-shell/update-status/TaskUpdateStatusBar'
+import { AnswerSourcePanel, type AnswerSource } from '@/components/answer-source/AnswerSourcePanel'
+import { attachedDocument, documentKind } from '@/components/answer-source/document-text'
 import { ArtifactSidePanel } from '@/components/artifacts/ArtifactSidePanel'
 import { ArtifactPanelContext } from '@/components/artifacts/artifact-open'
 import { SaveAsArtifactProvider } from '@/components/artifacts/SaveAsArtifact'
@@ -149,6 +151,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   }, [])
 
   const session = useSessionData(sessionId)
+  const messagesRef = React.useRef(session?.messages)
+  messagesRef.current = session?.messages
   const pendingSpec = useAtomValue(pendingUserQuestionsAtom)[sessionId]?.find(request => request.kind === 'followup' && request.spec)
   const [specPreview, setSpecPreview] = React.useState<{ sessionId: string; filePath: string } | null>(null)
   const specPreviewPath = specPreview?.sessionId === sessionId && !browserDockOpen ? specPreview.filePath : null
@@ -320,6 +324,28 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     panelOpener.open({ id: bringBack }, { focus: false })
   }, [turnProcessing, panelOpener, closeBrowserDock])
 
+  // The document a statement of an answer comes from, beside the chat: it takes turns with the other panes
+  const [answerSource, setAnswerSource] = React.useState<(AnswerSource & { sessionId: string }) | null>(null)
+  const answerSourceLink = React.useRef<Element | null>(null)
+  const openAnswerSource = React.useCallback((source: AnswerSource) => {
+    closeBrowserDock()
+    closeSourceControl()
+    closeArtifactPanel()
+    setImagePreview(null)
+    setSpecPreview(null)
+    setPlanPreview(null)
+    setAnswerSource({ ...source, sessionId })
+  }, [closeBrowserDock, closeSourceControl, closeArtifactPanel, sessionId])
+  const closeAnswerSource = React.useCallback(() => {
+    setAnswerSource(null)
+    const link = answerSourceLink.current
+    if (link instanceof HTMLElement && link.isConnected) link.focus({ preventScroll: true })
+    else focusComposer()
+  }, [focusComposer])
+  const otherSidePane = browserDockOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState
+  React.useEffect(() => { if (otherSidePane) setAnswerSource(null) }, [otherSidePane])
+  const shownAnswerSource = answerSource?.sessionId === sessionId && !otherSidePane ? answerSource : null
+
   // A pane that goes above or below the transcript on a chat page under 720px (the row turns to a column)
   const stacksWhenNarrow = (browserDockOpen && !browserDockExpanded) || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage
 
@@ -330,7 +356,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // is a column there; otherwise it is drawn on top of the transcript, above the chat box
   // (SessionDetailsPanel `overlay`, through ChatDisplay's `transcriptOverlay`). There it hides text:
   // while it only says "No steps yet" it waits for the button.
-  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState
+  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState || !!shownAnswerSource
   // The row of the transcript and its side panes (state: it mounts once the chat has loaded)
   const [rowEl, setRowEl] = React.useState<HTMLDivElement | null>(null)
   const [sessionDetailsChoice, setSessionDetailsChoice] = useAtom(sessionDetailsOpenAtom)
@@ -690,16 +716,25 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // Keeps the link click (`click`) on every path, so the file-link menu opens next to the link.
   const handleOpenFile = React.useCallback(
     async (path: string, click?: FileLinkClick) => {
+      const link = document.activeElement
       // From the chat's folder, or the workspace's where the chat has none
       const found = await findLinkedFile({ path, folder: workingDirectory || activeWorkspace?.rootPath, search: (folder, name) => window.electronAPI.searchFiles(folder, name) })
       if (found.kind === 'several' && workingDirectory && openQuickOpen(click?.line ? `${found.query}:${click.line}` : found.query)) {
         toast.info(t('chat.severalFilesOfName', { name: found.name }))
         return
       }
-      onOpenFile(found.path, click)
+      // The words a statement comes from: shown in the document, beside the answer
+      const quote = click?.altKey ? undefined : click?.quote
+      const source = quote && found.kind === 'missing' ? attachedDocument(messagesRef.current ?? [], path) ?? found.path : found.path
+      if (quote && documentKind(source)) {
+        answerSourceLink.current = link
+        openAnswerSource({ path: source, quote })
+      } else {
+        onOpenFile(found.path, click)
+      }
       if (found.kind === 'file' && found.closest) toast.info(t('chat.openedClosestMatch', { path: found.closest }))
     },
-    [onOpenFile, workingDirectory, activeWorkspace?.rootPath, t]
+    [onOpenFile, openAnswerSource, workingDirectory, activeWorkspace?.rootPath, t]
   )
 
   const handleOpenUrl = React.useCallback(
@@ -980,6 +1015,10 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           onEscape={focusComposer}
           sessionId={sessionId}
         />
+      )}
+      {/* The words of a document that a statement of an answer names, marked in the document */}
+      {shownAnswerSource && (
+        <AnswerSourcePanel key={shownAnswerSource.path} source={shownAnswerSource} onClose={closeAnswerSource} onOpenDocument={path => onOpenFile(path)} />
       )}
       {/* `/btw` side questions (MSH-09), beside the transcript */}
       {btwPaneOpen && <BtwPane sessionId={sessionId} />}

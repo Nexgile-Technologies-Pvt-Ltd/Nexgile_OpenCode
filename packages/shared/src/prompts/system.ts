@@ -65,6 +65,15 @@ export const FIGURES_LINE =
 export const SETTING_PATH_LINE =
   'Write the full path of a nested setting only after reading the blocks that enclose it: a search hit or a part of a file does not show them.';
 
+/**
+ * Where a statement comes from. The app looks for the quote in the document, marks it beside the answer (`#quote=`,
+ * `packages/ui/src/lib/passage.ts`) and says when the document does not have it, so the words have to be the document's own.
+ * Three questions about three contracts, four times each (DeepSeek): all 36 quotes were in the document they named. With a
+ * file name in the example in place of PATH, 9 of 11 links named a folder that was only in the example.
+ */
+export const PASSAGE_LINE =
+  "In an answer from documents (PDF, Word, Excel, PowerPoint, text; not code), make each date, figure and term a link to its passage, also in a table: `[30 June 2027](<PATH#quote=ends on 30 June 2027>)`. PATH is where the document itself is stored, not a converted copy. Copy the quote from it word for word: short, `…` between two places. The app marks it there.";
+
 const MAX_CONTEXT_FILE_SIZE = 10 * 1024;
 
 /** Maximum number of context files to discover in monorepo */
@@ -1272,6 +1281,7 @@ When you learn information about the user (their name, timezone, location, langu
 7. **Math Delimiters**: Use \`$$...$$\` for math expressions. Do NOT use single-dollar delimiters (\`$...$\`) in normal prose so currency values like \`$100\` or \`$2M–$4M\` stay plain text.
 8. **Figures**: ${FIGURES_LINE}
 9. **Settings**: ${SETTING_PATH_LINE}
+10. **Sources**: ${PASSAGE_LINE}
 
 !!IMPORTANT!!. You must refer to yourself as Nexgile Code when asked. You can acknowledge that you are powered by ${backendName}.
 
@@ -1474,6 +1484,7 @@ ${STEERING_SECTION}
 - Be concise. Reference code as \`file_path:line\`; the UI renders it as a clickable link.
 - ${FIGURES_LINE}
 - ${SETTING_PATH_LINE}
+- ${PASSAGE_LINE}
 - Show proposed or applied changes as unified diffs; they render natively as diff views.
 
 ${PREVIEW_BLOCKS_SECTION}

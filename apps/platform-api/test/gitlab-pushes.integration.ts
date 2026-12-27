@@ -429,14 +429,17 @@ describe('a webhook', () => {
 })
 
 describe("the project's settings", () => {
-  test('the repository names its host, and its merge requests can be read again (SPC-12)', async () => {
+  test('its merge requests are followed: the repository names its host, and a re-scan is taken, once in ten minutes', async () => {
     const u = await used(await repository('none'))
     const settings = await app.call(P.owner, 'GET', `${org()}/spec-projects/${u.projectId}/settings`)
     expect(settings.status).toBe(200)
     const listed = settings.body.pullRequests.repositories as Array<{ id: string; provider: string; canComment: boolean }>
     expect(listed.map((r) => [r.provider, r.canComment])).toEqual([['gitlab', false]])
-    const rescan = await app.call(P.owner, 'POST', `${org()}/spec-projects/${u.projectId}/repositories/${listed[0]!.id}/rescan`)
-    expect(rescan.status).toBe(202)
+    const rescan = () => app.call(P.owner, 'POST', `${org()}/spec-projects/${u.projectId}/repositories/${listed[0]!.id}/rescan`)
+    const taken = await rescan()
+    expect([taken.status, taken.body.repositoryId]).toEqual([202, listed[0]!.id])
+    const again = await rescan()
+    expect([again.status, again.body.error.code]).toEqual([429, 'rescan_too_soon'])
     const connections = await app.call(P.editor, 'GET', `${org()}/spec-projects/${u.projectId}/repositories`)
     expect(connections.body.items.map((r: { provider: string }) => r.provider)).toEqual(['gitlab'])
   })

@@ -314,6 +314,7 @@ export { IsolatedFrame, isolatedFrameHost, setIsolatedFrameHost, type FrameProbl
 // How a delivered file opens: rendered, previewed, or as today (ART-02 #235)
 export { readableUrl } from './lib/readable-url'
 export { classifyDeliverable, deliverableExtension, type DeliverableKind } from './lib/deliverable-classification'
+export { aroundPassage, findPassage, markedPieces, namesPassages, withoutPassages, type TextPiece, type TextRange } from './lib/passage'
 
 // File classification (for link interceptor)
 export {

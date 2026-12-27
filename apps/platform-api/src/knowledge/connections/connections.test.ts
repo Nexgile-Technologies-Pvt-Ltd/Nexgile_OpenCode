@@ -168,8 +168,8 @@ beforeEach(() => {
   net.calls.length = 0
 })
 
-/** Jira's are in connections-jira.test.ts, Google Drive's in connections-google.test.ts, Notion's in connections-notion.test.ts, Slack's in connections-slack.test.ts, Teams' in connections-teams.test.ts, and nothing is called for a relay. */
-const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind | 'google_drive' | 'notion' | 'relay' | 'slack' | 'teams'>, (places?: string[]) => ConnectionConfig> = {
+/** Jira's are in connections-jira.test.ts, Google Drive's in connections-google.test.ts, Notion's in connections-notion.test.ts, Slack's in connections-slack.test.ts, Teams' in connections-teams.test.ts, those of a system with an MCP server in ../__tests__/connected-systems.integration.ts, and nothing is called for a relay. */
+const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind | 'google_drive' | 'notion' | 'relay' | 'slack' | 'teams' | 'mcp'>, (places?: string[]) => ConnectionConfig> = {
   sharepoint: (places = ['https://fabrikam.sharepoint.com/sites/handbook']) => ({ tenant: 'fabrikam.onmicrosoft.test', clientId: CLIENT, credential: 'secret', places: placesOf('sharepoint', places) }),
   confluence_cloud: (places = ['SHOP']) => ({ address: 'https://fabrikam.atlassian.net/wiki', credential: 'token', places: placesOf('confluence_cloud', places) }),
   confluence_datacenter: (places = ['SHOP']) => ({ address: 'https://confluence.fabrikam.test', credential: 'token', places: placesOf('confluence_datacenter', places) }),

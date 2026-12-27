@@ -69,6 +69,9 @@ export interface TrustSummaryHook {
   commands: string[]
 }
 
+/** `trust:refusal` where no repository is connected: nothing there is trusted, and nothing in it waits for that. */
+export const TRUST_REFUSED_NO_REPOSITORY = 'Only a connected repository can be trusted in the cloud, and this workspace has none.'
+
 /** `trust:refusal`, asked with `{ repository: true }`, of a folder in a connected repository: trusting that one trusts it. */
 export interface TrustThroughRepository {
   /** `owner/repo` */

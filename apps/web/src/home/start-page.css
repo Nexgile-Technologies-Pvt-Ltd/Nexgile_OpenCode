@@ -1,9 +1,9 @@
 /* Where one begins in Specs and in Studio. The tint stands beside the question, and the page itself stays light. */
-.start { --area: var(--product-specs); --tint: var(--product-specs-tint); display: grid; width: 100%; max-width: 79rem; gap: 2.125rem; margin-inline: auto; padding: clamp(1.5rem, 5vh, 3rem) clamp(1rem, 3vw, 2rem) 2rem; }
+.start { --area: var(--product-specs); --tint: var(--product-specs-tint); display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 79rem; gap: 2.125rem; margin-inline: auto; padding: clamp(1.5rem, 5vh, 3rem) clamp(1rem, 3vw, 2rem) 2rem; overflow-wrap: break-word; }
 .start[data-area='studio'] { --area: var(--product-studio); --tint: var(--product-studio-tint); }
 :has(> * > * > .start) { background: color-mix(in srgb, var(--surface-sunken) 38%, var(--background)); }
 .start-top { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 2.75rem; }
-.start h1 { max-width: 14ch; font-size: clamp(2rem, 4.4vw, 3.375rem); font-weight: 650; line-height: 1.08; letter-spacing: -.045em; outline: none; text-wrap: balance; }
+.start h1 { max-width: 18ch; font-size: clamp(2rem, 4.4vw, 3.375rem); font-weight: 650; line-height: 1.08; letter-spacing: -.045em; outline: none; text-wrap: balance; }
 .start-line { margin-top: .875rem; color: var(--text-secondary); font-size: clamp(1rem, 1.5vw, 1.1875rem); line-height: 1.5; }
 
 .start-box { overflow: hidden; margin-top: 1.75rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: 1.5rem; background: var(--surface-raised); box-shadow: 0 18px 44px -22px rgb(18 38 48 / .28); }
@@ -25,10 +25,11 @@
 
 .start-aside { padding: 1.75rem; border-radius: 1.5rem; background: var(--tint); }
 .start-aside > p:first-child { color: var(--text-secondary); font-size: var(--fs-label); }
-.start-steps { display: grid; gap: 1.5rem; margin-top: 1.25rem; counter-reset: step; }
+.start-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin-top: 1.25rem; counter-reset: step; }
 .start-steps li { position: relative; display: flex; gap: 1.125rem; counter-increment: step; }
 .start-steps li::before { display: grid; width: 2.25rem; height: 2.25rem; flex: none; place-items: center; border: 1px solid var(--area); border-radius: 999px; background: var(--surface-raised); color: var(--area); font-weight: 600; content: counter(step); }
 .start-steps li:not(:last-child)::after { position: absolute; top: 2.25rem; bottom: -1.5rem; inset-inline-start: 1.125rem; border-inline-start: 1px solid color-mix(in srgb, var(--area) 28%, transparent); content: ""; }
+.start-steps li > div { min-width: 0; }
 .start-steps b { display: block; font-size: 1.125rem; font-weight: 600; line-height: 1.625rem; }
 .start-steps p { color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; }
 .start-steps small { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; font-size: var(--fs-label); line-height: 1.375rem; }

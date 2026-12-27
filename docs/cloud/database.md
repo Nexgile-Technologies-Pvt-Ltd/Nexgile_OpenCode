@@ -1619,6 +1619,8 @@ The base tables:
   system where each person signs in. `connected_system_people`: the person's tokens there, encrypted with the organisation's key, and
   until when they are good. `connected_system_sign_ins`: sign-ins that a person began and that did not come back yet; the daily
   `source_sign_ins.sweep` deletes the ones that nobody came back from. Expand only.
+- `0403_connected_systems_limits.sql` gives the four tables of the two migrations above `area_limit` (the project's systems) or
+  `guest_limit` (the others), as every table of an organisation has one of them. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

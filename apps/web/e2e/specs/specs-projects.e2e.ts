@@ -1537,7 +1537,7 @@ test('ACC-1: the header leads from Agents to Specs in one click and back, marks 
 })
 
 test('every Specs page passes axe at 1280 and 360 px and has no horizontal scroll at 360 px', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {
-  // fourteen pages in a row: on GitHub's machine each takes 7 to 10 seconds from the development server
+  // Fourteen pages, each with axe: 37 s to over two minutes in CI
   test.setTimeout(240_000)
   consoleGuard.allow(KEY_CHECK)
   const team = await specsTeam(browser, [{ email: 'editor@acme.test', orgRole: 'editor' }])

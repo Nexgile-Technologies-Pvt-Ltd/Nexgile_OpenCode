@@ -12,6 +12,7 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import { madeUpWorkflow } from '../../src/studio/canvas/__tests__/workflows.ts'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
@@ -256,33 +257,36 @@ test('1, 10, 50 and 200 steps: nothing crosses, 200 are drawn in under a second 
   await expect(canvas(page)).toBeVisible()
   const drawn: Record<number, number> = {}
   const pictures: Record<number, string[]> = {}
-  for (const count of sizes) {
-    const [ms, cards] = await page.evaluate(count => new Promise<[number, number]>((done) => {
-      const select = document.querySelector<HTMLSelectElement>('[data-choose-workflow]')!
-      select.value = `made-${count}`
-      const from = performance.now()
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-      // After the next frame everything is on the screen
-      requestAnimationFrame(() => setTimeout(() => done([performance.now() - from, document.querySelectorAll('[data-step]').length])))
-    }), count)
-    expect(cards).toBe(count)
-    drawn[count] = Math.round(ms)
-    expect(await crossings(page), `${count} steps`).toEqual([])
-    pictures[count] = await places(page)
-  }
-  const frames = await page.locator('[data-canvas-picture]').evaluate(box => new Promise<number[]>((done) => {
-    const times: number[] = []
-    let last = performance.now()
-    const next = () => {
-      const now = performance.now()
-      times.push(now - last)
-      last = now
-      box.scrollBy(15, 60)
-      if (times.length < 121) requestAnimationFrame(next)
-      else done(times.slice(1).sort((a, b) => a - b))
+  // With the machine to itself (support/alone.ts): beside another worker's test WebKit took a third longer than it may
+  const { value: frames } = await alone(async () => {
+    for (const count of sizes) {
+      const [ms, cards] = await page.evaluate(count => new Promise<[number, number]>((done) => {
+        const select = document.querySelector<HTMLSelectElement>('[data-choose-workflow]')!
+        select.value = `made-${count}`
+        const from = performance.now()
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+        // After the next frame everything is on the screen
+        requestAnimationFrame(() => setTimeout(() => done([performance.now() - from, document.querySelectorAll('[data-step]').length])))
+      }), count)
+      expect(cards).toBe(count)
+      drawn[count] = Math.round(ms)
+      expect(await crossings(page), `${count} steps`).toEqual([])
+      pictures[count] = await places(page)
     }
-    requestAnimationFrame(next)
-  }))
+    return page.locator('[data-canvas-picture]').evaluate(box => new Promise<number[]>((done) => {
+      const times: number[] = []
+      let last = performance.now()
+      const next = () => {
+        const now = performance.now()
+        times.push(now - last)
+        last = now
+        box.scrollBy(15, 60)
+        if (times.length < 121) requestAnimationFrame(next)
+        else done(times.slice(1).sort((a, b) => a - b))
+      }
+      requestAnimationFrame(next)
+    }))
+  })
   const moved = { median: frames[60]!, slow: frames[113]!, slowest: frames[119]! }
   // Who asked the browser for larger letters gets a larger picture, and nothing crosses in it either
   const width = () => step(page, 's1').first().evaluate(card => card.getBoundingClientRect().width)

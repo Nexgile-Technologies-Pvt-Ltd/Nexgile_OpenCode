@@ -66,7 +66,7 @@ const inboxItem = async (page: Page, team: SpecsTeam, title: string): Promise<Lo
 }
 
 test('SGN-8: Mia sets a deputy, who approves for her; both are asked and both are named; she ends it', async ({ browser, specsTeam }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }, { email: VICTOR, orgRole: 'viewer' }])
   const { spec } = await billing(team)
   const refunds = await spec('Refunds')

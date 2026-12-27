@@ -612,12 +612,11 @@ test.describe('the real way', () => {
       await expect(page).toHaveURL(/route=artifacts/)
       left.open()
 
-      // PLT-12 made thread.finished from the runner's event; the shared app has the bell at its top right (on the
-      // desktop layout in the title-bar controls, in the compact one in the top bar)
+      // PLT-12 made thread.finished from the runner's event; the header of the shell has the bell above the workspace too
       await expect.poll(async () => (await serverItems(page, org.id)).filter(i => i.type === 'thread.finished').length, { timeout: 60_000 }).toBeGreaterThanOrEqual(1)
       const item = (await serverItems(page, org.id)).find(i => i.type === 'thread.finished')!
       expect((item.payload as { workspaceId?: string }).workspaceId).toBe(workspace.id)
-      await expect(page.locator('[data-titlebar-host-end] [data-notification-bell]')).not.toHaveAttribute('data-unread', '0', { timeout: 10_000 })
+      await expect(bell(page)).not.toHaveAttribute('data-unread', '0', { timeout: 10_000 })
       await gotoReady(page, project, () => expect(cardState(page, threadTitle)).toHaveAttribute('data-thread-state', 'finished', { timeout: 60_000 }))
       // The shell's bell and the inbox say the same
       await page.goto('/inbox')

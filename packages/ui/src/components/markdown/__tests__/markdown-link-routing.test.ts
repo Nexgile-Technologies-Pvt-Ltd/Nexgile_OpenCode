@@ -9,6 +9,7 @@ import {
   resolveMarkdownLinkTarget,
   type FileLinkClickEvent,
 } from '../link-target'
+import { Markdown } from '../Markdown'
 import { markdownUrlTransform } from '../url-transform'
 
 describe('a link to a line of a file', () => {
@@ -263,5 +264,29 @@ describe('describeFileLinkClick', () => {
   it('falls back to the bounding box when the link has no line boxes', () => {
     const click = describeFileLinkClick({ currentTarget: link([]), detail: 1, clientY: 110, altKey: true })
     expect(click).toEqual({ anchor: { x: 16, y: 100, width: 484, height: 36 }, altKey: true })
+  })
+})
+
+describe('a link to the words of a document', () => {
+  it('opens the document and hands on its words, however the address is written', () => {
+    const quote = 'ends on 30 September 2027'
+    expect(resolveMarkdownLinkTarget(`contracts/Brightpack.pdf#quote=${quote}`)).toEqual({ kind: 'file', path: 'contracts/Brightpack.pdf', quote })
+    expect(resolveMarkdownLinkTarget(`/data/My%20files/Brightpack.pdf#page=9&quote=${encodeURIComponent(quote)}`)).toEqual({ kind: 'file', path: '/data/My files/Brightpack.pdf', page: 9, quote })
+    expect(resolveMarkdownLinkTarget(`C:%5Cdocs%5CLease.docx#quote=${encodeURIComponent(quote)}`)).toEqual({ kind: 'file', path: 'C:\\docs\\Lease.docx', quote })
+    expect(resolveMarkdownLinkTarget(`file:///data/a%20b.pdf#quote=${encodeURIComponent(quote)}`)).toEqual({ kind: 'file', path: '/data/a b.pdf', quote })
+  })
+
+  it('leaves a web address as it is', () => {
+    const url = 'https://example.test/contract.pdf#quote=ends%20on'
+    expect(resolveMarkdownLinkTarget(url)).toEqual({ kind: 'url', url })
+  })
+
+  it('shows which document it is, and keeps parentheses and percent signs of the quote', () => {
+    const clicks: unknown[] = []
+    const html = renderToStaticMarkup(React.createElement(Markdown, { mode: 'minimal', onFileClick: (path: string) => { clicks.push(path) } }, 'It ends [then](</w/The lease (signed).pdf#quote=ends on 30 June (2027), 5 % later>).'))
+    expect(html).toContain('title="The lease (signed).pdf"')
+    expect(html).toContain('data-passage=""')
+    const href = /href="([^"]+)"/.exec(html)![1]!.replaceAll('&amp;', '&')
+    expect(resolveMarkdownLinkTarget(href)).toEqual({ kind: 'file', path: '/w/The lease (signed).pdf', quote: 'ends on 30 June (2027), 5 % later' })
   })
 })

@@ -30,6 +30,18 @@ const list = (page: Page) => page.getByRole('listbox', { name: en('studio.code.h
 const about = (page: Page) => page.locator('.cm-tooltip:has(.cm-about-title)')
 const chosen = (page: Page) => list(page).locator('[aria-selected=true] .cm-completionLabel')
 const line = (page: Page) => page.locator('.cm-activeLine')
+/** What the editor says to a screen reader from now on. CodeMirror takes each sentence away after a fifth of a second. */
+async function hearing(page: Page): Promise<() => Promise<string[]>> {
+  const heard = await page.locator('.cm-announced').evaluateHandle((place) => {
+    const heard: string[] = []
+    new MutationObserver(() => {
+      const words = place.textContent!.trim()
+      if (words) heard.push(words)
+    }).observe(place, { childList: true, characterData: true, subtree: true })
+    return heard
+  })
+  return () => heard.jsonValue()
+}
 const press = async (page: Page, ...keys: string[]) => {
   for (const key of keys) await page.keyboard.press(key)
 }
@@ -117,8 +129,9 @@ test('inside a text, a function, a policy and the head of a skill', async ({ pag
   await take(page, 'description')
   await expect(line(page)).toHaveText('description: ')
   await cursorBehind(page, 'skills/refund-letters/SKILL.md', '# Letters about refunds')
+  const heard = await hearing(page)
   await press(page, 'Enter', 'Control+Space')
-  await expect(page.locator('.cm-announced')).toHaveText(en('studio.code.hints.none'))
+  await expect.poll(heard).toEqual([en('studio.code.hints.none')])
   await expect(list(page)).toHaveCount(0)
 })
 
@@ -153,9 +166,10 @@ test('the list is in nobody\'s way, with the keyboard and for a screen reader', 
 
   // What a word means, for the keyboard and for the pointer
   await cursorBehind(page, REFUND, 'id: decide')
+  const heard = await hearing(page)
   await press(page, 'Home', 'ArrowRight', 'ArrowRight', 'Control+Shift+Space')
   await expect(about(page)).toContainText('id · ' + en('studio.code.hints.type.text'))
-  await expect(page.locator('.cm-announced')).toContainText('The name of this step')
+  expect(await heard()).toEqual([expect.stringContaining('The name of this step')])
   await expectNoSeriousViolations(page)
   await press(page, 'Escape')
   await expect(about(page)).toHaveCount(0)
@@ -222,6 +236,34 @@ test('5,000 lines: the list is there in a moment, and typing does not wait for i
   expect(p95).toBeLessThanOrEqual(runtimeBudgets().keystrokeToPaintMs)
 })
 
+test('whoever presses for a word gets its meaning, although the pointer that rests on another asks again', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  let start!: () => void
+  const mayStart = new Promise<void>((resolve) => { start = resolve })
+  await page.route(/hints-worker/, async (route) => {
+    await mayStart
+    await route.continue()
+  })
+  await page.goto(codePath(org, project, REFUND, 39))
+  await cursorBehind(page, REFUND, 'title: Is')
+  await press(page, 'Home', 'ArrowRight', 'ArrowRight')
+  // The pointer rests on another word, and that is the first question, which waits for the worker
+  const asked = page.waitForRequest(/hints-worker/, { timeout: 15_000 })
+  await text(page, REFUND).locator('.cm-line', { hasText: 'id: decide' }).first().hover({ position: { x: 60, y: 10 } })
+  await asked
+  await press(page, 'Control+Shift+Space')
+  // The pointer asks again after each change in the editor, such as findings that come in, or here the focus that comes back
+  await text(page, REFUND).evaluate(async (editor: HTMLElement) => {
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 100))
+    editor.blur()
+    await wait()
+    editor.focus()
+    await wait()
+  })
+  await expect(page.getByText(en('studio.code.hints.unknown'))).toHaveCount(0)
+  start()
+  await expect(about(page).filter({ hasText: 'title' })).toBeVisible()
+})
 test('without the worker nothing is offered, and writing goes on', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/Failed to load|hints-worker|net::ERR/)
   const project = await makeProject(page.request, org, 'Refunds', example('refund'))
@@ -229,10 +271,11 @@ test('without the worker nothing is offered, and writing goes on', async ({ page
   await page.goto(codePath(org, project, REFUND, 39))
   await cursorBehind(page, REFUND, 'kind: rule')
   await press(page, 'Backspace')
+  const heard = await hearing(page)
   const asked = page.waitForRequest(/hints-worker/)
   await press(page, 'Control+Space')
   await asked
-  await expect(page.locator('.cm-announced')).toHaveText(en('studio.code.hints.none'))
+  await expect.poll(heard).toEqual([en('studio.code.hints.none')])
   await page.keyboard.type('e')
   await expect(line(page)).toHaveText('kind: rule')
   await expect(list(page)).toHaveCount(0)

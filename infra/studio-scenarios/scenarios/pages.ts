@@ -113,7 +113,7 @@ const whenItGoesWrong: Scenario[] = [
     }))} addresses`
   }),
   ...([['PAG-208', 'an error', 500, 'application/json', '{"error":{"code":"internal","message":"SECRET at Object.<anonymous> (/srv/app.ts:12)"}}'], ['PAG-215', 'a page of HTML from something in between', 503, 'text/html', '<html><h1>Bad gateway SECRET</h1><script>window.ran=1</script></html>'], ['PAG-216', 'nonsense', 200, 'application/json', '{"SECRET":[1,2']] as const).map(([id, name, status, contentType, body]) =>
-    row(id, 'Resilience', 'P1', `The service answers with ${name}, then it is well again`, `Let each request of a page be answered with ${status} and ${name}, then load the page once more when the service is back.`, 'Each page says that it could not be read, and is there when the service is back. None stays empty, and none shows words of the program.', async () => {
+    row(id, 'Resilience', 'P1', `The service answers with ${name}, then it is well again`, `Let each request of a page be answered with ${status} and ${name}, then open the page once more when the service is back.`, 'Each page says that it could not be read, and is there when the service is back. None stays empty, and none shows words of the program.', async () => {
       const of = await example()
       return `${await each([...PATHS.filter((path) => path !== '/start'), ...viewsOf(of)], async (path) => inWindow(await owner(), async ({ page, wrong }) => {
         const is = { on: true }
@@ -126,8 +126,10 @@ const whenItGoesWrong: Scenario[] = [
         if (/SECRET|Object\.<|Bad gateway|Unexpected token|JSON/.test(text)) return `it shows words of the program: ${short(text.slice(-200))}`
         if (/This page stopped because of an error/.test(text)) return 'the page fell over'
         is.on = false
+        // the page may just have asked again: away from it, so that the late answer does not count for the next visit
+        await page.goto('about:blank')
         wrong.length = 0
-        await page.reload()
+        await page.goto(`${STUDIO}${path}`)
         await settled(page)
         return wrongWith({ page, wrong } as Window)
       }), 4)} pages`

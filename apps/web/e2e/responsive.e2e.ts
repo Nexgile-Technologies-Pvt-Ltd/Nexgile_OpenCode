@@ -155,7 +155,7 @@ test.describe('shell pages at each width', () => {
 
   test('settings dialogs keep their title and actions in place while the body scrolls', async ({ page, org }) => {
     for (const [path, trigger] of [
-      ['api-tokens', en('web.settings.apiTokens.create')],
+      ['connections', en('web.settings.connections.connectTitle')],
       ['secrets', en('web.settings.secrets.add')],
     ] as const) {
       await page.goto(`/o/${org.slug}/settings/${path}`)
@@ -201,6 +201,7 @@ test.describe('shell pages at each width', () => {
         { path: `/o/${org.slug}/agents`, primary: en('cloud.agents.newWorkspace') },
         { path: `/o/${org.slug}/agents/new`, primary: en('cloud.newWorkspace.create') },
         ...await settingsPages(page, org.slug, consoleGuard),
+        { path: `/o/${org.slug}/settings/members#invite`, primary: en('web.settings.invite.sendNone') },
         { path: '/legal/terms' },
         { path: '/no-such-page' },
       ]
@@ -236,7 +237,10 @@ test.describe('shell pages at each width', () => {
       { path: '/inbox' },
       { path: `/o/${org.slug}/agents` },
       { path: `/o/${org.slug}/agents/new` },
+      { path: `/o/${org.slug}/home` },
+      { path: `/o/${org.slug}/specs/start` },
       ...await settingsPages(page, org.slug, consoleGuard),
+      { path: `/o/${org.slug}/settings/members#invite` },
       { path: '/no-such-page' },
     ]
     for (const width of [390, 1280]) {
@@ -283,21 +287,22 @@ test.describe('the workspace page', () => {
     const box = page.getByTestId('project-chat-input')
     const send = page.getByTestId('project-chat-send')
     const desktop = page.locator('[data-shell-desktop]')
-    const topBar = page.locator('[data-topbar-host-end]')
+    // One bell at every width, in the header of the shell above the workspace
+    const bell = page.locator('[data-notification-bell]')
     await expect(box).toBeVisible()
 
     await page.setViewportSize({ width: 767, height: 844 })
     await expect(desktop).toHaveCount(0)
-    await expect(topBar.first()).toBeVisible()
+    await expect(bell).toHaveCount(1)
+    await expect(bell).toBeVisible()
     await expect(box).toBeVisible()
     expect(await box.evaluate(el => getComputedStyle(el).fontSize)).toBe('16px')
     expect(await sideways(page)).toEqual([])
 
     await page.setViewportSize({ width: 768, height: 844 })
     await expect(desktop).toHaveCount(1)
-    await expect(topBar).toHaveCount(0)
-    // The bell moves from the top bar to the title-bar controls at the top right (WEB-15)
-    await expect(page.locator('[data-titlebar-host-end] [data-notification-bell]')).toBeVisible()
+    await expect(bell).toHaveCount(1)
+    await expect(bell).toBeVisible()
     await expect(box).toBeVisible()
     expect(await box.evaluate(el => getComputedStyle(el).fontSize)).not.toBe('16px')
 

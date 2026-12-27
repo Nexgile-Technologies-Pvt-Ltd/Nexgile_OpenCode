@@ -34,6 +34,7 @@ const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connectio
   figma: 'web.settings.connections.kind.figma',
   slack: 'web.settings.connections.kind.slack',
   teams: 'web.settings.connections.kind.teams',
+  mcp: 'web.settings.connections.kind.mcp',
 }
 
 const enc = encodeURIComponent
@@ -370,7 +371,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     return {
       subject,
       heading: subject,
-      paragraphs: [{ key: `${base}.${about}.body`, params }, ...(data.closesOn ? [{ key: `${base}.${about}.files`, params }] : [])],
+      // Nothing of a system behind an MCP server is copied: the agent asks it each time
+      paragraphs: [{ key: data.system === 'mcp' ? `${base}.${data.kind}.mcp` : `${base}.${about}.body`, params }, ...(data.closesOn ? [{ key: `${base}.${about}.files`, params }] : [])],
       action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/connections` },
       reason: reason(ctx),
     }

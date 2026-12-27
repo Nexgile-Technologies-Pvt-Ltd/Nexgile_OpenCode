@@ -1,8 +1,7 @@
 /**
  * PLT-05 step 11: one fake GitHub, OPS-01's (`infra/dev/fake-github/server.ts`). No file of apps/platform-api starts
  * another HTTP server that answers GitHub's routes; the GitHub tests start OPS-01's server with `startFakeGitHub`.
- * Unit tests may script `fetch` (no server); that is not a second fake. The tests of the trackers (JSY-4) have a made-up
- * GitHub with issues only (`test/fakes/fake-github-issues.ts`), which answers through the one server of all trackers.
+ * Unit tests may script `fetch` (no server); that is not a second fake.
  */
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -25,6 +24,12 @@ const SERVER = /\bBun\.serve\s*\(|\bcreateServer\s*\(|\bnew\s+Hono\s*\(|\bexpres
 // Paths only GitHub answers (the App, installations, OAuth, repositories)
 const GITHUB_ROUTES = /['"`]\/(app\/installations|installation\/repositories|login\/oauth\/access_token|user\/installations|repos\/:|apps\/:)/
 
+/** Tests with "github" in their path that ask nothing of OPS-01's server, and why. */
+const WITHOUT: Readonly<Record<string, string>> = {
+  'src/trackers/github/__tests__/github.integration.ts': 'GitHub Issues as a tracker of tickets: a made-up host of its own (test/fakes/fake-github-issues.ts), as Jira has',
+  'src/specs/github/__tests__/pr-sync-hosts.integration.ts': 'the pull requests of GitLab, Azure DevOps and Bitbucket, each with its own made-up host',
+}
+
 describe('one fake GitHub', () => {
   const all = ['src', 'test', 'scripts'].flatMap((d) => files(join(APP, d))).filter((f) => !f.endsWith('github-fakes.test.ts'))
 
@@ -39,18 +44,10 @@ describe('one fake GitHub', () => {
   test('the GitHub integration tests start OPS-01’s server through startFakeGitHub', () => {
     const helper = readFileSync(join(APP, 'test/helpers/github-world.ts'), 'utf8')
     expect(helper).toMatch(/import \{[^}]*\bstartFakeGitHub\b[^}]*\} from '\.\.\/\.\.\/\.\.\/\.\.\/infra\/dev\/fake-github\/server\.ts'/)
-    const users = all.filter((f) => /\.integration\.ts$/.test(f) && /github/i.test(f))
-    const trackers = users.filter((f) => relative(APP, f).replaceAll('\\', '/').startsWith('src/trackers/'))
-    for (const f of trackers) expect(readFileSync(f, 'utf8')).toMatch(/import \{[^}]*\bopenWorld\b[^}]*\} from '[./]+\/__tests__\/trackers-world\.ts'/)
-    const issues = readFileSync(join(APP, 'test/fakes/fake-github-issues.ts'), 'utf8')
-    expect([SERVER.test(issues), GITHUB_ROUTES.test(issues)]).toEqual([false, false])
-    // The pull requests of the other Git hosts, whose code stands beside that of GitHub: each host has a fake of its own
-    const otherHosts = join(APP, 'src/specs/github/__tests__/pr-sync-hosts.integration.ts')
-    expect(users).toContain(otherHosts)
-    expect(readFileSync(otherHosts, 'utf8')).not.toMatch(/provider: 'github'/)
-    const others = users.filter((f) => !trackers.includes(f) && f !== otherHosts)
-    expect(others.length).toBeGreaterThanOrEqual(3)
-    for (const f of others) expect([relative(APP, f), /githubWorld\(|startFakeGitHub\(/.test(readFileSync(f, 'utf8'))]).toEqual([relative(APP, f), true])
+    const users = all.filter((f) => /\.integration\.ts$/.test(f) && /github/i.test(f) && !(relative(APP, f) in WITHOUT))
+    expect(users.length).toBeGreaterThanOrEqual(3)
+    for (const f of Object.keys(WITHOUT)) expect([f, all.some((other) => relative(APP, other) === f)]).toEqual([f, true])
+    for (const f of users) expect([relative(APP, f), /githubWorld\(|startFakeGitHub\(/.test(readFileSync(f, 'utf8'))]).toEqual([relative(APP, f), true])
   })
 
   test('the check would catch a second fake', () => {

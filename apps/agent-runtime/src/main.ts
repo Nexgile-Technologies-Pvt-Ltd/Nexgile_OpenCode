@@ -44,6 +44,8 @@ const COMMANDS = 'run, check, migrate, record, stops, keys, recovery, studio, te
 
 /** In development nobody waits for the end of long work: an open run goes on at the next start. */
 const DEVELOPMENT_STOP_MS = 5_000
+/** A proxy that sends a request on a connection within this time hears that the program ends, and goes to another one for the next. */
+const GOODBYE_MS = 1_000
 
 /** Aborted when the program is told to stop. A second time ends it at once. */
 function untilStopped(endsWithInput = false): AbortSignal {
@@ -126,7 +128,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
     const told = untilStopped(settings.development?.endsWithInput)
     let program: Program
     try {
-      program = await startProgram(settings, { signal: told, env, ...(settings.development ? { stopMs: DEVELOPMENT_STOP_MS } : {}) })
+      program = await startProgram(settings, { signal: told, env, ...(settings.development ? { stopMs: DEVELOPMENT_STOP_MS } : { goodbyeMs: GOODBYE_MS }) })
     } catch (err) {
       if (told.aborted) return 0
       // a part of it may be the first that finds no free connection, and its library says so in its own words

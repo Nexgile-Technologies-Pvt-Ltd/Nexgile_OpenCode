@@ -79,6 +79,22 @@ describe('asking the worker', () => {
     workers[0]!.answer({ ...ANSWER, errors: 1 }, 2)
     expect(await third).toEqual({ ...ANSWER, errors: 1 })
   })
+  test('a pointer that rests on a word takes nobody’s place, and gives way to everybody', async () => {
+    const { client, workers } = setUp()
+    const [resting, pressed, restingAgain, written] = [{ offset: 1 }, { offset: 2 }, { offset: 3 }, { offset: 4 }]
+    const first = client.run(A, resting, true)
+    const second = client.run(A, pressed)
+    expect(await client.run(A, restingAgain, true)).toBeNull()
+    workers[0]!.answer()
+    // Now nothing waits, so the pointer may ask, until somebody writes
+    const third = client.run(A, restingAgain, true)
+    const fourth = client.run(A, written)
+    expect(await third).toBeNull()
+    workers[0]!.answer()
+    workers[0]!.answer()
+    expect([await first, await second, await fourth]).toEqual([ANSWER, ANSWER, ANSWER])
+    expect(workers[0]!.asked.map(({ question }) => question)).toEqual([resting, pressed, written])
+  })
   test('another question about the same files is asked, and the same one is not', async () => {
     const { client, workers } = setUp()
     const [here, there] = [{ offset: 1 }, { offset: 2 }]

@@ -95,8 +95,8 @@ function isInsideCode(pos: number, ranges: CodeRange[]): boolean {
 function findMarkdownLinkRanges(text: string): CodeRange[] {
   const ranges: CodeRange[] = []
 
-  // Match [text](url) — inline links
-  const inlineLinkRegex = /\[(?:[^\[\]]|\\\[|\\\])*\]\([^)]*\)/g
+  // Match [text](url) — inline links; an address in <…> may have parentheses of its own
+  const inlineLinkRegex = /\[(?:[^\[\]]|\\\[|\\\])*\]\((?:<[^<>\n]*>)?[^)]*\)/g
   let match
   while ((match = inlineLinkRegex.exec(text)) !== null) {
     ranges.push({ start: match.index, end: match.index + match[0].length })
