@@ -313,6 +313,15 @@ export const OUTSIDE_WORKSPACE_REFUSED = 'This path is outside the workspace\'s 
 /** A path in a chat's own folder that is not there any more: Source Control, the terminal and the files of a finished thread. */
 export const CHAT_FOLDER_GONE = 'This chat\'s folder is not there any more. The folder of a finished thread is removed; its changes are in its branch and its pull request.'
 
+/**
+ * The runner answers before it has read its chats, and a page that was open asks at once: until then the folder of its
+ * chat is not known, and a refusal left that chat without its folder's skills and specs. A read that failed is no reason
+ * to wait: the workspace's own folders are known all the same.
+ */
+async function chatsAreRead(deps: HandlerDeps): Promise<void> {
+  await (deps.sessionManager as Partial<HandlerDeps['sessionManager']>).waitForSessionsLoaded?.().catch(() => undefined)
+}
+
 /** The folders a channel's paths must be in: the editor also opens the skills, commands and agents that Settings lists. */
 function foldersOfChannel(channel: string, deps: HandlerDeps, workspaceId: string | null | undefined): string[] {
   if (channel === RPC_CHANNELS.workbench.READ_TEXT_FILE || channel === RPC_CHANNELS.workbench.WATCH_FILES) return getEditorFileDirs(deps, workspaceId, 'read')
@@ -355,6 +364,7 @@ async function inGoneFolder(paths: unknown[], folders: string[]): Promise<boolea
 export function confinedPathOverride(channel: string, deps: HandlerDeps, pathsOf: PathsOf): ChannelOverride {
   const at: PathContext = { sessionFolders: sessionFoldersOf(deps) }
   return core => async (ctx, ...given: unknown[]) => {
+    await chatsAreRead(deps)
     const args = OPEN_CHATS_FOLDER.test(channel)
       ? await withoutGoneFolder(given, pathsOf(given, at), getWorkbenchAllowedDirs(deps, ctx.workspaceId))
       : given
@@ -376,6 +386,7 @@ export const WATCHED_PATH_CHANNELS: readonly string[] = [RPC_CHANNELS.workbench.
 
 export function watchedPathsOverride(channel: string, deps: HandlerDeps): ChannelOverride {
   return core => async (ctx, paths: unknown, ...rest: unknown[]) => {
+    await chatsAreRead(deps)
     const allowed = foldersOfChannel(channel, deps, ctx.workspaceId)
     const inside = await Promise.all(asList(paths).map(async path => ((await insideWorkspaceFolders([path], allowed)) ? path : undefined)))
     return core(ctx, inside.filter(path => typeof path === 'string'), ...rest)
@@ -389,6 +400,7 @@ export function watchedPathsOverride(channel: string, deps: HandlerDeps): Channe
  */
 export function folderPickerOverride(deps: HandlerDeps, workspaceRoot: string | null): ChannelOverride {
   return core => async (ctx, dirPath: unknown, ...rest: unknown[]) => {
+    await chatsAreRead(deps)
     const asked = dirPath === '~' && workspaceRoot ? workspaceRoot : dirPath
     const allowed = getWorkbenchAllowedDirs(deps, ctx.workspaceId)
     if (await insideWorkspaceFolders([asked], allowed)) return core(ctx, asked, ...rest)
@@ -468,6 +480,7 @@ export function configFileOverride(channel: string, deps: HandlerDeps): ChannelO
     }
     const result = await core(ctx, ...args)
     const path = typeof result === 'string' ? result : (result as { path?: unknown } | null)?.path
+    await chatsAreRead(deps)
     if (typeof path !== 'string' || !(await insideWorkspaceFolders([path], getWorkbenchAllowedDirs(deps, ctx.workspaceId)))) {
       pathRefused(ctx, channel)
       throw new Error(OUTSIDE_WORKSPACE_REFUSED)

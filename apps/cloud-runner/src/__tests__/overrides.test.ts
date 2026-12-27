@@ -255,6 +255,32 @@ describe.skipIf(!posix)('confined path channels', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('waits for the chats of a runner that just started: until they are read, no folder of a chat is known', async () => {
+    const sessions: unknown[] = []
+    let loaded = () => {}
+    const reading = new Promise<void>(resolve => { loaded = resolve })
+    const starting = { sessionManager: { getSessions: () => sessions, waitForSessionsLoaded: () => reading } } as unknown as HandlerDeps
+    const at = ctx('ws-unknown-to-config')
+    const skills = recorder()
+    const watched = recorder()
+    const picked = recorder()
+    const answers = Promise.all([
+      confinedPathOverride(RPC_CHANNELS.skills.GET, starting, CONFINED_PATH_CHANNELS[RPC_CHANNELS.skills.GET]!)(skills.core)(at, 'ws', repo),
+      watchedPathsOverride(RPC_CHANNELS.workbench.WATCH_FILES, starting)(watched.core)(at, [join(repo, 'README.md')]),
+      folderPickerOverride(starting, null)(picked.core)(at, repo),
+    ])
+    sessions.push({ workingDirectory: repo, additionalDirectories: [], sessionFolderPath: undefined })
+    loaded()
+    await answers
+    expect(skills.calls).toEqual([['ws', repo]])
+    expect(watched.calls).toEqual([[[join(repo, 'README.md')]]])
+    expect(picked.calls).toEqual([[repo]])
+    expect(refusals()).toEqual([])
+    // Chats that could not be read keep nobody waiting: the workspace's own folders still answer
+    const broken = { sessionManager: { getSessions: () => [], waitForSessionsLoaded: () => Promise.reject(new Error('disk')) } } as unknown as HandlerDeps
+    await expect(confinedPathOverride(RPC_CHANNELS.skills.GET, broken, CONFINED_PATH_CHANNELS[RPC_CHANNELS.skills.GET]!)(recorder().core)(at, 'ws', repo)).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
+  })
+
   it('lists the Toolkit without the folder of an open chat whose folder is gone, a finished thread\'s', async () => {
     const gone = join(base, 'worktrees', 'thread-finished')
     const withThread = { sessionManager: { getSessions: () => [repo, gone].map(workingDirectory => ({ workingDirectory, additionalDirectories: [], sessionFolderPath: undefined })) } } as unknown as HandlerDeps
