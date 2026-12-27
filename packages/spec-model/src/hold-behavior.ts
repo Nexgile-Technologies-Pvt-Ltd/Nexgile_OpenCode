@@ -309,12 +309,16 @@ export function holdItem({ module, spec, rules }: HoldItemOf): HoldItemText {
   const out = [
     `The spec ${code(spec)} ${rules.some((r) => r.isChanged) ? 'changes rules' : 'touches the code of rules'} that no test holds. This item comes first, so that everybody can see afterwards what else changed.`,
     '',
-    '- Assert what the code does today, also when it looks wrong. What is right is decided elsewhere: write what looks wrong into the pull request.',
-    '- Do not change the code of the product. If a test cannot be written without that, say so in the pull request instead.',
-    '- Name each test after its rule, with the id of the rule in the name, so that a reviewer finds the tests of a rule. Where the language has no hyphen in names, `test_req_chk_002` and `testReqChk002` name REQ-CHK-002 too.',
-    '- Test every limit below it, at it and above it.',
-    // a model tested the rounding of a discount at the limit from which it is given: that test broke with the limit
-    '- Each test fails only when its own rule changes. Away from the limits of its own rule it uses values that are far from the limits of the other rules, such as ten times as much.',
+    ...(automated.length > 0
+      ? [
+          '- Assert what the code does today, also when it looks wrong. What is right is decided elsewhere: write what looks wrong into the pull request.',
+          '- Do not change the code of the product. If a test cannot be written without that, say so in the pull request instead.',
+          '- Name each test after its rule, with the id of the rule in the name, so that a reviewer finds the tests of a rule. Where the language has no hyphen in names, `test_req_chk_002` and `testReqChk002` name REQ-CHK-002 too.',
+          '- Test every limit below it, at it and above it.',
+          // a model tested the rounding of a discount at the limit from which it is given: that test broke with the limit
+          '- Each test fails only when its own rule changes. Away from the limits of its own rule it uses values that are far from the limits of the other rules, such as ten times as much.',
+        ]
+      : ['- Nothing is programmed for this item. Carry out each test case below on the system as it is, before the change, and write into it what you see, also when it looks wrong. What is right is decided elsewhere.']),
   ];
   const describe = (rule: HeldRule) => {
     out.push('', `### ${oneLine(nameOfRule(rule)).replace(/([\\*_[\]<>`#])/g, '\\$1')}`, '', `> ${cut(oneLine(rule.text), RULE_CHARS)}`, '');

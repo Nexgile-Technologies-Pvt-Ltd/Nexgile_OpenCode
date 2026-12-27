@@ -222,6 +222,11 @@ describe('holdItem', () => {
     expect(purpose).not.toContain('## Rules to hold with automated tests');
     expect(purpose).toContain('- By hand: carry out TC-7 on the system as it is, and write into it what the system does.');
     expect(acceptance).toEqual(['TC-7 says what the system does today for REQ-SHOP-003.']);
+    // a person looks: how a test is programmed says nothing to them, and there is no pull request
+    expect(purpose).toContain('Carry out each test case below on the system as it is');
+    for (const words of ['Name each test after its rule', 'pull request', 'Test every limit']) expect(purpose).not.toContain(words);
+    const both = holdItem({ module: 'batch', spec: 'x', rules: [rule({}), rule({ ref: 'REQ-SHOP-005', testCase: 'TC-7' })] }).purpose;
+    expect([both.includes('Name each test after its rule'), both.includes('Nothing is programmed')]).toEqual([true, false]);
   });
 
   test('a rule without an id, without a limit and without known code', () => {
