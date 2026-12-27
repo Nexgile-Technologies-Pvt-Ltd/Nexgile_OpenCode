@@ -118,14 +118,15 @@ export function InvitePeople({ onDone, onInvited }: { onDone(): void; onInvited(
   const locked = going !== null || left > 0
   const first = all[0]
   return (
-    <SettingsColumn>
+    <SettingsColumn className="@container">
       <div className="flex flex-col items-start gap-3">
         <button type="button" onClick={onDone} className="-ms-2 inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent" data-invite-back="">
           <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('web.settings.members.title')}
         </button>
         <SettingsPageHeading title={t('web.settings.invite.title')}>{t('web.settings.invite.line')}</SettingsPageHeading>
       </div>
-      <div className="grid items-start gap-x-12 gap-y-8 xl:grid-cols-[minmax(0,1fr)_25rem]" data-invite-people="">
+      {/* Goes by the room of the page and the size of the letters: with letters twice as large, a second column leaves the first one none */}
+      <div className="grid items-start gap-x-12 gap-y-8 @min-[60rem]:grid-cols-[minmax(0,1fr)_25rem]" data-invite-people="">
         <div className="flex min-w-0 max-w-2xl flex-col gap-8">
           {sent && (
             <Results

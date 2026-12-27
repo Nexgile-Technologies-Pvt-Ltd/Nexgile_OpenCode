@@ -155,7 +155,7 @@ test.describe('shell pages at each width', () => {
 
   test('settings dialogs keep their title and actions in place while the body scrolls', async ({ page, org }) => {
     for (const [path, trigger] of [
-      ['members', en('web.settings.members.invite')],
+      ['api-tokens', en('web.settings.apiTokens.create')],
       ['secrets', en('web.settings.secrets.add')],
     ] as const) {
       await page.goto(`/o/${org.slug}/settings/${path}`)
@@ -246,6 +246,22 @@ test.describe('shell pages at each width', () => {
         await settled(page, ready)
         expect.soft(await clippedHeadings(page), `${path} at ${width} px`).toEqual([])
         expect.soft(await headerControlsOutside(page), `the header of ${path} at ${width} px`).toEqual([])
+      }
+    }
+  })
+
+  test('at 200% root font size a second column leaves the first one its room: the steps of Setup, the form to invite people', async ({ page, org }) => {
+    for (const [path, first] of [['setup', '[data-setup-step]'], ['members#invite', '[data-invite-people] form']] as const) {
+      await page.setViewportSize(viewportOf(1280))
+      await page.goto(`/o/${org.slug}/settings/${path}`)
+      await settled(page, first)
+      const part = page.locator(first).first()
+      // side by side with letters as usual
+      expect((await part.boundingBox())!.width).toBeLessThan(700)
+      await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+      for (const width of [1280, 1440]) {
+        await page.setViewportSize(viewportOf(width))
+        expect((await part.boundingBox())!.width, `${path} at ${width} px`).toBeGreaterThan(500)
       }
     }
   })

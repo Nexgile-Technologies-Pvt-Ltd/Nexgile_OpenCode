@@ -40,7 +40,7 @@ export default function SetupPage() {
   const { state, reload, refresh } = useLoaded<OrgSetup>(org.orgId, () => platform.call('orgs.setup.get', { params: { orgId: org.orgId } }))
   usePeriodicRefresh(refresh, REFRESH_MS)
   return (
-    <SettingsColumn>
+    <SettingsColumn className="@container">
       {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && (
         <LoadFailed error={state.error} onRetry={reload} />
@@ -80,7 +80,8 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
           </div>
         </div>
       </div>
-      <div className={`grid items-start gap-x-10 gap-y-6 ${step || sent ? 'xl:grid-cols-[minmax(0,1fr)_23rem]' : ''}`}>
+      {/* Goes by the room of the page and the size of the letters: with letters twice as large, a second column leaves the first one none */}
+      <div className={`grid items-start gap-x-10 gap-y-6 ${step || sent ? '@min-[60rem]:grid-cols-[minmax(0,1fr)_23rem]' : ''}`}>
         <div className="flex min-w-0 flex-col gap-4">
           <ul className="flex flex-col divide-y divide-border border-y border-border">
             {steps.map(one => (
