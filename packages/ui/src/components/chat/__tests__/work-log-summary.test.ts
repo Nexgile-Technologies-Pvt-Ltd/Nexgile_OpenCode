@@ -173,6 +173,15 @@ describe('turnFileChanges', () => {
     expect(files[1]!.additions).toBe(2 * one.additions)
   })
 
+  it('leaves out an edit that still waits, as in Supervised mode for the review of the one before', () => {
+    const files = turnFileChanges([
+      step('Edit', { file_path: '/p/one.js', old_string: 'a', new_string: 'b' }),
+      step('Edit', { file_path: '/p/two.js', old_string: 'a', new_string: 'b' }, { status: 'running' }),
+      step('Write', { file_path: '/p/three.js', content: 'a' }, { status: 'pending' }),
+    ])
+    expect(files.map(f => f.name)).toEqual(['one.js'])
+  })
+
   it('marks a file written whole as not only edited ("Changed", not "Edited")', () => {
     const [file] = turnFileChanges([step('Write', { file_path: '/p/README.md', content: '# Hi\n' })])
     expect(file!.edited).toBe(false)

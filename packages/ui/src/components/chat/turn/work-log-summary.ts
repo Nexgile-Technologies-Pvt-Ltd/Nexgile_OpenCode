@@ -315,7 +315,8 @@ export function replayEdit(content: string, input: Record<string, unknown> | und
 
 /**
  * The files a turn changed with the lines added and removed in each, largest change first, as
- * Claude Code's "Edited 2 files" card lists them. Failed edits changed nothing and are left out.
+ * Claude Code's "Edited 2 files" card lists them. Failed edits changed nothing and are left out, and
+ * so are those that still wait: in Supervised mode for the review of an earlier one.
  * A file the turn created (written first, with no count measured against an earlier version) is
  * counted as it ended up: UI Designer's preview, written and then fixed twice, read "+705 −9" for
  * a new file of 693 lines. Its edits are replayed on the written text; when one does not match
@@ -327,6 +328,7 @@ export function turnFileChanges(activities: ActivityItem[]): TurnFileChange[] {
   const created = new Map<string, string | null>()
   for (const activity of activities) {
     if (activity.type !== 'tool' || activity.status === 'error' || activity.error) continue
+    if (activity.status === 'running' || activity.status === 'pending') continue
     const kind = stepKind(activity.toolName)
     if (kind !== 'edit' && kind !== 'write') continue
     const path = filePathOf(activity)
