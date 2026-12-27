@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { ORG_ROLES, PlatformApiError, type InvitationSummary, type OrgRole } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer, type RecordedRequest } from '../../shell/__tests__/fake-fetch'
-import { approvesByRole, canInvite, checkInviteEmail, InviteForm, inviterName, lastDayFault, matchingMembers, mayChooseApprover, mayEndMembership, mayPassOnThings, memberRowControls, membershipDays, membersProblem, removeProblem, sortInvitations } from '../pages/members-model'
+import { canInvite, changedRights, checkInviteEmail, extraRightsFor, InviteForm, inviterName, lastDayFault, matchingMembers, mayEndMembership, mayGiveRights, mayPassOnThings, memberRowControls, membershipDays, membersProblem, removeProblem, sortInvitations } from '../pages/members-model'
 import { allMembers } from '../all-members'
 import { settingsProblem } from '../settings-errors'
 
@@ -64,9 +64,21 @@ describe('row controls per role', () => {
     expect(removeProblem(apiError(409, 'conflict', { reason: 'last_owner' })).key).toBe('web.settings.members.lastOwner')
   })
 
-  test('owners and admins choose a Studio approver, among those whose role does not approve', () => {
-    expect(ORG_ROLES.filter(role => approvesByRole({ role }))).toEqual(['owner', 'admin'])
-    for (const viewer of ORG_ROLES) for (const role of ORG_ROLES) expect([viewer, role, mayChooseApprover(viewer, { role })]).toEqual([viewer, role, ['owner', 'admin'].includes(viewer) && ['editor', 'viewer'].includes(role)])
+  test('owners and admins give extra rights, those that the role does not give already', () => {
+    expect(ORG_ROLES.filter(mayGiveRights)).toEqual(['owner', 'admin'])
+    for (const role of ORG_ROLES) {
+      const byRole = role === 'owner' || role === 'admin'
+      expect([role, extraRightsFor({ role }, true)]).toEqual([role, byRole ? [] : ['studioApprover', 'auditor']])
+      // without Studio there is nothing to approve in it
+      expect([role, extraRightsFor({ role }, false)]).toEqual([role, byRole ? [] : ['auditor']])
+    }
+  })
+
+  test('only what changed is sent', () => {
+    expect(changedRights({}, { studioApprover: false, auditor: false })).toBeNull()
+    expect(changedRights({ auditor: true }, { studioApprover: false, auditor: true })).toBeNull()
+    expect(changedRights({ auditor: true }, { studioApprover: true, auditor: true })).toEqual({ studioApprover: true })
+    expect(changedRights({ auditor: true }, { studioApprover: true, auditor: false })).toEqual({ studioApprover: true, auditor: false })
   })
 
   test('only owners and admins invite', () => {

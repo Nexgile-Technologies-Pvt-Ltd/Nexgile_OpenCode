@@ -23,6 +23,8 @@ export const MemberItem = z.strictObject({
   roleGroup: z.string().max(256).optional(),
   /** Present when an administrator lets them approve in Studio, whatever their role (`STUDIO_APPROVER_ACTIONS`). */
   studioApprover: z.literal(true).optional(),
+  /** Present when an administrator lets them read the audit log, whatever their role (`AUDITOR_ACTIONS`). */
+  auditor: z.literal(true).optional(),
 })
 
 export const MembersQuery = z.strictObject({
@@ -42,10 +44,13 @@ export const MemberParams = z.strictObject({ orgId: Id, userId: Id })
 /** SGN-10: a last day is at most this many days away. */
 export const MEMBERSHIP_DAYS_MAX = 366
 
-/** `endsOn`: the last day of the membership, or null for none. `studioApprover`: whether they approve in Studio whatever their role. */
+/**
+ * `endsOn`: the last day of the membership, or null for none. `studioApprover`: whether they approve in Studio, and `auditor`:
+ * whether they read the audit log, both whatever their role.
+ */
 export const UpdateMemberBody = z
-  .strictObject({ role: OrgRoleSchema.optional(), endsOn: z.iso.date().nullable().optional(), studioApprover: z.boolean().optional() })
-  .refine((b) => b.role !== undefined || b.endsOn !== undefined || b.studioApprover !== undefined, { message: 'give a role, a last day or whether they approve in Studio' })
+  .strictObject({ role: OrgRoleSchema.optional(), endsOn: z.iso.date().nullable().optional(), studioApprover: z.boolean().optional(), auditor: z.boolean().optional() })
+  .refine((b) => Object.values(b).some((value) => value !== undefined), { message: 'give a role, a last day or an extra right' })
 
 export type Member = z.infer<typeof MemberItem>
 

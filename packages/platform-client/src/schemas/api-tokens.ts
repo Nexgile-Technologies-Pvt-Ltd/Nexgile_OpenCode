@@ -27,6 +27,8 @@ export interface ApiTokenScopeInfo {
   descriptionKey: string
   /** The lowest role the scope is for (an editor's `members:write` token gets 403 on every members route). */
   minRole: OrgRole
+  /** An auditor (`AUDITOR_ACTIONS`) has it with any role. */
+  auditor?: true
   /** Made on a page of its own and never offered with the others: a token with it can end the membership of an owner. */
   madeElsewhere?: true
 }
@@ -37,7 +39,7 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   { scope: 'repos:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.reposRead', minRole: 'viewer' },
   { scope: 'workspaces:read', area: 'workspaces', descriptionKey: 'web.apiTokens.scopes.workspacesRead', minRole: 'viewer' },
   { scope: 'workspaces:write', area: 'workspaces', descriptionKey: 'web.apiTokens.scopes.workspacesWrite', minRole: 'editor' },
-  { scope: 'audit:read', area: 'audit', descriptionKey: 'web.apiTokens.scopes.auditRead', minRole: 'admin' },
+  { scope: 'audit:read', area: 'audit', descriptionKey: 'web.apiTokens.scopes.auditRead', minRole: 'admin', auditor: true },
   { scope: 'usage:read', area: 'usage', descriptionKey: 'web.apiTokens.scopes.usageRead', minRole: 'admin' },
   { scope: 'specs:read', area: 'specs', descriptionKey: 'web.apiTokens.scopes.specsRead', minRole: 'viewer' },
   { scope: 'specs:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.specsWrite', minRole: 'viewer' },

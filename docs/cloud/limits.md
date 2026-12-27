@@ -25,6 +25,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `ai.policy.get` (GET /api/v1/orgs/:orgId/ai-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.policy.put` (PUT /api/v1/orgs/:orgId/ai-policy) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `audit.export` (POST /api/v1/orgs/:orgId/audit-events/export) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
+| `audit.follow` (GET /api/v1/orgs/:orgId/audit-events/follow) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.list` (GET /api/v1/orgs/:orgId/audit-events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `auth.callback` (GET /api/v1/auth/callback) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.callback` (GET /api/v1/auth/callback) | all callers together | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
@@ -1602,6 +1603,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `secrets.workspace.delete`: secret writes and deletions | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.workspace.delete`: secret writes and deletions | organisation | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `audit.list`: audit log reads | organisation | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
+| `audit.follow`: audit log reads of a monitoring system | organisation | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.export`: audit log exports | organisation | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `usage.export`: usage exports | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `orgs.exports.create`: exports of the organisation's data (OPS-07) | organisation | 5 | 1 day | 429 `rate_limited` with `Retry-After` | OPS-07 |

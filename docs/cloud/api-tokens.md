@@ -51,7 +51,7 @@ of the token's scopes.
 | `repos:read` | `GET …/repositories` | viewer |
 | `workspaces:read` | `GET …/workspaces` | viewer |
 | `workspaces:write` | `POST …/workspaces`, `…/workspaces/:workspaceId/start`, `…/stop` | editor |
-| `audit:read` | `GET …/audit-events`, `POST …/audit-events/export` | admin |
+| `audit:read` | `GET …/audit-events`, `GET …/audit-events/follow` (for a [monitoring system](audit-log.md#following-it-from-a-monitoring-system)), `POST …/audit-events/export` | admin, or any role as an [auditor](organisations-and-roles.md#auditors) |
 | `usage:read` | `GET …/usage/summary`, `…/usage/daily`, `…/usage/export`, `…/plan`, `…/storage/usage` | admin |
 | `specs:read` | `POST /mcp`, the read tools of the Specs MCP endpoint (personal tokens only; HND-04); `GET …/specs-search` (SPC-14). `GET` of the Tests module (TST-1): `…/test-cases`, `…/test-criteria`, `…/test-runs`, `…/test-executions`, `…/test-bugs`, `…/test-accounts`, `…/ai-test-sets`; of releases (SCP-4): `…/releases`, `…/spec-releases`; and of `…/measurements` (IMP-8) | viewer (the spec project's role decides) |
 | `specs:write` | `POST /mcp`, the write tools: status, links, comments, suggestions (personal tokens only; HND-04). Creating, changing and commenting on `…/test-cases` (`bulk` without `delete`; deleting one is session only), `…/test-runs` with their `results`, `…/test-executions`, `…/test-bugs` and `…/ai-test-sets` with their results; importing `…/measurements`; a run of a parity check (`…/parity/:planId/runs`) | viewer (the spec project's role decides) |

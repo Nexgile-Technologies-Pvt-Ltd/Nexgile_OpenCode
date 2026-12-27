@@ -1,5 +1,6 @@
 /**
- * Audit log (WEB-18 step 4): `/o/<slug>/settings/audit`, for owners and admins (`audit.read`).
+ * Audit log (WEB-18 step 4): `/o/<slug>/settings/audit`, for owners, admins and auditors (`audit.read`). Whoever may make somebody
+ * an auditor finds the way to it under the heading.
  *
  * - Filters (`audit-filters.ts`): a range of days (the last 30 by default, at most 400), an actor (a member or a kind
  *   of actor), an action family (`member.*`, …), a target and an outcome; applied with "Apply filters", so typing sends
@@ -8,11 +9,12 @@
  *   list: the `details` as the server sent them (JSON, shown as text), IP, user agent, request id and the chain.
  * - Export (`audit-export.ts`): `jsonl` or `csv` with the filters applied, written straight to a picked file where the
  *   browser can, else collected and downloaded; a failure keeps the filters and names the request id.
+ * - "Connect a monitoring system" (`AuditFollowDialog.tsx`): what to enter there so that it follows the log.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Braces, Check, CircleCheck, CircleX, Clock3, Copy, Crosshair, Download, FileDown, Globe,
-  Hash, Link2, ListFilter, Monitor, ScrollText, SearchX, UserRound, Zap, type LucideIcon,
+  Hash, Link2, ListFilter, Monitor, Radio, ScrollText, SearchX, UserRound, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty } from '../components/SettingsList'
@@ -21,6 +23,7 @@ import { AUDIT_OUTCOMES, type AuditEventSummary, type Member } from '@nexgile/pl
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { ShellLink } from '../../specs/components/parts'
 import { allMembers } from '../all-members'
 import { EXPORT_LARGE_ROWS, exportProblem, exportRows, pickExportFile, runAuditExport, saveBlobAs } from '../audit-export'
 import {
@@ -40,10 +43,13 @@ import { SettingsDialog } from '../components/SettingsDialog'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
 import { formatShortDateTime } from '../format'
+import { settingsPath } from '../registry'
 import { reportSettingsProblem } from '../settings-crash'
 import { formatCount } from '../usage-format'
 import type { SettingsProblem } from '../settings-errors'
 import { ACTOR_TYPE_KEYS } from './activity-model'
+import { AuditFollowDialog } from './AuditFollowDialog'
+import { mayGiveRights } from './members-model'
 
 const FIELD = 'h-9 min-w-0 w-full rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -68,6 +74,7 @@ export default function AuditPage() {
   const [filterProblem, setFilterProblem] = useState<string | null>(null)
   const [members, setMembers] = useState<Member[]>([])
   const [details, setDetails] = useState<AuditEventSummary | null>(null)
+  const [following, setFollowing] = useState(false)
   const [format, setFormat] = useState<'csv' | 'jsonl'>('csv')
   const [exporting, setExporting] = useState<ExportState>({ status: 'idle' })
   const running = useRef(false)
@@ -203,7 +210,14 @@ export default function AuditPage() {
 
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.audit.title')}>{t('web.settings.audit.description')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.audit.title')}>
+        {t('web.settings.audit.description')}
+        {!org.personal && mayGiveRights(org.role) && (
+          <span className="mt-1 block">
+            {t('web.settings.audit.whoReads')} <ShellLink href={settingsPath(org.slug, 'members')} className="font-medium text-accent underline underline-offset-2">{t('web.settings.audit.chooseAuditor')}</ShellLink>
+          </span>
+        )}
+      </SettingsPageHeading>
 
       {/* Two thirds and one third; with larger text each card keeps 18rem, so they go under each other */}
       <div className="flex min-w-0 flex-col gap-6 xl:flex-row xl:flex-wrap xl:[&>*]:min-w-[min(100%,18rem)] xl:[&>*]:flex-1 xl:[&>*:first-child]:flex-2">
@@ -289,6 +303,13 @@ export default function AuditPage() {
               <Notice>{t(exporting.problem.key, exporting.problem.values)}</Notice>
             </div>
           )}
+          <div className="mt-auto flex flex-col items-start gap-2 border-t border-border pt-4">
+            <p className="text-label-sm text-foreground/70">{t('web.settings.audit.follow.openHint')}</p>
+            <SecondaryButton onClick={() => setFollowing(true)} className="gap-2 max-sm:w-full" data-audit-follow="">
+              <Radio aria-hidden="true" className="size-4" />
+              {t('web.settings.audit.follow.open')}
+            </SecondaryButton>
+          </div>
         </SettingsCard>
       </div>
 
@@ -311,6 +332,7 @@ export default function AuditPage() {
         />
       </SettingsCard>
 
+      {following && <AuditFollowDialog onClose={() => setFollowing(false)} />}
       {details && <AuditDetails event={details} actor={actorOf(details)} onClose={() => setDetails(null)} />}
     </SettingsColumn>
   )

@@ -1,13 +1,14 @@
 /**
- * The audit log's routes (PLT-10 steps 8 and 9). Both need `audit.read` (owners and admins), checked by the binder
- * with `authorize()`: an outsider gets 404, an editor or viewer 403, and each refusal writes `authz.denied`.
+ * The audit log's routes (PLT-10 steps 8 and 9). They need `audit.read` (owners, admins and auditors), checked by the binder
+ * with `authorize()`: an outsider gets 404, any other editor or viewer 403, and each refusal writes `authz.denied`.
  *
  * GET  /api/v1/orgs/:orgId/audit-events          audit.list    session or API token (scope audit:read)
+ * GET  /api/v1/orgs/:orgId/audit-events/follow   audit.follow  session or API token (scope audit:read)
  * GET  /api/v1/orgs/:orgId/activity              activity.list every member (org.read), 120 a minute per person
  * POST /api/v1/orgs/:orgId/audit-events/export   audit.export  session (CSRF) or API token (scope audit:read)
  *
- * Rate limits: the list allows 60 calls a minute per person (an API token counts as its person until PLT-14 adds
- * per-token keys) and 600 a minute per organisation; exports 5 an hour per organisation. The organisation counts are
+ * Rate limits: the list and `audit.follow` allow 60 calls a minute each per person (an API token counts as its person until PLT-14
+ * adds per-token keys) and 600 a minute each per organisation; exports 5 an hour per organisation. The organisation counts are
  * taken after authorization, from the path, so people outside the organisation cannot use up its allowance.
  */
 import type { ROUTES } from '@nexgile/platform-client'
@@ -21,7 +22,7 @@ import { decodeCursor } from '../modules/orgs/store.ts'
 import { listActivity } from './activity.ts'
 import { startAuditExport } from './export-stream.ts'
 import { auditActor } from './route-hook.ts'
-import { auditFilters, listAuditEvents } from './search.ts'
+import { auditFilters, followAuditEvents, listAuditEvents } from './search.ts'
 import { auditMetricsFor } from './sink.ts'
 
 type Routes = typeof ROUTES
@@ -35,6 +36,7 @@ const ACTIVITY_PER_PERSON: RateLimitRule = { key: 'user', limit: 120, windowSeco
 
 export function auditHandlers(deps: AppDeps): {
   'audit.list': HandlerDef<Routes['audit.list']>
+  'audit.follow': HandlerDef<Routes['audit.follow']>
   'audit.export': HandlerDef<Routes['audit.export']>
   'activity.list': HandlerDef<Routes['activity.list']>
 } {
@@ -64,6 +66,19 @@ export function auditHandlers(deps: AppDeps): {
         const filters = auditFilters(query, new Date(deps.now()), 'query')
         await orgQuota('audit.list', tx.orgId, AUDIT_LIST_PER_ORG_MINUTE, 60)
         const page = await listAuditEvents(tx, filters, { limit: query.limit, cursor: decodeCursor(query.cursor) })
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return page
+      },
+    },
+
+    'audit.follow': {
+      authz: { action: 'audit.read', orgFrom: 'params.orgId' },
+      rateLimit: LIST_PER_PERSON,
+      audit: null,
+      async handle(ctx, { query }) {
+        const { tx } = orgScope(ctx)
+        await orgQuota('audit.follow', tx.orgId, AUDIT_LIST_PER_ORG_MINUTE, 60)
+        const page = await followAuditEvents(tx, query)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return page
       },

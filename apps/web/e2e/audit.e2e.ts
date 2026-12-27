@@ -18,6 +18,8 @@
  *   built-app step; the development server's unbundled modules are not what the budget is for).
  * - Tenant isolation: as a member of this organisation, Globex Dev's settings pages are the not-found page, and its
  *   `usage.summary`, `audit.list`, `audit.export` and service-token list answer 404 with no data.
+ * - An auditor: a viewer whom the owner lets read the log finds the page, exports, and connects a monitoring system with a token of
+ *   their own, which follows the log and does nothing else; taken back, page and token are closed.
  * - An editor does not see the page. axe on the page and the details at 1280 px and 390 px.
  */
 import { createServer, type Server } from 'node:http'
@@ -25,7 +27,7 @@ import type { AddressInfo } from 'node:net'
 import { readFile, writeFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { expect, signInAs as signIn, test, type TestOrg } from './support/fixtures.ts'
 import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
@@ -417,6 +419,87 @@ test('tenant isolation: Globex Dev\'s pages are the not-found page, and its call
   }
   // This organisation's own answers are fine
   expect((await page.request.get(`${stack.web}/api/v1/orgs/${org.id}/audit-events`)).status()).toBe(200)
+})
+
+test('an owner makes a viewer an auditor, who reads the log and lets a monitoring system follow it, and nothing else', async ({ page, org, addMember, browser }) => {
+  const viewer = await addMember(org, 'viewer@acme.test', 'viewer')
+  // The page itself says who reads it, and leads to the members
+  await page.goto(auditPage(org))
+  await page.getByRole('link', { name: en('web.settings.audit.chooseAuditor') }).click()
+  const theirs = page.locator(`[data-settings-table="members"] tr[data-row-key="${viewer}"]`)
+  await theirs.locator('[data-member-rights]').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Their role stays Viewer.')
+  await dialog.getByRole('checkbox', { name: en('web.settings.members.rights.auditor.title') }).check()
+  await expectNoSeriousViolations(page)
+  await shot(page, 'auditor-question')
+  await dialog.getByRole('button', { name: en('common.save'), exact: true }).click()
+  await expect(theirs.locator('[data-member-has="auditor"]')).toHaveText(en('web.settings.members.rights.auditor.is'))
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await expectNoSeriousViolations(page)
+    await shot(page, `auditor-members-${width}`)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  const context = await browser.newContext()
+  const hers = await context.newPage()
+  await signIn(hers, 'viewer@acme.test', `/o/${org.slug}/settings/general`, { fresh: true })
+  const menu = hers.getByRole('navigation', { name: en('web.settings.navLabel') })
+  await expect(menu.getByRole('link', { name: en('web.settings.secrets.title') })).toHaveCount(0)
+  await menu.getByRole('link', { name: en('web.settings.audit.title') }).click()
+  await expect(created(hers)).toHaveCount(1)
+  // Who may read it is not hers to say
+  await expect(hers.getByRole('link', { name: en('web.settings.audit.chooseAuditor') })).toHaveCount(0)
+
+  await hers.locator('[data-audit-follow]').click()
+  const connect = hers.locator('dialog[data-settings-dialog="audit-follow"]')
+  await expect(connect).toContainText(en('web.settings.audit.follow.ownToken'))
+  const address = (await connect.locator('[data-sso-copy="audit-follow"] code').textContent())!
+  expect(address).toBe(`${stack.web}/api/v1/orgs/${org.id}/audit-events/follow`)
+  await expectNoSeriousViolations(hers)
+  await shot(hers, 'auditor-connect')
+  await hers.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => hers.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await shot(hers, 'auditor-connect-390')
+  await hers.setViewportSize({ width: 1280, height: 800 })
+
+  // Her own token: the audit log's right is offered to her, an administrator's others are not
+  await connect.getByRole('link', { name: en('web.settings.audit.follow.makeToken') }).click()
+  await hers.getByRole('button', { name: en('web.apiTokens.create.open') }).first().click()
+  const form = hers.getByRole('dialog')
+  await form.getByLabel(en('web.apiTokens.create.name')).fill('SIEM')
+  await expect(form.locator('[data-create-token-scope="members:write"] input')).toBeDisabled()
+  await form.locator('[data-create-token-scope="audit:read"] input').check()
+  await shot(hers, 'auditor-token')
+  const answer = hers.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/api-tokens'))
+  await form.locator('button[type="submit"]').click()
+  const { token } = (await (await answer).json()) as { token: string }
+
+  // What the monitoring system does: ask, keep the place, ask again
+  const ask = async (after: string, status = 200) => {
+    const got = await fetch(`${address}?after=${after}`, { headers: { authorization: `Bearer ${token}` } })
+    expect(got.status).toBe(status)
+    return (await got.json()) as { items: Array<{ action: string; chainSeq: number }>; after: number; more: boolean }
+  }
+  await expect.poll(async () => (await ask('0')).items.map(e => e.action), { timeout: 30_000 }).toEqual(expect.arrayContaining(['org.created', 'member.auditor_changed', 'api_token.created']))
+  const { after } = await ask('latest')
+  await platformClient(page.request).call('orgs.update', { params: { orgId: org.id }, body: { name: 'Renamed for the monitoring' } })
+  await expect.poll(async () => (await ask(String(after))).items.map(e => e.action), { timeout: 30_000 }).toEqual(['org.updated'])
+  expect((await fetch(`${stack.web}/api/v1/orgs/${org.id}/members`, { headers: { authorization: `Bearer ${token}` } })).status).toBe(403)
+
+  // Taken back: the page and the token are closed at once
+  await page.reload()
+  await theirs.locator('[data-member-rights]').click()
+  await dialog.getByRole('checkbox', { name: en('web.settings.members.rights.auditor.title') }).uncheck()
+  await expect(dialog).toContainText(en('web.settings.members.rights.auditor.ends'))
+  await dialog.getByRole('button', { name: en('common.save'), exact: true }).click()
+  await expect(theirs.locator('[data-member-has]')).toHaveCount(0)
+  await ask('0', 403)
+  await hers.goto(auditPage(org))
+  await expect(hers.getByText(en('web.settings.notAllowed'))).toBeVisible()
+  await context.close()
 })
 
 test('an editor does not see Audit log; its address says not allowed', async ({ page, org, addMember, signInAs }) => {

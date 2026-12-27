@@ -1,6 +1,6 @@
 /**
- * Searching an organisation's audit log (PLT-10 step 8): the filters of `audit.list` and `audit.export`, and the
- * list query. Every query here runs inside `withOrg`, so row-level security limits it to the organisation of the
+ * Searching an organisation's audit log (PLT-10 step 8): the filters of `audit.list` and `audit.export`, the
+ * list query, and the one a monitoring system follows the log with. Every query here runs inside `withOrg`, so row-level security limits it to the organisation of the
  * path, and names `org_id` as well (the indexes start with it). Platform rows (null `org_id`) are never visible.
  *
  * - The range: `from` inclusive, `to` exclusive, at most `AUDIT_MAX_RANGE_DAYS` long. Without `to` the list has no
@@ -179,6 +179,21 @@ interface ListRow {
   seq_text: string | null
 }
 
+const summaryOf = (r: Omit<ListRow, 'us'>, names: ReadonlyMap<string, string | null>): AuditEventSummary => ({
+  id: r.id,
+  occurredAt: r.occurred_at.toISOString(),
+  actor: { type: r.actor_type, id: r.actor_id, displayName: nameOf(names, r), isMember: isMemberNow(names, r) },
+  action: r.action,
+  target: r.target_type !== null && r.target_id !== null ? { type: r.target_type, id: r.target_id } : null,
+  outcome: r.outcome,
+  ip: r.ip,
+  userAgent: r.user_agent,
+  requestId: r.request_id,
+  details: r.details ?? {},
+  sealed: r.seq_text !== null,
+  chainSeq: r.seq_text === null ? null : Number(r.seq_text),
+})
+
 /** One page of the organisation's events matching `f`, newest first (`occurred_at desc, id desc`). */
 export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit: number; cursor: Cursor | null }): Promise<{ items: AuditEventSummary[]; nextCursor: string | null }> {
   await planWithValues(tx)
@@ -209,20 +224,31 @@ export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit:
   const last = items[items.length - 1]
   const names = await displayNames(tx, items)
   return {
-    items: items.map((r) => ({
-      id: r.id,
-      occurredAt: r.occurred_at.toISOString(),
-      actor: { type: r.actor_type, id: r.actor_id, displayName: nameOf(names, r), isMember: isMemberNow(names, r) },
-      action: r.action,
-      target: r.target_type !== null && r.target_id !== null ? { type: r.target_type, id: r.target_id } : null,
-      outcome: r.outcome,
-      ip: r.ip,
-      userAgent: r.user_agent,
-      requestId: r.request_id,
-      details: r.details ?? {},
-      sealed: r.seq_text !== null,
-      chainSeq: r.seq_text === null ? null : Number(r.seq_text),
-    })),
+    items: items.map((r) => summaryOf(r, names)),
     nextCursor: more && last ? encodeCursor(last.us, last.id) : null,
   }
+}
+
+/**
+ * The rows of the organisation's chain after `after` (`latest`: after its last one now), in the order of the chain. The sealer
+ * gives the numbers one after the other and commits them in that order (`sealer.ts`), so a reader who goes on from the last number
+ * it saw never passes a row that comes later, which reading by `occurred_at` could. `retention` removes rows from the start only.
+ */
+export async function followAuditEvents(tx: OrgTx, page: { after: number | 'latest'; limit: number }): Promise<{ items: AuditEventSummary[]; after: number; more: boolean }> {
+  await planWithValues(tx)
+  if (page.after === 'latest') {
+    const [head] = await tx.named('audit.follow_head')<{ seq: string | null }>`
+      select max(seq)::text as seq from audit_events where chain_id = ${tx.orgId} and org_id = ${tx.orgId} and seq is not null`
+    return { items: [], after: Number(head?.seq ?? 0), more: false }
+  }
+  const rows = await tx.named('audit.follow')<Omit<ListRow, 'us'>>`
+    select e.id, e.occurred_at, e.actor_type, e.actor_id, e.action, e.target_type, e.target_id, e.outcome, host(e.ip) as ip, e.user_agent,
+      e.request_id, e.details, e.seq::text as seq_text
+    from audit_events e
+    where e.chain_id = ${tx.orgId} and e.org_id = ${tx.orgId} and e.seq is not null and e.seq > ${page.after}::bigint
+    order by e.seq
+    limit ${page.limit + 1}`
+  const items = rows.slice(0, page.limit)
+  const names = await displayNames(tx, items)
+  return { items: items.map((r) => summaryOf(r, names)), after: Number(items.at(-1)?.seq_text ?? page.after), more: rows.length > page.limit }
 }

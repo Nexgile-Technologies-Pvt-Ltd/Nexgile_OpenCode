@@ -98,6 +98,11 @@ describe("the web app's pages (pages/index.ts)", () => {
     const readOnly = ['general', 'members', 'workspaces', 'git', 'ai', 'automations', 'knowledge', 'usage', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages('editor'))).toEqual(readOnly)
     expect(ids(orgSettingsRegistry.allowedPages('viewer'))).toEqual(readOnly)
+    // an auditor reads the audit log besides, whatever their role; a Studio approver has no page more here
+    for (const role of ['editor', 'viewer'] as const) {
+      expect(ids(orgSettingsRegistry.allowedPages({ role, auditor: true })).filter(id => !readOnly.includes(id))).toEqual(['audit'])
+      expect(ids(orgSettingsRegistry.allowedPages({ role, studioApprover: true }))).toEqual(readOnly)
+    }
     // ADR 0014: the owner of a personal space sees an owner's pages without Members, Guests (SGN-2.2) and Single sign-on
     expect(ids(orgSettingsRegistry.allowedPages('owner', true))).toEqual(owner.filter(id => !['members', 'guests', 'sso'].includes(id)))
   })
@@ -128,9 +133,16 @@ describe("the web app's pages (pages/index.ts)", () => {
     const table = doc.slice(doc.indexOf('## What each role sees'), doc.indexOf('\n## General'))
     const rows = [...table.matchAll(/^\| (.+?) \|$/gm)].map(m => m[1]!.split(' | ')).filter(cells => cells[0] !== 'Page')
     const roles: OrgRole[] = ['owner', 'admin', 'editor', 'viewer']
-    expect(rows.map(cells => ({ page: cells[0], sees: roles.filter((_, i) => cells[i + 1] !== 'not shown') }))).toEqual(
-      orgSettingsRegistry.all().map(def => ({ page: (en as Record<string, string>)[def.titleKey], sees: roles.filter(role => pageAllowed(def, role)) })),
-    )
+    const forAuditors = (cell = '') => cell.startsWith('for an ') && cell.includes('auditor')
+    expect(rows.map(cells => ({
+      page: cells[0],
+      sees: roles.filter((_, i) => cells[i + 1] !== 'not shown' && !forAuditors(cells[i + 1])),
+      asAuditor: roles.filter((_, i) => forAuditors(cells[i + 1])),
+    }))).toEqual(orgSettingsRegistry.all().map(def => ({
+      page: (en as Record<string, string>)[def.titleKey],
+      sees: roles.filter(role => pageAllowed(def, role)),
+      asAuditor: roles.filter(role => !pageAllowed(def, role) && pageAllowed(def, { role, auditor: true })),
+    })))
   })
 
   test('General, Members, Workspaces, Git and Secrets are registered, each with a title key under web.settings and a page module', async () => {

@@ -42,7 +42,7 @@ A group without a page that your role can see is not shown.
 | Secrets | add, replace, delete | as owner | not shown | not shown |
 | Network access | the hosts workspaces may reach | as owner | not shown | not shown |
 | API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
-| Audit log | read, filter, export | as owner | not shown | not shown |
+| Audit log | read, filter, export | as owner | for an [auditor](organisations-and-roles.md#auditors) | for an auditor |
 | Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |
 | Billing | the subscription, plans, billing email | not shown | not shown | not shown |
 | Activity | the organisation's activity, and the workspaces you can open | as owner | as owner | as owner |
@@ -288,13 +288,15 @@ provider; Nexgile never sees a card.
 
 ## Audit log
 
-Owners and admins read the organisation's audit log on **Audit log** ([audit-log.md](audit-log.md)): who did what,
-when, to what, and with which outcome, newest first, 25 at a time with **Load more**.
+Owners, admins and [auditors](organisations-and-roles.md#auditors) read the organisation's audit log on **Audit log**
+([audit-log.md](audit-log.md)): who did what, when, to what, and with which outcome, newest first, 25 at a time with **Load more**.
 
 - **Filters**: a range of days (the last 30 by default, at most 400; from the start of the first day to the end of
   the last, in your time zone), who (a member, or a kind of actor such as an API token or the system), an action
   family (`member.*`, `workspace.*`, `git.*`, …), a target (its type and id) and the outcome. Nothing is asked until
   you press **Apply filters**; **Reset** goes back to the last 30 days.
+- **Connect a monitoring system** says what to enter in Splunk, Microsoft Sentinel, Elastic or a script so that it reads new
+  events by itself ([how it works](audit-log.md#following-it-from-a-monitoring-system)).
 - **Details** opens an event read only: its details exactly as recorded (shown as text), the IP address, the user
   agent, the request id and its place in the chain.
 - **Export** writes the events of the applied filters as CSV (for spreadsheets) or JSON Lines (the desktop app's

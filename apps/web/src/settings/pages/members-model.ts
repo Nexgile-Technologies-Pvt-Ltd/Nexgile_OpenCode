@@ -7,7 +7,7 @@
  * - The Invite form: the email checked with PLT-13's `Email` before anything is sent, one request at a time (a double click sends one), and a 429's wait keeping Invite disabled.
  * - The words of every refusal by its code (`settingsProblem`), with the field it belongs under.
  */
-import { MEMBERSHIP_DAYS_MAX, Email, ORG_ROLES, roleAllows, STUDIO_APPROVER_ACTIONS, type InvitableRole, type InvitationStartRef, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
+import { AUDITOR_ACTIONS, MEMBERSHIP_DAYS_MAX, Email, ORG_ROLES, roleAllows, STUDIO_APPROVER_ACTIONS, type InvitableRole, type InvitationStartRef, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
 import { isHandledBySession } from '../../shell/errors'
 import { handoverProblem } from '../../specs/handover/model'
 import { folded } from '../../shell/find-words'
@@ -94,15 +94,24 @@ export function mayEndMembership(viewerRole: OrgRole, member: Pick<Member, 'role
   return member.role !== 'owner' && roleAllows(viewerRole, 'member.role.update')
 }
 
-/**
- * Whether the viewer decides if this member approves in Studio (docs/cloud/organisations-and-roles.md): whoever may change
- * roles, for a member whose own role does not approve there.
- */
-export function mayChooseApprover(viewerRole: OrgRole, member: Pick<Member, 'role'>): boolean {
-  return roleAllows(viewerRole, 'member.role.update') && !approvesByRole(member)
+/** What owners and admins let a member do on top of the role (docs/cloud/organisations-and-roles.md, "Extra rights"). */
+export const EXTRA_RIGHTS = ['studioApprover', 'auditor'] as const
+export type ExtraRight = (typeof EXTRA_RIGHTS)[number]
+const RIGHT_ACTIONS: Record<ExtraRight, readonly string[]> = { studioApprover: STUDIO_APPROVER_ACTIONS, auditor: AUDITOR_ACTIONS }
+
+/** The rights that say something about this member: those the role does not give already, and Studio's only while Studio is on. */
+export function extraRightsFor(member: Pick<Member, 'role'>, studioOn: boolean): ExtraRight[] {
+  return EXTRA_RIGHTS.filter(right => (right !== 'studioApprover' || studioOn) && !RIGHT_ACTIONS[right].every(action => roleAllows(member.role, action)))
 }
 
-export const approvesByRole = (member: Pick<Member, 'role'>): boolean => STUDIO_APPROVER_ACTIONS.every(action => roleAllows(member.role, action))
+/** Whether the viewer gives and takes them: whoever may change roles. */
+export const mayGiveRights = (viewerRole: OrgRole): boolean => roleAllows(viewerRole, 'member.role.update')
+
+/** The body of the change, with only what is another than before; null: nothing is. */
+export function changedRights(member: Pick<Member, ExtraRight>, has: Readonly<Record<ExtraRight, boolean>>): Partial<Record<ExtraRight, boolean>> | null {
+  const changed = EXTRA_RIGHTS.filter(right => (member[right] === true) !== has[right])
+  return changed.length === 0 ? null : Object.fromEntries(changed.map(right => [right, has[right]]))
+}
 
 /** The words for a refused Remove that passes things on with it: the only field a person fills in is the new person. */
 export function removeProblem(error: unknown): MembersProblem {

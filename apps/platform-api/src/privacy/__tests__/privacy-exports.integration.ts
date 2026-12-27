@@ -363,7 +363,7 @@ describe('an organisation export', () => {
     expect(manifest.counts.sessions).toBe(3)
     expect(manifest.counts.objects).toBe(0)
     expect(json(files, 'members.json').map((m: { userId: string }) => m.userId).sort()).toEqual([acme.owner.userId, acme.admin.userId, acme.editor.userId].sort())
-    for (const member of json(files, 'members.json')) expect(member).toMatchObject({ endsAt: null, studioApprover: false })
+    for (const member of json(files, 'members.json')) expect(member).toMatchObject({ endsAt: null, studioApprover: false, auditor: false })
     expect(json(files, 'org.json')).toMatchObject({ id: org, name: acme.org.name, slug: acme.org.slug })
 
     // The audit log is PLT-10's sealed file, between its header and footer: one platform_event line for every row of
@@ -647,7 +647,7 @@ describe("a person's export", () => {
       [p.userId, 'terms', '2026-12-02'],
     ])
     expect(json(files, 'memberships.json').map((m: { org: { id: string }; role: string }) => [m.org.id, m.role]).sort()).toEqual([[orgA.id, 'editor'], [orgB.id, 'viewer']].sort())
-    for (const membership of json(files, 'memberships.json')) expect(membership).toMatchObject({ studioApprover: false })
+    for (const membership of json(files, 'memberships.json')) expect(membership).toMatchObject({ studioApprover: false, auditor: false })
     expect(json(files, 'notifications.json').map((x: { payload: { text: string } }) => x.payload.text).sort()).toEqual(['p in A', 'p in B'])
     expect(json(files, 'notification-preferences.json').map((x: { orgId: string | null; enabled: boolean }) => [x.orgId, x.enabled])).toEqual([[null, false], [orgB.id, true]])
     const sessions = json(files, 'sign-in-sessions.json')

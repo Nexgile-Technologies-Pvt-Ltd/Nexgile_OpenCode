@@ -104,8 +104,8 @@ The base tables:
 - `memberships`, `invitations` and `org_slugs` (PLT-04) follow the tenant convention. `memberships` also has a
   read-only `member_self` policy on `user_id = app.user_id`, so `withUser` reads a person's own memberships, and
   `users` has a read-only `org_members_read` policy for the members of `app.org_id`, so a member list shows names
-  inside `withOrg`. `memberships.studio_approver` says that an administrator lets the member approve in Studio whatever
-  their role ([Studio approvers](organisations-and-roles.md#studio-approvers)). Finding an invitation by its token,
+  inside `withOrg`. `memberships.studio_approver` and `memberships.auditor` say that an administrator lets the member approve in
+  Studio or read the audit log whatever their role ([extra rights](organisations-and-roles.md#extra-rights)). Finding an invitation by its token,
   before the person is a member, is the system task `invitations.lookup`. `org_slugs` holds every slug in use and those given up by a rename (reserved for 30 days):
   its primary key keeps a slug unique across organisations whatever row-level security shows. See
   [organisations-and-roles.md](organisations-and-roles.md).
@@ -1654,6 +1654,7 @@ The base tables:
   `memberships.studio_approver`. Expand only.
 - `0411_setup_handover_colleagues.sql` ([setup.md](setup.md)) adds `setup_handovers.finished_at`, `note` and `ending_told_at`, and
   `0412_setup_handover_indexes.sql` allows one open handover of a step for each address instead of one for each step. Expand only.
+- `0413_auditors.sql` ([organisations-and-roles.md](organisations-and-roles.md#auditors)) adds `memberships.auditor`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

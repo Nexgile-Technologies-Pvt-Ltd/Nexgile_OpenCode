@@ -69,17 +69,18 @@ test('a head of finance who is a viewer approves a release, and signs, edits and
   const theirs = row(page, lead)
   await expect(theirs).toBeVisible()
   // An owner approves by the role, so nothing is offered there
-  await expect(row(page, org.owner.userId).locator('[data-make-approver], [data-member-approver]')).toHaveCount(0)
+  await expect(row(page, org.owner.userId).locator('[data-member-rights], [data-member-has]')).toHaveCount(0)
   await expectNoSeriousViolations(page)
   await shot(page, 'members')
-  await theirs.locator('[data-make-approver]').click()
+  await theirs.locator('[data-member-rights]').click()
   await expect(dialog(page)).toContainText('Their role stays Viewer.')
+  await dialog(page).getByRole('checkbox', { name: en('web.settings.members.rights.studio.title') }).check()
   await expectNoSeriousViolations(page)
   await shot(page, 'members-question')
-  await dialog(page).getByRole('button', { name: en('web.settings.members.approver.makeConfirm') }).click()
+  await dialog(page).getByRole('button', { name: en('common.save'), exact: true }).click()
   await expect(dialog(page)).toHaveCount(0)
-  await expect(theirs.locator('[data-member-approver]')).toContainText(en('web.settings.members.approver.is'))
-  await expect(page.getByText('Victor Viewer is now a Studio approver.')).toBeVisible()
+  await expect(theirs.locator('[data-member-has="studioApprover"]')).toContainText(en('web.settings.members.rights.studio.is'))
+  await expect(page.getByText('The extra rights of Victor Viewer are saved.')).toBeVisible()
   await expect(theirs.locator('[data-member-role]')).toHaveAttribute('data-member-role', 'viewer')
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
@@ -114,8 +115,8 @@ test('a head of finance who is a viewer approves a release, and signs, edits and
     await expect(hers.locator('[data-studio-new]')).toHaveCount(0)
     // The list of members names her to everybody, without the button for administrators
     await hers.goto(`/o/${org.slug}/settings/members`)
-    await expect(row(hers, lead).locator('[data-member-approver]')).toBeVisible()
-    await expect(hers.locator('[data-make-approver], [data-end-approver]')).toHaveCount(0)
+    await expect(row(hers, lead).locator('[data-member-has="studioApprover"]')).toBeVisible()
+    await expect(hers.locator('[data-member-rights]')).toHaveCount(0)
   })
 
   await page.goto(releasesPath(org, project, { release: id }))
@@ -124,10 +125,11 @@ test('a head of finance who is a viewer approves a release, and signs, edits and
 
   // Taken back: what she approved stays approved, and the next one is not hers
   await page.goto(`/o/${org.slug}/settings/members`)
-  await theirs.locator('[data-end-approver]').click()
-  await dialog(page).getByRole('button', { name: en('web.settings.members.approver.end'), exact: true }).click()
-  await expect(page.getByText('Victor Viewer is no Studio approver any more.')).toBeVisible()
-  await expect(theirs.locator('[data-make-approver]')).toBeVisible()
+  await theirs.locator('[data-member-rights]').click()
+  await dialog(page).getByRole('checkbox', { name: en('web.settings.members.rights.studio.title') }).uncheck()
+  await expect(dialog(page)).toContainText(en('web.settings.members.rights.studio.ends'))
+  await dialog(page).getByRole('button', { name: en('common.save'), exact: true }).click()
+  await expect(theirs.locator('[data-member-has]')).toHaveCount(0)
   await pageOf(browser, LEAD, studioPaths.home(org.slug), async (hers) => {
     await expect(hers.locator('[data-studio-right="studio.release.approve"]')).toHaveAttribute('data-has', 'false')
   })

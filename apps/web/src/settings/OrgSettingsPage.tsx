@@ -69,7 +69,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const pageId = params.page ?? ''
-  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org.role, org.personal), [org.role, org.personal])
+  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal), [org])
   const groups = useMemo(() => settingsGroups(pages), [pages])
   const id = useId()
   const def = orgSettingsRegistry.page(pageId)
@@ -90,7 +90,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     content = <HandedStep handover={handed.handover}><Page /></HandedStep>
   } else if (def && handed.status === 'loading') {
     content = loading
-  } else if (def && pageAllowed(def, org.role, org.personal)) {
+  } else if (def && pageAllowed(def, org, org.personal)) {
     const Page = pageComponent(def)
     content = <Page />
   } else if (def) {

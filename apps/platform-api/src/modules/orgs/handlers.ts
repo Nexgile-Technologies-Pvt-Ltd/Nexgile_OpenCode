@@ -82,7 +82,7 @@ function orgJson(o: OrgRow) {
 
 /** A member as the caller may see them: emails only for owners and admins (privacy). */
 function memberJson(m: MemberRow, callerRole: OrgRole, callerId: string | null) {
-  const base = { userId: m.userId, displayName: m.displayName, role: m.role, joinedAt: iso(m.joinedAt), ...(m.studioApprover && { studioApprover: true as const }) }
+  const base = { userId: m.userId, displayName: m.displayName, role: m.role, joinedAt: iso(m.joinedAt), ...(m.studioApprover && { studioApprover: true as const }), ...(m.auditor && { auditor: true as const }) }
   // a last day (SGN-10) is between the member and those who set it
   const end = m.endsAt ? { endsOn: lastDayOf(m.endsAt) } : {}
   const group = m.roleGroup ? { roleGroup: m.roleGroup } : {}
@@ -444,6 +444,7 @@ export function orgHandlers(
         if (body.endsOn != null && !deps.flags.isEnabled('specs.project_guests', { orgId: params.orgId, userId: actorOf(ctx).userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.project_guests' } })
         if (body.endsOn !== undefined) await store.setEnd(tx, actorOf(ctx), role, params.userId, body.endsOn === null ? null : membershipEnd(body.endsOn, deps.now()))
         if (body.studioApprover !== undefined) await store.setStudioApprover(tx, actorOf(ctx), params.userId, body.studioApprover)
+        if (body.auditor !== undefined) await store.setAuditor(tx, actorOf(ctx), params.userId, body.auditor)
         const member = await store.member(tx, params.userId)
         if (!member) throw new ApiError('not_found')
         // The caller's role may have changed (an owner demoting themselves): read it again for the email rule.
@@ -606,6 +607,7 @@ export async function meOrganisations(store: OrgStore, ctx: RequestContext) {
       ...(m.suspended ? { suspended: true as const } : {}),
       ...(m.personal ? { personal: true as const } : {}),
       ...(m.studioApprover ? { studioApprover: true as const } : {}),
+      ...(m.auditor ? { auditor: true as const } : {}),
     })),
     currentOrgId,
   }

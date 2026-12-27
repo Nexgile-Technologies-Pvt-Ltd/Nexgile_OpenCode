@@ -7,7 +7,7 @@
  * list's p95 and a 100,000-row export through a real listener (time and resident memory).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { AuditEventsPage, createPlatformClient } from '@nexgile/platform-client'
+import { AuditEventsPage, AuditFollowPage, createPlatformClient } from '@nexgile/platform-client'
 import { AUDIT_GENESIS_HASH, verifyAuditJsonl } from '@nexgile/shared/audit/chain'
 import { rowHash, type ChainRow } from '../src/audit/canonical.ts'
 import { AUDIT_EXPORTS_PER_ORG_HOUR, AUDIT_LIST_PER_ORG_MINUTE } from '../src/audit/handlers.ts'
@@ -318,6 +318,81 @@ describe('audit.list', () => {
   })
 })
 
+describe('audit.follow: what a monitoring system asks again and again', () => {
+  const follow = (who: Person, orgId: string, query: Record<string, string>, app: WorldApp = w) =>
+    app.call(who, 'GET', `/api/v1/orgs/${orgId}/audit-events/follow?${new URLSearchParams(query)}`)
+  const seqs = (body: { items: Array<{ chainSeq: number | null }> }) => body.items.map((e) => e.chainSeq)
+
+  test('page by page in the order of the chain, then only what is new; an event that comes late with an earlier time is not missed', async () => {
+    const { owner, org } = await ownOrg()
+    const now = Date.now()
+    await seed(org.id, series(now - 60_000, 25, (i) => ({ targetId: `t-${i}` })))
+    // nothing of it before the sealer gave it a place
+    const [{ n: before }] = (await w.t.admin`select count(*)::int as n from audit_events where org_id = ${org.id} and seq is not null`) as Array<{ n: number }>
+    expect((await follow(owner, org.id, {})).body.items).toHaveLength(before)
+    await sealAll(w.t.db)
+
+    const seen: Array<number | null> = []
+    let after = '0', asked = 0, more = true
+    while (more) {
+      const res = await follow(owner, org.id, { after, limit: '10' })
+      expect(res.status).toBe(200)
+      expect(AuditFollowPage.parse(res.body).items.every((e) => e.sealed)).toBe(true)
+      seen.push(...seqs(res.body))
+      ;({ more } = res.body)
+      after = String(res.body.after)
+      asked++
+    }
+    // the creation of the organisation and the 25 events, each once and in order
+    expect(seen).toEqual(Array.from({ length: 26 }, (_, i) => i + 1))
+    expect([asked, after]).toEqual([3, '26'])
+    expect((await follow(owner, org.id, { after })).body).toEqual({ items: [], after: 26, more: false })
+    expect((await follow(owner, org.id, { after: 'latest' })).body).toEqual({ items: [], after: 26, more: false })
+
+    // this one happened before all of the others, and was written after them
+    const [late] = await seed(org.id, [{ occurredAt: new Date(now - 120_000).toISOString(), action: 'org.updated', details: { fields: ['slug'] } }])
+    await sealAll(w.t.db)
+    const next = (await follow(owner, org.id, { after })).body
+    expect([next.items.map((e: { id: string }) => e.id), next.after, next.more]).toEqual([[late], 27, false])
+    expect(next.items[0]).toMatchObject({ action: 'org.updated', actor: { type: 'user' }, details: { fields: ['slug'] }, sealed: true, chainSeq: 27 })
+    // a page that ends exactly with the last row
+    expect(await follow(owner, org.id, { after: '25', limit: '2' }).then((r) => [seqs(r.body), r.body.more])).toEqual([[26, 27], false])
+  })
+
+  test('a token with audit:read follows it; other scopes, other members and other organisations do not; a bad place or limit is refused', async () => {
+    const { owner, org } = await ownOrg()
+    const viewer = await w.signIn(uniqueEmail('follow-viewer'))
+    await addMember(w, org.id, viewer, 'viewer')
+    await sealAll(w.t.db)
+    const byToken = (scopes: string[]) =>
+      w.app({ deps: { authenticator: { async authenticate() {
+        return { kind: 'api_token', tokenId: 'tok-siem', orgId: org.id, tokenKind: 'service', userId: owner.userId, scopes, serviceRole: 'admin' } as never
+      } } } }).fetch(`${BASE}/api/v1/orgs/${org.id}/audit-events/follow`)
+    const answer = await byToken(['audit:read'])
+    expect([answer.status, answer.headers.get('cache-control')]).toEqual([200, 'no-store'])
+    expect(((await answer.json()) as { items: unknown[] }).items.length).toBeGreaterThan(0)
+    expect((await byToken(['usage:read'])).status).toBe(403)
+    expect((await follow(viewer, org.id, {})).status).toBe(403)
+    expect((await follow(ctx.members.B.owner, org.id, {})).status).toBe(404)
+    const refused: Record<string, string>[] = [{ after: '-1' }, { after: 'x' }, { after: '1.5' }, { limit: '0' }, { limit: '1001' }]
+    for (const query of refused) expect([query, (await follow(owner, org.id, query)).status]).toEqual([query, 400])
+  })
+
+  test('the oldest rows are gone after the retention: the first answer begins with the oldest one kept', async () => {
+    const { owner, org } = await ownOrg()
+    await seed(org.id, series(Date.now() - 200 * DAY, 3))
+    await sealAll(w.t.db)
+    await seed(org.id, series(Date.now() - 1000, 1))
+    await sealAll(w.t.db)
+    const all = seqs((await follow(owner, org.id, {})).body)
+    expect(all).toEqual([1, 2, 3, 4, 5])
+    await w.t.admin`delete from audit_events where org_id = ${org.id} and seq < 4 and occurred_at < now() - interval '100 days'`
+    const kept = (await follow(owner, org.id, {})).body
+    expect(seqs(kept)).toEqual(all.filter((seq) => !([1, 2, 3].includes(seq!) && !seqs(kept).includes(seq))))
+    expect([seqs(kept).at(-1), kept.after]).toEqual([5, 5])
+  })
+})
+
 describe('who may read the log', () => {
   test("owners and admins list and export; editors and viewers get 403 and each refusal writes authz.denied", async () => {
     const a = ctx.orgA.id
@@ -338,6 +413,52 @@ describe('who may read the log', () => {
       await ex.text()
       expect(await deniedCount(a)).toBe(before + 2)
     }
+  })
+
+  test('an auditor reads and exports it with any role, by session and by token, and does nothing else an administrator does; taken back, the next request is refused', async () => {
+    const { owner, org } = await ownOrg()
+    const [auditor, other] = [await w.signIn(uniqueEmail('auditor')), await w.signIn(uniqueEmail('not-auditor'))]
+    for (const who of [auditor, other]) await addMember(w, org.id, who, 'viewer')
+    const change = (by: Person, who: Person, body: object) => w.call(by, 'PATCH', `/api/v1/orgs/${org.id}/members/${who.userId}`, body)
+    const membership = async (who: Person) => (await w.call(who, 'GET', '/api/v1/me')).body.memberships.find((one: { orgId: string }) => one.orgId === org.id)
+    const byToken = (scopes: string[]) =>
+      w.app({ deps: { authenticator: { async authenticate() {
+        return { kind: 'api_token', tokenId: 'tok-auditor', orgId: org.id, tokenKind: 'personal', userId: auditor.userId, scopes, serviceRole: null } as never
+      } } } }).fetch(`${BASE}/api/v1/orgs/${org.id}/audit-events`)
+
+    // nobody makes themselves one
+    expect((await change(auditor, auditor, { auditor: true })).status).toBe(403)
+    expect([(await list(auditor, org.id)).status, (await byToken(['audit:read'])).status]).toEqual([403, 403])
+
+    const given = await change(owner, auditor, { auditor: true })
+    expect([given.status, given.body.role, given.body.auditor]).toEqual([200, 'viewer', true])
+    expect(await membership(auditor)).toMatchObject({ role: 'viewer', auditor: true })
+    expect(await membership(other)).not.toHaveProperty('auditor')
+    const seen = await list(auditor, org.id)
+    expect(seen.status).toBe(200)
+    expect(seen.body.items.map((e: { action: string }) => e.action)).toContain('member.auditor_changed')
+    expect([(await byToken(['audit:read'])).status, (await byToken(['org:read'])).status]).toEqual([200, 403])
+    const file = await exportRaw(auditor, org.id, { format: 'csv', from: new Date(w.clock.now - DAY).toISOString(), to: new Date(w.clock.now + DAY).toISOString() })
+    expect(file.status).toBe(200)
+    await file.text()
+    await until(async () => (await exported(org.id)).length === 1)
+    expect((await exported(org.id))[0]!.actor_id).toBe(auditor.userId)
+    // the list of members says who it is, and still hides the addresses from them
+    const members = (await w.call(auditor, 'GET', `/api/v1/orgs/${org.id}/members`)).body.items as Array<{ userId: string; email?: string; auditor?: true }>
+    expect(members.filter((m) => m.auditor).map((m) => m.userId)).toEqual([auditor.userId])
+    expect(members.some((m) => m.userId !== auditor.userId && 'email' in m)).toBe(false)
+    expect((await w.call(auditor, 'POST', `/api/v1/orgs/${org.id}/invitations`, { email: uniqueEmail('x'), role: 'viewer' })).status).toBe(403)
+    expect((await list(other, org.id)).status).toBe(403)
+
+    // another role keeps it; the same again and a taken right are one entry each
+    expect((await change(owner, auditor, { role: 'editor', auditor: true })).body).toMatchObject({ role: 'editor', auditor: true })
+    expect((await change(owner, auditor, { auditor: false })).body).not.toHaveProperty('auditor')
+    expect([(await list(auditor, org.id)).status, (await byToken(['audit:read'])).status]).toEqual([403, 403])
+    const rows = await w.t.admin`select actor_id, target_id, details from audit_events where org_id = ${org.id} and action = 'member.auditor_changed' order by occurred_at, id`
+    expect(rows.map((row: { actor_id: string; target_id: string; details: unknown }) => [row.actor_id, row.target_id, row.details])).toEqual([
+      [owner.userId, auditor.userId, { from: false, to: true }],
+      [owner.userId, auditor.userId, { from: true, to: false }],
+    ])
   })
 
   test("an owner of organisation B gets 404 for organisation A's list and export, and nothing of A", async () => {

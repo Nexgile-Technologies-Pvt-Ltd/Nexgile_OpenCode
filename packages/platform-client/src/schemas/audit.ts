@@ -1,11 +1,14 @@
 /**
- * An organisation's audit log (PLT-10): search it, and export it as a file the desktop "Verify a file…" can check.
- * Owners and admins only (`audit.read`); API tokens need the `audit:read` scope (PLT-14).
+ * An organisation's audit log (PLT-10): search it, follow it, and export it as a file the desktop "Verify a file…" can check.
+ * For owners, admins and auditors (`audit.read`); API tokens need the `audit:read` scope (PLT-14).
  *
  * - `audit.list`: newest first (`occurredAt`, then `id`), at most 400 days at a time (the last 30 by default);
  *   `action` takes up to 20 names, each exact (`member.removed`) or a prefix (`member.*`). `from` is inclusive and
  *   `to` exclusive. Rows hold ids; `actor.displayName` is read at answer time and is null for someone who is no longer
  *   a member. `sealed` is false until the row is in the organisation's hash chain (within seconds).
+ * - `audit.follow`: for a monitoring system (SIEM) that asks again and again: the sealed rows after a place in the hash chain, oldest
+ *   first, up to 1,000 at a time. The chain only ever grows at its end, so asking with the `after` of the last answer misses
+ *   nothing and brings nothing twice.
  * - `audit.export`: the sealed rows of a range, in chain order, as JSON Lines (`application/x-ndjson`, verifiable
  *   with `verifyAuditJsonl`) or CSV (`text/csv`). One export at a time per organisation (409 `export_running`),
  *   5 an hour, at most 1,000,000 rows (409 `export_too_large`). Download it with `client.download('audit.export', …)`.
@@ -97,6 +100,24 @@ export const AuditEventItem = z.strictObject({
 
 export const AuditEventsPage = Page(AuditEventItem)
 
+/** Most rows of one answer of `audit.follow`, and how many it has without `limit`. */
+export const AUDIT_FOLLOW_MAX = 1000
+
+export const AuditFollowQuery = z.strictObject({
+  /** The place in the chain after which to read: the `after` of the last answer; 0, the default: from the oldest row kept; `latest`: only what comes from now on. */
+  after: z.union([z.literal('latest'), z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER)]).default(0),
+  limit: z.coerce.number().int().min(1).max(AUDIT_FOLLOW_MAX).default(AUDIT_FOLLOW_MAX),
+})
+
+export const AuditFollowPage = z.strictObject({
+  /** Every one with its `chainSeq`, each one more than the one before it. */
+  items: z.array(AuditEventItem).max(AUDIT_FOLLOW_MAX),
+  /** What the next call sends as `after`; the same as was sent when there was nothing new. */
+  after: z.number().int().min(0),
+  /** More rows are there already: ask again at once. Otherwise wait, for example a minute. */
+  more: z.boolean(),
+})
+
 export type AuditEventSummary = z.infer<typeof AuditEventItem>
 export type AuditListFilters = z.input<typeof AuditListQuery>
 export type AuditExportRequest = z.input<typeof AuditExportBody>
@@ -111,6 +132,17 @@ export const AUDIT_ROUTES = {
     params: OrgParams,
     query: AuditListQuery,
     response: AuditEventsPage,
+    auth: 'session_or_token',
+    scope: 'org',
+    scopes: ['audit:read'],
+  }),
+  'audit.follow': defineRoute({
+    id: 'audit.follow',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/audit-events/follow',
+    params: OrgParams,
+    query: AuditFollowQuery,
+    response: AuditFollowPage,
     auth: 'session_or_token',
     scope: 'org',
     scopes: ['audit:read'],

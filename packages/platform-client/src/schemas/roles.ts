@@ -77,9 +77,28 @@ export function roleAllows(role: OrgRole, action: string): boolean {
  */
 export const STUDIO_APPROVER_ACTIONS: readonly string[] = ['studio.entry.approve', 'studio.release.approve', 'studio.store.approve']
 
-/** `roleAllows` for a member, who may approve in Studio with any role. */
-export function memberAllows(member: { role: OrgRole; studioApprover?: boolean | undefined }, action: string): boolean {
-  return roleAllows(member.role, action) || (member.studioApprover === true && STUDIO_APPROVER_ACTIONS.includes(action))
+/**
+ * What a member of any role may do when an administrator makes them an auditor (`auditor` of a member and of a membership): read
+ * the audit log, export it, and let a program read it with an API token of theirs. For an auditor or somebody of the security
+ * team, who should change nothing.
+ */
+export const AUDITOR_ACTIONS: readonly string[] = ['audit.read']
+
+/** Who somebody is in the organisation: their role, and the rights an administrator gave them on top of it. */
+export interface MemberStanding {
+  role: OrgRole
+  studioApprover?: boolean | undefined
+  auditor?: boolean | undefined
+}
+
+/** A role alone, or a member with their extra rights. */
+export const standingOf = (who: OrgRole | MemberStanding): MemberStanding => (typeof who === 'string' ? { role: who } : who)
+
+/** `roleAllows` for a member, whose extra rights hold with any role. */
+export function memberAllows(member: MemberStanding, action: string): boolean {
+  return roleAllows(member.role, action)
+    || (member.studioApprover === true && STUDIO_APPROVER_ACTIONS.includes(action))
+    || (member.auditor === true && AUDITOR_ACTIONS.includes(action))
 }
 
 /**

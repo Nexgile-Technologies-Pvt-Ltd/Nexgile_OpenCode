@@ -2,8 +2,8 @@
 
 Who did what, when and from where in an organisation: who invited a member, changed a role, connected a repository,
 changed a secret. platform-api writes one audit event per security-relevant change, in the same transaction as the
-change (PLT-10). Owners and admins read and export their organisation's log; the platform keeps events that belong to
-no organisation (sign-ins, refusals of outsiders) in a log of its own.
+change (PLT-10). Owners, admins and the members they make [auditors](organisations-and-roles.md#auditors) read and export
+their organisation's log; the platform keeps events that belong to no organisation (sign-ins, refusals of outsiders) in a log of its own.
 
 ## How a module records an event
 
@@ -91,8 +91,9 @@ prevent changes: someone with superuser rights can still change rows; the chain 
 
 ## Who can read it
 
-Owners and admins of an organisation (`audit.read`, PLT-04), through a session or an API token with the `audit:read`
-scope (PLT-14). An editor or viewer gets 403 and someone outside the organisation 404; each refusal is itself an
+Owners and admins of an organisation (`audit.read`, PLT-04), and every member they make an
+[auditor](organisations-and-roles.md#auditors), through a session or an API token with the `audit:read`
+scope (PLT-14). Any other editor or viewer gets 403 and someone outside the organisation 404; each refusal is itself an
 `authz.denied` event. Platform events (no organisation) are in no organisation's log. Rows hold ids, never names or
 email addresses of the organisation's people: the list shows a person's current display name next to their id, and
 `null` for someone who is no longer a member, so no sealed row ever needs rewriting. An operator of Nexgile is the one
@@ -121,6 +122,39 @@ on top) and 600 a minute per organisation; answers are never cached (`Cache-Cont
 ```sh
 curl -s -b jar.txt "$BASE/api/v1/orgs/$ORG/audit-events?action=member.*&limit=10"
 ```
+
+## Following it from a monitoring system
+
+A monitoring system (SIEM: Splunk, Microsoft Sentinel, Elastic and others), or a script, follows the log with
+`GET /api/v1/orgs/:orgId/audit-events/follow` (route `audit.follow`) and an API token with the scope `audit:read`. The page Audit log
+shows the address and a call to try under **Connect a monitoring system**.
+
+| Query | Meaning |
+|---|---|
+| `after` | the place in the hash chain after which to read: the `after` of the last answer. 0, the default, is from the oldest event kept; `latest` answers no events and the place to go on from, for whoever wants only what happens from now on |
+| `limit` | 1 to 1,000 events, 1,000 by default |
+
+The answer is `{ items, after, more }`: the events as `audit.list` gives them, oldest first; the `after` of the next question; and
+whether there are more already.
+
+```sh
+after=0
+while true; do
+  answer=$(curl -fsS -H "Authorization: Bearer $NEXGILE_TOKEN" "$BASE/api/v1/orgs/$ORG/audit-events/follow?after=$after") || { sleep 60; continue; }
+  jq -c '.items[]' <<<"$answer" >> audit.jsonl
+  after=$(jq .after <<<"$answer")
+  [ "$(jq .more <<<"$answer")" = true ] || sleep 60
+done
+```
+
+- **Nothing is missed and nothing comes twice**, because the events come in the order of the chain (`chainSeq`), which only grows at
+  its end. Reading by time could miss an event: one that is committed late has an earlier `occurredAt` than what was read before.
+- An event comes when the sealer has given it its place, a few seconds after it happened.
+- Keep `after` with what you stored. If the system stops, it goes on from there when it runs again, for as long as the
+  [retention](#retention) keeps the events: the `chainSeq` of the first event is `after` + 1, and more when older events are gone already.
+- 60 calls a minute for a person or token, and 600 for the organisation, separate from the ones of the list.
+- Use a service token (**Settings**, **API tokens**) with the role Admin and only this scope: it does not depend on one person. An
+  auditor makes one of their own, which ends with their right.
 
 ## Exporting
 
@@ -301,6 +335,7 @@ audit rows until retention or OPS-07 removes them.
 | `member.domain_joined` | `user` | `role` | `member.joined` (org) | A person joined by themselves, because their confirmed address is at a domain of the organisation that lets its people join. |
 | `member.end_changed` | `user` | `from`, `to` |  | The last day of a membership was set, moved or taken away (null: none), by the actor (SGN-10). |
 | `member.studio_approver_changed` | `user` | `from`, `to` |  | An owner or admin let a member approve in Studio whatever their role, or took this away: entries of the business map, test cases, releases and apps for the store. |
+| `member.auditor_changed` | `user` | `from`, `to` |  | An owner or admin let a member read the audit log whatever their role, or took this away. |
 | `member.removed` | `user` | `role`, `reason` | `member.removed` (org) | A member was removed by an owner or admin, by the system because the last day of the membership was over (`last_day`, SGN-10), or because the company's directory switched them off (`directory`). |
 | `member.work_passed_on` | `organization` | `from_user_id`, `removed`, `projects`, `groups` |  | An owner or admin passed on what a member looks after, or looked after before they left (SGN-9): how many things of each kind and to whom, and whether the member was removed with it. |
 | `member.deputy_set` | `user` | `deputy_user_id`, `from`, `until`, `projects` |  | Somebody was made the deputy of the member (SGN-8): who, the first and the last day, and in how many projects (null: in all). The member did it, or an owner or admin for them. |

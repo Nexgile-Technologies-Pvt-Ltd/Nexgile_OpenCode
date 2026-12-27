@@ -296,6 +296,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.git.type.azureDevOps': 'thirdParty',
   'web.settings.git.type.githubOrganization': 'thirdParty',
   'web.settings.members.description': 'team',
+  'web.settings.audit.whoReads': 'team',
   'web.settings.members.lastOwner': 'team',
   'web.settings.members.removeDescription': 'team',
   'web.settings.members.seatsFull': 'team',

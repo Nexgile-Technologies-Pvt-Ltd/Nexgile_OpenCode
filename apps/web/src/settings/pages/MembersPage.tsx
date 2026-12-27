@@ -16,7 +16,8 @@
  *   **Pass on** does that for somebody who stays. A card shows what nobody looks after since somebody left, and one the
  *   connections the person was asked to look after.
  * - SGN-10 (while `specs.project_guests` is on): owners and admins set the last day of a membership (`LastDayDialog.tsx`).
- * - While Studio is on: owners and admins choose Studio approvers, members who approve there whatever their role.
+ * - Owners and admins give a member rights on top of the role (`MemberRightsDialog.tsx`): an auditor reads the audit log, and while
+ *   Studio is on, a Studio approver approves there.
  * - SGN-8 (while `specs.deputies` is on): owners and admins see who stands in for whom, and set a deputy for somebody
  *   who cannot do it themselves; everybody's own are in their account.
  */
@@ -56,9 +57,12 @@ import { formatDate } from '../format'
 import { InvitePeople } from '../invite/InvitePeople'
 import { JoinRequests } from './JoinRequests'
 import { LastDayDialog } from './LastDayDialog'
-import { approvesByRole, canInvite, inviterName, matchingMembers, mayChooseApprover, mayEndMembership, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, MEMBERS_SEARCH_MAX, MEMBERS_SEARCH_WAIT_MS, sortInvitations, removeProblem, type MembersProblem } from './members-model'
+import { MemberRightsDialog } from './MemberRightsDialog'
+import { canInvite, extraRightsFor, inviterName, matchingMembers, mayEndMembership, mayGiveRights, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, MEMBERS_SEARCH_MAX, MEMBERS_SEARCH_WAIT_MS, sortInvitations, removeProblem, type ExtraRight, type MembersProblem } from './members-model'
 
 const INVITE_HASH = '#invite'
+
+const RIGHT_NAMES: Record<ExtraRight, string> = { studioApprover: 'web.settings.members.rights.studio.is', auditor: 'web.settings.members.rights.auditor.is' }
 
 const ROLE_TONES: Record<OrgRole, string> = {
   owner: 'bg-accent-tint text-accent',
@@ -73,15 +77,15 @@ const TABLE_LAYOUT = [
   'max-lg:[&_thead]:sr-only max-lg:[&_tbody_tr]:grid max-lg:[&_tbody_tr]:grid-cols-[auto_minmax(0,1fr)]',
   'max-lg:[&_tbody_tr]:items-center max-lg:[&_tbody_tr]:p-3 max-lg:[&_td]:px-0 max-lg:[&_td]:py-1',
   'max-lg:[&_td:first-child]:col-span-full max-lg:[&_td:first-child]:pb-2',
-  // A role with whether they approve in Studio takes a line of its own, and so do the actions after it
-  'max-lg:[&_td:has(.member-approver)]:col-span-full max-lg:[&_td:has(.member-approver)~td]:col-span-full',
+  // A role with extra rights takes a line of its own, and so do the actions after it
+  'max-lg:[&_td:has(.member-rights)]:col-span-full max-lg:[&_td:has(.member-rights)~td]:col-span-full',
 ].join(' ')
 
 type Dialog =
   | { kind: 'remove'; member: Member }
   | { kind: 'pass-on'; member: Member }
   | { kind: 'last-day'; member: Member }
-  | { kind: 'approver'; member: Member }
+  | { kind: 'rights'; member: Member; offered: ExtraRight[] }
   | { kind: 'leave' }
   | { kind: 'revoke'; invitation: InvitationSummary }
   | { kind: 'link'; email: string; acceptUrl: string; emailed: boolean }
@@ -224,27 +228,32 @@ export default function MembersPage() {
     return <span className={`inline-flex rounded-full px-3 py-1 text-label-sm font-medium ${ROLE_TONES[role]}`}>{roleLabel(role)}</span>
   }
 
-  /** Below a role that does not approve in Studio: whether the member does all the same, and the way to change it. */
-  function approverPart(m: Member) {
-    const may = mayChooseApprover(org.role, m)
-    if (!may && !m.studioApprover) return null
-    const choose = () => setDialog({ kind: 'approver', member: m })
-    const button = 'inline-flex min-h-7 items-center rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground'
-    if (!m.studioApprover) return <button type="button" className={button} onClick={choose} aria-label={t('web.settings.members.approver.makeOf', { name: displayName(m) })} data-make-approver="">{t('web.settings.members.approver.make')}</button>
+  /** Below the role: the rights the member has on top of it, and the way to change them. Null: nothing to show. */
+  function rightsPart(m: Member) {
+    const offered = org.personal ? [] : extraRightsFor(m, studioOn)
+    const held = offered.filter(right => m[right])
+    const may = offered.length > 0 && mayGiveRights(org.role)
+    if (!may && held.length === 0) return null
     return (
-      <span className="inline-flex flex-wrap items-center gap-1 text-label-sm" data-member-approver="">
-        <span className="inline-flex items-center gap-1 px-2 font-medium text-accent"><ShieldCheck className="size-3.5" aria-hidden="true" />{t('web.settings.members.approver.is')}</span>
-        {may && <button type="button" className={button} onClick={choose} aria-label={t('web.settings.members.approver.endOf', { name: displayName(m) })} data-end-approver="">{t('web.settings.members.approver.end')}</button>}
-      </span>
+      <>
+        {held.map(right => (
+          <span key={right} className="inline-flex items-center gap-1 px-2 text-label-sm font-medium text-accent" data-member-has={right}>
+            <ShieldCheck className="size-3.5" aria-hidden="true" />{t(RIGHT_NAMES[right])}
+          </span>
+        ))}
+        {may && (
+          <button
+            type="button"
+            className="inline-flex min-h-7 items-center rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground"
+            onClick={() => setDialog({ kind: 'rights', member: m, offered })}
+            aria-label={t('web.settings.members.rights.openOf', { name: displayName(m) })}
+            data-member-rights=""
+          >
+            {t('web.settings.members.rights.open')}
+          </button>
+        )}
+      </>
     )
-  }
-
-  async function setApprover(member: Member, studioApprover: boolean) {
-    const updated = await platform.call('orgs.members.update', { params: { orgId: org.orgId, userId: member.userId }, body: { studioApprover } })
-    memberList.update(items => items.map(m => (m.userId === updated.userId ? updated : m)))
-    setProblem(null)
-    setNotice(t(studioApprover ? 'web.settings.members.approver.made' : 'web.settings.members.approver.ended', { name: displayName(updated) }))
-    setDialog(null)
   }
 
   const memberColumns: Column<Member>[] = [
@@ -288,8 +297,8 @@ export default function MembersPage() {
             <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2.5 size-3.5" />
           </div>
         )
-        const approver = studioOn && !org.personal && !approvesByRole(m) && approverPart(m)
-        return approver ? <div className="member-approver flex flex-wrap items-center gap-1 lg:flex-col lg:items-start">{role}{approver}</div> : role
+        const rights = rightsPart(m)
+        return rights ? <div className="member-rights flex flex-wrap items-center gap-1 lg:flex-col lg:items-start">{role}{rights}</div> : role
       },
     },
     { key: 'joined', header: t('web.settings.members.columnJoined'), wideOnly: 'lg', className: 'whitespace-nowrap text-tertiary', cell: m => formatDate(m.joinedAt, locale) ?? '' },
@@ -498,21 +507,19 @@ export default function MembersPage() {
           }}
         />
       )}
-      {dialog?.kind === 'approver' && (
-        <ConfirmDialog
-          name="studio-approver"
-          title={t(dialog.member.studioApprover ? 'web.settings.members.approver.endTitle' : 'web.settings.members.approver.makeTitle', { name: displayName(dialog.member) })}
-          description={
-            <>
-              {dialog.member.displayName && dialog.member.email && <p className="[overflow-wrap:anywhere]">{dialog.member.email}</p>}
-              <p>{dialog.member.studioApprover ? t('web.settings.members.approver.endAbout') : t('web.settings.members.approver.makeAbout', { role: roleLabel(dialog.member.role) })}</p>
-            </>
-          }
-          confirmLabel={t(dialog.member.studioApprover ? 'web.settings.members.approver.end' : 'web.settings.members.approver.makeConfirm')}
-          busyLabel={t('web.settings.members.approver.saving')}
-          describe={membersProblem}
+      {dialog?.kind === 'rights' && (
+        <MemberRightsDialog
+          orgId={org.orgId}
+          member={dialog.member}
+          name={displayName(dialog.member)}
+          offered={dialog.offered}
           onClose={() => setDialog(null)}
-          onConfirm={() => setApprover(dialog.member, !dialog.member.studioApprover)}
+          onSaved={(updated) => {
+            memberList.update(items => items.map(m => (m.userId === updated.userId ? updated : m)))
+            setProblem(null)
+            setNotice(t('web.settings.members.rights.saved', { name: displayName(updated) }))
+            setDialog(null)
+          }}
         />
       )}
       {dialog?.kind === 'remove' && !handover && (

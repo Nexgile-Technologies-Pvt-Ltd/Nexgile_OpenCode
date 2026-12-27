@@ -40,7 +40,8 @@
  * (`handover-routes.ts`), a member without the role for it as well as somebody who is no member (`decideHandover`).
  *
  * A member whom an administrator lets approve in Studio (`memberships.studio_approver`) has the actions of
- * `STUDIO_APPROVER_ACTIONS` with any role (`memberAllows`, policy.ts).
+ * `STUDIO_APPROVER_ACTIONS` with any role, and an auditor (`memberships.auditor`) those of `AUDITOR_ACTIONS` (`memberAllows`,
+ * policy.ts).
  *
  * A role on a part of a project (SGN-7, docs/adr/0027-project-areas.md) counts only on the routes of `area-routes.ts`:
  * the resolver of a project's object gives it there (`OrgTx.areasOf`) and answers 404 anywhere else.
@@ -269,6 +270,7 @@ export async function decide(
   let suspended = false
   let personal = false
   let studioApprover = false
+  let auditor = false
   // OPS-07: `org.restore` is the one action on a deleted organisation (its handler checks hardDeleteAfter); for every
   // other action a deleted organisation is not found.
   const deletedToo = action === 'org.restore'
@@ -283,8 +285,8 @@ export async function decide(
   } else {
     // A person, or a personal token: the owner's current role, so a demoted or removed person's token loses rights at once.
     // `sso_provider_id`: the organisation's active provider when it is enforced (PLT-18; at most one is active).
-    const rows = await tx.named('authz.membership')<{ role: OrgRole; studio_approver: boolean; suspended: boolean; personal: boolean; slug: string; sso_provider_id: string | null }>`
-      select m.role, m.studio_approver, o.suspended_at is not null as suspended, o.personal, o.slug,
+    const rows = await tx.named('authz.membership')<{ role: OrgRole; studio_approver: boolean; auditor: boolean; suspended: boolean; personal: boolean; slug: string; sso_provider_id: string | null }>`
+      select m.role, m.studio_approver, m.auditor, o.suspended_at is not null as suspended, o.personal, o.slug,
         (select p.id from org_identity_providers p where p.org_id = o.id and p.state = 'active' and p.enforced) as sso_provider_id
       from memberships m join organizations o on o.id = m.org_id
       where m.org_id = ${target.orgId} and m.user_id = ${userId} and (m.ends_at is null or m.ends_at > now()) and (o.deleted_at is null or ${deletedToo})`
@@ -292,6 +294,7 @@ export async function decide(
     suspended = rows[0]?.suspended === true
     personal = rows[0]?.personal === true
     studioApprover = rows[0]?.studio_approver === true
+    auditor = rows[0]?.auditor === true
     const providerId = rows[0]?.sso_provider_id
     const subject = ssoSubject(principal)
     if (role && !suspended && providerId && subject && subject.identityProviderId !== providerId && !options.ssoEnforcementOff) {
@@ -310,7 +313,7 @@ export async function decide(
   const scopes = scopesOf(principal)
   // Rights are the intersection: the role must allow the action and a scope must cover it.
   if (scopes && !scopesCover(scopes, action)) return denied('scope', 403)
-  if (memberAllows({ role, studioApprover }, action)) return allowed(role)
+  if (memberAllows({ role, studioApprover, auditor }, action)) return allowed(role)
   const resource = target.resource
   if (!resource) return denied(POLICY[action] === 'resource' ? 'resource' : 'role', 403)
   if (resource.orgId !== target.orgId) return denied('resource', 404)

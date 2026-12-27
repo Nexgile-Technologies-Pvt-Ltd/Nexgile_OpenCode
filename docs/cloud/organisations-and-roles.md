@@ -21,7 +21,8 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `org.delete`, `org.restore` (a deleted organisation, before its `hardDeleteAfter`; OPS-07), `org.transfer` | ✓ | | | |
 | `member.invite`, `member.remove`, `member.role.update` | ✓ | ✓ (not to or from owner) | | |
 | `guest.manage` (see every guest, end their access, set the rules for them; SGN-2, [../specs/guests.md](../specs/guests.md)) | ✓ | ✓ | | |
-| `git.installation.manage`, `secret.org.manage`, `audit.read`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
+| `git.installation.manage`, `secret.org.manage`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
+| `audit.read` (read and export the audit log, [audit-log.md](audit-log.md)) | ✓ | ✓ | auditor | auditor |
 | `knowledge.connect` (connect the organisation's document systems, and check, pause and remove a connection; SRC-2) | ✓ | ✓ | | |
 | `org.export` (download the organisation's data; OPS-07) | ✓ | ✓ | | |
 | `automations.pause` (Pause all automations of the organisation, and Resume; SAG-04) | ✓ | ✓ | | |
@@ -43,7 +44,8 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
 | `automations.read`, `automations.manage` (a project's automations: every project role reads them, Editor and above manage them; SAG-04) | resource grant only | | | |
 
-"approver": only when an administrator made the member a [Studio approver](#studio-approvers).
+"approver": only when an administrator made the member a [Studio approver](#studio-approvers). "auditor": only when an
+administrator made them an [auditor](#auditors).
 
 Who gets the two workspace grants, and why, is in [workspaces-and-runners.md](workspaces-and-runners.md#who-may-connect-and-why).
 
@@ -52,25 +54,42 @@ cell. Clients cannot import the server, so `ROLE_ACTIONS` in `packages/platform-
 ✓ cells for them (the web app hides what a role cannot use); `src/authz/__tests__/role-actions.test.ts` fails when the
 two differ. Only `authorize()` decides; the client table only hides buttons.
 
-### Studio approvers
+### Extra rights
+
+Some people need one right of an administrator and should have none of the others. So an owner or admin can give a member of
+any role an extra right: on the page **Members**, **Extra rights** below the member's role. The route is
+`PATCH /api/v1/orgs/:orgId/members/:userId`, with `studioApprover` or `auditor`.
+
+- Everybody sees in the list of members who has one. Whoever has it by the role, an owner or admin, is not offered it.
+- A change holds from the next request on and is in the audit log (`member.studio_approver_changed`, `member.auditor_changed`).
+  The right stays when the role changes, and goes with the membership.
+- A personal API token of the person has it too, when its scopes cover it. An app connected to their account never gets one,
+  because no scope of an app covers these actions.
+
+`memberAllows()` in `apps/platform-api/src/authz/policy.ts` decides it for `authorize()` and for Studio, and
+`memberAllows()` of the client hides the pages and buttons.
+
+#### Studio approvers
 
 Whoever answers for a decision is often nobody who should invite people, read the audit log or connect Git: a head of
-finance, a quality manager, a risk officer. So an owner or admin can make any member a Studio approver: on the page
-**Members**, **Make Studio approver** below the member's role, and **Take back** later. The page has it only while Studio
-is on for the organisation. The route is `PATCH /api/v1/orgs/:orgId/members/:userId` with `studioApprover`, the column
-`memberships.studio_approver`.
+finance, a quality manager, a risk officer. The right **Approve in Studio** (column `memberships.studio_approver`) is offered while
+Studio is on for the organisation.
 
 - With it, an editor or a viewer has the three actions of `STUDIO_APPROVER_ACTIONS`: they decide about entries of the
   business map and test cases, approve or refuse a release, and approve apps for the store. They read the locked test
   cases, can own a map entry or a set of cases, are told of a release that waits, and find it on their page Home.
 - It gives nothing else. A release is still signed by an owner or admin, and whoever edited a version still cannot
-  approve its release.
-- Everybody sees it in the list of members and among the approvers of a release. The change is in the audit log
-  (`member.studio_approver_changed`), holds from the next request on, stays when the role changes, and goes with the
-  membership. What the person approved before stays approved.
+  approve its release. What the person approved stays approved when the right is taken back.
 
-`memberAllows()` in `apps/platform-api/src/authz/policy.ts` decides it for `authorize()` and for Studio, and
-`memberAllows()` of the client hides the buttons.
+#### Auditors
+
+An auditor, a data protection officer or somebody of the security team reads what happened and should change nothing. The right
+**Read the audit log** (column `memberships.auditor`) gives the one action of `AUDITOR_ACTIONS`, `audit.read`:
+
+- The page **Audit log** with every entry, its filters and its details, and the export.
+- An API token of theirs with the scope `audit:read`, with which a monitoring system reads the log ([api-tokens.md](api-tokens.md)).
+- It gives nothing else: a viewer who is an auditor still sees no email address in the list of members, and no other page of
+  an administrator.
 
 Rules that depend on the person acted on are checked by the handlers after `authorize()` allowed the action:
 

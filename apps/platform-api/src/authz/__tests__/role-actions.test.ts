@@ -4,9 +4,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import {
-  memberAllows as clientMemberAllows, ORG_ROLES, PERSONAL_SPACE_BLOCKED_ACTIONS, personalSpaceAllows, ROLE_ACTIONS, roleAllows as clientRoleAllows, STUDIO_APPROVER_ACTIONS,
+  AUDITOR_ACTIONS, memberAllows as clientMemberAllows, ORG_ROLES, PERSONAL_SPACE_BLOCKED_ACTIONS, personalSpaceAllows, ROLE_ACTIONS, roleAllows as clientRoleAllows, STUDIO_APPROVER_ACTIONS,
 } from '@nexgile/platform-client'
-import { ACTIONS } from '../actions.ts'
+import { ACTIONS, type Action } from '../actions.ts'
 import { actionsOfRole, memberAllows, roleAllows } from '../policy.ts'
 
 describe('ROLE_ACTIONS (client) and POLICY (server)', () => {
@@ -27,15 +27,20 @@ describe('ROLE_ACTIONS (client) and POLICY (server)', () => {
   })
 })
 
-describe('STUDIO_APPROVER_ACTIONS', () => {
-  test('a member whom an administrator lets approve gets these actions on top of the role, and nothing else', () => {
-    expect([...STUDIO_APPROVER_ACTIONS]).toEqual(['studio.entry.approve', 'studio.release.approve', 'studio.store.approve'])
+const EXTRA_RIGHTS: { right: 'studioApprover' | 'auditor'; actions: readonly string[]; are: Action[] }[] = [
+  { right: 'studioApprover', actions: STUDIO_APPROVER_ACTIONS, are: ['studio.entry.approve', 'studio.release.approve', 'studio.store.approve'] },
+  { right: 'auditor', actions: AUDITOR_ACTIONS, are: ['audit.read'] },
+]
+
+describe.each(EXTRA_RIGHTS)('the extra right $right', ({ right, actions, are }) => {
+  test('a member to whom an administrator gives it has these actions on top of the role, and nothing else', () => {
+    expect([...actions]).toEqual([...are])
     for (const role of ORG_ROLES) {
       for (const action of ACTIONS) {
-        const expected = roleAllows(role, action) || STUDIO_APPROVER_ACTIONS.includes(action)
-        expect([role, action, memberAllows({ role, studioApprover: true }, action)]).toEqual([role, action, expected])
-        expect([role, action, clientMemberAllows({ role, studioApprover: true }, action)]).toEqual([role, action, expected])
-        for (const member of [{ role }, { role, studioApprover: false }]) {
+        const expected = roleAllows(role, action) || actions.includes(action)
+        expect([role, action, memberAllows({ role, [right]: true }, action)]).toEqual([role, action, expected])
+        expect([role, action, clientMemberAllows({ role, [right]: true }, action)]).toEqual([role, action, expected])
+        for (const member of [{ role }, { role, [right]: false }]) {
           expect(memberAllows(member, action)).toBe(roleAllows(role, action))
           expect(clientMemberAllows(member, action)).toBe(roleAllows(role, action))
         }
@@ -44,7 +49,7 @@ describe('STUDIO_APPROVER_ACTIONS', () => {
   })
 
   test('Owners and Admins have them by their role; Editors and Viewers do not', () => {
-    for (const action of ACTIONS.filter(a => STUDIO_APPROVER_ACTIONS.includes(a))) expect(ORG_ROLES.filter(role => roleAllows(role, action))).toEqual(ORG_ROLES.filter(role => role === 'owner' || role === 'admin'))
+    for (const action of ACTIONS.filter(a => actions.includes(a))) expect(ORG_ROLES.filter(role => roleAllows(role, action))).toEqual(ORG_ROLES.filter(role => role === 'owner' || role === 'admin'))
   })
 })
 

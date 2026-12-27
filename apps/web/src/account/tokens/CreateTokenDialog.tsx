@@ -12,7 +12,7 @@
  */
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ApiTokenScope, ApiTokenScopeInfo, OrgRole } from '@nexgile/platform-client'
+import type { ApiTokenScope, ApiTokenScopeInfo, MemberStanding, OrgRole } from '@nexgile/platform-client'
 import { KeyRound, LockKeyhole } from 'lucide-react'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -48,8 +48,8 @@ export interface CreateTokenDialogProps {
    * sentences then read as that space's (ADR 0014). On a space's page `SpaceWording` already does that.
    */
   space?: { personal?: boolean }
-  /** The person's role there (WEB-18: the token's own role): scopes above it are disabled. */
-  role: OrgRole
+  /** The person's role there, with their extra rights (WEB-18: the token's own role): scopes above it are disabled. */
+  role: OrgRole | MemberStanding
   /** The scopes to choose from (default: all of them); a guest is offered those that reach something of their project. */
   scopes?: readonly ApiTokenScopeInfo[]
   /** What a disabled scope says (default: "Your role does not allow this."). */

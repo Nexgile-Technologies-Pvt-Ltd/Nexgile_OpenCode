@@ -19,6 +19,8 @@ export const MembershipItem = z.strictObject({
   personal: z.literal(true).optional(),
   /** Present when an administrator lets the person approve in Studio, whatever their role (`STUDIO_APPROVER_ACTIONS`). */
   studioApprover: z.literal(true).optional(),
+  /** Present when an administrator lets the person read the audit log, whatever their role (`AUDITOR_ACTIONS`). */
+  auditor: z.literal(true).optional(),
 })
 
 /** What a person mostly does. It decides what their home page shows first, and gives no rights. */

@@ -118,6 +118,18 @@ describe('the form', () => {
     expect(createTokenBody(initialTokenForm(), 'owner', NOW)).toBeNull()
   })
 
+  test("an auditor has the audit log's scope with any role, and no other scope more", () => {
+    for (const role of ['editor', 'viewer'] as const) {
+      const more = API_TOKEN_SCOPES.filter(info => scopeAllowed(info, { role, auditor: true }) && !scopeAllowed(info, role))
+      expect(more.map(info => info.scope)).toEqual(['audit:read'])
+      expect(scopeAllowed(more[0]!, { role, auditor: false })).toBe(false)
+    }
+    const values = { name: 'SIEM', scopes: ['audit:read' as const], expiry: { kind: 'days' as const, days: 90 } }
+    expect(createTokenBody(values, { role: 'viewer', auditor: true }, NOW)).toEqual({ name: 'SIEM', scopes: ['audit:read'], expiresInDays: 90 })
+    const places = tokenPlaces([{ orgId: 'o1', name: 'Acme', role: 'viewer', auditor: true }, { orgId: 'o2', name: 'Globex', role: 'viewer' }], [])
+    expect(places.map(place => place.auditor === true)).toEqual([true, false])
+  })
+
   test('scope groups follow the areas, each scope once', () => {
     const groups = scopeGroups()
     expect(groups.map(g => g.area)).toEqual(['organization', 'members', 'repositories', 'workspaces', 'audit', 'usage', 'specs'])
