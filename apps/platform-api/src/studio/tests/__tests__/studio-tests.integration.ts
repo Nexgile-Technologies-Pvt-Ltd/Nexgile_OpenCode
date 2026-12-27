@@ -377,6 +377,8 @@ describe('who was right', () => {
     expect(await decide({ revision: 1, who: 'person', said: 3 })).toMatchObject({ status: 400, details: { field: 'said' } })
     expect(await decide({ revision: 1, who: 'other' })).toMatchObject({ status: 400, details: { field: 'right' } })
     expect(await decide({ revision: 1, who: 'other', right: { colour: 'red' } })).toMatchObject({ status: 400, details: { field: 'right' }, message: '"colour" is nothing that is decided here.' })
+    // a value that the field can never have would be a test that fails for ever
+    for (const right of [{ allowed: 'maybe' }, { allowed: true, reason: 7 }]) expect(await decide({ revision: 1, who: 'other', right })).toMatchObject({ status: 400, details: { field: 'right' }, message: expect.stringMatching(/^"(allowed|reason)": /) })
     await s.keep(id, set.id, lines('6.000,00;bezahlt;nein;16.02.2027;X\n'))
     expect(await decide({ revision: 2, who: 'person' })).toMatchObject({ status: 400, details: { field: 'said' } })
     // two people at once: one of them hears that the other was first

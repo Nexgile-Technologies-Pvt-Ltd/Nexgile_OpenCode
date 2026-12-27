@@ -9,7 +9,7 @@ import {
   checkReading, dayOfTest, fieldPlaces, guessWriting, isChangedByHand, oldTests, PastReadingSchema, proposeReading, readPastCases, readPastFile, remakeTests, ruleRunner, testedOf, testOfPastCase, untouched, withRemade,
   type CharacterSet, type PastCase, type PastFile, type PastReading, type PersonalFinder, type RuleRun, type Separator, type Unusable,
 } from '@nexgile/agent-spec/make-tests'
-import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import { checkData, type AgentPackage, type PackageTest } from '@nexgile/agent-spec/schema'
 import { STUDIO_TESTS_LIMITS as L, type StudioPastLooked, type StudioPastSample, type StudioTested, type StudioTestResults, type StudioTests, type StudioTestsMade } from '@nexgile/platform-client'
 import { findInText } from '@nexgile/shared/personal-data'
 
@@ -123,6 +123,11 @@ function problemOf(pkg: AgentPackage, tests: StudioTested, decision: Fields): st
   if (!tested) return `The package has no ${tests.kind} "${tests.id}" now.`
   const unknown = Object.keys(decision).find((name) => !Object.hasOwn(tested.decision.properties, name))
   if (unknown !== undefined) return `"${unknown}" is nothing that is decided here.`
+  // as for a decision in a file: a test that expects "maybe" of a yes or no would fail for ever
+  for (const [name, value] of Object.entries(decision)) {
+    const [bad] = checkData(tested.decision.properties[name]!, value)
+    if (bad) return `"${[name, ...bad.path].join('.')}": ${bad.message}`
+  }
   if (!testOf(pkg, tests, { id: '0'.repeat(16), input: {}, start: null, day: null, right: decision })) return 'Nothing in this decision can be compared.'
   return null
 }
