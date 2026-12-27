@@ -221,6 +221,9 @@ describe('the pending list', () => {
 
   test('empty, loading, and one pending', () => {
     expect(textOf(render(<SuggestionsPanelView {...props({ pending: [] })} />))).toContain('No pending suggestions.')
+    const compact = textOf(render(<SuggestionsPanelView {...props({ pending: [], compactEmpty: true })} />))
+    expect(compact).toContain('No pending suggestions.')
+    expect(compact).not.toContain('0 pending suggestions')
     expect(textOf(render(<SuggestionsPanelView {...props({ pending: [], status: 'loading' })} />))).toContain('Loading suggestions…')
     expect(textOf(render(<SuggestionsPanelView {...props({ pending: [record(1)] })} />))).toContain('1 pending suggestion ')
   })

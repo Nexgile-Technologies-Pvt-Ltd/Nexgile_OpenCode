@@ -79,21 +79,20 @@ describe('POST /mcp before the tools', () => {
     expect(gone.headers.get('access-control-allow-origin')).toBe(INSPECTOR)
   })
 
-  test('the 601st request in a minute from one address answers 429 before its token is looked at', async () => {
-    for (let i = 0; i < MCP_REQUESTS_PER_IP_PER_MINUTE; i++) {
-      const res = await s.request({ socketIp: '10.0.0.7' })
-      expect(res.status).toBe(200)
-    }
-    expect(s.verified.length).toBe(MCP_REQUESTS_PER_IP_PER_MINUTE)
+  test('the request past the limit of an address in a minute answers 429 before its token is looked at', async () => {
+    // a GET counts for the address and stops before the token, so no other limit answers here
+    for (let i = 1; i < MCP_REQUESTS_PER_IP_PER_MINUTE; i++) await s.request({ method: 'GET', socketIp: '10.0.0.7' })
+    expect((await s.request({ socketIp: '10.0.0.7' })).status).toBe(200)
+    expect(s.verified.length).toBe(1)
     const refused = await s.request({ socketIp: '10.0.0.7' })
     expect(refused.status).toBe(429)
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0)
-    expect(s.verified.length).toBe(MCP_REQUESTS_PER_IP_PER_MINUTE)
+    expect(s.verified.length).toBe(1)
     // another address is not affected
     expect((await s.request({ socketIp: '10.0.0.8' })).status).toBe(200)
   })
 
-  test('with bad tokens the lookups stop long before the per-address limit (HND-06 counts failures), and the 601st is refused here', async () => {
+  test('with bad tokens the lookups stop long before the per-address limit (HND-06 counts failures), and the one past it is refused here', async () => {
     const bad = `Bearer ${newCredential('access')}`
     let lastStatus = 0
     for (let i = 0; i <= MCP_REQUESTS_PER_IP_PER_MINUTE; i++) lastStatus = (await s.request({ socketIp: '10.0.0.9', headers: { authorization: bad } })).status

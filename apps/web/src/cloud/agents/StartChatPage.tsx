@@ -4,7 +4,7 @@
  * changed. With words from the first page (`home/draft.ts`) it starts at once, unless they are about code and nobody said
  * which. Until the runner has the message the page shows how far it is; then the tab goes on to the chat itself.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Check, FileText, GitBranch, LoaderCircle } from 'lucide-react'
 import { createIdempotencyKey } from '@nexgile/platform-client'
@@ -24,7 +24,9 @@ import { defaultSettings, keepLimit } from './chat-settings'
 import { CHAT_STEPS, type ChatRequest, type ChatStartState } from './chat-start'
 import { chatDeps, starter } from './chat-launch'
 import { CodePicker } from './CodePicker'
+import { NoModelNote, useMissingModel } from './NoModelNote'
 import { isPersonalWorkspace } from './personal-workspace'
+import { isUnused } from './unused-workspace'
 import { workspaceWith, type ChatRepository } from './repository-search'
 import { useChatFiles } from './use-chat-files'
 import { useWorkspaces } from './workspaces-store'
@@ -38,7 +40,7 @@ const STEP_WORDS = {
 /** With a repository the runner's step ends once the code is there. */
 const CODE_STEP = { name: 'cloud.start.steps.code', does: 'cloud.start.steps.codeDoes' } as const
 
-export function PreparingChat({ state, orgSlug, onRetry, onChange }: { state: ChatStartState; orgSlug: string; onRetry(): void; onChange(): void }) {
+export function PreparingChat({ state, orgSlug, note, onRetry, onChange }: { state: ChatStartState; orgSlug: string; note?: ReactNode; onRetry(): void; onChange(): void }) {
   const { t } = useTranslation()
   const at = state.href ? CHAT_STEPS.length : CHAT_STEPS.indexOf(state.step)
   const { problem, request: { repository, files, text } } = state
@@ -71,6 +73,7 @@ export function PreparingChat({ state, orgSlug, onRetry, onChange }: { state: Ch
           })}
         </ol>
         <p role="status" className="sr-only">{problem ? '' : t('cloud.start.now', { step: t(wordsOf(state.step).name) })}</p>
+        {!problem && note}
         {problem && !problem.silent && (
           <>
             <Notice>{t(problem.key, problem.values)}{problem.usageLink && <> <ShellLink href={usagePath(orgSlug)} className="font-medium underline">{t('cloud.start.usage')}</ShellLink></>}</Notice>
@@ -95,7 +98,7 @@ export default function StartChatPage() {
   const owner = `${userId}/${orgId}`
   const state = useSyncExternalStore(starter.subscribe, starter.getSnapshot, starter.getSnapshot)
   const started = state?.request.owner === owner && !state.request.fromHome ? state : null
-  const workspaces = useWorkspaces(orgId).items
+  const { items: workspaces, status: known } = useWorkspaces(orgId)
   const [text, setText] = useState('')
   const [repository, setRepository] = useState<ChatRepository | null>(null)
   const [isCodeOpen, setCodeOpen] = useState(false)
@@ -103,6 +106,14 @@ export default function StartChatPage() {
   const files = useChatFiles()
   const setFiles = files.set
   const box = useRef<HTMLTextAreaElement>(null)
+  // Kept from before the start, which makes the place and wakes it up
+  const [isFirstChat, setFirstChat] = useState<boolean | null>(null)
+  if (isFirstChat === null && known === 'ready' && userId) setFirstChat(!workspaces.some(ws => isPersonalWorkspace(ws, userId) && !isUnused(ws)))
+  const noModel = useMissingModel(orgId, isFirstChat === true)
+  const isWithoutModel = useRef(false)
+  useEffect(() => {
+    isWithoutModel.current = noModel !== null
+  }, [noModel])
 
   const deps = useMemo(() => chatDeps(orgId, slug, userId!, mayStart && creationOn), [orgId, slug, userId, mayStart, creationOn])
 
@@ -140,7 +151,7 @@ export default function StartChatPage() {
       if (now && !now.href && !now.problem) return
       stop()
       if (!now || document.querySelector('[data-chat-start-page]')) return
-      if (now.href) toast.success(t('cloud.start.ready'), { duration: Infinity, action: { label: t('cloud.start.open'), onClick: () => window.location.assign(now.href!) } })
+      if (now.href) toast.success(t(isWithoutModel.current ? 'cloud.start.readyNoModel' : 'cloud.start.ready'), { duration: Infinity, action: { label: t('cloud.start.open'), onClick: () => window.location.assign(now.href!) } })
       else toast.error(t('cloud.start.failed'))
     })
   }, [t])
@@ -158,7 +169,9 @@ export default function StartChatPage() {
         <>
           <h1 ref={heading} tabIndex={-1} className="sr-only">{t('cloud.start.title')}</h1>
           <PreparingChat
-            state={started} orgSlug={slug} onRetry={() => starter.begin(started.request, deps)}
+            state={started} orgSlug={slug}
+            note={noModel && <NoModelNote orgSlug={slug} mayConnect={canInstallApp(role)} {...noModel}>{t('cloud.start.noModel.waits')}</NoModelNote>}
+            onRetry={() => starter.begin(started.request, deps)}
             onChange={() => {
               edit(started.request)
               setSettings(started.request.settings)
@@ -211,6 +224,7 @@ export default function StartChatPage() {
               </div>
             </form>
           )}
+          {mayStart && noModel && <NoModelNote orgSlug={slug} mayConnect={canInstallApp(role)} {...noModel} />}
         </>
       )}
     </div>

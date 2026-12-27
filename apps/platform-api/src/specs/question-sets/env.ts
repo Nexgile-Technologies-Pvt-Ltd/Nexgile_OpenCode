@@ -26,7 +26,7 @@ export interface QuestionSetsEnv {
   notifier: SpecsNotifier
   guests: GuestsEnv
   /** 429 past the invitations an organisation sends to people outside it. */
-  countInvitation: (orgId: string) => Promise<void>
+  countInvitation: (tx: OrgTx) => Promise<void>
   openPoints: OpenPointsEnv
   suggestions: SuggestionsEnv
   /** `specs.question_sets`, for a person or an organisation. */
@@ -48,7 +48,7 @@ export function questionSetsEnv(deps: AppDeps, ctx?: RequestContext): QuestionSe
     logger: deps.logger,
     notifier: createSpecsNotifier(deps.notifier),
     guests: { db: deps.db, now: deps.now, specs, audit: deps.auditSink, quotas: deps.usage.quotas, notices: { notifier: deps.notifier, publicUrl: deps.config.publicUrl } },
-    countInvitation: (orgId) => countInvitation(deps, orgId),
+    countInvitation: (tx) => countInvitation(deps, tx),
     openPoints: openPointsEnv(deps),
     suggestions: suggestionsEnv(deps),
     isOn: (who) => questionSetsOn(deps.flags, who.orgId, who.userId),

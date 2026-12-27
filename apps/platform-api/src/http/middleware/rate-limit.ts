@@ -3,6 +3,7 @@
  * Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`; a refusal is 429 `rate_limited`
  * with `Retry-After`. The store is behind `RateLimitStore`: `MemoryRateLimitStore` here, PostgreSQL in PLT-02.
  */
+import { createHash } from 'node:crypto'
 import type { AnyRouteDef } from '@nexgile/platform-client'
 import type { MiddlewareHandler } from 'hono'
 import type { AppEnv, Principal } from '../context.ts'
@@ -170,6 +171,30 @@ export function scaledRateLimitStore(store: RateLimitStore, factor: number): Rat
     factor,
     hit: (key, limit, windowSeconds) => store.hit(key, limit * factor, windowSeconds),
     peek: (key, limit, windowSeconds) => store.peek(key, limit * factor, windowSeconds),
+  }
+}
+
+/**
+ * Refused bearer tokens of one address (`addressKey`), at most `limit` in a minute. Somebody who guesses sends another token
+ * each time, so each different one counts once for the address, whose bearer requests are all refused past the limit. A
+ * program that goes on with one token that ran out guesses nothing: past the limit that token alone is refused, unread,
+ * and everybody else behind the address works on.
+ */
+export function failedTokens(store: RateLimitStore, addressKey: string, limit: number, token: string) {
+  const tokenKey = `${addressKey}|token:${createHash('sha256').update(token).digest('hex').slice(0, 32)}`
+  return {
+    /** The limit that refuses this request before its token is read, or null. */
+    async blocked(): Promise<RateLimitResult | null> {
+      for (const key of [addressKey, tokenKey]) {
+        const result = await store.peek(key, limit, 60)
+        if (!result.allowed) return result
+      }
+      return null
+    },
+    async count(): Promise<void> {
+      await store.hit(tokenKey, limit, 60)
+      if ((await store.hit(`${tokenKey}|once`, 1, 60)).allowed) await store.hit(addressKey, limit, 60)
+    },
   }
 }
 

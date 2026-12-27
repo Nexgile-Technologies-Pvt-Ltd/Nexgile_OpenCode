@@ -25,8 +25,8 @@ import { ApiError, toErrorResponse } from '../http/errors.ts'
 import { CORS_EXPOSED_HEADERS } from '../http/middleware/security-headers.ts'
 
 export const MCP_ROUTE_ID = 'mcp.post'
-/** Requests a minute from one address, before the token is looked at (step 2.3). */
-export const MCP_REQUESTS_PER_IP_PER_MINUTE = 600
+/** Requests a minute from one address, before the token is looked at (step 2.3): of all the coding agents in an office. Each person and token has a limit of its own. */
+export const MCP_REQUESTS_PER_IP_PER_MINUTE = 6_000
 /** Seconds a client waits while the kill switch is off. */
 export const MCP_DISABLED_RETRY_AFTER_SECONDS = 60
 /** Headers a browser-based MCP client sends (MCP streamable HTTP transport). */

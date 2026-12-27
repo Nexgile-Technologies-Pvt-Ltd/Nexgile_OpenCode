@@ -29,11 +29,23 @@ describe('what a text holds', () => {
     expect(readAddresses('Priya')).toEqual({ found: [], rest: 'Priya' })
     for (const nothing of ['', '  ', ',;\n']) expect(readAddresses(nothing)).toEqual({ found: [], rest: '' })
   })
-  test('each address once, whatever its case, and no more than may be sent in an hour', () => {
+  test('the rows of a sheet: the address of each, with the other columns left out and the heading too', () => {
+    const lena = { email: 'lena@acme.test', name: null }
+    expect(readAddresses('First name\tLast name\tEmail\tDepartment\r\nLena\tFischer\tlena@acme.test\tSales\r\nPriya\tShah\tpriya@acme.test\tIT')).toEqual({ found: [lena, { email: 'priya@acme.test', name: null }], rest: '' })
+    for (const csv of ['Name;E-Mail\nLena Fischer;lena@acme.test', '"Name","Email"\n"Lena Fischer","lena@acme.test"', 'Lena Fischer\tlena@acme.test']) {
+      expect([csv, readAddresses(csv)]).toEqual([csv, { found: [{ email: 'lena@acme.test', name: 'Lena Fischer' }], rest: '' }])
+    }
+    // a row whose address is broken, or that has none, stays with the person who pasted it
+    expect(readAddresses('Lena,lena@acme.test\nPriya,priya@acme\nOtto,\nAda,ada@acme.test')).toEqual({ found: [{ email: 'lena@acme.test', name: 'Lena' }, { email: 'ada@acme.test', name: 'Ada' }], rest: 'Priya,priya@acme, Otto,' })
+    // lines of a mail program are no sheet
+    expect(readAddresses('a@acme.test, b@acme.test,\nc@acme.test,').found).toEqual(at('a@acme.test', 'b@acme.test', 'c@acme.test'))
+    expect(readAddresses('Shah, Priya <priya@acme.test>\nFischer, Lena <lena@acme.test>').found).toEqual([{ email: 'priya@acme.test', name: 'Priya Shah' }, { email: 'lena@acme.test', name: 'Lena Fischer' }])
+  })
+  test('each address once, whatever its case, and no more than one press sends', () => {
     expect(withAddresses(at('a@acme.test'), at('A@ACME.test', 'b@acme.test', 'b@acme.test'))).toEqual({ addresses: at('a@acme.test', 'b@acme.test'), over: [] })
     const many = at(...Array.from({ length: INVITE_AT_ONCE + 2 }, (_, i) => `p${i}@acme.test`))
     const { addresses, over } = withAddresses([], many)
-    expect([addresses.length, over.map(({ email }) => email)]).toEqual([INVITE_AT_ONCE, ['p20@acme.test', 'p21@acme.test']])
+    expect([addresses.length, over.map(({ email }) => email)]).toEqual([INVITE_AT_ONCE, [`p${INVITE_AT_ONCE}@acme.test`, `p${INVITE_AT_ONCE + 1}@acme.test`]])
   })
   test('a first name only where the address says one', () => {
     const name = (email: string, beside: string | null = null) => firstNameOf({ email, name: beside })
@@ -68,6 +80,17 @@ describe('one call for each', () => {
     const result = await inviteAll(form({ 'b@x.test': failed('already', 'email') }), at('a@x.test', 'b@x.test', 'c@x.test'), options)
     expect(result.sent.map(({ email }) => email)).toEqual(['a@x.test', 'c@x.test'])
     expect([result.kept, result.stopped]).toEqual([[{ email: 'b@x.test', name: null, problem: { key: 'already', field: 'email' } }], null])
+  })
+  test('the limit of a minute is waited out, and the same address is sent again; the limit of an hour stops it', async () => {
+    const pauses: number[] = []
+    const pause = (seconds: number) => { pauses.push(seconds); return Promise.resolve() }
+    const limited = (retryAfterSeconds: number): InviteOutcome => ({ kind: 'failed', problem: { key: 'limited', retryAfterSeconds } })
+    const answers = [invited('a@x.test'), limited(41), invited('b@x.test'), limited(2_400)]
+    const asked: string[] = []
+    const submit = ({ email }: { email: string }) => { asked.push(email); return Promise.resolve(answers.shift()!) }
+    const result = await inviteAll({ submit }, at('a@x.test', 'b@x.test', 'c@x.test', 'd@x.test'), options, () => {}, pause)
+    expect([asked, pauses]).toEqual([['a@x.test', 'b@x.test', 'b@x.test', 'c@x.test'], [41]])
+    expect([result.sent.map(({ email }) => email), result.kept.map(({ email }) => email), result.stopped]).toEqual([['a@x.test', 'b@x.test'], ['c@x.test', 'd@x.test'], { key: 'limited', retryAfterSeconds: 2_400 }])
   })
   test('no seat, too many in an hour or a spec that is gone stop it: the rest stays and is not tried', async () => {
     for (const outcome of [failed('seats'), failed('gone', 'start'), { kind: 'handled' } as const, { kind: 'busy' } as const]) {

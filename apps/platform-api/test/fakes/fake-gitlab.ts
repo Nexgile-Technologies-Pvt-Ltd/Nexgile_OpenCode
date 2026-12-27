@@ -379,12 +379,13 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     return [...projects.values()].filter((p) => p.groupId !== null && ids.has(p.groupId)).sort((a, b) => (a.lastActivityAt < b.lastActivityAt ? 1 : a.lastActivityAt > b.lastActivityAt ? -1 : b.id - a.id))
   }
   const usable = (t: FakeGitLabToken | undefined, today: string) => !!t && !t.revoked && t.active !== false && !(t.expiresAt && t.expiresAt < today)
-  const page = <T>(items: T[], url: URL): Response => {
+  /** One page of `items`, as `as` writes them: it gets those of the page alone, so that a long history costs no more than a short one. */
+  const page = <T>(items: T[], url: URL, as: (items: T[]) => unknown[] = (shown) => shown): Response => {
     const per = Math.min(100, Math.max(1, Number(url.searchParams.get('per_page') ?? 20)))
     const n = Math.max(1, Number(url.searchParams.get('page') ?? 1))
     const slice = items.slice((n - 1) * per, n * per)
     const more = n * per < items.length
-    return json(slice, { headers: { 'x-page': String(n), 'x-per-page': String(per), 'x-next-page': more ? String(n + 1) : '', 'x-total': String(items.length) } })
+    return json(as(slice), { headers: { 'x-page': String(n), 'x-per-page': String(per), 'x-next-page': more ? String(n + 1) : '', 'x-total': String(items.length) } })
   }
 
   async function answer(req: Request): Promise<Response> {
@@ -571,9 +572,13 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     if (!seeded.has(p.id) || !ref || ref.startsWith('-')) return null
     return revParse(repoDir(p), /^[0-9a-f]{7,64}$/.test(ref) ? ref : `refs/heads/${ref}`) ?? revParse(repoDir(p), ref)
   }
-  const commitJson = (p: FakeGitLabProject, sha: string) => {
-    const fields = git(['show', '-s', '--format=%H%x00%P%x00%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%B', sha], { cwd: repoDir(p) }).stdout.split('\0')
-    const [id, parents, an, ae, ad, cn, ce, cd, ...rest] = fields
+  const COMMIT_FORMAT = '%H%x00%P%x00%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%B'
+  const commitJson = (p: FakeGitLabProject, sha: string) => commitOfFields(p, git(['show', '-s', `--format=${COMMIT_FORMAT}`, sha], { cwd: repoDir(p) }).stdout)
+  /** Several commits with one call of Git: a process for each takes seconds a page. */
+  const commitsJson = (p: FakeGitLabProject, shas: string[]) =>
+    shas.length === 0 ? [] : git(['log', '--no-walk=unsorted', `--format=%x01${COMMIT_FORMAT}`, ...shas], { cwd: repoDir(p) }).stdout.split('\x01').slice(1).map((text) => commitOfFields(p, text))
+  const commitOfFields = (p: FakeGitLabProject, text: string) => {
+    const [id, parents, an, ae, ad, cn, ce, cd, ...rest] = text.split('\0')
     const message = rest.join('\0').replace(/\n+$/, '\n')
     return {
       id,
@@ -662,7 +667,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     }
     return json({
       commit: commits.length > 0 ? commitJson(p, commits[commits.length - 1]!) : null,
-      commits: commits.map((sha) => commitJson(p, sha)),
+      commits: commitsJson(p, commits),
       diffs: diffs.slice(0, compareMaxFiles),
       compare_timeout: diffs.length > compareMaxFiles,
       compare_same_ref: from === to,
@@ -785,7 +790,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (!sha) return notFound('Commit')
       const path = url.searchParams.get('path')
       const shas = git(['log', '--format=%H', sha, ...(path ? ['--', path] : [])], { cwd: dir }).stdout.split('\n').filter(Boolean)
-      return page(shas.map((s) => commitJson(p, s)), url)
+      return page(shas, url, (shown) => commitsJson(p, shown))
     }
     const one = /^commits\/([^/]+)$/.exec(rest)
     if (one) {

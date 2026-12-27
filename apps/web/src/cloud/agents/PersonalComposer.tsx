@@ -9,6 +9,8 @@ import { useFlag, useSetFlag } from '../../shell/flags'
 import { agentsProblem } from './agents-errors'
 import { newWorkspacePath, workspacePath } from './agents-model'
 import { sendFirstMessage } from './first-message'
+import { NoModelNote, useMissingModel } from './NoModelNote'
+import { isUnused } from './unused-workspace'
 
 interface ComposerProps {
   workspace: Workspace
@@ -16,18 +18,20 @@ interface ComposerProps {
   slug: string
   userId: string
   canAddRepository: boolean
+  mayConnectModel: boolean
   /** `focus`: New was pressed on another page, so the box takes the cursor once it is drawn */
   draft: { text: string; input: HTMLTextAreaElement | null; focus: boolean }
 }
 
 /** The first prompt, in the shared app's sessions pane, before a runner is needed. */
-export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAddRepository }: ComposerProps) {
+export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAddRepository, mayConnectModel }: ComposerProps) {
   const { t } = useTranslation()
   const [text, setText] = useState(draft.text)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const starting = useRef<AbortController | null>(null)
   const canRun = workspace.cowork?.canRun
+  const noModel = useMissingModel(orgId, isUnused(workspace))
   useEffect(() => () => starting.current?.abort(), [])
 
   const submit = async () => {
@@ -98,6 +102,11 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
             </button>
           </div>
         </div>
+        {canRun && noModel && (
+          <div className="mt-3">
+            <NoModelNote orgSlug={slug} mayConnect={mayConnectModel} {...noModel}>{busy ? t('cloud.start.noModel.waits') : undefined}</NoModelNote>
+          </div>
+        )}
         {!canRun && <p className="mt-3 text-center text-label-sm text-secondary">{t('cloud.cowork.noRunner')}</p>}
         {error && <p role="alert" className="mt-3 text-center text-label-sm text-destructive">{error}</p>}
       </form>

@@ -75,18 +75,36 @@ test('one box: files, a repository and what is set for the chat, by keyboard and
   await expect(set.locator('[data-set="limit"] dd')).toHaveText('$1.00')
 })
 
-test('nobody connected a repository: the page says who can, and a viewer reads why there is no box', async ({ page, org, addMember, signInAs, browser }) => {
+test('nobody connected a repository or an AI model: the page says who can, and a viewer reads why there is no box', async ({ page, org, addMember, signInAs, browser }) => {
   await page.goto(`/o/${org.slug}/agents/start`)
   await page.getByRole('button', { name: en('cloud.start.code.add'), exact: true }).click()
   await expect(page.getByText(en('cloud.start.code.none'))).toBeVisible()
+  // Nor an AI model: said before anything starts, with the way to it
+  const noModel = page.locator('[data-no-model]')
+  await expect(noModel).toContainText(en('cloud.start.noModel.title'))
+  await expect(noModel.getByRole('link', { name: en('cloud.start.noModel.connect') })).toHaveAttribute('href', `/o/${org.slug}/settings/ai`)
   await expect(page.getByRole('link', { name: en('cloud.start.code.connect') })).toHaveAttribute('href', `/o/${org.slug}/settings/git`)
   await expectNoSeriousViolations(page)
+
+  await addMember(org, 'editor@acme.test', 'editor')
+  const theirs = await browser.newContext()
+  const editor = await theirs.newPage()
+  await signInAs(editor, 'editor@acme.test', `/o/${org.slug}/agents/start`)
+  await expect(editor.locator('[data-no-model]')).toHaveText(`${en('cloud.start.noModel.title')} ${en('cloud.start.noModel.ask', { name: 'Olivia Owner' })}`)
+  await expectNoSeriousViolations(editor)
+  // The empty box of Cowork itself says the same
+  await editor.goto(`/o/${org.slug}/agents/open`)
+  await expect(editor.getByRole('textbox', { name: en('cloud.cowork.prompt') })).toBeVisible({ timeout: 30_000 })
+  await expect(editor.locator('[data-no-model]')).toContainText(en('cloud.start.noModel.ask', { name: 'Olivia Owner' }))
+  await expectNoSeriousViolations(editor)
+  await theirs.close()
 
   await addMember(org, 'viewer@acme.test', 'viewer')
   const context = await browser.newContext()
   const viewer = await context.newPage()
   await signInAs(viewer, 'viewer@acme.test', `/o/${org.slug}/agents/start`)
   await expect(viewer.getByText(en('cloud.start.notAllowed'))).toBeVisible()
+  await expect(viewer.locator('[data-no-model]')).toHaveCount(0)
   await expect(words(viewer)).toHaveCount(0)
   await context.close()
 })
@@ -153,6 +171,19 @@ test.describe('from the box to the answer', () => {
     await expect(trust(page)).toHaveCount(0)
     const { items } = await asOwner(org, client => client.call('workspaces.list', { params: { orgId: org.id }, query: {} }))
     expect(items).toHaveLength(1)
+  })
+
+  test('without an AI model the page says so while it prepares, and the message and its file wait in the chat', async ({ page, org }) => {
+    test.setTimeout(240_000)
+    await page.goto(`/o/${org.slug}/agents/start`)
+    await words(page).fill('Which contract ends first?')
+    await attach(page, note('contract.txt', 'It ends in May.'))
+    await send(page).click()
+    await expect(page.locator('[data-chat-start] [data-no-model]')).toContainText(en('cloud.start.noModel.waits'))
+    await page.getByRole('button', { name: en('cloud.ai.skipForNow') }).click({ timeout: 180_000 })
+    await expect(page.locator('[contenteditable="true"]').first()).toHaveText('Which contract ends first?')
+    await expect(page.getByText('contract.txt').first()).toBeVisible()
+    await expect(page.getByText(en('cloud.ai.noConnection.owner')).first()).toBeVisible()
   })
 
   test('an answer goes on: its words are in the box of Specs, one that is too long comes as a document, and a short one offers nothing', async ({ page, org, scriptedModel }) => {

@@ -73,7 +73,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
    `failed` or `dead` rows, or no rows at all for an hour of normal work, point at PLT-05 (the webhook route, the
    secret, GitHub's App settings) rather than at this sync.
 3. For read errors, group the `read_failed` lines by `github_status`: 5xx and timeouts are GitHub; 401 or 403 is the
-   App's key or the installation's permissions (pull requests, checks, statuses read); a `rate_limited` share is the
+   App's key or the installation's permissions (pull requests, checks, statuses, contents read); a `rate_limited` share is the
    installation's GraphQL budget.
 4. Which organisations and repositories? Group `applied` and `read_failed` lines by `org_id` and `repository_id`. One
    repository is that repository (removed from the installation, renamed, archived); many are the platform.

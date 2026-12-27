@@ -17,9 +17,10 @@
  *   screen signs nobody in elsewhere, and nobody can be signed in to another person's account by a link (login CSRF);
  * - both routes take `application/json` only and refuse an `Origin` outside PLATFORM_ALLOWED_ORIGINS, so another
  *   site cannot call them from a browser;
- * - codes per address (5 in 15 minutes, 20 a day) and per caller address (60 an hour) bound the email one address
- *   gets and the guesses at one account: at most 100 tries a day at 1 in 100,000,000 each;
- * - wrong codes count toward the lockout of PLT-03's callback (10 failures from an address in 10 minutes).
+ * - codes per email address (5 in 15 minutes, 20 a day) and per caller address (20 a minute, 300 an hour; more for people
+ *   whom an organisation here waits for, `one-address.ts`) bound the email one address gets and the guesses at one
+ *   account: at most 100 tries a day at 1 in 100,000,000 each;
+ * - after 10 codes whose five tries were all wrong, no code of that caller address is taken for 10 minutes.
  *
  * The email is sent by the request itself through the deployment's `EmailProvider` (10 s), not through the outbox:
  * the outbox belongs to an organisation and keeps what it sends, and a code is kept nowhere. An address on the
@@ -38,9 +39,11 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { EmailPermanentError, errorText } from '../../notifications/email/provider.ts'
 import { suppressionOf } from '../../notifications/email/suppressions.ts'
+import { isExpected } from '../company/store.ts'
+import { invitationTokenHash } from '../orgs/invitation-token.ts'
 import { clearSignInCookie, cookieNames, readCookie, sessionCookie, signInCookie } from './cookie.ts'
 import { signInCodeMessage } from './email-code-message.ts'
-import { ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS } from './handlers.ts'
+import { companyDomain, EXHAUSTED_CODES_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS, mayCreateAccount, SIGN_IN_ROUTE_LIMIT } from './one-address.ts'
 import { EMAIL_PROVIDER_ID, type VerifiedIdentity } from './provider.ts'
 import { safeReturnTo } from './return-to.ts'
 import { cut, EMAIL_CODE_TTL_MS, emailDomain, IdentityStore } from './store.ts'
@@ -52,8 +55,15 @@ type Routes = typeof ROUTES
 export const EMAIL_CODES_PER_ADDRESS = 5
 export const EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS = 900
 export const EMAIL_CODES_PER_ADDRESS_DAY = 20
-/** Codes one caller address may ask for in an hour, for any email addresses. */
-export const EMAIL_CODES_PER_IP_HOUR = 60
+/**
+ * Codes one caller address may ask for in a minute and an hour, for email addresses that no organisation here waits for.
+ * Members of a company that confirmed no domain are among them (whether an account exists is not told apart here, because
+ * the difference would answer it), so the hour is enough for an office that comes back after a long weekend.
+ */
+export const EMAIL_CODES_PER_IP_MINUTE = 20
+export const EMAIL_CODES_PER_IP_HOUR = 300
+/** The same for the people of a confirmed domain, and for those who come with the link of an invitation (`one-address.ts`). */
+export const EXPECTED_EMAIL_CODES_PER_IP_HOUR = 2_000
 /** How long the request waits for the email provider to take the message. */
 export const EMAIL_CODE_SEND_TIMEOUT_MS = 10_000
 
@@ -122,7 +132,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
   return {
     'auth.methods': {
       authz: { public: 'the sign-in page asks which sign-ins this deployment offers before anyone is signed in' },
-      rateLimit: { key: 'ip', limit: 60, windowSeconds: 60 },
+      rateLimit: SIGN_IN_ROUTE_LIMIT,
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -133,8 +143,8 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
     'auth.email.start': {
       authz: { public: 'starts the sign-in (or the sign-up) of a person who has no session yet' },
       rateLimit: [
-        { key: 'ip', limit: 10, windowSeconds: 60 },
-        { key: 'global', limit: 300, windowSeconds: 60 },
+        SIGN_IN_ROUTE_LIMIT,
+        { key: 'global', limit: 600, windowSeconds: 60 },
       ],
       audit: { none: 'no person is known yet and nothing of theirs changes; the sign-in the code leads to writes its own auth.sign_in.* rows' },
       async handle(ctx, { body }) {
@@ -154,11 +164,18 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
           throw refused('domain_not_allowed')
         }
 
+        // Nothing about invitations is answered to a stranger: only the holder of the link's token may name one.
+        const expected = await isExpected(deps.db, { email, domain: companyDomain(email), link: body.link ? invitationTokenHash(body.link) : null }, new Date(deps.now()))
         const key = addressKey(email)
         for (const [name, limit, windowSeconds] of [
+          ...(expected
+            ? ([[`auth.email.codes.ip.expected:${ctx.clientIp}`, EXPECTED_EMAIL_CODES_PER_IP_HOUR, 3600]] as const)
+            : ([
+                [`auth.email.codes.ip.minute:${ctx.clientIp}`, EMAIL_CODES_PER_IP_MINUTE, 60],
+                [`auth.email.codes.ip:${ctx.clientIp}`, EMAIL_CODES_PER_IP_HOUR, 3600],
+              ] as const)),
           [`auth.email.codes.address:${key}`, EMAIL_CODES_PER_ADDRESS, EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS],
           [`auth.email.codes.address.day:${key}`, EMAIL_CODES_PER_ADDRESS_DAY, 86_400],
-          [`auth.email.codes.ip:${ctx.clientIp}`, EMAIL_CODES_PER_IP_HOUR, 3600],
         ] as const) {
           const result = await deps.rateLimitStore.hit(name, limit, windowSeconds)
           if (!result.allowed) throw overLimit(ctx, 'auth.email.codes', result.resetAt)
@@ -201,21 +218,21 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
     'auth.email.verify': {
       authz: { public: 'ends the sign-in of a person who has no session yet: the code proves the mailbox' },
       rateLimit: [
-        { key: 'ip', limit: 20, windowSeconds: 60 },
-        { key: 'global', limit: 600, windowSeconds: 60 },
+        SIGN_IN_ROUTE_LIMIT,
+        { key: 'global', limit: 1_200, windowSeconds: 60 },
       ],
       audit: { none: AUDIT_ITSELF },
       async handle(ctx, { body }) {
         requireEnabled()
         requireOwnOrigin(ctx)
         const started = performance.now()
-        const lockKey = `auth.callback.failed:${ctx.clientIp}`
-        // The lockout of PLT-03's callback: 10 failures from this address in 10 minutes, even with the right code.
-        const lock = await deps.rateLimitStore.peek(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
+        const lockKey = `auth.email.exhausted:${ctx.clientIp}`
+        // Whoever guesses uses up the tries of code after code: past the limit no code of this address is taken, not even the right one.
+        const lock = await deps.rateLimitStore.peek(lockKey, EXHAUSTED_CODES_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
         if (!lock.allowed) {
           const retryAfter = Math.max(1, Math.ceil((lock.resetAt - deps.now()) / 1000))
           metrics.rateLimitRefusals.inc({ route: ctx.route.id })
-          ctx.log.warn('Sign-in callbacks locked out after failures', { event: 'rate_limited', reason: 'auth.callback.failed', retry_after_s: retryAfter })
+          ctx.log.warn('Sign-in codes locked out after failures', { event: 'rate_limited', reason: 'auth.email.exhausted', retry_after_s: retryAfter })
           throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
         }
         ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -223,7 +240,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
 
         const checked = await store.consumeEmailCode(readCookie(cookies, names.signIn), body.code)
         if (checked.kind !== 'ok') {
-          await deps.rateLimitStore.hit(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
+          if (checked.kind === 'attempts') await deps.rateLimitStore.hit(lockKey, EXHAUSTED_CODES_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
           metrics.authEmailCodes.inc({ outcome: checked.kind })
           ctx.log.warn('Sign-in code refused', { event: 'auth_callback_failed', reason: `code_${checked.kind}`, outcome: 'sign_in_code_invalid' })
           await recordFailure(ctx, `code_${checked.kind}`, null)
@@ -251,18 +268,9 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
           linkVerifiedEmail: true,
           ...info,
           previousTokenHash: isTokenShape(previous) ? sha256(previous) : null,
-          mayCreateAccount: async () => {
-            const quota = await deps.rateLimitStore.hit(`auth.accounts:${ctx.clientIp}`, ACCOUNTS_PER_IP_HOUR, 3600)
-            if (!quota.allowed) {
-              metrics.rateLimitRefusals.inc({ route: 'auth.accounts' })
-              ctx.log.warn('New accounts from this address are over their limit', { event: 'rate_limited', reason: 'auth.accounts' })
-            }
-            return quota.allowed
-          },
+          mayCreateAccount: mayCreateAccount(deps, ctx, checked.email),
         })
         if (result.kind !== 'ok') {
-          // A refusal by policy (not on the beta list, sign-ups closed or limited) is no attack on the sign-in.
-          if (result.kind !== 'not_in_beta' && result.kind !== 'signup_closed' && result.kind !== 'signup_limited') await deps.rateLimitStore.hit(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
           metrics.authSignIns.inc({ outcome: result.kind })
           ctx.log.warn('Sign-in callback failed', { event: 'auth_callback_failed', reason: result.kind, outcome: result.kind })
           await recordFailure(ctx, result.kind, result.userId)

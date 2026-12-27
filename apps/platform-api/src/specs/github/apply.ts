@@ -20,7 +20,7 @@
  *    longer returns keeps its state and gets `staleSince`.
  * 4. The status rules (`status-rules.ts`) run for the items whose link is new or whose state changed, with the
  *    project's switches; a change is written with the host as its source and the pull request. A backfill's read of a merged
- *    pull request runs them only where the link was known as open or a draft (`ApplyOptions.rules`).
+ *    pull request runs them only where the link was known as open or a draft, or was never read (`ApplyOptions.rules`).
  *
  * The organisation comes from the installation or the connection (each delivery goes to the organisation that owns it), so a
  * pull request of one organisation's repository never reaches another organisation's items, whatever their keys.
@@ -89,7 +89,8 @@ export interface ApplyOptions {
   /**
    * Run the status rules for every link that is new or changed. A backfill sets it for open pull requests only, so an
    * old merge does not close an item: without it, the rules run only for a link that this app knew as open or a
-   * draft, whose merge is news that no webhook brought.
+   * draft, whose merge is news that no webhook brought, and for one that was made on the item (by a person, an agent
+   * or a cloud run) and could not be read until now.
    */
   rules: boolean
   /** When the read happened (the clock of `staleSince`). */
@@ -218,7 +219,7 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
   // 3. each active link's ref
   const active = links.filter((l) => l.unlinkedAt === null)
   const changedItems = new Set<string>()
-  /** Items whose link was known as open or a draft and is neither any more. */
+  /** Items whose link was known as open or a draft, or was never read, and whose pull request is neither open nor a draft now. */
   const endedItems = new Set<string>()
   for (const link of active) {
     const before = link.ref
@@ -231,7 +232,7 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
     // the description of an export linked the item, before such descriptions stopped counting: its merge finishes nothing
     if (exported && link.origin === 'mention' && !named.has(link.itemId)) continue
     if (fresh.has(link.id) || (before.state ?? null) !== (next.state ?? null)) changedItems.add(link.itemId)
-    if (!fresh.has(link.id) && isOpen(before.state) && !isOpen(next.state)) endedItems.add(link.itemId)
+    if (!fresh.has(link.id) && (!before.state || isOpen(before.state)) && !isOpen(next.state)) endedItems.add(link.itemId)
   }
 
   // 4. the status rules

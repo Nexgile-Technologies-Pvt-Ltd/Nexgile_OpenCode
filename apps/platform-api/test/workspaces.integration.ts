@@ -691,6 +691,14 @@ describe('limits', () => {
     expect(over.body.error.code).toBe('rate_limited')
     expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0)
     expect((await w.t.admin`select count(*)::int as n from workspaces where org_id = ${A()} and name = 'org-21'`)[0].n).toBe(0)
+    // The workspace of a person's own first chat is no part of it: everybody of a company makes one on the first morning
+    const own = await create(ctx.members.A.editor, A(), { name: 'Personal Workspace', personal: true, repositoryIds: [] })
+    expect(own.status).toBe(201)
+    // An organisation whose plan gives it more workspaces makes as many in an hour as it may have
+    await w.t.admin`insert into org_plans (org_id, plan_id, overrides, assigned_by) values (${A()}, 'default', '{"workspaces.max": 100000}', 'system')
+      on conflict (org_id) do update set overrides = excluded.overrides`
+    expect((await create(ctx.members.A.editor, A(), { name: 'org-more', repositoryIds: repos.ids })).status).toBe(201)
+    await w.t.admin`update org_plans set overrides = '{}'::jsonb where org_id = ${A()}`
     // An hour on, the organisation creates again; organisation B was never limited
     const bRepos = await repositories(ctx.orgB.id)
     expect((await create(ctx.members.B.editor, ctx.orgB.id, { name: 'b-1', repositoryIds: bRepos.ids })).status).toBe(201)

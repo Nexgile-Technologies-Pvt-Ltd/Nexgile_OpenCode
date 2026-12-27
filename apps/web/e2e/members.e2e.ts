@@ -311,6 +311,32 @@ test('links instead of emails: one for each address, and the server sends nothin
   await expect(page.locator('[data-invite-address]')).toHaveCount(0)
 })
 
+test('the rows of a sheet are pasted: a department at once, all links copied together, and the plan’s seats say when it is full', async ({ page, org, context, consoleGuard }) => {
+  consoleGuard.allow(/status of 402/)
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto(`${membersPath(org)}#invite`)
+  const people = Array.from({ length: 40 }, () => newEmail())
+  await addresses(page).focus()
+  await page.evaluate(text => navigator.clipboard.writeText(text), ['Name\tEmail\tDepartment', ...people.map((email, i) => `Person ${i}\t${email}\tSales`)].join('\r\n'))
+  await page.keyboard.press('ControlOrMeta+V')
+  await expect(page.locator('[data-invite-address]')).toHaveCount(40)
+  await expect(addresses(page)).toHaveValue('')
+  await expectNoSeriousViolations(page)
+
+  await page.locator('[data-invite-links]').click()
+  // the plan's seats end it: those who fit are invited, and the others stay in the field with the reason above them
+  await expect(page.locator('[data-invite-sent]')).toBeVisible({ timeout: 30_000 })
+  const sent = await page.locator('[data-invited]').count()
+  expect(sent).toBeGreaterThan(1)
+  await expect(page.locator('[data-invite-address]')).toHaveCount(40 - sent)
+  await page.locator('[data-invite-copy-all]').getByRole('button', { name: en('web.settings.invite.done.copyAll') }).click()
+  await expect(page.locator('[data-invite-copy-all] [role="status"]')).toHaveText(en('cloud.common.copied'))
+  const lines = (await page.evaluate(() => navigator.clipboard.readText())).split(/\r?\n/)
+  expect(lines.map(line => line.split('\t')[0])).toEqual(people.slice(0, sent))
+  expect(new Set(lines.map(line => tokenOf(line.split('\t')[1]!))).size).toBe(sent)
+  await expectNoSeriousViolations(page)
+})
+
 test('Invite: not-an-email sends nothing, a member is "already a member", the same email replaces its invitation, a double press sends one', async ({ page, org, addMember, consoleGuard }) => {
   consoleGuard.allow(/status of 409/)
   await addMember(org, 'editor@acme.test', 'editor')
@@ -361,25 +387,29 @@ test('Invite: not-an-email sends nothing, a member is "already a member", the sa
   expect(items.map(i => [i.email.toLowerCase(), i.role])).toEqual([[someone, 'viewer']])
 })
 
-test('the 21st invitation of one person within an hour: the 429\'s wait shows and Invite stays disabled, counting down', async ({ page, org, consoleGuard }) => {
+test('the limit of a minute is waited out by itself; that of an hour says when the others can go out, and Invite stays disabled', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/status of 429/)
-  // PLT-04 allows 20 an hour per person; the local stack multiplies every rate limit by PLATFORM_RATE_LIMIT_FACTOR
-  // (100, for WEB-11's suite), so the 21st is answered here the way the server answers it, with its Retry-After
+  // The local stack multiplies every rate limit by PLATFORM_RATE_LIMIT_FACTOR (100, for WEB-11's suite), so the limits
+  // are answered here the way the server answers them, with their Retry-After
   await page.goto(membersPath(org))
   const invites = countInvites(page, org)
-  await page.route(`**/api/v1/orgs/${org.id}/invitations`, route => (route.request().method() === 'POST'
-    ? route.fulfill({ status: 429, headers: { 'retry-after': '50', 'content-type': 'application/json' }, body: JSON.stringify({ error: { code: 'rate_limited', message: 'Too many requests.', requestId: 'req_e2e_429', details: { retryAfterSeconds: 50 } } }) })
-    : route.fallback()))
+  const waits = [2, 2_400]
+  await page.route(`**/api/v1/orgs/${org.id}/invitations`, (route) => {
+    const seconds = route.request().method() === 'POST' ? waits.shift() : undefined
+    return seconds === undefined
+      ? route.fallback()
+      : route.fulfill({ status: 429, headers: { 'retry-after': `${seconds}`, 'content-type': 'application/json' }, body: JSON.stringify({ error: { code: 'rate_limited', message: 'Too many requests.', requestId: 'req_e2e_429', details: { retryAfterSeconds: seconds } } }) })
+  })
   await openInvite(page)
   await addresses(page).fill(`${newEmail()}, ${newEmail()},`)
   await send(page).click()
+  await expect(invitePage(page).getByRole('status').filter({ hasText: en('web.settings.invite.pausing', { done: 0, total: 2 }) })).toBeVisible()
   const wait = invitePage(page).getByRole('alert')
-  await expect(wait).toHaveText(en('web.common.rateLimited', { seconds: 50 }))
+  await expect(wait).toContainText(en('web.settings.invite.wait', { time: '' }).split('.')[0]!)
   await expect(page.locator('[data-invite-address]'), 'both stay in the field').toHaveCount(2)
   await expect(send(page)).toBeDisabled()
-  await expect(wait).toHaveText(/Try again in 4\d seconds\./, { timeout: 5_000 })
   await send(page).click({ force: true })
-  expect(invites.count, 'nothing more is sent while it waits').toBe(1)
+  expect(invites.count, 'nothing more is sent while it waits').toBe(2)
   await expectNoSeriousViolations(page)
 })
 

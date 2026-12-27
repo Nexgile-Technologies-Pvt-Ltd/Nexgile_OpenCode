@@ -124,6 +124,8 @@ async function chunks(where: { documentId?: string; projectId?: string; objectId
   return rows
 }
 
+const skillsOf = async (projectId: string) => (await w.t.admin`select id, name from spec_documents where project_id = ${projectId} and kind = 'skill'`) as Array<{ id: string; name: string }>
+
 /** Claims the queued activity jobs and runs them as the worker would; each run's error, or null. */
 async function runActivityJobs(): Promise<Array<Error | null>> {
   const def = registry.get(KIND)!
@@ -190,7 +192,9 @@ describe('documents', () => {
     const before = await chunks({ documentId: m.requirementsId })
     expect(before.length).toBeGreaterThan(3)
     await w.t.db.withOrg(A, (tx) => deleteSpec(tx, sctx, { userId: owner.userId, source: 'person' }, m.specId), { userId: owner.userId })
-    expect(await chunks({ projectId: m.projectId })).toEqual([])
+    // the skills that the project started with stay
+    const skills = new Set((await skillsOf(m.projectId)).map((s) => s.id))
+    expect((await chunks({ projectId: m.projectId })).filter((r) => r.documentId === null || !skills.has(r.documentId))).toEqual([])
     // the indexer itself keeps nothing of a deleted spec
     expect(await w.t.db.withOrg(A, (tx) => indexDocument(tx, m.requirementsId))).toEqual({ inserted: 0, updated: 0, deleted: 0 })
     await w.t.db.withOrg(A, (tx) => restoreSpec(tx, sctx, { userId: owner.userId, source: 'person' }, m.specId), { userId: owner.userId })
@@ -217,6 +221,14 @@ describe('a new document', () => {
     )
     expect(await runActivityJobs()).toEqual([null, null, null])
     for (const documentId of made) expect((await chunks({ documentId })).map((r) => r.text).join('\n').toLowerCase()).toContain('kestrel')
+  })
+
+  test('the skills that a new project starts with are indexed with it, though nobody made them one by one', async () => {
+    const m = await aProject()
+    const skills = await skillsOf(m.projectId)
+    expect(skills.length).toBeGreaterThan(0)
+    const found = new Set((await chunks({ projectId: m.projectId })).map((r) => r.documentId))
+    expect(skills.filter((s) => !found.has(s.id)).map((s) => s.name)).toEqual([])
   })
 })
 

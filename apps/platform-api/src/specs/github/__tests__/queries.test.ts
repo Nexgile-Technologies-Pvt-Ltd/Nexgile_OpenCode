@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildSchema, parse, validate } from 'graphql'
 import { GitHubClient, GitHubRateLimitError, GitHubRequestError } from '../../../modules/git/github/client.ts'
+import { permissionsOf } from '../../../modules/git/github/permission-sets.ts'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { PULL_REQUESTS_QUERY, PULL_REQUEST_QUERY, followedOfNode, graphqlUrl, listPullRequests, pullRequestRef, readPullRequest, splitRepo, toPrView, type PullRequestNode } from '../queries.ts'
@@ -136,6 +137,15 @@ describe('GraphQL errors', () => {
 })
 
 describe('against the fake GitHub', () => {
+  it("a private repository's pull request is read with the sync's permissions; without contents GitHub refuses its commits, and the error names them", async () => {
+    const { number } = await dev('', { title: 'NEX-15 Private', head: 'nex-15-private' })
+    const { contents: _, ...without } = permissionsOf('spec_pr_sync')
+    const tokenWith = (permissions: Record<string, string>) => gh.state.createInstallationToken(1001, undefined, permissions).token
+    expect((await readPullRequest(client, tokenWith(permissionsOf('spec_pr_sync')), 'acme-dev/specs-demo', number))!.number).toBe(number)
+    const err = await readPullRequest(client, tokenWith(without), 'acme-dev/specs-demo', number).catch((e: unknown) => e)
+    expect((err as Error).message).toBe('GitHub GraphQL error: Resource not accessible by integration (repository.pullRequest.commits)')
+  })
+
   let gh: FakeGitHub
   let client: GitHubClient
   let token: string

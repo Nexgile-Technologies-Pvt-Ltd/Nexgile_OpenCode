@@ -47,9 +47,11 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { personalDataOn } from '../../knowledge/personal-data/policy.ts'
+import { LINK_USE_LIMITS } from '../identity/one-address.ts'
 import { cut } from '../identity/store.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { sessionOf } from '../identity/sessions.ts'
+import { invitationsAllowed } from './invitation-counts.ts'
 import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
 import { checkInvitationStart, invitationStarts, letIntoStart } from './invitation-start.ts'
 import { actorOf as specsActorOf, specsContext } from '../../specs/http.ts'
@@ -65,20 +67,12 @@ type Routes = typeof ROUTES
 /** Organisation deletion and ownership transfer need a sign-in within this many seconds (PLT-03 `requireRecentAuth`). */
 export const RECENT_AUTH_SECONDS = 300
 
-/** Invitations (created or resent) per organisation and hour, counted after authorization (step 7). */
-export const INVITATIONS_PER_ORG_HOUR = 50
-/** And per organisation and day (OPS-13's bound: 100 a day or stricter), counted the same way. */
-export const INVITATIONS_PER_ORG_DAY = 100
-
 const OWN_AUDIT = 'the organisations module writes its own audit rows in the same transaction as the change'
 
 const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
-const INVITES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
-const TOKEN_USE: RateLimitRule[] = [
-  { key: 'user', limit: 20, windowSeconds: 600 },
-  { key: 'ip', limit: 20, windowSeconds: 600 },
-]
+/** A list of addresses is one call each; how many go out is counted for the organisation (`invitationQuota`). */
+const INVITES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 
 const iso = (d: Date) => d.toISOString()
 
@@ -167,14 +161,12 @@ export function orgHandlers(
   const { config } = deps
   const store = storeOverride ?? new OrgStore(deps.db, deps.now, config.orgs, deps.auditSink)
 
-  /**
-   * 429 after `INVITATIONS_PER_ORG_HOUR` invitations of one organisation in an hour, or `INVITATIONS_PER_ORG_DAY` in a
-   * day (only members reach this).
-   */
-  const invitationQuota = async (orgId: string) => {
+  /** 429 after as many invitations of one organisation in an hour or a day as `invitationsAllowed` (only members reach this). */
+  const invitationQuota = async (tx: OrgTx) => {
+    const allowed = invitationsAllowed((await deps.usage.quotas.planOf(tx)).limits['members.max'], config.orgs.defaultMaxMembers)
     for (const [key, limit, windowSeconds] of [
-      [`orgs.invitations:${orgId}`, INVITATIONS_PER_ORG_HOUR, 3600],
-      [`orgs.invitations.day:${orgId}`, INVITATIONS_PER_ORG_DAY, 86_400],
+      [`orgs.invitations:${tx.orgId}`, allowed.hour, 3600],
+      [`orgs.invitations.day:${tx.orgId}`, allowed.day, 86_400],
     ] as const) {
       const result = await deps.rateLimitStore.hit(key, limit, windowSeconds)
       if (result.allowed) continue
@@ -480,13 +472,13 @@ export function orgHandlers(
       rateLimit: INVITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
-        const { tx, orgId } = orgScope(ctx)
+        const { tx } = orgScope(ctx)
         if (body.start) {
           // it gives a role on a project, which the scopes of a token say nothing about
           if (ctx.principal.kind !== 'user') throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.start', message: 'is chosen by a person in a browser, not with a token' }] })
           await checkInvitationStart(tx, deps, ctx.principal.userId, body.start)
         }
-        await invitationQuota(orgId)
+        await invitationQuota(tx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const made = await store.createInvitation(tx, actorOf(ctx), { email: body.email, role: body.role, ...(body.start ? { start: body.start } : {}) })
         if (body.sendEmail === false) return { ...(await withLink(made)), emailed: false }
@@ -532,8 +524,8 @@ export function orgHandlers(
       rateLimit: INVITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        const { tx, orgId } = orgScope(ctx)
-        await invitationQuota(orgId)
+        const { tx } = orgScope(ctx)
+        await invitationQuota(tx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return withLink(await sendInvitation(tx, await store.resendInvitation(tx, actorOf(ctx), params.invitationId)))
       },
@@ -541,7 +533,7 @@ export function orgHandlers(
 
     'invitations.lookup': {
       authz: signedIn,
-      rateLimit: TOKEN_USE,
+      rateLimit: LINK_USE_LIMITS,
       audit: { none: 'read-only lookup by token' },
       async handle(ctx, { body }) {
         const { userId } = signedInUser(ctx)
@@ -561,7 +553,7 @@ export function orgHandlers(
 
     'invitations.accept': {
       authz: signedIn,
-      rateLimit: TOKEN_USE,
+      rateLimit: LINK_USE_LIMITS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         const { sessionId } = signedInUser(ctx)

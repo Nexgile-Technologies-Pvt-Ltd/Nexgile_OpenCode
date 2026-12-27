@@ -24,7 +24,8 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { clearSignInCookie, cookieNames, readCookie, sessionCookie } from '../identity/cookie.ts'
-import { ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS, type SignInFailureReason } from '../identity/handlers.ts'
+import type { SignInFailureReason } from '../identity/handlers.ts'
+import { FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS, looksLikeAttack, mayCreateAccount } from '../identity/one-address.ts'
 import { cut, IdentityStore, type AttemptRow, type OrgAttempt } from '../identity/store.ts'
 import { isTokenShape, sha256 } from '../identity/tokens.ts'
 import { testAttributes } from './attribute-map.ts'
@@ -127,7 +128,7 @@ export function signInFlows(deps: AppDeps) {
   const begin = (ctx: RequestContext, kind: SsoProviderKind) => {
     const started = performance.now()
     const state = { providerMs: 0, bindingChecked: false, org: null as Pick<OrgAttempt, 'orgId' | 'providerId'> | null }
-    // the same lockout as PLT-03's callback: 10 failed callbacks from an address in 10 minutes
+    // the same lockout as PLT-03's callback
     const lockKey = `auth.callback.failed:${ctx.clientIp}`
 
     const checkLock = async () => {
@@ -140,7 +141,7 @@ export function signInFlows(deps: AppDeps) {
     }
 
     const fail = async (reason: OrgFailureReason | string, error: SignInError, extra: FailExtra = {}): Promise<Redirect> => {
-      if (!['provider_unavailable', 'not_in_beta', 'signup_closed', 'signup_limited', 'seats_full'].includes(error)) await deps.rateLimitStore.hit(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
+      if (looksLikeAttack(error)) await deps.rateLimitStore.hit(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
       metrics.authSignIns.inc({ outcome: error })
       const org = state.org
       if (org) {
@@ -181,11 +182,7 @@ export function signInFlows(deps: AppDeps) {
         org: { providerId: row.id, linkByEmail: domainVerified, sessionMaxHours: row.sessionMaxHours },
         ...info,
         previousTokenHash: isTokenShape(previous) ? sha256(previous) : null,
-        mayCreateAccount: async () => {
-          const quota = await deps.rateLimitStore.hit(`auth.accounts:${ctx.clientIp}`, ACCOUNTS_PER_IP_HOUR, 3600)
-          if (!quota.allowed) metrics.rateLimitRefusals.inc({ route: 'auth.accounts' })
-          return quota.allowed
-        },
+        mayCreateAccount: mayCreateAccount(deps, ctx, 'byCompany'),
       })
       if (result.kind !== 'ok') return fail(result.kind, result.kind, { userId: result.userId })
 

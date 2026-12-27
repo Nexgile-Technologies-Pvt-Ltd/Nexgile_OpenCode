@@ -245,6 +245,11 @@ export class FakeState {
     return p === 'write' || p === 'admin'
   }
 
+  /** Whether GraphQL shows the repository's commits: a private one's need the token's Contents, as on GitHub. */
+  canReadCommits(actor: Actor, fullName: string): boolean {
+    return actor.kind === 'user' || !this.repo(fullName)?.private || actor.token.permissions.contents !== undefined
+  }
+
   actorLogin(actor: Actor): string {
     return actor.kind === 'installation' ? this.botLogin : actor.user.login
   }

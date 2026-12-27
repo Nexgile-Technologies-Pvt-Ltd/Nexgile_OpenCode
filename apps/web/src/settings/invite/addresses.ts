@@ -1,6 +1,7 @@
 /**
  * The addresses somebody types or pastes into "Invite people": one or many, as a mail program copies them
- * (`Priya Shah <priya.shah@acme.com>; Fischer, Lena <lena@acme.com>`) or as a list. Without React.
+ * (`Priya Shah <priya.shah@acme.com>; Fischer, Lena <lena@acme.com>`), as a list, or as rows of a sheet with other columns
+ * beside the address. Without React.
  */
 import { checkInviteEmail } from '../pages/members-model'
 
@@ -10,8 +11,8 @@ export interface InviteAddress {
   name: string | null
 }
 
-/** As many invitations as one person may send in an hour (docs/cloud/organisations-and-roles.md#rate-limits). */
-export const INVITE_AT_ONCE = 20
+/** As many as one press sends: a department. How many an organisation may send is the server's to say (docs/cloud/organisations-and-roles.md#rate-limits). */
+export const INVITE_AT_ONCE = 500
 
 const isAddress = (text: string) => checkInviteEmail(text) === undefined
 const bare = (word: string) => word.replace(/^mailto:/i, '').replace(/^[<("'[]+|[>)"'\],.;:]+$/g, '')
@@ -27,13 +28,44 @@ function entry(text: string): InviteAddress[] | null {
   return emails.map(email => ({ email, name: emails.length === 1 && others.length > 0 ? others.join(' ') : null }))
 }
 
+const atSigns = (line: string) => (line.match(/@/g) ?? []).length
+
+/** One row of a sheet or a CSV file: the one address in it. The cells beside it (a name, a department) are nobody's address. */
+function rowOf(line: string): InviteAddress | null {
+  const cells = line.split(/[\t;,]/).map(cell => cell.trim().replace(/^"|"$/g, '').trim()).filter(Boolean)
+  const emails = cells.map(bare).filter(isAddress)
+  if (emails.length !== 1 || atSigns(line) !== 1) return null
+  const names = cells.filter(cell => bare(cell) !== emails[0])
+  return { email: emails[0]!, name: names.length === 1 ? names[0]! : null }
+}
+
+/**
+ * The rows of a sheet that was pasted: every line has cells, and most of them one address. A first line without any is the
+ * heading. Null for every other text.
+ */
+function rowsOf(text: string): { found: InviteAddress[]; rest: string } | null {
+  const lines = text.split(/\r?\n|\r/).filter(line => line.trim())
+  const isSheet = lines.length === 1 ? /\S\t+\S/.test(lines[0]!) : lines.length > 1 && lines.every(line => /[\t;,]/.test(line))
+  if (!isSheet || lines.some(line => atSigns(line) > 1)) return null
+  const found: InviteAddress[] = []
+  const rest: string[] = []
+  for (const [index, line] of lines.entries()) {
+    const read = rowOf(line)
+    if (read) found.push(read)
+    else if (index > 0 || atSigns(line) > 0) rest.push(line.trim())
+  }
+  return found.length * 2 >= lines.length ? { found, rest: rest.join(', ') } : null
+}
+
 /** What the text holds: the addresses, and what is none of them, which stays in the field. */
 export function readAddresses(text: string): { found: InviteAddress[]; rest: string } {
+  const rows = rowsOf(text)
+  if (rows) return rows
   const found: InviteAddress[] = []
   const rest: string[] = []
   for (const line of text.split(/[;\n\r\t]+/)) {
     // "Fischer, Lena <lena@acme.com>" is one person, "a@acme.com, b@acme.com" are two
-    const isOne = (line.match(/@/g) ?? []).length === 1 && /<[^<>\s]+@[^<>\s]+>/.test(line)
+    const isOne = atSigns(line) === 1 && /<[^<>\s]+@[^<>\s]+>/.test(line)
     for (const part of isOne ? [line] : line.split(',')) {
       if (!part.trim()) continue
       const read = entry(isOne ? part.replace(/^\s*"?([^",<]+),\s*([^"<]+?)"?\s*</, '$2 $1 <') : part)
@@ -48,8 +80,11 @@ export function readAddresses(text: string): { found: InviteAddress[]; rest: str
 export function withAddresses(held: readonly InviteAddress[], added: readonly InviteAddress[]): { addresses: InviteAddress[]; over: InviteAddress[] } {
   const addresses = [...held]
   const over: InviteAddress[] = []
+  const known = new Set(held.map(({ email }) => email.toLowerCase()))
   for (const one of added) {
-    if ([...addresses, ...over].some(({ email }) => email.toLowerCase() === one.email.toLowerCase())) continue
+    const key = one.email.toLowerCase()
+    if (known.has(key)) continue
+    known.add(key)
     ;(addresses.length < INVITE_AT_ONCE ? addresses : over).push(one)
   }
   return { addresses, over }

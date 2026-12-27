@@ -77,6 +77,7 @@ export const START_STOPS_PER_WORKSPACE_HOUR = 30
  * authorization from all its members, on top of each person's 10 an hour.
  */
 export const WORKSPACE_CREATES_PER_ORG_HOUR = 20
+const WORKSPACE_CREATES_WITHOUT_LIMIT = 500
 
 const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 const CREATES: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 3600 }
@@ -212,8 +213,11 @@ export function workspaceHandlers(deps: AppDeps): {
     if (!quota.allowed) throw rateLimited('workspaces.start_stop', quota.resetAt)
   }
 
-  const createLimit = async (orgId: string) => {
-    const quota = await deps.rateLimitStore.hit(`workspaces.create:${orgId}`, WORKSPACE_CREATES_PER_ORG_HOUR, 3600)
+  /** As many as the organisation may have, when its plan gives it more than the hour's number for every other one. */
+  const createLimit = async (tx: OrgTx) => {
+    const most = (await deps.usage.quotas.planOf(tx)).limits['workspaces.max']
+    const given = most === null ? WORKSPACE_CREATES_WITHOUT_LIMIT : most > runners().config.maxWorkspaces ? most : 0
+    const quota = await deps.rateLimitStore.hit(`workspaces.create:${tx.orgId}`, Math.max(WORKSPACE_CREATES_PER_ORG_HOUR, given), 3600)
     if (!quota.allowed) throw rateLimited('workspaces.create', quota.resetAt)
   }
 
@@ -233,7 +237,6 @@ export function workspaceHandlers(deps: AppDeps): {
         const provider = personal ? runners().provider : runners().require().provider
         const actor = actorOf(ctx)
         const limits = runners().config
-        await createLimit(params.orgId)
         const id = Bun.randomUUIDv7()
         const workspace = await deps.db.withOrg(
           params.orgId,
@@ -258,6 +261,9 @@ export function workspaceHandlers(deps: AppDeps): {
             if (personal) {
               const existing = await personalWorkspaceId(tx, actor.userId)
               if (existing) return reread(tx, ctx, existing, 'owner')
+            } else {
+              // A person's own workspace is made once, by the first chat: on the morning a company begins, by everybody at once.
+              await createLimit(tx)
             }
             await runners().quota.beforeCreate(tx, body.resourceClass, !personal)
             // A personal workspace starts through the normal start checks on first use.

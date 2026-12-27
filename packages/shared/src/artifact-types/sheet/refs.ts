@@ -145,3 +145,14 @@ export function formulaPieces(formula: string): Array<string | FormulaReference>
 
 /** Writes a reference with its corners as `corner` writes them. */
 export const referenceText = ({ sheet, from, to }: FormulaReference, corner: (c: ReferenceCorner) => string): string => `${sheet && `${sheet}!`}${corner(from)}${to ? `:${corner(to)}` : ''}`
+
+/**
+ * The next cell when a table is typed: Tab goes to the right and keeps the column the row began in,
+ * and Enter after it goes to that column of the next row, as in every spreadsheet. With Shift, both
+ * go back. `rowStart` is null when the person did not come here with Tab.
+ */
+export function nextTypingCell(at: CellAddress, key: 'Tab' | 'Enter', back: boolean, rowStart: number | null): { cell: CellAddress; rowStart: number | null } {
+  if (key === 'Enter') return { cell: { row: Math.max(0, at.row + (back ? -1 : 1)), col: rowStart ?? at.col }, rowStart: null }
+  const col = Math.max(0, at.col + (back ? -1 : 1))
+  return { cell: { row: at.row, col }, rowStart: Math.min(rowStart ?? at.col, col) }
+}

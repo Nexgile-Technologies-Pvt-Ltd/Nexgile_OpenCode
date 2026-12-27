@@ -101,7 +101,7 @@ import { declaredCapabilities } from '@nexgile/shared/artifacts/capabilities'
 import { ArtifactAskToChange, ArtifactChangeBar } from './ArtifactAskToChange'
 import { APP_COMMENT_SPLIT_IDS, ArtifactCommentCapture, ArtifactCommentPins, ArtifactCommentsList, CommentSplit, showCommentPart } from './ArtifactComments'
 import { ArtifactEditor } from './ArtifactEditor'
-import { artifactEditorKind, draftAction, editAfterNewVersion, editIsDirty, type ArtifactEdit } from './artifact-edit-model'
+import { artifactEditorKind, draftAction, editAfterNewVersion, editIsDirty, editStartsByHand, type ArtifactEdit } from './artifact-edit-model'
 import { merge3 } from '@nexgile/shared/artifacts/merge3'
 import { openArtifactInBrowser } from './artifact-open'
 import { ArtifactBrowserToolbar, type BrowserThemeChoice } from './ArtifactBrowserToolbar'
@@ -671,6 +671,12 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     setConfirmingCancel(false)
     setEdit({ base: current, baseText: content, baseDigest: shownDigest, start: content, text: content, stamp: Date.now(), takesKeyboard: true })
   }, [content, shownVersionN, shownDigest, current])
+
+  /** **Edit**: words to select and change; on a text that is still empty, the editor itself. */
+  const pressEdit = React.useCallback(() => {
+    if (editStartsByHand(config?.type ?? '', content)) startEditing()
+    else toggleEditMode()
+  }, [config?.type, content, startEditing, toggleEditMode])
 
   const onEditorChange = React.useCallback((text: string) => {
     setEdit(e => (e ? { ...e, text } : e))
@@ -1315,7 +1321,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             onToggle: toggleComments,
             onToggleList: toggleCommentList,
           }}
-          edit={{ available: canEditInPlace, active: editMode, onToggle: toggleEditMode, ...(canEdit ? { byHand: startEditing } : {}) }}
+          edit={{ available: canEditInPlace, active: editMode, onToggle: pressEdit, ...(canEdit ? { byHand: startEditing } : {}) }}
           exportItems={(canDownload || exporters.length > 0) ? (
             <ArtifactExportMenuItems
               parts={STYLED_EXPORT_MENU_PARTS}
@@ -1427,7 +1433,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
                 aria-label={t('artifacts.edit.edit')}
                 aria-pressed={editMode}
                 tooltip
-                onClick={toggleEditMode}
+                onClick={pressEdit}
                 className={cn(editMode && 'bg-accent-tint text-accent hover:bg-accent-tint')}
                 data-testid="artifact-edit"
               />
@@ -1484,7 +1490,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               type="button"
               aria-pressed={editMode}
               title={t('artifacts.browser.editTitle')}
-              onClick={toggleEditMode}
+              onClick={pressEdit}
               className={cn(
                 'titlebar-no-drag inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4',
                 editMode ? 'bg-accent-tint text-accent hover:bg-accent-tint' : 'text-foreground hover:bg-fill-hover',

@@ -28,11 +28,11 @@ tests:
       - { eval_time: 60m, alertname: OAuthRefreshReuseHigh, exp_alerts: [] }
       - { eval_time: 60m, alertname: OAuthVerifyErrors, exp_alerts: [] }
 
-  # A registration flood: 1,000 created within the day, then the daily limit refuses more (rate_limited): a ticket.
+  # A registration flood: 5,000 created within the day, then the daily limit refuses more (rate_limited): a ticket.
   - interval: 10m
     input_series:
       - series: 'oauth_registrations_total{job="nexgile-platform-api",instance="a",result="created"}'
-        values: '0 0+100x10 1000x20'
+        values: '0 0+500x10 5000x20'
       - series: 'oauth_registrations_total{job="nexgile-platform-api",instance="a",result="rate_limited"}'
         values: '0x11 0+50x20'
     alert_rule_test:
@@ -42,8 +42,8 @@ tests:
         exp_alerts:
           - exp_labels: { severity: ticket, owner: HND-06, service: nexgile-platform-api }
             exp_annotations:
-              title: More than 1,000 OAuth client registrations in a day
-              summary: Apps tried to register more than 1,000 OAuth clients within a day; the daily limit now refuses new registrations.
+              title: More than 5,000 OAuth client registrations in a day
+              summary: Apps tried to register more than 5,000 OAuth clients within a day; the daily limit now refuses new registrations.
               description: 'Look at oauth_registration_flood and oauth_client_registered log lines and the oauth.client_registered audit rows (addresses in ip). A flood from a few addresses is abuse; turn specs.oauth_registration off if it goes on.'
               runbook_url: docs/runbooks/oauth.md#registration-flood
 

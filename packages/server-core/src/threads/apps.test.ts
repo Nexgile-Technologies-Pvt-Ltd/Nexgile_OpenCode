@@ -99,8 +99,8 @@ class FakeSessions {
     isWaitingForPerson: () => false,
   } as unknown as ThreadRunnerSessions
 
-  end(sessionId: string) {
-    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason: 'complete', finalText: 'Done.' })
+  end(sessionId: string, finalText = 'Done.') {
+    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason: 'complete', finalText })
   }
 }
 
@@ -350,6 +350,22 @@ describe("a thread's screenshots and recordings", () => {
     await eventually(() => !!readThreadsIndex(root, project.slug).threads.find(t => t.id === thread.id)?.lastReport)
     record = readThreadsIndex(root, project.slug).threads.find(t => t.id === thread.id)!
     expect(record.lastReport!.report.outcome).toBe('finished')
+    expect(sessions.messages.get('s1')).toHaveLength(2)
+  })
+
+  it('keeps the finished report when the thread answers in words that it has no screenshots to take', async () => {
+    const project = newProject()
+    const thread = await addThread(project.slug, project.id, 'Home', '2026-11-11T10:00:00.000Z')
+    writeFileSync(join(folder, 'index.html'), '<h1>Was changed before the thread got the folder</h1>\n')
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Counted 3 files.', did: 'Read the folder.', could_not_reach: ['The database.'] })
+    sessions.end('s1')
+    await eventually(() => (sessions.messages.get('s1')?.length ?? 0) === 2)
+    sessions.end('s1', 'I changed no page, so there is nothing to photograph.')
+    await eventually(() => !!readThreadsIndex(root, project.slug).threads.find(t => t.id === thread.id)?.lastReport)
+    const report = readThreadsIndex(root, project.slug).threads.find(t => t.id === thread.id)!.lastReport!.report
+    expect(report).toMatchObject({ outcome: 'finished', summary: 'Counted 3 files.', did: 'Read the folder.' })
+    expect(report.couldNotReach).toEqual(['The database.', 'Screenshots of its pages: I changed no page, so there is nothing to photograph.'])
+    expect(report.appChecks).toBeUndefined()
     expect(sessions.messages.get('s1')).toHaveLength(2)
   })
 

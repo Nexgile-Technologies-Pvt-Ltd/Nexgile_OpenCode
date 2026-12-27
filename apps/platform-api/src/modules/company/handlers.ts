@@ -12,6 +12,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { notifyMemberJoined } from '../../notifications/producers.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
+import { LINK_USE_LIMITS } from '../identity/one-address.ts'
 import { cut } from '../identity/store.ts'
 import { OrgStore, type Actor } from '../orgs/store.ts'
 import { SSO_RECENT_AUTH_SECONDS } from '../sso/handlers.ts'
@@ -29,10 +30,6 @@ const OWN_AUDIT = 'the organisations module writes its own audit rows in the sam
 const READS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const SETTING_READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 const SETTING_WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
-const JOINS: RateLimitRule[] = [
-  { key: 'user', limit: 20, windowSeconds: 600 },
-  { key: 'ip', limit: 60, windowSeconds: 600 },
-]
 
 const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
 
@@ -84,7 +81,7 @@ export function companyHandlers(deps: AppDeps): {
 
     'me.company.join': {
       authz: signedIn,
-      rateLimit: JOINS,
+      rateLimit: LINK_USE_LIMITS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         const actor = actorOf(ctx)

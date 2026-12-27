@@ -96,6 +96,10 @@ describe('asking for a code', () => {
     const unsafe = starting({ status: 200, body: { expiresInSeconds: 600 } })
     await startEmailSignIn(unsafe.c, 'ada@acme.example', 'https://evil.example')
     expect(unsafe.requests[1]!.body).toEqual({ email: 'ada@acme.example' })
+    // whoever comes with a link names it, so that everybody of a company can sign in from one address
+    const invited = starting({ status: 200, body: { expiresInSeconds: 600 } })
+    await startEmailSignIn(invited.c, 'ada@acme.example', '/invite', { link: 'A'.repeat(43) })
+    expect(invited.requests[1]!.body).toEqual({ email: 'ada@acme.example', returnTo: '/invite', link: 'A'.repeat(43) })
   })
 
   test('an organisation that signs in through its own provider: no code, the sign-in start with the address as hint', async () => {

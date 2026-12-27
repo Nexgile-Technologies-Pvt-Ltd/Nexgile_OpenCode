@@ -256,7 +256,8 @@ export type InsertedSharedRequirement = z.infer<typeof InsertedSharedRequirement
  * What a person says of a place of use. `suggest`: the words of the newest version, as their suggestion; `remove`: that the
  * requirement goes, as their suggestion (both: `specs.document.suggest`). `different`: it stays as it is, with a reason (who
  * may confirm a source: `specs.document.edit`, or who could edit the document were it not approved); refused (409 `conflict`,
- * `reason: "said_already"`) once somebody else gave a reason for this version.
+ * `reason: "said_already"`) once somebody else gave a reason for this version. Each of the three is refused with
+ * `reason: "settled_already"` once somebody said of this change that the text stays as it is.
  */
 export const SHARED_ANSWERS = ['suggest', 'remove', 'different'] as const
 export type SharedAnswer = (typeof SHARED_ANSWERS)[number]

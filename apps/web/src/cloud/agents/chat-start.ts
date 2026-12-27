@@ -9,6 +9,7 @@
 import type { ResourceClassName, Workspace } from '@nexgile/platform-client'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import type { ChatRepository } from './repository-search'
+import { isUnused } from './unused-workspace'
 
 /** In this order: the workspace is there, its runner answers, and the message is on its way. */
 export const CHAT_STEPS = ['workspace', 'runner', 'message'] as const
@@ -50,6 +51,8 @@ export interface ChatStartState {
   request: ChatRequest
   step: ChatStep
   problem: AgentsProblem | null
+  /** Nobody had a chat in this workspace before; known once the workspace is there. */
+  isFirstChat?: boolean
   /** A final answer can arrive before the full transcript renderer has mounted. */
   reply?: string
   /** Where the chat is, once the message is there. */
@@ -118,7 +121,7 @@ export class ChatStarter {
       if (!workspace) throw new ChatProblem({ key: 'cloud.start.notAllowed' })
       // Only the personal workspace says whether anything can run here; for another one the start says it
       if (request.repository === null && !workspace.cowork?.canRun) throw new ChatProblem({ key: 'cloud.cowork.noRunnerHere' })
-      step('runner')
+      if (mine() && this.state) this.set({ ...this.state, step: 'runner', isFirstChat: isUnused(workspace) })
       const href = await deps.send({ workspace, request, signal, onStep: step })
       if (mine() && this.state) this.set({ ...this.state, href })
     } catch (error) {

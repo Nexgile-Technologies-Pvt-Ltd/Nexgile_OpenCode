@@ -677,7 +677,8 @@ Worker changes two headers and no other:
 | `X-Forwarded-For` | Sets it to `CF-Connecting-IP`, the one address Cloudflare saw, replacing anything the caller sent | platform-api takes the caller's address from this header (`PLATFORM_TRUST_PROXY_HOPS`); a caller must not be able to write it |
 
 OPS-13's two limits, which AWS's edge held, are the Worker's now: one caller address may ask the API 1,200 times a
-minute (429 `rate_limited`, `Retry-After: 60`), and a request body is at most 50 MB (413 `payload_too_large`). The
+minute (429 `rate_limited`, `Retry-After: 60`), so may each session or token behind it, and all of them together 12,000 times
+(a company's people share one address), and a request body is at most 50 MB (413 `payload_too_large`). The
 rate limit is Cloudflare's rate limit binding (`ratelimits` in the app's `wrangler.jsonc`): it counts per Cloudflare
 location and is approximate by design, a guard against a flood and not an exact quota. When platform-api does not
 answer (a deploy, a stopped Machine), the caller gets 502 `unavailable` in the API's own error shape.

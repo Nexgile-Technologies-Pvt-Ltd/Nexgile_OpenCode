@@ -63,8 +63,8 @@ because an address may be mistyped. **Resend** makes a new link; the old one sto
   changes their role and their last day.
 - A member of the organisation is no guest: share the document with them ([roles.md](roles.md)) instead.
 - An invitation counts from the start: 50 guests on one document or spec, and the number your plan allows in the
-  organisation ([usage and quotas](../cloud/usage-and-quotas.md)). One person can send 20 invitations an hour, an
-  organisation 50 an hour and 100 a day; one address gets at most three emails with a link a day.
+  organisation ([usage and quotas](../cloud/usage-and-quotas.md)). An organisation sends 50 invitations an hour
+  and 100 a day, or more when its plan gives it more seats; one address gets at most three emails with a link a day.
 
 ## A role on a whole project
 

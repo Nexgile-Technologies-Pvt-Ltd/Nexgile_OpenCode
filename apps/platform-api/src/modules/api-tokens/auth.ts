@@ -10,8 +10,8 @@
  * - `Authorization: Bearer …` together with the session cookie answers 400 `bad_request` (`ambiguous_credentials`);
  * - a bearer token on a route that is not `session_or_token` answers 401 (`session_only`), whatever the token is: the
  *   answer says that the route takes no token, so nobody makes a new one for it;
- * - after 30 failed bearer authentications from one address in a minute, every bearer request from it answers 429,
- *   a valid token too;
+ * - after 30 different tokens from one address were refused in a minute, every bearer request from it answers 429,
+ *   a valid token too (a program that repeats one dead token does not lock out its neighbours);
  * - unknown, expired, revoked and malformed tokens all answer the same 401 with
  *   `WWW-Authenticate: Bearer error="invalid_token"`; the reason goes only to the log (`api_token_auth_failed`, with
  *   `actor_id` the token's id when it is known) and to `api_token_auth_failures_total{reason}`;
@@ -27,7 +27,7 @@ import { hashApiToken, parseApiToken } from '../../auth/api-token-format.ts'
 import type { ApiTokenPrincipal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import { bearerToken, type Authenticator } from '../../http/middleware/authenticate.ts'
-import type { RateLimitResult, RateLimitStore } from '../../http/middleware/rate-limit.ts'
+import { failedTokens, type RateLimitResult, type RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, MetricsRegistry } from '../../observability/metrics.ts'
 import { lookupToken, touchToken, TOUCH_EVERY_MS } from './store.ts'
@@ -154,17 +154,17 @@ export function withApiTokens(inner: Authenticator, auth: ApiTokenAuth, deps: Pi
       }
       // Token management, sign-out, secrets, billing and the gateway are session-only: a token cannot reach them.
       if (route.auth !== 'session_or_token') throw sessionOnly()
-      const failedKey = `api_token_failed|ip:${input.clientIp}`
       const now = deps.now()
-      const blocked = await deps.rateLimitStore.peek(failedKey, FAILED_AUTH_PER_IP_PER_MINUTE, 60)
-      if (!blocked.allowed) throw limited(blocked, FAILED_AUTH_PER_IP_PER_MINUTE, now)
       const token = bearerToken(header)
+      const failed = failedTokens(deps.rateLimitStore, `api_token_failed|ip:${input.clientIp}`, FAILED_AUTH_PER_IP_PER_MINUTE, token ?? '')
+      const blocked = await failed.blocked()
+      if (blocked) throw limited(blocked, FAILED_AUTH_PER_IP_PER_MINUTE, now)
       const check: ApiTokenCheck = token ? await auth.authenticateApiToken(token, { ip: input.clientIp }) : { ok: false, reason: 'malformed' }
       if (!check.ok) {
         deps.metrics.failures.inc({ reason: check.reason })
         // the known token's id goes out as actor_id: the log redacts every field whose name says token
         input.log.info('API token refused', { event: 'api_token_auth_failed', reason: check.reason, ...(check.tokenId ? { actor_type: 'api_token', actor_id: check.tokenId } : {}) })
-        await deps.rateLimitStore.hit(failedKey, FAILED_AUTH_PER_IP_PER_MINUTE, 60)
+        await failed.count()
         throw invalidToken()
       }
       const p = check.principal

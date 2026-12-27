@@ -14,8 +14,10 @@
  * deleted while open, it says so in place of the editor.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, FileText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeNoteDocument } from '@nexgile/platform-client'
+import { PROJECT_TITLE } from '../../pages/page-headings'
 import { Notice } from '../../pages/page-parts'
 import { settingsPath } from '../../settings/registry'
 import { nameProps } from '../../shell/display'
@@ -26,15 +28,20 @@ import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { useSpecsTitle } from '../components/page-title'
 import { KeyBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_PAGE } from '../components/specs-styles'
 import { useOpenAtText } from '../editor/open-at-text'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgePath } from '../paths'
+import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem } from '../specs-errors'
 import { StatusBadge } from './KnowledgePanel'
 import { KNOWLEDGE_POLL_MS, reasonWords } from './model'
 // every tab, button and bar of a document
 import '../editor/document-parts'
+import '../components/project-frame.css'
+import '../product-docs/product-document.css'
+import './knowledge-note.css'
 
 /** How often an open note is read again (its status, and what the person may do). */
 const RECHECK_MS = 60_000
@@ -107,15 +114,47 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
   const back = ready && project ? knowledgePath(org.slug, project.key) : settingsPath(org.slug, 'knowledge')
   const reason = ready ? reasonWords(ready.file) : null
   return (
-    <div ref={page} className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-knowledge-note-page={documentId}>
-      <nav aria-label={t('specs.knowledge.notePage.back')} className="text-label-sm">
-        <ShellLink href={back} className="hover:text-accent" data-knowledge-note-back="">
-          {ready && project ? t('specs.knowledge.notePage.backProject', { project: project.name }) : t('specs.knowledge.org.title')}
-        </ShellLink>
-      </nav>
-      <h1 ref={heading} tabIndex={-1} className="break-words text-title font-semibold outline-none" data-knowledge-note-title="">
-        {name !== null ? <span {...nameProps(name, 255)} /> : note.status === 'loading' ? t('specs.knowledge.notePage.loading') : t('specs.knowledge.note')}
-      </h1>
+    <div ref={page} className={SPECS_PAGE} data-knowledge-note-page={documentId}>
+      <header className="specs-project-header">
+        <div className="specs-project-places">
+          <nav aria-label={t('specs.knowledge.notePage.back')}>
+            <ol>
+              <li className="shrink-0">
+                <ShellLink href={back} aria-label={project ? t('specs.knowledge.notePage.backProject', { project: project.name }) : undefined} data-knowledge-note-back="">
+                  <ArrowLeft aria-hidden className="size-4 rtl:rotate-180" />
+                  {t('specs.knowledge.org.title')}
+                </ShellLink>
+              </li>
+              {ready && (
+                <li className="project-title-row gap-1.5 text-muted-foreground" data-knowledge-note-scope={project ? 'project' : 'org'}>
+                  <span className="sr-only">{t('specs.knowledge.notePage.where')}</span>
+                  {project ? <span className="line-clamp-2 min-w-0 wrap-anywhere" {...nameProps(project.name)} title={project.name} /> : t('specs.knowledge.notePage.orgNote')}
+                  {project && <KeyBadge projectKey={project.key} />}
+                </li>
+              )}
+            </ol>
+          </nav>
+        </div>
+        <div className="specs-project-heading">
+          <div className="project-title-row flex min-w-0 max-w-full flex-wrap items-center gap-2.5">
+            <h1 ref={heading} tabIndex={-1} className={`${PROJECT_TITLE} flex items-center gap-2.5`} data-knowledge-note-title="">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-raised text-accent">
+                <FileText aria-hidden className="size-5" />
+              </span>
+              {name !== null ? <span className="line-clamp-2 min-w-0" title={name}>{name}</span> : note.status === 'loading' ? t('specs.knowledge.notePage.loading') : t('specs.knowledge.note')}
+            </h1>
+            {ready && (
+              <div className="flex flex-wrap items-center gap-1.5 text-label-sm text-muted-foreground">
+                {t('specs.knowledge.notePage.search')}
+                <StatusBadge file={ready.file} />
+              </div>
+            )}
+          </div>
+          <div className="specs-project-actions flex min-w-0 shrink-0 items-center">
+            <SpecsSearchBar embedded shortcutBadge />
+          </div>
+        </div>
+      </header>
       {note.status === 'loading' && <SkeletonRows rows={8} label={t('specs.knowledge.notePage.loading')} />}
       {note.status === 'error' && <SpecsProblemNotice problem={specsProblem(note.error)} onRetry={() => void load(false)} />}
       {note.status === 'ended' && (
@@ -124,36 +163,15 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
         </div>
       )}
       {ready && session && (
-        <div className="flex flex-col gap-4">
-          <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-label-sm">
-            <div className="flex items-center gap-1.5">
-              <dt className="text-foreground/70">{t('specs.knowledge.notePage.where')}</dt>
-              <dd className="flex items-center gap-1.5" data-knowledge-note-scope={project ? 'project' : 'org'}>
-                {project ? (
-                  <>
-                    <span {...nameProps(project.name, 80)} />
-                    <KeyBadge projectKey={project.key} />
-                  </>
-                ) : (
-                  t('specs.knowledge.notePage.orgNote')
-                )}
-              </dd>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <dt className="text-foreground/70">{t('specs.knowledge.notePage.search')}</dt>
-              <dd>
-                <StatusBadge file={ready.file} />
-              </dd>
-            </div>
-          </dl>
+        <div className="product-document flex min-w-0 flex-col gap-4">
           {reason && (
             <p className="text-label-sm text-destructive" data-knowledge-note-reason="">
               {t(reason.key, reason.values)}
             </p>
           )}
-          <p className="text-label-sm text-foreground/70">{t('specs.knowledge.notePage.intro')}</p>
           <SpecDocumentEditor
             key={ready.document.id}
+            statusHint={ready.file.status === 'ready' ? t('specs.knowledge.notePage.intro') : undefined}
             orgId={org.orgId}
             projectId={ready.document.projectId}
             allowed={ready.allowed}

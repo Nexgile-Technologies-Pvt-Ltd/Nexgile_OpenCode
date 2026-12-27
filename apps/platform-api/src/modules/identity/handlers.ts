@@ -23,6 +23,7 @@ import { meOrganisations } from '../orgs/handlers.ts'
 import { loadOrgProvider, providerForEmail, startOrgSignIn } from '../sso/sign-in.ts'
 import { OrgStore } from '../orgs/store.ts'
 import { clearSessionCookie, clearSignInCookie, cookieNames, readCookie, sessionCookie, signInCookie } from './cookie.ts'
+import { FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS, looksLikeAttack, mayCreateAccount, SIGN_IN_ROUTE_LIMIT, STARTS_PER_IP_MINUTE } from './one-address.ts'
 import { IdentityRejectedError, ProviderUnavailableError } from './provider.ts'
 import { safeReturnTo } from './return-to.ts'
 import { effectiveExpiry } from './session-expiry.ts'
@@ -32,15 +33,6 @@ import { csrfTokenFor, isTokenShape, pkceChallenge, randomToken, sha256 } from '
 
 type Routes = typeof ROUTES
 
-/** Failed callbacks per address before a 10-minute lockout (step 9). */
-export const FAILED_CALLBACK_LIMIT = 10
-export const FAILED_CALLBACK_WINDOW_SECONDS = 600
-
-/**
- * OPS-13: new accounts one address may make in an hour (the bound is 10 an hour or stricter). Counted only when a
- * first sign-in is about to make one; past it the callback ends at `/sign-in?error=signup_limited`.
- */
-export const ACCOUNTS_PER_IP_HOUR = 10
 
 /** The audit reasons of `auth.sign_in.failed` (step 10). */
 export type SignInFailureReason =
@@ -101,7 +93,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
   return {
     'auth.signIn': {
       authz: { public: 'starts the sign-in of a person who has no session yet' },
-      rateLimit: { key: 'ip', limit: 20, windowSeconds: 60 },
+      rateLimit: SIGN_IN_ROUTE_LIMIT,
       audit: null,
       redirectOrigins: (c) => [c.identity.issuer],
       dynamicRedirect: { reason: "PLT-18: the identity provider of the organisation that verified the loginHint's email domain" },
@@ -141,6 +133,14 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
           ctx.responseHeaders.set('Cache-Control', 'no-store')
           return { location: `/sign-in?${page.toString()}` }
         }
+        const starts = await deps.rateLimitStore.hit(`auth.starts:${ctx.clientIp}`, STARTS_PER_IP_MINUTE, 60)
+        if (!starts.allowed) {
+          // A browser follows this address: a page that says it, not an error in the API's own form.
+          metrics.rateLimitRefusals.inc({ route: ctx.route.id })
+          ctx.log.warn('Sign-ins begun from this address are over their limit', { event: 'rate_limited', reason: 'auth.starts' })
+          ctx.responseHeaders.set('Cache-Control', 'no-store')
+          return { location: `/sign-in?${new URLSearchParams({ returnTo, error: 'too_many' }).toString()}` }
+        }
         const state = randomToken()
         const nonce = randomToken()
         const codeVerifier = randomToken()
@@ -171,8 +171,8 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
     'auth.callback': {
       authz: { public: "the identity provider's redirect back, before the person has a session" },
       rateLimit: [
-        { key: 'ip', limit: 20, windowSeconds: 60 },
-        { key: 'global', limit: 200, windowSeconds: 60 },
+        SIGN_IN_ROUTE_LIMIT,
+        { key: 'global', limit: 1_200, windowSeconds: 60 },
       ],
       audit: null,
       async handle(ctx, { query }) {
@@ -180,7 +180,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         let providerMs = 0
         const info = requestInfo(ctx)
         const lockKey = `auth.callback.failed:${ctx.clientIp}`
-        // Locked out after 10 failed callbacks from this address in 10 minutes, even with a valid state.
+        // Locked out after `FAILED_CALLBACK_LIMIT` callbacks that looked like an attack, even with a valid state.
         const lock = await deps.rateLimitStore.peek(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
         if (!lock.allowed) {
           const retryAfter = Math.max(1, Math.ceil((lock.resetAt - deps.now()) / 1000))
@@ -193,8 +193,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         let bindingChecked = false
 
         const fail = async (reason: SignInFailureReason, error: SignInError, extra: { userId?: string | null; details?: Record<string, unknown> } = {}) => {
-          // A refusal by policy (OPS-16: not on the beta list, sign-ups closed) is no attack on the callback.
-          if (error !== 'provider_unavailable' && error !== 'not_in_beta' && error !== 'signup_closed' && error !== 'signup_limited') await deps.rateLimitStore.hit(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
+          if (looksLikeAttack(error)) await deps.rateLimitStore.hit(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
           metrics.authSignIns.inc({ outcome: error })
           ctx.log.warn('Sign-in callback failed', { event: 'auth_callback_failed', reason, outcome: error })
           await store
@@ -241,14 +240,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
           identity,
           ...info,
           previousTokenHash: isTokenShape(previous) ? sha256(previous) : null,
-          mayCreateAccount: async () => {
-            const quota = await deps.rateLimitStore.hit(`auth.accounts:${ctx.clientIp}`, ACCOUNTS_PER_IP_HOUR, 3600)
-            if (!quota.allowed) {
-              metrics.rateLimitRefusals.inc({ route: 'auth.accounts' })
-              ctx.log.warn('New accounts from this address are over their limit', { event: 'rate_limited', reason: 'auth.accounts' })
-            }
-            return quota.allowed
-          },
+          mayCreateAccount: mayCreateAccount(deps, ctx, identity.emailVerified ? identity.email : null),
         })
         if (result.kind !== 'ok') return fail(result.kind, result.kind, { userId: result.userId })
 

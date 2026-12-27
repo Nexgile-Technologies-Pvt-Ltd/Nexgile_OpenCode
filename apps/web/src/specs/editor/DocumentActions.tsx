@@ -86,6 +86,7 @@ export function DocumentToolbar({ ctx, grouped = false }: { ctx: SpecDocumentCon
           )
         }) : actions.map(action => (
           <button key={action.id} type="button" className="rounded border border-border px-2 py-1 text-label-sm hover:bg-foreground/[0.06]" onClick={() => void run(action)} data-document-action={action.id}>
+            {ctx.kind === 'knowledge' && groupOf(action.id) === 'export' && <Download aria-hidden className="size-4 text-accent" />}
             {t(action.labelKey)}
           </button>
         ))}

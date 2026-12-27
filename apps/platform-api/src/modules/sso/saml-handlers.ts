@@ -39,6 +39,7 @@ import { ApiError } from '../../http/errors.ts'
 import { html, safe } from '../../notifications/email/templates/html.ts'
 import { emailTranslator } from '../../notifications/email/templates/layout.ts'
 import { readCookie } from '../identity/cookie.ts'
+import { SIGN_IN_ROUTE_LIMIT } from '../identity/one-address.ts'
 import type { OrgAttempt } from '../identity/store.ts'
 import { isTokenShape, randomToken } from '../identity/tokens.ts'
 import { isSamlProvider } from './providers-store.ts'
@@ -81,7 +82,7 @@ export function ssoSamlHandlers(deps: AppDeps): {
   return {
     'sso.auth.samlAcs': {
       authz: { public: "SAML HTTP-POST binding from the customer's identity provider" },
-      rateLimit: { key: 'ip', limit: 60, windowSeconds: 60 },
+      rateLimit: SIGN_IN_ROUTE_LIMIT,
       audit: { none: 'checks and creates nothing: its page posts on to sso.auth.samlContinue, which writes the audit rows' },
       async handle(ctx, { bodyStream }) {
         const form = new URLSearchParams(await new Response(bodyStream ?? null).text())
@@ -95,7 +96,7 @@ export function ssoSamlHandlers(deps: AppDeps): {
 
     'sso.auth.samlContinue': {
       authz: { public: "the SAML response, posted on from this origin's ACS page before the person has a session" },
-      rateLimit: { key: 'ip', limit: 60, windowSeconds: 60 },
+      rateLimit: SIGN_IN_ROUTE_LIMIT,
       audit: { none: 'the sign-in writes its own auth.* and auth.sso.* audit rows' },
       async handle(ctx, { bodyStream }) {
         const flow = flows.begin(ctx, 'saml')

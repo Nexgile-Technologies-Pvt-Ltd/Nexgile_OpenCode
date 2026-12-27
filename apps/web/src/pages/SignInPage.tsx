@@ -69,6 +69,7 @@ export const SIGN_IN_ERROR_KEYS: Readonly<Record<SignInError, string>> = {
   signup_closed: 'web.signIn.error.signup_closed',
   // OPS-13: too many new accounts from one address in an hour, and an account an operator suspended
   signup_limited: 'web.signIn.error.signup_limited',
+  too_many: 'web.signIn.error.too_many',
   account_suspended: 'web.signIn.error.account_suspended',
   // PLT-18: single sign-on through an organisation's own identity provider
   sso_unavailable: 'web.signIn.error.sso_unavailable',

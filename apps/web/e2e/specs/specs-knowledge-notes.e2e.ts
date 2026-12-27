@@ -96,6 +96,9 @@ test('KB-3: two people write an organisation note together; a comment mentioning
   await inEditor(page, 'editing')
   await expect(page.locator('[data-knowledge-note-title]')).toHaveText('handbook.md')
   await expect(page.locator('[data-knowledge-note-scope]')).toHaveAttribute('data-knowledge-note-scope', 'org')
+  await expect(page.locator('[data-specs-search-bar]')).toHaveCount(1)
+  await expect(notePage(page).locator('header [data-search-input]')).toBeVisible()
+  await expect(notePage(page).locator('[data-knowledge-note-back]')).toHaveAttribute('href', orgKnowledge(team))
   const documentId = documentIdOf(page)
   const fileId = (await noteFile(team, documentId)).id
 
@@ -226,6 +229,7 @@ test('KB-3: a note written before the editor: Open says when the switch is off; 
   for (const words of ['Ops 🚀', 'مرحبا 你好 👩🏽‍💻 tail.', 'raw <b>html</b>']) await expect(editorContent(viewer)).toContainText(words)
   expect(await viewer.evaluate(() => (window as unknown as { stolen?: boolean }).stolen ?? false)).toBe(false)
   await expect(viewer.locator('[data-knowledge-note-scope]')).toContainText('Old notes')
+  await expect(notePage(viewer).locator('[data-knowledge-note-back]')).toHaveAttribute('href', projectKnowledge(team, project.key))
   await expectNoSeriousViolations(viewer)
 
   // reload keeps the page; back returns to the list, where Open is now a link

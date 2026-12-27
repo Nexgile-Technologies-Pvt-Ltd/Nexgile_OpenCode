@@ -250,6 +250,10 @@ test('a chat that cannot begin keeps its message, and another page can be looked
   await expect(page.locator('[data-home-message]')).toHaveText('Compare the contracts of our suppliers')
   await expect(page.locator('[data-chat-start] [role=status]')).toHaveText(en('cloud.cowork.sending'))
   await expect(page.locator('[data-chat-start-page]')).toHaveCount(0)
+  // Nobody connected an AI model here: said while it starts, not only afterwards
+  const noModel = page.locator('[data-chat-start] [data-no-model]')
+  await expect(noModel).toContainText(en('cloud.start.noModel.waits'))
+  await expect(noModel.getByRole('link', { name: en('cloud.start.noModel.connect') })).toHaveAttribute('href', `/o/${org.slug}/settings/ai`)
   await expectNoSeriousViolations(page)
   await shot(page, 'chat-starts')
 
@@ -261,6 +265,7 @@ test('a chat that cannot begin keeps its message, and another page can be looked
   release()
   await expect(page.locator('[data-chat-start="failed"]')).toBeVisible({ timeout: 60_000 })
   await expect(page.locator('[data-chat-start="failed"]')).toContainText(en('cloud.start.failed'))
+  await expect(noModel).toHaveCount(0)
   expect(starts).toHaveLength(1)
   await expectNoSeriousViolations(page)
   await onPhones(page, 'chat failed')

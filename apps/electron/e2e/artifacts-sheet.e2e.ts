@@ -254,6 +254,15 @@ test('ART-43: formulas, an edit saved as a version on blur, paste, fill down, ci
   await window.keyboard.type('7')
   await window.keyboard.press('Enter')
   await expect(cell(window, 'B2')).toHaveText('14')
+  // A table typed with Tab and Enter: each row begins in the column the first one began in
+  await clickCell(window, 'D4')
+  for (const [text, key] of [['Town', 'Tab'], ['Fee', 'Enter'], ['Bern', 'Tab'], ['9', 'Enter']] as const) {
+    await window.keyboard.type(text)
+    await window.keyboard.press(key)
+  }
+  await expect(cell(window, 'E4')).toHaveText('Fee')
+  await expect(cell(window, 'D5')).toHaveText('Bern')
+  await expect(cell(window, 'E5')).toHaveText('9')
   await shoot(window, 'sheet-circular.png')
 
   expect(pageErrors).toEqual([])

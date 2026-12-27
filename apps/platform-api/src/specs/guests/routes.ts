@@ -14,6 +14,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { LINK_USE_LIMITS } from '../../modules/identity/one-address.ts'
 import { invitationTokenHash } from '../../modules/orgs/invitation-token.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { registerQuotaCounter } from '../../modules/usage/quotas.ts'
@@ -35,11 +36,8 @@ import { askBeforeSending, askEnv } from '../restricted/ways-out.ts'
 // PLT-11 counts `guests.max` apart from the members: a guest is not a seat.
 registerQuotaCounter('guests.max', (tx, { now }) => guestsUsed(tx, now))
 
-const INVITES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
-const TOKEN_USE: RateLimitRule[] = [
-  { key: 'user', limit: 20, windowSeconds: 600 },
-  { key: 'ip', limit: 20, windowSeconds: 600 },
-]
+/** A list of reviewers is one call each; how many go out is counted for the organisation (`invitation-quota.ts`). */
+const INVITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 /** A project's list is one answer: at most this many guests and invitations. */
 const PROJECT_LIST = 500
 
@@ -110,7 +108,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
     'specs.guests.invite': {
       ...invites,
       async handle(ctx, { params, body }) {
-        await countInvitation(deps, params.orgId)
+        await countInvitation(deps, orgScope(ctx).tx)
         if (body.withArea && !areasOn(params.orgId, actorOf(ctx).userId)) throw new ApiError('feature_disabled')
         if (body.wholeProject && !deps.flags.isEnabled('specs.project_guests', { orgId: params.orgId, userId: actorOf(ctx).userId })) throw new ApiError('feature_disabled')
         const { tx } = orgScope(ctx)
@@ -125,7 +123,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
     'specs.guests.resend': {
       ...invites,
       async handle(ctx, { params }) {
-        await countInvitation(deps, params.orgId)
+        await countInvitation(deps, orgScope(ctx).tx)
         return answer(ctx, params.projectId, await resendInvitation(env(ctx), orgScope(ctx).tx, actorOf(ctx), params.projectId, params.invitationId))
       },
     },
@@ -213,7 +211,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
 
     'guest.invitations.lookup': {
       authz: signedIn,
-      rateLimit: TOKEN_USE,
+      rateLimit: LINK_USE_LIMITS,
       audit: { none: 'read-only lookup by token' },
       async handle(ctx, { body }) {
         const found = await opened(body.token)
@@ -224,7 +222,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
 
     'guest.invitations.accept': {
       authz: signedIn,
-      rateLimit: TOKEN_USE,
+      rateLimit: LINK_USE_LIMITS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return acceptInvitation(env(ctx), actorOf(ctx), await opened(body.token))

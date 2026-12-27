@@ -7,8 +7,9 @@
  * - `drift_check` (SAG-06, inside platform-api only, never handed to a runner): checks write, contents and pull
  *   requests read, issues write (its optional comment), metadata read.
  * - `spec_export` (SPC-13): contents and pull requests write, metadata read.
- * - `spec_pr_sync` (SPC-12, Proposed): pull requests, checks, statuses and metadata read; `spec_pr_sync_comment`
- *   the same with pull requests write, only when it posts a comment.
+ * - `spec_pr_sync` (SPC-12, Proposed): pull requests, checks, statuses, contents and metadata read. The checks are read
+ *   through the pull request's commits, which GitHub's GraphQL shows of a private repository only with contents.
+ *   `spec_pr_sync_comment`: pull requests write, checks, statuses and metadata read, only when it posts a comment.
  * - `spec_link_check` (SPC-09, Proposed): contents and metadata read.
  * - `repository_sync` (this issue's sync job, `GET /installation/repositories`): metadata read.
  * - `repository_read` (the branch list of `GET …/repositories/:id/branches`): contents and metadata read.
@@ -44,7 +45,7 @@ export const PERMISSION_SETS = {
   runner: { contents: 'write', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read', metadata: 'read' },
   drift_check: { checks: 'write', contents: 'read', pull_requests: 'read', issues: 'write', metadata: 'read' },
   spec_export: { contents: 'write', pull_requests: 'write', metadata: 'read' },
-  spec_pr_sync: { pull_requests: 'read', checks: 'read', statuses: 'read', metadata: 'read' },
+  spec_pr_sync: { pull_requests: 'read', checks: 'read', statuses: 'read', contents: 'read', metadata: 'read' },
   spec_pr_sync_comment: { pull_requests: 'write', checks: 'read', statuses: 'read', metadata: 'read' },
   spec_link_check: { contents: 'read', metadata: 'read' },
   repository_sync: { metadata: 'read' },

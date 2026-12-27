@@ -121,8 +121,8 @@ repositories can re-scan):
   (pushes do not count; deliveries are kept 7 days).
 - **Re-scan**, for each connected repository: reads its 500 most recently updated open pull requests and those merged
   in the last 30 days again, links what they name, and applies the status rules to open ones, so an old merge never
-  closes an item. A pull request that was linked while it was open and is merged now moves its items as its webhook
-  would have. A repository can be re-scanned once every 10 minutes. The same read runs once when a repository is
+  closes an item. A pull request that was linked while it was open, or whose link says "Not read yet", and is merged now
+  moves its items as its webhook would have. A repository can be re-scanned once every 10 minutes. The same read runs once when a repository is
   connected to the project.
 
 ## When the Git host is not reachable

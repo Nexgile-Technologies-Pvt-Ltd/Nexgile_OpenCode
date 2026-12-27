@@ -209,7 +209,8 @@ export class SourceCredentialManager {
   }
 
   /**
-   * Load MCP credential with fallback (OAuth -> bearer)
+   * Load MCP credential: the kind the configuration names first, then the other one. A server that changed from an
+   * OAuth sign-in to a key keeps the tokens of before, and the key that somebody typed is the one to send.
    */
   private async loadMcpCredential(source: LoadedSource): Promise<StoredCredential | null> {
     const manager = getCredentialManager();
@@ -218,18 +219,15 @@ export class SourceCredentialManager {
       sourceId: source.config.slug,
     };
 
-    // Try OAuth first
-    const oauthCreds = await manager.get({ type: 'source_oauth', ...baseId });
-    if (oauthCreds?.value) {
-      debug(`[SourceCredentialManager] Found source_oauth for ${source.config.slug}`);
-      return oauthCreds;
-    }
-
-    // Fall back to bearer
-    const bearerCreds = await manager.get({ type: 'source_bearer', ...baseId });
-    if (bearerCreds?.value) {
-      debug(`[SourceCredentialManager] Found source_bearer for ${source.config.slug}`);
-      return bearerCreds;
+    const kinds = source.config.mcp?.authType === 'bearer'
+      ? (['source_bearer', 'source_oauth'] as const)
+      : (['source_oauth', 'source_bearer'] as const);
+    for (const type of kinds) {
+      const credential = await manager.get({ type, ...baseId });
+      if (credential?.value) {
+        debug(`[SourceCredentialManager] Found ${type} for ${source.config.slug}`);
+        return credential;
+      }
     }
 
     debug(`[SourceCredentialManager] No credential found for MCP source ${source.config.slug}`);

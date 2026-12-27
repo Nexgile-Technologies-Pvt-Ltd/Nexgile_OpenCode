@@ -106,6 +106,8 @@ export interface EditorParts {
 }
 
 export interface SpecDocumentEditorProps {
+  /** Optional guidance beside the live save status. */
+  statusHint?: string
   /** Group document actions in menus and allow the reader to collapse the outline and side panel. */
   groupedControls?: boolean
   orgId: string
@@ -391,7 +393,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
             </button>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1" data-editor-status="">
           <ConnectionStatus
             status={collab.status}
             reason={collab.readOnlyReason}
@@ -405,6 +407,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
             onDiscardStale={() => collab.provider?.discardStale()}
           />
           {shownReason && <span className="text-label-sm text-foreground/70" data-read-only-reason={withheld ?? collab.readOnlyReason ?? ''}>{t(shownReason)}</span>}
+          {props.statusHint && collab.status === 'synced' && !featureOff && !contentError && (
+            <span className="text-label-sm text-muted-foreground">{props.statusHint}</span>
+          )}
         </div>
         {facts.locked && (
           <div data-approved-banner="">
@@ -637,7 +642,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
           callbacks.current.onContentError()
         },
       }),
-    [doc, guest, kind, provider, t, user.name, ctx.documentId, ctx.orgId, ctx.projectId],
+    [doc, guest, kind, provider, t, user.name, ctx.documentId, ctx.orgId, ctx.projectId, ctx.shared],
   )
   const attributes = useMemo(
     () => ({

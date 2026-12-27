@@ -42,8 +42,8 @@ describe('docs/cloud/limits.md', () => {
     // A hand-counted limit and a configuration default are read from the code the same way.
     const counted = HAND_COUNTED_LIMITS.map((c) => (c.route === 'workspaces.create' ? { ...c, limit: 21 } : c))
     expect(driftLines(committed, renderLimits(limitAreas(routes, counted)))).toEqual([
-      'missing: | `workspaces.create`: workspaces created | organisation | 21 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |',
-      'stale: | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |',
+      "missing: | `workspaces.create`: workspaces created, people's own left out (as many as it may have, when its plan gives it more than the default) | organisation | 21 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |",
+      "stale: | `workspaces.create`: workspaces created, people's own left out (as many as it may have, when its plan gives it more than the default) | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |",
     ])
     const config = testConfig()
     expect(driftLines(committed, renderLimits(limitAreas(routes, HAND_COUNTED_LIMITS, { ...config, runners: { ...config.runners, maxRunning: 4 } })))).toEqual([

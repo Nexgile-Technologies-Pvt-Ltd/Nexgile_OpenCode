@@ -19,7 +19,7 @@ import { SPECS_MCP_PATH } from '@nexgile/platform-client/mcp-tools'
 import { API_TOKEN_PREFIX } from '../auth/api-token-format.ts'
 import { ApiError } from '../http/errors.ts'
 import { bearerToken, type Authenticator } from '../http/middleware/authenticate.ts'
-import type { RateLimitResult, RateLimitStore } from '../http/middleware/rate-limit.ts'
+import { failedTokens, type RateLimitResult, type RateLimitStore } from '../http/middleware/rate-limit.ts'
 import { FAILED_AUTH_PER_IP_PER_MINUTE, ORG_TOKEN_LIMIT_PER_MINUTE, TOKEN_LIMIT_PER_MINUTE, type ApiTokenAuth, type ApiTokenMetrics } from '../modules/api-tokens/auth.ts'
 import { bearerChallenge } from '../modules/oauth/auth.ts'
 import type { McpAuthFailureReason, McpMetrics } from './metrics.ts'
@@ -65,15 +65,15 @@ export function withMcpApiTokens(inner: Authenticator, auth: ApiTokenAuth, deps:
         throw new ApiError('bad_request', 'Send a session cookie or a bearer token, not both.', { details: { reason: 'ambiguous_credentials' } })
       }
       // PLT-14's per-address count of refused bearer tokens, shared with its routes
-      const failedKey = `api_token_failed|ip:${input.clientIp}`
+      const failed = failedTokens(deps.rateLimitStore, `api_token_failed|ip:${input.clientIp}`, FAILED_AUTH_PER_IP_PER_MINUTE, token)
       const now = deps.now()
-      const blocked = await deps.rateLimitStore.peek(failedKey, FAILED_AUTH_PER_IP_PER_MINUTE, 60)
-      if (!blocked.allowed) throw limited(blocked, FAILED_AUTH_PER_IP_PER_MINUTE, now)
+      const blocked = await failed.blocked()
+      if (blocked) throw limited(blocked, FAILED_AUTH_PER_IP_PER_MINUTE, now)
       const refuse = async (reason: McpAuthFailureReason, tokenId?: string): Promise<never> => {
         deps.metrics.authFailures.inc({ reason })
         // the known token's id goes out as actor_id: the log redacts every field whose name says token
         input.log.info('API token refused on /mcp', { event: 'mcp_auth_failed', reason, ...(tokenId ? { actor_type: 'api_token', actor_id: tokenId } : {}) })
-        await deps.rateLimitStore.hit(failedKey, FAILED_AUTH_PER_IP_PER_MINUTE, 60)
+        await failed.count()
         throw new ApiError('unauthenticated', undefined, { headers: { 'WWW-Authenticate': bearerChallenge(deps.publicUrl, SPECS_MCP_PATH, true) } })
       }
       if (token.startsWith(API_TOKEN_PREFIX.service)) return refuse('service_token')

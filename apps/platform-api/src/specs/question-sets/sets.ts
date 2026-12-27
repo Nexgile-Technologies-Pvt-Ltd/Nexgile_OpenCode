@@ -204,7 +204,7 @@ async function letIn(tx: OrgTx, env: QuestionSetsEnv, actor: SpecsChangeActor, s
       continue
     }
     if (!p.email) continue
-    await env.countInvitation(tx.orgId)
+    await env.countInvitation(tx)
     const made = await inviteGuest(env.guests, tx, actor, set.projectId, { email: p.email, questionPersonId: p.id, role: 'viewer', endsOn: set.dueOn })
     if (made.result === 'invited') await sendInvitation(env.guests.notices, tx, made)
     else waiting.push({ personId: p.id, userId: made.userId, email: p.email, count })
@@ -389,7 +389,7 @@ async function openInvitation(tx: OrgTx, personId: string): Promise<string | nul
 export async function remindOne(tx: OrgTx, env: QuestionSetsEnv, actor: SpecsChangeActor, set: SetRow, person: PersonRow, now: Date): Promise<void> {
   const invitation = person.invited ? await openInvitation(tx, person.id) : null
   if (invitation !== null) {
-    await env.countInvitation(tx.orgId)
+    await env.countInvitation(tx)
     await sendInvitation(env.guests.notices, tx, await resendInvitation(env.guests, tx, actor, set.projectId, invitation))
   }
   // the link of an invitation that is gone by now is made anew

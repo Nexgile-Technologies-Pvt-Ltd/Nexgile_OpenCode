@@ -2,18 +2,20 @@
 
 /** More than this many places in a row are not read any more, however wide the window is. */
 const MOST = 9
-/** The width of a letter, the room around a label, and **More**, at the usual text size. */
+/** CSS pixels at the usual text size, matching the icon tabs in project-frame.css. */
 const LETTER = 7.5
-const AROUND = 22
-const MORE = 76
+const AROUND = 46 // icon, label gap, horizontal padding and space between tabs
+const FRAME = 10 // outer padding and border
+const MORE = 80 // includes the separator and chevron
 
 /** The first tabs that fit into `width`. The page that is open is always among them, at the end when it comes from More. */
 export function tabsInLine<T extends { id: string; label: string }>(tabs: readonly T[], current: string | null, width: number | null): T[] {
   if (width === null) return [...tabs]
   const wide = (tab: T) => tab.label.length * LETTER + AROUND
-  if (tabs.length <= MOST && tabs.reduce((sum, tab) => sum + wide(tab), 0) <= width) return [...tabs]
+  const available = width - FRAME
+  if (tabs.length <= MOST && tabs.reduce((sum, tab) => sum + wide(tab), 0) <= available) return [...tabs]
   const open = tabs.find(tab => tab.id === current)
-  let room = width - MORE - (open ? wide(open) : 0)
+  let room = available - MORE - (open ? wide(open) : 0)
   let places = MOST - (open ? 1 : 0)
   const shown: T[] = []
   for (const tab of tabs) {

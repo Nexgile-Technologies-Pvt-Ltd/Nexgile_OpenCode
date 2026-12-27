@@ -6,7 +6,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { cleanupInvitations } from '../src/modules/orgs/store.ts'
-import { INVITATIONS_PER_ORG_DAY } from '../src/modules/orgs/handlers.ts'
+import { registerSeatsHook } from '../src/modules/orgs/hooks.ts'
+import { LINK_USE_LIMITS } from '../src/modules/identity/one-address.ts'
+import { INVITATIONS_PER_ORG_DAY, INVITATIONS_PER_ORG_HOUR, invitationsAllowed } from '../src/modules/orgs/invitation-counts.ts'
 import { addMember, createOrg, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
 let w: OrgsWorld
@@ -294,29 +296,52 @@ describe('rules and limits', () => {
     expect(inv.invitation.id).not.toBe(replaced.invitation.id)
   })
 
-  test('the 21st invitation by one inviter within an hour answers 429 rate_limited; an organisation takes 50 an hour from all its inviters', async () => {
+  test('an organisation takes 50 invitations an hour, all of one inviter if need be; what somebody else asks for never counts', async () => {
     // Seats are not what this test is about.
     const big = w.app({ config: { orgs: { maxOrgsPerUser: 10, defaultMaxMembers: 1000 } } })
     const { admin, owner, org: o } = await org(big)
-    for (let i = 0; i < 20; i++) await invite(big, admin, o.id, uniqueEmail(`r${i}`), 'viewer')
-    const limited = await big.call(admin, 'POST', `/api/v1/orgs/${o.id}/invitations`, { email: uniqueEmail('r21'), role: 'viewer' })
-    expect(limited.status).toBe(429)
-    expect(limited.body.error.code).toBe('rate_limited')
-    // Another inviter of the same organisation still can, up to 50 for the organisation.
-    for (let i = 0; i < 20; i++) await invite(big, owner, o.id, uniqueEmail(`s${i}`), 'viewer')
-    const third = await big.signIn(uniqueEmail('third-admin'))
-    await addMember(w, o.id, third, 'admin')
-    for (let i = 0; i < 10; i++) await invite(big, third, o.id, uniqueEmail(`t${i}`), 'viewer')
-    const orgLimited = await big.call(third, 'POST', `/api/v1/orgs/${o.id}/invitations`, { email: uniqueEmail('t51'), role: 'viewer' })
-    expect(orgLimited.status).toBe(429)
-    expect(orgLimited.body.error.code).toBe('rate_limited')
+    for (let i = 0; i < INVITATIONS_PER_ORG_HOUR; i++) await invite(big, admin, o.id, uniqueEmail(`r${i}`), 'viewer')
+    for (const who of [admin, owner]) {
+      const limited = await big.call(who, 'POST', `/api/v1/orgs/${o.id}/invitations`, { email: uniqueEmail('r51'), role: 'viewer' })
+      expect([limited.status, limited.body.error.code]).toEqual([429, 'rate_limited'])
+    }
     // A non-member's attempts never use up an organisation's 50.
     const other = await org(big)
     const outsider = await big.signIn(uniqueEmail('outsider'))
     for (let i = 0; i < 15; i++) expect((await big.call(outsider, 'POST', `/api/v1/orgs/${other.org.id}/invitations`, { email: uniqueEmail('o'), role: 'viewer' })).status).toBe(404)
-    for (let i = 0; i < 20; i++) await invite(big, other.admin, other.org.id, uniqueEmail(`u${i}`), 'viewer')
-    for (let i = 0; i < 20; i++) await invite(big, other.owner, other.org.id, uniqueEmail(`v${i}`), 'viewer')
+    for (let i = 0; i < INVITATIONS_PER_ORG_HOUR; i++) await invite(big, other.admin, other.org.id, uniqueEmail(`u${i}`), 'viewer')
   }, 30_000)
+
+  test('an organisation whose plan gives it 300 seats invites as many people on one morning', async () => {
+    const strict = w.app({ config: { rateLimitFactor: 1 } })
+    // main.ts registers it once a process: the plan's seats instead of the deployment's default
+    const removeSeats = registerSeatsHook(strict.deps.usage.seatsHook)
+    try {
+      const { admin, owner, org: o } = await org(strict)
+      await w.t.admin`insert into org_plans (org_id, plan_id, overrides, assigned_by) values (${o.id}, 'default', '{"members.max": 300}', 'system')
+        on conflict (org_id) do update set overrides = excluded.overrides`
+      const [{ held }] = await w.t.admin`select count(*)::int as held from memberships where org_id = ${o.id}`
+      for (let i = 0; i < 300 - held; i++) {
+        // one person's 120 calls a minute: the dialog waits for the next minute
+        if (i % 110 === 109) w.clock.now += 121_000
+        await invite(strict, admin, o.id, uniqueEmail(`m${i}`), 'viewer')
+      }
+      // the seats end it, not the count of invitations
+      const full = await strict.call(owner, 'POST', `/api/v1/orgs/${o.id}/invitations`, { email: uniqueEmail('m-over'), role: 'viewer' })
+      expect([full.status, full.body.error.code]).toEqual([402, 'quota_exceeded'])
+    } finally {
+      removeSeats()
+    }
+  }, 60_000)
+
+  test('what an organisation may send follows its seats, and never falls under what every one may', () => {
+    expect(invitationsAllowed(10, 10)).toEqual({ hour: INVITATIONS_PER_ORG_HOUR, day: INVITATIONS_PER_ORG_DAY })
+    expect(invitationsAllowed(20, 10)).toEqual({ hour: INVITATIONS_PER_ORG_HOUR, day: INVITATIONS_PER_ORG_DAY })
+    expect(invitationsAllowed(800, 10)).toEqual({ hour: 800, day: 1600 })
+    // a default that gives everybody many seats is no plan: anybody can make such an organisation
+    expect(invitationsAllowed(1000, 1000)).toEqual({ hour: INVITATIONS_PER_ORG_HOUR, day: INVITATIONS_PER_ORG_DAY })
+    expect(invitationsAllowed(null, 10)).toEqual({ hour: 5_000, day: 10_000 })
+  })
 
   test(`OPS-13: an organisation takes ${INVITATIONS_PER_ORG_DAY} invitations a day; the next answers 429 with the rest of the day to wait`, async () => {
     const big = w.app({ config: { orgs: { maxOrgsPerUser: 10, defaultMaxMembers: 1000 } } })
@@ -329,7 +354,7 @@ describe('rules and limits', () => {
     await addMember(w, o.id, third, 'admin')
     let sent = 0
     for (let hour = 0; hour < 2; hour++) {
-      // 20 + 20 + 10: the organisation's 50 an hour, from inviters within their own 20
+      // 20 + 20 + 10: the organisation's 50 an hour, from three inviters
       for (const [who, count] of [[admin, 20], [owner, 20], [third, 10]] as const) {
         for (let i = 0; i < count; i++) await invite(big, who, o.id, uniqueEmail(`d${hour}-${sent++}`), 'viewer')
       }
@@ -337,7 +362,7 @@ describe('rules and limits', () => {
       w.clock.now += 2 * 3_600_000
     }
     expect(sent).toBe(INVITATIONS_PER_ORG_DAY)
-    // New hours, so neither the inviter's nor the organisation's hourly count refuses: the day's does
+    // New hours, so the organisation's hourly count does not refuse: the day's does
     const refused = await big.call(admin, 'POST', `/api/v1/orgs/${o.id}/invitations`, { email: uniqueEmail('d-101'), role: 'viewer' })
     expect(refused.status).toBe(429)
     expect(refused.body.error.code).toBe('rate_limited')
@@ -358,14 +383,14 @@ describe('rules and limits', () => {
     expect(answers[20]).toBe(429)
   })
 
-  test('lookup and accept: 20 per 10 minutes per address', async () => {
+  test('lookup and accept: 2,000 per 10 minutes per address, so a whole company follows its links from one network', async () => {
     const answers: number[] = []
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i < 60; i++) {
       const person = await w.signIn(uniqueEmail(`ip${i}`))
       answers.push((await w.call(person, 'POST', '/api/v1/invitations/accept', { token: 'C'.repeat(43) }, { 'x-test-ip': '10.99.0.1' })).status)
     }
-    expect(answers.slice(0, 20).every((s) => s === 404)).toBe(true)
-    expect(answers[20]).toBe(429)
+    expect(answers.every((s) => s === 404)).toBe(true)
+    expect(LINK_USE_LIMITS.find((l) => l.key === 'ip')?.limit).toBe(2_000)
   })
 
   test('invitations.cleanup deletes invitations accepted, revoked or expired more than 30 days ago, and keeps the rest', async () => {

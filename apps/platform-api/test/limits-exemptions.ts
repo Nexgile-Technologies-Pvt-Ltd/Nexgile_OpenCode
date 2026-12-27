@@ -15,6 +15,92 @@ export interface LimitExemption {
 
 export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
   {
+    route: 'auth.methods',
+    bound: 'public',
+    reason:
+      'A company\'s people open the sign-in page from one address on the same morning (organisations-and-roles.md#one-network-address): ' +
+      '300 a minute per address. It reads the configuration only.',
+  },
+  {
+    route: 'auth.signIn',
+    bound: 'public',
+    reason:
+      'Opened by everybody of a company at once, whose identity provider (`idp`) checks them: 300 a minute per address. A start at the ' +
+      'Nexgile account itself is counted apart, 20 a minute (`sign_in_starts`).',
+  },
+  {
+    route: 'auth.callback',
+    bound: 'public',
+    reason:
+      'Answers a sign-in that was started, once (the attempt is single use): 300 a minute per address, 30 forged or unknown answers in ' +
+      '10 minutes refuse the address, and accounts are counted apart (`accounts`, `expected_accounts`).',
+  },
+  {
+    route: 'auth.email.start',
+    bound: 'public',
+    reason:
+      '300 a minute per address for people whom an organisation waits for; everybody else is counted apart, 20 a minute and 300 an hour ' +
+      '(`sign_in_starts`, `email_codes`), and one email address gets 5 codes in 15 minutes.',
+  },
+  {
+    route: 'auth.email.verify',
+    bound: 'public',
+    reason:
+      'A code has five tries, and 10 codes tried out in 10 minutes refuse the address (`sign_in_failures`): 300 a minute per address for ' +
+      'a company whose people type their code at the same time.',
+  },
+  {
+    route: 'sso.auth.start',
+    bound: 'public',
+    reason:
+      'A company\'s people go to its own identity provider from one address on the same morning: 300 a minute per address. It stores one ' +
+      'attempt, which ends after minutes, and sends the browser on.',
+  },
+  {
+    route: 'sso.auth.discover',
+    bound: 'public',
+    reason:
+      'A company\'s people type their work address on the sign-in page from one network address on the same morning: 300 a minute per ' +
+      'address. It says only whether the domain has its own sign-in.',
+  },
+  {
+    route: 'sso.auth.oidcCallback',
+    bound: 'public',
+    reason:
+      'As auth.callback, for a company\'s identity provider: single use, 300 a minute per address, 30 forged answers in 10 minutes refuse it.',
+  },
+  {
+    route: 'sso.auth.samlAcs',
+    bound: 'public',
+    reason:
+      'As auth.callback, for a company\'s SAML identity provider: single use, 300 a minute per address, 30 forged answers in 10 minutes refuse it.',
+  },
+  {
+    route: 'sso.auth.samlContinue',
+    bound: 'public',
+    reason: 'The second half of sso.auth.samlAcs, in the browser that began the sign-in: single use, 300 a minute per address.',
+  },
+  {
+    route: 'oauth.register',
+    bound: 'public',
+    reason:
+      'Counted over an hour, 200 per address, so that every person of an office can sign one app in on the same morning; 5,000 a day of ' +
+      'everyone together.',
+  },
+  {
+    route: 'oauth.authorize',
+    bound: 'public',
+    reason:
+      'Every desktop app of an office opens it at its sign-in: 300 a minute per address. It stores one request, which ends after minutes.',
+  },
+  {
+    route: 'oauth.token',
+    bound: 'public',
+    reason:
+      'Every desktop app of an office renews its access here: 300 a minute per address, and 120 a minute per client and address ' +
+      '(`oauth_token_requests`).',
+  },
+  {
     route: 'health.live',
     bound: 'public',
     reason: 'Load balancers and the orchestrator probe it several times a second; it reads nothing and answers from memory (PLT-01).',

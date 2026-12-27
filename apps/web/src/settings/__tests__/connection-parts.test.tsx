@@ -142,6 +142,10 @@ describe('a connection', () => {
     expect(textOf(card({ ...ended, filesCloseAt: '2026-12-21T12:00:00.000Z' }))).toContain('Nobody can open its files here since Dec 21, 2026')
     // with files that everyone of the place reads nothing closes
     expect(textOf(card(ended))).not.toContain('files here')
+    // nothing of a system behind an MCP server is copied, so no change is missed: the agent has no answer from there
+    const library = textOf(card({ ...ended, kind: 'mcp', tenant: null, clientId: null, address: 'https://mcp.fabrikam.test/library', places: [], fileCount: 0 }))
+    expect(library).toContain('It has not been let in since Dec 20, 2026, so the agent cannot look there.')
+    expect(library).not.toContain('changes there')
     expect(findings(card({ ...ended, state: 'paused' }))).toEqual([])
   })
 

@@ -1,5 +1,5 @@
 /**
- * The frame of a project's pages (SPC-16), on the light blue of Specs: one line with a way back to the Specs home (and
+ * The frame of a project's pages (SPC-16), on the Specs tint: one line with a way back to the Specs home (and
  * to the project, on a spec) and the project's tabs (the projects of a programme, Specs, Work items, Knowledge, Tests, Feedback, Product, Design, Skills, Ask, Automations, Security findings, Open points, Questions for people, Topics, Sources to check, Demands, Releases, History, Settings; what does not fit is under **More**), then the project's
  * name (or the spec's title), key and the person's role as the page heading (focused when the page shows), and below it
  * what the page adds (`band`: a spec's steps). Focus order on each page: this header, the tabs, the page's main action, its list.
@@ -197,11 +197,17 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
           </nav>
           <nav ref={tabNav} aria-label={t('specs.project.tabs.label')} data-project-tabs="">
             <ul>
-              {visible.map(tab => (
-                <li key={tab.id}>
-                  <ShellLink href={tab.href} aria-current={tab.id === current ? 'page' : undefined} data-project-tab={tab.id}>{tab.label}</ShellLink>
-                </li>
-              ))}
+              {visible.map(tab => {
+                const Icon = TAB_ICONS[tab.id]
+                return (
+                  <li key={tab.id}>
+                    <ShellLink href={tab.href} aria-current={tab.id === current ? 'page' : undefined} data-project-tab={tab.id}>
+                      <Icon aria-hidden="true" className="size-4 shrink-0" />
+                      <span>{tab.label}</span>
+                    </ShellLink>
+                  </li>
+                )
+              })}
               {overflow.length > 0 && (
                 <li>
                   <SpecMenu label={t('specs.project.spec.more')} align="end">

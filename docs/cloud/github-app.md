@@ -257,7 +257,7 @@ expires, and concurrent requests for one key share one call. It is never written
 | `runner` | contents, pull requests and issues write; checks, statuses, actions and metadata read | PLT-15, a workspace runner. The only set a runner may get (`purpose: 'runner'`) |
 | `drift_check` | checks and issues write; contents, pull requests and metadata read | SAG-06, inside platform-api only |
 | `spec_export` | contents and pull requests write, metadata read | SPC-13 |
-| `spec_pr_sync` / `spec_pr_sync_comment` | pull requests (read / write), checks, statuses and metadata read | SPC-12 |
+| `spec_pr_sync` / `spec_pr_sync_comment` | pull requests (read / write), checks, statuses and metadata read; `spec_pr_sync` also contents read, without which GitHub does not show the commits of a private repository's pull request, and so its checks | SPC-12 |
 | `spec_link_check` | contents and metadata read | SPC-09 |
 | `repository_sync` | metadata read | this module's sync job |
 | `repository_read` | contents and metadata read | the branch list |

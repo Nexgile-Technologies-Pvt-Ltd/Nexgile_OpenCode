@@ -331,6 +331,8 @@ interface ThreadSession {
   metBefore?: readonly string[]
   /** Its turn ended without a word and without a report, and it was asked to go on (`GO_ON_MESSAGE`). */
   askedToGoOn?: boolean
+  /** The finished report that was sent back for screenshots (THR-14): it holds when the thread answers without a new one. */
+  sentBack?: ThreadReport
 }
 
 /**
@@ -414,6 +416,12 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick
     { ...base, outcome: 'blocked', summary: text ? cutText(text, SUMMARY_MAX) : 'Ended without a report or a last message.', did: '' },
     { kind: 'no_report', note: NO_REPORT_CHECK_NOTE },
   )
+}
+
+/** A report that was sent back for screenshots and stays as it was: why there are none is what the thread said last. */
+function withoutScreenshots(report: ThreadReport, said: string | undefined): ThreadReport {
+  const why = said?.trim()
+  return why ? { ...report, couldNotReach: [...report.couldNotReach, cutText(`Screenshots of its pages: ${why}`, SUMMARY_MAX)] } : report
 }
 
 /** A text of a tool call; undefined when it says nothing. Some models write a null that the tool asks for as the word. */
@@ -3422,8 +3430,11 @@ export class ThreadRunner {
     // unless its report before this one said it is.
     const report = live.report && !stoppedByPerson
       ? { ...live.report, doneWhen: withUnansweredLines(thread.doneWhen, live.report.doneWhen, thread, live.metBefore) }
-      : fallbackReport(thread, evt, stoppedByPerson)
+      : live.sentBack && evt.reason === 'complete' && !stoppedByPerson
+        ? withoutScreenshots(live.sentBack, evt.finalText)
+        : fallbackReport(thread, evt, stoppedByPerson)
     live.report = undefined
+    live.sentBack = undefined
     live.stopping = undefined
     // THR-14: a finished report that lists no screenshots after the thread changed what a page
     // shows is sent back once to take them (only when the project has a run command, and its budget is not spent).
@@ -3439,6 +3450,7 @@ export class ThreadRunner {
           this.host.changed(live.workspaceId, project.config.id)
           const port = (await this.apps.status(thread.id).catch(() => undefined))?.port
             ?? threadAppPort(project.config, thread.id, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads)
+          live.sentBack = report
           this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} sent back for screenshots of ${files.length} page file(s)`)
           await this.markTurnStart(live.workspaceId, project, thread.id)
           void this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, screenshotsSentBackMessage(files, port), FROM_THE_APP).catch((error: unknown) => {

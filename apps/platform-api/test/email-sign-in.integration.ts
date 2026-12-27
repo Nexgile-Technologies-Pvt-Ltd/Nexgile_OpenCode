@@ -16,9 +16,10 @@ import { MemoryRateLimitStore } from '../src/http/middleware/rate-limit.ts'
 import { registerPlatformJobs } from '../src/jobs/platform-jobs.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { disableUser } from '../src/modules/identity/disable.ts'
-import { addressKey, EMAIL_CODES_PER_ADDRESS, EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS, newEmailCode, normalEmail } from '../src/modules/identity/email-handlers.ts'
+import { addressKey, EMAIL_CODES_PER_ADDRESS, EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS, EMAIL_CODES_PER_IP_MINUTE, newEmailCode, normalEmail } from '../src/modules/identity/email-handlers.ts'
+import { newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { spacedCode } from '../src/modules/identity/email-code-message.ts'
-import { ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS } from '../src/modules/identity/handlers.ts'
+import { ACCOUNTS_PER_IP_HOUR, EXHAUSTED_CODES_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS } from '../src/modules/identity/one-address.ts'
 import { OidcIdentityProvider, type IdentityProvider } from '../src/modules/identity/provider.ts'
 import { requireRecentAuth } from '../src/modules/identity/recent-auth.ts'
 import { EmailPermanentError, EmailTransientError } from '../src/notifications/email/provider.ts'
@@ -405,30 +406,33 @@ describe('codes that are refused', () => {
     expect(a.mail.to(email)).toHaveLength(1)
   })
 
-  test(`wrong codes count with failed callbacks: after ${FAILED_CALLBACK_LIMIT} from one address every code is refused with 429 for 10 minutes, the right one too`, async () => {
+  test(`after ${EXHAUSTED_CODES_LIMIT} codes of one address were tried out, every code is refused with 429 for 10 minutes, the right one too; wrong codes alone lock nobody out`, async () => {
     // The lock is a sliding-window counter of 10-minute windows: failures count in full to the end of their window and
     // then less each second, so 10 of them lock until a tenth into the next window, from 1 to 11 minutes after them as
     // they fall. Two minutes into a window, the lock is over 9 minutes later and 601 s is past it wherever the run starts
     // (Cloud CI, 21 Dec: failures in the first minute of a window were still locked 601 s later).
     clock.now = Math.ceil(clock.now / (FAILED_CALLBACK_WINDOW_SECONDS * 1000)) * FAILED_CALLBACK_WINDOW_SECONDS * 1000 + 120_000
     const a = app({ provider: null })
-    const email = person('locked')
-    let started = await a.start(email)
-    let code = a.codeFor(email)
     const wrong = (c: string) => (c === '00000000' ? '00000001' : '00000000')
-    let failures = 0
-    while (failures < FAILED_CALLBACK_LIMIT) {
-      const res = await a.verify(wrong(code), started.binding)
-      expect(res.status).toBe(400)
-      failures += 1
-      if ((await errorOf(res)).details?.reason === 'attempts' && failures < FAILED_CALLBACK_LIMIT) {
-        clock.now += 1000
-        started = await a.start(email)
-        code = a.codeFor(email)
-      }
+    const email = person('locked')
+    // forty people of one office mistype their code once: the forty-first still signs in
+    for (let i = 0; i < 40; i++) {
+      const who = person(`typo${i}`)
+      if (i % EMAIL_CODES_PER_IP_MINUTE === EMAIL_CODES_PER_IP_MINUTE - 1) clock.now += 121_000
+      const started = await a.start(who)
+      expect((await errorOf(await a.verify(wrong(a.codeFor(who)), started.binding))).details).toEqual({ reason: 'wrong', attemptsLeft: EMAIL_SIGN_IN_CODE_ATTEMPTS - 1 })
     }
-    started = await a.start(email)
-    code = a.codeFor(email)
+    expect((await a.signInByEmail(person('careful'))).res.status).toBe(200)
+
+    clock.now = Math.ceil(clock.now / (FAILED_CALLBACK_WINDOW_SECONDS * 1000)) * FAILED_CALLBACK_WINDOW_SECONDS * 1000 + 120_000
+    for (let i = 0; i < EXHAUSTED_CODES_LIMIT; i++) {
+      const who = person(`guessed${i}`)
+      const started = await a.start(who)
+      const code = a.codeFor(who)
+      for (let n = 0; n < EMAIL_SIGN_IN_CODE_ATTEMPTS; n++) expect((await a.verify(wrong(code), started.binding)).status).toBe(400)
+    }
+    const started = await a.start(email)
+    const code = a.codeFor(email)
     const locked = await a.verify(code, started.binding)
     expect(locked.status).toBe(429)
     expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(0)
@@ -437,7 +441,62 @@ describe('codes that are refused', () => {
     clock.now += 601_000
     expect((await a.verify(code, started.binding)).status).toBe(400) // the code itself expired meanwhile
     expect((await a.signInByEmail(email)).res.status).toBe(200)
-  })
+  }, 60_000)
+})
+
+describe('a whole company behind one network address (organisations-and-roles.md#one-network-address)', () => {
+  /** An organisation with its administrator, made straight in the database. */
+  async function company() {
+    const a = app({ provider: null })
+    const owner = person('it')
+    const me = await meOf(a, (await a.signInByEmail(owner)).session)
+    const [orgId, tag] = [Bun.randomUUIDv7(), Bun.randomUUIDv7().slice(-12)]
+    await t.admin`insert into organizations (id, name, slug, created_by) values (${orgId}, 'Morning GmbH', ${`morning-${tag}`}, ${me.body.user!.id})`
+    return { orgId, ownerId: me.body.user!.id, domain: `morning-${tag}.test` }
+  }
+
+  test('a confirmed domain: 70 of its people sign up from one address within minutes, and strangers there are still limited', async () => {
+    const c = await company()
+    await t.admin`insert into org_domains (id, org_id, domain, token_hash, token_enc, state, verified_at, created_by)
+      values (${Bun.randomUUIDv7()}, ${c.orgId}, ${c.domain}, ${Buffer.alloc(32, 7)}, ${Buffer.alloc(8, 1)}, 'verified', now(), ${c.ownerId})`
+    const a = app({ provider: null })
+    for (let i = 0; i < 70; i++) expect([i, (await a.signInByEmail(person(`colleague${i}`, c.domain))).res.status]).toEqual([i, 200])
+    for (let i = 0; i < ACCOUNTS_PER_IP_HOUR; i++) expect((await a.signInByEmail(person(`stranger${i}`))).res.status).toBe(200)
+    const extra = person('stranger-extra')
+    const started = await a.start(extra)
+    expect(await errorOf(await a.verify(a.codeFor(extra), started.binding))).toEqual({ code: 'sign_in_refused', details: { error: 'signup_limited' } })
+    expect((await a.signInByEmail(person('late-colleague', c.domain))).res.status).toBe(200)
+  }, 60_000)
+
+  test('people who were invited: they come with the link; without it the code counts as a stranger’s, and the answer is the same', async () => {
+    const c = await company()
+    const invite = async (email: string) => {
+      const { token, hash } = newInvitationToken()
+      secrets.add(token)
+      await t.admin`insert into invitations (id, org_id, email, role, token_hash, invited_by, created_at, expires_at)
+        values (${Bun.randomUUIDv7()}, ${c.orgId}, ${email}, 'editor', ${Buffer.from(hash)}, ${c.ownerId}, ${new Date(clock.now)}, ${new Date(clock.now + 7 * DAY)})`
+      return token
+    }
+    const a = app({ provider: null })
+    for (let i = 0; i < 40; i++) {
+      const email = person(`invited${i}`, 'another-mail.test')
+      const token = await invite(email)
+      const res = await a.post('/api/v1/auth/email/start', { email, link: token })
+      expect([i, res.status]).toEqual([i, 200])
+      const binding = Object.fromEntries(Object.entries(setCookies(res)).filter(([k]) => k.endsWith('nexgile_signin')))
+      for (const v of Object.values(binding)) secrets.add(v)
+      expect([i, (await a.verify(a.codeFor(email), binding)).status]).toEqual([i, 200])
+    }
+    // the token of somebody else's link opens nothing for another address
+    const token = await invite(person('somebody', 'another-mail.test'))
+    const answers: number[] = []
+    for (let i = 0; i <= EMAIL_CODES_PER_IP_MINUTE; i++) answers.push((await a.post('/api/v1/auth/email/start', { email: person(`other${i}`), link: token })).status)
+    expect(answers).toEqual([...Array(EMAIL_CODES_PER_IP_MINUTE).fill(200), 429])
+    // an invited address without its link: the answer tells nobody that it was invited
+    const known = person('known', 'another-mail.test')
+    await invite(known)
+    expect((await a.start(known)).res.status).toBe(429)
+  }, 60_000)
 })
 
 describe('accounts that exist', () => {
