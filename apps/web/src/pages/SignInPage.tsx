@@ -25,7 +25,7 @@
  * deployment without an account server) keeps the form for someone who is signed in, with their address in it, and
  * leaves out the account buttons: the account server refuses an address that has an account here.
  */
-import { useEffect, useId, useLayoutEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { ArrowLeftRight, ArrowRight, ChevronRight, Mail } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SignInError, SignInMethods } from '@nexgile/platform-client/schemas/auth'
@@ -176,25 +176,6 @@ export default function SignInPage() {
   const invitedKey = returnTo === GUEST_INVITE_PATH ? 'web.guest.invite.signInHint' : returnTo === '/invite' ? 'web.invite.signInHint' : returnTo === SETUP_STEP_PATH ? 'web.setupStep.signInHint' : null
   const methods = useSignInMethods()
   const [emailStep, setEmailStep] = useState<EmailSignInStep>(EMAIL_STEP)
-
-  useLayoutEffect(() => {
-    const shell = document.querySelector<HTMLElement>('[data-shell-frame]')
-    if (!shell || !window.outerWidth || !window.matchMedia('(pointer: fine)').matches) return
-
-    // Estimate the display scale once, then follow fractional zoom changes via
-    // devicePixelRatio. Resizing the window itself should still reflow the form.
-    const displayScale = window.devicePixelRatio * window.innerWidth / window.outerWidth
-    const syncScale = () => {
-      shell.style.setProperty('zoom', String(displayScale / window.devicePixelRatio))
-    }
-
-    syncScale()
-    window.addEventListener('resize', syncScale)
-    return () => {
-      window.removeEventListener('resize', syncScale)
-      shell.style.removeProperty('zoom')
-    }
-  }, [])
 
   const isLater = emailStep.at !== 'email'
   const frame = useAuthFrame(emailStep, t('web.signIn.title'), t(methods?.email ? 'web.signIn.descriptionEmail' : 'web.signIn.description'))

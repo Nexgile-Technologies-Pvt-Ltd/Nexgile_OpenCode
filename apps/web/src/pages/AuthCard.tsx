@@ -2,7 +2,7 @@
  * Shared by sign-in, sign-up and first run. The product preview or custom aside sits
  * beside the form on wide screens. Legal links span the full width below both.
  */
-import type { ReactNode } from 'react'
+import { useLayoutEffect, type ReactNode } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { usePageHeadingFocus } from '../shell/page-heading'
@@ -18,6 +18,25 @@ export function AuthCard({ title, description, step = 'start', aside, children }
   aside?: ReactNode
   children: ReactNode
 }) {
+  useLayoutEffect(() => {
+    const shell = document.querySelector<HTMLElement>('[data-shell-frame]')
+    if (!shell || !window.outerWidth || !window.matchMedia('(pointer: fine)').matches) return
+
+    // Estimate the display scale once, then follow fractional zoom changes via
+    // devicePixelRatio. Resizing the window itself should still reflow the form.
+    const displayScale = window.devicePixelRatio * window.innerWidth / window.outerWidth
+    const syncScale = () => {
+      shell.style.setProperty('zoom', String(displayScale / window.devicePixelRatio))
+    }
+
+    syncScale()
+    window.addEventListener('resize', syncScale)
+    return () => {
+      window.removeEventListener('resize', syncScale)
+      shell.style.removeProperty('zoom')
+    }
+  }, [])
+
   const heading = usePageHeadingFocus()
   const { t } = useTranslation()
 

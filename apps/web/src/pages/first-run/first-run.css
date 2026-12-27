@@ -82,3 +82,92 @@
 @media (forced-colors: active) {
   .first-run-card { border: 1px solid CanvasText; }
 }
+
+/* Keep the header in flow so a long form scrolls below the brand, even when the tools wrap. */
+[data-shell-frame]:has([data-first-run]) > .shell-header {
+  position: static;
+  width: auto;
+}
+
+@container auth (width > 58rem) and (height > 31rem) {
+  [data-shell-frame]:has([data-first-run]) > .shell-header {
+    background: linear-gradient(to right, var(--background) var(--auth-side), var(--surface-sunken) var(--auth-side));
+  }
+  [data-shell-frame]:has([data-first-run]) .shell-bar {
+    padding-inline: max(1rem, calc((var(--auth-side) - var(--auth-width)) / 2));
+  }
+  .auth-page:has([data-first-run]) .auth-side {
+    padding-block: clamp(.5rem, 2cqh, 1.5rem);
+  }
+  .first-run-title { font-size: clamp(1.5rem, 2.4cqw, 2rem); }
+}
+
+@container auth (max-height: 52rem) {
+  .auth-page:has([data-first-run]) {
+    .auth-card { gap: clamp(.375rem, 1.25cqh, .75rem); }
+    .auth-heading { gap: .25rem; margin-bottom: 0; }
+    .auth-title { font-size: clamp(1.5rem, 3.7cqh, 1.875rem); }
+    [data-first-run] { gap: clamp(.5rem, 1.6cqh, .875rem); }
+    [data-work-area] label { padding-block: clamp(.375rem, 1cqh, .625rem); }
+    :is(#first-run-name, #first-run-company, button[type='submit']) { min-height: 2.5rem; }
+    > footer { padding-block: .375rem; }
+  }
+}
+
+@container auth (width > 58rem) and (height <= 42rem) {
+  [data-shell-frame]:has([data-first-run]) .shell-bar { min-height: 3rem; }
+  .auth-page:has([data-first-run]) {
+    .auth-side { padding: .5rem 1rem; }
+    .auth-card, [data-first-run] { gap: .5rem; }
+    [data-work-area] { gap: .25rem; }
+    [data-work-area] > div { gap: .375rem; }
+    [data-work-area] label { padding-block: .375rem; }
+    .auth-description { font-size: .875rem; }
+    [data-first-run-other] { min-height: 2rem; }
+    .auth-aside { padding-block: 1rem; }
+    .first-run-notes { margin-top: 1rem; }
+    .first-run-head { padding-block: .875rem; }
+    > footer { padding-block: .25rem; }
+  }
+}
+
+/* Share spare desktop height between the fields while keeping long forms in normal flow. */
+@container auth (width > 58rem) and (height > 42rem) {
+  .auth-page:has([data-first-run='personal'], [data-first-run='create']) {
+    .auth-card { flex-grow: 1; }
+    .auth-panel { grid-template-rows: auto 1fr auto; }
+    [data-first-run] { justify-content: space-between; }
+    [data-first-run='personal'] [data-work-area] label { padding-block: clamp(.5rem, 4cqh - 1.25rem, 1.125rem); }
+    :is(#first-run-name, button[type='submit']) { min-height: clamp(2.5rem, 6cqh, 3.25rem); }
+  }
+}
+
+@container auth (width > 58rem) and (height <= 52rem) {
+  .auth-page:has([data-first-run='create']) {
+    .auth-side { padding-block: .5rem; }
+    .auth-card, [data-first-run] { gap: .5rem; }
+    [data-work-area] label { padding-block: .375rem; }
+    .auth-description { font-size: .875rem; }
+  }
+}
+
+@container auth (width > 58rem) and (height <= 46rem) {
+  .auth-page [data-first-run='create'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    > * { grid-column: 1 / -1; }
+    > :is(div:has(#first-run-company), div:has(#first-run-name)) { grid-column: auto; }
+  }
+}
+
+@container auth (width > 58rem) and (height <= 44rem) {
+  .auth-page:has([data-first-run='create']) {
+    .auth-aside { padding: 1rem; }
+    .first-run-card, .first-run-notes { margin-top: .75rem; }
+    .first-run-head, .first-run-row, .first-run-after { padding-block: .5rem; }
+    .auth-side { padding: .5rem 1rem; }
+    .auth-card, [data-first-run] { gap: .375rem; }
+    [data-work-area] label { padding-block: .25rem; }
+    [data-work-area] > div { gap: .375rem; }
+  }
+}
