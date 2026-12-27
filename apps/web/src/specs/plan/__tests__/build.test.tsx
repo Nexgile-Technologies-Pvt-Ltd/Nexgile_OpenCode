@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { SpecWorkPlan, StoryRunOptions, WorkPlanItem, WorkPlanRun, WorkPlanStory } from '@nexgile/platform-client'
 import { render as html } from '../../__tests__/fixtures'
 import { buildProblem, BuilderChoice, CloudFields, ColleagueFields } from '../BuildCard'
-import { choosable, desktopItemHref, firstChosen, firstCloudChoice, forgetBuild, holders, keepBuild, KEPT_FOR_MS, keptBuild, knowsBest, leftOf, limitChoices, planWithWorkspace, runOf, runWord, storyRunsBody, waitsOutside, type CloudChoice } from '../build-model'
+import { askedStories, choosable, desktopItemHref, firstChosen, firstCloudChoice, forgetBuild, holders, keepBuild, KEPT_FOR_MS, keptBuild, knowsBest, leftOf, limitChoices, planWithWorkspace, runOf, runWord, storyRunsBody, waitsOutside, type CloudChoice } from '../build-model'
 import { WorkPlanTree } from '../WorkPlanTree'
 
 const item = (n: number, over: Partial<WorkPlanItem> = {}): WorkPlanItem => ({ id: `item${n}`, key: `NEX-${n}`, title: `Step ${n}`, status: 'ready', statusName: null, type: 'feature', version: 1, assigneeId: null, assigneeName: null, waitsFor: [], ...over })
@@ -126,6 +126,8 @@ describe('while a new workspace gets ready', () => {
 
   test('the addresses', () => {
     expect(planWithWorkspace('acme-dev', 'NEX', 'returns', 'w9')).toBe('/o/acme-dev/specs/NEX/s/returns/plan?workspace=w9')
+    expect(askedStories('?build=2&build=REQ-CHK-003&build=2&build=')).toEqual(['2', 'REQ-CHK-003'])
+    expect(askedStories('?workspace=w9')).toEqual([])
     expect(desktopItemHref('acme-dev', 'NEX-3')).toBe('nexgilecode://work-items/item/acme-dev/NEX-3')
   })
 })

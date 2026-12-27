@@ -22,7 +22,7 @@ import { specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { specWorkItemsPath } from '../views/model/query-url'
 import { BUILD_CARD_TITLE, BuildCard, type BuildPlace } from './BuildCard'
-import { BUILD_IN_PARAM, choosable, firstChosen, forgetBuild, keptBuild, type KeptBuild } from './build-model'
+import { askedStories, BUILD_IN_PARAM, choosable, firstChosen, forgetBuild, keptBuild, PLAN_BUILD_PARAM, type KeptBuild } from './build-model'
 import { totalsOf } from './model'
 import { useWorkPlan } from './use-work-plan'
 import { PlanProgressBar, WorkPlanTree } from './WorkPlanTree'
@@ -43,21 +43,22 @@ export interface PlanTabProps {
 }
 
 /**
- * The address a new workspace's page comes back to names it. What was asked for before is kept in the tab, once; the address
- * itself loses the name, so a reload or a bookmark starts nothing.
+ * What the address asks for: the stories that the desktop app names, or, back from a new workspace's page, what was asked for
+ * before, which is kept in the tab, once. The address itself loses both, so a reload or a bookmark starts nothing.
  */
-function useKeptBuild(specId: string): KeptBuild | null {
-  const [kept] = useState(() => {
-    if (typeof window === 'undefined') return null
+function useAsked(specId: string): { kept: KeptBuild | null; stories: string[] } {
+  const [asked] = useState(() => {
+    if (typeof window === 'undefined') return { kept: null, stories: [] }
     const workspaceId = new URLSearchParams(window.location.search).get(BUILD_IN_PARAM)
-    return workspaceId ? keptBuild(window.sessionStorage, specId, workspaceId, serverNow()) : null
+    const kept = workspaceId ? keptBuild(window.sessionStorage, specId, workspaceId, serverNow()) : null
+    return { kept, stories: kept?.body.stories ?? askedStories(window.location.search) }
   })
   useEffect(() => {
-    if (!new URLSearchParams(window.location.search).has(BUILD_IN_PARAM)) return
-    forgetBuild(window.sessionStorage)
-    navigateShell(window.location.pathname, { replace: true })
+    const params = new URLSearchParams(window.location.search)
+    if (params.has(BUILD_IN_PARAM)) forgetBuild(window.sessionStorage)
+    if (params.has(BUILD_IN_PARAM) || params.has(PLAN_BUILD_PARAM)) navigateShell(window.location.pathname, { replace: true })
   }, [])
-  return kept
+  return asked
 }
 
 export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest }: PlanTabProps) {
@@ -65,9 +66,9 @@ export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest 
   const { state, reload } = useWorkPlan(client, orgId, spec.id, refreshKey)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<WorkItemProblem | null>(null)
-  const kept = useKeptBuild(spec.id)
+  const { kept, stories: asked } = useAsked(spec.id)
   /** What the person chose; null until they did, when the next story stands there. */
-  const [picked, setPicked] = useState<ReadonlySet<string> | null>(() => (kept ? new Set(kept.body.stories) : null))
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(() => (asked.length > 0 ? new Set(asked) : null))
   const [done, setDone] = useState<ReactNode>(null)
   const plan = state.status === 'ready' ? state.value : null
   const chosen = useMemo(() => {

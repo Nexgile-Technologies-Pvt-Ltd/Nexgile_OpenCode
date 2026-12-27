@@ -16,10 +16,13 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { workItemThreadTask, type StartWorkItemThreadRequest } from '@nexgile/shared/threads/work-items'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from './helpers/fake-runner-calls.ts'
-import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
+import { issueTestGrant } from './helpers/oauth.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 import type { HandoffConfig } from '../src/config.ts'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
@@ -1819,6 +1822,71 @@ describe('stories of a spec', () => {
     expect((await start(P.outsider, s.specId, ['1'])).status).toBe(404)
     expect((await start(null, s.specId, ['1'])).status).toBe(401)
     expect(await planRuns(s.specId)).toEqual([])
+  })
+
+  test("get_work_item tells an agent the item's story, gives the brief of the whole story, and says who works on it in the cloud", async () => {
+    const s = await returns()
+    const read = async (who: Person, tool: 'get_work_item' | 'list_work_items', args: Record<string, unknown>) => {
+      const { accessToken } = await issueTestGrant({ db: w.t.db, userId: who.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
+      const client = new Client({ name: 'A coding agent', version: '1.0.0' })
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => w.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))
+      try {
+        // listed first: from then on the client checks each answer against the tool's schema
+        await client.listTools()
+        const result = await client.callTool({ name: tool, arguments: args })
+        expect(result.isError, JSON.stringify(result.content)).toBeFalsy()
+        return result.structuredContent as Record<string, any>
+      } finally {
+        await client.close()
+      }
+    }
+    const listed = await read(P.dana, 'list_work_items', { project: projectKey, spec: s.specId, assignee: 'anyone' })
+    expect(Object.fromEntries((listed.items as Array<{ key: string; story?: unknown }>).map((i) => [i.key, i.story]))).toEqual({
+      [s.a.key]: { id: '1', title: 'A customer sends something back' },
+      [s.b.key]: { id: '1', title: 'A customer sends something back' },
+      [s.c.key]: { id: '2', title: 'The money goes back' },
+      [s.d.key]: { id: '2', title: 'The money goes back' },
+      [s.e.key]: { id: '3', title: 'A clerk sees all returns' },
+    })
+
+    const one = await read(P.dana, 'get_work_item', { item: s.d.key })
+    expect(one.story).toEqual({
+      id: '2',
+      title: 'The money goes back',
+      tasks: [{ key: s.c.key, title: 'Pay the customer', status: 'backlog', statusName: 'Backlog', assignee: null }, { key: s.d.key, title: 'Write the email', status: 'backlog', statusName: 'Backlog', assignee: null }],
+    })
+    expect(one.brief).toStartWith(`# ${s.d.key}: Write the email`)
+    expect(one.dependencies.map((d: { key: string }) => d.key)).toEqual([s.a.key])
+    const place = one.url.slice(0, one.url.indexOf('/items/'))
+    expect(one.startInCloud).toEqual({ item: `${one.url}?runInCloud=1`, story: expect.stringMatching(/\/plan\?build=2$/) })
+    expect(one.startInCloud.story).toStartWith(`${place}/s/`)
+    expect(one.cloudRun).toBeUndefined()
+
+    // the whole story, asked for with its second task: the brief is the one that a run in the cloud gets
+    const whole = await read(P.dana, 'get_work_item', { item: s.d.key, wholeStory: true })
+    expect(whole.key).toBe(s.d.key)
+    expect(whole.brief).toStartWith(`# ${s.c.key}: The money goes back\n\nStory 2 of the spec Returns`)
+    for (const text of ['stands for all of them', `### ${s.c.key}: Pay the customer`, `### ${s.d.key}: Write the email`, `## Waits for\n\n- ${s.a.key}`]) expect(whole.brief).toContain(text)
+    expect(whole.acceptance).toEqual(['2.1 WHEN a parcel arrives THEN the shop SHALL pay the customer within 3 days', '2.2 WHEN it is paid THEN the shop SHALL write an email'])
+    expect(whole.dependencies.map((d: { key: string }) => d.key)).toEqual([s.a.key])
+
+    // a viewer reads the story and is offered nothing
+    const seen = await read(P.viewer, 'get_work_item', { item: s.d.key })
+    expect(seen.story.id).toBe('2')
+    expect(seen.startInCloud).toBeUndefined()
+
+    const run = (await start(P.dana, s.specId, ['2'])).body.runs[0]
+    expect(run.waitsFor).toEqual([s.a.key])
+    const running = await read(P.viewer, 'get_work_item', { item: s.d.key })
+    expect(running.cloudRun).toEqual({ status: 'queued', requestedBy: expect.any(String), createdAt: expect.any(String), waitsFor: [s.a.key] })
+    expect((await read(P.dana, 'get_work_item', { item: s.d.key })).startInCloud).toBeUndefined()
+    await stopActive()
+
+    // nothing left of a story: the brief is the item's own
+    for (const { id } of [s.c, s.d]) await status(id, 'done')
+    const done = await read(P.dana, 'get_work_item', { item: s.d.key, wholeStory: true })
+    expect(done.brief).toStartWith(`# ${s.d.key}: Write the email`)
+    expect(done.startInCloud).toBeUndefined()
   })
 
   test('every story counts for the limits of the organisation: a request over them starts none', async () => {

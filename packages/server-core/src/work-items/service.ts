@@ -65,6 +65,9 @@ export function workItemDetailOf(item: GetItemOutput): CloudWorkItemDetail {
     dependencies: item.dependencies,
     links: item.links,
     spec: item.spec ? { slug: item.spec.slug, title: item.spec.title, repository: item.spec.repository } : null,
+    ...(item.story ? { story: item.story } : {}),
+    ...(item.cloudRun ? { cloudRun: item.cloudRun } : {}),
+    ...(item.startInCloud ? { startInCloud: item.startInCloud } : {}),
     repositories: item.repositories,
     url: item.url,
     version: item.version,
@@ -137,9 +140,9 @@ export class WorkItemsService {
     })
   }
 
-  /** `get_work_item`, as it is now. */
-  protected async readItem(workspace: SpecsWorkspace, key: string, organisation?: string): Promise<GetItemOutput> {
-    return this.client.call(workspace, 'get_work_item', { item: key, ...(organisation ? { organisation } : {}) })
+  /** `get_work_item`, as it is now; with `wholeStory` its brief and criteria are those of its story. */
+  protected async readItem(workspace: SpecsWorkspace, key: string, organisation?: string, wholeStory = false): Promise<GetItemOutput> {
+    return this.client.call(workspace, 'get_work_item', { item: key, ...(organisation ? { organisation } : {}), ...(wholeStory ? { wholeStory } : {}) })
   }
 
   /** The local projects an item can run in. */

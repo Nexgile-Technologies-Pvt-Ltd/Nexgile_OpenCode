@@ -125,6 +125,12 @@ test('stories go to a colleague, to the person’s own agent and to their comput
   await expect(said(page).getByRole('link')).toHaveAttribute('href', `nexgilecode://work-items/item/${team.orgSlug}/SHOP-3`)
   expect(await assignees(team)).toEqual([null, null, team.owner.userId, team.owner.userId])
 
+  // The desktop app's link chooses its story here, once: the address does not keep it, and nothing starts
+  await page.goto(`${planPath(team, target)}?build=3`)
+  await expect(box(page, '3')).toBeChecked()
+  await expect(box(page, '1')).not.toBeChecked()
+  await expect(page).toHaveURL(new RegExp(`${planPath(team, target)}$`))
+
   // 320 px wide: under the stories stands the way to the card
   await page.setViewportSize({ width: 320, height: 780 })
   await box(page, '1').check()

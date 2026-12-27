@@ -5,6 +5,7 @@
  */
 import type {
   CloudSpecProject,
+  CloudWorkItemDetail,
   CloudWorkItemPriority,
   CloudWorkItemStatus,
   CloudWorkItemType,
@@ -12,7 +13,7 @@ import type {
   WorkItemsProblem,
   WorkItemStartRefusal,
 } from '@nexgile/shared/cloud/work-items'
-import { CLOUD_WORK_ITEM_STATUSES } from '@nexgile/shared/cloud/work-items'
+import { CLOUD_WORK_ITEM_STATUSES, isOpenWorkItem } from '@nexgile/shared/cloud/work-items'
 
 /** The list reloads this often while it is shown (never while the window is hidden). */
 export const WORK_ITEMS_REFRESH_MS = 2 * 60_000
@@ -66,6 +67,40 @@ export function projectOfFilter(value: string): { organisation: string; project:
 export function projectOfItem(projects: readonly CloudSpecProject[], item: { organisation: string; key: string }): CloudSpecProject | undefined {
   const prefix = item.key.slice(0, item.key.lastIndexOf('-'))
   return projects.find(project => project.organisation === item.organisation && project.key === prefix)
+}
+
+/** The items under the epic (spec) they are for, in the order of the list; those of none stand last (`title` null). */
+export function byEpic<T extends { organisation: string; key: string; spec: { slug: string; title: string } | null }>(items: readonly T[]): Array<{ id: string; title: string | null; items: T[] }> {
+  const groups = new Map<string, { id: string; title: string | null; items: T[] }>()
+  const none: { id: string; title: null; items: T[] } = { id: 'none', title: null, items: [] }
+  for (const item of items) {
+    if (!item.spec) {
+      none.items.push(item)
+      continue
+    }
+    const id = `${item.organisation}/${item.key.slice(0, item.key.lastIndexOf('-'))}/${item.spec.slug}`
+    const group = groups.get(id) ?? { id, title: item.spec.title, items: [] }
+    group.items.push(item)
+    groups.set(id, group)
+  }
+  return [...groups.values(), ...(none.items.length > 0 ? [none] : [])]
+}
+
+/**
+ * The tasks that a start of the item's whole story does, when that is a choice: the item is one of several that are left.
+ * `suggested`: nobody but the item's own person has one of them.
+ */
+export function storyChoice(item: Pick<CloudWorkItemDetail, 'key' | 'status' | 'assignee' | 'story'>): { keys: string[]; suggested: boolean } | null {
+  const left = (item.story?.tasks ?? []).filter(isOpenWorkItem)
+  if (left.length < 2 || !left.some(task => task.key === item.key)) return null
+  return { keys: left.map(task => task.key), suggested: left.every(task => !task.assignee || task.assignee.id === item.assignee?.id) }
+}
+
+/** What the agent in the cloud does with the item now. */
+export function cloudRunWord(run: NonNullable<CloudWorkItemDetail['cloudRun']>): { key: string; values?: { keys: string[] } } {
+  if (run.status === 'needs_you') return { key: 'specs.plan.run.asks' }
+  if (run.status === 'running') return { key: 'specs.plan.run.works' }
+  return run.waitsFor.length > 0 ? { key: 'specs.plan.run.waits', values: { keys: run.waitsFor } } : { key: 'specs.plan.run.starts' }
 }
 
 /**
@@ -160,6 +195,8 @@ const START_REFUSAL_KEYS: Record<string, string> = {
   folder_not_trusted: 'specs.workItems.desktop.refusal.notTrusted',
   no_spec_task: 'specs.workItems.desktop.refusal.noSpecTask',
   already_running: 'specs.workItems.desktop.refusal.alreadyRunning',
+  task_running: 'specs.workItems.desktop.refusal.taskRunning',
+  story_done: 'specs.workItems.desktop.refusal.storyDone',
   threads_off: 'specs.workItems.desktop.refusal.threadsOff',
 }
 
@@ -167,6 +204,7 @@ const START_REFUSAL_KEYS: Record<string, string> = {
 export function startRefusalView(refusal: WorkItemStartRefusal): { key: string; values?: Record<string, string> } {
   const key = START_REFUSAL_KEYS[refusal.code]
   if (!key) return { key: 'specs.workItems.desktop.refusal.other', values: { message: refusal.message } }
+  if (refusal.key) return { key, values: { key: refusal.key } }
   if (refusal.folder) return { key, values: { folder: refusal.folder.split(/[\\/]/).filter(Boolean).pop() ?? refusal.folder } }
   return { key }
 }

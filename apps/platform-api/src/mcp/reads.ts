@@ -30,6 +30,7 @@ export interface McpItemRow {
   type: WorkItemType
   assigneeId: string | null
   assigneeName: string | null
+  specId: string | null
   specSlug: string | null
   specTitle: string | null
   updatedAt: Date
@@ -68,7 +69,7 @@ export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: Org
   return tx.named('mcp.work_items.list')<McpItemRow>`
     select w.id, w.number, p.key as "projectKey", w.title, w.status, st.name as "statusName", w.priority, w.type,
            w.assignee_user_id as "assigneeId", ua.display_name as "assigneeName",
-           s.slug as "specSlug", s.title as "specTitle", w.updated_at as "updatedAt",
+           w.spec_id as "specId", s.slug as "specSlug", s.title as "specTitle", w.updated_at as "updatedAt",
            (extract(epoch from w.updated_at) * 1000000)::bigint::text as us,
            ph.id as "phaseId", ph.name as "phaseName", w.start_date::text as "startDate", w.due_date::text as "dueDate",
            coalesce((select array_agg(p.key || '-' || wd.number order by wd.number)

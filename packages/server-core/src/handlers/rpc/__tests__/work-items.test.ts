@@ -63,8 +63,8 @@ describe('workItems handlers', () => {
     expect(threadsServiceStarted()).toBe(false)
 
     // Start takes only what it knows, checked
-    await call(RPC_CHANNELS.workItems.START_THREAD, 'ws-1', 'NEX-2', { projectId: 'p1', takeOver: true, openPullRequest: false, mode: 'chat', extra: 1 })
-    expect(service.started).toEqual([['ws-1', 'NEX-2', { projectId: 'p1', takeOver: true, openPullRequest: false }]])
+    await call(RPC_CHANNELS.workItems.START_THREAD, 'ws-1', 'NEX-2', { projectId: 'p1', takeOver: true, wholeStory: true, openPullRequest: false, mode: 'chat', extra: 1 })
+    expect(service.started).toEqual([['ws-1', 'NEX-2', { projectId: 'p1', takeOver: true, wholeStory: true, openPullRequest: false }]])
     await expect(call(RPC_CHANNELS.workItems.START_THREAD, 'ws-1', 'NEX-2', 'folder')).rejects.toThrow('must be an object')
     await expect(call(RPC_CHANNELS.workItems.START_THREAD, 'ws-1', '', {})).rejects.toThrow('work item key')
     await expect(call(RPC_CHANNELS.workItems.START_THREAD, 'ws-1', 'NEX-2', { folder: 'x'.repeat(5000) })).rejects.toThrow('at most 4096')

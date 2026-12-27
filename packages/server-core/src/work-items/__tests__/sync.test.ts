@@ -3,6 +3,8 @@
  * **Start as a thread** and **Start as a spec task**, what their runs tell the cloud, the manual-override rule and the
  * outbox. The threads service and the spec task runner are stubs; the client, the outbox and the runs file are real.
  *
+ * - A whole story: every task that is left is claimed and goes with one thread; the pull request is linked on each, a comment
+ *   is said once, and a task that a person moved keeps its status.
  * - Start claims the item (`in_progress`), then starts HND-02's thread with a `desktop-<32 hex>` run id; refusals that
  *   need the person (no target, several, not trusted) come before the claim; another person's item offers Take over.
  * - The thread's changes: In review with the PR linked, a "desktop run" comment when it finishes without one.
@@ -183,6 +185,102 @@ describe('Start as a thread', () => {
       expect(await service.startThread(workspace.id, 'NEX-3', { takeOver: true })).toMatchObject({ ok: true })
       expect(cloud.item('NEX-3').assignee).toEqual(ME)
       expect(cloud.callsOf('update_work_item_status').at(-1)).toMatchObject({ item: 'NEX-3', status: 'in_progress', takeOver: true })
+    } finally {
+      await service.close()
+    }
+  })
+})
+
+describe('Start the whole story', () => {
+  const PR = { url: 'https://github.com/acme/specs-demo/pull/21', number: 21, state: 'open' as const }
+  const atDemo = () => {
+    origins[folders[0]!.folder] = 'https://github.com/acme/specs-demo.git'
+  }
+  /** A change of the thread that was started first. */
+  const threadSays = (service: DesktopWorkItemsService, state: WorkItemThreadChanged['state'], extra: Partial<WorkItemThreadChanged> = {}) => {
+    const lead = service.runs.all().find(run => !run.leadRunId)!
+    return service.threadChanged({ workspaceId: workspace.id, projectId: lead.projectId, runId: lead.runId, threadId: lead.threadId!, state, spentUsd: 0, at: new Date().toISOString(), ...extra })
+  }
+  const statuses = () => ['NEX-6', 'NEX-7', 'NEX-8'].map(key => cloud.item(key).status)
+
+  it('one thread for the tasks that are left, asked for with any of them; each task shows it, and all move together', async () => {
+    const service = makeService()
+    try {
+      atDemo()
+      expect(await service.startThread(workspace.id, 'NEX-8', { wholeStory: true })).toEqual({ ok: true, projectId: 'project-web', threadId: 'thread-1' })
+      expect(cloud.callsOf('update_work_item_status').map(call => [call.item, call.status])).toEqual([['NEX-6', 'in_progress'], ['NEX-8', 'in_progress']])
+      expect(starts).toHaveLength(1)
+      expect(starts[0]!.input).toMatchObject({ item: { key: 'NEX-6' }, title: 'A monitor asks whether the service is up', repository: 'acme/specs-demo', acceptance: ['NEX-6: NEX-6 works', 'NEX-6: The tests pass', 'NEX-8: NEX-8 works', 'NEX-8: The tests pass'] })
+      expect(starts[0]!.input!.brief).toContain('The tasks: NEX-6, NEX-8.')
+
+      thread = { state: 'working' }
+      for (const key of ['NEX-6', 'NEX-8']) {
+        const page = await service.get(workspace.id, key)
+        if (!page.ok) throw new Error('not ok')
+        expect(page.run).toMatchObject({ threadId: 'thread-1', story: { title: 'A monitor asks whether the service is up', keys: ['NEX-6', 'NEX-8'] } })
+        expect(page.item.story?.tasks.map(task => [task.key, task.status])).toEqual([['NEX-6', 'in_progress'], ['NEX-7', 'done'], ['NEX-8', 'in_progress']])
+      }
+      expect(await service.startThread(workspace.id, 'NEX-8')).toMatchObject({ ok: true, threadId: 'thread-1', already: true })
+
+      await threadSays(service, 'working')
+      await threadSays(service, 'blocked', { summary: 'Which port?' })
+      expect(statuses()).toEqual(['blocked', 'done', 'in_progress'])
+      await threadSays(service, 'working')
+      await threadSays(service, 'finished', { pr: PR })
+      expect(statuses()).toEqual(['in_review', 'done', 'in_review'])
+      expect(cloud.pullRequests).toEqual([{ key: 'NEX-6', url: PR.url }, { key: 'NEX-8', url: PR.url }])
+      await threadSays(service, 'resolved')
+      expect(service.runs.active()).toEqual([])
+    } finally {
+      await service.close()
+    }
+  })
+
+  it('what the thread says is said once; a task that a person moved keeps its status', async () => {
+    const service = makeService()
+    try {
+      atDemo()
+      await service.startThread(workspace.id, 'NEX-6', { wholeStory: true })
+      await threadSays(service, 'working')
+      cloud.change('NEX-8', { status: 'ready' })
+      await threadSays(service, 'finished', { pr: PR })
+      expect(statuses()).toEqual(['in_review', 'done', 'ready'])
+      expect(service.runs.all().map(run => run.statusSetByPeople ?? false)).toEqual([false, true])
+      await threadSays(service, 'failed', { summary: 'The tests do not start.' })
+      expect(cloud.comments.map(comment => comment.key)).toEqual(['NEX-6'])
+    } finally {
+      await service.close()
+    }
+  })
+
+  it("a task of somebody else: nothing is claimed until it is taken over; one that runs by itself is named", async () => {
+    const service = makeService()
+    try {
+      atDemo()
+      expect(await service.startThread(workspace.id, 'NEX-10', { wholeStory: true })).toMatchObject({ ok: false, problem: { code: 'tool', toolCode: 'assigned_to_other', details: { assignee: DANA } } })
+      expect(writes()).toEqual([])
+      expect(service.runs.all()).toEqual([])
+      expect(await service.startThread(workspace.id, 'NEX-10', { wholeStory: true, takeOver: true })).toMatchObject({ ok: true })
+      expect(cloud.item('NEX-12').assignee).toEqual(ME)
+
+      await service.startThread(workspace.id, 'NEX-6')
+      thread = { state: 'working' }
+      expect(await service.startThread(workspace.id, 'NEX-8', { wholeStory: true })).toMatchObject({ ok: false, refused: { code: 'task_running', key: 'NEX-6' } })
+      for (const key of ['NEX-6', 'NEX-8']) cloud.change(key, { status: 'done' })
+      thread = null
+      expect(await service.startThread(workspace.id, 'NEX-8', { wholeStory: true })).toMatchObject({ ok: false, refused: { code: 'story_done' } })
+    } finally {
+      await service.close()
+    }
+  })
+
+  it('a start that the threads service refuses leaves no run of any task', async () => {
+    const service = makeService()
+    try {
+      atDemo()
+      const refusing = new DesktopWorkItemsService({ client: service.client, runs: service.runs, outbox: service.outbox, workspace: () => workspace, projects: () => folders, originOf: async folder => origins[folder] ?? null, trusted: () => true, startThread: async () => ({ ok: false, code: 'daily_cap', message: 'Enough for today.' }) })
+      expect(await refusing.startThread(workspace.id, 'NEX-6', { wholeStory: true })).toMatchObject({ ok: false, refused: { code: 'daily_cap' } })
+      expect(service.runs.all()).toEqual([])
     } finally {
       await service.close()
     }

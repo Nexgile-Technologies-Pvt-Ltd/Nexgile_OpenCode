@@ -7,6 +7,9 @@
  *   rule: `assigned_to_other` offers Take over, `run_active` does not), then starts HND-02's work item thread in
  *   process with run id `desktop-<32 hex>`. The thread runs under the project's own approvals; the cloud chooses no
  *   mode. Its changes move the item (`sync.ts`).
+ * - With `wholeStory` the thread does every task that is left of the item's story, with one pull request, as a run in the
+ *   cloud does: each of them is claimed (none when somebody else has one, unless taken over), and has a run of its own
+ *   that goes with the first one's.
  * - **Start as a spec task** runs the `tasks.md` task whose detail lines say `_Item: <KEY>_` (`spec-task-match.ts`).
  * - At most one run per item at a time on this computer: a second press answers the run that is going.
  * - The person's **Set status** that the cloud cannot take now goes to the outbox (`queued: true`).
@@ -31,10 +34,13 @@ import type {
   WorkItemSetStatusResult,
   WorkItemsListFilter,
   WorkItemsListResult,
+  WorkItemsProblem,
   WorkItemsResult,
   WorkItemStartOptions,
+  WorkItemStartRefusal,
   WorkItemStartResult,
 } from '@nexgile/shared/cloud/work-items'
+import { isOpenWorkItem } from '@nexgile/shared/cloud/work-items'
 import type { SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import type { WorkItemThreadChanged } from '../threads/work-item-events'
 import { isOutboxProblem, WorkItemsOutbox } from './outbox'
@@ -77,8 +83,17 @@ export function readThreadNow(run: Pick<WorkItemRunRecord, 'workspaceId' | 'proj
 }
 
 /** A refusal of the start (no cloud problem). */
-function refused(code: string, message: string, folder?: string): WorkItemStartResult {
-  return { ok: false, refused: { code, message, ...(folder ? { folder } : {}) } }
+function refused(code: string, message: string, more: Pick<WorkItemStartRefusal, 'folder' | 'key'> = {}): WorkItemStartResult {
+  return { ok: false, refused: { code, message, ...more } }
+}
+
+/** What a start does: one item, or the tasks `keys` of its story, of which `item` is the first. */
+interface Work {
+  item: GetItemOutput
+  title: string
+  /** Every item to claim, `item` first. */
+  keys: string[]
+  story?: { title: string; keys: string[] }
 }
 
 export class DesktopWorkItemsService extends WorkItemsService {
@@ -175,6 +190,7 @@ export class DesktopWorkItemsService extends WorkItemsService {
       ...(run.threadId ? { threadId: run.threadId } : {}),
       ...(run.specName ? { specName: run.specName } : {}),
       ...(run.taskId ? { taskId: run.taskId } : {}),
+      ...(run.story ? { story: run.story } : {}),
       startedAt: run.startedAt,
       ...(run.endedAt ? { ended: true } : {}),
       ...(run.gone ? { gone: true } : {}),
@@ -241,8 +257,28 @@ export class DesktopWorkItemsService extends WorkItemsService {
     return run
   }
 
+  /** What **Start as a thread** does, read from the cloud; a refusal when nothing of the story is left. */
+  private async workOf(workspace: SpecsWorkspace, item: GetItemOutput, wholeStory: boolean): Promise<Work | WorkItemStartResult> {
+    if (!wholeStory || !item.story) return { item, title: item.title, keys: [item.key] }
+    const keys = item.story.tasks.filter(isOpenWorkItem).map(task => task.key)
+    const [first] = keys
+    if (!first) return refused('story_done', 'Every task of this story is done.')
+    // read again as the story: its brief and criteria are those of all its tasks, and the first that is left stands for them
+    const lead = await this.readItem(workspace, first, item.organisation, true)
+    return { item: lead, title: item.story.title, keys, story: { title: item.story.title, keys } }
+  }
+
+  /** The first task of the story that somebody else has, as the cloud's own refusal says it; null when none is. */
+  private async heldByOther(workspace: SpecsWorkspace, { item, keys }: Work): Promise<WorkItemsProblem | null> {
+    const taken = (item.story?.tasks ?? []).filter(task => keys.includes(task.key) && task.assignee)
+    if (keys.length === 1 || taken.length === 0) return null
+    const { user } = await this.client.call(workspace, 'whoami', {})
+    const other = taken.find(task => task.assignee!.id !== user.id)
+    return other ? { code: 'tool', toolCode: 'assigned_to_other', message: `${other.key} is assigned to ${other.assignee!.name ?? 'someone else'}.`, details: { assignee: other.assignee } } : null
+  }
+
   /** Claims the item for the person (`in_progress`); a cloud problem (who has it) comes back as the answer. */
-  private async claim(workspace: SpecsWorkspace, item: GetItemOutput, takeOver: boolean): Promise<SpecsMcpToolOutput<'update_work_item_status'>> {
+  private async claim(workspace: SpecsWorkspace, item: Pick<GetItemOutput, 'key' | 'organisation'>, takeOver: boolean): Promise<SpecsMcpToolOutput<'update_work_item_status'>> {
     const answer = await this.client.call(workspace, 'update_work_item_status', {
       item: item.key,
       organisation: item.organisation,
@@ -261,17 +297,23 @@ export class DesktopWorkItemsService extends WorkItemsService {
    */
   async startThread(workspaceId: string, key: string, options: WorkItemStartOptions = {}): Promise<WorkItemStartResult> {
     const workspace = this.workspace(workspaceId)
-    let item: GetItemOutput
+    let work: Work
     try {
-      item = await this.readItem(workspace, key, options.organisation)
+      const asked = await this.readItem(workspace, key, options.organisation)
+      const active = this.activeRun({ workspaceId: workspace.id, organisation: asked.organisation, key: asked.key })
+      if (active?.kind === 'thread' && active.threadId) return { ok: true, projectId: active.projectId, threadId: active.threadId, already: true }
+      if (active) return refused('already_running', active.kind === 'spec_task' ? `${asked.key} already runs here as a spec task.` : `${asked.key} is already starting here.`)
+      const found = await this.workOf(workspace, asked, options.wholeStory === true)
+      if ('ok' in found) return found
+      work = found
     } catch (error) {
       if (error instanceof SpecsMcpError) return { ok: false, problem: error.problem }
       throw error
     }
-    const ref = { workspaceId: workspace.id, organisation: item.organisation, key: item.key }
-    const active = this.activeRun(ref)
-    if (active?.kind === 'thread' && active.threadId) return { ok: true, projectId: active.projectId, threadId: active.threadId, already: true }
-    if (active) return refused('already_running', active.kind === 'spec_task' ? `${item.key} already runs here as a spec task.` : `${item.key} is already starting here.`)
+    const { item, story } = work
+    const refOf = (itemKey: string) => ({ workspaceId: workspace.id, organisation: item.organisation, key: itemKey })
+    const running = work.keys.find(itemKey => this.activeRun(refOf(itemKey)))
+    if (running) return refused('task_running', `${running} of this story already runs here.`, { key: running })
     if (this.desktop.threadsEnabled && !this.desktop.threadsEnabled()) return refused('threads_off', 'Threads is off in Settings → Workstreams.')
 
     const targets = await this.targetsFor(workspace, item)
@@ -291,11 +333,13 @@ export class DesktopWorkItemsService extends WorkItemsService {
     }
     const place = target?.folder ?? folder!
     const trusted = target ? target.trusted : (this.deps.trusted ?? isFolderTrusted)(place)
-    if (!trusted) return refused('not_trusted', 'Trust the folder before a thread works in it.', place)
+    if (!trusted) return refused('not_trusted', 'Trust the folder before a thread works in it.', { folder: place })
 
-    let claim: SpecsMcpToolOutput<'update_work_item_status'>
+    const claims: Array<SpecsMcpToolOutput<'update_work_item_status'>> = []
     try {
-      claim = await this.claim(workspace, item, options.takeOver === true)
+      const held = options.takeOver ? null : await this.heldByOther(workspace, work)
+      if (held) return { ok: false, problem: held }
+      for (const itemKey of work.keys) claims.push(await this.claim(workspace, { key: itemKey, organisation: item.organisation }, options.takeOver === true))
     } catch (error) {
       if (error instanceof SpecsMcpError) return { ok: false, problem: error.problem }
       throw error
@@ -308,26 +352,26 @@ export class DesktopWorkItemsService extends WorkItemsService {
     const waits = item.dependencies.filter(d => d.status !== 'done' && d.status !== 'canceled').map(d => d.key)
     const input: WorkItemThreadInput = {
       item: { id: item.id, key: item.key, url: item.url, runId },
-      title: item.title,
+      title: work.title,
       brief: item.brief,
       acceptance: item.acceptance,
       repository,
       ...(baseBranch ? { baseBranch } : {}),
-      requestedBy: claim.assignee?.name?.trim() || 'The person at this computer',
+      requestedBy: claims[0]?.assignee?.name?.trim() || 'The person at this computer',
       ...(waits.length ? { forcedWaits: waits } : {}),
       ...(options.openPullRequest === false ? { noPullRequest: true } : {}),
     }
-    this.runs.add({
-      runId,
-      workspaceId: workspace.id,
-      organisation: item.organisation,
-      key: item.key,
-      itemId: item.id,
+    this.runs.add(...claims.map((claim, index): WorkItemRunRecord => ({
+      runId: index === 0 ? runId : `desktop-${randomUUID().replace(/-/g, '')}`,
+      ...refOf(claim.key),
+      ...(index === 0 ? { itemId: item.id } : {}),
       kind: 'thread',
       projectId: target?.projectId ?? '',
       startedAt: new Date().toISOString(),
       lastStatus: claim.status,
-    })
+      ...(story ? { story } : {}),
+      ...(index > 0 ? { leadRunId: runId } : {}),
+    })))
     const start = this.desktop.startThread ?? (async (id: string, request: StartWorkItemThreadRequest) => {
       const { getThreadsService } = await import('../threads/service')
       return getThreadsService().startWorkItemThread(id, request)
@@ -346,14 +390,16 @@ export class DesktopWorkItemsService extends WorkItemsService {
     if (!result.ok) {
       this.runs.remove(runId)
       this.log('info', `${workspace.id} ${item.key}: thread refused (${result.code})`)
-      return refused(result.code, result.message, result.code === 'folder_not_trusted' || result.code === 'folder_missing' ? place : undefined)
+      return refused(result.code, result.message, result.code === 'folder_not_trusted' || result.code === 'folder_missing' ? { folder: place } : {})
     }
-    this.runs.update(runId, r => {
-      r.projectId = result.projectId
-      r.threadId = result.threadId
-    })
-    this.log('info', `${workspace.id} ${item.key}: started as a thread (${runId})`)
-    this.changed(workspace.id, item.key)
+    for (const run of this.runs.ofThread(runId)) {
+      this.runs.update(run.runId, r => {
+        r.projectId = result.projectId
+        r.threadId = result.threadId
+      })
+    }
+    this.log('info', `${workspace.id} ${work.keys.join(', ')}: started as a thread (${runId})`)
+    for (const itemKey of work.keys) this.changed(workspace.id, itemKey)
     return { ok: true, projectId: result.projectId, threadId: result.threadId }
   }
 

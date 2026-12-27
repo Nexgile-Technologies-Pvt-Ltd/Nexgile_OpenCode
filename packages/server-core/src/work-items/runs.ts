@@ -1,7 +1,8 @@
 /**
  * Runs of work items started on this computer (HND-03, issue #435, steps 8 and 9): **Start as a thread** or **Start
  * as a spec task** on an item, and what each run last told the cloud, so a restart neither sends a change twice nor
- * forgets that a person took the item's status over.
+ * forgets that a person took the item's status over. A thread that does a whole story has a run for each of its tasks:
+ * the first task's is the thread's (`leadRunId` of the others), and each says what it told the cloud about its own task.
  *
  * `<CONFIG_DIR>/work-items-runs.json`, written atomically with mode 0600: keys, ids, statuses and pull request
  * addresses only (no brief, no comment, no summary). A run ends when its thread is resolved or its task is done; the
@@ -26,11 +27,15 @@ export interface WorkItemRunRecord {
   workspaceId: string
   organisation: string
   key: string
-  /** SPC-10's item id. */
-  itemId: string
+  /** SPC-10's item id; not kept for the other tasks of a story. */
+  itemId?: string
   kind: 'thread' | 'spec_task'
   projectId: string
   threadId?: string
+  /** The thread does a whole story: its title and the keys of its tasks. */
+  story?: { title: string; keys: string[] }
+  /** This task goes with the run of the story's first task, whose thread it is. */
+  leadRunId?: string
   specName?: string
   taskId?: string
   /** The spec task's `tasks.md`. */
@@ -127,13 +132,18 @@ export class WorkItemRunsStore {
     return run && !run.endedAt && !run.gone ? run : null
   }
 
+  /** The run a thread was started with, then those of the story's other tasks. */
+  ofThread(runId: string): WorkItemRunRecord[] {
+    return this.load().filter(r => r.runId === runId || r.leadRunId === runId).map(r => ({ ...r }))
+  }
+
   /** Runs still syncing. */
   active(): WorkItemRunRecord[] {
     return this.load().filter(r => !r.endedAt && !r.gone).map(r => ({ ...r }))
   }
 
-  add(run: WorkItemRunRecord): void {
-    this.load().push({ ...run })
+  add(...runs: WorkItemRunRecord[]): void {
+    this.load().push(...runs.map(run => ({ ...run })))
     this.save()
   }
 
@@ -146,10 +156,10 @@ export class WorkItemRunsStore {
     return { ...run }
   }
 
-  /** A start that did not happen (the threads service refused it): forgotten. */
+  /** A start that did not happen (the threads service refused it): forgotten, with those of the story's other tasks. */
   remove(runId: string): void {
     const runs = this.load()
-    const next = runs.filter(r => r.runId !== runId)
+    const next = runs.filter(r => r.runId !== runId && r.leadRunId !== runId)
     if (next.length === runs.length) return
     this.runs = next
     this.save()

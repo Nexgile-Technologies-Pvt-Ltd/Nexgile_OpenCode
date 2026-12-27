@@ -143,5 +143,11 @@ export const forgetBuild = (storage: Pick<Storage, 'removeItem'>): void => stora
 export const planWithWorkspace = (orgSlug: string, projectKey: string, specSlug: string, workspaceId: string): string =>
   `${specPlanPath(orgSlug, projectKey, specSlug)}?${new URLSearchParams({ [BUILD_IN_PARAM]: workspaceId }).toString()}`
 
+/** Names stories that stand chosen when the Plan page opens (`&build=2`; the API's `planUrl` writes it for the desktop app). It starts nothing. */
+export const PLAN_BUILD_PARAM = 'build'
+
+/** The stories that an address of the Plan page names. */
+export const askedStories = (search: string): string[] => [...new Set(new URLSearchParams(search).getAll(PLAN_BUILD_PARAM).filter(Boolean))]
+
 /** The desktop app's page of a work item (`routes.view.workItems`); it opens the app and starts nothing. */
 export const desktopItemHref = (orgSlug: string, key: string): string => `nexgilecode://work-items/item/${encodeURIComponent(orgSlug)}/${encodeURIComponent(key)}`

@@ -7,12 +7,14 @@
  *
  * Fixture: organisation `acme-dev`, projects NEX ("Specs demo") and WEB ("Web app"), 30 items (NEX-1 to NEX-15, WEB-1 to
  * WEB-15), 12 of them assigned to the signed-in person (`ME`) and none of those done or canceled; NEX-2 "Add a health
- * check" names the repository `acme/web`; NEX-3 is Dana's.
+ * check" names the repository `acme/web`; NEX-3 is Dana's. The NEX items are of the spec "Health checks" (`STORIES`: two of
+ * its stories have tasks) and the WEB items of "The web app", WEB-11 of none.
  *
  * What a test can change: `validTokens` (bearer tokens the MCP endpoint takes), `queueHttp` (the next POSTs' HTTP
  * answers: 503 `mcp_disabled`, 403 `legal_not_accepted`, 429 with `Retry-After`, 401), `answerAll` (every POST's HTTP
  * answer until it is null again), `extraKey` (each answer
- * carries a key HND-01's schema does not have), `activeRuns` (items with another person's cloud run). What it reads:
+ * carries a key HND-01's schema does not have), `activeRuns` (items with another person's cloud run), `cloudOff` (no item
+ * can be handed to the cloud). What it reads:
  * `initializes`, `calls` (tool name and arguments), `comments`, `pullRequests`, `httpAnswers` (statuses answered).
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -49,6 +51,12 @@ const PROJECTS = [
 
 /** The keys assigned to `ME` in the fixture (12). */
 export const MY_KEYS = ['NEX-1', 'NEX-2', 'NEX-4', 'NEX-6', 'NEX-8', 'NEX-10', 'WEB-1', 'WEB-3', 'WEB-5', 'WEB-7', 'WEB-9', 'WEB-11'] as const
+
+/** The stories of the spec "Health checks" that have tasks: one is all of `ME`'s with a task done, in the other Dana has one. */
+export const STORIES = [
+  { id: '1', title: 'A monitor asks whether the service is up', keys: ['NEX-6', 'NEX-7', 'NEX-8'] },
+  { id: '2', title: 'The team hears of an outage', keys: ['NEX-10', 'NEX-12'] },
+] as const
 
 const OPEN_STATUSES: Status[] = ['backlog', 'ready', 'in_progress', 'blocked', 'in_review']
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const
@@ -109,6 +117,8 @@ function fixtureItems(): FakeWorkItem[] {
   return items
 }
 
+const storyOf = (key: string): (typeof STORIES)[number] | undefined => STORIES.find(story => (story.keys as readonly string[]).includes(key))
+
 export interface FakeHttpAnswer {
   status: number
   code?: string
@@ -143,6 +153,8 @@ export class FakeSpecsCloud {
   missingKey: string | null = null
   /** Items with another person's active cloud run (`run_active`). */
   readonly activeRuns = new Set<string>()
+  /** `get_work_item` offers no start in the cloud. */
+  cloudOff = false
   /** Answers every MCP POST with a delay (ms). */
   delayMs = 0
 
@@ -343,7 +355,17 @@ export class FakeSpecsCloud {
     return this.items.find(item => item.key === ref || item.id === ref)
   }
 
+  private specOf(item: FakeWorkItem): { slug: string; title: string } | null {
+    if (item.key === 'WEB-11') return null
+    return item.projectKey === 'NEX' ? { slug: 'health', title: 'Health checks' } : { slug: 'web-app', title: 'The web app' }
+  }
+
+  private urlOf(item: FakeWorkItem): string {
+    return `${this.address}/o/${FAKE_ORG.slug}/specs/items/${item.key}`
+  }
+
   private summary(item: FakeWorkItem): SpecsMcpToolOutput<'list_work_items'>['items'][number] {
+    const story = storyOf(item.key)
     return {
       organisation: FAKE_ORG.slug,
       key: item.key,
@@ -353,14 +375,20 @@ export class FakeSpecsCloud {
       priority: item.priority,
       type: item.type,
       assignee: item.assignee,
-      spec: { slug: 'health', title: 'Health checks' },
-      url: `${this.address}/o/${FAKE_ORG.slug}/specs/items/${item.key}`,
+      spec: this.specOf(item),
+      ...(story ? { story: { id: story.id, title: story.title } } : {}),
+      url: this.urlOf(item),
       updatedAt: item.updatedAt,
     }
   }
 
-  private detail(item: FakeWorkItem): SpecsMcpToolOutput<'get_work_item'> {
+  private detail(item: FakeWorkItem, wholeStory = false): SpecsMcpToolOutput<'get_work_item'> {
     const project = PROJECTS.find(p => p.key === item.projectKey)!
+    const story = storyOf(item.key)
+    const tasks = (story?.keys ?? []).map(key => this.item(key))
+    const left = tasks.filter(task => task.status !== 'done' && task.status !== 'canceled')
+    const whole = wholeStory && story && left.length > 0
+    const spec = this.specOf(item)
     return {
       organisation: FAKE_ORG.slug,
       project: { id: project.id, key: project.key, name: project.name },
@@ -376,14 +404,18 @@ export class FakeSpecsCloud {
       labels: ['desktop'],
       startDate: null,
       dueDate: null,
-      brief: item.brief,
-      acceptance: item.acceptance,
+      brief: whole ? `# ${left[0]!.key}: ${story.title}\n\nThe tasks: ${left.map(task => task.key).join(', ')}.` : item.brief,
+      acceptance: whole ? left.flatMap(task => task.acceptance.map(line => `${task.key}: ${line}`)) : item.acceptance,
       dependencies: [],
       links: this.pullRequests.filter(pr => pr.key === item.key).map(pr => ({ kind: 'pull_request' as const, url: pr.url, state: 'open' as const, title: null })),
       context: [],
-      spec: { slug: 'health', title: 'Health checks', repository: item.repositories[0] ?? null, documents: [] },
+      spec: spec ? { ...spec, repository: item.repositories[0] ?? null, documents: [] } : null,
+      ...(story ? { story: { id: story.id, title: story.title, tasks: tasks.map(task => ({ key: task.key, title: task.title, status: task.status, statusName: STATUS_NAMES[task.status], assignee: task.assignee })) } } : {}),
+      ...(this.activeRuns.has(item.key)
+        ? { cloudRun: { status: 'running' as const, requestedBy: DANA.name, createdAt: item.updatedAt, waitsFor: [] } }
+        : this.cloudOff ? {} : { startInCloud: { item: `${this.urlOf(item)}?runInCloud=1`, story: story ? `${this.address}/o/${FAKE_ORG.slug}/specs/NEX/s/health/plan?build=${story.id}` : null } }),
       repositories: item.repositories.map(fullName => ({ fullName, defaultBranch: 'main' })),
-      url: `${this.address}/o/${FAKE_ORG.slug}/specs/items/${item.key}`,
+      url: this.urlOf(item),
       version: item.version,
     }
   }
@@ -423,7 +455,7 @@ export class FakeSpecsCloud {
       }
       case 'get_work_item': {
         const item = this.find(String(args.item), args.organisation)
-        return item ? ok(this.detail(item), item.brief) : refuse('not_found', `No work item ${String(args.item)}.`)
+        return item ? ok(this.detail(item, args.wholeStory === true), item.brief) : refuse('not_found', `No work item ${String(args.item)}.`)
       }
       case 'update_work_item_status':
         return this.written(args, () => {

@@ -13,7 +13,7 @@ import type { OrgTx } from '@nexgile/db'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { decide, decideProjectGuest, defaultResourceGrants } from '../../authz/authorize.ts'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
-import { authorizeSpecs, findLiveProject, SpecsNotFound, specsAction, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
+import { authorizeSpecs, findLiveProject, SpecsForbidden, SpecsNotFound, specsAction, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { getDocument, getProjectByKey, getSpecBySlug } from '../../specs/reads.ts'
 import { getProject, getSpecRow } from '../../specs/store.ts'
 import { findItem, type ItemLocation } from '../../specs/work-items/records.ts'
@@ -88,6 +88,17 @@ export async function canSee(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, ac
     return true
   } catch (err) {
     if (err instanceof SpecsNotFound) return false
+    throw err
+  }
+}
+
+/** Whether the caller may do `action`: their role and what their token allows. */
+export async function canDo(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, action: SpecsAction, target: SpecsTarget): Promise<boolean> {
+  try {
+    await authorizeAction(deps, tx, actor, action, target)
+    return true
+  } catch (err) {
+    if (err instanceof SpecsNotFound || err instanceof SpecsForbidden) return false
     throw err
   }
 }
@@ -229,6 +240,10 @@ export const knowledgeNoteUrl = (deps: McpToolDeps, orgSlug: string, documentId:
 
 /** A work item's page (`…/items/NEX-12`, the link of SPC-16's notifications). */
 export const itemUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, itemKey: string): string => `${projectUrl(deps, orgSlug, projectKey)}/items/${enc(itemKey)}`
+
+/** The Plan page of a spec with `stories` chosen in it (the web app's `PLAN_BUILD_PARAM`): it asks who builds them and starts nothing. */
+export const planUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, specSlug: string, stories: readonly string[]): string =>
+  `${projectUrl(deps, orgSlug, projectKey)}/s/${enc(specSlug)}/plan?${new URLSearchParams(stories.map((id): [string, string] => ['build', id])).toString()}`
 
 /**
  * A spec document's page (`…/s/<spec>/<kind>`); KB-4: a knowledge note's (KB-3, `<PLATFORM_PUBLIC_URL>/o/<slug>/specs/knowledge/<id>`)

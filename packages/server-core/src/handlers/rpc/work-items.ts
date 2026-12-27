@@ -103,6 +103,7 @@ function startOptionsOf(value: unknown): WorkItemStartOptions {
     ...(projectId ? { projectId } : {}),
     ...(folder ? { folder } : {}),
     ...(raw.takeOver === true ? { takeOver: true } : {}),
+    ...(raw.wholeStory === true ? { wholeStory: true } : {}),
     ...(raw.openPullRequest === false ? { openPullRequest: false } : {}),
   }
 }

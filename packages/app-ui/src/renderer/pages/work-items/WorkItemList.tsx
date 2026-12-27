@@ -1,14 +1,17 @@
 /**
  * The Work items list (HND-03, #435): the person's items from Nexgile Cloud (assigned to them by default), with the
- * status, project and assignee filters, one row per item (key, title, status, priority, project, updated). Each row is
- * a button, so the list is reachable by keyboard; the selected one carries `aria-current`.
+ * status, project and assignee filters, under the epic (spec) each is for: one row per item (key, title, its story, status,
+ * priority, project, updated). Each row is a button, so the list is reachable by keyboard; the selected one carries
+ * `aria-current`.
  */
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { CloudSpecProject, CloudWorkItemAssigneeFilter, CloudWorkItemSummary } from '@nexgile/shared/cloud/work-items'
 import { CLOUD_WORK_ITEM_STATUSES } from '@nexgile/shared/cloud/work-items'
 import {
+  byEpic,
   PRIORITY_LABEL_KEYS,
   projectFilterValue,
   projectOfItem,
@@ -63,6 +66,7 @@ export function WorkItemList({
 }) {
   const { t, i18n } = useTranslation()
   const updated = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' })
+  const heading = useId()
   const filtered = filters.status !== 'open' || filters.project !== 'all' || filters.assignee !== 'me'
 
   return (
@@ -109,52 +113,60 @@ export function WorkItemList({
         <span>{t('specs.workItems.field.status')}</span>
       </div>
 
-      <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto" aria-label={t('specs.workItems.list.title')} aria-busy={loading}>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto" role="group" aria-label={t('specs.workItems.list.title')} aria-busy={loading}>
         {items.length === 0 && !loading && (
-          <li className="px-2 py-6 text-center text-label text-tertiary">
+          <p className="px-2 py-6 text-center text-label text-tertiary">
             {filtered ? t('specs.workItems.list.noMatch') : t('specs.workItems.desktop.noneAssigned')}
-          </li>
+          </p>
         )}
-        {items.map(item => {
-          const project = projectOfItem(projects, item)
-          const current = selected?.organisation === item.organisation && selected.key === item.key
-          const date = new Date(item.updatedAt)
-          return (
-            <li key={`${item.organisation}/${item.key}`}>
-              <button
-                type="button"
-                className={cn(
-                  'grid w-full grid-cols-[5.5rem_minmax(0,1fr)_6.5rem] items-start gap-2 rounded-md px-2 py-2 text-left outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-focus',
-                  current && 'bg-fill-selected',
-                )}
-                aria-current={current ? 'true' : undefined}
-                data-testid={`work-item-row-${item.key}`}
-                onClick={() => onSelect(item)}
-              >
-                <span className="truncate font-mono text-label-sm text-secondary">{item.key}</span>
-                <span className="min-w-0">
-                  <span className="block truncate text-label font-medium">{item.title}</span>
-                  <span className="block truncate text-label-sm text-tertiary">
-                    {[
-                      t(PRIORITY_LABEL_KEYS[item.priority]),
-                      project?.name,
-                      Number.isNaN(date.getTime()) ? null : t('specs.workItems.desktop.updatedOn', { date: updated.format(date) }),
-                    ].filter(Boolean).join(' · ')}
-                  </span>
-                </span>
-                <span><StatusPill status={item.status} /></span>
-              </button>
-            </li>
-          )
-        })}
+        {byEpic(items).map((epic, index) => (
+          <section key={epic.id} aria-labelledby={`${heading}-${index}`} data-testid="work-item-epic">
+            <h2 id={`${heading}-${index}`} className="truncate px-2 pb-1 text-label-sm font-semibold text-secondary">
+              {epic.title === null ? t('specs.workItems.desktop.noEpic') : t('specs.workItems.desktop.epic', { title: epic.title })}
+            </h2>
+            <ul className="flex flex-col">
+              {epic.items.map(item => {
+                const project = projectOfItem(projects, item)
+                const current = selected?.organisation === item.organisation && selected.key === item.key
+                const date = new Date(item.updatedAt)
+                return (
+                  <li key={`${item.organisation}/${item.key}`}>
+                    <button
+                      type="button"
+                      className={cn(
+                        'grid w-full grid-cols-[5.5rem_minmax(0,1fr)_6.5rem] items-start gap-2 rounded-md px-2 py-2 text-left outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-focus',
+                        current && 'bg-fill-selected',
+                      )}
+                      aria-current={current ? 'true' : undefined}
+                      data-testid={`work-item-row-${item.key}`}
+                      onClick={() => onSelect(item)}
+                    >
+                      <span className="truncate font-mono text-label-sm text-secondary">{item.key}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-label font-medium">{item.title}</span>
+                        {item.story && <span className="block truncate text-label-sm text-secondary">{t('specs.workItems.desktop.story', { title: item.story.title })}</span>}
+                        <span className="block truncate text-label-sm text-tertiary">
+                          {[
+                            t(PRIORITY_LABEL_KEYS[item.priority]),
+                            project?.name,
+                            Number.isNaN(date.getTime()) ? null : t('specs.workItems.desktop.updatedOn', { date: updated.format(date) }),
+                          ].filter(Boolean).join(' · ')}
+                        </span>
+                      </span>
+                      <span><StatusPill status={item.status} /></span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ))}
         {hasMore && (
-          <li className="px-2 py-2">
-            <button type="button" className="text-label-sm text-accent underline-offset-2 hover:underline" onClick={onLoadMore}>
-              {t('specs.workItems.desktop.loadMore')}
-            </button>
-          </li>
+          <button type="button" className="mx-2 my-2 self-start text-label-sm text-accent underline-offset-2 hover:underline" onClick={onLoadMore}>
+            {t('specs.workItems.desktop.loadMore')}
+          </button>
         )}
-      </ul>
+      </div>
     </div>
   )
 }

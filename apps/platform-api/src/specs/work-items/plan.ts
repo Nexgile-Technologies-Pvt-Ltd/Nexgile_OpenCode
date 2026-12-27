@@ -4,6 +4,7 @@
  * - `readWorkPlan` (`specs.workItems.plan`): one spec, its requirements as stories, and under each the tasks of `tasks.md` with
  *   their items. It answers before the plan is approved too, when no task has an item yet. An item that has no line (one whose
  *   line was removed, or one that was just made on the page) stands under its first requirement all the same.
+ * - `storiesOfItems`: the story each item of some specs belongs to, with the story's items, for the agents' tools and the desktop app.
  * - `listEpics` (`specs.workItems.epics`): the specs of a project with how many of their tasks are done, and what is in the
  *   backlog without a spec. An item with items under it is a heading and is not counted; a canceled one is not either.
  */
@@ -18,6 +19,7 @@ import { workPlanOf, type PlanTask } from '@nexgile/spec-model/work-plan'
 import type { z } from 'zod'
 import { NOTHING_NOT_NOW, notNowOfSpec } from '../scope/not-now.ts'
 import { keyOf } from './records.ts'
+import { uuidArray } from './rules.ts'
 import { titleOf } from './tasks-doc.ts'
 
 /** The plan without the runs, which are the hand-off's (`activeRunsOfSpec`). */
@@ -26,6 +28,7 @@ type Task = Plan['others'][number]
 
 interface ItemRow {
   id: string
+  specId: string
   projectKey: string
   number: number
   title: string
@@ -41,10 +44,10 @@ interface ItemRow {
   waitsFor: string[] | null
 }
 
-/** The items of a spec, each with the keys of those it waits for that are not finished. */
-async function itemsOfSpec(tx: OrgTx, specId: string): Promise<ItemRow[]> {
+/** The items of the specs, each with the keys of those it waits for that are not finished. */
+async function itemsOfSpecs(tx: OrgTx, specIds: readonly string[]): Promise<ItemRow[]> {
   return tx.named('specs.work_items.plan_view')<ItemRow>`
-    select i.id, p.key as "projectKey", i.number, i.title, i.status, s.name as "statusName", i.type, i.version, i.assignee_user_id as "assigneeId", u.display_name as "assigneeName",
+    select i.id, i.spec_id as "specId", p.key as "projectKey", i.number, i.title, i.status, s.name as "statusName", i.type, i.version, i.assignee_user_id as "assigneeId", u.display_name as "assigneeName",
            i.parent_id as "parentId", i.requirement_ids::text[] as "requirementIds", i.task_ref->>'taskId' as "taskId",
            (select array_agg(p.key || '-' || w.number order by w.number)
             from work_item_dependencies d join work_items w on w.org_id = d.org_id and w.id = d.waits_for_id
@@ -52,7 +55,7 @@ async function itemsOfSpec(tx: OrgTx, specId: string): Promise<ItemRow[]> {
     from work_items i join spec_projects p on p.org_id = i.org_id and p.id = i.project_id
       left join spec_work_item_statuses s on s.org_id = i.org_id and s.id = i.status_id
       left join users u on u.id = i.assignee_user_id
-    where i.org_id = ${tx.orgId} and i.spec_id = ${specId}
+    where i.org_id = ${tx.orgId} and i.spec_id = any(${uuidArray(specIds)}::uuid[])
     order by (i.status = 'canceled'), i.number limit ${WORK_PLAN_LIMITS.tasks}`
 }
 
@@ -135,21 +138,43 @@ const BLANKS = new Set(SPEC_LANGUAGES.flatMap((language) => [
 /** What a requirement is called; empty while its line still holds a blank of the starter text. */
 const nameOf = (text: string): string => ((withoutCodeSpans(text).match(HINT) ?? []).some((hint) => BLANKS.has(hint)) ? '' : text.slice(0, WORK_PLAN_LIMITS.titleChars))
 
-/** See the file comment; null when the spec is gone. */
-export async function readWorkPlan(tx: OrgTx, specId: string, opts: { scope: boolean }): Promise<Plan | null> {
-  const [spec] = await tx.named('specs.work_items.plan_spec')<{ id: string; projectId: string; slug: string; title: string; type: 'feature' | 'bugfix' }>`
-    select id, project_id as "projectId", slug, title, type from specs where org_id = ${tx.orgId} and id = ${specId} and deleted_at is null`
-  if (!spec) return null
-  const documents = await tx.named('specs.work_items.plan_documents')<{ id: string; kind: string; markdown: string }>`
-    select id, kind, markdown from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and kind in ('requirements', 'bugfix', 'tasks') and deleted_at is null order by created_at`
+interface SpecRow {
+  id: string
+  projectId: string
+  slug: string
+  title: string
+  type: 'feature' | 'bugfix'
+}
+
+const specsOf = (tx: OrgTx, specIds: readonly string[]) => tx.named('specs.work_items.plan_spec')<SpecRow>`
+  select id, project_id as "projectId", slug, title, type from specs where org_id = ${tx.orgId} and id = any(${uuidArray(specIds)}::uuid[]) and deleted_at is null`
+
+interface DocumentRow {
+  specId: string
+  kind: string
+  markdown: string
+}
+
+const documentsOf = (tx: OrgTx, specIds: readonly string[]) => tx.named('specs.work_items.plan_documents')<DocumentRow>`
+  select spec_id as "specId", kind, markdown from spec_documents
+  where org_id = ${tx.orgId} and spec_id = any(${uuidArray(specIds)}::uuid[]) and kind in ('requirements', 'bugfix', 'tasks') and deleted_at is null order by created_at`
+
+/** The levels of one spec, from its own documents and items. */
+function levelsOf(spec: Pick<SpecRow, 'slug'>, documents: readonly DocumentRow[], items: readonly ItemRow[]) {
   const of = (...kinds: string[]) => documents.find((d) => kinds.includes(d.kind))
   const source = of('requirements', 'bugfix')
-  const tasks = of('tasks')
-  const notNow = opts.scope ? await notNowOfSpec(tx, specId) : NOTHING_NOT_NOW
   // the behaviour that a bug report describes as it is today (C1) is nothing to build
   const requirements = source ? requirementItemsOf(source.markdown, source.kind).filter((r) => source.kind !== 'bugfix' || !/^C\d/.test(r.id)) : []
-  const steps = stepsOf(tasks?.markdown ?? '', await itemsOfSpec(tx, specId))
-  const plan = workPlanOf(requirements, steps, spec.slug)
+  return workPlanOf(requirements, stepsOf(of('tasks')?.markdown ?? '', items), spec.slug)
+}
+
+/** See the file comment; null when the spec is gone. */
+export async function readWorkPlan(tx: OrgTx, specId: string, opts: { scope: boolean }): Promise<Plan | null> {
+  const [spec] = await specsOf(tx, [specId])
+  if (!spec) return null
+  const documents = await documentsOf(tx, [specId])
+  const notNow = opts.scope ? await notNowOfSpec(tx, specId) : NOTHING_NOT_NOW
+  const plan = levelsOf(spec, documents, await itemsOfSpecs(tx, [specId]))
   return {
     spec: { id: spec.id, projectId: spec.projectId, slug: spec.slug, title: spec.title, type: spec.type },
     // one that nobody wrote yet is there only when a task names it
@@ -162,6 +187,33 @@ export async function readWorkPlan(tx: OrgTx, specId: string, opts: { scope: boo
     })).filter((story) => story.title !== '' || story.tasks.length > 0).slice(0, WORK_PLAN_LIMITS.stories),
     others: plan.others.slice(0, WORK_PLAN_LIMITS.tasks).map(taskView),
   }
+}
+
+export interface StoryOfItem {
+  /** The requirement (`3`, `REQ-CHK-003`). */
+  id: string
+  title: string
+  specSlug: string
+  /** Its items in the order of the plan, without the canceled ones. */
+  items: ReadonlyArray<NonNullable<Task['item']>>
+}
+
+/** See the file comment. By the item's id; an item that is for no requirement of its spec has none. */
+export async function storiesOfItems(tx: OrgTx, specIds: readonly string[]): Promise<Map<string, StoryOfItem>> {
+  const out = new Map<string, StoryOfItem>()
+  if (specIds.length === 0) return out
+  const specs = await specsOf(tx, specIds)
+  const documents = await documentsOf(tx, specIds)
+  const items = await itemsOfSpecs(tx, specIds)
+  for (const spec of specs) {
+    const plan = levelsOf(spec, documents.filter((d) => d.specId === spec.id), items.filter((i) => i.specId === spec.id))
+    for (const { requirement, tasks } of plan.stories) {
+      const own = tasks.flatMap(({ step }) => (step.item ? [itemView(step.item)] : []))
+      const story: StoryOfItem = { id: requirement.id, title: nameOf(requirement.title || requirement.text) || (own[0]?.title ?? ''), specSlug: spec.slug, items: own }
+      for (const item of own) out.set(item.id, story)
+    }
+  }
+  return out
 }
 
 type Epics = z.input<typeof WorkEpics>

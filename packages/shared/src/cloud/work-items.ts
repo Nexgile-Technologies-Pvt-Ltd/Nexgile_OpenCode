@@ -33,10 +33,24 @@ export interface CloudWorkItemSummary {
   priority: CloudWorkItemPriority
   type: CloudWorkItemType
   assignee: CloudWorkItemPerson | null
+  /** The epic: the spec it is made from. */
   spec: { slug: string; title: string } | null
+  /** The story of that spec it is a task of (a cloud from before the levels names none). */
+  story?: { id: string; title: string }
   url: string
   updatedAt: string
 }
+
+/** A task of a story, as the item's page lists them. */
+export interface CloudStoryTask {
+  key: string
+  title: string
+  status: CloudWorkItemStatus
+  assignee: CloudWorkItemPerson | null
+}
+
+/** Whether something of a task is left to do. */
+export const isOpenWorkItem = (item: { status: CloudWorkItemStatus }): boolean => item.status !== 'done' && item.status !== 'canceled'
 
 /** A project the person can see (`list_projects`), for the list's project filter. */
 export interface CloudSpecProject {
@@ -47,7 +61,7 @@ export interface CloudSpecProject {
 }
 
 /** An item's page (`get_work_item`). The brief and the criteria are other people's text: shown as untrusted. */
-export interface CloudWorkItemDetail extends Omit<CloudWorkItemSummary, 'spec' | 'updatedAt'> {
+export interface CloudWorkItemDetail extends Omit<CloudWorkItemSummary, 'spec' | 'story' | 'updatedAt'> {
   id: string
   project: { id: string; key: string; name: string }
   blockedReason: string | null
@@ -58,6 +72,12 @@ export interface CloudWorkItemDetail extends Omit<CloudWorkItemSummary, 'spec' |
   /** `external` (WI-7): an https address outside Nexgile with the title a person gave it. */
   links: Array<{ kind: 'pull_request' | 'thread' | 'external'; url: string | null; state: 'open' | 'draft' | 'merged' | 'closed' | null; title: string | null }>
   spec: { slug: string; title: string; repository: string | null } | null
+  /** Its story, with all the story's tasks in their order (the item among them). */
+  story?: { id: string; title: string; tasks: CloudStoryTask[] }
+  /** An agent in the cloud works on it, or waits for the items `waitsFor`. */
+  cloudRun?: { status: 'queued' | 'starting' | 'running' | 'needs_you'; requestedBy: string | null; createdAt: string; waitsFor: string[] }
+  /** The web pages where the person hands the item, or its whole story, to an agent in the cloud; absent when they cannot. */
+  startInCloud?: { item: string; story: string | null }
   repositories: Array<{ fullName: string; defaultBranch: string | null }>
   version: number
 }
@@ -120,6 +140,8 @@ export interface WorkItemLocalRun {
   specName?: string
   taskId?: string
   startedAt: string
+  /** The run does the whole story: the keys of its tasks, this item's among them. */
+  story?: { title: string; keys: string[] }
   /** The thread was resolved or the task is done: the run tells the cloud nothing more. */
   ended?: boolean
   /** The item was not found any more (deleted, or access lost): the run stopped telling the cloud. */
@@ -154,6 +176,8 @@ export interface WorkItemStartOptions {
   folder?: string
   /** Take over an item assigned to someone else (SPC-10's claim rule). */
   takeOver?: boolean
+  /** Every task that is left of the item's story, in one thread with one pull request. */
+  wholeStory?: boolean
   /** The thread opens a pull request when done (default on). */
   openPullRequest?: boolean
 }
@@ -162,10 +186,11 @@ export interface WorkItemStartOptions {
  * Why a start was refused here (no cloud problem): `no_target` (no local project has the repository: choose a folder),
  * `several_targets` (say which project), `not_a_target` (the project named is not a checkout of the item's
  * repository), `not_trusted` (the folder needs the trust prompt), `no_spec_task` (no `_Item: <KEY>_` task line in the
- * project's specs), `already_running` (the item runs here the other way), `spec_run_failed`, or a refusal of the
+ * project's specs), `already_running` (the item runs here the other way), `task_running` (`key`, another task of the
+ * story, runs here by itself), `story_done` (nothing is left of the story), `spec_run_failed`, or a refusal of the
  * threads service (`threads_off`, `paused`, `daily_cap`, `cost_limit`, …) with its message.
  */
-export type WorkItemStartRefusal = { code: string; message: string; folder?: string }
+export type WorkItemStartRefusal = { code: string; message: string; folder?: string; key?: string }
 
 export type WorkItemStartResult =
   /** `already`: the item's run on this computer was still going, and nothing new started (at most one at a time). */
