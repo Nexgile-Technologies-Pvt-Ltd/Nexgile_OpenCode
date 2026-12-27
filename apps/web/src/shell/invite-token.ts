@@ -4,16 +4,17 @@
  * address bar and the history with `history.replaceState`.
  *
  * While the person signs in, the token waits in `sessionStorage` under
- * `nexgile.web.pendingInvitation` (`{ token, savedAt }`), or `nexgile.web.pendingGuestInvitation` for
- * a guest's (`/guest-invite#token=…`, SGN-2): the only tokens the web app ever writes to browser
- * storage. It is removed when the page reads it back, and ignored when older than an hour.
+ * `nexgile.web.pendingInvitation` (`{ token, savedAt }`), `nexgile.web.pendingGuestInvitation` for
+ * a guest's (`/guest-invite#token=…`, SGN-2) or `nexgile.web.pendingSetupStep` for a handed-over step of a
+ * setup (`/setup-step#token=…`): the only tokens the web app ever writes to browser storage. It is removed when the page reads it back, and ignored when older than an hour.
  * It never goes into `returnTo`, which is a query parameter the server sees.
  */
 
 export const PENDING_INVITATION_KEY = 'nexgile.web.pendingInvitation'
-/** A guest's invitation waits apart: neither page takes the other's token. */
+/** A guest's invitation waits apart, and so does a step of a setup: no page takes the token of another. */
 export const PENDING_GUEST_INVITATION_KEY = 'nexgile.web.pendingGuestInvitation'
-type PendingKey = typeof PENDING_INVITATION_KEY | typeof PENDING_GUEST_INVITATION_KEY
+export const PENDING_SETUP_STEP_KEY = 'nexgile.web.pendingSetupStep'
+type PendingKey = typeof PENDING_INVITATION_KEY | typeof PENDING_GUEST_INVITATION_KEY | typeof PENDING_SETUP_STEP_KEY
 /** A pending token older than this is ignored (and removed). */
 export const PENDING_INVITATION_MAX_AGE_MS = 60 * 60_000
 /** PLT-04's token: 32 random bytes, base64url without padding. */

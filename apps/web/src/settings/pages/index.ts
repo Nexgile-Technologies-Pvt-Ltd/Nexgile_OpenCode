@@ -7,6 +7,8 @@
 import { orgSettingsRegistry, registerOrgSettingsPage } from '../registry'
 import { serviceTokensAvailable } from './service-token-routes'
 
+// What is left to set up, in any order, and handing a step to a colleague (docs/cloud/setup.md)
+registerOrgSettingsPage({ id: 'setup', titleKey: 'web.setup.title', order: 5, action: 'org.update', minRole: 'admin', load: () => import('./SetupPage') })
 registerOrgSettingsPage({ id: 'general', titleKey: 'web.settings.general.title', load: () => import('./GeneralPage') })
 // OPS-07: Export data and the recent exports, owners and admins (`org.export`); a deleted organisation's address shows
 // the restore page instead (`OrgRoute`)

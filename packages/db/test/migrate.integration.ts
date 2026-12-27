@@ -332,6 +332,7 @@ describe('bun run db:migrate', () => {
       'schema_migrations',
       'scope_plans',
       'secrets',
+      'setup_handovers',
       'shared_requirement_versions',
       'shared_requirements',
       'sign_in_attempts',

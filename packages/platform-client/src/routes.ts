@@ -56,6 +56,7 @@ import { STUDIO_RELEASE_ROUTES } from './schemas/studio-releases.ts'
 import { STUDIO_TESTS_ROUTES } from './schemas/studio-tests.ts'
 import { STUDIO_TRIES_ROUTES } from './schemas/studio-tries.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
+import { SETUP_HANDOVER_ROUTES } from './schemas/setup-handovers.ts'
 import { SPECS_HOME_ROUTES } from './schemas/specs-home.ts'
 import { SPECS_WORKFLOW_ROUTES } from './schemas/specs-workflow-view.ts'
 import { SPECS_COLLAB_ROUTES } from './schemas/specs-collab.ts'
@@ -175,6 +176,7 @@ export const ROUTES = {
   ...ME_ROUTES,
   ...COMPANY_ROUTES,
   ...HOME_ROUTES,
+  ...SETUP_HANDOVER_ROUTES,
   ...ORG_ROUTES,
   ...MEMBER_ROUTES,
   ...INVITATION_ROUTES,

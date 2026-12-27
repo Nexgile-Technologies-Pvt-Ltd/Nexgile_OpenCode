@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { CLOUD_RUN_STATUSES } from './handoff.ts'
+import { SetupHandover } from './setup-handovers.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 import { WORK_ITEM_PR_CHECKS, WORK_ITEM_PR_REVIEWS } from './specs-work-items.ts'
@@ -123,6 +124,8 @@ export const OrgSetupResponse = z.strictObject({
     taskLimitUsd: z.number().positive(),
     dayLimitUsd: z.number().positive(),
   }),
+  /** The steps a colleague has now, or has the link to: at most one of each. */
+  handovers: z.array(SetupHandover).max(3),
 })
 
 export type OrgHome = z.infer<typeof OrgHomeResponse>

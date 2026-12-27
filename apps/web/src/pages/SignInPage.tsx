@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next'
 import type { SignInError, SignInMethods } from '@nexgile/platform-client/schemas/auth'
 import { isPlatformPath } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
+import { SETUP_STEP_PATH } from '../setup-step/steps'
 import { accountDeletedNoticeOf, withoutAccountDeleted } from '../privacy/account-deleted'
 import { formatDateTime } from '../settings/format'
 import { platform } from '../shell/platform'
@@ -165,7 +166,7 @@ export default function SignInPage() {
   const notInBeta = params.get('error') === 'not_in_beta'
   const again = params.get('again') === '1'
   // From the link of an invitation, whose person may have no account yet
-  const invitedKey = returnTo === GUEST_INVITE_PATH ? 'web.guest.invite.signInHint' : returnTo === '/invite' ? 'web.invite.signInHint' : null
+  const invitedKey = returnTo === GUEST_INVITE_PATH ? 'web.guest.invite.signInHint' : returnTo === '/invite' ? 'web.invite.signInHint' : returnTo === SETUP_STEP_PATH ? 'web.setupStep.signInHint' : null
   const methods = useSignInMethods()
   const [emailStep, setEmailStep] = useState<EmailSignInStep>(EMAIL_STEP)
   const isLater = emailStep.at !== 'email'

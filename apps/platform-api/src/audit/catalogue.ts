@@ -171,6 +171,7 @@ import {
   PROGRAM_SESSION_STATUSES,
   PUBLISH_TARGET_KINDS,
   RESTRICTED_WAYS,
+  SETUP_HANDOVER_STEPS,
   SSO_GROUP_ROLES,
   USAGE_LIST_KINDS,
 } from '@nexgile/platform-client'
@@ -822,6 +823,27 @@ export const AUDIT_ACTIONS = {
     activity: { verb: 'member.joined', visibility: 'org' },
     description: 'An invitation was accepted; the person joined with its role.',
     sample: { role: 'editor' },
+  },
+
+  // A step of the setup handed over to a colleague (docs/cloud/setup.md). What they then change writes the rows of that change, with
+  // the colleague as who did it.
+  'setup.handed_over': {
+    targetType: 'setup_handover',
+    details: z.strictObject({ step: z.enum(SETUP_HANDOVER_STEPS), email_sha256: z.string().max(64).regex(/^[0-9a-f]{64}$/), replaced_handover_id: Uuid.optional() }),
+    description: 'A step of the setup was handed over to a colleague for 7 days (the address is stored only as its SHA-256).',
+    sample: { step: 'sign_in', email_sha256: 'a'.repeat(64) },
+  },
+  'setup.handover_accepted': {
+    targetType: 'setup_handover',
+    details: z.strictObject({ step: z.enum(SETUP_HANDOVER_STEPS) }),
+    description: 'The colleague opened the step that was handed over to them.',
+    sample: { step: 'sign_in' },
+  },
+  'setup.handover_revoked': {
+    targetType: 'setup_handover',
+    details: z.strictObject({ step: z.enum(SETUP_HANDOVER_STEPS) }),
+    description: 'A step of the setup that was handed over was taken back.',
+    sample: { step: 'git' },
   },
 
   // PLT-09: secrets and keys (docs/cloud/secrets-and-keys.md). Never a value, a hint, a ciphertext or a key. A

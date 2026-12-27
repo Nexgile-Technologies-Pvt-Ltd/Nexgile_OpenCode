@@ -15,12 +15,16 @@ beforeAll(async () => {
   fixtures.repositories.push({ fullName: 'octo-owner/personal', id: 50200, private: true, defaultBranch: 'main' })
   fixtures.users.push({ login: 'octo-team-admin', id: 5003, name: 'Team Admin', email: 'admin@octo.test' })
   fixtures.accounts.push({ login: 'octo-team-admin', id: 5003, type: 'User' }, { login: 'octo-team', id: 7004, type: 'Organization' })
+  fixtures.users.push({ login: 'octo-colleague', id: 5004, name: 'Colleague', email: 'colleague@octo.test' })
+  fixtures.accounts.push({ login: 'octo-colleague', id: 5004, type: 'User' })
   fixtures.installations.push(
     { id: 46, account: 'octo-team-admin', repositorySelection: 'all', repositories: ['octo-team-admin/demo'], users: ['octo-team-admin'] },
     { id: 47, account: 'octo-team', repositorySelection: 'selected', repositories: ['octo-team/code'], users: ['octo-team-admin'] },
+    { id: 48, account: 'octo-colleague', repositorySelection: 'selected', repositories: ['octo-colleague/tools'], users: ['octo-colleague'] },
   )
   fixtures.repositories.push(
     { fullName: 'octo-team-admin/demo', id: 50201, private: true, defaultBranch: 'main' },
+    { fullName: 'octo-colleague/tools', id: 50204, private: true, defaultBranch: 'main' },
     { fullName: 'octo-team/code', id: 50202, private: true, defaultBranch: 'main' },
   )
   g = await githubWorld({ fixtures })
@@ -114,6 +118,36 @@ describe('install flow', () => {
     const line = g.w.lines.map((l) => JSON.parse(l)).find((l) => l.event === 'github_install_refused' && l.reason === 'not_owner')
     expect(line.params).toEqual(['code', 'installation_id', 'setup_action', 'state'])
     expect(JSON.stringify(line)).not.toContain(new URL(out.callback).searchParams.get('code')!)
+  })
+
+  test('a colleague who was handed the Git step installs without being a member; taken back during the install, nothing is attached', async () => {
+    const { org, owner } = await g.newOrg('handed')
+    const colleague = await g.w.signIn(`it-${Date.now().toString(36)}@octo.test`)
+    const handOver = async () => {
+      const made = await g.w.call(owner, 'POST', `/api/v1/orgs/${org.id}/setup/handovers`, { step: 'git', email: colleague.email })
+      expect(made.status).toBe(201)
+      expect((await g.w.call(colleague, 'POST', '/api/v1/setup-handovers/accept', { token: new URL(made.body.url).hash.replace('#token=', '') })).status).toBe(200)
+      return made.body.handover.id as string
+    }
+    const first = await handOver()
+    const url = new URL(await g.startInstall(colleague, org.id))
+    url.searchParams.set('installation', '48')
+    url.searchParams.set('user', 'octo-colleague')
+    const callback = (await fetch(url, { redirect: 'manual' })).headers.get('location')!
+    expect((await g.w.call(owner, 'DELETE', `/api/v1/orgs/${org.id}/setup/handovers/${first}`)).status).toBe(204)
+    const late = await g.w.fetch(callback, { headers: { cookie: colleague.cookie } })
+    expect(late.headers.get('location')).not.toContain('installed=1')
+    expect(await installations(org.id)).toEqual([])
+
+    await handOver()
+    const out = await g.install(colleague, org.id, { installation: 48, user: 'octo-colleague' })
+    expect(out.location).toBe(settings(org.slug, 'installed=1&account=octo-colleague'))
+    expect((await installations(org.id)).map((r) => [r.external_id, r.installed_by])).toEqual([['48', colleague.userId]])
+    expect((await g.w.call(owner, 'GET', `/api/v1/orgs/${org.id}/setup`)).body.git.connections).toBe(1)
+    // connecting is all they do: the repositories, and removing it, stay with the members
+    const id = (await g.w.call(owner, 'GET', `/api/v1/orgs/${org.id}/git/installations`)).body.items[0].id
+    expect((await g.w.call(colleague, 'GET', `/api/v1/orgs/${org.id}/repositories?limit=10`)).status).toBe(404)
+    expect((await g.w.call(colleague, 'DELETE', `/api/v1/orgs/${org.id}/git/installations/${id}`, { confirm: 'octo-colleague' })).status).toBe(404)
   })
 
   test('already_attached: installation 42 belongs to the first organisation; another gets ?error=already_attached and nothing changes', async () => {

@@ -13,6 +13,7 @@ import type { FlagKey } from '@nexgile/platform-client'
 import { loadSpecsStrings, loadStudioStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
+import { SETUP_STEP_PATH } from '../setup-step/steps'
 
 /**
  * The part of the product a page belongs to. Crash reports carry it as the `area` tag (with the
@@ -36,6 +37,7 @@ export type ShellRouteName =
   | 'guestChangeRequest'
   | 'guestQuestions'
   | 'answerQuestions'
+  | 'setupStep'
   | 'account'
   | 'accountTab'
   | 'inbox'
@@ -165,6 +167,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // SCP-6: the questions somebody was asked, a guest and a member of the organisation
   { name: 'guestQuestions', pattern: '/shared/:orgSlug/questions/:setId', page: GuestPages, signIn: true, area: 'specs' },
   { name: 'answerQuestions', pattern: '/answer/:orgSlug/:setId', page: lazy(() => import('../specs/question-sets/MemberAnswerPage')), signIn: true, area: 'specs' },
+  // A step of an organisation's setup handed to a colleague (docs/cloud/setup.md): the link of the email
+  { name: 'setupStep', pattern: SETUP_STEP_PATH, page: lazy(() => import('../setup-step/SetupStepPage')), signIn: false, area: 'settings' },
   // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>
   { name: 'account', pattern: '/account', page: AccountLayout, signIn: true, area: 'account' },
   { name: 'accountTab', pattern: '/account/:tab', page: AccountLayout, signIn: true, area: 'account' },

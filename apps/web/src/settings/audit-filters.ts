@@ -67,6 +67,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'gateway',
   'skills',
   'studio',
+  'setup',
 ] as const
 export type AuditActionFamily = (typeof AUDIT_ACTION_FAMILIES)[number]
 

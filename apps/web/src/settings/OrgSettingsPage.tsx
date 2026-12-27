@@ -7,12 +7,14 @@
  * - A page another issue builds and has not registered yet (`PENDING_PAGES`, for example `usage` for WEB-18): WEB-01's
  *   placeholder naming that issue.
  * - Anything else: the not-found page.
+ * - The page of a step of the setup that was handed to them (docs/cloud/setup.md): that page (`HandedStep.tsx`), for
+ *   somebody who is no member without the navigation, because nothing else of the settings is theirs.
  */
 import { lazy, Suspense, useEffect, useMemo, useRef, type ComponentType, type LazyExoticComponent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, FileLock2, GitBranch,
-  Globe, KeyRound, LockKeyhole, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
+  Globe, KeyRound, ListChecks, LockKeyhole, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
@@ -23,6 +25,8 @@ import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { spaceName } from '../shell/spaces'
 import { useShellTitle } from '../shell/titles'
+import { HandedStep } from '../setup-step/HandedStep'
+import { useHandedStep } from '../setup-step/use-handed-step'
 import { ScrollDialogBodyContext } from './components/SettingsDialog'
 import { SettingsColumn, SettingsPageHeading } from './components/SettingsPageHeading'
 import { orgSettingsRegistry } from './pages'
@@ -31,7 +35,7 @@ import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsPath, type OrgSettin
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
 const pageIcons: Record<string, LucideIcon> = {
-  general: Settings2, data: Database, members: Users, guests: UserRoundPlus, workspaces: Boxes,
+  setup: ListChecks, general: Settings2, data: Database, members: Users, guests: UserRoundPlus, workspaces: Boxes,
   git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe,
   sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, 'unread-files': FileLock2, automations: Zap,
@@ -75,8 +79,16 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   // not-found page, which sets its own)
   useShellTitle(def ? 'web.titles.settings' : null, def ? { page: t(def.titleKey) } : undefined)
 
+  const handed = useHandedStep(org, pageId)
+  const loading = <SettingsColumn><SettingsTableSkeleton /></SettingsColumn>
+
   let content
-  if (def && pageAllowed(def, org.role, org.personal)) {
+  if (def && handed.status === 'handed') {
+    const Page = pageComponent(def)
+    content = <HandedStep handover={handed.handover}><Page /></HandedStep>
+  } else if (def && handed.status === 'loading') {
+    content = loading
+  } else if (def && pageAllowed(def, org.role, org.personal)) {
     const Page = pageComponent(def)
     content = <Page />
   } else if (def) {
@@ -86,6 +98,14 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     content = <PlaceholderPage params={params} pattern={pattern} owner={PENDING_PAGES[pageId]!} />
   } else {
     content = <NotFoundPage />
+  }
+
+  if (org.handedStep) {
+    return (
+      <div className="min-h-full" data-org-settings="" data-settings-content="">
+        <ScrollDialogBodyContext.Provider value={true}><Suspense fallback={loading}>{content}</Suspense></ScrollDialogBodyContext.Provider>
+      </div>
+    )
   }
 
   const go = (id: string) => navigateShell(settingsPath(org.slug, id))
@@ -145,7 +165,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
       {/* Start each page at the top while preserving the sidebar's scroll position. */}
       <div key={pageId} data-settings-content="" className="min-w-0 flex-1 md:overflow-y-auto md:overscroll-y-contain">
         <ScrollDialogBodyContext.Provider value={true}>
-          <Suspense fallback={<SettingsColumn><SettingsTableSkeleton /></SettingsColumn>}>{content}</Suspense>
+          <Suspense fallback={loading}>{content}</Suspense>
         </ScrollDialogBodyContext.Provider>
       </div>
     </div>

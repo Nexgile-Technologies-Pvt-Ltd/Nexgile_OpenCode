@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -331,6 +331,24 @@ export const NOTIFICATION_TYPES = {
       inviterName: Display.nullable(),
       role: Role,
       acceptUrl: z.url().max(2048),
+      expiresAt: z.iso.datetime(),
+    }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
+    sensitive: true,
+  },
+  // One step of the setup handed over (docs/cloud/setup.md): the link, to an address that may have no account yet and need not
+  // become a member.
+  'setup.step_received': {
+    category: 'organization',
+    owner: 'PLT-04',
+    payload: z.strictObject({
+      handoverId: Id,
+      orgName: Display,
+      askedBy: Display.nullable(),
+      step: z.enum(SETUP_HANDOVER_STEPS),
+      url: z.url().max(2048),
       expiresAt: z.iso.datetime(),
     }),
     defaults: { inApp: false, email: true },

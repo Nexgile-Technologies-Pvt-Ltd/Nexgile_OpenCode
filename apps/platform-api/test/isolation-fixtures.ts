@@ -211,6 +211,18 @@ async function aInvitation(ctx: TwoOrgContext): Promise<{ id: string; token: str
   return { id, token, email }
 }
 
+/** A step of A's setup, handed to a colleague who has not opened the link: the one before it, if there was one, is taken back. */
+async function aHandover(ctx: TwoOrgContext): Promise<{ id: string; token: string }> {
+  const { token, hash } = newInvitationToken()
+  const id = Bun.randomUUIDv7()
+  const now = ctx.world.clock.now
+  await ctx.world.t.admin`update setup_handovers set revoked_at = ${new Date(now)} where org_id = ${ctx.orgA.id} and step = 'git' and revoked_at is null`
+  await ctx.world.t.admin`
+    insert into setup_handovers (id, org_id, step, email, token_hash, handed_by, created_at, expires_at)
+    values (${id}, ${ctx.orgA.id}, 'git', ${uniqueEmail('colleague', 'a.test')}, ${Buffer.from(hash)}, ${ctx.members.A.admin.userId}, ${new Date(now)}, ${new Date(now + INVITATION_TTL_MS)})`
+  return { id, token }
+}
+
 /**
  * A secret of A, written by A's owner through the secrets service (so it is encrypted with A's key). A workspace
  * secret belongs to a new workspace of A whose owner is none of A's four members, so the role matrix sees each of
@@ -3791,6 +3803,25 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // What the caller's own address lets them join: A has invited nobody of B, and confirmed no domain.
   'orgs.home.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.setup.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  // A step of A's setup: B's members hand none over and take none back; the link's token is the invitations' case, and the list the caller's own
+  'orgs.setup.handovers.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { step: 'git', email: 'intruder@b.test' } }, ids: [] }) },
+  'orgs.setup.handovers.revoke': {
+    setup: async (ctx) => {
+      const { id } = await aHandover(ctx)
+      return { input: { params: { orgId: A(ctx), handoverId: id } }, ids: [id], mixed: { params: { orgId: B(ctx), handoverId: id } } }
+    },
+  },
+  'setupHandovers.lookup': {
+    exempt: 'authorised by the token of the link, a secret only the colleague gets; whoever holds it sees the names of the organisation and of who asks (setup-handovers.integration.ts)',
+  },
+  'setupHandovers.accept': {
+    // the token of A's handover in the hands of B's member: the email check refuses it, and nothing of A changes
+    setup: async (ctx) => {
+      const { id, token } = await aHandover(ctx)
+      return { input: { body: { token } }, ids: [id], expect: 403 }
+    },
+  },
+  'setupHandovers.mine': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'me.company.get': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'me.company.join': { setup: async (ctx) => ({ input: { body: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.create': { setup: async () => ({ input: { body: { name: 'B side', slug: freshSlug() } }, ids: [], expect: 201 }) },

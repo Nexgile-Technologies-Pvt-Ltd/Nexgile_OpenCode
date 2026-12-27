@@ -77,7 +77,7 @@ type Dialog = { kind: 'add' } | { kind: 'edit'; connection: AiConnection } | { k
 
 const INPUT = 'rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
 /** A select as wide as its longest option, never wider than the form; WebKit lets the option text widen the page past `max-w-full` unless the select contains its paint. */
-const SELECT = 'h-9 w-full min-w-0 contain-paint'
+const SELECT = 'select-long-label h-9 w-full min-w-0 contain-paint'
 
 /** A refusal already worded, thrown back to `ConfirmByTyping` to show. */
 class WordedProblem {
@@ -85,6 +85,25 @@ class WordedProblem {
 }
 
 export default function AiSettingsOrgPage() {
+  return useCurrentOrg().handedStep ? <HandedPolicies /> : <AiSettings />
+}
+
+/** The limits and policies alone, for a colleague who was handed this step (docs/cloud/setup.md); the connections only as names to choose from. */
+function HandedPolicies() {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const [snapshot] = usePagedList<AiConnection>(`ai-connections:${org.orgId}`, async () => ({ items: (await platform.call('ai.connections.list', { params: { orgId: org.orgId } })).items, nextCursor: null }))
+  return (
+    <SettingsColumn>
+      <SettingsPageHeading title={t('web.home.setup.limits.name')}>{t('web.setupStep.limits.description')}</SettingsPageHeading>
+      <SettingsCard icon={ShieldCheck} id="settings-ai-policies" title={t('web.settings.ai.policiesTitle')}>
+        <PoliciesPanel connections={snapshot.items} canEdit reads={0} />
+      </SettingsCard>
+    </SettingsColumn>
+  )
+}
+
+function AiSettings() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const locale = i18n.language || 'en'
@@ -393,6 +412,8 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
   const slugs = connections.map(c => c.slug)
   const problems = policyProblems(form, slugs)
   const changed = policyChanged(form, base)
+  // Nobody saved them yet: keeping what is there says that somebody looked at them, which is a step of the setup
+  const keeps = base.version === 0 && !changed
 
   // A read of the stored policy (after a connection was deleted) shows it unless the form holds edits
   useEffect(() => {
@@ -411,7 +432,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy || !changed) return
+    if (busy || (!changed && !keeps)) return
     if (hasProblems(problems)) {
       setTouched(true)
       return
@@ -574,10 +595,10 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
       {problem && !problem.conflict && !problem.fieldReasons && <ProblemNotice problem={problem} />}
       {justSaved && <Notice tone="info">{t('web.settings.ai.policySaved')}</Notice>}
       <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-        <PrimaryButton type="submit" disabled={busy || !changed} aria-disabled={busy || !changed} data-ai-policy-save="">
-          {busy ? t('web.settings.ai.saving') : t('web.settings.ai.save')}
+        <PrimaryButton type="submit" disabled={busy || (!changed && !keeps)} aria-disabled={busy || (!changed && !keeps)} data-ai-policy-save="">
+          {busy ? t('web.settings.ai.saving') : t(keeps ? 'web.settings.ai.keepDefaults' : 'web.settings.ai.save')}
         </PrimaryButton>
-        <span className="text-label-sm text-foreground/70">{t('web.settings.ai.appliesWithinMinute')}</span>
+        <span className="text-label-sm text-foreground/70">{t(keeps ? 'web.settings.ai.keepDefaultsHint' : 'web.settings.ai.appliesWithinMinute')}</span>
       </div>
     </form>
   )

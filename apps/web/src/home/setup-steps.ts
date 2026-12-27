@@ -1,6 +1,6 @@
 /** What an owner or administrator may set up, and how far it is (docs/cloud/home.md). Without React. */
-import type { OrgRole, OrgSetup } from '@nexgile/platform-client'
-import { formatMoney } from '../format'
+import type { OrgRole, OrgSetup, SetupHandover, SetupHandoverStepName } from '@nexgile/platform-client'
+import { formatDate, formatMoney } from '../format'
 import type { Words } from './waiting-words'
 
 export const SETUP_STEPS = ['ai', 'people', 'signIn', 'git', 'limits'] as const
@@ -14,6 +14,17 @@ export interface SetupStep {
   /** The page of the settings where it is done, and the words of its button. */
   page: string
   action: string
+  /** What it is called when it is handed over to a colleague (docs/cloud/setup.md); null for a step that stays here. */
+  handStep: SetupHandoverStepName | null
+  /** Who has it now, or has the link to it. */
+  handover: SetupHandover | null
+}
+
+const HAND_STEPS: Readonly<Record<SetupStepId, SetupHandoverStepName | null>> = { ai: null, people: null, signIn: 'sign_in', git: 'git', limits: 'limits' }
+
+/** What a step says while a colleague has it. */
+export function handedWords(handover: SetupHandover): Words {
+  return { key: handover.acceptedAt ? 'web.setup.handed.opened' : 'web.setup.handed.sent', values: { email: handover.email, date: formatDate(handover.expiresAt) } }
 }
 
 const usd = (amount: number) => formatMoney(Math.round(amount * 100), 'USD')
@@ -24,7 +35,7 @@ const usd = (amount: number) => formatMoney(Math.round(amount * 100), 'USD')
  */
 export function setupSteps(setup: OrgSetup, { personal, role }: { personal: boolean; role: OrgRole }): SetupStep[] {
   const { people, git, limits } = setup
-  const steps: (SetupStep | null)[] = [
+  const steps: (Omit<SetupStep, 'handStep' | 'handover'> | null)[] = [
     {
       id: 'ai', name: 'web.home.setup.ai.name', page: 'ai', done: setup.aiModel !== 'none',
       state: { key: setup.aiModel === 'own' ? 'web.home.setup.ai.own' : setup.aiModel === 'starter' ? 'web.home.setup.ai.starter' : 'web.home.setup.ai.none' },
@@ -53,5 +64,9 @@ export function setupSteps(setup: OrgSetup, { personal, role }: { personal: bool
       action: limits.policySaved ? 'web.home.setup.change' : 'web.home.setup.limits.review',
     },
   ]
-  return steps.filter(step => step !== null)
+  return steps.filter(step => step !== null).map((step) => {
+    const handStep = personal ? null : HAND_STEPS[step.id]
+    const handover = setup.handovers.find(one => one.step === handStep) ?? null
+    return { ...step, handStep, handover, state: handover && !step.done ? handedWords(handover) : step.state }
+  })
 }

@@ -851,6 +851,9 @@
   "secrets": {
     "optional": true
   },
+  "setup_handovers": {
+    "optional": true
+  },
   "shared_requirement_versions": {
     "optional": true
   },

@@ -4,7 +4,8 @@
  * - a slug that is not one of the person's memberships shows the not-found page, the same page an
  *   organisation that does not exist gets, so nothing is revealed; a guest of the organisation (SGN-2.2), who
  *   followed a member's link, goes to what it shared with them; with a role on a project (SGN-10) that project's pages
- *   (`/o/<slug>/specs/<KEY>…`) open for them as for a member, with the least role in the organisation;
+ *   (`/o/<slug>/specs/<KEY>…`) open for them as for a member, with the least role in the organisation; the settings
+ *   page of a step of the setup opens for whoever it was handed to (docs/cloud/setup.md);
  * - when the slug's organisation is not the session's current one, `me.currentOrg.set` runs before
  *   the page shows (the switcher only navigates; this is where the switch happens);
  * - the pages below read their organisation with `useCurrentOrg()` (WEB-04, WEB-07, SPC pages), and in a person's
@@ -16,10 +17,12 @@
  *   `privacy/restore-target.ts`); it asks nothing before its button is pressed, so it reveals nothing either.
  */
 import { createContext, lazy, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { OrgRole } from '@nexgile/platform-client'
+import type { MySetupHandover, OrgRole } from '@nexgile/platform-client'
 import { useGuestOrgs, guestOrgs } from '../guest/orgs'
 import { guestHomePath } from '../guest/paths'
 import { restoreTargetOf } from '../privacy/restore-target'
+import { handoverOf, useSetupHandovers } from '../setup-step/handovers'
+import { STEP_ROLES, stepOfPath } from '../setup-step/steps'
 import { isHandledBySession, statusOf } from './errors'
 import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
@@ -38,6 +41,11 @@ export interface CurrentOrg {
   personal: boolean
   /** SGN-10: they are no member but a guest with a role on some of its projects, whose pages are all of it that is theirs. */
   guest?: true
+  /**
+   * A step of its setup was handed to them (docs/cloud/setup.md), and this is that step's page: `role` is the one whose
+   * controls the page shows, and the page leaves out what stays with the organisation's own people.
+   */
+  handedStep?: MySetupHandover
 }
 
 const CurrentOrgContext = createContext<CurrentOrg | null>(null)
@@ -77,8 +85,24 @@ function NotMine({ slug, children }: { slug: string; children: ReactNode }) {
   return restore && restore.slug === slug ? <RestoreOrgPage target={restore} /> : <NotAMember slug={slug}>{children}</NotAMember>
 }
 
-/** An organisation the person does not belong to: its guest goes to the guest's page, their project's or its search, anyone else finds nothing. */
+/** The organisation as the page of a step sees it that was handed to the person, who may be no member (`HandedStep.tsx`). */
+export function HandedOrg({ handover, children }: { handover: MySetupHandover; children: ReactNode }) {
+  const value = useMemo<CurrentOrg>(() => ({ orgId: handover.orgId, slug: handover.slug, name: handover.orgName, role: STEP_ROLES[handover.step], personal: false, handedStep: handover }), [handover])
+  return <CurrentOrgContext.Provider value={value}>{children}</CurrentOrgContext.Provider>
+}
+
+/** An organisation the person does not belong to: the page of a step of its setup that was handed to them, else what a guest has. */
 function NotAMember({ slug, children }: { slug: string; children: ReactNode }) {
+  const step = stepOfPath(useShellPath())
+  const { status, items } = useSetupHandovers(step !== null)
+  if (step === null) return <GuestOrNobody slug={slug}>{children}</GuestOrNobody>
+  if (status === 'unknown') return <LoadingScreen />
+  const handover = handoverOf(items, slug, step)
+  return handover ? <HandedOrg handover={handover}>{children}</HandedOrg> : <GuestOrNobody slug={slug}>{children}</GuestOrNobody>
+}
+
+/** Its guest goes to the guest's page, their project's or its search, anyone else finds nothing. */
+function GuestOrNobody({ slug, children }: { slug: string; children: ReactNode }) {
   const { status } = useGuestOrgs(true)
   const path = useShellPath()
   const guest = guestOrgs.bySlug(slug)

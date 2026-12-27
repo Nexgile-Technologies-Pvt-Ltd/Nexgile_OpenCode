@@ -8,17 +8,17 @@ import type { NotificationType } from '../catalogue.ts'
 import { suppressionOf } from './suppressions.ts'
 
 export const INVITATION_EMAILS_PER_DAY = 3
-const TEMPLATES = ['invitation.received', 'guest.invitation_received'] as const satisfies readonly NotificationType[]
+const TEMPLATES = ['invitation.received', 'guest.invitation_received', 'setup.step_received'] as const satisfies readonly NotificationType[]
 const DAY = 86_400_000
 
-/** The invitations by email, to become a member or a guest (SGN-2): both count together. */
+/** The emails with a link for an address that asked for nothing: to become a member or a guest (SGN-2), or to do one step of a setup. All count together. */
 export const isInvitationEmail = (type: NotificationType): boolean => (TEMPLATES as readonly NotificationType[]).includes(type)
 
 /** The invitation emails an address got in the last day. */
 export async function invitationEmailsSent(tx: Tx, address: string, now: number): Promise<number> {
   const [row] = await tx.named('email.invitation_count')<{ n: number }>`
     select count(*)::int as n from email_outbox
-    where template in (${TEMPLATES[0]}, ${TEMPLATES[1]}) and to_address = ${address} and created_at > ${new Date(now - DAY)} and status = 'sent'`
+    where template in (${TEMPLATES[0]}, ${TEMPLATES[1]}, ${TEMPLATES[2]}) and to_address = ${address} and created_at > ${new Date(now - DAY)} and status = 'sent'`
   return row?.n ?? 0
 }
 

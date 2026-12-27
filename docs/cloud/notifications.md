@@ -34,7 +34,8 @@ an agent said or a credential.
 
 | Type | Category | Sent by | To | In app | Email | Notes |
 |---|---|---|---|---|---|---|
-| `invitation.received` | organization | PLT-04 | the invited address | off | on | Mandatory: the email cannot be turned off. The only type sent to an address that is not a member. |
+| `invitation.received` | organization | PLT-04 | the invited address | off | on | Mandatory: the email cannot be turned off. Sent to an address that is not a member. |
+| `setup.step_received` | organization | PLT-04 | the address a step of the setup was handed to | off | on | Mandatory. That person is no member ([setup.md](setup.md)). |
 | `member.joined` | organization | PLT-04 | owners and admins | on | off | Batched. |
 | `thread.needs_you` | agents | PLT-15 | the workspace's owner and editors | on | on | Not its viewers: they cannot answer the agent. |
 | `thread.failed` | agents | PLT-15 | everyone with `workspace.connect` on the workspace | on | on | |
@@ -238,7 +239,7 @@ The other rows end `sent` with `sent_with` set to the row that carried them.
 
 | Limit | What happens over it |
 |---|---|
-| 3 invitation emails to one address a day, members' and guests' together | The fourth ends `cancelled` (`daily_invitation_limit`). Whoever invites is told that no email goes out and sends the link themselves. |
+| 3 invitation emails to one address a day, members', guests' and handed-over steps of a setup together | The fourth ends `cancelled` (`daily_invitation_limit`). Whoever invites is told that no email goes out and sends the link themselves. |
 | 20 emails to one person an hour (mandatory types excepted) | The email joins the person's next digest, sent when the hour of the first of the 20 ends. |
 | 1,000 emails from one organisation an hour | The email waits until the hour of the first of the 1,000 ends. |
 | `PLATFORM_EMAIL_MAX_PER_MINUTE` (default 600) for the deployment | The rest wait for the next minute. |

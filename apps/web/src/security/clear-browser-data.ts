@@ -8,8 +8,8 @@
  *   The web app's own per-browser choices stay: `nexgile.web.notifications.v1` and
  *   `nexgile.web.crashReporting.v1` (WEB-02), which hold a yes or a no and no workspace data. The list of the documents and
  *   work items the person opened last (`RECENT_LIST_PREFIX`, with their titles) goes only when the person signs out.
- * - `sessionStorage`: everything but a pending invitation (`nexgile.web.pendingInvitation`, WEB-03, and a
- *   guest's, `nexgile.web.pendingGuestInvitation`, SGN-2.2), which the page's "Use another account" saves just before it signs out so that the
+ * - `sessionStorage`: everything but a pending invitation (`nexgile.web.pendingInvitation`, WEB-03, a
+ *   guest's, `nexgile.web.pendingGuestInvitation`, SGN-2.2, and a step of a setup, `nexgile.web.pendingSetupStep`), which the page's "Use another account" saves just before it signs out so that the
  *   invitation is still there after the next sign-in. What somebody typed into a form of Studio and did not send
  *   (`STUDIO_UNSENT_PREFIX`) goes only when the person signs out, as the drafts below.
  * - IndexedDB: what somebody wrote in Studio's code editor and did not save (`STUDIO_DRAFTS_DATABASE`, STU-6). Only when the
@@ -21,7 +21,7 @@
  *
  * Every step is on its own: a browser that refuses one storage still clears the others.
  */
-import { PENDING_GUEST_INVITATION_KEY, PENDING_INVITATION_KEY } from '../shell/invite-token'
+import { PENDING_GUEST_INVITATION_KEY, PENDING_INVITATION_KEY, PENDING_SETUP_STEP_KEY } from '../shell/invite-token'
 
 /** The shared app's prefix for its `localStorage` keys. */
 export const SHARED_APP_KEY_PREFIX = 'craft-'
@@ -30,7 +30,7 @@ export const SHARED_APP_KEY_PREFIX = 'craft-'
 export const KEPT_LOCAL_KEYS: readonly string[] = ['craft-theme', 'nexgile.web.notifications.v1', 'nexgile.web.crashReporting.v1']
 
 /** `sessionStorage` keys kept on sign-out. */
-export const KEPT_SESSION_KEYS: readonly string[] = [PENDING_INVITATION_KEY, PENDING_GUEST_INVITATION_KEY]
+export const KEPT_SESSION_KEYS: readonly string[] = [PENDING_INVITATION_KEY, PENDING_GUEST_INVITATION_KEY, PENDING_SETUP_STEP_KEY]
 
 /** The database of `studio/code/kept-drafts.ts`. The name stands here, because nothing of Studio loads with the page. */
 export const STUDIO_DRAFTS_DATABASE = 'nexgile-studio-drafts'

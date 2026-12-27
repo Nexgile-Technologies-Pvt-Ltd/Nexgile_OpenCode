@@ -1,0 +1,168 @@
+/**
+ * The routes of handed-over setup steps (docs/cloud/setup.md; the contract is `schemas/setup-handovers.ts`).
+ *
+ * Handing over needs the right that the step itself needs, so nobody gives away what they do not have. The two routes with
+ * the link's token answer 404 for anything that is not an open handover, whatever the reason.
+ */
+import { roleAllows as mayDo, type ROUTES, type SetupHandoverStepName } from '@nexgile/platform-client'
+import type { OrgTx } from '@nexgile/db'
+import { AuthzRefusal, orgScope, type OrgScope } from '../../authz/authorize.ts'
+import type { HandlerDef } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { invitationEmailGoesOut } from '../../notifications/email/invitation-limit.ts'
+import { notifySetupHandover } from '../../notifications/producers.ts'
+import { requireRecentAuth } from '../identity/recent-auth.ts'
+import { invitationTokenHash } from '../orgs/invitation-token.ts'
+import { SSO_RECENT_AUTH_SECONDS } from '../sso/handlers.ts'
+import { requireSsoFeature } from '../sso/service.ts'
+import { HandoverStore, handoverUrl, type HandoverActor, type HandoverRow } from './store.ts'
+
+type Routes = typeof ROUTES
+
+const OWN_AUDIT = 'the module writes its own audit rows in the same transaction as the change'
+/** Handovers made per organisation and day, counted after authorization: each may send an email. */
+export const HANDOVERS_PER_ORG_DAY = 30
+
+const HANDS_OVER: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
+const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+const TOKEN_USE: RateLimitRule[] = [
+  { key: 'user', limit: 20, windowSeconds: 600 },
+  { key: 'ip', limit: 20, windowSeconds: 600 },
+]
+
+/** The action each step needs; the routes of handover-routes.ts ask for the same. */
+export const STEP_ACTIONS = { sign_in: 'org.sso.manage', git: 'git.installation.manage', limits: 'org.update' } as const satisfies Record<SetupHandoverStepName, string>
+
+function actorOf(ctx: RequestContext): HandoverActor {
+  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
+  return { userId: ctx.principal.userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent') }
+}
+
+export function handoverJson(row: HandoverRow) {
+  return { id: row.id, step: row.step, email: row.email, createdAt: row.createdAt.toISOString(), expiresAt: row.expiresAt.toISOString(), acceptedAt: row.acceptedAt?.toISOString() ?? null }
+}
+
+export function setupHandoverHandlers(deps: AppDeps): {
+  'orgs.setup.handovers.create': HandlerDef<Routes['orgs.setup.handovers.create']>
+  'orgs.setup.handovers.revoke': HandlerDef<Routes['orgs.setup.handovers.revoke']>
+  'setupHandovers.lookup': HandlerDef<Routes['setupHandovers.lookup']>
+  'setupHandovers.accept': HandlerDef<Routes['setupHandovers.accept']>
+  'setupHandovers.mine': HandlerDef<Routes['setupHandovers.mine']>
+} {
+  const store = new HandoverStore(deps.db, deps.now, deps.auditSink)
+  const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
+
+  /** `org.update` let them in; the step may need more (the company sign-in is the owners'). */
+  const requireStep = ({ role }: Pick<OrgScope, 'role'>, step: SetupHandoverStepName) => {
+    if (!mayDo(role, STEP_ACTIONS[step])) throw new AuthzRefusal(STEP_ACTIONS[step], 'role')
+  }
+
+  const quota = async (orgId: string) => {
+    const result = await deps.rateLimitStore.hit(`setup.handovers.day:${orgId}`, HANDOVERS_PER_ORG_DAY, 86_400)
+    if (result.allowed) return
+    const retryAfter = Math.max(1, Math.ceil((result.resetAt - deps.now()) / 1000))
+    deps.metrics.rateLimitRefusals.inc({ route: 'orgs.setup.handovers.create' })
+    throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+  }
+
+  const opened = async (token: string) => {
+    const hash = invitationTokenHash(token)
+    const found = hash ? await store.byToken(hash) : null
+    if (!found) throw new ApiError('not_found')
+    return found
+  }
+
+  const personalSpace = async (tx: OrgTx): Promise<boolean> => {
+    const [org] = await tx.named('setup.handover_space')<{ personal: boolean }>`select personal from organizations where id = ${tx.orgId}`
+    return org?.personal !== false
+  }
+
+  return {
+    'orgs.setup.handovers.create': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: HANDS_OVER,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const scope = orgScope(ctx)
+        const { tx } = scope
+        const actor = actorOf(ctx)
+        // a space of one person has no colleagues (ADR 0014)
+        if (await personalSpace(tx)) throw new AuthzRefusal('org.update', 'personal_space', 'forbidden', { message: 'A personal space is yours alone.', details: { reason: 'personal_space' } })
+        requireStep(scope, body.step)
+        if (body.step === 'sign_in') {
+          await requireSsoFeature(deps.usage.quotas, tx)
+          // as every change of the company sign-in
+          requireRecentAuth(ctx, SSO_RECENT_AUTH_SECONDS)
+        }
+        await quota(params.orgId)
+        const { row, token, tokenHash } = await store.create(tx, actor, body)
+        const url = handoverUrl(deps.config.publicUrl, token)
+        await notifySetupHandover(deps.notifier, tx, { handoverId: row.id, step: row.step, email: row.email, url, expiresAt: row.expiresAt, handedBy: actor.userId, sendKey: Buffer.from(tokenHash).toString('hex').slice(0, 32) })
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { handover: handoverJson(row), url, emailed: await invitationEmailGoesOut(deps.db, row.email, deps.now()) }
+      },
+    },
+
+    'orgs.setup.handovers.revoke': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const scope = orgScope(ctx)
+        requireStep(scope, await store.stepOf(scope.tx, params.handoverId))
+        await store.revoke(scope.tx, actorOf(ctx), params.handoverId)
+        return undefined
+      },
+    },
+
+    'setupHandovers.lookup': {
+      authz: signedIn,
+      rateLimit: TOKEN_USE,
+      audit: { none: 'read-only lookup by token' },
+      async handle(ctx, { body }) {
+        const { userId } = actorOf(ctx)
+        const found = await opened(body.token)
+        const [me] = await deps.db.withUser(userId, (tx) => tx.named('setup.handover_own_email')<{ email: string | null; verified: boolean }>`
+          select primary_email::text as email, email_verified as verified from users where id = ${userId} and deleted_at is null`, { name: 'setup.handover_own_email' })
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return {
+          orgName: found.orgName.slice(0, 200),
+          step: found.step,
+          askedBy: found.askedBy?.slice(0, 200) ?? null,
+          expiresAt: found.expiresAt.toISOString(),
+          emailMatches: me?.verified === true && me.email?.toLowerCase() === found.email.toLowerCase(),
+        }
+      },
+    },
+
+    'setupHandovers.accept': {
+      authz: signedIn,
+      rateLimit: TOKEN_USE,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        const actor = actorOf(ctx)
+        const found = await opened(body.token)
+        await store.accept(actor, found)
+        const mine = (await store.mine(actor.userId)).find((h) => h.id === found.id)
+        // taken back at this very moment
+        if (!mine) throw new ApiError('not_found')
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { ...mine, orgName: mine.orgName.slice(0, 200), expiresAt: mine.expiresAt.toISOString() }
+      },
+    },
+
+    'setupHandovers.mine': {
+      authz: signedIn,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { items: (await store.mine(actorOf(ctx).userId)).map((h) => ({ ...h, orgName: h.orgName.slice(0, 200), expiresAt: h.expiresAt.toISOString() })) }
+      },
+    },
+  }
+}

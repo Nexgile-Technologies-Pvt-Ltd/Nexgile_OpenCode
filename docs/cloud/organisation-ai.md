@@ -111,7 +111,8 @@ without the ends of the keys.
   a warning when it is empty (nothing allowed); "Test a model id" says whether the allowed-models list lets a model id
   through (`isModelAllowed`, as the engine checks it). Then the default permissions, "Members may add their own AI
   connections in their workspaces" and the default shared connection. Save says the change applies to running
-  workspaces within a minute.
+  workspaces within a minute. While nobody has saved the policies yet and nothing was changed, the button says **Keep the
+  defaults**: pressing it says that somebody looked at them, which finishes that step of the [setup](setup.md).
 - **Checks in the browser**: the dialog and the policy form refuse what the API would refuse with the same reason
   keys (the shared rules above, the key's length and characters, 100 globs of 200 characters) before sending anything.
   A field the server still refuses shows the server's reason under it.

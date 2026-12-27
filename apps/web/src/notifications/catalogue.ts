@@ -3,7 +3,7 @@
  * `NOTIFICATION_TYPES_PUBLIC` from `@nexgile/platform-client`, is the only list. Names, categories,
  * defaults and the mandatory flag come from there; this file keeps no copy, only how to read it.
  *
- * - A type with no in-app default is email only (today `invitation.received`): it has no in-app
+ * - A type with no in-app default is email only (such as `invitation.received`): it has no in-app
  *   switch and never shows in the inbox.
  * - A type the catalogue does not know (a newer server) still shows, with a generic title.
  * - The words shown with a title are short values of the payload (a thread's title, a workspace's
@@ -26,12 +26,12 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
 
 /**
  * ADR 0014: the types a personal space is never sent. `authorize()` refuses there what they report
- * (`PERSONAL_SPACE_BLOCKED_ACTIONS`: inviting a member, single sign-on, deleting the space alone), it has no guests
- * (SGN-2), nobody to pass things on to (SGN-9), to stand in (SGN-8) or to approve a release (#1580), and each of their sentences speaks of an organisation or of its
+ * (`PERSONAL_SPACE_BLOCKED_ACTIONS`: inviting a member, single sign-on, deleting the space alone), it has nobody to hand a
+ * step of its setup to, no guests (SGN-2), nobody to pass things on to (SGN-9), to stand in (SGN-8) or to approve a release (#1580), and each of their sentences speaks of an organisation or of its
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.release.decided', 'studio.release.waits'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.release.decided', 'studio.release.waits'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not). */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean } | null | undefined): readonly T[] {

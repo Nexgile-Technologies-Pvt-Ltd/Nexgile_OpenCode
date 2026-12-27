@@ -56,6 +56,22 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'workspace.cloud.unreadable': 'desktop',
   'workspace.cloud.workspacesIn': 'desktop',
 
+  // A step of an organisation's setup, handed to a colleague: a personal space has nobody to hand one to
+  'web.notifications.email.setup.step_received.body_git': 'team',
+  'web.notifications.email.setup.step_received.body_limits': 'team',
+  'web.notifications.email.setup.step_received.body_sign_in': 'team',
+  'web.notifications.email.setup.step_received.subject_git': 'team',
+  'web.notifications.email.setup.step_received.subject_git_anonymous': 'team',
+  'web.notifications.email.setup.step_received.subject_limits': 'team',
+  'web.notifications.email.setup.step_received.subject_limits_anonymous': 'team',
+  'web.notifications.email.setup.step_received.subject_sign_in': 'team',
+  'web.notifications.email.setup.step_received.subject_sign_in_anonymous': 'team',
+  'web.notifications.types.setup.step_received.description': 'team',
+  'web.setupStep.asked': 'team',
+  'web.setupStep.askedBy': 'team',
+  'web.setupStep.only': 'team',
+  'web.setupStep.signIn.done': 'team',
+
   // Cloud workspaces
   'cloud.agents.empty.descriptionNoCreate': 'team',
   'cloud.agents.ownerLeft': 'team',

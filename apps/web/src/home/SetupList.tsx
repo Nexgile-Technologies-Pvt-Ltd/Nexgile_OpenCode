@@ -6,7 +6,7 @@ import { settingsPath } from '../settings/registry'
 import { ShellLink } from '../shell/ShellLink'
 import type { SetupStep, SetupStepId } from './setup-steps'
 
-const ICONS: Readonly<Record<SetupStepId, LucideIcon>> = { ai: Sparkles, people: UsersRound, signIn: KeyRound, git: GitBranch, limits: SlidersHorizontal }
+export const SETUP_ICONS: Readonly<Record<SetupStepId, LucideIcon>> = { ai: Sparkles, people: UsersRound, signIn: KeyRound, git: GitBranch, limits: SlidersHorizontal }
 
 /** The circle's length for a radius of 54. */
 const AROUND = 2 * Math.PI * 54
@@ -27,14 +27,14 @@ export function SetupList({ steps, orgSlug, personal, onHide }: { steps: readonl
           <p>{personal ? t('web.home.setup.linePersonal') : t('web.home.setup.line')}</p>
           <p className="sr-only">{t('web.home.setup.progress', { done, total: steps.length })}</p>
           <p className="home-setup-ways">
-            <ShellLink href={settingsPath(orgSlug, 'general')} className="home-act">{t('web.home.setup.all')}<ArrowRight aria-hidden="true" className="size-4 rtl:rotate-180" /></ShellLink>
+            <ShellLink href={settingsPath(orgSlug, 'setup')} className="home-act">{t(personal ? 'web.home.setup.all' : 'web.home.setup.allOrHandOver')}<ArrowRight aria-hidden="true" className="size-4 rtl:rotate-180" /></ShellLink>
             <button type="button" onClick={onHide} className="home-quiet" data-home-setup-hide="">{t('web.home.setup.hide')}</button>
           </p>
         </div>
       </div>
       <ul>
         {steps.map((step) => {
-          const Icon = step.done ? Check : ICONS[step.id]
+          const Icon = step.done ? Check : SETUP_ICONS[step.id]
           return (
             <li key={step.id} data-home-step={step.id} data-done={step.done || undefined}>
               <span className="home-step-mark" aria-hidden="true"><Icon className="size-4" strokeWidth={step.done ? 3 : 1.75} /></span>

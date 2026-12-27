@@ -45,5 +45,5 @@ export const TODAY: OrgHome['today'] = [
 ]
 
 export const setup = (part: Partial<OrgSetup> = {}): OrgSetup => OrgSetupResponse.parse({
-  aiModel: 'none', people: { members: 1, invited: 0 }, signIn: 'off', git: { connections: 0, repositories: 0 }, limits: { policySaved: false, taskLimitUsd: 5, dayLimitUsd: 200 }, ...part,
+  aiModel: 'none', people: { members: 1, invited: 0 }, signIn: 'off', git: { connections: 0, repositories: 0 }, limits: { policySaved: false, taskLimitUsd: 5, dayLimitUsd: 200 }, handovers: [], ...part,
 })

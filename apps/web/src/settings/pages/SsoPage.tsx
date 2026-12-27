@@ -8,6 +8,8 @@
  *   with `?test=succeeded` or `?test=failed&reason=`), Activate, Disable, Remove;
  * - Enforcement and sign-in: the enforcement switch with its warning and the owner break-glass explanation,
  *   just-in-time membership with its default role, the roles that groups give, and the single sign-on session lifetime (`PATCH …/sso/settings`).
+ * A colleague who was handed this step (`org.handedStep`, docs/cloud/setup.md) adds and checks domains, adds a provider and
+ * tests it. Who joins, turning the provider on, removing and enforcing stay with the owners, so the page leaves them out.
  * Writes need a sign-in within 5 minutes: a 401 `reauth_required` is the session's (it signs the owner in again and
  * comes back here). The rules are in `sso-model.ts`.
  */
@@ -64,8 +66,8 @@ import {
 interface SsoData {
   domains: SsoDomain[]
   providers: SsoProvider[]
-  /** The role that people of a verified domain join with by themselves; null: nobody does. */
-  joinRole: DomainJoinRoleName | null
+  /** The role that people of a verified domain join with by themselves; null: nobody does. `hidden` from who was handed the step. */
+  joinRole: DomainJoinRoleName | null | 'hidden'
 }
 
 const KIND_KEYS = { oidc: 'web.sso.providers.kind.oidc', saml: 'web.sso.providers.kind.saml' } as const
@@ -96,13 +98,14 @@ const FAULT_KEYS: Readonly<Record<DraftField, string>> = {
 export default function SsoPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const handed = org.handedStep !== undefined
   const loaded = useLoaded<SsoData>(org.orgId, async () => {
     const [domains, providers, join] = await Promise.all([
       platform.call('sso.domains.list', { params: { orgId: org.orgId } }),
       platform.call('sso.providers.list', { params: { orgId: org.orgId } }),
-      platform.call('orgs.domainJoin.get', { params: { orgId: org.orgId } }),
+      handed ? null : platform.call('orgs.domainJoin.get', { params: { orgId: org.orgId } }),
     ])
-    return { domains: domains.items, providers: providers.items, joinRole: join.role }
+    return { domains: domains.items, providers: providers.items, joinRole: join ? join.role : 'hidden' }
   })
   const loadProblem = loaded.state.status === 'error' ? ssoProblem(loaded.state.error) : null
   const [outcome, setOutcome] = useState(() => testOutcomeFromQuery(window.location.search))
@@ -121,8 +124,8 @@ export default function SsoPage() {
 
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.sso.title')}>{t('web.sso.description')}</SettingsPageHeading>
-      {outcome?.outcome === 'succeeded' && <Notice tone="info">{t('web.sso.testSucceededOnly')}</Notice>}
+      <SettingsPageHeading title={t(handed ? 'web.home.setup.signIn.name' : 'web.sso.title')}>{t(handed ? 'web.setupStep.signIn.description' : 'web.sso.description')}</SettingsPageHeading>
+      {outcome?.outcome === 'succeeded' && <Notice tone="info">{t(handed ? 'web.setupStep.signIn.done' : 'web.sso.testSucceededOnly')}</Notice>}
       {outcome?.outcome === 'failed' && <Notice>{t(testFailureKey(outcome.reason))}</Notice>}
       {loaded.state.status === 'loading' && <SettingsLoading />}
       {loadProblem?.key === 'web.sso.planNeeded' ? (
@@ -145,7 +148,7 @@ export default function SsoPage() {
         <>
           <DomainsSection domains={loaded.state.data.domains} joinRole={loaded.state.data.joinRole} onChange={changed} />
           <ProvidersSection providers={loaded.state.data.providers} onChange={changed} />
-          <EnforcementSection data={loaded.state.data} onChange={changed} />
+          {!handed && <EnforcementSection data={loaded.state.data} onChange={changed} />}
         </>
       )}
     </SettingsColumn>
@@ -205,7 +208,7 @@ function useWrite() {
 
 // ---- domains ----
 
-function DomainsSection({ domains, joinRole, onChange }: { domains: SsoDomain[]; joinRole: DomainJoinRoleName | null; onChange(): void }) {
+function DomainsSection({ domains, joinRole, onChange }: { domains: SsoDomain[]; joinRole: SsoData['joinRole']; onChange(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
@@ -239,7 +242,7 @@ function DomainsSection({ domains, joinRole, onChange }: { domains: SsoDomain[];
         </div>
         {add.problem && <div className="col-span-full"><ProblemNotice problem={add.problem} /></div>}
       </form>
-      {(joinRole !== null || domains.some(d => d.state === 'verified')) && <DomainJoin role={joinRole} onChange={onChange} />}
+      {joinRole !== 'hidden' && (joinRole !== null || domains.some(d => d.state === 'verified')) && <DomainJoin role={joinRole} onChange={onChange} />}
     </SettingsCard>
   )
 }
@@ -276,7 +279,7 @@ function DomainRow({ domain, onChange }: { domain: SsoDomain; onChange(): void }
             {verify.busy ? t('web.sso.domains.verifying') : t('web.sso.domains.verify')}
           </PrimaryButton>
         )}
-        <DangerButton onClick={() => setRemoving(true)}>{t('web.sso.domains.remove')}</DangerButton>
+        {!org.handedStep && <DangerButton onClick={() => setRemoving(true)}>{t('web.sso.domains.remove')}</DangerButton>}
       </div>
       {removing && (
         <ConfirmDialog
@@ -334,7 +337,7 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
   const [confirm, setConfirm] = useState<'disable' | 'remove' | null>(null)
   const [newMetadata, setNewMetadata] = useState(false)
   const params = { orgId: org.orgId, providerId: provider.id }
-  const actions = providerActions(provider, otherActive)
+  const actions = providerActions(provider, otherActive).filter(action => !org.handedStep || action === 'test')
 
   const act = (action: ProviderAction) => {
     if (action === 'disable' || action === 'remove') return setConfirm(action)

@@ -277,7 +277,7 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
         if (teamAccount && (org?.personal || !query.state)) return false
         // Without state a personal reconnect could be mistaken for a new installation with an injected id.
         if (org?.personal && !query.state && !requested) throw new Refusal('state_invalid', 'personal space requires the original state')
-        return orgSlug !== null && (await authorizer.check(tx, principal, 'git.installation.manage', { orgId: found1.orgId })).allow
+        return orgSlug !== null && (await authorizer.check(tx, principal, 'git.installation.manage', { orgId: found1.orgId }, { handover: ['git'] })).allow
       },
       { userId, name: 'git.callback.authorize' },
     )
