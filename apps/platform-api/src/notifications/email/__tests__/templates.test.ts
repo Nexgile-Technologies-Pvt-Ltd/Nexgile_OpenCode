@@ -308,6 +308,12 @@ describe('every type', () => {
     }
   })
 
+  test('a role stands in a sentence with its article: "You are an editor", not "the role an editor"', () => {
+    const { ctx } = ctxRecording()
+    expect(renderEmail('role_request.accepted', SAMPLE_PAYLOADS['role_request.accepted'], ctx).subject).toBe(`You are an editor in ${SAMPLE_ORG.name} now`)
+    for (const { type, email } of renderEveryBranch(ctx)) expect([type, /\brole(?: is)? an? /i.exec(`${email.subject}\n${email.text}`)]).toEqual([type, null])
+  })
+
   test('an email about a document says of which spec, and so does its line in a digest; a guest reads neither', () => {
     const { ctx } = ctxRecording()
     const types = TYPES.filter((type) => type.startsWith('specs.') && 'documentKind' in SAMPLE_PAYLOADS[type])
