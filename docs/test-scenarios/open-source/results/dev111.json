@@ -15,9 +15,10 @@
       "at": "2026-12-24T07:03:13.957Z"
     },
     "cloud/organisations-and-roles": {
-      "outcome": "pass",
-      "checked": "By hand in Chromium in Open Data Office with an owner, two admins, two editors and a viewer: creating an organisation (reserved, taken and malformed URL names; a double press makes one), inviting (invalid address, oneself, a member, the role owner: all refused; revoked, resent, used and garbage links each say what happened), the role matrix on the screens and in the API (editor and viewer see no addresses and no admin buttons; admin cannot touch an owner: 403 owner_protected; the last owner cannot leave: 409 last_owner), the personal space, transfer of ownership both ways, renaming the URL name (the old one stays reserved), deleting with the typed URL name and restoring from the email's link, the 11th organisation refused with 402 orgs_per_user. Its sentence and the page's said the wrong thing about what counts: repaired in the commit named 'The limit of organisations says what it counts'.",
-      "at": "2026-12-24T07:03:14.540Z"
+      "outcome": "fixed",
+      "checked": "By hand in Chromium in Open Data Office with an owner, two admins, two editors and a viewer: creating an organisation (reserved, taken and malformed URL names; a double press makes one), inviting (invalid address, oneself, a member, the role owner: all refused; revoked, resent, used and garbage links each say what happened), the role matrix on the screens and in the API (editor and viewer see no addresses and no admin buttons; admin cannot touch an owner: 403 owner_protected; the last owner cannot leave: 409 last_owner), the personal space, transfer of ownership both ways, renaming the URL name (the old one stays reserved), deleting with the typed URL name and restoring from the email's link, the 11th organisation refused with 402 orgs_per_user. Its sentence and the page's said the wrong thing about what counts: repaired in the commit named 'The limit of organisations says what it counts'. On 27 Dec also Asking for the role Editor: a viewer asked from Home with a line with markup and an emoji (a double press asks once), an admin saw both who asked on Home and on Members, declined one (asks again from Jan 4, API 409 declined) and made the other an editor, whose open page noticed within a minute; Make everybody an editor; Not now puts the card away; an editor gets 409 not_needed, the list 403 for viewer and editor, 501 characters 400, a decided request 404. The email said 'You have the role an editor': repaired.",
+      "commit": "39ca5978a",
+      "at": "2026-12-27T22:52:02.196Z"
     },
     "specs/deputies": {
       "outcome": "pass",
@@ -1294,6 +1295,11 @@
       "orgs.refuseSecretFiles.get",
       "orgs.refuseSecretFiles.set",
       "orgs.restore",
+      "orgs.roleRequest.get",
+      "orgs.roleRequest.make",
+      "orgs.roleRequests.accept",
+      "orgs.roleRequests.decline",
+      "orgs.roleRequests.list",
       "orgs.setup.get",
       "orgs.setup.handovers.create",
       "orgs.setup.handovers.extend",
