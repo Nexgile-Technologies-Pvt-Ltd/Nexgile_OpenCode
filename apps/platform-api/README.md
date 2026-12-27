@@ -5793,7 +5793,12 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
     waits. *A fault of ours* with one ticket keeps no other back and counts as `failed`.
   - *The token that may write* (`tracker_writers`) is another one than the connection's. `specs.trackerSending.start` asks for it,
     asks Jira for the rights that the chosen fields need, and stores nothing when one is missing. It signs only the calls of
-    `jira/writer.ts`; reading goes on with the first one.
+    `jira/writer.ts`; reading goes on with the first one. With `sync` in the body, what a person chose on the page is saved in the
+    transaction that starts the sending, so one Start turns both directions on or leaves everything as it was. Turning the
+    project off stops the sending, too.
+  - *The test* (`compare.ts`, `specs.trackerSending.changes`): what would be sent, with `?sends=title,status` for a choice that
+    nobody saved. While the project is off, each link of a work item to a ticket counts as the pair it would become
+    (`pairsToBe`). Nothing is stored for it.
   - *A ticket of a work item* (`make.ts`, `making.ts`): only when a person asks. The item is noted before Jira is, so an answer that
     got lost makes no second ticket, and the item finds the one that was made. *Work items of new tickets* (`sync/arrivals.ts`):
     by a rule of types and labels, once a ticket.

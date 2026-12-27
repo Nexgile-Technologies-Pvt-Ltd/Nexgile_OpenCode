@@ -9,8 +9,8 @@ import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_CONNECTION_PROBLEMS, PlatformApiError, TRACKER_WEBHOOK_PROBLEMS, TrackerSync, TrackerSyncBody, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerWebhook } from '@nexgile/platform-client'
 import { en, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import { FIELD_KEYS } from '../../items/model'
-import { PEOPLE_STEP, SyncForm, type SyncFormProps } from '../SyncForm'
-import { bodyOf, differs, draftOf, labelsProblem, nobodyYet, sameNames, savedKey, sendingProblem, syncAsked, syncPath, syncProblem, WEBHOOK_PROBLEM_KEYS } from '../sync-model'
+import { PEOPLE_STEP, SyncForm, SyncOwners, type SyncFormProps } from '../SyncForm'
+import { bodyOf, differs, draftOf, labelsProblem, nobodyYet, sameNames, savedKey, sendingProblem, syncAsked, syncPath, syncProblem, USUAL_OWNERS, WEBHOOK_PROBLEM_KEYS } from '../sync-model'
 import { changeWords, ROWS, SyncSending, type SyncSendingProps } from '../SyncSending'
 import { SyncWebhook, type SyncWebhookProps } from '../SyncWebhook'
 
@@ -39,12 +39,15 @@ const view = (over: Partial<TrackerSync> = {}): TrackerSync =>
 const AZURE = { ...view().tracker, kind: 'azure_devops' as const }
 const form = (over: Partial<TrackerSync> = {}, props: Partial<SyncFormProps> = {}) => {
   const shown = view(over)
-  return render(<SyncForm view={shown} draft={draftOf(shown)} members={MEMBERS} busy={false} locale="en" onChange={nothing} {...props} />)
+  const all: SyncFormProps = { view: shown, draft: draftOf(shown), members: MEMBERS, busy: false, locale: 'en', onChange: nothing, ...props }
+  return render(<><SyncOwners {...all} /><SyncForm {...all} /></>)
 }
 const webhook = (over: Partial<TrackerSync> = {}, props: Partial<SyncWebhookProps> = {}) => render(<SyncWebhook view={view(over)} secret={null} busy={false} locale="en" now={NOW} onMake={nothing} onRemove={nothing} {...props} />)
 const section = (html: string, name: string) => new RegExp(`<section[^>]*data-mapping-section="${name}"[^>]*>([\\s\\S]*?)</section>`).exec(html)?.[1] ?? ''
 const row = (html: string, name: string) => new RegExp(`<li[^>]*data-mapping-row="${name}"[^>]*>([\\s\\S]*?)</li>`).exec(html)?.[1] ?? ''
 const chosen = (html: string) => /<option[^>]*selected=""[^>]*>([^<]*)</.exec(html)?.[1] ?? null
+/** The side that decides about a field: the word beside the radio button that is chosen. */
+const side = (html: string) => /<input[^>]*checked=""[^>]*\/>\s*<span[^>]*>([^<]*)</.exec(html)?.[1] ?? null
 const actions = (html: string) => [...html.matchAll(/data-sync-webhook-action="(\w+)"/g)].map((match) => match[1])
 
 describe('the words and rules', () => {
@@ -140,13 +143,20 @@ describe('the form', () => {
     const html = form()
     const owners = section(html, 'owners')
     for (const field of WORK_ITEM_TICKET_FIELDS) {
-      expect([field, chosen(row(owners, field))]).toEqual([field, s(field === 'phase' ? 'owner.none' : 'owner.jira')])
-      expect(row(owners, field)).toContain(`aria-label="${s('ownerOf', { field: en(FIELD_KEYS[field] as string) })}"`)
+      expect([field, side(row(owners, field))]).toEqual([field, s(field === 'phase' ? 'owner.none' : 'owner.jira')])
+      expect(row(owners, field)).toContain(`role="radiogroup" aria-label="${s('ownerOf', { field: en(FIELD_KEYS[field] as string) })}"`)
+      expect([field, [...row(owners, field).matchAll(/type="radio"[^>]*value="(\w+)"/g)].map((m) => m[1])]).toEqual([field, field === 'phase' ? ['jira', 'none'] : ['nexgile', 'jira', 'none']])
     }
     const labels = [...html.matchAll(/<select[^>]*aria-label="([^"]*)"/g)].map((match) => match[1])
-    expect(labels).toHaveLength(WORK_ITEM_TICKET_FIELDS.length + 3 + 3)
+    expect(labels).toHaveLength(3 + 3)
     expect(new Set(labels).size).toBe(labels.length)
     expect(html).not.toContain('Dringend <b>')
+  })
+
+  test('the usual choice is offered while nothing is on, until it is chosen', () => {
+    expect(form({ on: false })).toContain('data-sync-usual-use')
+    for (const over of [{ on: false, owners: USUAL_OWNERS }, { on: true }, { on: false, canManage: false }]) expect(form(over)).not.toContain('data-sync-usual')
+    expect(TrackerSyncBody.parse({ owners: USUAL_OWNERS })).toEqual({ owners: USUAL_OWNERS })
   })
 
   test('a priority shows what it means: decided, suggested, or that nobody said it', () => {
@@ -182,10 +192,8 @@ describe('the form', () => {
     for (const name of ['priorities', 'people', 'statuses']) expect(section(here, name)).not.toBe('')
   })
 
-  test('a sprint is never set from here; what a field that is sent needs to know stands beside it', () => {
+  test('what a field that is sent needs to know stands beside it', () => {
     const html = form({ owners: { ...view().owners, title: 'nexgile', labels: 'nexgile', priority: 'nexgile' } })
-    const options = (field: string) => [...row(html, field).matchAll(/<option[^>]*value="(\w*)"/g)].map((m) => m[1])
-    expect([options('title'), options('phase')]).toEqual([['jira', 'nexgile', 'none'], ['jira', 'none']])
     for (const [field, hint] of [['title', 'titleSent'], ['labels', 'labelsSent'], ['priority', 'prioritySent']] as const) expect(textOf(row(html, field))).toContain(s(`hint.${hint}`))
   })
 
@@ -219,9 +227,11 @@ describe('the form', () => {
 })
 
 describe('what is sent to Jira', () => {
-  const sending = (over: Partial<TrackerSync['sending']> = {}, more: Partial<TrackerSync> = {}, props: Partial<SyncSendingProps> = {}) =>
-    render(<SyncSending orgId={id(9)} orgSlug="acme" projectKey="NEX" view={view({ ...more, sending: { ...SENDING, ...over } })} client={{ call: () => new Promise(() => {}) } as never} busy={false} locale="en" now={NOW} readAt={NOW} onAskStart={nothing} onStop={nothing} onRetry={nothing} {...props} />)
-  const buttons = (html: string) => [...html.matchAll(/data-sync-sending-action="(\w+)"/g)].map((m) => m[1])
+  const sending = (over: Partial<TrackerSync['sending']> = {}, more: Partial<TrackerSync> = {}, props: Partial<SyncSendingProps> = {}) => {
+    const shown = view({ ...more, sending: { ...SENDING, ...over } })
+    return render(<SyncSending orgId={id(9)} orgSlug="acme" projectKey="NEX" view={shown} owners={shown.owners} client={{ call: () => new Promise(() => {}) } as never} busy={false} locale="en" now={NOW} readAt={NOW} onAskStart={nothing} onAskFollow={nothing} onUnfollow={nothing} onStop={nothing} onRetry={nothing} {...props} />)
+  }
+  const buttons = (html: string) => [...html.matchAll(/data-sync-(?:sending-action|turn)="(\w+)"/g)].map((m) => m[1])
   const WRITER = { setAt: '2026-12-23T10:00:00.000Z', setBy: 'Ana <Ito>', expiresAt: '2027-03-01T00:00:00.000Z' }
 
   test('JSY-4: a project of Azure DevOps is told in its name', () => {
@@ -236,32 +246,46 @@ describe('what is sent to Jira', () => {
     const test = sending({}, { owners: { ...view().owners, status: 'nexgile', title: 'nexgile' } })
     expect(test).toContain('data-sync-sending="test"')
     expect(textOf(test)).toContain(en('specs.workItems.ticket.sends', { fields: `${en(FIELD_KEYS.status as string)} and ${en(FIELD_KEYS.title as string)}` }))
-    expect(buttons(test)).toEqual(['start'])
+    expect(buttons(test)).toEqual(['start', 'off'])
     expect(textOf(sending())).toContain(s('sending.noField'))
     const on = sending({ on: true, waiting: 1200, writer: WRITER, sentAt: '2026-12-23T11:00:00.000Z' })
     expect(on).toContain('data-sync-sending="on"')
-    expect(buttons(on)).toEqual(['stop', 'forget'])
+    expect(buttons(on)).toEqual(['stop', 'off', 'forget'])
     expect(textOf(on)).toContain(s('sending.waiting', { count: 1200, number: '1,200' }))
     expect(textOf(on)).toContain('Ana <Ito>')
     expect(on).not.toContain('Ana <Ito>')
     // a token that is kept, while nothing is sent
-    expect(buttons(sending({ writer: WRITER }))).toEqual(['start', 'forget'])
+    expect(buttons(sending({ writer: WRITER }))).toEqual(['start', 'off', 'forget'])
   })
 
-  test('nothing to do before the two are kept in step, for a reader, and without a connection; Stop also while the switch is off', () => {
-    expect(buttons(sending({}, { on: false }))).toEqual([])
-    expect(textOf(sending({}, { on: false }))).toContain(s('sending.errors.syncOff'))
+  test('before anything is on there is one Start, and the way to follow the tickets alone; what is chosen counts, saved or not', () => {
+    const off = sending({}, { on: false }, { owners: { ...view().owners, title: 'nexgile' } })
+    expect(off).toContain('data-sync-sending="test"')
+    expect(buttons(off)).toEqual(['start', 'on'])
+    expect(textOf(off)).toContain(s('offHelp'))
+    expect(textOf(off)).toContain(en('specs.workItems.ticket.sends', { fields: en(FIELD_KEYS.title as string) }))
+    expect(off).not.toContain('data-sync-pairs')
+    // what cannot be saved cannot start
+    expect(sending({}, { on: false }, { blocked: true }).match(/ disabled=""/g)).toHaveLength(2)
+    // where sending is turned off for everybody, the tickets can still be followed
+    expect(buttons(sending({ enabled: false }, { on: false }))).toEqual(['on'])
+    // the choice counts for the test alone: what is sent already follows what is saved
+    expect(textOf(sending({ on: true, writer: WRITER }, {}, { owners: { ...view().owners, title: 'nexgile' } }))).toContain(s('sending.noField'))
+  })
+
+  test('nothing to do for a reader and without a connection; Stop also while the switch is off', () => {
+    expect(buttons(sending({}, { on: false, enabled: false }))).toEqual([])
     // a sign-in that may write is kept while the two are not kept in step: whose it is stands there, and it can be deleted
     const kept = sending({ writer: WRITER }, { on: false })
-    expect(buttons(kept)).toEqual(['forget'])
+    expect(buttons(kept)).toEqual(['start', 'on', 'forget'])
     expect(textOf(kept)).toContain('Ana <Ito>')
     expect(buttons(sending({ writer: WRITER }, { on: false, canManage: false }))).toEqual([])
     expect(buttons(sending({ on: true, writer: WRITER }, { canManage: false }))).toEqual([])
-    expect(buttons(sending({}, { tracker: { ...view().tracker, state: 'disconnected' } }))).toEqual([])
+    expect(buttons(sending({}, { tracker: { ...view().tracker, state: 'disconnected' } }))).toEqual(['off'])
     const off = sending({ on: true, writer: WRITER, enabled: false })
-    expect(buttons(off)).toEqual(['stop', 'forget'])
+    expect(buttons(off)).toEqual(['stop', 'off', 'forget'])
     expect(textOf(off)).toContain(s('sending.off'))
-    expect(buttons(sending({ enabled: false }))).toEqual([])
+    expect(buttons(sending({ enabled: false }))).toEqual(['off'])
   })
 
   test('why nothing gets through: what waits by itself, and what needs a new token', () => {
@@ -272,8 +296,8 @@ describe('what is sent to Jira', () => {
       expect([problem, found.waits]).toEqual([problem, problem === 'too_many_requests' || problem === 'unreachable'])
     }
     expect(sendingProblem({ problem: null, waitsUntil: soon })).toBeNull()
-    expect(buttons(sending({ on: true, writer: WRITER, problem: 'credential_refused', waitsUntil: soon }))).toEqual(['stop', 'token', 'forget'])
-    expect(buttons(sending({ on: true, writer: WRITER, problem: 'unreachable', waitsUntil: soon }))).toEqual(['stop', 'forget'])
+    expect(buttons(sending({ on: true, writer: WRITER, problem: 'credential_refused', waitsUntil: soon }))).toEqual(['stop', 'token', 'off', 'forget'])
+    expect(buttons(sending({ on: true, writer: WRITER, problem: 'unreachable', waitsUntil: soon }))).toEqual(['stop', 'off', 'forget'])
   })
 
   test('a change in a sentence: values as a person reads them, a description without its text', () => {
@@ -292,7 +316,7 @@ describe('JSY-4: a project of Azure DevOps', () => {
     const owners = { ...view().owners, labels: 'nexgile' as const, title: 'nexgile' as const, status: 'nexgile' as const }
     for (const over of [{}, { owners }, { canManage: false, owners }]) {
       const text = textOf(form({ ...over, tracker: AZURE }))
-      expect(text).toContain('Azure DevOps sets it')
+      expect(text).toContain('When somebody changes in Azure DevOps what Specs sets')
       expect(text).not.toMatch(/Jira|\{\{/)
     }
     expect(textOf(row(form({ owners, tracker: AZURE }), 'labels'))).toContain('have no comma and no semicolon')

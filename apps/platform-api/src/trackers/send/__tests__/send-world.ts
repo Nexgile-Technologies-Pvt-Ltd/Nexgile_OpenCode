@@ -61,17 +61,17 @@ export async function stop(trackerId: string, query = ''): Promise<TrackerSync> 
   answers.push(a.text)
   return TrackerSyncResult.parse(a.body).sync
 }
-export async function changesOf(trackerId: string, who: Person = P.owner): Promise<TrackerChanges> {
-  const a = await app.call(who, 'GET', `${syncPath(trackerId)}/changes`)
+export async function changesOf(trackerId: string, who: Person = P.owner, sends?: readonly string[]): Promise<TrackerChanges> {
+  const a = await app.call(who, 'GET', `${syncPath(trackerId)}/changes${sends ? `?sends=${sends.join()}` : ''}`)
   if (a.status !== 200) throw new Error(`the changes answered ${a.status} ${a.text}`)
   answers.push(a.text)
   return TrackerChanges.parse(a.body)
 }
-/** The changes as a person reads them: `NEX-1 status: To Do > In Progress`. */
-export const told = async (trackerId: string) => (await changesOf(trackerId)).changes.map((c) => `${c.ticket.key} ${c.field}: ${c.from ?? '-'} > ${c.to ?? '-'}${c.putsBack ? ' (put right)' : ''}`)
+/** The changes as a person reads them: `NEX-1 status: To Do > In Progress`; `sends`: with these fields set here, which nobody saved. */
+export const told = async (trackerId: string, sends?: readonly string[]) => (await changesOf(trackerId, P.owner, sends)).changes.map((c) => `${c.ticket.key} ${c.field}: ${c.from ?? '-'} > ${c.to ?? '-'}${c.putsBack ? ' (put right)' : ''}`)
 
-/** A Jira project with these tickets, each with a work item, kept in step; nothing is sent yet. */
-export async function shop(tickets: Array<Parameters<ReturnType<FakeJira['project']>['addTicket']>[0] & { item?: Record<string, unknown> }>, owners: Partial<TrackerOwners> = {}, of: 'cloud' | 'own' = 'cloud') {
+/** A Jira project with these tickets, each with a work item, kept in step unless `on` is false; nothing is sent yet. */
+export async function shop(tickets: Array<Parameters<ReturnType<FakeJira['project']>['addTicket']>[0] & { item?: Record<string, unknown> }>, owners: Partial<TrackerOwners> = {}, of: 'cloud' | 'own' = 'cloud', on = true) {
   const jira = of === 'cloud' ? cloud : own
   const p = jira.project('SHOP', 'Web shop')
   const keys = tickets.map(({ item: _item, ...t }) => p.addTicket(t))
@@ -83,7 +83,7 @@ export async function shop(tickets: Array<Parameters<ReturnType<FakeJira['projec
     if (i > 0 && i % 50 === 0) w.clock.now += 60_000
     items.push(await item({ title, ...body }, `${of === 'cloud' ? SITE : OWN_SITE}/browse/${keys[i]}`))
   }
-  await set(t.id, { on: true, owners: { ...NOBODY, ...owners } })
+  await set(t.id, { on, owners: { ...NOBODY, ...owners } })
   await drain(t.id)
   await settle()
   return { id: t.id, p, keys, items, connectionId: t.connectionId! }

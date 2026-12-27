@@ -7,6 +7,7 @@ import type { KnowledgeConnectionProblem, TrackerCategory, WorkItemStatus, WorkI
 import type { ConnectionCredential } from '../../knowledge/connections/kinds.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Known } from '../sync/rules.ts'
+import { pairsOf, type LinkToPair } from '../sync/store.ts'
 import type { TicketNow } from './rules.ts'
 
 // ── the token that may write ─────────────────────────────────────────────────
@@ -110,28 +111,46 @@ export interface PairToSend {
   ticket: Omit<TicketNow, 'state'> & { category: TrackerCategory | null; resolution: string | null }
 }
 
-/** Where a pair is one to send for: it holds, its ticket is there, and one of the two is another than when they were compared last. */
-const due = (tx: OrgTx, trackerId: string) => tx.fragment`
+/** The pairs that hold and whose ticket is there. */
+const linked = (tx: OrgTx, trackerId: string) => tx.fragment`
   from tracker_links l join work_items w on w.org_id = l.org_id and w.id = l.item_id join tracker_items i on i.org_id = l.org_id and i.tracker_id = l.tracker_id and i.external_id = l.external_id
-  where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and l.state = 'linked' and i.state = 'here' and (l.starts or l.sent_version is distinct from w.version or l.sent_seen is distinct from i.digest)
+  where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and l.state = 'linked' and i.state = 'here'
     and exists (select 1 from work_item_links k where k.id = l.link_id and k.org_id = l.org_id and k.unlinked_at is null)`
+/** Those to send for: the item or the ticket is another than when they were compared last. */
+const due = (tx: OrgTx, trackerId: string) => tx.fragment`${linked(tx, trackerId)} and (l.starts or l.sent_version is distinct from w.version or l.sent_seen is distinct from i.digest)`
 
-/** Pairs to compare, the item that changed first comes first; `only` for some of them, whether they are due or not. */
-export async function pairsToSend(tx: OrgTx, trackerId: string, of: { limit: number; except?: readonly string[] } | { only: readonly string[] }): Promise<PairToSend[]> {
+type TicketRow = Omit<PairToSend, 'ticket'> & { title: string; statusId: string; status: string; category: TrackerCategory | null; body: string; leftOut: string | null; dueOn: string | null; facts: { resolution?: string; priority?: string; assignee?: string; assigneeId?: string; labels?: string[] } }
+/** The ticket's part of a `TicketRow`. */
+const ticketOf = (tx: OrgTx) => tx.fragment`i.key, w.version, encode(i.digest, 'hex') as digest, i.title, i.status_id as "statusId", i.status, i.category, i.body, i.left_out as "leftOut", i.due_on::text as "dueOn", i.facts`
+
+/** Pairs to compare, the item that changed first comes first: those that are due; `all` of them; or `only` some, due or not. */
+export async function pairsToSend(tx: OrgTx, trackerId: string, of: { limit: number; all?: boolean; except?: readonly string[] } | { only: readonly string[] }): Promise<PairToSend[]> {
   const only = 'only' in of ? of.only : null
   const except = 'except' in of ? (of.except ?? []) : []
-  const from = only === null
-    ? due(tx, trackerId)
-    : tx.fragment`
-      from tracker_links l join work_items w on w.org_id = l.org_id and w.id = l.item_id join tracker_items i on i.org_id = l.org_id and i.tracker_id = l.tracker_id and i.external_id = l.external_id
-      where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and l.state = 'linked' and i.state = 'here' and l.id = any(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(only)}::text::jsonb)))
-        and exists (select 1 from work_item_links k where k.id = l.link_id and k.org_id = l.org_id and k.unlinked_at is null)`
-  const rows = await tx.named('trackers.sending.pairs')<Omit<PairToSend, 'ticket'> & { title: string; statusId: string; status: string; category: TrackerCategory | null; body: string; leftOut: string | null; dueOn: string | null; facts: { resolution?: string; priority?: string; assignee?: string; assigneeId?: string; labels?: string[] } }>`
-    select l.id, l.tracker_id as "trackerId", l.item_id as "itemId", l.external_id::text as "externalId", i.key, w.version, encode(i.digest, 'hex') as digest, l.known, l.send_problems as problems, l.starts,
-      i.title, i.status_id as "statusId", i.status, i.category, i.body, i.left_out as "leftOut", i.due_on::text as "dueOn", i.facts
+  const from = only !== null
+    ? tx.fragment`${linked(tx, trackerId)} and l.id = any(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(only)}::text::jsonb)))`
+    : 'all' in of && of.all ? linked(tx, trackerId) : due(tx, trackerId)
+  const rows = await tx.named('trackers.sending.pairs')<TicketRow>`
+    select l.id, l.tracker_id as "trackerId", l.item_id as "itemId", l.external_id::text as "externalId", l.known, l.send_problems as problems, l.starts, ${ticketOf(tx)}
     ${from} and l.id <> all(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(except)}::text::jsonb)))
     order by w.updated_at, l.id limit ${'limit' in of ? of.limit : of.only.length}`
-  return rows.map(({ title, statusId, status, category, body, leftOut, dueOn, facts, ...pair }) => ({
+  return rows.map(pairOf)
+}
+
+/** The pairs that these links would be, of which nothing is known yet. Nothing is stored. */
+export async function pairsToBe(tx: OrgTx, trackerId: string, links: readonly LinkToPair[], limit: number): Promise<PairToSend[]> {
+  if (links.length === 0) return []
+  const rows = await tx.named('trackers.sending.pairs_to_be')<TicketRow>`
+    with ${pairsOf(tx, trackerId, links)}
+    select o.pair as id, ${trackerId}::uuid as "trackerId", o."itemId", o.external_id::text as "externalId", '{}'::jsonb as known, '[]'::jsonb as problems, false as starts, ${ticketOf(tx)}
+    from once o join work_items w on w.org_id = ${tx.orgId} and w.id = o."itemId" join tracker_items i on i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId} and i.external_id = o.external_id
+    where i.state = 'here' and not exists (select 1 from tracker_links l where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and l.external_id = o.external_id)
+    order by w.updated_at, o.id limit ${limit}`
+  return rows.map(pairOf)
+}
+
+function pairOf({ title, statusId, status, category, body, leftOut, dueOn, facts, ...pair }: TicketRow): PairToSend {
+  return {
     ...pair,
     ticket: {
       statusId,
@@ -146,7 +165,7 @@ export async function pairsToSend(tx: OrgTx, trackerId: string, of: { limit: num
       dueDate: dueOn,
       labels: facts.labels ?? [],
     },
-  }))
+  }
 }
 
 export async function countToSend(tx: OrgTx, trackerId: string): Promise<number> {

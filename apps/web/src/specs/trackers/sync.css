@@ -1,0 +1,30 @@
+/* Tickets of one project (SyncPage.tsx): who decides what beside the card that starts the sending. */
+.sync-page { display: grid; gap: 1.25rem; min-width: 0; }
+@container (min-width: 50rem) {
+  .sync-page { grid-template-columns: minmax(0, 1fr) minmax(18rem, 21rem); grid-template-rows: auto 1fr; align-items: start; }
+  .sync-page > .sync-start { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+.sync-start { display: grid; gap: 1rem; min-width: 0; overflow: hidden; padding: 0 1.25rem 1.25rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--surface-raised); box-shadow: var(--lift-1); font-size: var(--fs-label); line-height: 1.375rem; }
+.sync-start > header { margin: 0 -1.25rem; padding: .625rem 1.25rem; background: var(--info-tint); color: var(--info-text); font-weight: 600; }
+.sync-start > header[data-sync-sending='on'] { background: var(--success-tint); color: var(--success-text); }
+.sync-start > header[data-sync-stuck] { background: var(--destructive-tint); color: var(--destructive-text); }
+.sync-start h3 { font-size: var(--fs-title); font-weight: 600; line-height: 1.625rem; overflow-wrap: anywhere; }
+.sync-start .sync-facts { display: grid; gap: .375rem; color: var(--text-secondary); font-size: var(--fs-label-sm); }
+.sync-start .sync-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.sync-start .sync-actions > :first-child:is([data-sync-sending-action='start'], [data-sync-turn='on']) { flex: 1 1 100%; justify-content: center; }
+
+/* one side or the other: all choices are in sight */
+.sync-choice { display: inline-flex; max-width: 100%; flex-wrap: wrap; gap: .125rem; padding: .1875rem; border: 1px solid var(--border); border-radius: .625rem; background: var(--surface-sunken); }
+.sync-choice > label { position: relative; display: flex; flex: 1 1 auto; align-items: center; justify-content: center; min-height: 2rem; padding: .25rem .75rem; border: 1px solid transparent; border-radius: .4375rem; color: var(--text-secondary); font-size: var(--fs-label-sm); font-weight: 500; text-align: center; cursor: pointer; }
+.sync-choice > label:hover { color: var(--foreground); }
+.sync-choice > label:has(:disabled) { cursor: default; }
+.sync-choice > label > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.sync-choice > label:has(:checked) { border-color: var(--product-specs); background: var(--surface-raised); color: var(--foreground); font-weight: 600; }
+.sync-choice > label:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+@media (forced-colors: active) {
+  .sync-choice > label:has(:checked) { outline: 2px solid Highlight; }
+}
+
+.sync-save { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.sync-save[data-sync-changed] { position: sticky; bottom: .75rem; z-index: 1; box-shadow: var(--lift-1); }

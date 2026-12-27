@@ -22,6 +22,7 @@ import { mappingOf } from '../mappings.ts'
 import { productOf } from '../products.ts'
 import { sendSoon } from '../send/queue.ts'
 import { changedOwners, sendingView } from '../send/settings.ts'
+import { setSending } from '../send/store.ts'
 import { findTracker, lockTracker, readAllAgain, setNextRead, startRun, stopRuns, type TrackerRow } from '../store.ts'
 import { applySoon } from './queue.ts'
 import { sendsOf, setsOf } from './rules.ts'
@@ -166,7 +167,11 @@ export async function updateSync(tx: OrgTx, deps: { auditSink: AuditSink; commen
   // what was sent by what the words meant before is sent again
   const retold = ([body.statuses && 'status', body.priorities && 'priority', body.people && 'assignee'] as const).filter((f) => f !== undefined).filter((f) => after.owners[f] === 'nexgile')
   await lookAgain(tx, trackerId, 'all', [...changedOwners(before.owners, after.owners), ...retold])
-  if (!after.on) await stopHearing(tx, trackerId)
+  if (!after.on) {
+    await stopHearing(tx, trackerId)
+    // to follow the tickets again is not to send again: that needs a Start of its own
+    if (before.sending) await setSending(tx, trackerId, false)
+  }
   await applySoon(tx, trackerId)
   await sendSoon(tx, trackerId)
   if (people > 0) {

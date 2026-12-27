@@ -28,6 +28,7 @@ const inJira = (key: string) => en('specs.workItems.ticket.setInJira', { tracker
 
 const settings = (team: SpecsTeam, trackerId: string) => `${specsPaths.project(team.orgSlug, 'SHP')}/settings/tickets?sync=${trackerId}`
 const part = (page: Page, name: string) => page.locator(`[data-mapping-section="${name}"]`)
+const decides = (page: Page, field: 'labels', side: 'jira' | 'nexgile' | 'none') => page.getByRole('radiogroup', { name: s('ownerOf', { field: en(`specs.workItems.field.${field}`) }) }).getByRole('radio', { name: s(`owner.${side}`), exact: true }).check()
 const field = (page: Page, name: string) => page.locator(`[data-item-field="${name}"]`)
 const change = (key: string, body: Record<string, unknown>) => order('ticket', { product: 'cloud', key, ...body })
 
@@ -61,7 +62,7 @@ test('an Owner turns it on, a webhook brings the next change to the open page, a
     await expect(page.locator('[data-sync-nobody], [data-sync-same-names]')).toHaveCount(0)
     // an Admin of the organisation may edit the work items without being a member of the project, so tickets can be theirs
     await expect(page.getByRole('combobox', { name: s('personOf', { name: 'Eddie Editor' }) }).locator(`option[value="${userIdOf(team, ADMIN)}"]`)).toHaveCount(1)
-    await page.getByRole('combobox', { name: s('ownerOf', { field: en('specs.workItems.field.labels') }) }).selectOption('jira')
+    await decides(page, 'labels', 'jira')
     await expectNoSeriousViolations(page)
     // the choice is still there after a look at another page
     await page.locator('[data-sync-back]').click()

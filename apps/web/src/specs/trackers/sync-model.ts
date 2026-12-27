@@ -34,6 +34,9 @@ export const draftOf = ({ owners, priorities, people, sending, newTickets }: Tra
   })) as SyncDraft['statuses'],
   newTickets: { on: newTickets.on, types: newTickets.types, labels: newTickets.labels.join(', ') },
 })
+/** What most teams choose: what is built is said in the spec, and how far it is in the tracker. */
+export const USUAL_OWNERS: TrackerSync['owners'] = { title: 'nexgile', purpose: 'nexgile', status: 'jira', assignee: 'jira', priority: 'jira', dueDate: 'jira', labels: 'none', phase: 'none' }
+export const isUsual = (owners: TrackerSync['owners']): boolean => WORK_ITEM_TICKET_FIELDS.every((field) => owners[field] === USUAL_OWNERS[field])
 export const labelsOf = (text: string): string[] => [...new Map(text.split(/[,\n]/).map((l) => l.trim()).filter(Boolean).map((l) => [l.toLowerCase(), l])).values()]
 /** What of the rule for new tickets cannot be saved. */
 export const labelsProblem = (text: string): { key: string; values: Record<string, number> } | null => (labelsOf(text).length > TRACKER_SYNC_LIMITS.newLabels ? { key: 'specs.trackers.sync.new.labelsTooMany', values: { max: TRACKER_SYNC_LIMITS.newLabels } } : labelsOf(text).some((l) => l.length > 255) ? { key: 'specs.trackers.sync.new.labelLong', values: { max: 255 } } : null)

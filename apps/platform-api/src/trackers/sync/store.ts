@@ -5,7 +5,8 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { TRACKER_SYNC_LIMITS, TrackerNewTickets, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, type KnowledgeConnectionProblem, type TrackerOwners, type TrackerSync, type TrackerWebhookProblem, type WorkItemPriority, type WorkItemStatus, type WorkItemTicket, type WorkItemTicketField } from '@nexgile/platform-client'
-import type { ReadyMapping } from '../client.ts'
+import { ticketsBelow, type ReadyMapping } from '../client.ts'
+import { ticketKeyOf } from '../groups.ts'
 import { nameKey, priorityProposal } from '../mapping.ts'
 import type { TrackerRow } from '../store.ts'
 import { ownersOf, type Known } from './rules.ts'
@@ -149,7 +150,7 @@ export async function lookAgain(tx: OrgTx, trackerId: string, only: 'all' | 'pro
 }
 
 /** Links of work items of the project to a ticket at this address that are in no pair, the oldest first. */
-export async function linksWithoutPair(tx: OrgTx, tracker: Pick<TrackerRow, 'projectId'>, start: string): Promise<Array<{ id: string; itemId: string; url: string }>> {
+async function linksWithoutPair(tx: OrgTx, tracker: Pick<TrackerRow, 'projectId'>, start: string): Promise<Array<{ id: string; itemId: string; url: string }>> {
   return tx.named('trackers.pairs.missing')<{ id: string; itemId: string; url: string }>`
     select l.id, l.item_id as "itemId", l.ref->>'url' as url
     from work_item_links l join work_items w on w.id = l.item_id and w.org_id = l.org_id
@@ -171,19 +172,34 @@ export async function unpair(tx: OrgTx, linkId: string): Promise<boolean> {
   return (await tx.named('trackers.pairs.drop_one')`delete from tracker_links where org_id = ${tx.orgId} and link_id = ${linkId} returning 1`).length > 0
 }
 
-/** Makes a pair for each of these links whose ticket is copied and in no pair; the ticket is found by its key, or one it had before. */
-export async function addPairs(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'projectId'>, links: ReadonlyArray<{ id: string; itemId: string; key: string }>, now: Date): Promise<number> {
-  if (links.length === 0) return 0
-  const given = JSON.stringify(links.map((l, i) => ({ ...l, n: i, pair: Bun.randomUUIDv7() })))
-  const rows = await tx.named('trackers.pairs.add')`
-    with given as materialized (select * from jsonb_to_recordset(${given}::text::jsonb) as g (id uuid, "itemId" uuid, key text, n int, pair uuid)),
+export interface LinkToPair {
+  id: string
+  itemId: string
+  /** The key in the address of the link. */
+  key: string
+}
+export async function linksToPair(tx: OrgTx, tracker: Pick<TrackerRow, 'projectId' | 'address'>): Promise<LinkToPair[]> {
+  return (await linksWithoutPair(tx, tracker, ticketsBelow(tracker.address))).flatMap(({ id, itemId, url }) => {
+    const key = ticketKeyOf(tracker.address, url)
+    return key ? [{ id, itemId, key }] : []
+  })
+}
+/** `once`: the pair that each of these links would be, one for an item and one for a ticket, which is found by its key, or one it had before. */
+export const pairsOf = (tx: OrgTx, trackerId: string, links: readonly LinkToPair[]) => tx.fragment`
+    given as materialized (select * from jsonb_to_recordset(${JSON.stringify(links.map((l, i) => ({ ...l, n: i, pair: Bun.randomUUIDv7() })))}::text::jsonb) as g (id uuid, "itemId" uuid, key text, n int, pair uuid)),
     found as (
       select distinct on (g.n) g.*, i.external_id, i.key as now_key
-      from given g join tracker_items i on i.org_id = ${tx.orgId} and i.tracker_id = ${tracker.id}
+      from given g join tracker_items i on i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId}
         and (upper(i.key) = g.key or i.history @> jsonb_build_array(jsonb_build_object('what', 'key', 'from', g.key)))
       order by g.n, (upper(i.key) = g.key) desc, i.external_id
     ),
-    once as (select distinct on ("itemId") * from (select distinct on (external_id) * from found order by external_id, n) x order by "itemId", n)
+    once as (select distinct on ("itemId") * from (select distinct on (external_id) * from found order by external_id, n) x order by "itemId", n)`
+
+/** Makes a pair for each of these links whose ticket is copied and in no pair. */
+export async function addPairs(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'projectId'>, links: readonly LinkToPair[], now: Date): Promise<number> {
+  if (links.length === 0) return 0
+  const rows = await tx.named('trackers.pairs.add')`
+    with ${pairsOf(tx, tracker.id, links)}
     insert into tracker_links (id, org_id, tracker_id, project_id, item_id, link_id, external_id, key, created_at)
     select pair, ${tx.orgId}, ${tracker.id}, ${tracker.projectId}, "itemId", id, external_id, now_key, ${now} from once
     on conflict do nothing returning 1`

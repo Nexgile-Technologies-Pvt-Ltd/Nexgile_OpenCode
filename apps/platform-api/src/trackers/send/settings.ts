@@ -11,7 +11,7 @@
  * No token, no name and none of the tracker's words is in an audit entry or a log line.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { WORK_ITEM_TICKET_FIELDS, type TrackerOwners, type TrackerSending, type TrackerSendingBody } from '@nexgile/platform-client'
+import { WORK_ITEM_TICKET_FIELDS, type TrackerOwners, type TrackerSending, type TrackerSendingBody, type TrackerSyncBody } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -70,8 +70,8 @@ const fieldOf = (code: ConnectionProblem['code'], credential: TrackerSendingBody
   return field ? `credential.${field}` : 'credential'
 }
 
-/** The project while it can send: 409 with the reason otherwise. */
-async function readyToSend(tx: OrgTx, trackerId: string, sees: Sees, opts: { lock?: boolean } = {}): Promise<{ tracker: TrackerRow & { connectionId: string }; sync: SyncRow }> {
+/** The project while it can send: 409 with the reason otherwise. `turnsOn`: Start keeps both in step from now on, too. */
+async function readyToSend(tx: OrgTx, trackerId: string, sees: Sees, opts: { lock?: boolean; turnsOn?: boolean } = {}): Promise<{ tracker: TrackerRow & { connectionId: string }; sync: SyncRow }> {
   const tracker = await (opts.lock ? lockTracker : findTracker)(tx, trackerId)
   if (!tracker) throw new ApiError('not_found')
   await sees(tx, tracker)
@@ -79,16 +79,18 @@ async function readyToSend(tx: OrgTx, trackerId: string, sees: Sees, opts: { loc
   if (tracker.state === 'disconnected' || !connectionId) throw conflict('disconnected', 'This project is not connected any more.')
   if (tracker.state === 'connection_paused') throw conflict('connection_paused', 'The connection of this project is paused.')
   const sync = await syncOf(tx, trackerId, opts)
-  if (!sync.on) throw conflict('sync_off', 'Turn on that work items and tickets are kept in step first.')
+  if (!sync.on && !opts.turnsOn) throw conflict('sync_off', 'Turn on that work items and tickets are kept in step first.')
   return { tracker: { ...tracker, connectionId }, sync }
 }
 
-export async function startSending(deps: SendingDeps, caller: ConnectionCaller, trackerId: string, body: TrackerSendingBody, sees: Sees): Promise<void> {
+/** `save`: what the person chose on the page (`sync/settings.ts`), written in the transaction that starts the sending. */
+export async function startSending(deps: SendingDeps, caller: ConnectionCaller, trackerId: string, body: TrackerSendingBody, sees: Sees, save: (tx: OrgTx, body: TrackerSyncBody) => Promise<void>): Promise<void> {
   const { orgId } = caller
+  const turnsOn = body.sync?.on === true
   const { tracker, sync, stored } = await deps.db.withOrg(
     orgId,
     async (tx) => {
-      const ready = await readyToSend(tx, trackerId, sees)
+      const ready = await readyToSend(tx, trackerId, sees, { turnsOn })
       return { ...ready, stored: await writerOf(tx, ready.tracker.connectionId) }
     },
     { name: 'trackers.sending_of' },
@@ -103,7 +105,7 @@ export async function startSending(deps: SendingDeps, caller: ConnectionCaller, 
     const signal = AbortSignal.timeout(CALL_TIMEOUT_MS)
     const product = productOf(tracker.kind)
     const writer = credential ? product.writer(await openConnectionWith(deps.connections, orgId, tracker.connectionId, { credential, expiresAt }, signal)) : await openWriter(deps.connections, orgId, tracker, signal)
-    const needed: ReadonlySet<string> = new Set(product.writerRights(sendsOf(sync.owners)))
+    const needed: ReadonlySet<string> = new Set(product.writerRights(sendsOf({ ...sync.owners, ...body.sync?.owners })))
     const missing = (await writer.missing(tracker.key)).filter((right) => needed.has(right))
     if (missing.length > 0) throw new ConnectionProblem('rights_missing', `The token lacks a right that is needed: ${missing.join(', ')}.`, undefined, missing)
   } catch (err) {
@@ -115,6 +117,7 @@ export async function startSending(deps: SendingDeps, caller: ConnectionCaller, 
   await deps.db.withOrg(
     orgId,
     async (tx) => {
+      if (body.sync) await save(tx, body.sync)
       // what a person changed or stopped meanwhile counts
       const now = await readyToSend(tx, trackerId, sees, { lock: true })
       if (now.tracker.connectionId !== tracker.connectionId) throw conflict('changed', 'The connection of this project was changed meanwhile.')

@@ -1,6 +1,7 @@
-/** What the pages of one copied project share (JSY-1.2, JSY-2): a section, and a row with a name, facts and a choice. */
+/** What the pages of one copied project share (JSY-1.2, JSY-2): a section, a row with a name, facts and a choice, and a choice whose answers are all in sight. */
 import { useId, type ReactNode } from 'react'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
+import './sync.css'
 
 export function Section({ name, title, help, children }: { name: string; title: string; help?: string; children: ReactNode }) {
   const id = useId()
@@ -25,5 +26,19 @@ export function Row({ id, name, facts, children }: { id: string; name: string; f
       </span>
       <span className="flex min-w-0 max-w-full basis-full @lg:basis-auto">{children}</span>
     </li>
+  )
+}
+
+export function Choice<T extends string>({ label, value, options, disabled, onChange }: { label: string; value: T; options: ReadonlyArray<readonly [value: T, label: string]>; disabled: boolean; onChange(value: T): void }) {
+  const name = useId()
+  return (
+    <div role="radiogroup" aria-label={label} className="sync-choice" data-choice-value={value}>
+      {options.map(([option, words]) => (
+        <label key={option}>
+          <input type="radio" name={name} value={option} checked={option === value} disabled={disabled} onChange={() => onChange(option)} />
+          <span className="wrap-anywhere">{words}</span>
+        </label>
+      ))}
+    </div>
   )
 }

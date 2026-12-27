@@ -22,9 +22,7 @@ import type { Counter } from '../../observability/metrics.ts'
 import { findOpenProject } from '../../specs/authz.ts'
 import { hasTaskLine, readItem } from '../../specs/work-items/records.ts'
 import { applyFromTicket, recordTicketChange, type WorkItemsContext } from '../../specs/work-items/service.ts'
-import { ticketsBelow } from '../client.ts'
 import { TrackerError } from '../errors.ts'
-import { ticketKeyOf } from '../groups.ts'
 import { stateOf } from '../mapping.ts'
 import { mappingOf } from '../mappings.ts'
 import { isOfPlan } from '../levels/store.ts'
@@ -35,7 +33,7 @@ import { becomes, makeItem, type Into } from './arrivals.ts'
 import { applySoon, TRACKER_APPLY_JOB } from './queue.ts'
 import type { FromTicket } from './rules.ts'
 import { saidBy } from './said.ts'
-import { addPairs, arrivals, dropUnlinked, duePairs, linksWithoutPair, noteChange, pairGone, settlePair, syncOf, takePair, type Arrival, type DuePair, type SyncRow } from './store.ts'
+import { addPairs, arrivals, dropUnlinked, duePairs, linksToPair, noteChange, pairGone, settlePair, syncOf, takePair, type Arrival, type DuePair, type SyncRow } from './store.ts'
 
 export const TRACKER_SYNC_FLAG = 'specs.tracker_sync'
 const APPLY_TURN_MS = 20_000
@@ -74,11 +72,7 @@ async function keptInStep(tx: OrgTx, trackerId: string): Promise<{ tracker: Trac
 /** Takes the pairs apart whose link is gone, and makes those that are missing. */
 export async function pairUp(tx: OrgTx, tracker: TrackerRow, now: Date): Promise<void> {
   await dropUnlinked(tx, tracker.id)
-  const links = (await linksWithoutPair(tx, tracker, ticketsBelow(tracker.address))).flatMap(({ id, itemId, url }) => {
-    const key = ticketKeyOf(tracker.address, url)
-    return key ? [{ id, itemId, key }] : []
-  })
-  await addPairs(tx, tracker, links, now)
+  await addPairs(tx, tracker, await linksToPair(tx, tracker), now)
 }
 
 /** Applies what is due of a project, until the turn is over. */
