@@ -8,7 +8,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { SSO_GROUP_NAME_MAX, SSO_GROUP_ROLES, SSO_GROUP_ROLES_MAX, SSO_GROUPS_ATTRIBUTE, type SsoGroupRole, type SsoProvider } from '@nexgile/platform-client'
 import { Notice, SecondaryButton, TextField } from '../../pages/page-parts'
-import { GROUP_FAULT_KEYS, groupFaults, groupsToOffer, type GroupsDraft } from './sso-model'
+import { GROUP_FAULT_KEYS, groupFaults, groupsToOffer, withGroup, type GroupsDraft } from './sso-model'
 
 const ROLE_KEYS: Readonly<Record<SsoGroupRole['role'], string>> = { admin: 'web.orgs.role.admin', editor: 'web.orgs.role.editor', viewer: 'web.orgs.role.viewer' }
 const FIELD = 'h-9 min-w-0 rounded-md border bg-background px-3 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -30,10 +30,10 @@ export function GroupRoles({ draft, lastTest, directory = null, tried, onChange 
   const offered = groupsToOffer(draft.rows, lastTest?.groups)
   const fromDirectory = groupsToOffer(draft.rows, directory).filter(group => !offered.includes(group))
   const setRow = (at: number, change: Partial<SsoGroupRole>) => onChange({ ...draft, rows: draft.rows.map((row, i) => (i === at ? { ...row, ...change } : row)) })
-  const add = (group: string) => onChange({ ...draft, rows: [...draft.rows, { group, role: 'viewer' }] })
+  const add = (group: string) => onChange({ ...draft, rows: withGroup(draft.rows, group) })
 
   function addEmpty() {
-    add('')
+    onChange({ ...draft, rows: [...draft.rows, { group: '', role: 'viewer' }] })
     // the new line is there after this change
     requestAnimationFrame(() => document.getElementById(`${id}-group-${draft.rows.length}`)?.focus())
   }
@@ -91,7 +91,8 @@ export function GroupRoles({ draft, lastTest, directory = null, tried, onChange 
       {!full && offered.length > 0 && <Offered name="test" label={t('web.sso.groups.offered')} groups={offered} onAdd={add} />}
       {!full && fromDirectory.length > 0 && <Offered name="directory" label={t('web.sso.groups.offeredDirectory')} groups={fromDirectory} onAdd={add} />}
       {lastTest?.groups === null && <Notice tone="error">{t('web.sso.groups.tooMany')}</Notice>}
-      {lastTest?.groups?.length === 0 && (draft.rows.length > 0 || draft.attribute.trim() !== '') && <Notice tone="info">{t('web.sso.groups.noneSent')}</Notice>}
+      {/* a directory that sends the groups needs none from the sign-in */}
+      {lastTest?.groups?.length === 0 && ((draft.rows.length > 0 && !directory) || draft.attribute.trim() !== '') && <Notice tone="info">{t('web.sso.groups.noneSent')}</Notice>}
       {full
         ? <p className="text-label-sm text-secondary">{t('web.sso.groups.full', { max: SSO_GROUP_ROLES_MAX })}</p>
         : <div><SecondaryButton onClick={addEmpty} data-sso-group-add="">{t('web.sso.groups.add')}</SecondaryButton></div>}

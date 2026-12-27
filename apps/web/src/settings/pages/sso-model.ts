@@ -258,6 +258,12 @@ export function groupsToOffer(rows: readonly SsoGroupRole[], sent: readonly stri
   return (sent ?? []).filter(group => !have.has(group))
 }
 
+/** The table with a group that was picked from those offered: in the line that is still empty, else in a new one. */
+export function withGroup(rows: readonly SsoGroupRole[], group: string): SsoGroupRole[] {
+  const empty = rows.findIndex(row => row.group.trim() === '')
+  return empty === -1 ? [...rows, { group, role: 'viewer' }] : rows.map((row, i) => (i === empty ? { ...row, group } : row))
+}
+
 /** What the owner changed, for `sso.settings.update`: only that, so that a colleague's change of something else stays. Null: nothing. */
 export function settingsChanges(draft: SettingsDraft, active: SsoProvider) {
   const rows = draft.groups.rows.map(row => ({ group: row.group.trim(), role: row.role }))

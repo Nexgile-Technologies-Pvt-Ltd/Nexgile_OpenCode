@@ -11,7 +11,7 @@ import { I18nextProvider } from 'react-i18next'
 import type { SsoProvider } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { GroupRoles } from '../pages/GroupRoles'
-import { groupsOfBoth, type GroupsDraft } from '../pages/sso-model'
+import { groupsOfBoth, withGroup, type GroupsDraft } from '../pages/sso-model'
 
 // As ai-settings-roles.test.tsx: the renderer of the React build another file may have loaded first
 const reactInternals = (React as unknown as { __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED?: { ReactDebugCurrentFrame?: unknown } })
@@ -76,6 +76,18 @@ describe('roles from groups', () => {
     expect(html).toContain(i18n.t('web.sso.groups.offeredDirectory'))
     expect(html).toContain('Your directory is connected')
     expect(render({}, tested(['b']))).not.toContain('Your directory is connected')
+  })
+
+  test('a group that was picked goes into the line that is still empty, with the role chosen there', () => {
+    const rows = [{ group: 'a', role: 'admin' as const }, { group: ' ', role: 'editor' as const }]
+    expect(withGroup(rows, 'b')).toEqual([{ group: 'a', role: 'admin' }, { group: 'b', role: 'editor' }])
+    expect(withGroup(rows.slice(0, 1), 'b')).toEqual([{ group: 'a', role: 'admin' }, { group: 'b', role: 'viewer' }])
+  })
+
+  test('with the groups of a directory, a sign-in that sends none is no fault, unless the owner named where they are', () => {
+    const rows = [{ group: 'a', role: 'admin' as const }]
+    expect(render({ rows }, tested([]), false, [])).not.toContain(i18n.t('web.sso.groups.noneSent'))
+    expect(render({ rows, attribute: 'teams' }, tested([]), false, [])).toContain(i18n.t('web.sso.groups.noneSent'))
   })
 
   test('too many groups for a token are said; none at all only to an owner who uses groups', () => {
