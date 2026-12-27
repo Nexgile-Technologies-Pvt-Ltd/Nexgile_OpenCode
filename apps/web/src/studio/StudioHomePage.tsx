@@ -27,7 +27,7 @@ import { Problem } from './changes/parts'
 import { DeletedProjects } from './project/DeletedProjects'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
-import { studioRuntimesPath, studioSearchPath, studioStorePath } from './paths'
+import { studioAgentsPath, studioRuntimesPath, studioSearchPath, studioStorePath } from './paths'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
 
@@ -127,6 +127,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, s
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3 lg:max-w-[50%] lg:justify-end">
           <WayTo href={studioStorePath(orgSlug)} icon={Store} name="store">{t('studio.home.store')}</WayTo>
+          <WayTo href={studioAgentsPath(orgSlug)} icon={Bot} name="agents">{t('studio.home.agents')}</WayTo>
           <WayTo href={studioRuntimesPath(orgSlug)} icon={Server} name="runtimes">{t('studio.home.runtimes')}</WayTo>
           {projects.length > 0 && newProject}
         </div>

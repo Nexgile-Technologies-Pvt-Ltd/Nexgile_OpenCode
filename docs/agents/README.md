@@ -12,6 +12,7 @@ Two programs belong together:
 The Runtime works without a line to Studio. Whoever writes code can also make an agent without Studio, as files in Git.
 
 Nobody has to begin with an empty page: Studio's [app store](app-store.md) has whole projects that work, for seven areas of work, and those that your own people put in.
+Before you build one, look whether your company has it already: [all agents](agents-list.md) of every project stand in one list.
 
 ## Your page
 

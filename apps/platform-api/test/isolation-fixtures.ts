@@ -5877,6 +5877,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.versions.package': studioProjectFixture({ params: { version: '1' } }),
   'studio.versions.restore': studioProjectFixture({ params: { version: '1' }, body: { base: 2 } }),
   'studio.versions.compare': studioProjectFixture({ query: { from: '1', to: '2' } }),
+  // #1770: the list of all agents
+  'studio.agents.list': {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: p.ids }
+    },
+  },
   // #1775: the app store
   'studio.store.list': {
     setup: async (ctx) => {

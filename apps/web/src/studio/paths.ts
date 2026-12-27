@@ -4,6 +4,7 @@
  *
  *   ''                             the start page with the projects, of which `?search=` finds some
  *   runtimes                       the connected Runtimes (STU-12)
+ *   agents                         every agent of every project (#1770), of which `?search=`, `?does=` and `?stage=` find some
  *   store                          the app store (#1775), of which `?search=`, `?area=` and `?needs=` find some
  *   store/ready/:readyId           one of the ready projects that come with Nexgile
  *   store/:entryId                 one that the organisation put in, in its newest version or in `?version=`
@@ -17,7 +18,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'runtimes' } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'runtimes' } | { page: 'agents' } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -29,6 +30,7 @@ export function matchStudioRoute(rest: string): StudioRoute {
   const parts = rest.split('/').filter(part => part !== '')
   if (parts.length === 0) return { page: 'home' }
   if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
+  if (rest === 'agents' || rest === 'agents/') return { page: 'agents' }
   if (parts[0] === 'store') {
     const [, first, second] = parts
     if (parts.length === 1) return { page: 'store' }
@@ -52,6 +54,7 @@ const queryOf = (place: Place): string => {
   return query && `?${query}`
 }
 /** `place`: what is searched there. */
+export const studioAgentsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/agents${queryOf(place)}`
 export const studioStorePath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/store${queryOf(place)}`
 /** `place`: the step or the file that is open there, and for an entry its version. */
 export const studioReadyPath = (orgSlug: string, readyId: string, place: Place = {}): string => `${studioPath(orgSlug)}/store/ready/${readyId}${queryOf(place)}`
