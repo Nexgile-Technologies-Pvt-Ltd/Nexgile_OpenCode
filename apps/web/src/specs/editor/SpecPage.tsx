@@ -1,26 +1,26 @@
 /**
- * A spec, `/o/:orgSlug/specs/:projectKey/s/:specSlug[/:documentKind]` (SPC-16 step 1, SPC-03 step 2): the spec's
- * title, type, flow and where it stands, one tab per document in the flow's order (`flowPhases`), and the chosen
- * document in the collaborative editor (`SpecDocumentEditor`). Without a document kind it opens the document waiting
+ * A spec, `/o/:orgSlug/specs/:projectKey/s/:specSlug[/:documentKind]` (SPC-16 step 1, SPC-03 step 2): in the header its
+ * title, where it stands, its flow and type, and its steps: one per document in the flow's order (`flowPhases`) and
+ * **Build**; below it the chosen document in the collaborative editor (`SpecDocumentEditor`). Without a document kind it opens the document waiting
  * for approval (else the first). A `?thread=` link (an inbox comment item, or a thread's **Copy link**) opens that
  * thread in SPC-05's Comments tab and scrolls to its text (`attachComments`).
  *
  * DOC-1: the header names the features the spec changes (`SpecFeaturesField`), with Edit for Editors and above. SGN-5:
  * and what it needs from other projects (`SpecRequestsField`).
  *
- * SPC-07's workflow bar sits above the documents (`SpecApprovalsBar`): one step per phase with what the person may do on
- * it, and the locked banner names who approved the document. SPC-13's repository line (`RepoSyncStatus`) is above it:
- * where the spec stands with each connected repository, Export, Import and Download spec. RPL-2: a spec that moves data
- * has its rehearsals between the bar and the documents (`RehearsalsSection`). IMP-6: above it all, the other open specs
- * that change the same (`SpecOverlaps`). SRC-17: under the repository line, where the approved spec is published
+ * SPC-07's workflow bar is those steps (`SpecApprovalsBar`): each says what the person may do on it, and the locked
+ * banner names who approved the document. IMP-6: below the header first the other open specs that change the same
+ * (`SpecOverlaps`), then SPC-13's repository line (`RepoSyncStatus`): where the spec stands with each connected
+ * repository, Export and Import. RPL-2: a spec that moves data has its rehearsals there too (`RehearsalsSection`). SRC-17: under the repository line, where the approved spec is published
  * (`SpecPublicationLine`).
  *
- * DSI-1: after the documents, a tab for each API contract of the spec (`…/s/:specSlug/contract/:documentId`,
+ * Right above the document stands one line with what else belongs to the spec, and Rename, Delete and Download spec.
+ * DSI-1: in it a link for each API contract of the spec (`…/s/:specSlug/contract/:documentId`,
  * `ContractDocument`), and for people who may edit them "Add an API contract".
  *
- * IMP-1: after them **Impact** (`…/s/:specSlug/impact`, `ImpactTab`), what the change touches in the code and in Nexgile.
+ * IMP-1: beside them **Impact** (`…/s/:specSlug/impact`, `ImpactTab`), what the change touches in the code and in Nexgile.
  *
- * **Plan** (`…/s/:specSlug/plan`, `PlanTab`), after the documents: the spec as epic, stories and tasks, with their work items.
+ * **Build** (`…/s/:specSlug/plan`, `PlanTab`), the last step: the spec as epic, stories and tasks, with their work items.
  *
  * A slug, document kind or contract that does not resolve is WEB-01's not-found page. The page reads the spec again when SPC-02's
  * project event stream says something changed; the document's text comes from SPC-02's live connection, so only its
@@ -28,7 +28,6 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, FileText, Flag, GitFork, ListTree, Tag } from 'lucide-react'
 import type { Spec, SpecContract, SpecContractList, SpecDocument, SpecProjectDetail } from '@nexgile/platform-client'
 import { flowPhases } from '@nexgile/spec-model/flows'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
@@ -49,6 +48,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { approverNames, headerPhaseWords, stepsOf } from '../approvals/model'
 import { nameWords } from '../approvals/name-words'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
+import { PlainSteps, SpecLine } from '../approvals/SpecSteps'
 import { AddContractDialog } from '../contracts/ContractDialogs'
 import { ContractDocument } from '../contracts/ContractDocument'
 import { SpecFeaturesField } from '../features/SpecFeaturesField'
@@ -67,7 +67,7 @@ import { isDocumentKind, projectPath, scopePath, sourcesToCheckPath, specContrac
 import { specWorkItemsPath } from '../views/model/query-url'
 import { flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
-import { toTop, useCurrentTabInSight, useOpenAtText } from './open-at-text'
+import { useCurrentTabInSight, useOpenAtText } from './open-at-text'
 import { SpecDocumentEditor } from './SpecDocumentEditor'
 import { useUnsentHold } from './unsent-hold'
 // every tab, button and bar of a document
@@ -98,8 +98,6 @@ export function shownDocumentKind(shown: SpecDocKind | null, spec: Pick<Spec, 'w
 
 /** The `thread` of the address, when it is an id (SPC-05). */
 export { threadOfSearch } from '../comments/model'
-
-const tabClass = (current: boolean) => `inline-flex min-h-9 items-center gap-2 px-3 py-1.5 font-mono text-label-sm no-underline ${current ? 'bg-accent-tint font-semibold text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
 
@@ -282,8 +280,62 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     ? { state: ready?.workflow.approvals.tasks ? 'approved' as const : 'waiting' as const, actions: [], file: SPEC_DOC_FILE_NAMES.tasks }
     : approvals?.status === 'ready' ? stepsOf(approvals.value, nameWords(t), session?.user.id).find(step => step.phase === 'tasks') ?? null : null
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.project.spec.loading')
+  const flow = ready && flowWords(ready)
+  const kinds = ready ? specDocumentKinds(ready) : []
+  // the steps are the documents of the flow; one that is not part of it (requirements.md in a bug fix) has its own link below
+  const steps = ready ? flowPhases(workflowState(ready).flow).filter(item => kinds.includes(item)) : []
+  const others = kinds.filter(item => !steps.includes(item))
+  const hrefOf = (item: SpecDocKind) => specPath(org.slug, project.key, specSlug, item)
+  const planPlace = kinds.includes('tasks') ? { href: specPlanPath(org.slug, project.key, specSlug), current: plan } : null
+  const onScreen = aside ? null : kind
+  const details = ready && (
+    <>
+      <div>
+        <dt className="sr-only">{t('specs.project.specs.columnType')}</dt>
+        <dd>{t(TYPE_KEYS[ready.type])}</dd>
+      </div>
+      {/* DOC-1: the features the spec changes, with Edit for Editors and above */}
+      <SpecFeaturesField client={client} orgId={org.orgId} orgSlug={org.slug} project={project} specId={ready.id} refreshKey={eventsSeen} />
+    </>
+  )
+  const plainSteps = ready && (
+    <PlainSteps kinds={steps} approved={ready.workflow.approvals} shown={onScreen} hrefOf={hrefOf} fileOf={item => SPEC_DOC_FILE_NAMES[item]} plan={planPlace} />
+  )
+  const plainHeader = ready && flow && (
+    <section aria-labelledby="spec-workflow-heading" className="flex min-w-0 flex-col gap-2">
+      <SpecLine id="spec-workflow-heading" flow={flow.designLevel ? `${t(flow.flow)} (${t(flow.designLevel)})` : t(flow.flow)} status={phase} details={details} />
+      {plainSteps}
+    </section>
+  )
+  const band = ready && (
+    <div data-spec-band="">
+      {!session || part ? plainHeader : (
+        <SpecApprovalsBar
+          client={client}
+          orgId={org.orgId}
+          orgSlug={org.slug}
+          projectId={project.id}
+          projectKey={project.key}
+          specId={ready.id}
+          userId={session.user.id}
+          hrefOf={hrefOf}
+          impactHref={specImpactPath(org.slug, project.key, ready.slug)}
+          contractHref={documentId => specContractPath(org.slug, project.key, ready.slug, documentId, { view: 'changes' })}
+          buildHref={specWorkItemsPath(org.slug, project.key, ready.id)}
+          sourcesHref={documentId => sourcesToCheckPath(org.slug, project.key, documentId)}
+          plan={planPlace}
+          details={details}
+          without={plainSteps}
+          plain={plainHeader}
+          shown={onScreen}
+          refreshKey={eventsSeen}
+          onChanged={afterApproval}
+        />
+      )}
+    </div>
+  )
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title} specDetails>
+    <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title} band={band} specDetails>
       {spec.status === 'loading' && <SkeletonRows rows={6} label={t('specs.project.spec.loading')} />}
       {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} />}
       {/* DOC-2.2: the feature tree in the left rail, this spec marked under the features it changes */}
@@ -292,68 +344,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
           <div ref={page} className="flex flex-col gap-4" data-spec-page={ready.slug}>
             {/* IMP-6: other open specs that change the same rule, feature or file */}
             {!part && <SpecOverlaps client={client} orgId={org.orgId} specId={ready.id} place={{ orgSlug: org.slug, projectKey: project.key }} mayEdit={projectAllows(project, 'document.edit')} refreshKey={`${eventsSeen}:${acted}`} />}
-            <div className="spec-summary">
-              <dl className="grid min-w-0 flex-1 text-label-sm">
-                <div className="flex gap-1.5">
-                  <dt><Tag aria-hidden />{t('specs.project.specs.columnType')}</dt>
-                  <dd>{t(TYPE_KEYS[ready.type])}</dd>
-                </div>
-                <div className="flex gap-1.5">
-                  <dt><GitFork aria-hidden />{t('specs.project.specs.columnFlow')}</dt>
-                  <dd>
-                    {t(flowWords(ready).flow)}
-                    {flowWords(ready).designLevel && <> ({t(flowWords(ready).designLevel!)})</>}
-                  </dd>
-                </div>
-                <div className="flex gap-1.5">
-                  <dt><Flag aria-hidden />{t('specs.project.specs.columnPhase')}</dt>
-                  <dd data-spec-phase={phaseOf(ready)} aria-busy={phase ? undefined : true}>
-                    {phase ? t(phase.key, phase.values) : <span aria-hidden="true" className="inline-block h-3 w-40 animate-pulse rounded bg-foreground/[0.08]" />}
-                  </dd>
-                </div>
-                {/* DOC-1: the features the spec changes, with Edit for Editors and above */}
-                <SpecFeaturesField client={client} orgId={org.orgId} orgSlug={org.slug} project={project} specId={ready.id} refreshKey={eventsSeen} />
-              </dl>
-              {!part && (
-                <div className="spec-summary-actions">
-                  <dl className="min-w-0 text-label-sm empty:hidden">
-                    <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />
-                  </dl>
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <ItemActions
-                      client={client}
-                      orgId={org.orgId}
-                      project={project}
-                      item={{ of: 'spec', id: ready.id, title: ready.title }}
-                      onRenamed={() => void loadSpec(true)}
-                      onDeleted={() => navigateShell(projectPath(org.slug, project.key), { replace: true })}
-                    />
-                    <SpecDownload orgId={org.orgId} projectId={project.id} specId={ready.id} />
-                  </div>
-                </div>
-              )}
-            </div>
             {!part && <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={() => afterApproval(false)} />}
             {!part && <SpecPublicationLine client={client} orgId={org.orgId} specId={ready.id} refreshKey={`${eventsSeen}:${acted}`} />}
-            {session && !part && (
-              <SpecApprovalsBar
-                client={client}
-                orgId={org.orgId}
-                orgSlug={org.slug}
-                projectId={project.id}
-                projectKey={project.key}
-                specId={ready.id}
-                userId={session.user.id}
-                hrefOf={phase => specPath(org.slug, project.key, ready.slug, phase)}
-                impactHref={specImpactPath(org.slug, project.key, ready.slug)}
-                contractHref={documentId => specContractPath(org.slug, project.key, ready.slug, documentId, { view: 'changes' })}
-                buildHref={specWorkItemsPath(org.slug, project.key, ready.id)}
-                sourcesHref={documentId => sourcesToCheckPath(org.slug, project.key, documentId)}
-                shown={aside ? null : kind}
-                refreshKey={eventsSeen}
-                onChanged={afterApproval}
-              />
-            )}
             {/* RPL-2: the tab too, because a check can be added in requirements.md, and typing sends no project event */}
             {!part && <RehearsalsSection
               client={client}
@@ -364,71 +356,62 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
               refreshKey={`${eventsSeen}:${acted}:${contractId ?? kind ?? ''}`}
               onChanged={() => void reloadApprovals()}
             />}
-            {specDocumentKinds(ready).length === 0 && !aside
+            <div className="spec-tools" data-spec-documents="">
+              <nav ref={tabs} aria-label={t('specs.project.spec.also')} className="empty:hidden">
+                <ul>
+                  {others.map(item => (
+                    <li key={item}>
+                      <ShellLink href={hrefOf(item)} aria-current={item === onScreen ? 'page' : undefined} data-document-tab={item}>{SPEC_DOC_FILE_NAMES[item]}</ShellLink>
+                    </li>
+                  ))}
+                  {listed.map(item => (
+                    <li key={item.id}>
+                      <ShellLink href={specContractPath(org.slug, project.key, ready.slug, item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name}>
+                        {/* a flex box cuts its own text off without the dots */}
+                        <span className="max-w-64 min-w-0 truncate font-mono">{item.name}</span>
+                      </ShellLink>
+                    </li>
+                  ))}
+                  {kinds.length > 0 && contracts.status === 'ready' && (contracts.value.mayEdit || addLocked) && (
+                    <li>
+                      <button type="button" onClick={() => { setSayLocked(addLocked); setAdding(!addLocked) }} data-add-contract="">
+                        {t('specs.contracts.add.action')}
+                      </button>
+                    </li>
+                  )}
+                  {impactOn && kinds.length > 0 && (
+                    <li>
+                      <ShellLink href={specImpactPath(org.slug, project.key, ready.slug)} aria-current={impact ? 'page' : undefined} data-impact-tab-link="">{t('specs.impact.title')}</ShellLink>
+                    </li>
+                  )}
+                  {scopeOn && kinds.includes('requirements') && (
+                    <li>
+                      <ShellLink href={scopePath(org.slug, project.key, { type: 'spec', id: ready.id })} data-scope-tab-link="">{t('specs.scope.title')}</ShellLink>
+                    </li>
+                  )}
+                </ul>
+              </nav>
+              {!part && (
+                <div className="spec-tools-actions">
+                  <dl className="min-w-0 empty:hidden">
+                    <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />
+                  </dl>
+                  <ItemActions
+                    client={client}
+                    orgId={org.orgId}
+                    project={project}
+                    item={{ of: 'spec', id: ready.id, title: ready.title }}
+                    onRenamed={() => void loadSpec(true)}
+                    onDeleted={() => navigateShell(projectPath(org.slug, project.key), { replace: true })}
+                  />
+                  <SpecDownload orgId={org.orgId} projectId={project.id} specId={ready.id} />
+                </div>
+              )}
+            </div>
+            {kinds.length === 0 && !aside
               ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
               : (
                   <>
-                    <nav ref={tabs} aria-label={t('specs.project.spec.documents')} data-specs-segments="spacious" className="border border-border bg-raised shadow-lift-1" data-spec-documents="">
-                      <ul className="flex flex-wrap items-center gap-1">
-                        {specDocumentKinds(ready).map(item => (
-                          <li key={item}>
-                            <ShellLink
-                              href={specPath(org.slug, project.key, ready.slug, item)}
-                              aria-current={!aside && item === kind ? 'page' : undefined}
-                              data-document-tab={item}
-                              className={tabClass(!aside && item === kind)}
-                            >
-                              <FileText aria-hidden className="size-4" />{SPEC_DOC_FILE_NAMES[item]}
-                            </ShellLink>
-                          </li>
-                        ))}
-                        {specDocumentKinds(ready).includes('tasks') && (
-                          <li>
-                            <ShellLink href={specPlanPath(org.slug, project.key, ready.slug)} aria-current={plan ? 'page' : undefined} data-plan-tab-link="" className={tabClass(plan).replace('font-mono ', '')}>
-                              <ListTree aria-hidden className="size-4" />{t('specs.plan.title')}
-                            </ShellLink>
-                          </li>
-                        )}
-                        {listed.map(item => (
-                          <li key={item.id} className="min-w-0">
-                            <ShellLink href={specContractPath(org.slug, project.key, ready.slug, item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name} className={`${tabClass(item.id === contractId)} max-w-64`}>
-                              {/* a flex box cuts its own text off without the dots */}
-                              <span className="min-w-0 truncate">{item.name}</span>
-                            </ShellLink>
-                          </li>
-                        ))}
-                        {impactOn && (
-                          <li>
-                            <ShellLink href={specImpactPath(org.slug, project.key, ready.slug)} aria-current={impact ? 'page' : undefined} data-impact-tab-link="" className={tabClass(impact).replace('font-mono ', '')}>
-                              {t('specs.impact.title')}
-                            </ShellLink>
-                          </li>
-                        )}
-                        {scopeOn && specDocumentKinds(ready).includes('requirements') && (
-                          <li>
-                            <ShellLink href={scopePath(org.slug, project.key, { type: 'spec', id: ready.id })} data-scope-tab-link="" className={tabClass(false).replace('font-mono ', '')}>
-                              {t('specs.scope.title')}
-                            </ShellLink>
-                          </li>
-                        )}
-                        {contracts.status === 'ready' && (contracts.value.mayEdit || addLocked) && (
-                          <li>
-                            <button type="button" onClick={() => { setSayLocked(addLocked); setAdding(!addLocked) }} data-add-contract="" className="min-h-9 px-3 text-label-sm font-medium text-accent hover:bg-accent-tint focus-visible:ring-2 focus-visible:ring-accent">
-                              {t('specs.contracts.add.action')}
-                            </button>
-                          </li>
-                        )}
-                        {phase && (
-                          <li className="spec-to-top">
-                            <button type="button" onClick={() => tabs.current && toTop(tabs.current)} data-spec-to-top="" title={t('specs.project.spec.toTop')} className={tabClass(false).replace('font-mono ', '')}>
-                              <ArrowUp aria-hidden className="size-4 flex-none" />
-                              <span className="min-w-0 truncate">{t(phase.key, phase.values)}</span>
-                              <span className="sr-only">{t('specs.project.spec.toTop')}</span>
-                            </button>
-                          </li>
-                        )}
-                      </ul>
-                    </nav>
                     {sayLocked && addLocked && (
                       <Notice tone="info"><span data-add-contract-locked="">{t('specs.contracts.errors.locked')}</span></Notice>
                     )}
@@ -479,7 +462,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                           contracts={listed}
                           mayEdit={contracts.status === 'ready' && contracts.value.mayEdit}
                           mayChooseFile={contractsOn && !part && projectAllows(project, 'document.edit')}
-                          hasRequirements={specDocumentKinds(ready).includes('requirements')}
+                          hasRequirements={kinds.includes('requirements')}
                           editor={{
                             orgId: org.orgId,
                             projectId: project.id,

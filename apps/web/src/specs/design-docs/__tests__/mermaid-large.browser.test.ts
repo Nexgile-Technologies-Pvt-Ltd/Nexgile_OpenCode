@@ -130,7 +130,7 @@ describe.skipIf(typeof browser === 'string')('a diagram wider than its place', (
       expect(await page.locator('figcaption').textContent()).toBe('')
       await page.evaluate('window.show("flowchart LR\\n B --> C")')
       await page.locator('[data-mermaid-state="drawn"]').waitFor()
-      expect(await page.evaluate('[window.asked, window.unhandled]')).toEqual([2, []])
+      expect(await page.evaluate<unknown>('[window.asked, window.unhandled]')).toEqual([2, []])
     } finally {
       await page.close()
     }

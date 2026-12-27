@@ -4,6 +4,68 @@ import { ACME, errorAnswer, meBody } from '../src/shell/__tests__/fake-fetch'
 import { workspace } from '../src/cloud/agents/__tests__/fixtures'
 import { home } from '../src/home/__tests__/fixtures'
 
+test('sign-in layout fits the viewport and product previews share the sign-in accent', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/me')) return route.fulfill({ status: 401, json: errorAnswer(401, 'unauthenticated').body })
+    if (path.endsWith('/auth/methods')) return route.fulfill({ json: { email: true, account: true } })
+    return route.fulfill({ json: {} })
+  })
+  await page.goto('/sign-in')
+  const email = page.locator('input[type=email]')
+  await email.fill('member@acme.test')
+  const submit = page.getByRole('button', { name: 'Continue', exact: true })
+  const accent = await submit.evaluate(el => getComputedStyle(el).backgroundColor)
+  const start = await email.boundingBox()
+  const tabs = page.getByRole('tab')
+  const gaps = await tabs.evaluateAll(elements => {
+    const boxes = elements.map(tab => tab.getBoundingClientRect())
+    return boxes.slice(1).map((box, i) => box.left - boxes[i]!.right)
+  })
+  expect(Math.min(...gaps)).toBeGreaterThan(0)
+  await tabs.first().focus()
+  for (const name of ['Cowork', 'Specs', 'Studio', 'Cowork']) {
+    const current = page.getByRole('tab', { name, selected: true })
+    await expect(current).toBeFocused()
+    await expect(current).toHaveCSS('background-color', accent)
+    await expect(page.getByRole('tabpanel', { name })).toBeVisible()
+    expect(await email.boundingBox()).toEqual(start)
+    await current.press('ArrowRight')
+  }
+  await expect(email).toHaveValue('member@acme.test')
+  for (const [width, height] of [[1536, 728], [1024, 600], [390, 844], [320, 568], [568, 320]] as const) {
+    await page.setViewportSize({ width, height })
+    await expect(submit).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('footer')).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => page.locator('main').evaluate(el =>
+      [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])).toEqual([0, 0])
+  }
+})
+
+test('account-only sign-in keeps work email first and offers both account choices', async ({ page }) => {
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/me')) return route.fulfill({ status: 401, json: errorAnswer(401, 'unauthenticated').body })
+    if (path.endsWith('/auth/methods')) return route.fulfill({ json: { email: false, account: true } })
+    return route.fulfill({ json: {} })
+  })
+  await page.goto('/sign-in')
+  const email = page.getByRole('textbox', { name: 'Work email' })
+  const submit = page.getByRole('button', { name: 'Continue with work email' })
+  await expect(page.locator('.auth-panel button')).toHaveText([
+    'Continue with work email', 'Continue with your Nexgile account', 'Use another account',
+  ])
+  for (const [width, height] of [[1536, 728], [390, 844], [568, 320]] as const) {
+    await page.setViewportSize({ width, height })
+    await expect(email).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('link', { name: 'Create your account' })).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('footer')).toBeInViewport({ ratio: 1 })
+  }
+  await submit.click()
+  await expect(email).toHaveAttribute('aria-invalid', 'true')
+})
+
 test('email sign-up, verification and required terms lead straight to Home, and one click to a personal Cowork composer', async ({ page }) => {
   const required = [{ document: 'terms', version: '2026-12-02', url: '/legal/terms' }]
   const personal = { ...ACME, personal: true, slug: 'personal-abcdefghijkl', name: 'Personal' }
@@ -59,7 +121,7 @@ test('email sign-up, verification and required terms lead straight to Home, and 
   await expect(page.locator('[data-auth-products] .auth-product strong')).toHaveText(['Cowork', 'Specs', 'Studio'])
   await expect(page.locator('input[type=email]')).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(page.getByText('New here? Start the same way.')).toBeVisible()
+  await expect(page.getByText('Use your work email to sign in or create an account.')).toBeVisible()
   await page.locator('input[type=email]').fill('new-member@acme.test')
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
@@ -73,6 +135,9 @@ test('email sign-up, verification and required terms lead straight to Home, and 
   await page.locator('form button[type=submit]').click()
   await expect(page).toHaveURL('/o/' + personal.slug + '/home')
   await expect(page.locator('[data-home-box] textarea')).toBeVisible()
+  const names = page.locator('[data-home-products] .home-product-name')
+  await expect(names).toHaveCount(3)
+  expect(await names.evaluateAll(items => new Set(items.map(el => getComputedStyle(el).color)).size)).toBe(1)
   expect(writes.filter(path => path.endsWith('/workspaces'))).toHaveLength(0)
   await page.locator('[data-product-link="agents"]').click()
   await expect(page).toHaveURL('/o/' + personal.slug + '/agents/open')

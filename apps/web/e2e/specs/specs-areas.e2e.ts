@@ -90,7 +90,7 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
   const page = supplier.page
   await openShown(page, team, base, page.locator('[data-project-parts="1"]'))
   await expect(page.locator('[data-project-parts]')).toContainText('Shipping')
-  expect((await projectTabs(page)).map(tab => tab.id)).toEqual(['specs', 'items', 'tests', 'features', 'knowledge', 'ask'])
+  expect((await projectTabs(page)).map(tab => tab.id)).toEqual(['specs', 'items', 'knowledge', 'tests', 'features', 'ask'])
   const main = page.getByRole('main')
   await expect(main.getByText('Ship faster').first()).toBeVisible()
   await expect(main.getByText('Smaller boxes').first()).toBeVisible()

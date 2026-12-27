@@ -5,14 +5,14 @@
  * lock and the banner follow). Opening Approve reads the approvals again too, and the dialog follows that read: typing
  * moves the document's revision, and no project event says so. Someone else's approval, reopen, suggestion, comment or open point (SPC-02's project
  * event stream) reads the approvals again too. The review bar's Approve, once nothing is left to review, opens the same dialog
- * (`useApproveRequest`). An approval brings the bar into sight: it says what comes next. A failed read shows its sentence with Retry; the rest of the page works without it.
+ * (`useApproveRequest`). An approval brings the bar into sight: it says what comes next. A failed read shows its sentence with Retry above the steps; the rest of the page works without it.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDate as formatDateIn } from '../../format'
 import { WORK_ITEM_STATUSES, type SpecPhase, type WorkItemStatus } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
@@ -24,6 +24,7 @@ import { RequestReviewDialog } from './RequestReviewDialog'
 import { SignReturn } from '../signatures/SignReturn'
 import { SendBackDialog } from './SendBackDialog'
 import { useApproveRequest, useSpecApprovals } from './store'
+import type { PlanPlace } from './SpecSteps'
 import { WorkflowBar } from './WorkflowBar'
 
 type Open = { action: StepAction; step: StepView } | { action: 'policy' } | null
@@ -55,7 +56,7 @@ function useSpecItems(client: SpecsClient, at: { orgId: string; projectId: strin
   return wanted ? items : null
 }
 
-export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, impactHref, contractHref, buildHref, sourcesHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
+export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, impactHref, contractHref, buildHref, plan, details, plain, without, sourcesHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
   client: SpecsClient
   orgId: string
   orgSlug: string
@@ -70,6 +71,12 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   contractHref(documentId: string): string
   /** The spec's work items (`WorkflowBar`). */
   buildHref?: string
+  /** The page of the spec's plan, the type and the features, and the steps of a Quick spec (`WorkflowBar`). */
+  plan?: PlanPlace | null
+  details?: ReactNode
+  without?: ReactNode
+  /** The header without the approvals, while they are read and when that failed. */
+  plain?: ReactNode
   /** The page of the sources to check (`WorkflowBar`). */
   sourcesHref?(documentId: string | null): string
   /** The document on the screen (`WorkflowBar`). */
@@ -138,8 +145,8 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   const bar = useRef<HTMLDivElement>(null)
   const items = useSpecItems(client, { orgId, projectId, specId }, buildHref !== undefined && state?.status === 'ready' && state.value.gated && !state.value.currentPhase, refreshKey)
   const target: ApprovalCallTarget = { client, orgId, specId }
-  if (!state || state.status === 'loading') return <SkeletonRows rows={2} label={t('specs.approvals.bar.loading')} />
-  if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void reload()} />
+  if (!state || state.status === 'loading') return <>{plain}<span role="status" className="sr-only">{t('specs.approvals.bar.loading')}</span></>
+  if (state.status === 'error') return <><SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void reload()} />{plain}</>
   const approvals = state.value
   const done = () => {
     setOpen(null)
@@ -159,6 +166,9 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         userId={userId}
         hrefOf={hrefOf}
         buildHref={buildHref}
+        plan={plan}
+        details={details}
+        without={without}
         sourcesHref={sourcesHref}
         items={items}
         shown={shown}

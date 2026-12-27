@@ -1,5 +1,5 @@
 /**
- * A spec opens at its text (#1324): the tabs of its documents come to the top when the first line would be below the window,
+ * A spec opens at its text (#1324): its steps come to the top when the first line would be below the window,
  * what loads above later does not push the text out again, and the page stays where a person puts it. The page is a fake: a
  * header of 57 px and a `main` that scrolls below it.
  */
@@ -12,15 +12,15 @@ const stops: Array<() => void> = []
 afterEach(() => stops.splice(0).forEach((stop) => stop()))
 const ticks = () => new Promise((done) => setTimeout(done, 250))
 
-/** A page whose tabs stand `above` px and whose first line stands `above + between` px below the top of `main`. */
-function page(above: number, between = 160) {
+/** A page whose steps stand `above` px and whose first line stands `above + between` px below the top of `main`. */
+function page(above: number, { between = 160, steps = false, line = true, width = 1280 } = {}) {
   const acts = new Map<string, () => void>()
   const at = { above, scroll: 0 }
-  const win = { innerHeight: WINDOW, getComputedStyle: () => ({ overflowY: 'auto' }) }
+  const win = { innerHeight: WINDOW, innerWidth: width, getComputedStyle: () => ({ overflowY: 'auto' }) }
   const document = { defaultView: win, body: null, addEventListener: (act: string, run: () => void) => acts.set(act, run), removeEventListener: (act: string) => acts.delete(act) }
   const main = { scrollHeight: 100_000, clientHeight: WINDOW - HEADER, parentElement: null, ownerDocument: document, getBoundingClientRect: () => ({ top: HEADER, bottom: WINDOW }), scrollBy: ({ top }: { top: number }) => { at.scroll = Math.max(0, at.scroll + top) } }
-  const element = (below: () => number) => ({ parentElement: main, ownerDocument: document, getBoundingClientRect: () => ({ top: HEADER + below() - at.scroll }) }) as unknown as Element
-  stops.push(openAtText(document as unknown as Document, () => element(() => at.above), () => element(() => at.above + between)))
+  const element = (below: () => number) => ({ parentElement: main, matches: (what: string) => steps && what === '.spec-steps', ownerDocument: document, getBoundingClientRect: () => ({ top: HEADER + below() - at.scroll }) }) as unknown as Element
+  stops.push(openAtText(document as unknown as Document, () => element(() => at.above), () => (line ? element(() => at.above + between) : null)))
   return { at, act: (name: string) => acts.get(name)?.() }
 }
 
@@ -30,7 +30,7 @@ describe('how far to scroll', () => {
     expect(scrollToText({ ...at, tabs: 400, line: 700 })).toBe(0)
     expect(scrollToText({ ...at, tabs: 400, line: null })).toBe(0)
   })
-  test('the tabs come to the top when it is below, or when the text that is loading would be', () => {
+  test('the steps come to the top when it is below, or when the text that is loading would be', () => {
     expect(scrollToText({ ...at, tabs: 1103, line: 1587 })).toBe(1103 - HEADER - 8)
     expect(scrollToText({ ...at, tabs: 800, line: null })).toBe(800 - HEADER - 8)
     // one line has to be seen whole
@@ -45,6 +45,14 @@ describe('opening a spec', () => {
   test('a short head stays, a long one is scrolled past', () => {
     expect(page(300).at.scroll).toBe(0)
     expect(page(1100).at.scroll).toBe(1100 - 8)
+  })
+
+  test('below the steps of a spec more comes before the text than below the controls of the editor, on a phone most', () => {
+    const loading = { steps: true, line: false }
+    expect(page(390, loading).at.scroll).toBe(0)
+    expect(page(450, loading).at.scroll).toBe(450 - 8)
+    expect(page(390, { ...loading, width: 390 }).at.scroll).toBe(390 - 8)
+    expect(page(450, { ...loading, steps: false }).at.scroll).toBe(0)
   })
 
   test('what loads above the text later does not push it out of the window again', async () => {

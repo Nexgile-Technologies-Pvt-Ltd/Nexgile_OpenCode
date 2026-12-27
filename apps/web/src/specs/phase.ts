@@ -34,6 +34,14 @@ export const TYPE_KEYS = {
   bugfix: 'specs.type.bugfix',
 } as const satisfies Record<Spec['type'], string>
 
+/** The documents as people call them: the steps of a spec's header. */
+export const DOCUMENT_NAME_KEYS = {
+  requirements: 'specs.approvals.document.requirements',
+  bugfix: 'specs.approvals.document.bugfix',
+  design: 'specs.approvals.document.design',
+  tasks: 'specs.approvals.document.tasks',
+} as const satisfies Record<SpecDocKind, string>
+
 /** The workflow as `@nexgile/spec-model` reads it (the API's has the same fields). */
 export function workflowState(spec: Pick<Spec, 'workflow'>): SpecWorkflowState {
   return spec.workflow as SpecWorkflowState

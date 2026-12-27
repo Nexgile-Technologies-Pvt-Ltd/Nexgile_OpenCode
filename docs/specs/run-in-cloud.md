@@ -56,7 +56,7 @@ sub-task by itself instead.
 
 ## Stories
 
-A story, which is a requirement of a spec, can be handed over as a whole from the spec's **Plan**, and up to 20 at once.
+A story, which is a requirement of a spec, can be handed over as a whole from the spec's **Build** step, and up to 20 at once.
 
 - **One run for each story.** It does the tasks of the story that are left, in their order, and opens one pull request. The
   first of them stands for the story: the pull request's title starts with its key, and its brief is about the story,

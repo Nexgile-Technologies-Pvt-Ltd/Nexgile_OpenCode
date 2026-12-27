@@ -170,7 +170,7 @@ export function TransportConnectionBanner({
     ? 'border-destructive/30 bg-destructive/10 text-destructive'
     : copy.tone === 'warning'
       ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-      : 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+      : 'border-accent/30 bg-accent-tint text-accent'
 
   return (
     // Its ends clear the window's own controls (macOS traffic lights, Windows caption buttons), and it drags the

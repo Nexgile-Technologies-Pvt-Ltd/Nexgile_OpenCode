@@ -126,7 +126,7 @@ second start.
 ### In the cloud
 
 **Continue in the web app** opens the web app in your browser, where you choose the workspace and the limit in dollars
-before anything starts: the story's **Plan** page with the story chosen, or the item's page with its **Run in the
+before anything starts: the spec's **Build** page with the story chosen, or the item's page with its **Run in the
 cloud** open. The desktop app starts nothing by itself. **Refresh** shows the run once it started. See
 [Run in the cloud](../specs/run-in-cloud.md).
 

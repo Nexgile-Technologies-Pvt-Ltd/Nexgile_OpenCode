@@ -5,7 +5,7 @@ that code: which programs write and read what the spec changes, which routes, jo
 rest on that code, and who else works on it. The answer is kept as a report, so the approval meeting talks about the same
 list.
 
-You find it on the **Impact** tab of a spec, after its documents. **Look at what it touches** makes the first report, which
+You find it under **Impact** on the page of a spec, below its steps. **Look at what it touches** makes the first report, which
 takes a few seconds. The sentence on top has the numbers: "Touches 14 files in 3 modules, 2 routes and 6 rules. No test was
 found for 2 of these rules." Below it are the starting points, what could not be looked at, and the entries in groups, 50 of a group
 at a time.

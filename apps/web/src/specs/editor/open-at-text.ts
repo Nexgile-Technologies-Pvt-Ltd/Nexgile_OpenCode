@@ -1,18 +1,21 @@
 /**
- * Opening a document at its text (#1324): the title, the phases, the repositories and the pages a spec is published to fill
- * the first screen and more, so whoever opened a document saw no line of it; on a phone that is so for a design and a
- * feature too. When the text would be below the window, the page opens with what stands right above it (the tabs of the
- * documents, or the controls of the editor) at the top. What is further up keeps loading for a while and moves the text,
+ * Opening a document at its text (#1324): the title, the steps, the repositories and the pages a spec is published to can
+ * fill the first screen, above all on a phone, so whoever opened a document saw no line of it; on a phone that is so for a
+ * design and a feature too. When the text would be below the window, the page opens with what stands above it (the steps
+ * of the spec, or the controls of the editor) at the top. What is further up keeps loading for a while and moves the text,
  * so the place is held until the person does something. A link to a place in the text goes there instead.
  */
 import { useEffect, type RefObject } from 'react'
 import { ACTS, OPENING_MS } from './reveal'
 
 const LOOK_MS = 100
-/** The room above the tabs. */
+/** The room above the steps. */
 const GAP = 8
-/** What stands between the tabs and the first line while the text is still loading: the controls of the editor. */
+/** What stands before the first line while the text is still loading: the controls of the editor. */
 const BEFORE_TEXT = 240
+/** The same below the steps of a spec: what the open one waits for and what can be done with the spec come before the controls. */
+const BELOW_STEPS = { wide: 380, narrow: 540 }
+const NARROW = 700
 /** How much of the first line has to be in the window. */
 const LINE = 24
 
@@ -25,13 +28,13 @@ export function scrollerOf(element: Element): HTMLElement | null {
   return null
 }
 
-/** How far to scroll so that the text is seen: 0 when its first line is in the window, else what brings the tabs to the top. */
-export function scrollToText(at: { top: number; bottom: number; tabs: number; line: number | null }): number {
-  const line = at.line ?? at.tabs + BEFORE_TEXT
+/** How far to scroll so that the text is seen: 0 when its first line is in the window, else what brings the place above it to the top. */
+export function scrollToText(at: { top: number; bottom: number; tabs: number; line: number | null }, before = BEFORE_TEXT): number {
+  const line = at.line ?? at.tabs + before
   return line >= at.top && line + LINE <= at.bottom ? 0 : Math.round(at.tabs - at.top - GAP)
 }
 
-/** Opens the page with `place` (what stands right above the text) at the top, and holds it there while the page loads. Returns what ends it. */
+/** Opens the page with `place` (what stands above the text) at the top, and holds it there while the page loads. Returns what ends it. */
 export function openAtText(page: Document, place: () => Element | null, firstLine: () => Element | null): () => void {
   const win = page.defaultView
   const look = () => {
@@ -39,7 +42,8 @@ export function openAtText(page: Document, place: () => Element | null, firstLin
     if (!win || !top) return
     const scroller = scrollerOf(top)
     const box = scroller?.getBoundingClientRect() ?? { top: 0, bottom: win.innerHeight }
-    const by = scrollToText({ top: Math.max(0, box.top), bottom: Math.min(win.innerHeight, box.bottom), tabs: top.getBoundingClientRect().top, line: firstLine()?.getBoundingClientRect().top ?? null })
+    const before = top.matches('.spec-steps') ? (win.innerWidth < NARROW ? BELOW_STEPS.narrow : BELOW_STEPS.wide) : BEFORE_TEXT
+    const by = scrollToText({ top: Math.max(0, box.top), bottom: Math.min(win.innerHeight, box.bottom), tabs: top.getBoundingClientRect().top, line: firstLine()?.getBoundingClientRect().top ?? null }, before)
     if (by !== 0) (scroller ?? win).scrollBy({ top: by, behavior: 'instant' })
   }
   const stop = () => {
@@ -54,29 +58,23 @@ export function openAtText(page: Document, place: () => Element | null, firstLin
   return stop
 }
 
-/** The page at its top again: the phases and the details of the spec. */
-export function toTop(from: Element): void {
-  const scroller = scrollerOf(from) ?? from.ownerDocument.defaultView
-  scroller?.scrollTo({ top: 0 })
-}
-
 /**
- * `openAtText` for each `shown` document of a page (`around`): its documents' tabs come to the top, or the controls of the
- * editor where there are none. Not for an address that names a place of its own.
+ * `openAtText` for each `shown` document of a page (`around`): the steps in the page's header come to the top, or the
+ * controls of the editor where there are none. Not for an address that names a place of its own.
  */
 export function useOpenAtText(around: RefObject<HTMLElement | null>, shown: string | null): void {
   useEffect(() => {
     if (!shown || window.location.hash || window.location.search) return
-    const find = (what: string) => around.current?.querySelector(what) ?? null
-    return openAtText(document, () => find('[data-spec-documents], [data-spec-editor]'), () => find('.ProseMirror > *'))
+    const find = (what: string) => (around.current?.closest('[data-project-page]') ?? around.current)?.querySelector(what) ?? null
+    return openAtText(document, () => find('.spec-steps, [data-spec-documents], [data-spec-editor]'), () => find('.ProseMirror > *'))
   }, [shown, around])
 }
 
-/** On a phone the tabs are one line that moves sideways: the one that is open is in sight there. `count`: how many there are. */
+/** On a phone the links below the steps are one line that moves sideways: the one that is open is in sight there. `count`: how many there are. */
 export function useCurrentTabInSight(tabs: RefObject<HTMLElement | null>, shown: string | null, count: number): void {
   useEffect(() => {
     const current = shown ? tabs.current?.querySelector('[aria-current]') : null
-    const line = current?.closest('ul')
+    const line = tabs.current
     if (!current || !line) return
     const [tab, box] = [current.getBoundingClientRect(), line.getBoundingClientRect()]
     if (tab.left < box.left || tab.right > box.right) line.scrollLeft += tab.left - box.left
