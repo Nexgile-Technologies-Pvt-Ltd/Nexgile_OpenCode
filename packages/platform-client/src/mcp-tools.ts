@@ -3752,6 +3752,8 @@ const GetSpecImpactOutput = z.strictObject({
       /** What it started from: names a person added, the code of rules, files the design names. */
       starts: z.array(ImpactStart.pick({ origin: true, name: true, repository: true, state: true, risk: true }).extend({ rule: z.string().nullable() })).max(SPECS_MCP_LIMITS.impactStarts),
       startsTotal: z.number().int().min(0),
+      /** The entries that nobody marked as they are now, of those the person may open: the number of the Impact tab and of the Approve dialog. */
+      open: z.number().int().min(0),
       groups: z.array(
         z.strictObject({
           group: z.enum(IMPACT_GROUPS),
@@ -3774,6 +3776,9 @@ const GetSpecImpactOutput = z.strictObject({
                 /** The key of its project, when that is another one. */
                 project: z.string().nullable(),
                 tested: z.boolean().nullable(),
+                /** How many people marked the entry, as it is now, as looked at and as not affected. Both 0: it is open. */
+                lookedAt: z.number().int().min(0),
+                notAffected: z.number().int().min(0),
                 /** IMP-2: the work item that holds how a rule behaves today, and the files of its tests. */
                 heldBy: ImpactHold.pick({ item: true, status: true, tests: true }).nullable(),
               }),

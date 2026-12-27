@@ -51,12 +51,24 @@ export const startsText = (starts: readonly Pick<ImpactStart, 'name' | 'state' |
 /** IMP-7: what a person said of what looks wrong. */
 const ODDITY_WORDS: Record<string, string> = { keep: 'Kept on purpose', fix: 'To be fixed', unknown: 'Nobody knows yet' }
 
+/** How many people marked an entry as it is now. Who they are and why one is not affected is on the page, not here. */
+const marksOf = (e: ImpactEntry): { lookedAt: number; notAffected: number } => {
+  const now = e.marks.filter((m) => !m.isChanged)
+  return { lookedAt: now.filter((m) => m.mark === 'looked_at').length, notAffected: now.filter((m) => m.mark === 'not_affected').length }
+}
+
+const marksText = (e: ImpactEntry): string => {
+  const { lookedAt, notAffected } = marksOf(e)
+  if (lookedAt + notAffected === 0) return ' [open: nobody looked at it]'
+  return ` [${[...(lookedAt > 0 ? [`looked at by ${lookedAt}`] : []), ...(notAffected > 0 ? [`not affected, says ${notAffected}`] : [])].join('; ')}]`
+}
+
 const lineOf = (e: ImpactEntry): string => {
   const place = e.file ? `${e.repository ? `${e.repository}: ` : ''}${e.file}${e.line === null ? '' : `:${e.line}`}` : null
   const odd = e.target?.kind === 'open_point' ? e.target : null
   const about = [`${words(e.how)}${e.through ? ` ${oneLine(e.through)}` : ''}`, `${e.steps} step${e.steps === 1 ? '' : 's'}`, ...(e.in ? [`${odd ? 'relied on by' : 'in'} ${oneLine(e.in)}`] : []), ...(e.project ? [`project ${e.project.key}`] : []), ...(e.tested === false ? ['no test'] : []), ...(e.hold ? [`today's behaviour held by ${e.hold.item}, ${words(e.hold.status)}`] : [])]
-  if (odd) return `- ${ODDITY_WORDS[e.what] ?? 'Not decided yet'}: ${odd.number === null ? '' : `${openPointKey(odd.number)}, `}**${oneLine(e.name)}** (${about.join(', ')})${place ? ` ${place}` : ''}`
-  return `- ${e.what ? `${words(e.what)} ` : ''}**${oneLine(e.name)}** (${about.join(', ')})${place ? ` ${place}` : ''}`
+  if (odd) return `- ${ODDITY_WORDS[e.what] ?? 'Not decided yet'}: ${odd.number === null ? '' : `${openPointKey(odd.number)}, `}**${oneLine(e.name)}** (${about.join(', ')})${place ? ` ${place}` : ''}${marksText(e)}`
+  return `- ${e.what ? `${words(e.what)} ` : ''}**${oneLine(e.name)}** (${about.join(', ')})${place ? ` ${place}` : ''}${marksText(e)}`
 }
 
 export const getSpecImpactTool = defineSpecsTool('get_spec_impact', async (deps, input, ctx) => {
@@ -92,9 +104,10 @@ export const getSpecImpactTool = defineSpecsTool('get_spec_impact', async (deps,
       missing: report.missing,
       starts: report.starts.slice(0, SPECS_MCP_LIMITS.impactStarts).map((s) => ({ origin: s.origin, name: s.name, repository: s.repository, state: s.state, rule: s.rule && (s.rule.ref ?? s.rule.text), risk: s.risk })),
       startsTotal: report.starts.length,
+      open: report.open,
       groups: groups.map(({ entries, ...g }) => ({
         ...g,
-        entries: entries.map((e) => ({ name: e.name, what: e.what, how: e.how, steps: e.steps, in: e.in, through: e.through, repository: e.repository, file: e.file, line: e.line, url: e.url, project: e.project?.key ?? null, tested: e.tested, heldBy: e.hold && { item: e.hold.item, status: e.hold.status, tests: e.hold.tests } })),
+        entries: entries.map((e) => ({ name: e.name, what: e.what, how: e.how, steps: e.steps, in: e.in, through: e.through, repository: e.repository, file: e.file, line: e.line, url: e.url, project: e.project?.key ?? null, tested: e.tested, ...marksOf(e), heldBy: e.hold && { item: e.hold.item, status: e.hold.status, tests: e.hold.tests } })),
       })),
     },
     apis,
@@ -104,9 +117,12 @@ export const getSpecImpactTool = defineSpecsTool('get_spec_impact', async (deps,
     return { result, text: [`What ${oneLine(read.spec.title)} touches is not known. ${wait}`, ...apisText(apis)].join('\n') }
   }
   const { counts: n } = report
+  // what the person may open: only that can be marked, and only that is counted as open
+  const listed = IMPACT_GROUPS.reduce((sum, g) => sum + report.groups[g].total - report.groups[g].hidden, 0)
   const tests = n.rulesWithoutTest === null ? '' : ` (no test was found for ${n.rulesWithoutTest} of them${n.rulesTestUnknown ? `, and for ${n.rulesTestUnknown} it is not known` : ''})`
   const text = [
     `${oneLine(read.spec.title)} touches ${n.files} files in ${n.modules} folders, ${n.routes} routes, ${n.jobs} jobs and ${n.rules} rules${tests}. Looked at on ${report.finishedAt.slice(0, 10)}${report.old ? `, and old since: ${report.old.why.join(', ')} changed` : ''}.`,
+    ...(listed === 0 ? [] : [`${report.open === 0 ? 'Every entry was looked at: somebody marked each one as it is now.' : `${report.open} ${report.open === 1 ? 'entry is' : 'entries are'} open: nobody marked ${report.open === 1 ? 'it' : 'them'} as looked at or as not affected yet.`} Who marked an entry, and why one is not affected, is on the page: ${result.url}`]),
     ...(report.missing.length > 0 ? [`Not looked at: ${report.missing.map((m) => `${words(m.reason)}${m.repository ? ` (${m.repository})` : ''}`).join('; ')}.`] : []),
     ...(result.report!.starts.length > 0 ? [startsText(report.starts.slice(0, SPECS_MCP_LIMITS.impactStarts), report.starts.length)] : ['It starts from nothing: the spec changes no rule with evidence in the code, its design names no file, and nobody added a name.']),
     ...groups.flatMap((g) => [`${GROUP_NAMES[g.group]} (${g.total}):`, ...g.entries.map(lineOf), ...(g.hidden > 0 ? [`- ${g.hidden} more that you cannot open`] : []), ...(g.total - g.hidden > g.entries.length ? [`- ${g.total - g.hidden - g.entries.length} more${input.group ? '' : `: call again with group ${g.group}`}`] : [])]),

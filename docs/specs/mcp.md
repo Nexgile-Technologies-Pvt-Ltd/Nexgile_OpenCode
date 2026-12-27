@@ -890,7 +890,9 @@ the newest report a person had made. `project` and `spec` (slug or id), with `or
 `report` is null before the first one. It has `lookedAt`, `old` (what changed since: `starts`, `design`, `files`,
 `commits`; empty when nothing did), the `counts` of the sentence on top, what is `missing` and why, the first 50 of what it
 `starts` from, and its `groups`: the first 15 entries of each, up to 200 with `group`. An entry has its `name`, `what` it
-is, `how` it was found, over how many `steps`, and its place. A rule also has `tested` (null when nobody knows it) and
+is, `how` it was found, over how many `steps`, and its place, and how many people marked it as it is now: `lookedAt` and
+`notAffected` (both 0: the entry is open). `open` counts the entries nobody marked yet, the number of the Impact tab and of
+the Approve dialog. Who marked an entry, and the reason for "not affected", are a person's words and stay on the page. A rule also has `tested` (null when nobody knows it) and
 `heldBy`: the work `item` that holds how it behaves today, its `status`, and the files of its `tests`
 ([hold-behavior.md](hold-behavior.md)). An entry of `oddities` (IMP-7, [oddities.md](oddities.md)) is something that looks wrong and
 that somebody may rely on: `what` is `keep`, `fix`, `unknown` or empty (nobody decided), `in` who relies on it. `looking` says that a new report is being worked out.
@@ -2602,6 +2604,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (#1118):** a list that is asked for by its name and not found: the tools for demands say that the project has a list
   for named people when it has one, and tell the agent to say which list it answers from instead. The agent answered about
   another regulation as if it were the one that was named.
+- **2026-12 (#1118):** `get_spec_impact` answers `open` and, for each entry, `lookedAt` and `notAffected`. Asked how much of a
+  report was looked at, the agent had only the entries and said "0 open entries" of a report in which it saw no mark.
 - **2026-12 (#1118):** `list_demands` answers, for a regulation, `controls` and each demand's `control`: the state the product
   works out and why. It gave only the answer state of a demand, which nobody types for a control, so the agent said "covered and
   proved: none" of a list with proved controls. Its description says "state" instead of "answer state".
