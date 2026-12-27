@@ -1,0 +1,7 @@
+id: last-thursday
+title: A question, with a day in words
+workflow: leave
+input: { requestId: l-11, today: 2027-05-03, left: 20, message: "I am away on the last Thursday of this month, is that fine?" }
+expect:
+  result: agreed
+  output: ["${output.from} == 2027-05-27", "${output.days} == 1"]

@@ -2670,6 +2670,16 @@
    "minutes": 14
   },
   {
+   "id": "JRN-005",
+   "area": "journeys",
+   "kind": "Usability",
+   "priority": "P0",
+   "title": "The whole way with nothing but browsers",
+   "steps": "Three people, each in a window of their own. The editor takes \"Leave request\" out of the app store. An admin approves the business map. The editor runs the tests in the Runtime and asks for a release. The admin reads and approves it. The owner enters the public key of the company, loads what has to be signed, and enters the signature. In the Console, the owner installs and activates it. The admin starts two requests by hand: a week in summer, and three weeks. The second one waits in the inbox of the manager.",
+   "expected": "Every step works with what stands on the pages. The week is agreed at once. The three weeks wait for the manager and end with their answer. No page has an error of its program.",
+   "minutes": 9.5
+  },
+  {
    "id": "KIT-001",
    "area": "kit",
    "kind": "Function",
@@ -8012,6 +8022,13 @@
    "at": "2026-12-27T06:20:50.073Z"
   },
   {
+   "id": "JRN-005",
+   "status": "pass",
+   "actual": "tests and request in 76 s. \"You are away from 2027-07-05 to 2027-07-09, which are 5 days. There are enough days left, and it is early enough.\" \"You are away from 2027-08-02 to 2027-08-20. Your manager agrees.\"",
+   "ms": 100600,
+   "at": "2026-12-27T06:57:20.211Z"
+  },
+  {
    "id": "KIT-001",
    "status": "pass",
    "actual": "8 files, signed and checked",
@@ -10065,9 +10082,9 @@
   {
    "id": "STO-106",
    "status": "pass",
-   "actual": "30 of 30 runs of 10 tests passed",
-   "ms": 85823,
-   "at": "2026-12-26T23:11:21.411Z"
+   "actual": "33 of 33 runs of 11 tests passed",
+   "ms": 8304,
+   "at": "2026-12-27T06:59:54.906Z"
   },
   {
    "id": "STO-107",

@@ -4,16 +4,18 @@
  */
 import { filesOfReady } from '@nexgile/agent-spec/app-store'
 import type { StudioAgentList, StudioRelease } from '@nexgile/platform-client'
+import type { Page } from 'playwright'
 import { needsAssistant, talk, talkAfter, type Conversation } from '../assistant.ts'
 import { invoice, refundsOf, until } from '../bench.ts'
+import { goTo, inWindow } from '../browser.ts'
 import { good, inFolder, put, refused } from '../command.ts'
-import { refusal, viewer } from '../people.ts'
-import { approve, approveMap, ask, asking, boss, change, fileOf, newest, numbered, publicKeyOf, signHere, step, writer } from '../releasing.ts'
-import { areaPath, operator, runToEnd, visitor, type RunPage, type Said, type Visitor } from '../runtime.ts'
+import { refusal, viewer, type Person } from '../people.ts'
+import { alone, approve, approveMap, ask, asking, boss, change, fileOf, newest, nextKey, numbered, publicKeyOf, second, signHere, step, studioKey, writer } from '../releasing.ts'
+import { areaPath, eventsOf, operator, runToEnd, visitor, type RunPage, type Said, type Visitor } from '../runtime.ts'
 import { must, same, short, type Kind, type Priority, type Scenario } from '../scenario.ts'
 import { textsOf } from '../shelf.ts'
-import { project, studio, type TextFile } from '../studio.ts'
-import { needsModel, testProject, type Report } from '../tries.ts'
+import { at, cleanLater, ORG, project, studio, type TextFile } from '../studio.ts'
+import { needsModel, RUNTIME, testProject, type Report } from '../tries.ts'
 
 const row = (id: string, kind: Kind, priority: Priority, title: string, steps: string, expected: string, run: () => Promise<string>, minutes = 9, needs: Scenario['needs'] = needsModel): Scenario =>
   ({ id, area: 'journeys', kind, priority, title, steps, expected, run, needs, minutes })
@@ -212,4 +214,147 @@ const refund: Scenario[] = [
   }, 14),
 ]
 
-export default [...refund] satisfies Scenario[]
+// ── the same way in browsers ─────────────────────────────────────────────────
+
+const HOME = `/o/${ORG}/studio`
+const main = (page: Page) => page.locator('main')
+/** Goes through everything on the business map that waits for this person. */
+async function approveAll(page: Page, path: string): Promise<number> {
+  await goTo(page, `${path}/map`)
+  await page.locator('[data-map-total]').waitFor()
+  const begin = page.locator('[data-map-begin]')
+  if ((await begin.count()) === 0) return 0
+  await begin.click()
+  for (let done = 0; ; done++) {
+    const entry = page.locator('[data-map-entry]'), end = page.locator('[data-map-start]')
+    await entry.or(end).first().waitFor()
+    if (await end.isVisible()) return done
+    const key = await entry.getAttribute('data-map-entry')
+    await page.locator('[data-decide="approve"]').click()
+    await page.locator(`[data-map-entry="${key}"]`).waitFor({ state: 'detached' })
+  }
+}
+const stateOnPage = (page: Page, state: string) => page.locator(`article[data-release][data-state="${state}"]`).waitFor()
+/** The Console takes no press in the first moment of a page. */
+const pressInConsole = async (page: Page, name: string | RegExp) => {
+  await page.waitForTimeout(900)
+  await main(page).getByRole('button', { name, exact: typeof name === 'string' }).first().click()
+}
+
+const byHand: Scenario[] = [
+  row('JRN-005', 'Usability', 'P0', 'The whole way with nothing but browsers', 'Three people, each in a window of their own. The editor takes "Leave request" out of the app store. An admin approves the business map. The editor runs the tests in the Runtime and asks for a release. The admin reads and approves it. The owner enters the public key of the company, loads what has to be signed, and enters the signature. In the Console, the owner installs and activates it. The admin starts two requests by hand: a week in summer, and three weeks. The second one waits in the inbox of the manager.', 'Every step works with what stands on the pages. The week is agreed at once. The three weeks wait for the manager and end with their answer. No page has an error of its program.', async () => {
+    const title = `Leave ${Date.now().toString(36)}`, wrong: string[] = []
+    const window = async <T>(who: Person | Visitor, work: (page: Page) => Promise<T>): Promise<T> => inWindow(who, async (one) => {
+      const answer = await work(one.page)
+      wrong.push(...one.wrong)
+      return answer
+    })
+    const path = await window(await writer(), async (page) => {
+      await goTo(page, `${HOME}/store`)
+      await page.locator('[data-find-store]').fill('leave')
+      await page.locator('[data-store-shelf="ready"] [data-store-card]').getByRole('link', { name: 'Leave request' }).click()
+      await page.locator('[data-store-use]').click()
+      await page.getByRole('dialog').getByRole('textbox').first().fill(title)
+      await page.keyboard.press('Enter')
+      await page.waitForURL(/\/studio\/projects\/[0-9a-f-]{36}$/)
+      await page.locator('[data-workflow-canvas]').waitFor()
+      return new URL(page.url()).pathname
+    })
+    const id = path.split('/').at(-1)!
+    cleanLater(id)
+    const approved = await window(await second(), (page) => approveAll(page, path))
+    must(approved > 0, 'nothing on the business map waited for the admin')
+    await window(await boss(), (page) => approveAll(page, path))
+
+    const tests = await window(await writer(), async (page) => {
+      await goTo(page, `${path}/releases`)
+      const run = page.locator('[data-run-tests]'), place = run.getByRole('combobox')
+      await place.selectOption({ label: await place.locator('option').filter({ hasText: new RegExp(`${RUNTIME}.*\\b${PROOF}\\b`) }).first().innerText() })
+      const started = performance.now()
+      await run.getByRole('button').click()
+      await page.locator('[data-test-report]').waitFor({ timeout: 270_000 })
+      same(await page.locator('[data-test-report]').getAttribute('data-test-report'), 'passed', 'the report on the page')
+      await page.locator('[data-release-words="ask"]').fill('Our people ask for their holidays with it.')
+      await page.locator('[data-ask-form="real"]').getByRole('button').click()
+      await stateOnPage(page, 'asked')
+      return performance.now() - started
+    })
+    await window(await second(), async (page) => {
+      await goTo(page, `${path}/releases`)
+      await page.locator('[data-open-request] [data-open-release]').click()
+      await page.locator('[data-release-words="review"]').fill('I read the flow and the tests.')
+      await page.locator('[data-approve]').click()
+      await stateOnPage(page, 'approved')
+    })
+    await alone(async () => {
+      const key = await nextKey()
+      try {
+        await window(await boss(), async (page) => {
+          await goTo(page, `${path}/releases?page=key`)
+          await page.locator('[data-key-page]').waitFor()
+          // where there is a key, the form for another one is folded away
+          const another = page.locator('[data-replace-key] > summary')
+          if ((await another.count()) > 0) await another.click()
+          await page.locator('[data-held-by-choice="customer"]').check()
+          await page.locator('[data-set-key]').getByRole('textbox').first().fill(key.name)
+          await page.locator('textarea[data-public-key]').fill(key.publicKey)
+          await page.locator('[data-set-key] button[type="submit"]').click()
+          await page.locator('[data-key-page="customer"]').waitFor()
+          await goTo(page, `${path}/releases`)
+          await page.locator('[data-open-request] [data-open-release]').click()
+          const [loaded] = await Promise.all([page.waitForEvent('download'), page.locator('[data-load-to-sign]').click()])
+          await page.locator('[data-signature]').fill(await key.signs(await Bun.file(await loaded.path()).bytes()))
+          await page.locator('[data-sign-release]').click()
+          await stateOnPage(page, 'published')
+        })
+      } finally {
+        await studioKey()
+      }
+    })
+    const { releases: [signed] } = await (await boss()).take<{ releases: StudioRelease[] }>(await at(id, '/releases'))
+    await heardOf(LIVE, signed!.digest)
+    const called = `${signed!.package} ${signed!.version}`
+    await window(await operator(), async (page) => {
+      await goTo(page, `/areas/${LIVE}/releases`)
+      await pressInConsole(page, `Install ${called} from Studio`)
+      const { installed } = await until('it is installed', async () => { const one = await heardOf(LIVE, signed!.digest); return one.installed && { installed: one.installed } }, 30_000)
+      await goTo(page, `/areas/${LIVE}/releases/${installed.id}`)
+      await pressInConsole(page, `Activate ${signed!.version}`)
+      const box = page.getByRole('dialog')
+      await box.getByRole('textbox').first().fill('It passed its tests.')
+      await page.waitForTimeout(900)
+      await box.getByRole('button', { name: 'Activate now' }).click()
+      await box.waitFor({ state: 'detached' })
+      must(!(await main(page).innerText()).includes('may not use yet'), 'it says that a system is missing, and it needs none')
+    })
+    const start = async (page: Page, requestId: string, message: string): Promise<string> => {
+      await goTo(page, `/areas/${LIVE}/starts/${signed!.package}.leave.by-hand`)
+      await page.getByLabel('Number of the request').fill(requestId)
+      await page.getByLabel('The day on which it was written').fill('2027-05-03')
+      await page.getByLabel('Days that this person has left').fill('24')
+      await page.getByLabel('What the person writes').fill(message)
+      await pressInConsole(page, 'Start the run')
+      await page.waitForURL(/\/runs\/[0-9a-f-]{36}$/)
+      return page.url().split('/').at(-1)!
+    }
+    const [week, long] = await window(await colleague(), async (page) => {
+      const ids = [await start(page, `${title} 1`, 'Hello, I would like to be on holiday from 5 July until 9 July. Thank you, Jo'), await start(page, `${title} 2`, 'Hello, I would like to be on holiday from 2 August until 20 August, we fly to our family. Thank you, Jo')] as const
+      await until('the manager is asked', async () => (await look(ids[1])).waitsFor[0], 60_000)
+      await goTo(page, `/areas/${LIVE}/inbox/${(await look(ids[1])).waitsFor[0]!.id}`)
+      must(/2027-08-02.*2027-08-20|2 August|Aug/i.test(await main(page).innerText()), `the question does not name the days: ${short(await main(page).innerText())}`)
+      await main(page).getByRole('radio', { name: 'Yes' }).check()
+      await pressInConsole(page, 'Send the answer')
+      return ids
+    })
+    const results = await Promise.all([week, long].map(async (run) => {
+      same((await runToEnd(LIVE, run)).state, 'done', 'the run')
+      return (await eventsOf(LIVE, run)).findLast(({ event }) => event.type === 'step.finished' && event.output?.result)?.event.output.message as string
+    }))
+    must(/5 days/.test(results[0]!), `the week: ${results[0]}`)
+    must(/manager agrees/.test(results[1]!), `the three weeks: ${results[1]}`)
+    same(wrong, [], 'errors in the windows')
+    return `tests and request in ${(tests / 1000).toFixed(0)} s. "${results[0]}" "${results[1]}"`
+  }, 9.5),
+]
+
+export default [...refund, ...byHand] satisfies Scenario[]
