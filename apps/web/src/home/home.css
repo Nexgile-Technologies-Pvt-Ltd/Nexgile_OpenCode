@@ -249,8 +249,9 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 38%, va
   .home-rest li, .home-setup > ul li { flex-wrap: wrap; }
   .home-rest li > span:nth-child(2) { flex-basis: calc(100% - 3.5rem); }
   .home-setup > ul li > span:nth-child(2) { flex-basis: calc(100% - 4rem); }
-  .home-rest li > .home-act { margin-inline-start: 3rem; }
-  .home-setup > ul .home-act { margin-inline-start: 3.375rem; }
+  /* long words, or wide letters, take a second line instead of leaving the window */
+  .home-rest li > .home-act { max-width: calc(100% - 3rem); margin-inline-start: 3rem; }
+  .home-setup > ul .home-act { max-width: calc(100% - 3.375rem); margin-inline-start: 3.375rem; }
   .home-work li { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
   .home-work li .home-act { width: 100%; }
   .home-setup-side { align-items: start; padding: 1.25rem 1.125rem; gap: 1rem; }

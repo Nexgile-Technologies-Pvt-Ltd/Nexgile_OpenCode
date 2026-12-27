@@ -76,7 +76,8 @@ test('email sign-up, verification and required terms lead straight to Home, and 
   expect(writes.filter(path => path.endsWith('/workspaces'))).toHaveLength(0)
   await page.locator('[data-product-link="agents"]').click()
   await expect(page).toHaveURL('/o/' + personal.slug + '/agents/open')
-  await expect(page.getByRole('textbox', { name: /Describe what/ })).toBeVisible()
+  // The first look at Cowork loads its code, which takes the development server long beside another test
+  await expect(page.getByRole('textbox', { name: /Describe what/ })).toBeVisible({ timeout: 60_000 })
   await expect(page.locator('[data-product-nav] a')).toHaveText(['Home', 'Cowork', 'Specs', 'Studio'])
   for (const width of [320, 390, 720, 1024, 1536]) {
     await page.setViewportSize({ width, height: 860 })
@@ -175,7 +176,7 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
   const documentStart = await page.evaluate(() => performance.timeOrigin)
   await page.getByRole('link', { name: 'Cowork', exact: true }).click()
   const app = page.locator('[data-workspace-app]')
-  await expect(app).toBeVisible()
+  await expect(app).toBeVisible({ timeout: 60_000 })
   await expect(app.getByRole('heading', { name: 'What should we work on?' })).toBeVisible()
   const composer = app.getByRole('textbox', { name: 'Describe what you’d like to work on' })
   await expect(composer).toBeVisible()
