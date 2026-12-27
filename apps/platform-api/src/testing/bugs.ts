@@ -548,7 +548,10 @@ export function startTestBugs(deps: TestBugsEnv): () => void {
 
 // ---- comments ----
 
-/** A comment on a bug: TST-1's comment rules (no credential, 10 mentions of people who may read the tests, 30 a minute). */
+/**
+ * A comment on a bug: TST-1's comment rules (no credential, 10 mentions of people who may read the tests, 30 a minute),
+ * and each person mentioned is told (`specs.test_bug.mentioned`).
+ */
 export async function addTestBugComment(tx: OrgTx, env: TestsEnv, actor: TestsActor, bugId: string, input: { body: string }): Promise<CommentRow> {
   const { body, mentions } = await checkTestComment(tx, env, actor, input, { kind: 'bug', id: bugId })
   const row = await readBug(tx, bugId, { forUpdate: true })
@@ -571,5 +574,22 @@ export async function addTestBugComment(tx: OrgTx, env: TestsEnv, actor: TestsAc
     data: { projectId: row.projectId, bugId: row.id, bug: testBugKey(row.number), commentId: id, source: actor.source, body_chars: [...body].length, mentions: mentions.length },
     meta: actor.meta,
   })
-  return { id, authorUserId: actor.userId, authorName: await displayName(tx, actor.userId), source: actor.source, sourceRef: clientRefOf(actor), body, mentions, createdAt: at }
+  const authorName = await displayName(tx, actor.userId)
+  // as on a test case: each person mentioned is told, once in a few minutes, and never the one who wrote the comment
+  const others = mentions.filter((m) => m !== actor.userId)
+  if (env.notifier && others.length > 0) {
+    const projectKey = await projectKeyOf(tx, row.projectId)
+    const window = Math.floor(env.now() / NOTIFY_WINDOW_MS)
+    for (const userId of others) {
+      await env.notifier.notify(tx, {
+        type: 'specs.test_bug.mentioned',
+        orgId: tx.orgId,
+        recipients: [userId],
+        payload: { projectId: row.projectId, projectKey, bugId: row.id, bugKey: testBugKey(row.number), actorName: authorName },
+        actorId: actor.userId,
+        dedupeKey: `test-bug:${row.id}:mentioned:${userId}:${window}`,
+      })
+    }
+  }
+  return { id, authorUserId: actor.userId, authorName, source: actor.source, sourceRef: clientRefOf(actor), body, mentions, createdAt: at }
 }

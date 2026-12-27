@@ -489,6 +489,10 @@ describe('organisation detail', () => {
     expect(assigned.subject).toBe('Dana Owner assigned TC-7 to you')
     expect(assigned.text).toContain('/o/acme/specs/NEX/tests/cases/7')
     expect(renderEmail('specs.test_case.mentioned', SAMPLE_PAYLOADS['specs.test_case.mentioned'], ctxRecording().ctx).subject).toBe('Ben Editor mentioned you on TC-7')
+    // TST-5: a mention in a bug's discussion names the bug and links to its page, never the comment's text
+    const mentionedOnBug = renderEmail('specs.test_bug.mentioned', SAMPLE_PAYLOADS['specs.test_bug.mentioned'], ctxRecording().ctx)
+    expect(mentionedOnBug.subject).toBe('Ben Editor mentioned you on BUG-3 in NEX')
+    expect(mentionedOnBug.text).toContain('/o/acme/specs/NEX/tests/bugs/3')
     // TST-3: the project's key and a link to the run's page (TST-3.3), never the run's name
     const run = renderEmail('specs.test_run.assigned', SAMPLE_PAYLOADS['specs.test_run.assigned'], ctxRecording().ctx)
     expect(run.subject).toBe('Dana Owner gave you tests to run in NEX')

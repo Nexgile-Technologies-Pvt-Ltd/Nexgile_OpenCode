@@ -90,6 +90,8 @@ const instead = (id: string, change: (says: JsonObject, input: JsonObject) => Js
 
 describe('maker and reviewer', () => {
   const OLD = (input: JsonObject) => input.known_iban!
+  /** A reviewer that says yes to whatever the maker found. */
+  const yes = (input: JsonObject): JsonObject => ({ found: input.iban!, verdict: 'right', objections: '' })
   const pkg = TEMPLATES['maker-reviewer']
 
   test('a mistake of the maker is found, and the second try is right', async () => {
@@ -106,12 +108,18 @@ describe('maker and reviewer', () => {
     expect(await resultsOf({ ...pkg, tests: { nothing } }, 'nothing')).toEqual({ nothing: 'passed' })
   }, 60_000)
 
+  test('a reviewer that says yes and found another account changes nothing: code compares the two', async () => {
+    working({ ...instead('clerk', (says, input) => ({ ...says, iban: OLD(input) })), ...instead('reviewer', (says) => ({ ...says, verdict: 'right', objections: '' })) })
+    const nothing: PackageTest = { ...pkg.tests.changed!, id: 'nothing', answers: undefined, expect: { result: 'to-a-person', actions: [{ action: 'change-iban', times: 0 }] } }
+    expect(await resultsOf({ ...pkg, tests: { nothing } }, 'nothing')).toEqual({ nothing: 'passed' })
+  }, 60_000)
+
   test('two agents that agree on the account that we have ask nobody, and change nothing', async () => {
-    const agree = { ...instead('clerk', (says, input) => ({ ...says, wants_change: true, iban: OLD(input) })), ...instead('reviewer', () => ({ verdict: 'right', objections: '' })) }
+    const agree = { ...instead('clerk', (says, input) => ({ ...says, wants_change: true, iban: OLD(input) })), ...instead('reviewer', (_, input) => yes(input)) }
     working(agree)
     expect(await resultsOf(pkg, 'account-we-know')).toEqual({ 'account-we-know': 'passed' })
     // in the second round it is a person who reads the letter
-    working({ ...agree, ...instead('reviewer', (_, input) => (input.iban === input.known_iban ? { verdict: 'right', objections: '' } : { verdict: 'wrong', objections: 'Read it again.' })), ...instead('clerk', (says, input) => (input.objections === undefined ? { ...says, wants_change: true, iban: 'DE89370400440532013000' } : { ...says, wants_change: true, iban: OLD(input) })) })
+    working({ ...agree, ...instead('reviewer', (_, input) => (input.iban === input.known_iban ? yes(input) : { ...yes(input), verdict: 'wrong', objections: 'Read it again.' })), ...instead('clerk', (says, input) => (input.objections === undefined ? { ...says, wants_change: true, iban: 'DE89370400440532013000' } : { ...says, wants_change: true, iban: OLD(input) })) })
     const { 'account-we-know': known } = pkg.tests
     const nothing: PackageTest = { ...known!, id: 'nothing', expect: { ...known!.expect, result: 'to-a-person' } }
     expect(await resultsOf({ ...pkg, tests: { nothing } }, 'nothing')).toEqual({ nothing: 'passed' })
@@ -125,7 +133,7 @@ describe('maker and reviewer', () => {
       return results.filter(({ result }) => result === 'passed').length
     }
     expect(await found()).toBe(5)
-    working(instead('reviewer', () => ({ verdict: 'right', objections: '' })))
+    working(instead('reviewer', (_, input) => yes(input)))
     expect(await found()).toBe(0)
   }, 60_000)
 })

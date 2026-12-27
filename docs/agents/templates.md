@@ -101,8 +101,9 @@ each result, code reads the invoice, and the rule `claim-holds` says pay, refuse
 ## Maker and reviewer
 
 **The example:** a supplier writes that it has a new bank account. `clerk` takes the account out of the letter. `reviewer` gets the letter
-and the account, and says "right" or "wrong". When it is wrong, the clerk reads the letter once more, with the objections. When they do not
-agree then, a person reads it. A person says yes to every change, also when both agree.
+and the account, says "right" or "wrong", and writes down which account it found itself. Code compares the two accounts. When they do not
+agree, the clerk reads the letter once more, with the objections. When they do not agree then, a person reads it. A person says yes to every
+change, also when both agree.
 
 - **Take it** when a mistake costs much more than one more call, and the reviewer can see in the source that something is wrong.
 - **Do not take it** for what a program can check. In the example a rule compares the sender with the address that we know.
@@ -111,7 +112,8 @@ agree then, a person reads it. A person says yes to every change, also when both
   company, and one gives it a right one. A reviewer that always says yes finds 0 of 5, and the release fails.
 
 The models do not see the account numbers. The Runtime shows them a [sign](content-checks.md#signs) instead, so no model can mistype one. It
-can still take the wrong one, and that is what the reviewer looks for.
+can still take the wrong one, and that is what the reviewer looks for. The word of the reviewer alone was not enough: in 7 of 60 runs,
+DeepSeek said "right" to an account with a missing digit. Since code compares what both found, it was 0 of 30.
 
 ## Handover
 

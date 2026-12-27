@@ -91,6 +91,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.test_case.mentioned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.test_case.mentioned.title' },
   { type: 'specs.test_run.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.test_run.assigned.title' },
   { type: 'specs.test_bug.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.test_bug.assigned.title' },
+  { type: 'specs.test_bug.mentioned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.test_bug.mentioned.title' },
   { type: 'specs.security_finding.reported', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.security_finding.reported.title' },
   { type: 'specs.security_finding.shared', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.security_finding.shared.title' },
   { type: 'specs.standards.exception_requested', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.standards.exception_requested.title' },

@@ -6286,8 +6286,8 @@ comments in `test_comments` with target `test_bug`, files as SPC-17 attachments 
 transaction, the answer's `filedBug` naming the bug. Limits (`TEST_BUG_LIMITS`): 20,000 live bugs a project
 (`bugs_per_project`), descriptions of 1 to 20,000 characters, titles of 300 on one line, decline reasons of 2,000, 20
 work items a bug (`work_items_per_bug`), 20 files, the execution's 10 evidence files linked; 422 `invalid_test_bug`
-names the field and the rule. Notification (PLT-12): `specs.test_bug.assigned` to a new assignee other than the one
-acting. Audit and activity verbs: `specs.test_bug.created`, `.updated`, `.resolved`, `.deleted`, `.commented`.
+names the field and the rule. Notifications (PLT-12): `specs.test_bug.assigned` to a new assignee other than the one
+acting, `specs.test_bug.mentioned` to each person a comment of the discussion mentions (not its author; once in five minutes). Audit and activity verbs: `specs.test_bug.created`, `.updated`, `.resolved`, `.deleted`, `.commented`.
 
 Resolution: `startTestBugs` (main.ts) subscribes `tests.bug-resolution` to the project activity (`onSpecsActivity`, job
 `specs.activity.tests.bug_resolution`, run by the worker). On a work item's status change, deletion or a link removed,

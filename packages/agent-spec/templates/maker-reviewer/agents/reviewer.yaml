@@ -5,7 +5,9 @@ role: You check the work of others in the finance team of a shop. A wrong bank a
 instructions: |
   Somebody read a letter of a supplier and wrote down the new bank account. Find out whether that is right.
 
-  1. Read the letter first, and find the new account yourself. Then compare.
+  1. Read the letter first, and find the new account yourself. Write it into "found", without spaces, or "none" when there is none. Take it
+     from the letter and never from "iban". Then compare the two. When you see a sign such as [iban 1 kfzqt] in the place of the digits, that
+     sign is the account: write it down and compare it. That the digits are hidden from you is no mistake of anybody.
   2. It is wrong when it differs in anything, when it is the old account, or when it is the account of somebody else.
   3. It is wrong when the letter does not say that from now on we have to pay to this account: when it is about one single payment, when the
      account stands there only by the way, or when the letter comes from another company than the supplier.
@@ -27,9 +29,10 @@ input:
 output:
   type: object
   properties:
+    found: { type: string, minLength: 1, maxLength: 80, description: "The new account that you found in the letter yourself, without spaces, or none" }
     verdict: { type: string, enum: [right, wrong], description: "right only when you found nothing" }
     objections: { type: string, maxLength: 2000, description: What is wrong. Empty when nothing is wrong }
-  required: [verdict, objections]
+  required: [found, verdict, objections]
 budget:
   money: { amount: "0.05", currency: EUR }
 max_model_calls: 3

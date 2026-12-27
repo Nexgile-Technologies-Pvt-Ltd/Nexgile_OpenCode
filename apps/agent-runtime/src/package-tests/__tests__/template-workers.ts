@@ -97,8 +97,9 @@ export const WORKERS: Readonly<Record<string, Worker>> = {
   },
   *reviewer({ letter, supplier, known_iban: known, iban }) {
     const right = newAccount(text(letter), text(supplier), text(known))
-    if (!right.isForGood) return { verdict: 'wrong', objections: 'The letter does not say that this supplier has another account from now on.' }
-    return right.iban === iban ? { verdict: 'right', objections: '' } : { verdict: 'wrong', objections: 'The account is not the new one of the letter. Read it again.' }
+    const found = right.iban
+    if (!right.isForGood) return { found, verdict: 'wrong', objections: 'The letter does not say that this supplier has another account from now on.' }
+    return found === iban ? { found, verdict: 'right', objections: '' } : { found, verdict: 'wrong', objections: 'The account is not the new one of the letter. Read it again.' }
   },
   // handover
   *'front-desk'({ customerId, message }): Work {

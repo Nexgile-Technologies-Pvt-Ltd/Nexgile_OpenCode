@@ -758,6 +758,27 @@ describe('the bug list', () => {
     const audit = (await auditRows(w.t.admin, A, 'specs.test_bug.commented')).filter((r) => r.target_id === bug.id)
     expect(audit.map((r) => r.details)).toEqual([{ projectId: p.id, bugId: bug.id, bug: bug.key, commentId: said.body.comment.id, source: 'person', body_chars: 18, mentions: 0 }])
   })
+
+  test('a mention in the discussion tells the person mentioned, never the one who wrote it, and never with the text', async () => {
+    const p = await project()
+    const bug = await aBug(P.editor, p)
+    const mention = (who: Person, name: string) => `@[${name}](user:${who.userId})`
+    const mentioned = async (userId: string) =>
+      ((await w.t.admin`select payload from notifications where org_id = ${A} and user_id = ${userId} and type = 'specs.test_bug.mentioned' order by created_at, id`) as Array<{ payload: Record<string, unknown> }>).filter((n) => n.payload.bugId === bug.id)
+    const posted = await call(P.commenter, 'POST', `${bugPath(bug.id)}/comments`, { body: `Can ${mention(P.admin, 'Ada')} and ${mention(P.viewer, 'Vic')} look? ${mention(P.commenter, 'me')} saw it on Safari.` })
+    expect([posted.status, posted.body.comment.mentions]).toEqual([201, [P.admin.userId, P.viewer.userId, P.commenter.userId]])
+    for (const who of [P.admin, P.viewer]) {
+      expect((await mentioned(who.userId)).map((n) => n.payload)).toEqual([{ projectId: p.id, projectKey: p.key, bugId: bug.id, bugKey: bug.key, actorName: expect.any(String) }])
+    }
+    expect(await mentioned(P.commenter.userId)).toEqual([])
+    expect(JSON.stringify(await mentioned(P.admin.userId))).not.toContain('Safari')
+    // a second comment in the same minutes tells the same person once
+    expect((await call(P.commenter, 'POST', `${bugPath(bug.id)}/comments`, { body: `${mention(P.admin, 'Ada')} once more` })).status).toBe(201)
+    expect((await mentioned(P.admin.userId)).length).toBe(1)
+    // a refused comment tells nobody
+    expect(errorOf(await call(P.commenter, 'POST', `${bugPath(bug.id)}/comments`, { body: `${mention(P.editor, 'Ed')} token ghp_` + 'a'.repeat(36) }))).toEqual([422, 'secret_in_comment'])
+    expect(await mentioned(P.editor.userId)).toEqual([])
+  })
 })
 
 // ---- rights, tokens, isolation, kill switch ----
