@@ -414,7 +414,8 @@ for (const [who, role, items, reason] of [
     const app = page.locator('[data-workspace-app]')
     const said = app.getByText(reason, { exact: true })
     const start = role === 'viewer' ? said : app.getByRole('textbox', { name: 'Describe what you’d like to work on' })
-    await expect(start).toBeVisible()
+    // the first visit loads the whole of Cowork's code
+    await expect(start).toBeVisible({ timeout: 60_000 })
     // Through the menus: an address opens the start page until a workspace runs
     const pages = [['Creations'], ['Workstreams'], ...['Sources', 'Skills', 'Specs', 'Automations', 'Hooks'].map(item => ['Toolkit', item]), ['More', 'Board'], ['More', 'Workflows']]
     for (const [entry, item] of pages) {
