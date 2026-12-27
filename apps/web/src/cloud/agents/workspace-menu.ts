@@ -28,7 +28,7 @@ export interface WorkspaceMenuOptions {
   /** Null until the person has opened a workspace in Cowork. */
   currentId: string | null
   /** Given while Cowork shows without a running workspace: the person's own one, or null when they have none. */
-  notRunning?: { personal: Pick<Workspace, 'cowork'> | null }
+  notRunning?: { personal: Pick<Workspace, 'cowork' | 'lastActiveAt'> | null }
   store?: WorkspacesStore
   client?: AgentsClient
   translate?: (key: string) => string
@@ -55,11 +55,12 @@ export function workspaceMenuItems(items: readonly Workspace[], options: Pick<Wo
 }
 
 /**
- * Why Cowork has no workspace to show yet, for the person: theirs starts with their first message, this server cannot
- * run one, they have others to choose from, or nobody has shared one with them.
+ * Why Cowork has no workspace to show yet, for the person: theirs starts with their first message, or again
+ * with the next one, this server cannot run one, they have others to choose from, or nobody has shared one with them.
  */
-function withoutWorkspaceKey(personal: Pick<Workspace, 'cowork'> | null, items: readonly Workspace[]): string {
-  if (personal) return personal.cowork?.canRun ? 'cloud.cowork.firstMessage' : 'cloud.cowork.noRunnerHere'
+function withoutWorkspaceKey(personal: Pick<Workspace, 'cowork' | 'lastActiveAt'> | null, items: readonly Workspace[]): string {
+  if (personal && !personal.cowork?.canRun) return 'cloud.cowork.noRunnerHere'
+  if (personal) return personal.lastActiveAt ? 'cloud.cowork.stopped' : 'cloud.cowork.firstMessage'
   return items.some(ws => workspaceActions(ws).includes('open')) ? 'cloud.cowork.chooseWorkspace' : 'cloud.agents.empty.descriptionNoCreate'
 }
 

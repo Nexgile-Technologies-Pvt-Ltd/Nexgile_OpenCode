@@ -39,6 +39,7 @@ const TABLE: Record<StudioAction, Record<OrgRole, boolean>> = {
   'studio.release.approve': { owner: true, admin: true, editor: false, viewer: false },
   'studio.runtime.manage': { owner: true, admin: true, editor: false, viewer: false },
   'studio.git.manage': { owner: true, admin: true, editor: false, viewer: false },
+  'studio.store.approve': { owner: true, admin: true, editor: false, viewer: false },
 }
 
 describe('the six rights', () => {

@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { build, type Rollup } from 'vite'
-import { ERROR_CODES, ROUTES } from '@nexgile/platform-client'
+import { ERROR_CODES, ROLE_ACTIONS, ROUTES } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
 
@@ -96,6 +96,12 @@ describe('studioAtStart (STU-1)', () => {
     const texts = Object.keys(en).filter(key => key.startsWith('studio.'))
     expect(texts.length).toBeGreaterThan(500)
     expect(Object.keys(ROUTES).filter(id => texts.some(text => text === id || text.startsWith(`${id}_`)))).toEqual([])
+  })
+  test('and none has the name of what a role may do: the start knows that of every role', () => {
+    const texts = Object.keys(en).filter(key => key.startsWith('studio.'))
+    const actions = [...new Set(Object.values(ROLE_ACTIONS).flat())].filter(action => action.startsWith('studio.'))
+    expect(actions.length).toBeGreaterThan(5)
+    expect(actions.filter(action => texts.some(text => text === action || text.startsWith(`${action}_`)))).toEqual([])
   })
   test('no file outside of the area names a text of Studio: it would load with the app, and the build stops only then', () => {
     const texts = Object.keys(en).filter(key => key.startsWith('studio.'))

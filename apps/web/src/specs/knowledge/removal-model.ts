@@ -77,6 +77,7 @@ const PLACE_KINDS: Readonly<Record<string, string>> = {
   finding: 'specs.knowledge.removal.places.finding',
   skill: 'specs.knowledge.removal.places.skill',
   studio_project: 'specs.knowledge.removal.places.studioProject',
+  studio_store: 'specs.knowledge.removal.places.studioStore',
   quality_question: 'specs.knowledge.removal.places.qualityQuestion',
   topic: 'specs.knowledge.removal.places.topic',
   knowledge_file: 'specs.knowledge.removal.places.knowledgeFile',

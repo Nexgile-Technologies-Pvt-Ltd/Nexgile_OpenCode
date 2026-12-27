@@ -48,10 +48,11 @@ export function useStillAt(place: string): () => boolean {
 export type ProblemOf = (t: TFunction, error: unknown) => { text: string } | StudioProblem
 
 const addressNow = (): string => `${window.location.pathname}${window.location.search}`
+const PAGE_TITLES: Readonly<Record<string, string>> = { runtimes: 'studio.runtimes.title', store: 'studio.store.title', ready: 'studio.store.title', storeEntry: 'studio.store.title' }
 /** "Business map", for an address of a project. */
 function nameOfPage(t: TFunction, address: string): string {
   const route = matchStudioRoute(/^\/o\/[^/]+\/studio\/?([^?]*)/.exec(address)?.[1] ?? '')
-  return t(route.page === 'project' ? `studio.project.views.${route.view}` : route.page === 'runtimes' ? 'studio.runtimes.title' : 'studio.home.title')
+  return t(route.page === 'project' ? `studio.project.views.${route.view}` : PAGE_TITLES[route.page] ?? 'studio.home.title')
 }
 
 /** Says on whatever page the person is that something they did before did not work. It stays until they close it: nothing else says it. */

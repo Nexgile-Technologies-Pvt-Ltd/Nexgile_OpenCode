@@ -15,9 +15,13 @@ const ADMINS_ONLY = new Set([
   'studio.signing.setKey', 'studio.signing.update', 'studio.git.connect', 'studio.git.disconnect',
   'studio.runtimes.create', 'studio.runtimes.rename', 'studio.runtimes.delete', 'studio.runtimes.newCode', 'studio.runtimes.takeBack',
   'studio.map.settings', 'studio.map.approve', 'studio.tests.updateSet', 'studio.tests.deleteSet',
+  'studio.store.decide', 'studio.store.withdraw', 'studio.store.bringBack', 'studio.store.delete',
 ])
 /** Reads that a viewer has no use for: only who may change something talks to the assistant. */
 const NOT_FOR_VIEWERS = (id: string) => id.startsWith('studio.assistant.') || id === 'studio.releases.statement'
+
+/** Routes that take a file as it is. */
+const UPLOADS = new Set(['studio.assistant.addDocument', 'studio.documents.read'])
 
 const NONE = '01a2b336-7bb1-76a8-b5a0-000000000000'
 const DIGEST = `sha256:${'0'.repeat(64)}`
@@ -50,19 +54,33 @@ const BODIES: Record<string, unknown> = {
   'studio.runtimes.create': { name: 'Should not be there' },
   'studio.runtimes.rename': { name: 'Should not be there' },
   'studio.tests.make': { base: 1 },
+  'studio.tests.createSet': { title: 'Should not be there', tests: { kind: 'workflow', id: 'refund' } },
+  'studio.tests.lookPast': { content: 'YQox' },
+  'studio.tests.keepPast': { content: 'YQox', reading: {}, seen: 'x' },
+  'studio.tests.decide': { revision: 1, who: 'nobody' },
+  'studio.tests.lock': { share: 10 },
+  'studio.tries.start': { runtimeId: NONE, area: 'finance', version: 1, start: { kind: 'workflow', id: 'refund' }, models: [null], input: {} },
+  'studio.tries.say': { what: {} },
+  'studio.git.decide': { commit: null, version: 1, take: 'studio' },
+  'studio.store.putIn': { projectId: NONE, version: 1, title: 'Should not be there', description: 'x', area: 'it' },
+  'studio.store.use': { from: { ready: 'offer' }, title: 'Should not be there' },
+  'studio.store.decide': { decision: 'approve' },
+  'studio.store.take': { base: 1, number: 1 },
 }
 const QUERIES: Record<string, string> = {
   'studio.versions.file': '?path=agent-package.yaml',
   'studio.versions.compare': '?to=1',
   'studio.map.history': `?before=${NONE}`,
   'studio.assistant.addDocument': '?name=a.txt',
+  'studio.documents.read': '?name=a.txt',
+  'studio.store.compare': '?from=1&to=1',
 }
 
 async function call(route: Route, who: Person, projectId: string, more: Ask = {}, orgId?: string) {
   const org = orgId ?? (await owner()).org(ORG).orgId
   const path = route.path
-    .replace(':orgId', org).replace(':projectId', projectId).replace(':version', '1').replace(':kind', 'rule').replace(':entryId', 'refund-limit').replace(/:[a-zA-Z]+/g, NONE)
-  const isUpload = route.id === 'studio.assistant.addDocument'
+    .replace(':orgId', org).replace(':projectId', projectId).replace(':version', '1').replace(':kind', 'rule').replace(':number', '1').replace(':caseId', '0'.repeat(16)).replace(':entryId', route.id.startsWith('studio.store.') ? NONE : 'refund-limit').replace(/:[a-zA-Z]+/g, NONE)
+  const isUpload = UPLOADS.has(route.id)
   return who.ask(`${path}${QUERIES[route.id] ?? ''}`, {
     method: route.method,
     ...(isUpload ? { raw: 'text', headers: { 'content-type': 'text/plain' } } : route.method === 'GET' || route.method === 'DELETE' ? {} : { body: BODIES[route.id] ?? {} }),
@@ -106,7 +124,7 @@ const perRoute: Scenario[] = ROUTES.map(route => ({
     if (!isRead) {
       const forged = await call(route, await owner(), id, { withoutToken: true })
       must(forged.status === 403 && codeOf(forged) === 'csrf_invalid', `without the token: ${forged.status} ${short(forged.text)}`)
-      const elsewhere = await call(route, await owner(), id, { withoutOrigin: true, headers: { origin: 'https://evil.example', ...(route.id === 'studio.assistant.addDocument' ? { 'content-type': 'text/plain' } : {}) } })
+      const elsewhere = await call(route, await owner(), id, { withoutOrigin: true, headers: { origin: 'https://evil.example', ...(UPLOADS.has(route.id) ? { 'content-type': 'text/plain' } : {}) } })
       must(elsewhere.status === 403 && codeOf(elsewhere) === 'csrf_invalid', `from another address: ${elsewhere.status} ${short(elsewhere.text)}`)
       said.push('forged 403')
     }
@@ -168,14 +186,14 @@ const mixed: Scenario[] = [
   {
     id: 'ACC-104', area: 'access', kind: 'Function', priority: 'P1', title: 'The start page says what each role may do',
     steps: 'Read the start of Studio as Owner, Admin, Editor and Viewer.',
-    expected: 'Owner and Admin have all seven rights, an Editor makes and edits only, a Viewer looks only.',
+    expected: 'Owner and Admin have all eight rights, an Editor makes and edits only, a Viewer looks only.',
     async run() {
       const rights = async (who: Person) => (await who.take<{ actions: string[] }>(await studio(who))).actions.map(a => a.replace('studio.', '')).sort()
       const [o, a, e, v] = await Promise.all([owner(), admin(), editor(), viewer()].map(async who => rights(await who)))
-      must(o!.length === 7 && a!.length === 7, `owner ${short(o)}, admin ${short(a)}`)
+      must(o!.length === 8 && a!.length === 8, `owner ${short(o)}, admin ${short(a)}`)
       must(short(e) === short(['package.edit', 'project.create', 'project.view']), `editor ${short(e)}`)
       must(short(v) === short(['project.view']), `viewer ${short(v)}`)
-      return `owner and admin 7, editor ${e!.join(', ')}, viewer ${v!.join(', ')}`
+      return `owner and admin 8, editor ${e!.join(', ')}, viewer ${v!.join(', ')}`
     },
   },
   {
@@ -190,8 +208,8 @@ const mixed: Scenario[] = [
         const answer = await call(route, who, NONE, {}, org)
         if (answer.status !== 403 || codeOf(answer) !== 'feature_disabled') wrong.push(`${route.id} ${answer.status} ${codeOf(answer)}`)
       }
-      must(wrong.filter(line => !line.includes('validation_failed')).length === 0, wrong.join('; '))
-      return `${ROUTES.length - wrong.length} routes feature_disabled${wrong.length ? `, ${wrong.length} refuse the body first` : ''}`
+      must(wrong.length === 0, wrong.join('; '))
+      return `${ROUTES.length} routes, feature_disabled on each`
     },
   },
   {

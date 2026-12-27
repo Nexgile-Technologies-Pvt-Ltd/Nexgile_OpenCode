@@ -129,5 +129,5 @@
 @media (max-width: 24rem) {
   .shell-tools [data-org-switcher] > span, .shell-header [data-product-link] svg { display: none; }
   .shell-bar { padding-inline: .5rem; column-gap: .25rem; }
-  .shell-brand:has([data-beta-badge]) .shell-name { display: none; }
+  .shell-brand:has(> .shell-beta) .shell-name { display: none; }
 }

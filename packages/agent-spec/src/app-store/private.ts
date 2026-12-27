@@ -1,7 +1,8 @@
 /**
  * What must not stand in a project that a whole company gets: a key or a password, where a business system is, and who somebody is. A person
- * finds each of them with its file and its line, and takes it out. Nothing is guessed: a first name alone is no person, and an address in
- * a document is what the document says, unless it leads into the network of the company.
+ * finds each of them with its file and its line, and takes it out. Nothing is guessed: a first name alone is no person, and what stands in a
+ * document is what the document says: the page of an authority, the address of a service desk. There it counts only when it leads into
+ * the network of the company, or to somebody who works there.
  */
 import { bytesOfDraft, decode, placesOf, type PackageFiles, valueOfFile } from '../files/index.ts'
 import { secretPlaces } from '../secrets/index.ts'
@@ -37,10 +38,41 @@ const PERSON_ID = /\bperson:[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}/g
 const isIp = (host: string): boolean => /^\[/.test(host) || (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) && host.split('.').every((part) => Number(part) <= 255))
 const isInside = (host: string): boolean => isIp(host) || !host.includes('.') || new RegExp(`^${INSIDE.source}$`, 'i').test(host)
 
-/** As a whole word, whatever stands around it in any language, and with any space between the parts of the name. */
-function wordPattern(words: string): RegExp {
-  const parts = words.normalize('NFC').trim().split(/\s+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  return new RegExp(`(?<![\\p{L}\\p{N}])${parts.join('\\s+')}(?![\\p{L}\\p{N}])`, 'giu')
+const WORDS = /[\p{L}\p{N}\p{M}]+/gu
+/** What may stand between two words of a name: Anne-Marie O'Neil, and a line that ends in the middle. */
+const BETWEEN = /^[\s.'’‑-]{1,8}$/
+/** A name in a script that has no spaces. */
+const UNSPACED = /^[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]{3,}$/u
+const plain = (word: string): string => word.normalize('NFC').toLowerCase()
+
+/** Finds the names of many people in one look at a text. A name of one word is also a word (May, Grant, Admin), so it is not looked for. */
+function namesIn(people: readonly KnownPerson[]): (text: string) => Array<[at: number, length: number]> {
+  /** By their first two words, because hundreds of people can have the same first name. */
+  const byStart = new Map<string, string[][]>()
+  const unspaced = new Set<string>()
+  for (const { name } of people) {
+    const words = (name ?? '').match(WORDS)?.map(plain) ?? []
+    if (words.length > 1) {
+      const start = `${words[0]} ${words[1]}`
+      const same = byStart.get(start)
+      if (same) same.push(words)
+      else byStart.set(start, [words])
+    }
+    if (words.length === 1 && UNSPACED.test(words[0]!)) unspaced.add(words[0]!)
+  }
+  return (text) => {
+    const found: Array<[number, number]> = []
+    for (const name of unspaced) for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + name.length)) found.push([at, name.length])
+    if (byStart.size === 0) return found
+    const words = Array.from(text.matchAll(WORDS), ({ 0: word, index }) => ({ word: plain(word), at: index, end: index + word.length }))
+    words.forEach(({ word, at }, index) => {
+      const long = (byStart.get(`${word} ${words[index + 1]?.word}`) ?? [])
+        .filter((name) => name.every((part, n) => words[index + n]?.word === part && (n === 0 || BETWEEN.test(text.slice(words[index + n - 1]!.end, words[index + n]!.at)))))
+        .reduce((most, { length }) => Math.max(most, length), 0)
+      if (long > 0) found.push([at, words[index + long - 1]!.end - at])
+    })
+    return found
+  }
 }
 
 interface Found {
@@ -63,8 +95,7 @@ function apart(all: Found[]): Found[] {
 
 /** `people`: everybody in the company, as Studio knows them. */
 export function privatePlaces(files: PackageFiles, people: readonly KnownPerson[]): { places: PrivatePlace[]; rest: number } {
-  // a name of one word is also a word: "May", "Grant", "Admin"
-  const names = [...new Set(people.flatMap(({ name }) => (name && /\S\s+\S/.test(name.trim()) ? [name.trim()] : [])))].map(wordPattern)
+  const names = namesIn(people)
   const mails = new Set(people.flatMap(({ email }) => (email ? [email.toLowerCase()] : [])))
   const places: PrivatePlace[] = []
   let rest = 0
@@ -72,20 +103,22 @@ export function privatePlaces(files: PackageFiles, people: readonly KnownPerson[
     const decoded = decode(bytes)
     if (!decoded.ok) continue
     const { text } = decoded.file
+    const isDocument = file.startsWith('documents/')
     const all: Found[] = []
     const add = (what: PrivateWhat, at: number, length: number) => all.push({ at, end: at + length, what })
     for (const [at, end] of secretPlaces(text)) add('secret', at, end - at)
     for (const match of text.matchAll(URL)) {
       const host = match[1]!.replace(/\.$/, '')
       if (EXAMPLE_HOST.test(host) || host.includes('$') || host.includes('{')) continue
-      if (!file.startsWith('documents/') || isInside(host)) add('address', match.index, match[0].length)
+      if (!isDocument || isInside(host)) add('address', match.index, match[0].length)
     }
     for (const match of text.matchAll(IP)) if (isIp(match[0].split(':')[0]!)) add('address', match.index, match[0].length)
     for (const match of text.matchAll(INSIDE)) add('address', match.index, match[0].length)
     // the people of tests are made up: person:mia@acme.test
     for (const match of text.matchAll(PERSON_ID)) if (!EXAMPLE_HOST.test(match[0].split('@')[1] ?? '')) add('person', match.index, match[0].length)
-    for (const match of text.matchAll(EMAIL)) if (mails.has(match[0].toLowerCase()) || !EXAMPLE_HOST.test(match[1]!)) add('person', match.index, match[0].length)
-    for (const name of names) for (const match of text.matchAll(name)) add('person', match.index, match[0].length)
+    // the address of a service desk may stand in a help text
+    for (const match of text.matchAll(EMAIL)) if (mails.has(match[0].toLowerCase()) || (!isDocument && !EXAMPLE_HOST.test(match[1]!))) add('person', match.index, match[0].length)
+    for (const [at, length] of names(text)) add('person', at, length)
     if (all.length === 0) continue
     const spotOf = placesOf(text)
     for (const { at, end, what } of apart(all)) {

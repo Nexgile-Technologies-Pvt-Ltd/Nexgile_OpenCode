@@ -1074,6 +1074,14 @@ audit rows until retention or OPS-07 removes them.
 | `studio.runtime.deleted` | `studio_runtime` | `paired` |  | A person removed a Runtime from Studio, with the numbers that it had told and its orders. |
 | `studio.runtime.ordered` | `studio_runtime` | `kind`, `orderId`, `projectId`, `version` |  | A person let a Runtime run a version of a project in a test area: one try of it, or its tests. |
 | `studio.runtime.order_stopped` | `studio_runtime` | `kind`, `orderId` |  | A person stopped a try or a test run that a Runtime had not ended. |
+| `studio.store.put_in` | `studio_store_entry` | `number`, `projectId`, `version`, `files`, `sizeBytes` |  | A person put a version of a project in the app store of the organisation, where it waits for its approval. |
+| `studio.store.decided` | `studio_store_entry` | `number`, `decision` |  | An owner or admin approved a version in the app store, so that everybody in the organisation sees it, or refused it. |
+| `studio.store.taken_back` | `studio_store_entry` | `number` |  | A person took a version that was not approved out of the app store again. |
+| `studio.store.withdrawn` | `studio_store_entry` | (none) |  | An owner or admin took a project out of the app store. The projects that were made from it stay. |
+| `studio.store.brought_back` | `studio_store_entry` | (none) |  | An owner or admin brought a project back into the app store. |
+| `studio.store.deleted` | `studio_store_entry` | `uses` |  | An owner or admin deleted a withdrawn project of the app store for good. `uses`: projects that were made from it, which stay. |
+| `studio.store.used` | `studio_store_entry` | `number`, `projectId` |  | A person made a project (`projectId`) from a version of a project in the app store of the organisation. |
+| `studio.store.newer_taken` | `studio_store_entry` | `projectId`, `from`, `number`, `version` |  | A person took the changes of a newer version from the app store into a project that was made from an older one (`from`). `version`: that of the project. |
 | `studio.assistant.answered` | `studio_project` | `chatId`, `messageId`, `status`, `errorCode`, `costUsd`, `rounds`, `questions`, `durationMs` |  | An answer of Studio's assistant ended: done, failed or stopped, with what it cost, how often it proposed files and how many questions it asked. Nothing of the project changes by it: what the person accepts is a version of its own (`studio.version.saved`). |
 | `studio.assistant.chat_deleted` | `studio_project` | `chatId`, `messages` |  | A person deleted a chat of theirs with Studio's assistant, together with the draft in it. It is gone for good a day later. |
 <!-- catalogue:end -->

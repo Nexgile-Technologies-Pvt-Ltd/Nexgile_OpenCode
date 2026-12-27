@@ -10,7 +10,7 @@
 import { LoadingRows } from '../shell/LoadingState'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Check, Info, Minus, Plus, Server } from 'lucide-react'
+import { Bot, Check, Info, Minus, Plus, Server, Store, type LucideIcon } from 'lucide-react'
 import { roleAllows, type StudioAction, type StudioHome } from '@nexgile/platform-client'
 import { PrimaryButton } from '../pages/page-parts'
 import { settingsPath } from '../settings/registry'
@@ -27,7 +27,7 @@ import { Problem } from './changes/parts'
 import { DeletedProjects } from './project/DeletedProjects'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
-import { studioRuntimesPath, studioSearchPath } from './paths'
+import { studioRuntimesPath, studioSearchPath, studioStorePath } from './paths'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
 
@@ -39,6 +39,7 @@ const RIGHTS = Object.entries({
   'studio.entry.approve': 'studio.home.rights.approveEntry',
   'studio.release.approve': 'studio.home.rights.approveRelease',
   'studio.runtime.manage': 'studio.home.rights.manageRuntime',
+  'studio.store.approve': 'studio.home.rights.approveStore',
   'studio.git.manage': 'studio.home.rights.manageGit',
 } satisfies Record<StudioAction, string>) as [StudioAction, string][]
 
@@ -97,6 +98,16 @@ function ApprovalNote({ home, orgSlug, mayInvite }: { home: StudioHome; orgSlug:
   )
 }
 
+/** To another page of Studio. The whole field is the link. */
+function WayTo({ href, icon: Icon, name, children }: { href: string; icon: LucideIcon; name: string; children: string }) {
+  return (
+    <div className="relative inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-raised px-3 py-2 text-label-sm font-medium wrap-anywhere hover:bg-accent-tint hover:text-accent focus-within:ring-2 focus-within:ring-accent">
+      <Icon aria-hidden="true" className="size-4 shrink-0 text-accent" />
+      <ShellLink href={href} className="after:absolute after:inset-0" {...{ [`data-studio-${name}-link`]: '' }}>{children}</ShellLink>
+    </div>
+  )
+}
+
 export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, search, onSearch, deleted }: StudioHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
@@ -115,10 +126,8 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, s
           <p className={PAGE_DESCRIPTION}>{t('studio.home.intro')}</p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3 lg:max-w-[50%] lg:justify-end">
-          <div className="relative inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-raised px-3 py-2 text-label-sm font-medium wrap-anywhere hover:bg-accent-tint hover:text-accent focus-within:ring-2 focus-within:ring-accent">
-            <Server aria-hidden="true" className="size-4 shrink-0 text-accent" />
-            <ShellLink href={studioRuntimesPath(orgSlug)} className="after:absolute after:inset-0" data-studio-runtimes-link="">{t('studio.home.runtimes')}</ShellLink>
-          </div>
+          <WayTo href={studioStorePath(orgSlug)} icon={Store} name="store">{t('studio.home.store')}</WayTo>
+          <WayTo href={studioRuntimesPath(orgSlug)} icon={Server} name="runtimes">{t('studio.home.runtimes')}</WayTo>
           {projects.length > 0 && newProject}
         </div>
       </header>
@@ -141,6 +150,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, s
                 <p className="text-label text-muted-foreground">{mayCreate ? t('studio.home.emptyCreate') : t('studio.home.emptyView')}</p>
               </div>
               {newProject}
+              <p className="max-w-md text-label-sm text-muted-foreground">{mayCreate ? t('studio.home.emptyStore') : t('studio.home.emptyStoreView')} <ShellLink href={studioStorePath(orgSlug)} className="font-medium text-accent underline underline-offset-2" data-studio-empty-store="">{t('studio.home.toStore')}</ShellLink></p>
             </section>
           )}
           {mayCreate && deleted}

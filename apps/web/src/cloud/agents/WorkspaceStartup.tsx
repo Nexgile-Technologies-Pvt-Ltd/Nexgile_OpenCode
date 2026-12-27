@@ -330,26 +330,29 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
           {ws ? <span {...nameProps(ws.name)} /> : t('cloud.workspace.startup.title')}
         </h2>
       </header>
-      <ol className="grid gap-2 md:grid-cols-3" aria-label={t('cloud.workspace.startup.stepsLabel')}>
-        {steps.map(({ label, icon }, index) => {
-          const number = index + 1
-          const current = number === step
-          const complete = number < step
-          const Icon = complete ? Check : icon
-          return (
-            <li
-              key={label}
-              aria-current={current ? 'step' : undefined}
-              className={`flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-label-sm ${current ? 'border-accent/35 bg-accent-tint font-semibold text-foreground' : 'border-border bg-background text-secondary'}`}
-            >
-              <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-lg ${current ? 'bg-accent-solid text-on-accent' : complete ? 'bg-success-tint text-[color:var(--success-text)]' : 'bg-sunken text-secondary'}`}>
-                <Icon className="size-4" strokeWidth={1.75} />
-              </span>
-              <span className="min-w-0 [overflow-wrap:anywhere]">{t('cloud.workspace.startup.stepOf', { step: number, total: steps.length, label })}</span>
-            </li>
-          )
-        })}
-      </ol>
+      {/* Two of the three steps are about repositories: Cowork's own workspace has none */}
+      {!personal && (
+        <ol className="grid gap-2 md:grid-cols-3" aria-label={t('cloud.workspace.startup.stepsLabel')}>
+          {steps.map(({ label, icon }, index) => {
+            const number = index + 1
+            const current = number === step
+            const complete = number < step
+            const Icon = complete ? Check : icon
+            return (
+              <li
+                key={label}
+                aria-current={current ? 'step' : undefined}
+                className={`flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-label-sm ${current ? 'border-accent/35 bg-accent-tint font-semibold text-foreground' : 'border-border bg-background text-secondary'}`}
+              >
+                <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-lg ${current ? 'bg-accent-solid text-on-accent' : complete ? 'bg-success-tint text-[color:var(--success-text)]' : 'bg-sunken text-secondary'}`}>
+                  <Icon className="size-4" strokeWidth={1.75} />
+                </span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{t('cloud.workspace.startup.stepOf', { step: number, total: steps.length, label })}</span>
+              </li>
+            )
+          })}
+        </ol>
+      )}
 
       {goesBack && <p className="text-label-sm" data-startup-goes-back="">{t('cloud.workspace.startup.goesBack')}</p>}
 

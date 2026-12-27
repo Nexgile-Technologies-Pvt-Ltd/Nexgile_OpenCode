@@ -499,6 +499,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.changes.inside.*': 'apps/web/src/studio/changes/places.ts',
   // STU-5: the fields, the choices and the forms of the package format, by their names in the file, and what the canvas says about a save.
   'studio.form.label.*': 'apps/web/src/studio/form/labels.ts',
+  // The documents and the facts of a package say who asks for them in words of their own, by the words the page hands over.
+  'studio.documents.did.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
+  'studio.documents.who.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
+  'studio.facts.did.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
+  'studio.facts.who.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
+  'studio.documents.errors.*': 'apps/web/src/studio/documents/reading-store.ts',
+  'studio.tables.dmn.left.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
+  'studio.tables.dmn.note.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
+  'studio.tables.dmn.refused.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
   'studio.form.way.*': 'apps/web/src/studio/form/labels.ts',
   'studio.form.choice.*': 'apps/web/src/studio/form/labels.ts',
   'studio.form.nameForm.*': 'apps/web/src/studio/form/FieldForm.tsx',
@@ -531,21 +540,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.map.results.leftOut.*': 'apps/web/src/studio/ontology/FilePage.tsx',
   'studio.map.risk.*': 'apps/web/src/studio/ontology/MapList.tsx',
   'studio.map.state.*': 'apps/web/src/studio/ontology/EntryView.tsx',
-  // Who asks a folder of documents or the facts out of it: one list for both pages, which gives the words before `.who` and `.did`.
-  'studio.documents.did.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
-  'studio.documents.who.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
-  'studio.facts.did.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
-  'studio.facts.who.*': 'apps/web/src/studio/documents/WhoAsks.tsx',
-  // The assistant's words about a document that cannot be read, with the beginning of this page.
-  'studio.documents.errors.*': 'apps/web/src/studio/documents/reading-store.ts',
   // EVL-4: the tests of a project. What a value has to be, the lists of a set, why a case waits and what a file is like.
   'studio.tables.columns.kinds.*': 'apps/web/src/studio/tables/ColumnDialog.tsx',
   'studio.tables.columns.missing.*': 'apps/web/src/studio/tables/ColumnDialog.tsx',
   'studio.tables.columns.types.*': 'apps/web/src/studio/tables/ColumnDialog.tsx',
-  // The files of the DMN standard: what they do not take over, what is said about a table, why a file is refused.
-  'studio.tables.dmn.left.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
-  'studio.tables.dmn.note.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
-  'studio.tables.dmn.refused.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
   'studio.tables.problem.*': 'apps/web/src/studio/tables/Findings.tsx',
   'studio.tables.spelling.*': 'apps/web/src/studio/tables/table-words.ts',
   'studio.tables.state.*': 'apps/web/src/studio/tables/TableEditor.tsx',

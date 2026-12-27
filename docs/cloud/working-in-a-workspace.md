@@ -76,7 +76,8 @@ changes it for everybody (whoever may change the workspace's settings has the bu
 **Cowork** in the top bar opens the app at once, without a repository. Someone who may create workspaces gets one of
 their own, **Personal Workspace**, which costs nothing until their first message starts it. Until then only the message
 box works: every other page says that the workspace starts with the first message, and Settings offers **App**,
-**Appearance**, **Input** and **Shortcuts**, which are kept in the browser.
+**Appearance**, **Input** and **Shortcuts**, which are kept in the browser. The same holds while that workspace is
+stopped: the next message starts it again, and **Open previous chats** starts it without one.
 
 A Viewer gets no workspace of their own. Cowork tells them to choose one that somebody shared with them, or, when nobody
 has, whom to ask.

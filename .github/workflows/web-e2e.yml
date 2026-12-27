@@ -141,10 +141,11 @@ jobs:
     # One browser and a twelfth of its tests per job. The suite has about 1,040 tests in each browser: on 24 December
     # 2026 nine of the twelve jobs of a quarter reached their 45 minutes, WebKit's second with 71 of 254 tests done
     # (#1106). A quarter would take 153 minutes there, a twelfth takes about 51; a job's own setup takes under 3
+    # On 26 December the slowest twelfth took 56 minutes, with three tests that ran twice
     name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/12)
     # Docker runs here; the macOS and Windows hosted runners cannot run the stack's Linux containers
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:

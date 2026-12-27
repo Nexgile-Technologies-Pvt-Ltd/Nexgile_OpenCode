@@ -647,6 +647,114 @@
    "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
   },
   {
+   "id": "ACC-store.list",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "GET studio/store: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
+  {
+   "id": "ACC-store.putIn",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "POST studio/store: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
+  {
+   "id": "ACC-store.use",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "POST studio/store/use: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
+  {
+   "id": "ACC-store.delete",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "DELETE studio/store/:entryId: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
+  {
+   "id": "ACC-store.withdraw",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "POST studio/store/:entryId/withdraw: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
+  {
+   "id": "ACC-store.bringBack",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "POST studio/store/:entryId/bring-back: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
+  {
+   "id": "ACC-store.compare",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "GET studio/store/:entryId/compare: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
+  {
+   "id": "ACC-store.package",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "GET studio/store/:entryId/versions/:number/package: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
+  {
+   "id": "ACC-store.decide",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "POST studio/store/:entryId/versions/:number/decide: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
+  {
+   "id": "ACC-store.takeBack",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "DELETE studio/store/:entryId/versions/:number: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
+  {
+   "id": "ACC-store.origin",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "GET studio/projects/:projectId/store: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
+  {
+   "id": "ACC-store.take",
+   "area": "access",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "POST studio/projects/:projectId/store/take: only for those who may",
+   "steps": "Call it without a session, as the owner of another organisation, and in each role that has no right to it. For a change also without the token against forged pages, and from a page of another address.",
+   "expected": "401 without a session, 404 for another organisation, 403 for a role without the right, 403 for a forged page. Nothing changes and nothing is told."
+  },
+  {
    "id": "ACC-tests.get",
    "area": "access",
    "kind": "Security",
@@ -833,7 +941,7 @@
    "priority": "P1",
    "title": "The start page says what each role may do",
    "steps": "Read the start of Studio as Owner, Admin, Editor and Viewer.",
-   "expected": "Owner and Admin have all seven rights, an Editor makes and edits only, a Viewer looks only."
+   "expected": "Owner and Admin have all eight rights, an Editor makes and edits only, a Viewer looks only."
   },
   {
    "id": "ACC-105",
@@ -2420,6 +2528,240 @@
    "expected": "It is saved as a draft and comes back byte for byte."
   },
   {
+   "id": "STO-001",
+   "area": "store",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "Every ready project becomes a project of your own",
+   "steps": "Press \"Use it\" for each of the ready projects.",
+   "expected": "Each becomes a new project in version 1 with every file of the ready one, under your title, and without an error."
+  },
+  {
+   "id": "STO-002",
+   "area": "store",
+   "kind": "Boundary",
+   "priority": "P1",
+   "title": "Names that are hard for a package",
+   "steps": "Use a ready project under one letter, 200 letters, Arabic, Chinese, an emoji, only signs, HTML, quotes and a line of YAML.",
+   "expected": "The project has the name as it was written, and the package a name that is allowed."
+  },
+  {
+   "id": "STO-003",
+   "area": "store",
+   "kind": "Negative",
+   "priority": "P1",
+   "title": "A ready project that is none",
+   "steps": "Use \"no-such\", \"constructor\", \"__proto__\", \"../offer\", an empty id and an id of 65 letters.",
+   "expected": "A refusal each time, and no project."
+  },
+  {
+   "id": "STO-004",
+   "area": "store",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "Before it is approved, only its author, owners and admins know of it",
+   "steps": "An editor puts a project in. Another editor, a viewer, the owner and an admin look for it, for its files and for a comparison.",
+   "expected": "The author, the owner and the admin find it as waiting. For the others it does not exist, by the list and by its address."
+  },
+  {
+   "id": "STO-005",
+   "area": "store",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "Approved: everybody finds it, and an editor begins with it",
+   "steps": "The owner approves the project of an editor. A viewer looks, another editor uses it.",
+   "expected": "Both find it. The new project has the same files, and the entry counts one use."
+  },
+  {
+   "id": "STO-006",
+   "area": "store",
+   "kind": "Isolation",
+   "priority": "P0",
+   "title": "Another organisation learns nothing of the store",
+   "steps": "The owner of Globex asks for an approved entry of Acme by its id: below the address of Acme, and below their own.",
+   "expected": "The same refusal as for an entry that does not exist, on every route."
+  },
+  {
+   "id": "STO-007",
+   "area": "store",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "A secret keeps a project out, and is not repeated",
+   "steps": "Put in projects with a password, a key of a cloud, a token of a Git host, a private key and a password in the address of a database.",
+   "expected": "Each is kept out with the file and the line. No answer holds the secret."
+  },
+  {
+   "id": "STO-008",
+   "area": "store",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "The address of a system keeps a project out",
+   "steps": "Put in a document with a host inside a company, an IP address and a file share. Then one with example.com, a public page and version numbers.",
+   "expected": "The first three are named with their line. The others are no address of a system, and go in."
+  },
+  {
+   "id": "STO-009",
+   "area": "store",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "The name of a colleague keeps a project out, and the check tells nothing of other companies",
+   "steps": "Write \"Ask Olivia Owner\" and \"ask OLIVIA  OWNER\" into what an agent is told, an address of a member into a document, and then the name of somebody from Globex.",
+   "expected": "The names and the address of the own organisation are named. The name from another organisation goes in: whether there is such a person is not told."
+  },
+  {
+   "id": "STO-010",
+   "area": "store",
+   "kind": "Negative",
+   "priority": "P1",
+   "title": "A project that does not work stays out",
+   "steps": "Put in an empty project, one with an error, a version that is not there, and a project that was deleted.",
+   "expected": "Each is refused, and the errors are named with their file."
+  },
+  {
+   "id": "STO-011",
+   "area": "store",
+   "kind": "Data integrity",
+   "priority": "P0",
+   "title": "Who has approved an entry of the map does not come along",
+   "steps": "The owner approves every entry of the business map of a project. Put it in. Look at the files in the store and in a project made from it.",
+   "expected": "No approval and no address of the approver is in them."
+  },
+  {
+   "id": "STO-012",
+   "area": "store",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "Refused with a reason, repaired and put in again",
+   "steps": "The owner refuses without a reason, then with one. The author reads it and puts a changed version in.",
+   "expected": "Without a reason it is not accepted. The author reads the reason, and the new version takes the place of the refused one."
+  },
+  {
+   "id": "STO-013",
+   "area": "store",
+   "kind": "Concurrency",
+   "priority": "P1",
+   "title": "Nobody replaces what somebody else has put in",
+   "steps": "A version of an editor waits. Another editor puts in a version of the same entry, and takes back the first one.",
+   "expected": "Both are refused, and the first version waits as before. Its author may replace it."
+  },
+  {
+   "id": "STO-014",
+   "area": "store",
+   "kind": "Negative",
+   "priority": "P2",
+   "title": "The same once more is no new version",
+   "steps": "Put in what is in the store already, unchanged. Then only with another title.",
+   "expected": "The first is refused and says which version it is. The second one goes in."
+  },
+  {
+   "id": "STO-015",
+   "area": "store",
+   "kind": "Concurrency",
+   "priority": "P0",
+   "title": "Two approvers decide in the same moment",
+   "steps": "The owner and an admin approve and refuse one version at once, ten presses each.",
+   "expected": "One decision holds. Whoever decided the same finds it done, the others hear that it was decided."
+  },
+  {
+   "id": "STO-016",
+   "area": "store",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "A lost answer makes nothing twice",
+   "steps": "Send \"Put it in\" and \"Use it\" five times at once with one key, as a page does that never heard an answer.",
+   "expected": "One entry and one project."
+  },
+  {
+   "id": "STO-017",
+   "area": "store",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "A newer version comes into a project that was changed",
+   "steps": "A project was made from version 1 and got a document of its own. Version 2 with another title of the flow is approved. Take it.",
+   "expected": "The project hears of version 2 and what is new. After taking it, it has the new title and its own document, as one new version."
+  },
+  {
+   "id": "STO-018",
+   "area": "store",
+   "kind": "Data integrity",
+   "priority": "P0",
+   "title": "Both changed the same place",
+   "steps": "The project and version 2 gave the flow different titles, and version 2 has another document too. Take it, then take the rest.",
+   "expected": "First nothing changes and the place is named. Then the document comes, and the title of the project stays."
+  },
+  {
+   "id": "STO-019",
+   "area": "store",
+   "kind": "Negative",
+   "priority": "P1",
+   "title": "Taking what does not fit",
+   "steps": "Take a version that the project has, one that is not there, one that waits, one into a project that is from no store, and one on an old version of the project.",
+   "expected": "Each is refused with its own reason, and the project stays as it is."
+  },
+  {
+   "id": "STO-020",
+   "area": "store",
+   "kind": "Function",
+   "priority": "P0",
+   "title": "Taken out: nobody finds it, and what was made from it stays",
+   "steps": "Take out an entry from which a project was made, use it by its address, and bring it back.",
+   "expected": "An editor does not find it and cannot use it. The project works and hears nothing. After bringing it back everything is as before."
+  },
+  {
+   "id": "STO-021",
+   "area": "store",
+   "kind": "Function",
+   "priority": "P1",
+   "title": "Deleted for good",
+   "steps": "Delete an entry that is in the store, then take it out first and delete it. Look at the project that was made from it and at the one it comes from.",
+   "expected": "The first press is refused. Afterwards both projects are there, and the one that was made from it no longer names the store."
+  },
+  {
+   "id": "STO-022",
+   "area": "store",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "A viewer looks and changes nothing, and an editor does not approve",
+   "steps": "A viewer lists, reads and compares, then uses, puts in, takes and decides. An editor decides, takes out, brings back and deletes.",
+   "expected": "The viewer reads everything that is approved and gets 403 for the rest. The editor gets 403 for each decision."
+  },
+  {
+   "id": "STO-023",
+   "area": "store",
+   "kind": "Boundary",
+   "priority": "P1",
+   "title": "The longest and the strangest words",
+   "steps": "Put in 200 letters of title, 2,000 of description and of what is new. Then one more of each, an empty title, a description of blanks, an area that is none, and signs that turn the direction of a text.",
+   "expected": "The longest go in and come back as they were. Everything beyond is refused."
+  },
+  {
+   "id": "STO-024",
+   "area": "store",
+   "kind": "Boundary",
+   "priority": "P1",
+   "title": "After thirty versions the oldest one goes",
+   "steps": "Make a project from version 1, then approve 30 more versions.",
+   "expected": "30 are kept. The project hears of the newest one, and that nobody can tell the changes apart any more. Taking them is refused with that reason."
+  },
+  {
+   "id": "STO-025",
+   "area": "store",
+   "kind": "Data integrity",
+   "priority": "P1",
+   "title": "The project behind an entry is deleted, and a project from the store is copied",
+   "steps": "Delete the project that was put in. Use the entry. Copy the new project, and approve a newer version.",
+   "expected": "The entry works without its project. The copy knows where it is from, and hears of the newer version too."
+  },
+  {
+   "id": "STO-026",
+   "area": "store",
+   "kind": "Performance",
+   "priority": "P2",
+   "title": "A store with a hundred projects",
+   "steps": "Put 100 projects in and approve them. Open the list twenty times.",
+   "expected": "Each time all of them are there, and 19 of 20 answers come within half a second."
+  },
+  {
    "id": "STO-101",
    "area": "store",
    "kind": "Real model",
@@ -2692,645 +3034,736 @@
    "id": "ACC-assistant.get",
    "status": "pass",
    "actual": "nobody 401, other organisation 404, viewer 403",
-   "ms": 15736,
-   "at": "2026-12-26T16:42:10.595Z"
+   "ms": 135,
+   "at": "2026-12-27T00:21:07.148Z"
   },
   {
    "id": "ACC-assistant.start",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 17017,
-   "at": "2026-12-26T16:42:11.876Z"
+   "ms": 145,
+   "at": "2026-12-27T00:21:07.158Z"
   },
   {
    "id": "ACC-assistant.addDocument",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 17017,
-   "at": "2026-12-26T16:42:11.877Z"
+   "ms": 145,
+   "at": "2026-12-27T00:21:07.158Z"
   },
   {
    "id": "ACC-assistant.removeDocument",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 17014,
-   "at": "2026-12-26T16:42:11.874Z"
+   "ms": 148,
+   "at": "2026-12-27T00:21:07.160Z"
   },
   {
    "id": "ACC-assistant.chat",
    "status": "pass",
    "actual": "nobody 401, other organisation 404, viewer 403",
-   "ms": 1404,
-   "at": "2026-12-26T16:42:11.999Z"
+   "ms": 23,
+   "at": "2026-12-27T00:21:07.171Z"
   },
   {
    "id": "ACC-assistant.send",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 513,
-   "at": "2026-12-26T16:42:12.387Z"
+   "ms": 28,
+   "at": "2026-12-27T00:21:07.186Z"
   },
   {
    "id": "ACC-assistant.events",
    "status": "pass",
    "actual": "nobody 401, other organisation 404, viewer 403",
-   "ms": 396,
-   "at": "2026-12-26T16:42:12.273Z"
+   "ms": 22,
+   "at": "2026-12-27T00:21:07.180Z"
   },
   {
    "id": "ACC-assistant.stop",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 510,
-   "at": "2026-12-26T16:42:12.386Z"
+   "ms": 32,
+   "at": "2026-12-27T00:21:07.192Z"
   },
   {
    "id": "ACC-assistant.delete",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 414,
-   "at": "2026-12-26T16:42:12.414Z"
+   "ms": 29,
+   "at": "2026-12-27T00:21:07.200Z"
   },
   {
    "id": "ACC-assistant.draft",
    "status": "pass",
    "actual": "nobody 401, other organisation 404, viewer 403",
-   "ms": 159,
-   "at": "2026-12-26T16:42:12.432Z"
+   "ms": 20,
+   "at": "2026-12-27T00:21:07.199Z"
   },
   {
    "id": "ACC-assistant.accept",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 107,
-   "at": "2026-12-26T16:42:12.493Z"
+   "ms": 30,
+   "at": "2026-12-27T00:21:07.216Z"
   },
   {
    "id": "ACC-assistant.refuse",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 104,
-   "at": "2026-12-26T16:42:12.490Z"
+   "ms": 29,
+   "at": "2026-12-27T00:21:07.222Z"
+  },
+  {
+   "id": "ACC-documents.read",
+   "status": "pass",
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 33,
+   "at": "2026-12-27T00:21:07.232Z"
   },
   {
    "id": "ACC-git.get",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 37,
-   "at": "2026-12-26T16:42:12.450Z"
+   "ms": 11,
+   "at": "2026-12-27T00:21:07.211Z"
   },
   {
    "id": "ACC-git.connect",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 289,
-   "at": "2026-12-26T16:42:12.722Z"
+   "ms": 84,
+   "at": "2026-12-27T00:21:07.295Z"
   },
   {
    "id": "ACC-git.disconnect",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 289,
-   "at": "2026-12-26T16:42:12.739Z"
+   "ms": 73,
+   "at": "2026-12-27T00:21:07.289Z"
   },
   {
    "id": "ACC-git.look",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 80,
-   "at": "2026-12-26T16:42:12.571Z"
+   "ms": 28,
+   "at": "2026-12-27T00:21:07.250Z"
   },
   {
    "id": "ACC-git.decide",
    "status": "pass",
-   "actual": "nobody 403, other organisation 400, viewer 400, forged 403",
-   "ms": 50,
-   "at": "2026-12-26T16:42:12.543Z"
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 25,
+   "at": "2026-12-27T00:21:07.258Z"
   },
   {
    "id": "ACC-map.list",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 48,
-   "at": "2026-12-26T16:42:12.592Z"
+   "ms": 14,
+   "at": "2026-12-27T00:21:07.264Z"
   },
   {
    "id": "ACC-map.settings",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 161,
-   "at": "2026-12-26T16:42:12.732Z"
+   "ms": 44,
+   "at": "2026-12-27T00:21:07.302Z"
   },
   {
    "id": "ACC-map.reviewers",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 44,
-   "at": "2026-12-26T16:42:12.635Z"
+   "ms": 13,
+   "at": "2026-12-27T00:21:07.278Z"
   },
   {
    "id": "ACC-map.get",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 47,
-   "at": "2026-12-26T16:42:12.682Z"
+   "ms": 14,
+   "at": "2026-12-27T00:21:07.291Z"
   },
   {
    "id": "ACC-map.history",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 54,
-   "at": "2026-12-26T16:42:12.737Z"
+   "ms": 17,
+   "at": "2026-12-27T00:21:07.306Z"
   },
   {
    "id": "ACC-map.decide",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 113,
-   "at": "2026-12-26T16:42:12.835Z"
+   "ms": 35,
+   "at": "2026-12-27T00:21:07.327Z"
   },
   {
    "id": "ACC-map.approve",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 135,
-   "at": "2026-12-26T16:42:12.867Z"
+   "ms": 41,
+   "at": "2026-12-27T00:21:07.337Z"
   },
   {
    "id": "ACC-map.drafts",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 95,
-   "at": "2026-12-26T16:42:12.831Z"
+   "ms": 35,
+   "at": "2026-12-27T00:21:07.337Z"
   },
   {
    "id": "ACC-map.checks",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 102,
-   "at": "2026-12-26T16:42:12.842Z"
+   "ms": 30,
+   "at": "2026-12-27T00:21:07.336Z"
   },
   {
    "id": "ACC-projects.list",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 32,
-   "at": "2026-12-26T16:42:12.863Z"
+   "ms": 10,
+   "at": "2026-12-27T00:21:07.337Z"
   },
   {
    "id": "ACC-projects.create",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 71,
-   "at": "2026-12-26T16:42:12.907Z"
+   "ms": 39,
+   "at": "2026-12-27T00:21:07.375Z"
   },
   {
    "id": "ACC-projects.get",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 32,
-   "at": "2026-12-26T16:42:12.874Z"
+   "ms": 15,
+   "at": "2026-12-27T00:21:07.352Z"
   },
   {
    "id": "ACC-projects.update",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 124,
-   "at": "2026-12-26T16:42:12.987Z"
+   "ms": 33,
+   "at": "2026-12-27T00:21:07.370Z"
   },
   {
    "id": "ACC-projects.delete",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 122,
-   "at": "2026-12-26T16:42:12.989Z"
+   "ms": 38,
+   "at": "2026-12-27T00:21:07.375Z"
   },
   {
    "id": "ACC-projects.bringBack",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 117,
-   "at": "2026-12-26T16:42:12.991Z"
+   "ms": 38,
+   "at": "2026-12-27T00:21:07.390Z"
   },
   {
    "id": "ACC-versions.list",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 59,
-   "at": "2026-12-26T16:42:12.966Z"
+   "ms": 15,
+   "at": "2026-12-27T00:21:07.385Z"
   },
   {
    "id": "ACC-versions.sittings",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 48,
-   "at": "2026-12-26T16:42:13.015Z"
+   "ms": 19,
+   "at": "2026-12-27T00:21:07.395Z"
   },
   {
    "id": "ACC-versions.save",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 81,
-   "at": "2026-12-26T16:42:13.068Z"
+   "ms": 40,
+   "at": "2026-12-27T00:21:07.415Z"
   },
   {
    "id": "ACC-versions.get",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 37,
-   "at": "2026-12-26T16:42:13.026Z"
+   "ms": 13,
+   "at": "2026-12-27T00:21:07.398Z"
   },
   {
    "id": "ACC-versions.files",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 38,
-   "at": "2026-12-26T16:42:13.029Z"
+   "ms": 13,
+   "at": "2026-12-27T00:21:07.404Z"
   },
   {
    "id": "ACC-versions.file",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 27,
-   "at": "2026-12-26T16:42:13.042Z"
+   "ms": 14,
+   "at": "2026-12-27T00:21:07.409Z"
   },
   {
    "id": "ACC-versions.package",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 31,
-   "at": "2026-12-26T16:42:13.058Z"
+   "ms": 15,
+   "at": "2026-12-27T00:21:07.414Z"
   },
   {
    "id": "ACC-versions.restore",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 76,
-   "at": "2026-12-26T16:42:13.105Z"
+   "ms": 31,
+   "at": "2026-12-27T00:21:07.435Z"
   },
   {
    "id": "ACC-versions.compare",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 30,
-   "at": "2026-12-26T16:42:13.073Z"
+   "ms": 15,
+   "at": "2026-12-27T00:21:07.424Z"
   },
   {
    "id": "ACC-releases.page",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 34,
-   "at": "2026-12-26T16:42:13.092Z"
+   "ms": 13,
+   "at": "2026-12-27T00:21:07.427Z"
   },
   {
    "id": "ACC-releases.list",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 31,
-   "at": "2026-12-26T16:42:13.099Z"
+   "ms": 13,
+   "at": "2026-12-27T00:21:07.428Z"
   },
   {
    "id": "ACC-releases.ask",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 115,
-   "at": "2026-12-26T16:42:13.188Z"
+   "ms": 34,
+   "at": "2026-12-27T00:21:07.458Z"
   },
   {
    "id": "ACC-releases.get",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 34,
-   "at": "2026-12-26T16:42:13.126Z"
+   "ms": 13,
+   "at": "2026-12-27T00:21:07.440Z"
   },
   {
    "id": "ACC-releases.approve",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 157,
-   "at": "2026-12-26T16:42:13.256Z"
+   "ms": 49,
+   "at": "2026-12-27T00:21:07.477Z"
   },
   {
    "id": "ACC-releases.refuse",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 140,
-   "at": "2026-12-26T16:42:13.245Z"
+   "ms": 44,
+   "at": "2026-12-27T00:21:07.479Z"
   },
   {
    "id": "ACC-releases.withdraw",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 120,
-   "at": "2026-12-26T16:42:13.247Z"
+   "ms": 37,
+   "at": "2026-12-27T00:21:07.477Z"
   },
   {
    "id": "ACC-releases.statement",
    "status": "pass",
    "actual": "nobody 401, other organisation 404, viewer 403, editor 403",
-   "ms": 100,
-   "at": "2026-12-26T16:42:13.288Z"
+   "ms": 37,
+   "at": "2026-12-27T00:21:07.495Z"
   },
   {
    "id": "ACC-releases.sign",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 95,
-   "at": "2026-12-26T16:42:13.340Z"
+   "ms": 46,
+   "at": "2026-12-27T00:21:07.524Z"
   },
   {
    "id": "ACC-releases.takeBack",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 90,
-   "at": "2026-12-26T16:42:13.337Z"
+   "ms": 46,
+   "at": "2026-12-27T00:21:07.523Z"
   },
   {
    "id": "ACC-releases.file",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 26,
-   "at": "2026-12-26T16:42:13.282Z"
+   "ms": 12,
+   "at": "2026-12-27T00:21:07.491Z"
   },
   {
    "id": "ACC-releases.addReport",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 54,
-   "at": "2026-12-26T16:42:13.336Z"
+   "ms": 32,
+   "at": "2026-12-27T00:21:07.523Z"
   },
   {
    "id": "ACC-releases.runTests",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 63,
-   "at": "2026-12-26T16:42:13.352Z"
+   "ms": 33,
+   "at": "2026-12-27T00:21:07.527Z"
   },
   {
    "id": "ACC-releases.stopTests",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 92,
-   "at": "2026-12-26T16:42:13.428Z"
+   "ms": 32,
+   "at": "2026-12-27T00:21:07.555Z"
   },
   {
    "id": "ACC-releases.allow",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 107,
-   "at": "2026-12-26T16:42:13.444Z"
+   "ms": 46,
+   "at": "2026-12-27T00:21:07.570Z"
   },
   {
    "id": "ACC-signing.get",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 43,
-   "at": "2026-12-26T16:42:13.383Z"
+   "ms": 15,
+   "at": "2026-12-27T00:21:07.539Z"
   },
   {
    "id": "ACC-signing.setKey",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 89,
-   "at": "2026-12-26T16:42:13.440Z"
+   "ms": 40,
+   "at": "2026-12-27T00:21:07.567Z"
   },
   {
    "id": "ACC-signing.update",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 103,
-   "at": "2026-12-26T16:42:13.485Z"
+   "ms": 41,
+   "at": "2026-12-27T00:21:07.580Z"
   },
   {
    "id": "ACC-home.get",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 30,
-   "at": "2026-12-26T16:42:13.458Z"
+   "ms": 10,
+   "at": "2026-12-27T00:21:07.564Z"
   },
   {
    "id": "ACC-runtimes.list",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 39,
-   "at": "2026-12-26T16:42:13.480Z"
+   "ms": 11,
+   "at": "2026-12-27T00:21:07.576Z"
   },
   {
    "id": "ACC-runtimes.create",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 98,
-   "at": "2026-12-26T16:42:13.542Z"
+   "ms": 38,
+   "at": "2026-12-27T00:21:07.605Z"
   },
   {
    "id": "ACC-runtimes.get",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 26,
-   "at": "2026-12-26T16:42:13.484Z"
+   "ms": 14,
+   "at": "2026-12-27T00:21:07.584Z"
   },
   {
    "id": "ACC-runtimes.rename",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 111,
-   "at": "2026-12-26T16:42:13.591Z"
+   "ms": 41,
+   "at": "2026-12-27T00:21:07.617Z"
   },
   {
    "id": "ACC-runtimes.delete",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 108,
-   "at": "2026-12-26T16:42:13.593Z"
+   "ms": 36,
+   "at": "2026-12-27T00:21:07.616Z"
   },
   {
    "id": "ACC-runtimes.newCode",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 107,
-   "at": "2026-12-26T16:42:13.592Z"
+   "ms": 36,
+   "at": "2026-12-27T00:21:07.620Z"
   },
   {
    "id": "ACC-runtimes.takeBack",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 97,
-   "at": "2026-12-26T16:42:13.639Z"
+   "ms": 37,
+   "at": "2026-12-27T00:21:07.642Z"
   },
   {
    "id": "ACC-runtimes.numbers",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 30,
-   "at": "2026-12-26T16:42:13.621Z"
+   "ms": 8,
+   "at": "2026-12-27T00:21:07.624Z"
+  },
+  {
+   "id": "ACC-store.list",
+   "status": "pass",
+   "actual": "nobody 401, other organisation 404",
+   "ms": 9,
+   "at": "2026-12-27T00:21:07.625Z"
+  },
+  {
+   "id": "ACC-store.putIn",
+   "status": "pass",
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 21,
+   "at": "2026-12-27T00:21:07.641Z"
+  },
+  {
+   "id": "ACC-store.use",
+   "status": "pass",
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 27,
+   "at": "2026-12-27T00:21:07.651Z"
+  },
+  {
+   "id": "ACC-store.delete",
+   "status": "pass",
+   "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
+   "ms": 35,
+   "at": "2026-12-27T00:21:07.660Z"
+  },
+  {
+   "id": "ACC-store.withdraw",
+   "status": "pass",
+   "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
+   "ms": 52,
+   "at": "2026-12-27T00:21:07.693Z"
+  },
+  {
+   "id": "ACC-store.bringBack",
+   "status": "pass",
+   "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
+   "ms": 39,
+   "at": "2026-12-27T00:21:07.681Z"
+  },
+  {
+   "id": "ACC-store.compare",
+   "status": "pass",
+   "actual": "nobody 401, other organisation 404",
+   "ms": 10,
+   "at": "2026-12-27T00:21:07.661Z"
+  },
+  {
+   "id": "ACC-store.package",
+   "status": "pass",
+   "actual": "nobody 401, other organisation 404",
+   "ms": 12,
+   "at": "2026-12-27T00:21:07.672Z"
+  },
+  {
+   "id": "ACC-store.decide",
+   "status": "pass",
+   "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
+   "ms": 45,
+   "at": "2026-12-27T00:21:07.706Z"
+  },
+  {
+   "id": "ACC-store.takeBack",
+   "status": "pass",
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 34,
+   "at": "2026-12-27T00:21:07.707Z"
+  },
+  {
+   "id": "ACC-store.origin",
+   "status": "pass",
+   "actual": "nobody 401, other organisation 404",
+   "ms": 20,
+   "at": "2026-12-27T00:21:07.701Z"
+  },
+  {
+   "id": "ACC-store.take",
+   "status": "pass",
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 25,
+   "at": "2026-12-27T00:21:07.718Z"
   },
   {
    "id": "ACC-tests.get",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 33,
-   "at": "2026-12-26T16:42:13.626Z"
+   "ms": 10,
+   "at": "2026-12-27T00:21:07.711Z"
   },
   {
    "id": "ACC-tests.make",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 69,
-   "at": "2026-12-26T16:42:13.662Z"
+   "ms": 31,
+   "at": "2026-12-27T00:21:07.738Z"
   },
   {
    "id": "ACC-tests.files",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 31,
-   "at": "2026-12-26T16:42:13.652Z"
+   "ms": 15,
+   "at": "2026-12-27T00:21:07.722Z"
   },
   {
    "id": "ACC-tests.createSet",
    "status": "pass",
-   "actual": "nobody 403, other organisation 400, viewer 400, forged 403",
-   "ms": 35,
-   "at": "2026-12-26T16:42:13.661Z"
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 26,
+   "at": "2026-12-27T00:21:07.737Z"
   },
   {
    "id": "ACC-tests.updateSet",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 61,
-   "at": "2026-12-26T16:42:13.700Z"
+   "ms": 51,
+   "at": "2026-12-27T00:21:07.768Z"
   },
   {
    "id": "ACC-tests.deleteSet",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, editor 403, forged 403",
-   "ms": 52,
-   "at": "2026-12-26T16:42:13.705Z"
+   "ms": 55,
+   "at": "2026-12-27T00:21:07.777Z"
   },
   {
    "id": "ACC-tests.lookPast",
    "status": "pass",
-   "actual": "nobody 403, other organisation 400, viewer 400, forged 403",
-   "ms": 26,
-   "at": "2026-12-26T16:42:13.687Z"
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 50,
+   "at": "2026-12-27T00:21:07.787Z"
   },
   {
    "id": "ACC-tests.keepPast",
    "status": "pass",
-   "actual": "nobody 403, other organisation 400, viewer 400, forged 403",
-   "ms": 29,
-   "at": "2026-12-26T16:42:13.691Z"
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 47,
+   "at": "2026-12-27T00:21:07.784Z"
   },
   {
    "id": "ACC-tests.cases",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 14,
-   "at": "2026-12-26T16:42:13.701Z"
+   "ms": 11,
+   "at": "2026-12-27T00:21:07.780Z"
   },
   {
    "id": "ACC-tests.decide",
    "status": "pass",
-   "actual": "nobody 403, other organisation 400, viewer 400, forged 403",
-   "ms": 23,
-   "at": "2026-12-26T16:42:13.714Z"
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 49,
+   "at": "2026-12-27T00:21:07.826Z"
   },
   {
    "id": "ACC-tests.lock",
    "status": "pass",
-   "actual": "nobody 403, other organisation 400, viewer 400, forged 403",
-   "ms": 24,
-   "at": "2026-12-26T16:42:13.724Z"
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 41,
+   "at": "2026-12-27T00:21:07.821Z"
   },
   {
    "id": "ACC-tries.list",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 19,
-   "at": "2026-12-26T16:42:13.720Z"
+   "ms": 14,
+   "at": "2026-12-27T00:21:07.799Z"
   },
   {
    "id": "ACC-tries.start",
    "status": "pass",
-   "actual": "nobody 403, other organisation 400, viewer 400, forged 403",
-   "ms": 30,
-   "at": "2026-12-26T16:42:13.735Z"
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 46,
+   "at": "2026-12-27T00:21:07.833Z"
   },
   {
    "id": "ACC-tries.look",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 21,
-   "at": "2026-12-26T16:42:13.735Z"
+   "ms": 27,
+   "at": "2026-12-27T00:21:07.826Z"
   },
   {
    "id": "ACC-tries.input",
    "status": "pass",
    "actual": "nobody 401, other organisation 404",
-   "ms": 18,
-   "at": "2026-12-26T16:42:13.738Z"
+   "ms": 19,
+   "at": "2026-12-27T00:21:07.840Z"
   },
   {
    "id": "ACC-tries.say",
    "status": "pass",
-   "actual": "nobody 403, other organisation 400, viewer 400, forged 403",
-   "ms": 41,
-   "at": "2026-12-26T16:42:13.765Z"
+   "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
+   "ms": 35,
+   "at": "2026-12-27T00:21:07.861Z"
   },
   {
    "id": "ACC-tries.stop",
    "status": "pass",
    "actual": "nobody 403, other organisation 404, viewer 403, forged 403",
-   "ms": 56,
-   "at": "2026-12-26T16:42:13.790Z"
+   "ms": 42,
+   "at": "2026-12-27T00:21:07.868Z"
   },
   {
    "id": "ACC-101",
    "status": "pass",
-   "actual": "28 routes, the same answer for a real and a made-up project",
-   "ms": 665,
-   "at": "2026-12-26T16:42:14.401Z"
+   "actual": "29 routes, the same answer for a real and a made-up project",
+   "ms": 389,
+   "at": "2026-12-27T00:21:08.221Z"
   },
   {
    "id": "ACC-102",
    "status": "pass",
    "actual": "every route refuses the token",
-   "ms": 132,
-   "at": "2026-12-26T16:42:13.870Z"
+   "ms": 78,
+   "at": "2026-12-27T00:21:07.918Z"
   },
   {
    "id": "ACC-103",
    "status": "pass",
    "actual": "400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed; capitals 200",
-   "ms": 114,
-   "at": "2026-12-26T16:42:13.879Z"
+   "ms": 108,
+   "at": "2026-12-27T00:21:07.970Z"
   },
   {
    "id": "ACC-104",
    "status": "pass",
-   "actual": "owner and admin 7, editor package.edit, project.create, project.view, viewer project.view",
-   "ms": 136,
-   "at": "2026-12-26T16:42:13.926Z"
+   "actual": "owner and admin 8, editor package.edit, project.create, project.view, viewer project.view",
+   "ms": 78,
+   "at": "2026-12-27T00:21:07.946Z"
   },
   {
    "id": "ACC-105",
    "status": "pass",
-   "actual": "77 routes feature_disabled, 8 refuse the body first",
-   "ms": 776,
-   "at": "2026-12-26T16:42:14.646Z"
+   "actual": "98 routes, feature_disabled on each",
+   "ms": 526,
+   "at": "2026-12-27T00:21:08.444Z"
   },
   {
    "id": "ACC-106",
    "status": "pass",
    "actual": "404 not_found, 404 not_found, 404 not_found",
-   "ms": 979,
-   "at": "2026-12-26T16:42:14.858Z"
+   "ms": 160,
+   "at": "2026-12-27T00:21:08.106Z"
   },
   {
    "id": "ACC-107",
    "status": "pass",
    "actual": "before 200, after 401",
-   "ms": 184,
-   "at": "2026-12-26T16:42:14.110Z"
+   "ms": 62,
+   "at": "2026-12-27T00:21:08.032Z"
   },
   {
    "id": "FCT-101",
@@ -4542,6 +4975,188 @@
    "actual": "saved, and the same bytes come back",
    "ms": 88,
    "at": "2026-12-26T16:44:47.004Z"
+  },
+  {
+   "id": "STO-001",
+   "status": "pass",
+   "actual": "14 projects with 305 files",
+   "ms": 2417,
+   "at": "2026-12-27T00:20:28.160Z"
+  },
+  {
+   "id": "STO-002",
+   "status": "pass",
+   "actual": "packages: a, xxxxxxxxxxxxxxxxxxxx…, offer, offer, offer, offer, img-src-x-onerror-al…, it-s-mine, a-b-c, input-x",
+   "ms": 1700,
+   "at": "2026-12-27T00:20:27.864Z"
+  },
+  {
+   "id": "STO-003",
+   "status": "pass",
+   "actual": "404 not_found, 404 not_found, 404 not_found, 404 not_found, 400 validation_failed, 400 validation_failed",
+   "ms": 112,
+   "at": "2026-12-27T00:20:27.068Z"
+  },
+  {
+   "id": "STO-004",
+   "status": "pass",
+   "actual": "three see it, two do not",
+   "ms": 938,
+   "at": "2026-12-27T00:20:28.006Z"
+  },
+  {
+   "id": "STO-005",
+   "status": "pass",
+   "actual": "22 files, the same but for the name of the package",
+   "ms": 363,
+   "at": "2026-12-27T00:20:28.228Z"
+  },
+  {
+   "id": "STO-006",
+   "status": "pass",
+   "actual": "18 questions, none says that it is there",
+   "ms": 1368,
+   "at": "2026-12-27T00:20:29.374Z"
+  },
+  {
+   "id": "STO-007",
+   "status": "pass",
+   "actual": "kept out: password, cloud, git, private key, database",
+   "ms": 1217,
+   "at": "2026-12-27T00:20:29.351Z"
+  },
+  {
+   "id": "STO-008",
+   "status": "pass",
+   "actual": "three kept out, one went in",
+   "ms": 1092,
+   "at": "2026-12-27T00:20:29.252Z"
+  },
+  {
+   "id": "STO-009",
+   "status": "pass",
+   "actual": "the own people are named, others are not",
+   "ms": 1132,
+   "at": "2026-12-27T00:20:29.360Z"
+  },
+  {
+   "id": "STO-010",
+   "status": "pass",
+   "actual": "empty: 2 places, an error: 1 places, version 99: 404 not_found, deleted: 404 not_found",
+   "ms": 499,
+   "at": "2026-12-27T00:20:29.751Z"
+  },
+  {
+   "id": "STO-011",
+   "status": "pass",
+   "actual": "25 files without an approval",
+   "ms": 1645,
+   "at": "2026-12-27T00:20:30.996Z"
+  },
+  {
+   "id": "STO-012",
+   "status": "pass",
+   "actual": "refused, read, repaired, waits again",
+   "ms": 695,
+   "at": "2026-12-27T00:20:30.055Z"
+  },
+  {
+   "id": "STO-013",
+   "status": "pass",
+   "actual": "the others are refused, the author goes on",
+   "ms": 1025,
+   "at": "2026-12-27T00:20:30.400Z"
+  },
+  {
+   "id": "STO-014",
+   "status": "pass",
+   "actual": "refused, then version 2 with another title",
+   "ms": 602,
+   "at": "2026-12-27T00:20:30.353Z"
+  },
+  {
+   "id": "STO-015",
+   "status": "pass",
+   "actual": "it is refused: 10 answers 200 and 10 answers 409",
+   "ms": 876,
+   "at": "2026-12-27T00:20:30.931Z"
+  },
+  {
+   "id": "STO-016",
+   "status": "pass",
+   "actual": "put in: 201 201 201 201 201; used: 201 409 201 409 409",
+   "ms": 666,
+   "at": "2026-12-27T00:20:31.019Z"
+  },
+  {
+   "id": "STO-017",
+   "status": "pass",
+   "actual": "heard, compared, taken, and the own document is there",
+   "ms": 1578,
+   "at": "2026-12-27T00:20:31.977Z"
+  },
+  {
+   "id": "STO-018",
+   "status": "pass",
+   "actual": "asked, then the rest came and the own title stayed",
+   "ms": 1553,
+   "at": "2026-12-27T00:20:32.484Z"
+  },
+  {
+   "id": "STO-019",
+   "status": "pass",
+   "actual": "has it: has_it, not there: 404, waits: 404, from no store: no_origin, old: newer_version",
+   "ms": 1223,
+   "at": "2026-12-27T00:20:32.219Z"
+  },
+  {
+   "id": "STO-020",
+   "status": "pass",
+   "actual": "out, the project stays, back again",
+   "ms": 957,
+   "at": "2026-12-27T00:20:31.976Z"
+  },
+  {
+   "id": "STO-021",
+   "status": "pass",
+   "actual": "gone, and both projects are whole",
+   "ms": 740,
+   "at": "2026-12-27T00:20:32.716Z"
+  },
+  {
+   "id": "STO-022",
+   "status": "pass",
+   "actual": "8 refusals",
+   "ms": 811,
+   "at": "2026-12-27T00:20:32.788Z"
+  },
+  {
+   "id": "STO-023",
+   "status": "pass",
+   "actual": "the longest are kept, 7 are refused",
+   "ms": 312,
+   "at": "2026-12-27T00:20:32.532Z"
+  },
+  {
+   "id": "STO-024",
+   "status": "pass",
+   "actual": "30 kept, and the project is told",
+   "ms": 8309,
+   "at": "2026-12-27T00:20:40.793Z"
+  },
+  {
+   "id": "STO-025",
+   "status": "pass",
+   "actual": "the entry goes on with another project behind it",
+   "ms": 1399,
+   "at": "2026-12-27T00:20:33.931Z"
+  },
+  {
+   "id": "STO-026",
+   "status": "pass",
+   "actual": "middle 24 ms, 19 of 20 within 46 ms",
+   "ms": 8146,
+   "at": "2026-12-27T00:20:40.862Z"
   },
   {
    "id": "STO-101",

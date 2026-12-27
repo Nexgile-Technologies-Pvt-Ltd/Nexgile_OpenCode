@@ -4,6 +4,9 @@
  *
  *   ''                             the start page with the projects, of which `?search=` finds some
  *   runtimes                       the connected Runtimes (STU-12)
+ *   store                          the app store (#1775), of which `?search=`, `?area=` and `?needs=` find some
+ *   store/ready/:readyId           one of the ready projects that come with Nexgile
+ *   store/:entryId                 one that the organisation put in, in its newest version or in `?version=`
  *   projects/:projectId            a project, seen as a picture (STU-4)
  *   projects/:projectId/:view      the same project in another view, one of `PROJECT_VIEWS`, such as its business map (ONT-6) or the assistant (STU-3)
  *
@@ -14,16 +17,25 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'runtimes' } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'runtimes' } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
+/** The id of a ready project: its page says whether there is one. */
+const READY_ID = /^[a-z][a-z0-9-]{0,63}$/
 const isView = (name: string): name is ProjectView => (PROJECT_VIEWS as readonly string[]).includes(name)
 
 export function matchStudioRoute(rest: string): StudioRoute {
   const parts = rest.split('/').filter(part => part !== '')
   if (parts.length === 0) return { page: 'home' }
   if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
+  if (parts[0] === 'store') {
+    const [, first, second] = parts
+    if (parts.length === 1) return { page: 'store' }
+    if (parts.length === 2 && isId(first!)) return { page: 'storeEntry', entryId: first!.toLowerCase() }
+    if (parts.length === 3 && first === 'ready' && READY_ID.test(second!)) return { page: 'ready', readyId: second! }
+    return { page: 'notFound' }
+  }
   const [area, projectId = '', view = PROJECT_VIEWS[0], ...more] = parts
   if (area === 'projects' && isId(projectId) && isView(view) && more.length === 0) return { page: 'project', projectId: projectId.toLowerCase(), view }
   return { page: 'notFound' }
@@ -34,8 +46,18 @@ export const studioPath = (orgSlug: string): string => `/o/${encodeURIComponent(
 export const studioSearchPath = (orgSlug: string, search: string): string => `${studioPath(orgSlug)}${search.trim() && `?${new URLSearchParams({ search: search.trim() })}`}`
 export const studioRuntimesPath = (orgSlug: string): string => `${studioPath(orgSlug)}/runtimes`
 
-/** `place` names what is open in the view, such as the workflow and the step, so that a link and the way back open it again. */
-export function studioProjectPath(orgSlug: string, projectId: string, view: ProjectView = PROJECT_VIEWS[0], place: Readonly<Record<string, string | null | undefined>> = {}): string {
+type Place = Readonly<Record<string, string | null | undefined>>
+const queryOf = (place: Place): string => {
   const query = new URLSearchParams(Object.entries(place).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString()
-  return `${studioPath(orgSlug)}/projects/${projectId}${view === PROJECT_VIEWS[0] ? '' : `/${view}`}${query && `?${query}`}`
+  return query && `?${query}`
+}
+/** `place`: what is searched there. */
+export const studioStorePath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/store${queryOf(place)}`
+/** `place`: the step or the file that is open there, and for an entry its version. */
+export const studioReadyPath = (orgSlug: string, readyId: string, place: Place = {}): string => `${studioPath(orgSlug)}/store/ready/${readyId}${queryOf(place)}`
+export const studioStoreEntryPath = (orgSlug: string, entryId: string, place: Place = {}): string => `${studioPath(orgSlug)}/store/${entryId}${queryOf(place)}`
+
+/** `place` names what is open in the view, such as the workflow and the step, so that a link and the way back open it again. */
+export function studioProjectPath(orgSlug: string, projectId: string, view: ProjectView = PROJECT_VIEWS[0], place: Place = {}): string {
+  return `${studioPath(orgSlug)}/projects/${projectId}${view === PROJECT_VIEWS[0] ? '' : `/${view}`}${queryOf(place)}`
 }

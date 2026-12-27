@@ -2,11 +2,12 @@
  * What a person's own export has of Studio (OPS-07; docs/privacy/data-inventory.md): the list of the versions that they made,
  * `studio-versions.json`: when, in which project, and the sentence they wrote; and what they decided about the entries of business maps,
  * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
- * cases; and what they did with releases, `studio-releases.json` (STU-8), each with what they wrote. The files, the entries, the cases and the
+ * cases; what they did with releases, `studio-releases.json` (STU-8); and what they put in the app store or decided about it,
+ * `studio-store.json` (#1775), each with what they wrote. The files, the entries, the cases and the
  * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
  *
  * The chats with the assistant (STU-3) are for their own person only, so this export alone has them (`studio-chats.json`), and they go
- * with the person's account. So does their id among those who wrote something for a version of somebody else (`written_by`): there they are
+ * with the person's account. So does their id among those who wrote something for a version of somebody else (`written_by`), also in the store: there they are
  * nobody whom one can name any more, as the author of a version is.
  */
 import type { Db, OrgTx } from '@nexgile/db'
@@ -63,6 +64,16 @@ interface ReleaseStepRow {
   words: string | null
 }
 
+interface StoreStepRow {
+  org_id: string
+  entry_id: string
+  number: number
+  title: string
+  step: string
+  at: Date
+  words: string
+}
+
 interface ChatRow {
   id: string
   org_id: string
@@ -85,6 +96,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const decisions: DecisionRow[] = []
   const tests: TestDecisionRow[] = []
   const releases: ReleaseStepRow[] = []
+  const store: StoreStepRow[] = []
   const chats: Array<Record<string, unknown>> = []
   for (const { org_id } of orgs) {
     versions.push(
@@ -131,6 +143,16 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
+    store.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_store')<StoreStepRow>`
+          select v.org_id, v.entry_id, v.number, v.title, s.step, s.at, s.words
+          from studio_store_versions v cross join lateral (values ('put_in', v.put_in_by, v.put_in_at, v.note), (v.state, v.decided_by, v.decided_at, v.reason)) as s (step, person, at, words)
+          where v.org_id = ${tx.orgId} and s.person = ${ctx.userId} order by s.at, v.entry_id, v.number, s.step`,
+        { name: 'studio.export', userId: ctx.userId },
+      )),
+    )
     chats.push(...(await ctx.db.withOrg(org_id, (tx) => chatsOf(tx, ctx.userId), { name: 'studio.export', userId: ctx.userId })))
   }
   ctx.archive.addRedactedJson(
@@ -153,6 +175,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     releases.map((r) => ({ orgId: r.org_id, projectId: r.project_id, package: r.package, version: r.version, forTests: r.for_tests, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
   )
   ctx.count('studioReleases', releases.length)
+  ctx.archive.addRedactedJson(
+    'studio-store.json',
+    store.map((r) => ({ orgId: r.org_id, entryId: r.entry_id, number: r.number, title: r.title, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
+  )
+  ctx.count('studioStore', store.length)
   ctx.archive.addRedactedJson('studio-chats.json', chats)
   ctx.count('studioChats', chats.length)
 }
@@ -190,11 +217,14 @@ export async function deleteStudioChatsOf(db: Db, userId: string): Promise<numbe
   )
 }
 
-/** Takes a person out of the writers of versions that somebody else saved, in every organisation. That somebody wrote it stays. */
+/** Takes a person out of the writers of versions that somebody else saved, and of those in the app store, in every organisation. That somebody wrote it stays. */
 export async function forgetWriter(db: Db, userId: string): Promise<number> {
   return db.system(
     'privacy.deletion',
-    async (tx) => (await tx.named('studio.person_writer')`update studio_versions set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by) returning 1`).length,
+    async (tx) => {
+      await tx.named('studio.person_store_writer')`update studio_store_versions set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by)`
+      return (await tx.named('studio.person_writer')`update studio_versions set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by) returning 1`).length
+    },
     { name: 'studio.person_writer' },
   )
 }

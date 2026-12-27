@@ -3485,6 +3485,32 @@ function studioMapFixture(request: { entry?: true; query?: Record<string, string
   }
 }
 
+/** #1775: a fixture of a route of something in the app store of A, and of a project of A that was made from it. */
+function studioStoreFixture(request: { ofVersion?: true; ofProject?: true; waiting?: true; withdrawn?: true; query?: Record<string, string>; body?: (entryId: string, projectId: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [entryId, title, words] = [Bun.randomUUIDv7(), `a-secret-in-the-store-${++n}`, 'a secret of the store of A']
+      const { userId } = ctx.members.A.editor
+      const files = [{ path: 'agents/secret-of-a.yaml', content: `id: secret-of-a # ${words}\n` }]
+      const summary = { needs: { connections: [], models: [], roles: [] }, holds: { agents: 1, workflows: 0, rules: 0, actions: 0, documents: 0, tests: 0 }, flow: null }
+      // Every route makes one for each role and pass, which is more than an organisation may have: those of long ago go
+      await ctx.world.t.admin`delete from studio_store_entries where org_id = ${A(ctx)} and id not in (select id from studio_store_entries where org_id = ${A(ctx)} order by id desc limit 50)`
+      await ctx.world.t.admin`insert into studio_store_entries (id, org_id, project_id, last_number, created_by, withdrawn_at) values (${entryId}, ${A(ctx)}, ${p.projectId}, 1, ${userId}, ${request.withdrawn ? new Date() : null})`
+      await ctx.world.t.admin`
+        insert into studio_store_versions (org_id, entry_id, number, state, title, description, area, note, project_version, files, file_count, size_bytes, digest, summary, put_in_by, put_in_at, decided_at)
+        values (${A(ctx)}, ${entryId}, 1, ${request.waiting ? 'waiting' : 'approved'}, ${title}, ${words}, 'finance', ${words}, 1, ${JSON.stringify(files)}::text::json, 1, 40, ${'5e'.repeat(32)}, ${summary}::jsonb, ${userId}, now(), ${request.waiting ? null : new Date()})`
+      await ctx.world.t.admin`insert into studio_project_origins (org_id, project_id, entry_id, number) values (${A(ctx)}, ${p.projectId}, ${entryId}, 1)`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...(request.ofProject ? { projectId: p.projectId } : { entryId }), ...(request.ofVersion && { number: '1' }) },
+        ...(request.query && { query: request.query }),
+        ...(request.body && { body: request.body(entryId, p.projectId) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, entryId, title, words], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** EVL-4: a fixture of a route of a set of settled cases in a project of A. The one case in it is locked. */
 function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
   return {
@@ -5851,6 +5877,24 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.versions.package': studioProjectFixture({ params: { version: '1' } }),
   'studio.versions.restore': studioProjectFixture({ params: { version: '1' }, body: { base: 2 } }),
   'studio.versions.compare': studioProjectFixture({ query: { from: '1', to: '2' } }),
+  // #1775: the app store
+  'studio.store.list': {
+    setup: async (ctx) => {
+      const { ids } = await studioStoreFixture().setup!(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'studio.store.putIn': studioStoreFixture({ body: (entryId, projectId) => ({ projectId, version: 1, entryId, title: 'Put in by B', description: 'By B.', area: 'it' }) }),
+  'studio.store.use': studioStoreFixture({ body: (entryId) => ({ from: { entryId, number: 1 }, title: 'Made by B' }) }),
+  'studio.store.delete': studioStoreFixture({ withdrawn: true }),
+  'studio.store.withdraw': studioStoreFixture(),
+  'studio.store.bringBack': studioStoreFixture({ withdrawn: true }),
+  'studio.store.compare': studioStoreFixture({ query: { from: '1', to: '1' } }),
+  'studio.store.package': studioStoreFixture({ ofVersion: true }),
+  'studio.store.decide': studioStoreFixture({ ofVersion: true, waiting: true, body: () => ({ decision: 'approve' }) }),
+  'studio.store.takeBack': studioStoreFixture({ ofVersion: true, waiting: true }),
+  'studio.store.origin': studioStoreFixture({ ofProject: true }),
+  'studio.store.take': studioStoreFixture({ ofProject: true, body: () => ({ base: 2, number: 1 }) }),
   // STU-3: a chat about a project of A, which is private to A's owner
   'studio.assistant.get': studioProjectFixture(),
   'studio.assistant.start': studioProjectFixture({ body: { text: 'What does it do?' } }),

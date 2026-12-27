@@ -1,8 +1,8 @@
 /**
  * Studio's tables in an organisation's export: every project with all its versions and files (STU-2), its business map with every
  * decision about it (ONT-6), its sets of settled cases (EVL-4), the connected Runtimes with their numbers (STU-12), and a project's folder
- * in a repository with the commits of its versions (STU-11), and its releases with the reports of their tests and the public keys (STU-8), as
- * `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make.
+ * in a repository with the commits of its versions (STU-11), its releases with the reports of their tests and the public keys (STU-8), and the
+ * app store of the organisation with what each project was made from (#1775), as `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make.
  *
  * What a checksum or a signature is about is written as it is (`exact`): a business system often has a column that is called `token`, and the
  * rule that hides secrets would change it. A package holds no secrets, and whoever may ask for the export reads all of this in Studio.
@@ -179,5 +179,29 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
         convert_from(statement, 'UTF8') as statement, signed_with, published_by, published_at, file_digest, file_bytes, taken_back_by, taken_back_at, taken_back_words
       from studio_releases where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
+  },
+  studio_store_entries: {
+    columns: ['id', 'org_id', 'project_id', 'last_number', 'created_by', 'created_at', 'withdrawn_at', 'withdrawn_by'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_store_entries')<Row>`
+      select id, org_id, project_id, last_number, created_by, created_at, withdrawn_at, withdrawn_by from studio_store_entries
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_store_versions: {
+    columns: ['org_id', 'entry_id', 'number', 'state', 'title', 'description', 'area', 'note', 'project_version', 'files', 'file_count', 'size_bytes', 'digest', 'summary', 'put_in_by', 'put_in_at', 'written_by', 'decided_by', 'decided_at', 'reason'],
+    // the digest beside them is about these very bytes
+    exact: ['files'],
+    // the files of a whole package
+    pageRows: 1,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_store_versions')<Row>`
+      select org_id, entry_id, number, state, title, description, area, note, project_version, files, file_count, size_bytes, digest, summary, put_in_by, put_in_at, to_jsonb(written_by) as written_by, decided_by, decided_at, reason
+      from studio_store_versions where org_id = ${tx.orgId}
+        and (${id(after, 'entry_id')}::uuid is null or (entry_id, number) > (${id(after, 'entry_id')}::uuid, ${number(after, 'number')}::int))
+      order by entry_id, number limit ${limit}`,
+  },
+  studio_project_origins: {
+    columns: ['org_id', 'project_id', 'ready_id', 'entry_id', 'number', 'at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_project_origins')<Row>`
+      select org_id, project_id, ready_id, entry_id, number, at from studio_project_origins
+      where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
   },
 }

@@ -186,6 +186,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.welcome.ssoNotAdded': 'organisations',
 
   // Before sign-in
+  'web.entry.specs': 'signedOut',
   'web.browser.unsupported.report': 'signedOut',
   'web.signIn.company.again': 'signedOut',
   'web.signIn.error.seats_full': 'signedOut',

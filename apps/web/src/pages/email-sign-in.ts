@@ -131,6 +131,29 @@ export function companySignInAgain(store: StorageLike | null = tabStorage(), now
   }
 }
 
+/** The part of an address after the `@`, as people write it. */
+export function domainOf(email: string): string {
+  return email.trim().slice(email.trim().lastIndexOf('@') + 1).toLowerCase()
+}
+
+export type CompanyOutcome =
+  | { kind: 'sso'; url: string }
+  /** No organisation signs in the addresses of this domain itself. */
+  | { kind: 'none' }
+  | { kind: 'rateLimited'; seconds: number }
+  | Unexpected
+
+/** Whether the address belongs to an organisation with its own sign-in, for "Use company single sign-on". */
+export async function findCompanySignIn(client: Client, email: string, returnTo: string): Promise<CompanyOutcome> {
+  const address = email.trim()
+  try {
+    const { method } = await client.call('sso.auth.discover', { body: { email: address } })
+    return method === 'sso' ? { kind: 'sso', url: ssoStartUrl(returnTo, address) } : { kind: 'none' }
+  } catch (error) {
+    return codeOf(error) === 'rate_limited' ? { kind: 'rateLimited', seconds: retryAfterOf(error, 60) } : unexpected(error)
+  }
+}
+
 /**
  * Asks for a code for `email`. An address of an organisation that signs in through its own identity provider goes
  * there instead (discovery never names the organisation, and a discovery that fails sends the code), unless the person

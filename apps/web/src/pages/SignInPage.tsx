@@ -37,7 +37,7 @@ import { safeReturnTo } from '../shell/return-to'
 import { navigateShell } from '../shell/router'
 import { useSession } from '../shell/session'
 import { AuthCard } from './AuthCard'
-import { EmailSignIn, type EmailSignInStep } from './EmailSignIn'
+import { EMAIL_STEP, EmailSignIn, useAuthFrame, type EmailSignInStep } from './EmailSignIn'
 import { loadSignInMethods, looksLikeEmail } from './email-sign-in'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 import { WaitlistForm } from './WaitlistForm'
@@ -104,17 +104,6 @@ export function useSignInMethods(): SignInMethods | null {
   return methods
 }
 
-/** "or" between two ways in. */
-export function OrDivider({ children }: { children: string }) {
-  return (
-    <div className="flex items-center gap-3 text-label-sm text-foreground/65" role="separator">
-      <span className="h-px flex-1 bg-border" aria-hidden="true" />
-      {children}
-      <span className="h-px flex-1 bg-border" aria-hidden="true" />
-    </div>
-  )
-}
-
 /**
  * Where "Sign in with your work email" goes (PLT-18): discovery says whether the address's organisation signs in
  * through its own provider; the sign-in start carries the address as its hint either way.
@@ -178,8 +167,9 @@ export default function SignInPage() {
   // From the link of an invitation, whose person may have no account yet
   const invitedKey = returnTo === GUEST_INVITE_PATH ? 'web.guest.invite.signInHint' : returnTo === '/invite' ? 'web.invite.signInHint' : null
   const methods = useSignInMethods()
-  const [emailStep, setEmailStep] = useState<EmailSignInStep>('email')
-  const atCode = emailStep === 'code'
+  const [emailStep, setEmailStep] = useState<EmailSignInStep>(EMAIL_STEP)
+  const isLater = emailStep.at !== 'email'
+  const frame = useAuthFrame(emailStep, t('web.signIn.title'), t(methods?.email ? 'web.signIn.descriptionEmail' : 'web.signIn.description'))
   const byAccount = !!methods?.account && !(again && methods.email)
   const AccountButton = methods?.email ? SecondaryButton : PrimaryButton
   const [accountDeleted] = useState(() => accountDeletedNoticeOf(window.location.search))
@@ -196,7 +186,7 @@ export default function SignInPage() {
   }, [state, errorKey, returnTo, again])
 
   return (
-    <AuthCard title={t('web.signIn.title')} description={t('web.signIn.description')} verifying={atCode}>
+    <AuthCard {...frame}>
       {accountDeleted && (
         <Notice tone="info">
           {accountDeleted.until
@@ -204,13 +194,12 @@ export default function SignInPage() {
             : t('web.privacy.delete.doneNoDate')}
         </Notice>
       )}
-      {errorKey && !atCode && <Notice>{t(errorKey)}</Notice>}
-      {notInBeta && !atCode && <WaitlistForm />}
-      {again && !atCode && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
-      {invitedKey && !atCode && !errorKey && <Notice tone="info">{t(invitedKey)}</Notice>}
+      {errorKey && !isLater && <Notice>{t(errorKey)}</Notice>}
+      {notInBeta && !isLater && <WaitlistForm />}
+      {again && !isLater && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
+      {invitedKey && !isLater && !errorKey && <Notice tone="info">{t(invitedKey)}</Notice>}
       {methods?.email && <EmailSignIn returnTo={returnTo} primary knownEmail={again ? session?.user.email ?? null : null} hint={t('web.signIn.email.hint')} onStep={setEmailStep} />}
-      {byAccount && methods?.email && !atCode && <OrDivider>{t('web.signIn.or')}</OrDivider>}
-      {byAccount && !atCode && (
+      {byAccount && !isLater && (
         <div className="flex flex-col gap-2">
           <AccountButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo))}>
             {t('web.signIn.continue')}
@@ -221,7 +210,8 @@ export default function SignInPage() {
         </div>
       )}
       {methods?.account && !methods.email && <WorkEmailForm returnTo={returnTo} />}
-      {!atCode && (
+      {/* By email a first sign-in makes the account, so the page itself is the way in for somebody new */}
+      {methods && !methods.email && (
         <p className="auth-alternate text-label-sm">
           {t('web.signIn.newHere')}{' '}
           <a href={returnTo === '/' ? '/sign-up' : `/sign-up?returnTo=${encodeURIComponent(returnTo)}`} className="font-semibold text-accent underline-offset-4 hover:underline">

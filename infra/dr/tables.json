@@ -1115,6 +1115,9 @@
   "studio_maps": {
     "optional": true
   },
+  "studio_project_origins": {
+    "optional": true
+  },
   "studio_projects": {
     "optional": true
   },
@@ -1140,6 +1143,12 @@
     "optional": true
   },
   "studio_signing_keys": {
+    "optional": true
+  },
+  "studio_store_entries": {
+    "optional": true
+  },
+  "studio_store_versions": {
     "optional": true
   },
   "studio_test_cases": {

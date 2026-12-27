@@ -150,8 +150,8 @@ log text and in log and span attributes (`transform/mask` in the collector confi
   (`test-platform/platform-api.log` and `platform-api.traces.jsonl`; the test tracer writes each span it ends to
   `NEXGILE_TRACE_CAPTURE_FILE`). The seeded people's addresses (`…@acme.test`, `…@globex.test`) are allowed there only in
   the tools' output (the database, the mail server, the fake GitHub, the seeds); in `platform-api.log`, `runner.log`,
-  `web.log`, `test-platform/` and any Nexgile service's JSON line or span, one is a finding. OPS-03's `stack` job
-  (`.github/workflows/cloud-ci.yml`) runs it after the platform and isolation suites.
+  `web.log`, `test-platform/` and any Nexgile service's JSON line or span, one is a finding. OPS-03's `stack` jobs
+  (`.github/workflows/cloud-ci.yml`) run it after the platform and isolation suites.
 - `--source staging --since 24h` reads the backend's log store, which comes with OPS-04 M2; the nightly staging run over
   the last 24 hours is OPS-04's.
 

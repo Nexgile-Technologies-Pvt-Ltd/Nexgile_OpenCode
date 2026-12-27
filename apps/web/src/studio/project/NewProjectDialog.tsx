@@ -6,10 +6,11 @@ import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { navigateShell } from '../../shell/router'
+import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
-import { studioProjectPath } from '../paths'
+import { studioProjectPath, studioStorePath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import { BEGINNINGS, filesOf, type Beginning } from './beginning'
 import { nameOf } from './name'
@@ -88,6 +89,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
         ref={field} id="studio-project-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={STUDIO_PROJECT_LIMITS.title} dir="auto" autoFocus autoComplete="off"
         error={isMissing ? t('studio.projects.titleMissing') : null} onChange={(event) => { setTitle(event.target.value); setIsMissing(false) }}
       />
+      <p className="text-label-sm text-secondary">{t('studio.templates.more')} <ShellLink href={studioStorePath(orgSlug)} className="font-medium text-accent underline underline-offset-2" data-new-project-store="">{t('studio.home.toStore')}</ShellLink></p>
       <BeginningChoice chosen={beginning} disabled={busy} onChoose={setBeginning} />
       {problem && !problem.silent && <RequestError problem={problem} />}
     </SettingsDialog>

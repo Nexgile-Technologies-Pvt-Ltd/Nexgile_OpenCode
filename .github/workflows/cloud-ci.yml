@@ -2,8 +2,10 @@
 # before it can reach staging. Runs on pull requests that touch them and on every push to main (gate G02 of OPS-10
 # reads the last 10 runs on main, so pushes to main are never cancelled).
 #
-# - unit: type checks of the platform packages and their unit tests (no services).
-# - stack: the local stack of OPS-01 (bun run cloud:dev --detach), then the database integration tests against it.
+# - unit: type checks of the platform packages and their unit tests (no services); unit-runner: those of the runner, whose
+#   tests start real runners and wait for real minutes.
+# - stack: the local stack of OPS-01 (bun run cloud:dev --detach), then an eighth of the database integration
+#   tests against it; the last of the eight jobs runs the isolation suite too.
 # - web-e2e: WEB-11's suite (.github/workflows/web-e2e.yml) through workflow_call.
 # - images: build each image of infra/images.json (no push), its release rules, a smoke test of the API image, a
 #   CycloneDX SBOM (kept 90 days) and the Trivy gate (a CRITICAL finding that has a fix fails; HIGH is reported).
@@ -82,7 +84,8 @@ env:
 jobs:
   unit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The type checks alone take about 15 minutes
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -117,16 +120,50 @@ jobs:
       # PDF_UA_TESTS: made PDFs are checked for PDF/UA-1 by veraPDF, which runs in Docker without a network
       # (apps/platform-api/src/doc-files/__tests__/pdf.test.ts names its image by digest)
       - name: Unit tests
-        run: bun test apps/platform-api apps/cloud-runner apps/web packages/db packages/platform-client
+        run: bun test apps/platform-api apps/web packages/db packages/platform-client
         env:
           OFFICE_TESTS: required
           PDF_UA_TESTS: required
 
-  stack:
+  unit-runner:
     runs-on: ubuntu-24.04
-    # The integration files took about 31 minutes at 22af9eda, and the tenant-isolation suite about 11 more once it
-    # had room for its 551 routes (#832): 45 minutes left no margin
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Unit tests
+        run: bun test apps/cloud-runner
+
+  stack:
+    # An eighth of the integration files per job: there are 788, more than three hours in all, and one job was stopped at
+    # its 60 minutes in the 128th (#846). One file at a time, since several measure times. The tenant-isolation suite
+    # takes about 11 minutes more.
+    name: stack (${{ matrix.shard }}/8)
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
 
     steps:
       - name: Checkout
@@ -184,15 +221,16 @@ jobs:
           echo "TEST_AZURITE_CA_FILE=$tls/cert.pem" >> "$GITHUB_ENV"
 
       - name: Platform integration tests
-        run: bun run test:platform
+        run: bun run test:platform --shard=${{ matrix.shard }}/8
 
       # OPS-12's tenant-isolation suites (infra/tests/isolation/, docs/security/tenant-isolation-tests.md) against the
       # stack; a case whose feature has not landed is listed as skipped with its issue.
       - name: Isolation suite
+        if: ${{ matrix.shard == 8 }}
         run: bun run test:isolation
 
       - name: Upload the isolation results
-        if: ${{ always() }}
+        if: ${{ always() && matrix.shard == 8 }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: isolation-results
@@ -215,7 +253,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cloud-stack-logs
+          name: cloud-stack-logs-${{ matrix.shard }}
           path: infra/.data/logs/
           retention-days: 14
           if-no-files-found: warn

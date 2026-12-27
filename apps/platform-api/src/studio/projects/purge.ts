@@ -166,6 +166,12 @@ export async function purgeProject(inOrg: InOrg, projectId: string, mayGo: (tx: 
 /** What an organisation has of Studio beside its projects, and of which there can be much. */
 const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx, rows: number) => Promise<readonly unknown[]> }> = [
   {
+    // each has the files of a whole package
+    table: 'studio_store_versions', rows: 20,
+    go: (tx, rows) => tx.named('studio.org.purge_store')`
+      delete from studio_store_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_store_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_release_files', rows: 20,
     go: (tx, rows) => tx.named('studio.org.purge_release_files')`
       delete from studio_release_files where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_release_files where org_id = ${tx.orgId} limit ${rows})) returning 1`,

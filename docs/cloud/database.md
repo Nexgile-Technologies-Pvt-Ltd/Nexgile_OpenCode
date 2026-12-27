@@ -1588,6 +1588,9 @@ The base tables:
   after that. Every other question is asked with the same statement as before. Each of the two is planned once for a connection. Expand only.
 - `0388_rules_with_values.sql` (SCP-10, #1116) takes the key (`text_key`) from the rules of features that name a value for variants, so that
   the platform reads these features again and keeps each such rule with its values. What was said of the rule stays with it. Expand only.
+- `0390_studio_store.sql` (#1775, [App store](../agents/app-store.md)) adds `studio_store_entries` and `studio_store_versions`: the projects that an
+  organisation puts in the app store of Studio, each version with a copy of its files, and `studio_project_origins`: what a project was made
+  from. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

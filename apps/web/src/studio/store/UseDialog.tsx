@@ -1,0 +1,76 @@
+/** Makes a project out of one of the app store (#1775): a full copy under a name of its own, and what it still needs before it works for real. */
+import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { written } from '@nexgile/agent-spec/signs'
+import { STUDIO_PROJECT_LIMITS as L, type StudioStoreSummary } from '@nexgile/platform-client'
+import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { navigateShell } from '../../shell/router'
+import type { StudioClient } from '../home-store'
+import { useOnce } from '../once'
+import { studioProjectPath } from '../paths'
+import { nameOf } from '../project/name'
+import { useStep } from '../release/parts'
+import { NeedsList } from './Needs'
+import { Refused } from './parts'
+import type { OnShelf } from './shelf'
+import { storeProblem } from './store-words'
+
+interface UseProps {
+  client: StudioClient
+  one: OnShelf
+  summary: StudioStoreSummary
+}
+
+export function UseButton(props: UseProps) {
+  const { t } = useTranslation()
+  const [isOpen, setIsOpen] = useState(false)
+  return (
+    <>
+      <PrimaryButton onClick={() => setIsOpen(true)} className="min-h-10" data-store-use="">{t('studio.store.use.button')}</PrimaryButton>
+      {isOpen && <UseDialog {...props} onClose={() => setIsOpen(false)} />}
+    </>
+  )
+}
+
+function UseDialog({ client, one: { title: name, description, from }, summary, onClose }: UseProps & { onClose(): void }) {
+  const { t } = useTranslation()
+  const { orgId, slug } = useCurrentOrg()
+  const [title, setTitle] = useState(() => nameOf(name).slice(0, L.title))
+  const [isMissing, setIsMissing] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
+  // The same project for a second press after a lost answer
+  const once = useOnce()
+  const { busy, error, run } = useStep(undefined, storeProblem)
+  const make = () => {
+    const wanted = nameOf(title)
+    setIsMissing(wanted === '')
+    if (wanted === '') return field.current?.focus()
+    void run('use', async ({ isThere }) => {
+      const body = {
+        from: 'ready' in from ? { ready: from.ready } : { entryId: from.entry.id, number: from.version.number }, title: wanted, description,
+        message: t('studio.store.use.message', { name }).slice(0, L.message),
+      }
+      const { id } = await once(body, (idempotencyKey) => client.call('studio.store.use', { params: { orgId }, body }, { idempotencyKey }))
+      if (isThere()) navigateShell(studioProjectPath(slug, id))
+    })
+  }
+  return (
+    <SettingsDialog
+      name="studio-store-use" title={t('studio.store.use.title', { name: written(name) })} wide="lg" scrollBody busy={busy !== null} onClose={onClose} onSubmit={make}
+      actions={<><SecondaryButton onClick={onClose} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null}>{t('studio.projects.make')}</PrimaryButton></>}
+    >
+      <p className="text-label-sm text-secondary">{t('studio.store.use.about')}</p>
+      <TextField
+        ref={field} id="studio-store-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={L.title} dir="auto" autoFocus autoComplete="off"
+        error={isMissing ? t('studio.projects.titleMissing') : null} onChange={(event) => { setTitle(event.target.value); setIsMissing(false) }}
+      />
+      <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-sunken p-3 sm:p-4">
+        <h3 className="text-label font-semibold">{t('studio.store.use.needs')}</h3>
+        <NeedsList needs={summary.needs} />
+      </div>
+      <Refused error={error} />
+    </SettingsDialog>
+  )
+}
