@@ -23,7 +23,7 @@ import {
   sortByColumn,
   type SheetContent,
 } from '../sheet.ts'
-import { columnIndex, columnLetter, parseRangeKey } from '../refs.ts'
+import { cellKey, columnIndex, columnLetter, nextTypingCell, parseRangeKey } from '../refs.ts'
 
 const budget: SheetContent = {
   sheets: [
@@ -333,5 +333,33 @@ describe('two people in one sheet', () => {
     const wrote: SheetContent = { sheets: [base.sheets[0]!, { name: 'Old', cells: { A1: { v: 'y' } } }] }
     expect(mergeSheetContents(base, mine, wrote).sheets.map(s => s.name)).toEqual(['Costs', 'Old', 'Mine'])
     expect(mergeSheetContents(base, wrote, mine).sheets.map(s => s.name)).toEqual(['Costs', 'Mine', 'Old'])
+  })
+})
+
+describe('typing a table with Tab and Enter', () => {
+  /** The cells the keys visit, from B2; a small letter goes back (Shift). */
+  const visits = (keys: string): string[] => {
+    let at = { row: 1, col: 1 }
+    let rowStart: number | null = null
+    return [...keys].map((key) => {
+      const next = nextTypingCell(at, key.toUpperCase() === 'T' ? 'Tab' : 'Enter', key !== key.toUpperCase(), rowStart)
+      at = next.cell
+      rowStart = next.rowStart
+      return cellKey(at.row, at.col)
+    })
+  }
+
+  it('begins the next row in the column this one began in', () => {
+    expect(visits('TTETTE')).toEqual(['C2', 'D2', 'B3', 'C3', 'D3', 'B4'])
+  })
+
+  it('goes straight down when nothing was typed across', () => {
+    expect(visits('EE')).toEqual(['B3', 'B4'])
+    expect(visits('e')).toEqual(['B1'])
+  })
+
+  it('goes back with Shift, and a row that went further left begins there', () => {
+    expect(visits('TTtE')).toEqual(['C2', 'D2', 'C2', 'B3'])
+    expect(visits('ttTE')).toEqual(['A2', 'A2', 'B2', 'A3'])
   })
 })

@@ -28,6 +28,7 @@ import {
   fillDown,
   formatCellValue,
   isSheetError,
+  nextTypingCell,
   normalizeRange,
   parseRangeKey,
   pasteTsv,
@@ -328,11 +329,19 @@ export function SheetGrid({
   }, [emit])
 
 
+  // The column a row of typing began in (Tab), for Enter to come back to
+  const rowStart = React.useRef<number | null>(null)
   const select = React.useCallback((at: CellAddress, extend = false) => {
+    rowStart.current = null
     const clamped = { row: Math.max(0, at.row), col: Math.max(0, at.col) }
     setFocus(clamped)
     if (!extend) setAnchor(clamped)
   }, [])
+  const selectNext = (key: 'Tab' | 'Enter', back: boolean) => {
+    const next = nextTypingCell(focus, key, back, rowStart.current)
+    select(next.cell)
+    rowStart.current = next.rowStart
+  }
 
   // Somebody points at cells from outside (a comment on them): their tab, and they are selected, which scrolls to them
   useShowPart(rootRef, ({ range, sheet: tab }) => {
@@ -350,13 +359,13 @@ export function SheetGrid({
     setEditing({ text: text ?? cellInputText(sheet.cells[cellKey(focus.row, focus.col)]), in: where })
   }
 
-  const commitEdit = (move?: { dRow: number; dCol: number }) => {
+  const commitEdit = (move?: { key: 'Tab' | 'Enter'; back: boolean }) => {
     if (!editing) return
     const key = cellKey(focus.row, focus.col)
     const previous = sheet.cells[key]
     if (!editing.untouched && editing.text !== cellInputText(previous)) change(setCell(content, activeIndex, key, cellFromTyping(editing.text, previous)))
     setEditing(null)
-    if (move) select({ row: focus.row + move.dRow, col: focus.col + move.dCol })
+    if (move) selectNext(move.key, move.back)
     gridRef.current?.focus({ preventScroll: true })
   }
 
@@ -408,10 +417,10 @@ export function SheetGrid({
         return select({ row: mod ? 0 : focus.row, col: 0 })
       case 'Tab':
         e.preventDefault()
-        return select({ row: focus.row, col: focus.col + (e.shiftKey ? -1 : 1) })
+        return selectNext('Tab', e.shiftKey)
       case 'Enter':
         e.preventDefault()
-        if (readOnly) return select({ row: focus.row + (e.shiftKey ? -1 : 1), col: focus.col })
+        if (readOnly) return selectNext('Enter', e.shiftKey)
         return startEdit(undefined)
       case 'F2':
         e.preventDefault()
@@ -583,10 +592,10 @@ export function SheetGrid({
   const onEditorKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
-      commitEdit({ dRow: e.shiftKey ? -1 : 1, dCol: 0 })
+      commitEdit({ key: 'Enter', back: e.shiftKey })
     } else if (e.key === 'Tab') {
       e.preventDefault()
-      commitEdit({ dRow: 0, dCol: e.shiftKey ? -1 : 1 })
+      commitEdit({ key: 'Tab', back: e.shiftKey })
     } else if (e.key === 'Escape') {
       e.preventDefault()
       cancelEdit()

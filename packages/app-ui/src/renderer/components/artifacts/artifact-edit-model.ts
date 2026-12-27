@@ -26,6 +26,14 @@ export function artifactEditorKind(type: string): ArtifactEditorKind | null {
   return EDITORS[type] ?? null
 }
 
+/**
+ * Whether **Edit** opens the editor instead of asking for words to select: a text that is still
+ * empty has none.
+ */
+export function editStartsByHand(type: string, content: string | null): boolean {
+  return artifactEditorKind(type) !== null && content !== null && content.trim() === ''
+}
+
 /** Whether the source editor shows the type's renderer beside it. */
 export function sourceEditorHasPreview(type: string): boolean {
   return type === 'html' || type === 'svg' || type === 'mermaid'

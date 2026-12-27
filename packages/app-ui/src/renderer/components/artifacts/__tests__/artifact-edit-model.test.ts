@@ -4,6 +4,7 @@ import {
   draftAction,
   editAfterNewVersion,
   editIsDirty,
+  editStartsByHand,
   sourceEditorHasPreview,
   sourceEditorLanguage,
   type ArtifactEdit,
@@ -19,6 +20,15 @@ describe('editing an artifact in place (ART-39)', () => {
     for (const type of ['sheet', 'whiteboard', 'slides', 'data', 'design']) expect(artifactEditorKind(type)).toBeNull()
     expect(sourceEditorHasPreview('html')).toBe(true)
     expect(sourceEditorHasPreview('code')).toBe(false)
+  })
+
+  it('starts by hand on a text that is still empty: there are no words to select', () => {
+    expect(editStartsByHand('doc', '')).toBe(true)
+    expect(editStartsByHand('doc', ' \n\n')).toBe(true)
+    expect(editStartsByHand('doc', '# Fees')).toBe(false)
+    // Not read yet, or edited in its own view
+    expect(editStartsByHand('doc', null)).toBe(false)
+    expect(editStartsByHand('sheet', '')).toBe(false)
   })
 
   it('picks the source language Monaco has, else plain text', () => {
