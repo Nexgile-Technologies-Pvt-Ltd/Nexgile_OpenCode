@@ -28,6 +28,8 @@ const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connectio
   relay: 'web.settings.connections.kind.relay',
   jira_cloud: 'web.settings.connections.kind.jiraCloud',
   jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
+  github_issues: 'web.settings.connections.kind.githubIssues',
+  gitlab_issues: 'web.settings.connections.kind.gitlabIssues',
   azure_devops: 'web.settings.connections.kind.azureDevOps',
   figma: 'web.settings.connections.kind.figma',
   slack: 'web.settings.connections.kind.slack',
