@@ -429,14 +429,14 @@ describe('a webhook', () => {
 })
 
 describe("the project's settings", () => {
-  test('its merge requests are not linked to items: the repository names its host, and a re-scan is refused', async () => {
+  test('the repository names its host, and its merge requests can be read again (SPC-12)', async () => {
     const u = await used(await repository('none'))
     const settings = await app.call(P.owner, 'GET', `${org()}/spec-projects/${u.projectId}/settings`)
     expect(settings.status).toBe(200)
     const listed = settings.body.pullRequests.repositories as Array<{ id: string; provider: string; canComment: boolean }>
     expect(listed.map((r) => [r.provider, r.canComment])).toEqual([['gitlab', false]])
     const rescan = await app.call(P.owner, 'POST', `${org()}/spec-projects/${u.projectId}/repositories/${listed[0]!.id}/rescan`)
-    expect([rescan.status, rescan.body.error.code, rescan.body.error.details]).toEqual([409, 'conflict', { reason: 'provider_not_supported', provider: 'gitlab' }])
+    expect(rescan.status).toBe(202)
     const connections = await app.call(P.editor, 'GET', `${org()}/spec-projects/${u.projectId}/repositories`)
     expect(connections.body.items.map((r: { provider: string }) => r.provider)).toEqual(['gitlab'])
   })
