@@ -81,15 +81,19 @@ test('email sign-up, verification and required terms lead straight to Home, and 
   await expect(page.locator('[data-product-nav] a')).toHaveText(['Home', 'Cowork', 'Specs', 'Studio'])
   for (const width of [320, 390, 720, 1024, 1536]) {
     await page.setViewportSize({ width, height: 860 })
-    const boxes = await page.locator('.shell-bar a, .shell-bar button').evaluateAll(items =>
-      items.map(item => item.getBoundingClientRect().toJSON()).filter(box => box.width > 0))
-    for (const [index, box] of boxes.entries()) {
-      expect(box.left).toBeGreaterThanOrEqual(0)
-      expect(box.right).toBeLessThanOrEqual(width)
-      for (const other of boxes.slice(index + 1)) {
-        expect(box.right <= other.left || box.left >= other.right || box.bottom <= other.top || box.top >= other.bottom).toBe(true)
+    // A page gets its new size a moment after the window: until then its bar is as wide as before
+    await expect(async () => {
+      const boxes = await page.locator('.shell-bar a, .shell-bar button').evaluateAll(items =>
+        items.map(item => item.getBoundingClientRect().toJSON()).filter(box => box.width > 0))
+      expect(boxes.length).toBeGreaterThan(0)
+      for (const [index, box] of boxes.entries()) {
+        expect(box.left).toBeGreaterThanOrEqual(0)
+        expect(box.right).toBeLessThanOrEqual(width)
+        for (const other of boxes.slice(index + 1)) {
+          expect(box.right <= other.left || box.left >= other.right || box.bottom <= other.top || box.top >= other.bottom).toBe(true)
+        }
       }
-    }
+    }).toPass({ timeout: 10_000 })
   }
   expect(writes.filter(path => path === '/me/personal-space')).toHaveLength(1)
   expect(writes.filter(path => path.endsWith('/workspaces'))).toHaveLength(1)
@@ -246,6 +250,8 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
   await page.goBack()
   await expect(page).toHaveURL(url => url.pathname === '/o/acme-dev/specs')
   await expect(page.locator('[data-product-nav] [aria-current="page"]')).toHaveText('Specs')
+  // The bar says Specs before the page is there. WebKit calls code that a new address cuts off an error of the page
+  await expect(specsHeader).toBeVisible()
   await page.goto('/')
   await expect(page).toHaveURL(url => url.pathname === '/o/acme-dev/home')
   await page.locator('[data-product-link="agents"]').click()
