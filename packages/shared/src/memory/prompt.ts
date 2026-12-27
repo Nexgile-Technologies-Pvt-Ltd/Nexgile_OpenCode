@@ -34,6 +34,10 @@ function modeLines(policy: SessionMemoryPolicy): string[] {
     lines.push('Never save secrets (passwords, keys, tokens) to memory.');
     // Said outright: asked to remember a thing and a question in one message, a model answered the question only
     lines.push('When the user asks you to remember something, that is a task of this turn: save it, and say in your answer that it was saved or why it was not.');
+    // A coordinator has no update_user_preferences; asked for it, it named the memory page, where nothing can be written
+    if (policy.accountMemory) {
+      lines.push('What is about the user themselves and holds in every workstream goes to the account memory, with update_user_preferences. Without that tool, say that you cannot save it for every workstream, and that they can write it themselves in Settings > Preferences, under Notes (Settings > Memory shows and deletes memories, it does not add any).');
+    }
     if (!policy.projectMemory) {
       lines.push('This session is in no workstream, so nothing can be remembered for the project: only what is about the user themselves can be saved, with update_user_preferences. Asked to remember something about the project or the team, say that it was not remembered, that a session started in a workstream remembers it, and offer to add it to AGENTS.md or the steering files.');
     }

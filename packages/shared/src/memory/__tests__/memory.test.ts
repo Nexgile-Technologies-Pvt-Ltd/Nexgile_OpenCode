@@ -170,6 +170,17 @@ describe('memory prompt guidance (KR-105, CW-45)', () => {
     }
   });
 
+  it('names the page where the person writes the account memory, for a chat that cannot save it', () => {
+    // The coordinator of a workstream has no tool for the account memory: it sent the person to the memory page, where
+    // memories are only shown and deleted
+    const told = (input: Partial<Parameters<typeof resolveMemoryPolicy>[0]>) =>
+      formatMemoryPolicyForPrompt(resolveMemoryPolicy({ settings, hasProject: true, ...input }));
+    expect(told({})).toContain('Settings > Preferences, under Notes');
+    expect(told({ hasProject: false })).toContain('Settings > Preferences, under Notes');
+    expect(told({ projectUsesAccountMemory: false })).not.toContain('Settings > Preferences');
+    expect(told({ readOnly: true })).not.toContain('Settings > Preferences');
+  });
+
   it('announces a mid-session change, and nothing when unchanged', () => {
     const learn = resolveMemoryPolicy({ settings, hasProject: true });
     const off = resolveMemoryPolicy({ settings, sessionMemoryEnabled: false, hasProject: true });
