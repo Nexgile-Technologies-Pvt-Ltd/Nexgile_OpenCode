@@ -76,6 +76,7 @@ import type {
   SPECS_FORK_ROUTES,
   SPECS_PRODUCT_MERGE_ROUTES,
   SPECS_COMPARISON_ROUTES,
+  SPECS_CONTENTS_ROUTES,
   SPECS_PLACE_ROUTES,
   SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
@@ -175,6 +176,7 @@ import { measurementHandlers } from './measurements/routes.ts'
 import { sharedRequirementHandlers } from './shared-requirements/routes.ts'
 import { platformUpgradeHandlers } from './platform-upgrades/routes.ts'
 import { signatureHandlers } from './signatures/routes.ts'
+import { contentsHandlers } from './folders/routes.ts'
 import { placeHandlers } from './places/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
@@ -254,6 +256,7 @@ export function specsHandlers(
     typeof SPECS_FORK_ROUTES &
     typeof SPECS_PRODUCT_MERGE_ROUTES &
     typeof SPECS_COMPARISON_ROUTES &
+    typeof SPECS_CONTENTS_ROUTES &
     typeof SPECS_PLACE_ROUTES &
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_QUALITY_ROUTES &
@@ -351,6 +354,7 @@ export function specsHandlers(
     ...productForkHandlers(deps),
     ...productMergeHandlers(deps),
     ...comparisonHandlers(deps),
+    ...contentsHandlers(deps),
     ...placeHandlers(deps),
     ...termHandlers(deps),
     ...qualityHandlers(deps),

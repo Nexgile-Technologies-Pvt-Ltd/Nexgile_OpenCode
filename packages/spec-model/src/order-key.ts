@@ -13,6 +13,9 @@ export const ORDER_KEY_DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz';
 /** The longest key the database keeps (`work_items.order_key`, migration 0050). */
 export const ORDER_KEY_MAX_CHARS = 64;
 
+/** A key longer than this spreads the siblings' keys again (a column holds `ORDER_KEY_MAX_CHARS`). */
+export const SPREAD_AFTER_CHARS = 48;
+
 const BASE = ORDER_KEY_DIGITS.length;
 const KEY = /^[0-9a-z]*[1-9a-z]$/;
 
@@ -64,4 +67,19 @@ export function spreadKeys(n: number): string[] {
     out.push(value.toString(BASE).padStart(width, '0').replace(/0+$/, ''));
   }
   return out;
+}
+
+/**
+ * `n` keys in order strictly between `a` and `b` (null: the start, the end), spread by halving so they stay short, or
+ * null when `a` and `b` are not keys in order or a key would pass {@link SPREAD_AFTER_CHARS} characters.
+ */
+export function keysBetween(a: string | null, b: string | null, n: number): string[] | null {
+  if ((a !== null && !isOrderKey(a)) || (b !== null && !isOrderKey(b)) || (a !== null && b !== null && a >= b)) return null;
+  if (n <= 0) return [];
+  const mid = Math.floor((n - 1) / 2);
+  const key = keyBetween(a, b);
+  if (key.length > SPREAD_AFTER_CHARS) return null;
+  const before = keysBetween(a, key, mid);
+  const after = keysBetween(key, b, n - mid - 1);
+  return before && after ? [...before, key, ...after] : null;
 }

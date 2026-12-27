@@ -8,6 +8,7 @@
  * and only `listDeleted` lists it, for those who may restore it.
  * DOC-1: New spec also takes the feature documents the spec changes (`features`, features.ts).
  * RPL-2: and the template to start from (`template: 'data_migration'`), refused while `specs.data_migration` is off.
+ * DOC-7: and the folder it goes into (`folderId`, folders/service.ts).
  */
 import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
@@ -16,9 +17,9 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specJson, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { getSpecBySlug, listDeletedSpecs, listSpecs, specView } from './reads.ts'
-import { DATA_MIGRATION_FLAG } from './rehearsals.ts'
-import { AI_FEATURES_FLAG, aiFeaturesOn } from '../testing/ai-sets/flag.ts'
 import { setSpecFeatures } from './features.ts'
+import { FOLDERS_FLAG, placeNewSpec } from './folders/service.ts'
+import { requireTemplateOn } from './starter-templates.ts'
 import { createSpec, deleteSpec, getSpecRow, purgeDateOf, restoreSpec, SPECS_RETENTION_DAYS, updateSpec } from './store.ts'
 
 type R = typeof SPECS_ROUTES
@@ -43,17 +44,16 @@ export function specHandlers(deps: AppDeps): Pick<Handlers<R>, SpecRoutes> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const sctx = specsContext(deps, ctx)
-        const { features, ...input } = body
-        // RPL-2: starting from the Data migration template
-        if (input.template === 'data_migration' && !deps.flags.isEnabled(DATA_MIGRATION_FLAG, { orgId: params.orgId, userId: actorOf(ctx).userId })) {
-          throw new ApiError('feature_disabled', 'The Data migration template is turned off for now in this organisation.', { details: { flag: DATA_MIGRATION_FLAG } })
-        }
-        if (input.template === 'ai_feature' && !aiFeaturesOn(deps.flags, params.orgId, actorOf(ctx).userId)) {
-          throw new ApiError('feature_disabled', 'The template of a feature that uses AI is turned off for now in this organisation.', { details: { flag: AI_FEATURES_FLAG } })
+        const { features, folderId, ...input } = body
+        requireTemplateOn(deps.flags, params.orgId, actorOf(ctx).userId, input.template)
+        if (folderId && !deps.flags.isEnabled(FOLDERS_FLAG, { orgId: params.orgId, userId: actorOf(ctx).userId })) {
+          throw new ApiError('feature_disabled', 'Folders of specs are turned off for now in this organisation.', { details: { flag: FOLDERS_FLAG } })
         }
         const { spec, documents } = await createSpec(tx, sctx, actorOf(ctx), params.projectId, input)
         // DOC-1: the features the new spec changes, in the same transaction (a feature that is not the project's undoes the spec)
         if (features && features.length > 0) await setSpecFeatures(tx, sctx, actorOf(ctx), spec.id, features)
+        // DOC-7: the folder it goes into, last (a folder that is not the project's undoes the spec)
+        if (folderId) await placeNewSpec(tx, params.projectId, spec.id, folderId)
         return specJson({ spec, documents })
       },
     },

@@ -4055,6 +4055,22 @@ already is on the run's row, written in the transaction of the change.
 - A name from the file is data: it is in no prompt, log line, metric or audit entry. Kill switch `specs.code_owners`. Tests:
   `code-owners/__tests__/`, `recovery/__tests__/plan.test.ts`, `packages/shared/src/codebase-index/__tests__/code-owners.test.ts`.
 
+**The specification in folders (DOC-7; migration `0407_spec_folders.sql`; guide
+[docs/specs/spec-folders.md](../../docs/specs/spec-folders.md); [ADR 0035](../../docs/adr/0035-specification-in-folders.md)).**
+`src/specs/folders/`: `store.ts` (the rows), `service.ts` (the changes and the headings), `routes.ts`. The rules (order, numbers, what a move
+changes) are `@nexgile/spec-model/spec-contents`, which the web app uses too.
+
+| Route below `…/spec-projects/:projectId/contents` | Who | |
+| --- | --- | --- |
+| `GET` | `specs.document.read` | Folders, places, every spec with its work item counts, and the project's product, steering and system design documents; also while the kill switch is off |
+| `GET /headings?documents=` | `specs.document.read` | The headings of up to 60 documents, each with the block its page opens at; one the person does not read is left out |
+| `POST /folders`, `PATCH /folders/:folderId`, `DELETE /folders/:folderId` | `specs.document.edit` | 409 `name_taken` beside a folder of that name; deleting moves up what is in it and deletes nothing else |
+| `POST /move` | `specs.document.edit` | Folders, specs and documents, up to 500 at once; 409 `tree_invalid` (`cycle`, `too_deep`, `not_sibling`) |
+| `POST /arrange` | `specs.document.edit` | A structure of folders with what goes into them and new specs, all or nothing; a folder that is there is used |
+
+Every change answers all folders and places. Two writers of one project wait for each other on the project's row. `specs.specs.create` takes a
+`folderId`. An entry of the audit log or the activity holds ids and counts, never the name of a folder. Kill switch `specs.folders`.
+
 **Where each feature is live (RPL-7, #1043; migration `0252_feature_places.sql`; guide
 [docs/specs/places.md](../../docs/specs/places.md)).** `src/specs/places/`: `store.ts` (the rows), `service.ts` (what a person sees and
 changes), `csv.ts` (the export), `agent.ts` (what `list_live_features` and the search answer for one place).

@@ -970,6 +970,12 @@
   "spec_feature_links": {
     "optional": true
   },
+  "spec_folder_items": {
+    "optional": true
+  },
+  "spec_folders": {
+    "optional": true
+  },
   "spec_github_deliveries": {
     "optional": true
   },

@@ -1098,6 +1098,9 @@
  *
  * GitHub Issues and GitLab Issues as trackers (2026-12-27): 1,116,009 bytes minified and 265,124 gzip with the days before it, past
  * 1,088 KB by 1,897. The budget is now 1,104 KB minified and 264 KB gzip.
+ *
+ * DOC-7 (2026-12-27): the specification in folders (seven routes, its limits and its answers), after a tracker's fields: 1,134,885 bytes
+ * minified and 269,461 gzip. The budget is now 1,120 KB minified and 268 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1113,7 +1116,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 1104 * 1024, gzipBytes: 264 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 1120 * 1024, gzipBytes: 268 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

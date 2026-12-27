@@ -1,0 +1,76 @@
+# The specification in folders, with an index
+
+The specification of a product is more than one spec. A project holds many specs, and the product documents, the steering documents and
+the system design beside them. This page is about how they become **one specification in parts**: folders in an order that the team
+chooses, numbers, and one index of everything.
+
+The web side is `apps/web/src/specs/contents/`; the API is the section "The specification in folders" of
+[`apps/platform-api/README.md`](../../apps/platform-api/README.md); why it is built this way is in
+[ADR 0035](../adr/0035-specification-in-folders.md) (DOC-7).
+
+## What is in it
+
+- **A folder** has a name and, if you like, a line that says what belongs in it. A folder can hold folders, five levels deep. A project
+  has 300 folders at most.
+- **A spec** is in one folder, or in none. So is each **product**, **steering** and **system design** document. Features keep the tree of
+  their own ([features.md](features.md#the-feature-tree)), because a feature says what the product does today and a spec says what changes.
+- **The order** is yours. Folders, specs and documents stand beside each other in the order in which the specification is read.
+- **The numbers** (1, 1.1, 1.2.3) follow from the order and are never stored. Move a part and everything after it has its new number. Do not
+  write such a number into a text: link the spec instead.
+- **The index** lists all of it, down to the headings inside each document. It is made from the documents each time, so it cannot be out of date.
+
+A folder is a place and nothing else. It gives nobody a right, it changes no approval, no branch and no file name in a repository, and a spec that
+moves keeps its address, its history, its work items and its links.
+
+## Who may do what
+
+| | Owner, Admin, Editor | Commenter, Viewer |
+|---|---|---|
+| See the folders and the index | yes | yes |
+| Make, rename and delete folders, and move things | yes | no |
+
+Somebody with [a role on a part of the project](areas.md) sees the folders on the way to what is theirs, without the numbers, because numbers
+would tell how much there is that they do not see. A [guest](guests.md) with a role on the project sees what is theirs in the same way.
+
+**Deleting a folder deletes nothing in it.** What it holds moves up to where the folder was. A spec that comes back from the bin comes back
+into its folder, if that is still there.
+
+The activity of the project and the [audit log](../cloud/audit-log.md) say who changed the folders. An entry holds ids and counts, and never a name.
+
+## Which cases it is made for
+
+### A new product (greenfield)
+
+| Case | What it takes |
+|---|---|
+| Nothing is written yet | A starting structure: folders with a line each, and the first specs in them |
+| The product is known in outline | Folders by module, with a spec for each piece of work that can be approved alone |
+| A customer or a regulator asks for one document | Folders in the order of a requirements specification (ISO/IEC/IEEE 29148), read and downloaded as one |
+| Releases are planned | Folders by release or phase, and a spec moves when its release does |
+| Several teams write at once | A folder for each team's part; a change of one is seen by the others at once |
+
+### A product that exists (brownfield)
+
+| Case | What it takes |
+|---|---|
+| Many specs in one long list | Several specs chosen and moved at once, or a structure proposed from what is there |
+| One spec has grown too large | It is divided into several, and the first says where the rest is |
+| Only the code exists | [Reverse engineering](reverse-engineering.md) writes features and documents; folders follow the parts of the system |
+| Old specs come from another tool | [Old specs](old-specs.md) are read, sorted and put into folders |
+| A change touches a part that has a spec | The spec that is there is updated, and no second one is made |
+| Several repositories make one product | A folder for each system or service, and one for what they share |
+| A monolith is replaced step by step | A folder for each step, beside the documents of the old and the new system |
+
+### Every kind of spec
+
+A folder holds specs of every type (a feature, a fix, a requirements-only spec and so on), in every state, and documents of the
+project beside them, such as an architecture page next to the specs that follow it. Nothing has to be converted: a project without folders
+works as before, and its specs are listed by their last change.
+
+## Limits
+
+Five levels, 300 folders in a project, 120 characters for a name, 1,000 for its line, 500 things moved at once
+([limits](../cloud/limits.md)). Two folders beside each other cannot have the same name, in any case.
+
+The kill switch `specs.folders` ([runbook](../runbooks/kill-switches.md)) stops every change. The folders and the index stay
+readable while it is off.

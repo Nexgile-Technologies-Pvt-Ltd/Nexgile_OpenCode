@@ -450,6 +450,8 @@ export const CreateSpecBody = z.strictObject({
    * than 20 different ones is 422 `limit_reached`, `features_per_spec`).
    */
   features: z.array(Id).max(40).optional(),
+  /** DOC-7: the folder it goes into, last (`specs-contents.ts`: one of the project, else 404). */
+  folderId: Id.optional(),
 })
 
 export const UpdateSpecBody = z.strictObject({

@@ -1632,6 +1632,11 @@ The base tables:
 - `0406_held_runs.sql` ([Run in cloud](../specs/run-in-cloud.md#limits)) lets a cloud run wait for a limit of its organisation
   instead of being refused: `work_item_runs` gets `held_by` (`active_runs`, `daily_budget`) and `request_id` (the same for
   runs asked for at once), and an index over the held runs. Expand only.
+- `0407_spec_folders.sql` (DOC-7, [../specs/spec-folders.md](../specs/spec-folders.md)) adds two tables on the tenant convention for the
+  specification of a project in folders. `spec_folders`: the folders, in folders, each at an order key among what is beside it.
+  `spec_folder_items`: where a spec, or a product, steering or system design document, is; without a row it is in no folder, and one in the
+  bin keeps its row. Both have `area_limit`, with the function `area_folders()` for the folders on the way to what somebody with a part of
+  a project sees. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

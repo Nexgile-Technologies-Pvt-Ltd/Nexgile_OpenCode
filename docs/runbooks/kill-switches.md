@@ -2171,6 +2171,17 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **Command and back on**: `kill specs.product_merge`, then `set specs.product_merge --enabled true`; a page shows the change when it is loaded again.
   Guide: [../specs/merge-products.md](../specs/merge-products.md).
 
+### specs.folders
+
+- **When**: the folders of a specification (DOC-7) misbehave: a move loses the order or takes long, a structure makes wrong specs, or the
+  contents of a project do not open.
+- **What stops**: nobody makes, renames, moves or deletes a folder, puts a spec into one or applies a structure (403 `feature_disabled`). The Specs
+  tab lists the specs as it did without folders, and the agent proposes no structure.
+- **What stays**: the folders and the order are kept. The contents can be read by their address, downloads and exports keep the order, and every
+  spec opens, is written and approved as always, since a folder decides nothing about it.
+- **Command and back on**: `kill specs.folders`, then `set specs.folders --enabled true`; a page shows the change when it is loaded again.
+  Guide: [../specs/spec-folders.md](../specs/spec-folders.md).
+
 ### specs.places
 
 - **When**: the page that says where each feature is live (RPL-7) misbehaves: an action changes cells nobody chose, an undo puts

@@ -54,6 +54,7 @@ import { importMeasurements } from '../src/specs/measurements/service.ts'
 import { readMeasurementFile } from '../src/specs/measurements/read-file.ts'
 import { insertShared, readShared } from '../src/specs/shared-requirements/store.ts'
 import { importRun as importParityRun, addRule as addParityRunRule, runsOf as parityRunsOf } from '../src/specs/parity/runs/service.ts'
+import { addFolder } from '../src/specs/folders/service.ts'
 import { addPlaces, placesOf, setStates } from '../src/specs/places/service.ts'
 import { writeProposals } from '../src/specs/parity/proposals.ts'
 import { createPlan, decideItems, pairItem } from '../src/specs/parity/service.ts'
@@ -1939,6 +1940,29 @@ function platformFixture(make: (p: { projectId: string; upgradeId: string; objec
       const input = make({ projectId, upgradeId, objectId, fileId }, ctx)
       const secrets = [inventoryId, objectId, upgradeId, fileId, 'A_secret_component', 'A secret upgrade', 'A.secret.method', 'A secret release note', 'A secret reason', 'a-secret-org/crm']
       return { input, ids: [...ids, ...secrets], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** DOC-7: a folder of A's project with a steering document in it. */
+function contentsFixture(make: (p: { projectId: string; documentId: string; folderId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const document = await createProjectDoc(tx, sctx, actor, p.projectId, { kind: 'steering', name: 'a-secret-part', title: 'A secret part of the specification' })
+          const { folderId } = await addFolder(tx, sctx, actor, p.projectId, { name: 'A secret chapter', description: 'What the secret chapter is for', parentId: null, entries: [{ kind: 'document', id: document.id }] })
+          return { documentId: document.id, folderId }
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, ...made }, ctx)
+      return { input, ids: [...p.ids, ...Object.values(made), 'A secret part of the specification', 'A secret chapter', 'What the secret chapter is for'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -4597,6 +4621,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.measurements.import': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.measurements.delete': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, importId: p.importId } })),
   'specs.measurements.suggest': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { documentId: p.documentId, targets: [{ measurement: 'A secret run: end', margin: 5 }] } })),
+  'specs.contents.get': contentsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.contents.headings': contentsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { documents: p.documentId } })),
+  'specs.contents.addFolder': contentsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'B was here' } })),
+  'specs.contents.changeFolder': contentsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, folderId: p.folderId }, body: { name: 'B was here' } })),
+  'specs.contents.deleteFolder': contentsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, folderId: p.folderId } })),
+  'specs.contents.move': contentsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { entries: [{ kind: 'document', id: p.documentId }], to: null } })),
+  'specs.contents.arrange': contentsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { folders: [{ name: 'B was here' }] } })),
   'specs.places.get': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.places.add': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { names: ['B was here'] } })),
   'specs.places.change': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { word: 'B was here' } })),

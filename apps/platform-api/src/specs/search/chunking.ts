@@ -106,36 +106,56 @@ interface Section {
   blocks: Array<{ block: number; text: string }>
 }
 
-/** The document's sections: the blocks under each heading (a heading starts its own section). */
-function sectionsOf(markdown: string, kind: SpecDocumentKind): Section[] {
-  const blocks = splitSpecBlocks(markdown, kind)
-  const sections: Section[] = []
-  const stack: Array<{ level: number; text: string }> = []
-  let current: Section = { path: null, blocks: [] }
+interface ReadBlock {
+  /** Its number in the document. */
+  block: number
+  /** The text that is searched. */
+  text: string
+  /** `title`: the one H1 that nothing but front matter stands before. */
+  heading: { level: number; text: string; title: boolean } | null
+}
+
+/** The top-level blocks of the document, each heading read. */
+function readBlocks(markdown: string, kind: SpecDocumentKind): ReadBlock[] {
   // the blocks joined are the document, so a block is front matter when it starts inside it
   const frontMatter = FRONT_MATTER_BLOCK.exec(markdown)
   const frontMatterEnd = frontMatter ? frontMatter[0].length : 0
   // nothing but front matter so far: an H1 here is the document's title
   let atStart = true
   let offset = 0
-  for (const [index, raw] of blocks.entries()) {
+  return splitSpecBlocks(markdown, kind).map((raw, block) => {
     // the block of the front matter has the empty lines after it too
     const isFrontMatter = offset < frontMatterEnd
     offset += raw.length
     const text = cleanSearchText(raw).replace(HTML_COMMENT, '')
     const heading = isFrontMatter ? null : ATX_HEADING.exec(raw.split(/\r?\n/, 1)[0] ?? '')
-    const isTitle = heading !== null && heading[1]!.length === 1 && atStart
+    const level = heading ? heading[1]!.length : 0
+    const title = level === 1 && atStart
     if (!isFrontMatter && text.trim() !== '') atStart = false
+    return { block, text, heading: heading ? { level, text: headingText(heading[2] ?? ''), title } : null }
+  })
+}
+
+/** DOC-7: the headings of a document in their order, without its title, each with the block its page opens at (`?block=`). */
+export function documentHeadings(markdown: string, kind: SpecDocumentKind): Array<{ level: number; text: string; block: number }> {
+  return readBlocks(markdown, kind).flatMap(({ block, heading }) => (heading && !heading.title && heading.text !== '' ? [{ level: heading.level, text: heading.text, block }] : []))
+}
+
+/** The document's sections: the blocks under each heading (a heading starts its own section). */
+function sectionsOf(markdown: string, kind: SpecDocumentKind): Section[] {
+  const sections: Section[] = []
+  const stack: Array<{ level: number; text: string }> = []
+  let current: Section = { path: null, blocks: [] }
+  for (const { block, text, heading } of readBlocks(markdown, kind)) {
     if (heading) {
-      const level = heading[1]!.length
       if (current.blocks.length > 0) sections.push(current)
-      while (stack.length > 0 && stack[stack.length - 1]!.level >= level) stack.pop()
+      while (stack.length > 0 && stack[stack.length - 1]!.level >= heading.level) stack.pop()
       // the document's title is not part of the path
-      if (!isTitle) stack.push({ level, text: headingText(heading[2] ?? '') })
+      if (!heading.title) stack.push({ level: heading.level, text: heading.text })
       const path = stack.map((h) => h.text).filter(Boolean).join(' > ').slice(0, SEARCH_HEADING_PATH_CHARS) || null
       current = { path, blocks: [] }
     }
-    if (text.trim() !== '') current.blocks.push({ block: index, text })
+    if (text.trim() !== '') current.blocks.push({ block, text })
   }
   if (current.blocks.length > 0) sections.push(current)
   return sections

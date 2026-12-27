@@ -75,6 +75,7 @@ import { SPECS_OLD_SPECS_ROUTES } from './schemas/specs-old-specs.ts'
 import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
+import { SPECS_CONTENTS_ROUTES } from './schemas/specs-contents.ts'
 import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
 import { SPECS_LOST_PROGRAM_ROUTES } from './schemas/specs-lost-programs.ts'
 import { SPECS_MEASUREMENT_ROUTES } from './schemas/specs-measurements.ts'
@@ -229,6 +230,7 @@ export const ROUTES = {
   ...SPECS_OLD_SPECS_ROUTES,
   ...SPECS_FORK_ROUTES,
   ...SPECS_COMPARISON_ROUTES,
+  ...SPECS_CONTENTS_ROUTES,
   ...SPECS_PLACE_ROUTES,
   ...SPECS_PARITY_RUN_ROUTES,
   ...SPECS_MEASUREMENT_ROUTES,

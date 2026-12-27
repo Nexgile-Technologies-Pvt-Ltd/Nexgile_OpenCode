@@ -50,6 +50,7 @@
  * - what an old system did and a new one does (`SPECS_PARITY_ROUTES`, RPL-1);
  * - the steps in which the two run side by side (`SPECS_TRANSITION_ROUTES`, `TRANSITION_LIMITS`, RPL-3);
  * - the plan for the switch-over, its rehearsals and its run (`SPECS_CUTOVER_ROUTES`, `CUTOVER_LIMITS`, RPL-5);
+ * - the specification in folders, with its order and its index (`SPECS_CONTENTS_ROUTES`, `SPEC_CONTENTS_LIMITS`, DOC-7);
  * - where each feature is live, by country, customer or site (`SPECS_PLACE_ROUTES`, `PLACE_LIMITS`, RPL-7);
  * - retiring a feature: the plan, its approval, what is left, and bringing it back (`SPECS_RETIREMENT_ROUTES`,
  *   `RETIREMENT_LIMITS`, IMP-11);
@@ -173,6 +174,7 @@ export * from './schemas/specs-old-specs.ts'
 export * from './schemas/specs-forks.ts'
 export * from './schemas/specs-comparisons.ts'
 export * from './schemas/specs-recovery.ts'
+export * from './schemas/specs-contents.ts'
 export * from './schemas/specs-places.ts'
 export * from './schemas/specs-parity-runs.ts'
 export * from './schemas/specs-lost-programs.ts'

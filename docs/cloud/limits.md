@@ -461,6 +461,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.configTables.jobsMeasurements` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/jobs/measurements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.configTables.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.configTables.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.contents.addFolder` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/contents/folders) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
+| `specs.contents.arrange` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/contents/arrange) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
+| `specs.contents.arrange` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/contents/arrange) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | DOC-7 |
+| `specs.contents.changeFolder` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/contents/folders/:folderId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
+| `specs.contents.deleteFolder` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/contents/folders/:folderId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
+| `specs.contents.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
+| `specs.contents.headings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contents/headings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
+| `specs.contents.move` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/contents/move) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-7 |
 | `specs.contractScope.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contractScope.mark` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope/marks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.compare` (GET /api/v1/orgs/:orgId/contracts/:documentId/compare) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -2006,6 +2014,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Rows of a merge that the agent proposes for, and the sentences of a difference | call | 20 and 3 | — | refused (`invalid_input`) | RPL-8 |
 | Rules of each side that a second look compares | feature document | 500 | — | those after them are counted on the page | RUL-6 |
 | Rules of a second look that one press takes over | request | 50 | — | 400 `validation_failed` | RUL-6 |
+| Folders of a specification | project | 300 | — | 422 `limit_reached` (`details.limit`: `folders_per_project`) | DOC-7 |
+| Levels of the folders of a specification | project | 5 | — | 409 `tree_invalid` (`too_deep`) | DOC-7 |
+| Folders, specs and documents that are moved at once | request | 500 | — | 400 `validation_failed` | DOC-7 |
+| Folders and new specs of a structure that is made at once | request | 100 and 50 | — | 400 `validation_failed` | DOC-7 |
+| Documents whose headings are read at once, and headings of each | request | 60 and 300 | — | 400 `validation_failed`; the answer counts the other headings | DOC-7 |
 | Places of a project (countries, customers or sites) | project | 300 | — | 422 `limit_reached` (`details.limit`: `places`) | RPL-7 |
 | Changes of the states in places that can be taken back | project | 100 | — | the oldest one is no longer kept | RPL-7 |
 | Transition steps of a parity plan | plan | 30 | — | 422 `limit_reached` (`details.limit`: `transition_steps`) | RPL-3 |

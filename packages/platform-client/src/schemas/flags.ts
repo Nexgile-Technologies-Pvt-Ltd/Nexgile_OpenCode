@@ -171,6 +171,7 @@ export const FLAG_KEYS = [
   'specs.closing',
   'specs.product_merge',
   'specs.places',
+  'specs.folders',
   'specs.terms',
   'specs.quality_targets',
   'specs.missing_topics',

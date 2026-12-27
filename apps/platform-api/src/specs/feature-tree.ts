@@ -27,15 +27,14 @@
 import type { OrgTx } from '@nexgile/db'
 import { FEATURE_TREE_MAX_DEPTH, FEATURE_TREE_SPECS_MAX, type FeaturePlace, type FeatureTreeInvalidReason, type FeatureTreeNode, type FeatureTreeSpec, type MoveFeatureBody } from '@nexgile/platform-client'
 import { specFinished, type FinishItemStatus } from '@nexgile/spec-model/features'
-import { isOrderKey, keyBetween, spreadKeys } from '@nexgile/spec-model/order-key'
+import { isOrderKey, keyBetween, keysBetween, SPREAD_AFTER_CHARS, spreadKeys } from '@nexgile/spec-model/order-key'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { retiringFeatures } from './retirement/store.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
-/** A key longer than this spreads the siblings' keys again (the column holds 64). */
-export const SPREAD_AFTER_CHARS = 48
+export { keysBetween, SPREAD_AFTER_CHARS }
 
 export interface TreeFeatureRow {
   id: string
@@ -355,21 +354,6 @@ export async function placeNew(tx: OrgTx, projectId: string, parentId: string | 
     await tx.named('specs.feature_tree.place_new')`
       update spec_documents set position = ${key} ${ids.includes(id) ? tx.fragment`, parent_id = ${parentId}` : tx.fragment``} where org_id = ${tx.orgId} and id = ${id}`
   }
-}
-
-/**
- * `n` keys in order strictly between `a` and `b` (null: the start, the end), spread by halving so they stay short, or
- * null when `a` and `b` are not keys in order or a key would pass {@link SPREAD_AFTER_CHARS} characters.
- */
-export function keysBetween(a: string | null, b: string | null, n: number): string[] | null {
-  if ((a !== null && !isOrderKey(a)) || (b !== null && !isOrderKey(b)) || (a !== null && b !== null && a >= b)) return null
-  if (n <= 0) return []
-  const mid = Math.floor((n - 1) / 2)
-  const key = keyBetween(a, b)
-  if (key.length > SPREAD_AFTER_CHARS) return null
-  const before = keysBetween(a, key, mid)
-  const after = keysBetween(key, b, n - mid - 1)
-  return before && after ? [...before, key, ...after] : null
 }
 
 /**

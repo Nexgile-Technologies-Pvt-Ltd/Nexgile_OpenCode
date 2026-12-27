@@ -1811,6 +1811,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above and specs/places/routes.ts (the answers say that nothing may be changed)',
   },
   {
+    key: 'specs.folders',
+    description:
+      'The specification of a project in folders (DOC-7): folders of specs and documents, their order and the index. While off, the contents answer enabled: false and can be read, the specs are listed as before, and nobody makes, renames, moves or deletes a folder or puts a spec into one (403 feature_disabled).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-27',
+    gates: { routes: ['specs.contents.addFolder', 'specs.contents.changeFolder', 'specs.contents.deleteFolder', 'specs.contents.move', 'specs.contents.arrange'] },
+    enforcedIn: 'the route gates above, specs/folders/routes.ts (the answer says that nothing may be changed) and specs/specs.ts (the folder of a new spec)',
+  },
+  {
     key: 'specs.terms',
     description:
       "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, its searches of the code do not look for a term's name in the code, and an export writes no glossary.md. The terms themselves stay.",

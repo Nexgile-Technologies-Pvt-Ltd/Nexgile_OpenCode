@@ -72,6 +72,7 @@ const AS_OWNER: Record<string, string> = {
   area_cases_of: 'the decision itself',
   area_files_of: 'the decision itself',
   area_documents: 'the decision itself, for the person of the transaction',
+  area_folders: 'the folders that hold something of the part, and those above them (DOC-7), for the person of the transaction',
   area_labels: 'labels that items and tests of the part have',
   area_phases: 'phases that items of the part are in',
   area_readers_of: 'who reads a feature; called by the routes for people with a role on the whole project (`specs.areas.readers`)',

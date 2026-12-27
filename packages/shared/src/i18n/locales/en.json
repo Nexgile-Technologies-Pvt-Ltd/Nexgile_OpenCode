@@ -21636,6 +21636,7 @@
   "specs.project.activity.commentStarted": "{{actor}} commented on a document",
   "specs.project.activity.configTableImported": "{{actor}} imported a configuration table",
   "specs.project.activity.configTableRemoved": "{{actor}} removed a configuration table",
+  "specs.project.activity.contentsChanged": "{{actor}} changed the folders of the specification",
   "specs.project.activity.contractCreated": "{{actor}} added an API contract to {{spec}}",
   "specs.project.activity.contractDeleted": "{{actor}} deleted an API contract of {{spec}}",
   "specs.project.activity.contractReplaced": "{{actor}} replaced an API contract of {{spec}} with a file",

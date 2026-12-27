@@ -140,6 +140,7 @@ import {
   PLATFORM_RISKS,
   PLATFORM_WAYS,
   PLATFORMS,
+  CONTENTS_CHANGES,
   PLACE_CHANGES,
   TRANSITION_CHANGES,
   CLOSING_CHANGES,
@@ -1698,6 +1699,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, side: z.enum(['old', 'new']) }),
     description: "A closed system was opened again. One entry for the plan's project (`side` new) and one for the old system's project, which can be changed again (`side` old).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', side: 'old' },
+  },
+  'specs.contents.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, folder_id: Uuid.optional(), change: z.enum(CONTENTS_CHANGES), folders: Count.optional(), specs: Count.optional(), documents: Count.optional() }),
+    description: 'The folders of a project\'s specification or the order in them were changed: a folder was made, renamed, described or deleted, or folders, specs and documents were moved. Deleting a folder deletes nothing that was in it. The entry holds no name.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'moved', specs: 4 },
   },
   'specs.places.changed': {
     targetType: 'spec_project',

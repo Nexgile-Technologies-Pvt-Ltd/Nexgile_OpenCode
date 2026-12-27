@@ -251,6 +251,14 @@ export async function listSpecs(tx: OrgTx, projectId: string, page: PageRequest)
   return { items: page1.items.map((spec) => ({ spec, documents: docs.get(spec.id) ?? [] })), nextCursor: page1.nextCursor }
 }
 
+/** DOC-7: every live spec of the project with its documents; `maxSpecsPerProject` limits them. */
+export async function allSpecs(tx: OrgTx, projectId: string): Promise<SpecView[]> {
+  const specs = await tx.named('specs.spec.all')<SpecRow>`
+    select ${SPEC_COLUMNS(tx)} from specs where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null order by updated_at desc, id desc`
+  const docs = await documentsOf(tx, specs.map((s) => s.id))
+  return specs.map((spec) => ({ spec, documents: docs.get(spec.id) ?? [] }))
+}
+
 export type DeletedSpecRow = Pick<SpecRow, 'id' | 'slug' | 'title' | 'type'> & { deletedAt: Date }
 
 /** The project's deleted specs that can still be restored (deleted after `since`), latest deletion first. */

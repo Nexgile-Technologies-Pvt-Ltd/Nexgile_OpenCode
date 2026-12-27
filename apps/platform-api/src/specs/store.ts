@@ -62,6 +62,8 @@ export type SpecsLimitName =
   // SGN-7: the people with a role on parts of a project (`SPECS_AREA_LIMITS.membersPerProject`)
   | 'area_members_per_project'
   | 'specs_per_project'
+  // DOC-7: the folders of a project's specification (`SPEC_CONTENTS_LIMITS.folders`)
+  | 'folders_per_project'
   | 'documents_per_project'
   | 'document_bytes'
   | 'title_chars'
