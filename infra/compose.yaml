@@ -38,6 +38,8 @@ services:
       # the browser tests of Studio start real Agent Runtimes on this server, beside the platform and each with pools of its own
       - -c
       - max_connections=300
+    # Docker's 64 MB fill up when many test databases were made on one server, and then a parallel query fails
+    shm_size: 1gb
     environment:
       POSTGRES_USER: nexgile
       POSTGRES_PASSWORD: nexgile-dev
