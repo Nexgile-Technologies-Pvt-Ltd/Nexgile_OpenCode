@@ -54,6 +54,7 @@ import { API_TOKEN_SCOPE_NAMES, type NotificationItem, type SpecProjectListItem,
 import { SETTINGS_TABS_BY_ROLE } from '../../src/specs/__tests__/settings-tabs.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
+import { letGoOfLoadedPages } from '../support/load.ts'
 import { atProvider, pressOnProvider, recordOrg, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { onDevelopmentServer } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
@@ -1604,6 +1605,7 @@ test('every Specs page passes axe at 1280 and 360 px and has no horizontal scrol
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 800 })
     for (const target of pages) {
+      await letGoOfLoadedPages(page)
       await page.goto(target.path)
       await expect(page.locator(target.ready).first()).toBeVisible()
       await expectNoSeriousViolations(page)
