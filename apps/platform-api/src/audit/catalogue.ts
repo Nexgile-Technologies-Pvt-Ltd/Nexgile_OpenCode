@@ -4449,6 +4449,13 @@ export const AUDIT_ACTIONS = {
     description: 'DSI-5: whether only frames that are marked ready for development in Figma can become sources in a project.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', ready_only: true },
   },
+  // Any other system with an MCP server (docs/specs/other-systems.md): ids only, never a name, a question or an answer.
+  'specs.systems.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, connection_id: Uuid, on: z.boolean() }),
+    description: "A connected system that has an MCP server was switched on or off for a project: whether the project's agent may look there. What the agent asks is recorded as `mcp.tool_called`.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', connection_id: '01a2273d-97a2-7000-9e62-918f72541c92', on: true },
+  },
   // SRC-17: approved specs published in Confluence or SharePoint (ids, kinds and counts; never an address, a title or a credential).
   'specs.publishing.target_added': {
     targetType: 'publish_target',
@@ -5130,14 +5137,14 @@ export const AUDIT_ACTIONS = {
   // (nor a key named so, which the audit writer would replace with [REDACTED]).
   'specs.knowledge.connection_created': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key', 'relay']), expires_at: z.iso.datetime({ offset: true }).nullable(), places: Count, closed: Count, excess_rights: RightNames, writable: Count }),
+    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key', 'relay', 'open']), expires_at: z.iso.datetime({ offset: true }).nullable(), places: Count, closed: Count, excess_rights: RightNames, writable: Count }),
     description: "SRC-2: a connection to a document system was made, after a first sign-in. `sign_in` is the kind of its credential, `expires_at` the end of it; `places` were chosen, `closed` of them could not be read yet. `excess_rights` (the document system's own names) and `writable` places say what the credential could do besides reading, which the person accepted.",
     sample: { kind: 'sharepoint', sign_in: 'certificate', expires_at: '2027-12-01T00:00:00Z', places: 3, closed: 1, excess_rights: ['Sites.ReadWrite.All'], writable: 2 },
   },
   'specs.knowledge.connection_updated': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ kind: ConnectionKind, changed: z.array(z.enum(['name', 'places'])).max(2), places: Count }),
-    description: 'SRC-2: the name or the chosen places of a connection were changed (neither is recorded); it has `places` now.',
+    details: z.strictObject({ kind: ConnectionKind, changed: z.array(z.enum(['name', 'places', 'tools'])).max(3), places: Count }),
+    description: 'SRC-2: the name, the chosen places or, of an MCP server, the tools that are on of a connection were changed (none is recorded); it has `places` now.',
     sample: { kind: 'sharepoint', changed: ['places'], places: 4 },
   },
   'specs.knowledge.connection_states_mapped': {
@@ -5172,7 +5179,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.connection_credential_changed': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key', 'relay']), expires_at: z.iso.datetime({ offset: true }).nullable(), excess_rights: RightNames, writable: Count }),
+    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key', 'relay', 'open']), expires_at: z.iso.datetime({ offset: true }).nullable(), excess_rights: RightNames, writable: Count }),
     description: 'SRC-2: the credential of a connection was replaced with one that was tried first. The old one is gone. `excess_rights` and `writable` as in `connection_created`.',
     sample: { kind: 'sharepoint', sign_in: 'secret', expires_at: null, excess_rights: [], writable: 0 },
   },

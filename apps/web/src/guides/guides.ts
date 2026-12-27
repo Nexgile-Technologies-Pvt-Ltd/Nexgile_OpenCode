@@ -23,6 +23,7 @@ export const GUIDE_FILES = {
   'connect-figma': 'docs/specs/connect-figma.md',
   'connect-slack': 'docs/specs/connect-slack.md',
   'connect-teams': 'docs/specs/connect-teams.md',
+  'connect-mcp': 'docs/specs/connect-mcp.md',
   'connect-azure-devops': 'docs/cloud/azure-devops.md',
   'connect-bitbucket': 'docs/cloud/bitbucket.md',
   'connect-bitbucket-server': 'docs/cloud/bitbucket-server.md',
@@ -51,6 +52,7 @@ export const CONNECTION_GUIDES: Readonly<Record<KnowledgeConnectionKind, GuideId
   figma: 'connect-figma',
   slack: 'connect-slack',
   teams: 'connect-teams',
+  mcp: 'connect-mcp',
 }
 
 export interface Guide {

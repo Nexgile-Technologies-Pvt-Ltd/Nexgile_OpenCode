@@ -12,6 +12,7 @@ import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg 
 import { isQuiet, relayJson, relaysOf, type RelayRow } from '../../relay/store.ts'
 import { forgetSourceOwners } from '../owners/store.ts'
 import { ownersOn } from '../owners/switch.ts'
+import { toolJson, toolRows, type ToolRow } from '../systems/store.ts'
 import { validityOn } from '../validity/switch.ts'
 import { careOn, endedAfter, endedAt, isReadAsThere, READABLE_AFTER_END_DAYS } from './access.ts'
 import { driveAddress } from './google-drives.ts'
@@ -53,6 +54,8 @@ export interface ConnectionRow {
   responsibleName: string | null
   /** SRC-10: of a connection of the kind `relay`. */
   relay?: RelayRow
+  /** Of a connection of the kind `mcp`. */
+  tools?: ToolRow[]
 }
 
 /** SRC-9: when the files close that are read by whom the document system names, for an access that ends at `end`; null: none do. */
@@ -95,6 +98,7 @@ export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnec
     ...(row.config.ownAccount === undefined ? {} : { ownAccount: row.config.ownAccount }),
     responsible: row.responsibleId ? { userId: row.responsibleId, name: row.responsibleName } : null,
     ...(row.relay ? { relay: relayJson(row.relay, now) } : {}),
+    ...(row.kind === 'mcp' ? { tools: (row.tools ?? []).map(toolJson) } : {}),
     createdBy: row.createdBy,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -117,7 +121,7 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
   const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.connections.list')<ConnectionRow>`
     select c.id, c.kind, c.name, c.config, c.credential_expires_at as "credentialExpiresAt", c.state, c.last_checked_at as "lastCheckedAt",
       c.last_error_code as "lastErrorCode", c.created_by as "createdBy", c.created_at as "createdAt", c.updated_at as "updatedAt",
-      n.sources + t.projects + g.files as "sourceCount", n.files + t.tickets + g.frames as "fileCount", v.*,
+      n.sources + t.projects + g.files + y.projects as "sourceCount", n.files + t.tickets + g.frames as "fileCount", v.*,
       ${endedAt(tx)} as "accessEndedAt", ${careOn(tx.orgId)}::boolean as cared,
       exists (select 1 from knowledge_sources s where s.org_id = c.org_id and s.connection_id = c.id and ${isReadAsThere(tx)}) as "readAsThere", r.id as "responsibleId", r.name as "responsibleName"
     from knowledge_connections c
@@ -137,6 +141,8 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
         select count(*)::int as files, coalesce(sum((select count(*) from figma_frames x where x.org_id = m.org_id and x.file_id = m.id)), 0)::int as frames
         from figma_files m where m.org_id = c.org_id and m.connection_id = c.id
       ) g
+      -- the projects whose agent may ask an MCP server
+      cross join lateral (select count(*)::int as projects from project_connected_systems y where y.org_id = c.org_id and y.connection_id = c.id) y
       cross join lateral (
         select case when ${validityOn(tx.orgId)} then c.valid_from_column end as "validFromColumn", case when ${validityOn(tx.orgId)} then c.valid_to_column end as "validToColumn",
           case when ${ownersOn(tx.orgId)} then c.owner_column end as "ownerColumn",
@@ -145,11 +151,11 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
       ) v
     where c.org_id = ${tx.orgId} and (${id}::uuid is null or c.id = ${id}::uuid)
     order by lower(c.name), c.id`)
-  if (!rows.some((r) => r.kind === 'relay')) return [...rows]
-  const relays = await relaysOf(tx)
+  const relays = rows.some((r) => r.kind === 'relay') ? await relaysOf(tx) : null
+  const tools = rows.some((r) => r.kind === 'mcp') ? await toolRows(tx, id) : []
   return rows.map((row) => {
-    const relay = relays.get(row.id)
-    return relay ? { ...row, relay } : row
+    const relay = relays?.get(row.id)
+    return { ...row, ...(relay ? { relay } : {}), ...(row.kind === 'mcp' ? { tools: tools.filter((t) => t.connectionId === row.id) } : {}) }
   })
 }
 

@@ -1,6 +1,6 @@
 /**
  * SRC-2 (#893): the kinds of connection to a document system, to a tracker (Jira, JSY-1; Azure DevOps Boards, JSY-4; GitHub Issues; GitLab Issues), to Figma
- * (DSI-5) or to Slack or Microsoft Teams (SRC-13), and what may be known of one without calling it: the hosts a connection may call, and how what a person types is read. Nothing here calls anything.
+ * (DSI-5), to Slack or Microsoft Teams (SRC-13) or to any system with an MCP server, and what may be known of one without calling it: the hosts a connection may call, and how what a person types is read. Nothing here calls anything.
  *
  * What our code asks a customer's administrator for is `KNOWLEDGE_CONNECTION_RIGHTS` of the platform client, which the
  * form shows too; the guides under `docs/specs/` explain each entry.
@@ -41,7 +41,7 @@ export const SOURCE_PAUSED_BY_CONNECTION = 'connection_paused'
 export const SOURCE_DISCONNECTED = 'disconnected'
 export const SOURCE_BEING_REMOVED = 'removing'
 
-export type CredentialKind = 'secret' | 'certificate' | 'token' | 'key' | 'relay'
+export type CredentialKind = 'secret' | 'certificate' | 'token' | 'key' | 'relay' | 'open'
 /** A Google service account: its address, and what of its key file is needed to sign in. */
 export interface ServiceAccount {
   account: string
@@ -58,10 +58,12 @@ export type ConnectionCredential =
   | ({ secret: string } & NamedApp)
   | ({ certificate: string; privateKey: string } & NamedApp)
   /** `organisationKey` (SRC-6.3, Confluence Cloud): a key of the Atlassian organisation, which tells the addresses that people hide. */
-  | { token: string; email?: string; organisationKey?: string; /** SRC-13, Slack: what it signs with what it sends us. */ signingSecret?: string }
+  | { token: string; email?: string; organisationKey?: string; /** SRC-13, Slack: what it signs with what it sends us. */ signingSecret?: string; /** MCP: the header that carries the token, where it is not `Authorization: Bearer`. */ header?: string }
   | ServiceAccount
   /** SRC-10: none. What signs in is in the relay's own file, and what signs its requests is its own key. */
   | { relay: true }
+  /** MCP: none, for the server lets anybody read. */
+  | { open: true }
 
 /** A chosen site, space or project of a tracker: what the person gave, and what the last check found there. Of Google Drive a shared drive, and of Notion a page or a database, that the check found. */
 export interface StoredPlace extends KnowledgeConnectionPlace {
@@ -74,7 +76,7 @@ export interface ConnectionConfig {
   /** SharePoint and Teams, and Azure DevOps when an app reads there: the tenant as the person gave it (its id or a domain name), and the app's id. */
   tenant?: string
   clientId?: string
-  /** Confluence, Jira, Azure DevOps, GitHub and GitLab: the base address (Confluence Cloud: `https://<site>.atlassian.net/wiki`; Azure DevOps: `https://dev.azure.com/<organisation>`; GitHub: `https://github.com/<owner>`), and Atlassian's id of the site. */
+  /** Confluence, Jira, Azure DevOps, GitHub and GitLab: the base address (Confluence Cloud: `https://<site>.atlassian.net/wiki`; Azure DevOps: `https://dev.azure.com/<organisation>`; GitHub: `https://github.com/<owner>`), and Atlassian's id of the site. MCP: the whole address of the server. */
   address?: string
   cloudId?: string
   /** SRC-13. Slack: its id of the workspace, which the check found with the address. Teams: the tenant's id, also where the person gave a domain name. What the chat sends us names it. */
@@ -123,7 +125,7 @@ export class BusyProblem extends ConnectionProblem {
   }
 }
 
-export const credentialKindOf = (credential: ConnectionCredential): CredentialKind => ('relay' in credential ? 'relay' : 'secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'account' in credential ? 'key' : 'certificate')
+export const credentialKindOf = (credential: ConnectionCredential): CredentialKind => ('relay' in credential ? 'relay' : 'open' in credential ? 'open' : 'secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'account' in credential ? 'key' : 'certificate')
 
 /** The kinds whose places nobody types: a check finds the ones the account was let into, or the relay names, and they replace the ones before. */
 export const findsPlaces = (kind: KnowledgeConnectionKind): boolean => kind === 'google_drive' || kind === 'notion' || kind === 'relay'
@@ -316,6 +318,22 @@ export function gitlabProjectOf(text: string): string | null {
   return names.length >= 2 && names.length <= 21 && names.every((p) => /^[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,254}$/u.test(p)) ? names.join('/') : null
 }
 
+// ── MCP ──────────────────────────────────────────────────────────────────────
+
+/** Names of parameters that carry a secret: an address is shown to every Admin. */
+const SECRET_PARAMETER = /(?:^|[_-])(?:api)?(?:key|token|secret|password|sig|signature|auth|code)$/i
+
+/** The whole address of an MCP server. Its path is kept to the letter, and so is what follows it. */
+export function mcpAddressOf(text: string): string {
+  const refused = (message: string) => new ConnectionProblem('address_invalid', message)
+  const url = URL.parse(withScheme(text.trim()))
+  if (!url) throw refused('The address is not a web address.')
+  const base = normaliseBaseUrl(url.username || url.password ? url.href : url.origin)
+  if ('problem' in base) throw refused(`The address ${base.problem}.`)
+  if ([...url.searchParams.keys()].some((name) => SECRET_PARAMETER.test(name))) throw refused('The address holds a secret. Give the address without it, and the secret as the token.')
+  return `${base.baseUrl}${url.pathname === '/' ? '' : url.pathname}${url.search}`
+}
+
 // ── Atlassian ────────────────────────────────────────────────────────────────
 
 export type AtlassianKind = Extract<KnowledgeConnectionKind, `confluence_${string}` | `jira_${string}`>
@@ -356,6 +374,7 @@ const PLACE: Readonly<Record<Exclude<KnowledgeConnectionKind, AtlassianKind> | '
   figma: { read: () => null, refused: 'The files in Figma are chosen in each project.' },
   slack: { read: () => null, refused: 'The threads are those that people save in Slack.' },
   teams: { read: () => null, refused: 'The threads are those that people save in Teams.' },
+  mcp: { read: () => null, refused: 'An MCP server has tools, and no places.' },
   azure_devops: { read: azureProjectOf, refused: 'This is not the name of a project in Azure DevOps, such as Shop, or an address in it.' },
   github_issues: { read: githubRepositoryOf, refused: 'This is not the name of a repository in GitHub, such as shop, or an address in it.' },
   gitlab_issues: { read: gitlabProjectOf, refused: 'This is not the path of a project in GitLab, such as contoso/shop, or an address in it.' },

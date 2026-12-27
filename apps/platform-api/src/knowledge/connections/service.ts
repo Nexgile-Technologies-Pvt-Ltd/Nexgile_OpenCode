@@ -29,6 +29,8 @@
  *   workspace, which stays the connection's, and so does the app of a bot in Teams.
  * - **Figma** (DSI-5): what is read are the files that projects chose and the frames in them (../../specs/frames). A paused
  *   connection is not asked; removed, the files stay with what was read, or go with it.
+ * - **Any system with an MCP server** (../systems): nothing is copied. A check says what the server can do, an Admin which of that is
+ *   on, and the projects that it is on for are counted as its sources.
  *
  * The kill switch `specs.knowledge_connections` stops everything here that calls a document system; the routes that call
  * nothing (the list, pausing, removing) go on, so that an Admin can still take a credential away.
@@ -40,6 +42,7 @@ import {
   type KnowledgeConnectionCreateBody,
   type KnowledgeConnectionCredentialBody,
   type KnowledgeConnectionDeleteQuery,
+  type FlagKey,
   type KnowledgeConnectionKind,
   type KnowledgeConnectionProblem,
   type KnowledgeConnectionStates,
@@ -70,9 +73,10 @@ import { SOURCE_PREVIEW } from '../sync-preview.ts'
 import { stopOpenRuns } from '../sync.ts'
 import { forgetThreadsOf } from '../threads/store.ts'
 import { putEntries } from '../../handover/store.ts'
+import { countProjectsOf, setTools, storeTools } from '../systems/store.ts'
 import { endedAfter, isAddressOfMember, isOwnAccount } from './access.ts'
 import { checkConnection, closedDrivesOf, type CheckResult } from './check.ts'
-import { baseAddressOf, ConnectionProblem, credentialKindOf, findsPlaces, githubOwnerAddressOf, gitlabAddressOf, isCloud, organisationAddressOf, placesOf, serviceAccountOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
+import { baseAddressOf, ConnectionProblem, credentialKindOf, findsPlaces, githubOwnerAddressOf, gitlabAddressOf, isCloud, mcpAddressOf, organisationAddressOf, placesOf, serviceAccountOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
 import { enqueueSourceRemoval } from './removal.ts'
 import { openSession, problemOf, readCertificate, type ConnectionSession, type FetchRules } from './session.ts'
 import {
@@ -113,6 +117,8 @@ export interface ConnectionDeps {
   now(): number
   /** The kill switch `specs.knowledge_connections`. */
   enabled(orgId: string): boolean
+  /** The kill switch `specs.connected_systems`, without which no MCP server is called; absent: on. */
+  systems?(orgId: string): boolean
   /** Tests and the local stack: where the made-up hosts are. */
   fetchRules?: FetchRules
   /** The same for the made-up Azure DevOps, which has a tenant of its own. */
@@ -182,6 +188,7 @@ function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem): str
     case 'address_unknown':
     case 'not_confluence':
     case 'not_jira':
+    case 'not_mcp':
       return kind === 'sharepoint' ? 'places' : 'address'
     case 'unreachable':
     case 'too_many_requests':
@@ -267,10 +274,11 @@ type GivenCredential = KnowledgeConnectionCredentialBody['credential']
 
 /** `credential` has the shape of the connection's kind (a union in the contract, so checked here). `app`: an app reads in Azure DevOps, and no token. */
 function requireCredentialOf(kind: KnowledgeConnectionKind, credential: GivenCredential, app: boolean): void {
-  const token = kind === 'slack' ? 'signingSecret' in credential : 'token' in credential && !('signingSecret' in credential) && (isCloud(kind) || credential.email === undefined) && (kind === 'confluence_cloud' || credential.organisationKey === undefined)
+  const given = credential as Partial<Record<'token' | 'email' | 'organisationKey' | 'signingSecret' | 'header', string>>
+  const token = kind === 'slack' ? given.signingSecret !== undefined : given.token !== undefined && given.signingSecret === undefined && given.header === undefined && (isCloud(kind) || given.email === undefined) && (kind === 'confluence_cloud' || given.organisationKey === undefined)
   // SRC-10: what a relay signs in with is on it, and never here
   if (kind === 'relay') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is kept on the relay, in its own file' }] })
-  const wanted = kind === 'sharepoint' || kind === 'teams' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
+  const wanted = kind === 'mcp' && ('open' in credential || 'header' in credential) ? true : kind === 'sharepoint' || kind === 'teams' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of connection' }] })
 }
 
@@ -289,6 +297,7 @@ function targetOf(body: CalledCreateBody): Partial<ConnectionConfig> {
   if (body.kind === 'azure_devops') return { address: organisationAddressOf(body.address), ...(body.tenant && body.clientId ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : {}) }
   if (body.kind === 'github_issues') return { address: githubOwnerAddressOf(body.address) }
   if (body.kind === 'gitlab_issues') return { address: gitlabAddressOf(body.address) }
+  if (body.kind === 'mcp') return { address: mcpAddressOf(body.address) }
   return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' || body.kind === 'slack' ? {} : { address: baseAddressOf(body.kind, body.address) }
 }
 
@@ -321,6 +330,7 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   // a name that is taken and a full list are told before anything is called
   await deps.db.withOrg(caller.orgId, (tx) => requireRoom(tx, body.name, ctx), { name: 'knowledge.connections.room' })
   if (body.kind === 'relay') return createRelay(deps, ctx, caller, body.name)
+  requireSystems(deps, caller.orgId, body.kind)
   const made = await orRefused(deps, caller, { kind: body.kind, operation: 'create' }, async () => {
     const credential = credentialFrom(body.credential)
     const config: ConnectionConfig = { ...targetOf(body), ...saidBy(credential), places: 'places' in body ? placesOf(body.kind, body.places) : [] }
@@ -329,7 +339,7 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
     requireScopes(body.kind, found)
     return { credential, config: { ...config, ...rightsOf(found), places: found.places }, expiresAt, problem: found.problem, found }
   })
-  requireAccepted(made.found, body.acceptExcessRights)
+  requireAccepted(made.found, 'acceptExcessRights' in body ? body.acceptExcessRights : undefined)
   const id = Bun.randomUUIDv7()
   const row = await deps.db.withOrg(
     caller.orgId,
@@ -337,6 +347,7 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
       await lockKnowledge(tx)
       await requireRoom(tx, body.name, ctx)
       await insertConnection(tx, deps.encryptForOrg, { id, kind: body.kind, name: body.name, config: made.config, expiresAt: made.expiresAt, problem: made.problem, credential: made.credential, checkedAt: new Date(deps.now()), createdBy: caller.userId })
+      if (made.found.tools) await storeTools(tx, id, made.found.tools, true)
       await record(deps, caller, 'specs.knowledge.connection_created', id, { kind: body.kind, sign_in: made.config.credential, expires_at: made.expiresAt?.toISOString() ?? null, ...placeCounts(made.config.places), ...excessCounts(made.found) }, tx)
       return requireConnection(tx, id)
     },
@@ -400,6 +411,7 @@ async function keepCheck(deps: ConnectionDeps, caller: ConnectionCaller, tx: Org
 async function storeLook(deps: Pick<ConnectionDeps, 'now'>, tx: OrgTx, row: ConnectionRow, found: Look): Promise<StoredPlace[]> {
   const places = found.places ? placesAfter(row.kind, row.config.places, found.places) : row.config.places
   await storeCheck(tx, row.id, { config: { ...row.config, places, ...(found.places ? rightsOf(found) : {}), ...learnedBy(found.config) }, problem: found.problem, at: new Date(deps.now()) })
+  if (found.places && found.tools) await storeTools(tx, row.id, found.tools, false)
   // SRC-9: the files that closed when nobody could check them any more
   if (found.problem === null && row.accessEndedAt) await readSoon(tx, { connectionId: row.id })
   return places
@@ -425,10 +437,17 @@ async function look(deps: ConnectionDeps, orgId: string, row: ConnectionRow, cre
   }
 }
 
+/** An MCP server is called only while the systems are switched on; whatever calls none goes on. */
+function requireSystems(deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectionKind): void {
+  if (kind !== 'mcp' || deps.systems?.(orgId) !== false) return
+  throw new ApiError('feature_disabled', 'Other systems over MCP are turned off for now.', { details: { flag: 'specs.connected_systems' satisfies FlagKey } })
+}
+
 const paused = () => new ApiError('conflict', 'This connection is paused. Resume it first.', { details: { reason: 'connection_paused' } })
 
 export async function checkNow(deps: ConnectionDeps, caller: ConnectionCaller, id: string): Promise<KnowledgeConnection> {
   const { row, credential, mark } = await loaded(deps, caller.orgId, id)
+  requireSystems(deps, caller.orgId, row.kind)
   if (row.state === 'paused') throw paused()
   const found = await look(deps, caller.orgId, row, credential)
   const after = await deps.db.withOrg(caller.orgId, (tx) => keepCheck(deps, caller, tx, id, mark, found), { name: 'knowledge.connections.check' })
@@ -439,6 +458,7 @@ export async function checkNow(deps: ConnectionDeps, caller: ConnectionCaller, i
 /** A new name, or other places: the ones that are new are read first, unless the connection is paused. */
 export async function updateConnection(deps: ConnectionDeps, caller: ConnectionCaller, id: string, body: KnowledgeConnectionUpdateBody): Promise<KnowledgeConnection> {
   const { row, credential, mark } = await loaded(deps, caller.orgId, id)
+  if (body.tools !== undefined && row.kind !== 'mcp') throw new ApiError('validation_failed', undefined, { details: [{ path: 'tools', message: 'are those of an MCP server' }] })
   if (body.places !== undefined && findsPlaces(row.kind)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'places', message: 'are those the account is a member of' }] })
   const chosen = body.places === undefined ? null : await orRefused(deps, caller, { kind: row.kind, operation: 'places', connectionId: id }, async () => mergePlaces(placesOf(row.kind, body.places!), row.config.places))
   const known = new Set(row.config.places.map((p) => p.ref.toLowerCase()))
@@ -449,9 +469,11 @@ export async function updateConnection(deps: ConnectionDeps, caller: ConnectionC
     async (tx) => {
       await lockKnowledge(tx)
       const now = await requireConnection(tx, id, { lock: true })
-      if (body.places) requireUnchanged(body.expected, { places: now.config.places.map((p) => p.ref) })
+      if (body.places) requireUnchanged(body.expected?.places && { places: body.expected.places }, { places: now.config.places.map((p) => p.ref) })
+      if (body.tools) requireUnchanged(body.expected?.tools && { tools: body.expected.tools.toSorted() }, { tools: (now.tools ?? []).flatMap((t) => (t.on ? [t.name] : [])).toSorted() })
+      const tools = body.tools ? await setTools(tx, id, body.tools) : 0
       const name = body.name ?? now.name
-      const changed = [...(name === now.name ? [] : ['name' as const]), ...(isNew ? ['places' as const] : [])]
+      const changed = [...(name === now.name ? [] : ['name' as const]), ...(isNew ? ['places' as const] : []), ...(tools > 0 ? ['tools' as const] : [])]
       if (changed.length === 0) return now
       await storeSettings(tx, id, { name, config: { ...now.config, places: isNew ? chosen : now.config.places } }).catch((err: unknown) => {
         throw isUnique(err) ? nameTaken() : err
@@ -562,6 +584,7 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
   const { row } = await loaded(deps, caller.orgId, id)
   const app = row.kind === 'azure_devops' && row.config.clientId !== undefined
   requireCredentialOf(row.kind, body.credential, app)
+  requireSystems(deps, caller.orgId, row.kind)
   if (body.clientId !== undefined && row.kind !== 'sharepoint' && !app) throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: row.kind === 'teams' ? 'stays, because the app in Teams names it' : 'is only for an app of Microsoft Entra ID' }] })
   const made = await orRefused(deps, caller, { kind: row.kind, operation: 'credential', connectionId: id }, async () => {
     const credential = credentialFrom(body.credential)
@@ -586,6 +609,7 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
         at: new Date(deps.now()),
       })
       await record(deps, caller, 'specs.knowledge.connection_credential_changed', id, { kind: now.kind, sign_in: config.credential, expires_at: made.expiresAt?.toISOString() ?? null, ...excessCounts(made) }, tx)
+      if (made.tools) await storeTools(tx, id, made.tools, false)
       await readSoon(tx, { connectionId: id })
       return requireConnection(tx, id)
     },
@@ -621,13 +645,14 @@ export async function pauseConnection(tx: OrgTx, deps: ConnectionDeps, caller: C
   await stopOpenRuns(tx, [...sources, ...counted].map((s) => s.id), new Date(deps.now()))
   const trackers = await pauseTrackersOf(tx, id, new Date(deps.now()))
   await storeState(tx, id, 'paused')
-  await record(deps, caller, 'specs.knowledge.connection_paused', id, { kind: row.kind, sources: sources.length + trackers + (await countFilesOf(tx, id)) }, tx)
+  await record(deps, caller, 'specs.knowledge.connection_paused', id, { kind: row.kind, sources: sources.length + trackers + (await countFilesOf(tx, id)) + (await countProjectsOf(tx, id)) }, tx)
   return connectionJson(await requireConnection(tx, id), deps.now())
 }
 
 export async function resumeConnection(deps: ConnectionDeps, caller: ConnectionCaller, id: string): Promise<KnowledgeConnection> {
   const { row, credential, mark } = await loaded(deps, caller.orgId, id)
   if (row.state !== 'paused') return connectionJson(row, deps.now())
+  requireSystems(deps, caller.orgId, row.kind)
   const found = await look(deps, caller.orgId, row, credential)
   const after = await deps.db.withOrg(
     caller.orgId,
@@ -642,7 +667,7 @@ export async function resumeConnection(deps: ConnectionDeps, caller: ConnectionC
         where org_id = ${tx.orgId} and connection_id = ${id} and state = ${SOURCE_PAUSED_BY_CONNECTION}`
       const trackers = await resumeTrackersOf(tx, id, new Date(deps.now()))
       const files = await filesDueOf(tx, id, new Date(deps.now()))
-      await record(deps, caller, 'specs.knowledge.connection_resumed', id, { kind: now.kind, sources: sources.length + trackers + files }, tx)
+      await record(deps, caller, 'specs.knowledge.connection_resumed', id, { kind: now.kind, sources: sources.length + trackers + files + (await countProjectsOf(tx, id)) }, tx)
       return keepCheck(deps, caller, tx, id, mark, found)
     },
     { name: 'knowledge.connections.resume' },
@@ -682,8 +707,9 @@ export async function removeConnection(tx: OrgTx, deps: ConnectionDeps, ctx: Kno
   await letSourcesGo(tx, ctx, caller, sources, copies, new Date(deps.now()))
   const trackers = await letTrackersGo(tx, id, copies, new Date(deps.now()))
   const figma = await letFilesGo(tx, id, copies, new Date(deps.now()))
+  const projects = await countProjectsOf(tx, id)
   await deleteConnectionRow(tx, id)
-  const counts = { sources: sources.length + trackers.projects + figma.files, files: sources.reduce((n, s) => n + s.files, 0) + trackers.tickets + figma.frames }
+  const counts = { sources: sources.length + trackers.projects + figma.files + projects, files: sources.reduce((n, s) => n + s.files, 0) + trackers.tickets + figma.frames }
   await record(deps, caller, 'specs.knowledge.connection_removed', id, { kind: row.kind, copies, ...counts }, tx)
   return { kind: row.kind, ...counts }
 }

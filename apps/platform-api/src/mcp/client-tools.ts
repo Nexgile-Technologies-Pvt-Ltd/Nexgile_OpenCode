@@ -139,6 +139,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_wireframe',
   'read_frames',
   'read_config_tables',
+  'read_connected_system',
   'read_chat_attachment',
   'list_skills',
   'read_skill',
@@ -274,6 +275,9 @@ export const REPORT_SECURITY_FINDING = 'report_security_finding'
 /** AGT-8: the web tools, a person's chat turn's alone (never an automation's run: agent-turn.ts says why). */
 export const SPECS_AGENT_WEB_TOOLS = ['search_web', 'read_web_page'] as const
 export const isWebTool = (tool: string): boolean => (SPECS_AGENT_WEB_TOOLS as readonly string[]).includes(tool)
+
+/** The tool that asks the organisation's other systems (docs/specs/other-systems.md): for an answer to a person alone. */
+export const SYSTEM_TOOL = 'read_connected_system' satisfies SpecsMcpToolName
 
 /** RPO-5.1, RPO-5.2, RPO-10: tools that open or search code for an answer: only a token bound to a turn lists them. */
 export const OPENED_FOR_A_TURN: ReadonlySet<string> = new Set<SpecsMcpToolName>(['open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases'])

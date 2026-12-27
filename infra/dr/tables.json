@@ -356,6 +356,9 @@
   "knowledge_chunks": {
     "optional": true
   },
+  "knowledge_connection_tools": {
+    "optional": true
+  },
   "knowledge_connections": {
     "optional": true
   },
@@ -695,6 +698,9 @@
     "optional": true
   },
   "project_goals": {
+    "optional": true
+  },
+  "project_connected_systems": {
     "optional": true
   },
   "project_forks": {

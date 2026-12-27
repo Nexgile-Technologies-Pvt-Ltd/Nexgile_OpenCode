@@ -237,6 +237,14 @@ A connection does not depend on the person who made it (SRC-9): it signs in with
   them, for 7 days. They say **Not checked since** and the day, also in the search and in what the agent reads. After 7 days nobody can open
   them, because we can no longer ask who may. They open again by themselves once a check finds that the connection works.
 
+### Another system, over MCP
+
+A system that is not in the list, such as an intranet search or a document management system of your own, can be asked over MCP when it has an MCP
+server. An Owner or Admin connects it under **Settings > Connections**, **Another system, over MCP**, says which of its tools the agent may use, and
+switches it on for a project on that project's Knowledge page. Nothing is copied: the agent asks there when it needs to, so such a system has no files
+here, no readers of its own and no notes about changes. [Other systems, over MCP](other-systems.md) explains it, and
+[the guide for your IT](connect-mcp.md) says what the server needs.
+
 ### Who reads the copies
 
 Not everyone who can open a project may open every document of the company. So whoever connects a place says who reads its

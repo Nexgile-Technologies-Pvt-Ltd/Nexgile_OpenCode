@@ -1612,6 +1612,9 @@ The base tables:
 - `0400_invitation_start.sql` ([organisations-and-roles.md](organisations-and-roles.md#what-they-see-first)) adds to `invitations` the
   spec or the agent of Studio that the invited person sees first (`start_kind`, `start_id`; no foreign key: it is read again
   whenever it is shown). Expand only.
+- `0401_connected_systems.sql` ([../specs/other-systems.md](../specs/other-systems.md)) adds two tables on the tenant convention for
+  connections to a system with an MCP server. `knowledge_connection_tools`: what the server can do, as the last check found it, and
+  which of it is on (never a tool that writes). `project_connected_systems`: the projects whose agent may ask there. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

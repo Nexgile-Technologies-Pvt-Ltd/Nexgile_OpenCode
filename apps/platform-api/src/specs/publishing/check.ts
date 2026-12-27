@@ -42,7 +42,7 @@ export type TargetPlace = SpacePlace | FolderPlace
 /** What `publish_targets.config` holds: everything but the credential. */
 export interface TargetConfig extends Pick<ConnectionConfig, 'tenant' | 'clientId' | 'address' | 'cloudId'> {
   /** The key of a Google account signs in nowhere that we publish to, and a relay only reads. */
-  credential: Exclude<CredentialKind, 'key' | 'relay'>
+  credential: Exclude<CredentialKind, 'key' | 'relay' | 'open'>
   place: TargetPlace
 }
 

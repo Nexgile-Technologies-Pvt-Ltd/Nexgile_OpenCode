@@ -297,7 +297,7 @@ test.describe('at 320 px', () => {
     // the relay is one of the choices; the arrow goes round to it
     for (let i = 0; i < 12 && !(await page.locator('[data-choice="kind:relay"]').isChecked()); i++) await page.keyboard.press('ArrowDown')
     await expect(page.locator('[data-choice="kind:relay"]')).toBeChecked()
-    await expect(page.locator('[data-relay-about] li')).toHaveCount(4)
+    await expect(page.locator('[data-connection-about="relay"] li')).toHaveCount(4)
     // no address, no credential: only a name is asked for
     await expect(page.locator('dialog[open] input:not([type="radio"])')).toHaveCount(1)
     await tabTo(page.locator('[data-connection-field="name"]'))

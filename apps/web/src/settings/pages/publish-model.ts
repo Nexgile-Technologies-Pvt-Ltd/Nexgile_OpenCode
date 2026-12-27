@@ -7,7 +7,7 @@
 import { PUBLISH_TARGET_RIGHTS, PUBLISHING_LIMITS, type PublishTarget, type PublishTargetCreateBody, type PublishTargetCredentialBody, type PublishTargetKind } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
-import { connectProblems, createBody, credentialBody, problemKey, type ConnectionField, type ConnectionForm, type FormProblems } from './connection-model'
+import { connectProblems, createBody, credentialBody, credentialField, problemKey, type ConnectionField, type ConnectionForm, type FormProblems } from './connection-model'
 
 export const PUBLISHING_FLAG = 'specs.publishing'
 
@@ -76,7 +76,7 @@ function fieldOf(path: string, form: Pick<ConnectionForm, 'kind' | 'proof'>): Co
   if (at === 'credentialExpiresAt') return 'ends'
   if (at === 'credential.certificate') return 'certificate'
   if (at === 'credential.privateKey') return 'privateKey'
-  if (at.startsWith('credential')) return form.kind !== 'sharepoint' ? 'token' : form.proof
+  if (at.startsWith('credential')) return credentialField(form)
   if (at === 'place') return 'places'
   return at === 'name' || at === 'tenant' || at === 'clientId' || at === 'address' ? at : null
 }

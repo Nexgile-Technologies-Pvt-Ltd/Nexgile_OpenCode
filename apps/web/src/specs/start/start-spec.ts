@@ -43,10 +43,12 @@ export interface StartSpec {
   files?: readonly File[]
   /** Places of a document system that were connected to the project just now: their files are copied first. */
   sourceIds?: readonly string[]
+  /** Other systems that the agent of the project may ask from now on (docs/specs/other-systems.md), by the ids of their connections. */
+  systemIds?: readonly string[]
 }
 
 /** What a start does at the moment; `documents` with how many of them are read. */
-export type StartStep = { at: 'project' | 'code' | 'places' | 'spec' } | { at: 'documents'; read: number; total: number }
+export type StartStep = { at: 'project' | 'code' | 'systems' | 'places' | 'spec' } | { at: 'documents'; read: number; total: number }
 
 export interface StartedSpec {
   projectKey: string
@@ -100,12 +102,16 @@ export class SpecStarter {
     return documents
   }
 
-  async start({ text, project: chosen, repositoryId, files = [], sourceIds = [] }: StartSpec, onStep: (step: StartStep) => void = () => {}): Promise<StartedSpec> {
+  async start({ text, project: chosen, repositoryId, files = [], sourceIds = [], systemIds = [] }: StartSpec, onStep: (step: StartStep) => void = () => {}): Promise<StartedSpec> {
     onStep({ at: 'project' })
     const project = 'id' in chosen ? chosen : await this.project(chosen.name)
     if (repositoryId) {
       onStep({ at: 'code' })
       await this.connect(project.id, repositoryId)
+    }
+    if (systemIds.length > 0) {
+      onStep({ at: 'systems' })
+      for (const connectionId of systemIds) await this.client.call('specs.systems.set', { params: { orgId: this.orgId, projectId: project.id, connectionId }, body: { on: true } })
     }
     const documents = files.length > 0 ? await this.documents(project.id, files, onStep) : { ready: [], late: [], unreadable: [] }
     if (sourceIds.length > 0) {

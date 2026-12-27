@@ -270,6 +270,7 @@ export {
   type SpecAgentSelection,
   type SpecAgentJobPromptInput,
   type SpecAgentJobTools,
+  type SpecAgentSystem,
   type SpecAgentSource,
   type SpecAgentSourceKind,
   type SpecAgentGuess,
@@ -284,6 +285,7 @@ export {
   type SpecAgentJobResult,
   LATER_RULE_WINS,
   LONG_KNOWLEDGE_FILE_RULES,
+  connectedSystemLines,
 } from './agent-jobs.ts';
 export {
   ANALYZE_JOB_CATEGORIES,

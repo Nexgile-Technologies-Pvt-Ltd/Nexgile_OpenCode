@@ -64,6 +64,7 @@ const FIELD_LABELS: Readonly<Record<Exclude<ConnectionField, 'places'>, string>>
   keyFile: 'web.settings.connections.google.key',
   organisationKey: 'web.settings.connections.form.organisationKey',
   signingSecret: 'web.settings.connections.slack.signingSecret',
+  header: 'web.settings.connections.mcp.header',
   ends: 'web.settings.connections.form.ends',
 }
 
@@ -128,6 +129,7 @@ export function ConnectDialog({ taken, relays, kind, onConnected, onClose }: { t
   useFlag('specs.knowledge_threads', org.orgId)
   // unlike the hook, only an answer that says it is on: a newer app may ask an older service
   const chats = flagsStore.isSetOn(org.orgId, 'specs.knowledge_threads')
+  const systems = useFlag('specs.connected_systems', org.orgId)
   const state = useConnectionForm(emptyForm(kind), form => connectProblems(form, taken, new Date()), async (form, accepted) => {
     const { connection } = await platform.call('specs.knowledgeConnections.create', { params: { orgId: org.orgId }, body: createBody(form, accepted) }, { idempotencyKey: createIdempotencyKey() })
     onConnected(connection)
@@ -155,7 +157,7 @@ export function ConnectDialog({ taken, relays, kind, onConnected, onClose }: { t
       ) : (
         <>
           {state.summary}
-          <KindChoice kind={state.form.kind} chats={chats} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '' })} />
+          <KindChoice kind={state.form.kind} chats={chats} systems={systems} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '' })} />
           <RightsExplained key={state.form.kind} kind={state.form.kind} origin={window.location.origin} />
           {state.form.kind === 'slack' && <SlackAppText origin={window.location.origin} />}
           {state.form.kind === 'teams' && <TeamsAppParts origin={window.location.origin} clientId={state.form.clientId} />}
@@ -288,7 +290,7 @@ export function RemoveConnectionDialog({ connection, onRemoved, onClose }: { con
       title={t('web.settings.connections.removeTitle', { name: connection.name })}
       description={
         <>
-          <p>{t(connection.kind === 'relay' ? 'web.settings.connections.relay.removeHelp' : 'web.settings.connections.removeHelp')}</p>
+          <p>{t(connection.kind === 'relay' ? 'web.settings.connections.relay.removeHelp' : connection.kind === 'mcp' ? 'web.settings.connections.mcp.removeHelp' : 'web.settings.connections.removeHelp')}</p>
           {gitServers.length > 0 && <p data-connection-git="">{t('web.settings.connections.relay.removeGit', { servers: gitServers.join(', ') })}</p>}
         </>
       }

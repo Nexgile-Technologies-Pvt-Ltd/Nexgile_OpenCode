@@ -21,6 +21,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import { useCanConnectPlaces, usePlacesOffered } from '../knowledge/use-can-connect'
+import { useCanConnectSystems, useProjectSystems } from '../knowledge/use-connected-systems'
 import { SPEC_DESCRIPTION_MAX } from '../new-spec-form'
 import { newSpecPath, specsHomePath } from '../paths'
 import { canCreateProject } from '../permissions'
@@ -66,6 +67,8 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   /** The place of a document system that is chosen now, in the project it is for. */
   const [placing, setPlacing] = useState<{ projectId: string; connectionId: string } | null>(null)
   const [places, setPlaces] = useState<ReadonlyArray<{ id: string; name: string; projectId: string }>>([])
+  /** Other systems that the agent may ask from now on, by the ids of their connections. */
+  const [asked, setAsked] = useState<readonly string[]>([])
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState<StartStep | null>(null)
   const [missing, setMissing] = useState<'text' | 'name' | null>(null)
@@ -84,6 +87,9 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const isNew = isRead && !project && mayCreate
   const hasCode = already.includes('code')
   const hasDocuments = already.includes('documents')
+  const mayConnectSystems = useCanConnectSystems(org)
+  const systems = useProjectSystems(client, org.orgId, hasDocuments && project ? project.id : null).found
+  const systemsOn = systems?.enabled ? systems.systems.filter(one => one.on) : []
 
   /** The project it is for, by its id or its name; null once the missing name is asked for. */
   function projectFor(): { id: string; key: string } | { name: string } | null {
@@ -112,6 +118,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
         repositoryId: hasCode && mayConnectCode(project ?? null) ? repository?.id : null,
         files: hasDocuments ? files.files : [],
         sourceIds: hasDocuments ? places.filter(one => one.projectId === project?.id).map(one => one.id) : [],
+        systemIds: hasDocuments ? asked.filter(id => !systemsOn.some(one => one.id === id)) : [],
       }, now => here.current && setStep(now))
       const { late, unreadable } = started.missing
       if (late.length > 0) toast.info(t('specs.start.documents.late', { count: late.length, names: formatList(late) }), { duration: Infinity })
@@ -193,6 +200,8 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
             <DocumentsThere
               client={client} files={files} disabled={busy} isInProject={!!project} hasPlaces={hasPlaces} mayConnect={mayConnectPlaces}
               places={places.filter(one => one.projectId === project?.id)} onPlace={connectionId => void place(connectionId)}
+              mayConnectSystems={mayConnectSystems} systemsOn={systemsOn} asked={asked}
+              onAsk={(connectionId, isAsked) => setAsked(before => (isAsked ? [...before, connectionId] : before.filter(one => one !== connectionId)))}
             />
           )}
           <div className="grid gap-4 sm:grid-cols-2">
@@ -257,6 +266,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   function stepWords(now: StartStep): string {
     if (now.at === 'documents') return t('specs.start.steps.documents', { read: now.read, total: now.total })
     if (now.at === 'places') return t('specs.start.steps.places')
+    if (now.at === 'systems') return t('specs.start.steps.systems')
     return t(now.at === 'code' ? 'specs.start.steps.code' : now.at === 'spec' ? 'specs.start.steps.spec' : 'specs.start.steps.project')
   }
 }
