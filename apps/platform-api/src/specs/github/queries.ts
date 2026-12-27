@@ -178,6 +178,9 @@ export function splitRepo(repo: string): { owner: string; name: string } {
   return { owner: repo.slice(0, at), name: repo.slice(at + 1) }
 }
 
+/** The error with the field it is about: "Resource not accessible by integration" alone does not say which one GitHub refuses. */
+const graphqlErrorText = (e: { type?: string; message?: string; path?: unknown[] }): string => `${e.message ?? e.type ?? 'unknown'}${e.path?.length ? ` (${e.path.join('.')})` : ''}`
+
 /** Runs one query; GraphQL errors other than NOT_FOUND throw (RATE_LIMITED as a rate limit, the rest retryable). */
 async function graphql<T>(client: GitHubClient, endpoint: string, token: string, query: string, variables: Record<string, unknown>, rateLimitKey?: string): Promise<T | null> {
   const res = await client.request<GraphQLAnswer<T>>({ endpoint, method: 'POST', path: graphqlUrl(client.apiUrl), auth: { kind: 'token', token }, json: { query, variables }, ...(rateLimitKey ? { rateLimitKey } : {}) })
@@ -187,7 +190,7 @@ async function graphql<T>(client: GitHubClient, endpoint: string, token: string,
     throw new GitHubRateLimitError(endpoint, res.status, 'GitHub GraphQL rate limit', Number.isFinite(reset) && reset > 0 ? reset * 1000 : Date.now() + 60_000)
   }
   const other = errors.filter((e) => e.type !== 'NOT_FOUND')
-  if (other.length > 0) throw new GitHubRequestError(endpoint, res.status, `GitHub GraphQL error: ${other.map((e) => e.message ?? e.type ?? 'unknown').join('; ')}`, true)
+  if (other.length > 0) throw new GitHubRequestError(endpoint, res.status, `GitHub GraphQL error: ${other.map(graphqlErrorText).join('; ')}`, true)
   return res.data?.data ?? null
 }
 

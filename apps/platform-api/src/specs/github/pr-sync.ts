@@ -29,7 +29,7 @@
  *   open. A repository whose backfill never ran gets that instead.
  * - **Backfill** (`specs.pr_sync.backfill`): after a repository is connected (`specs.repository.connected`) and on a
  *   re-scan, the 500 most recently updated open pull requests and those merged in the last 30 days; the status rules
- *   run for open ones, and for a merged one only on links that knew it as open or a draft (its webhook never came). Of the other
+ *   run for open ones, and for a merged one only on links that knew it as open or a draft (its webhook never came) or never read it. Of the other
  *   hosts it lists them, and queues a read of each that names an item or is linked.
  * - **The PR comment** (`specs.pr_sync.comment`): after a read, and after a person unlinks a pull request, when a
  *   project linked to it has `commentOnPr` on.

@@ -1040,6 +1040,28 @@ describe('the routes', () => {
     expect((await item(old)).status).toBe('ready')
   })
 
+  test('a re-scan finishes the item of a pull request linked by a thread whose every read failed, once GitHub answers', async () => {
+    const key = await newItem(project.nex, 'Linked and never read', 'in_progress')
+    const { id } = await item(key)
+    hooks.blocked = true
+    let number: number
+    try {
+      number = await open(REPO.alpha, 'A pull request of a cloud run')
+      await dev(REPO.alpha, `/${number}/merge`)
+    } finally {
+      hooks.blocked = false
+    }
+    await w.t.db.withOrg(A, (tx) => addLink(tx, wctx, { userId: P.editor.userId, source: 'agent' }, id, { kind: 'pull_request', url: `https://github.com/${REPO.alpha}/pull/${number}` }, 'thread'), { userId: P.editor.userId })
+    // the read of the new link dies
+    await w.t.admin`delete from jobs where kind in (${READ_JOB}, ${specsActivityJobKind('pr-sync.link')})`
+    expect((await prLinks(key))[0]!.ref.state).toBeNull()
+    w.clock.now += 600_001
+    expect((await w.call(P.owner, 'POST', rescanPath(project.nex, await connectionOf(project.nex, repoId.alpha)))).status).toBe(202)
+    expect((await run(BACKFILL_JOB)).filter(Boolean)).toEqual([])
+    expect((await prLinks(key))[0]!.ref.state).toBe('merged')
+    expect((await item(key)).status).toBe('done')
+  })
+
   test("an item's pull requests: the links with GitHub's fields; the history names the pull request", async () => {
     const key = await newItem(project.nex, 'Listed', 'ready')
     const number = await open(REPO.alpha, `${key} listed`, { head: 'listed-branch' })

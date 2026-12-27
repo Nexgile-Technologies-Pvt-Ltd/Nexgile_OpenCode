@@ -24,7 +24,7 @@ describe('permission sets', () => {
     expect(PERMISSION_SETS.runner).toEqual({ contents: 'write', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read', metadata: 'read' })
     expect(PERMISSION_SETS.drift_check).toEqual({ checks: 'write', contents: 'read', pull_requests: 'read', issues: 'write', metadata: 'read' })
     expect(PERMISSION_SETS.spec_export).toEqual({ contents: 'write', pull_requests: 'write', metadata: 'read' })
-    expect(PERMISSION_SETS.spec_pr_sync).toEqual({ pull_requests: 'read', checks: 'read', statuses: 'read', metadata: 'read' })
+    expect(PERMISSION_SETS.spec_pr_sync).toEqual({ pull_requests: 'read', checks: 'read', statuses: 'read', contents: 'read', metadata: 'read' })
     expect(PERMISSION_SETS.spec_link_check).toEqual({ contents: 'read', metadata: 'read' })
     expect(PERMISSION_SETS.repository_sync).toEqual({ metadata: 'read' })
     expect(PERMISSION_SETS.repository_read).toEqual({ contents: 'read', metadata: 'read' })

@@ -194,7 +194,10 @@ export async function handleGraphql(
       viewerCanEnableAutoMerge: p.state === 'open' && !p.autoMerge, viewerCanDisableAutoMerge: !!p.autoMerge, viewerCanMergeAsAdmin: false,
       viewerCanUpdate: state.canWrite(actor, p.repo), additions: () => pullCounts(state, p, b).additions, deletions: () => pullCounts(state, p, b).deletions, changedFiles: () => pullCounts(state, p, b).changed_files, totalCommentsCount: p.comments.length,
       mergeCommit: p.mergeCommitSha ? commitNode(p.repo, p.mergeCommitSha) : null, potentialMergeCommit: null,
-      commits: (args: Args) => connection(headCommit ? [{ id: `PRC_fake${p.id}_${headSha}`, commit: headCommit, url: `${b.web}/${p.repo}/pull/${p.number}/commits/${headSha}` }] : [], args),
+      commits: (args: Args) => {
+        if (!state.canReadCommits(actor, p.repo)) throw new FakeGitHubError(403, 'Resource not accessible by integration')
+        return connection(headCommit ? [{ id: `PRC_fake${p.id}_${headSha}`, commit: headCommit, url: `${b.web}/${p.repo}/pull/${p.number}/commits/${headSha}` }] : [], args)
+      },
       comments: (args: Args) => connection(p.comments.map(c => ({
         id: `IC_fake${c.id}`, databaseId: c.id, author: actorNode(c.author), authorAssociation: association(c.author), body: c.body, createdAt: c.createdAt,
         includesCreatedEdit: false, isMinimized: false, minimizedReason: null, url: `${b.web}/${p.repo}/pull/${p.number}#issuecomment-${c.id}`,
