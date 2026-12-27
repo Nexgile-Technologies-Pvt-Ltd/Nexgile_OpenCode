@@ -52,6 +52,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { API_TOKEN_SCOPE_NAMES, type NotificationItem, type SpecProjectListItem, type SpecsRole } from '@nexgile/platform-client'
 import { SETTINGS_TABS_BY_ROLE } from '../../src/specs/__tests__/settings-tabs.ts'
+import { groupsOf } from '../../src/specs/pages/settings-groups.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
 import { atProvider, pressOnProvider, recordOrg, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
@@ -164,9 +165,9 @@ test.afterAll(async () => {
   if (acmeBefore !== null) expect(await acmeDevProjects(), 'Acme Dev\'s projects after the Specs journeys').toBe(acmeBefore)
 })
 
-/** The settings page shows the role's tabs, in their order (Test accounts too: `specs.tests` is on, as on the stack). */
+/** The settings page shows the role's tabs, in the order of its groups (Test accounts too: `specs.tests` is on, as on the stack). */
 const expectSettingsTabs = (page: Page, role: SpecsRole) =>
-  expect.poll(() => page.locator('[data-settings-tab]').evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('data-settings-tab')))).toEqual(SETTINGS_TABS_BY_ROLE[role])
+  expect.poll(() => page.locator('[data-settings-tab]').evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('data-settings-tab')))).toEqual(groupsOf(SETTINGS_TABS_BY_ROLE[role]).flatMap((group) => group.tabs))
 
 test('New project: "Nexgile Checkout" suggests NC, a taken key is named before Create, and the project opens with its creator as Owner @smoke', async ({ page, browser, specsTeam, consoleGuard }) => {
   consoleGuard.allow(KEY_CHECK)
