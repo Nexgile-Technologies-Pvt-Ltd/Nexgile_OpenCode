@@ -48,6 +48,7 @@ test('a run that hangs is shown in its area and in no other one, with the step t
   }
   await Promise.all([ours, theirs].map((id) => program.runtime.engine.cancel(id, 'end of the test')))
   expect((await list(operator, 'finance')).body).toEqual({ runs: [], more: false })
+  bank.answers = true
 }, 30_000)
 
 test('an operator lets the failed step run again: the run goes on, and the record names the person and the reason', async () => {
