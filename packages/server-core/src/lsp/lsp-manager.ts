@@ -98,13 +98,9 @@ export class LspManager {
     const docKey = key(request.root, request.path)
     let document = this.documents.get(docKey)
     if (document) {
-      document.owners.add(clientId)
+      document.owners.set(clientId, request.text)
       // Another window reopening it: its text is the newest
-      if (request.version !== document.version || request.text !== document.text) {
-        document.version = Math.max(document.version + 1, request.version)
-        document.text = request.text
-        for (const serverKey of document.servers) this.servers.get(serverKey)?.server.change(document, [{ text: document.text }])
-      }
+      if (request.version !== document.version || request.text !== document.text) this.setText(document, request.text, request.version)
     } else {
       document = {
         root: request.root,
@@ -113,7 +109,7 @@ export class LspManager {
         languageId: request.languageId,
         version: request.version,
         text: request.text,
-        owners: new Set([clientId]),
+        owners: new Map([[clientId, request.text]]),
         servers: new Set(),
       }
       this.documents.set(docKey, document)
@@ -221,11 +217,23 @@ export class LspManager {
     return [...this.documents.values()].filter(document => document.servers.has(serverKey))
   }
 
-  didChange(root: string, path: string, version: number, changes: LspContentChange[]): void {
+  /**
+   * A window's edit, whose places are those of the window's own text: with the file open in two windows, the one that
+   * takes a saved change over from disk sends a change that the servers have already.
+   */
+  didChange(clientId: string, root: string, path: string, version: number, changes: LspContentChange[]): void {
     const document = this.documents.get(key(root, path))
     if (!document || !Array.isArray(changes)) return
-    const text = applyContentChanges(document.text, changes)
+    const before = document.owners.get(clientId) ?? document.text
+    const text = applyContentChanges(before, changes)
     this.checkSize(text)
+    if (document.owners.has(clientId)) document.owners.set(clientId, text)
+    if (before === document.text) this.setText(document, text, version, changes)
+    else if (text !== document.text) this.setText(document, text, version)
+  }
+
+  /** The text that the servers know, told to them as `changes` of the one before, else as a whole. */
+  private setText(document: OpenDocument, text: string, version: number, changes: LspContentChange[] = [{ text }]): void {
     document.text = text
     document.version = Math.max(version, document.version + 1)
     for (const serverKey of document.servers) this.servers.get(serverKey)?.server.change(document, changes)
@@ -262,7 +270,7 @@ export class LspManager {
     if (!spec.projectFiles || (request.feature !== 'references' && request.feature !== 'rename') || !request.line || !request.column) return []
     const name = nameAt(document.text, offsetAt(document.text, request.line, request.column))
     const files = await looseFilesWith({ root: document.root, path: document.path, name, extensions: spec.extensions, projectFiles: spec.projectFiles })
-    return files.map(({ path, text }) => ({ root: document.root, path, uri: fileUri(path), languageId: '', version: 0, text, owners: new Set(), servers: new Set() }))
+    return files.map(({ path, text }) => ({ root: document.root, path, uri: fileUri(path), languageId: '', version: 0, text, owners: new Map(), servers: new Set() }))
   }
 
   didClose(clientId: string, root: string, path: string): void {
@@ -270,7 +278,12 @@ export class LspManager {
     const document = this.documents.get(docKey)
     if (!document) return
     document.owners.delete(clientId)
-    if (document.owners.size > 0) return
+    const [left] = document.owners.values()
+    if (left !== undefined) {
+      // What only the closed window had was not saved: the servers go on with what another one shows
+      if (![...document.owners.values()].includes(document.text)) this.setText(document, left, document.version)
+      return
+    }
     this.documents.delete(docKey)
     for (const serverKey of document.servers) {
       const entry = this.servers.get(serverKey)

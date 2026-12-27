@@ -365,7 +365,7 @@ export function createRunnerEditorServices(options: RunnerEditorServicesOptions)
       if (stopping) throw new Error('The runner is stopping.')
       return lsp.didOpen(clientId, document)
     },
-    didChange: (root, path, version, changes) => lsp.didChange(root, path, version, changes),
+    didChange: (clientId, root, path, version, changes) => lsp.didChange(clientId, root, path, version, changes),
     didClose: (clientId, root, path) => lsp.didClose(clientId, root, path),
     getState: root => lsp.getState(root),
     ask: request => lsp.ask(request),

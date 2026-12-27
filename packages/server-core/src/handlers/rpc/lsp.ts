@@ -30,7 +30,7 @@ export type LspPushMode = 'all' | 'attached'
 export interface LspHandlerManager {
   setEvents: LspManager['setEvents']
   didOpen(clientId: string, document: LspTextDocument): LspOpenResult | Promise<LspOpenResult>
-  didChange(root: string, path: string, version: number, changes: LspContentChange[]): void | Promise<void>
+  didChange(clientId: string, root: string, path: string, version: number, changes: LspContentChange[]): void | Promise<void>
   didClose(clientId: string, root: string, path: string): void | Promise<void>
   getState(root: string): LspRootState | Promise<LspRootState>
   ask(request: LspAskRequest): Promise<LspAnswer>
@@ -128,8 +128,8 @@ export function registerLspHandlers(server: RpcServer, options: LspHandlerOption
     }
   })
 
-  server.handle(RPC_CHANNELS.lsp.DID_CHANGE, (_ctx, root: string, path: string, version: number, changes: LspContentChange[]) =>
-    manager.didChange(root, path, version, changes))
+  server.handle(RPC_CHANNELS.lsp.DID_CHANGE, (ctx, root: string, path: string, version: number, changes: LspContentChange[]) =>
+    manager.didChange(ctx.clientId, root, path, version, changes))
 
   server.handle(RPC_CHANNELS.lsp.DID_CLOSE, async (ctx, root: string, path: string) => {
     await manager.didClose(ctx.clientId, root, path)

@@ -55,7 +55,7 @@ class FakeManager implements LspHandlerManager {
     if (this.refuse) throw new Error(this.refuse)
     return { serverIds: ['typescript'] }
   }
-  didChange(root: string, path: string, version: number, changes: LspContentChange[]) { this.calls.push(`change ${root} ${path} ${version} ${changes.length}`) }
+  didChange(clientId: string, root: string, path: string, version: number, changes: LspContentChange[]) { this.calls.push(`change ${clientId} ${root} ${path} ${version} ${changes.length}`) }
   didClose(clientId: string, root: string, path: string) { this.calls.push(`close ${clientId} ${root} ${path}`) }
   getState(root: string): LspRootState { this.calls.push(`state ${root}`); return { servers: [], diagnostics: [] } }
   answer: LspAnswer = {}
@@ -101,7 +101,7 @@ describe('the lsp handlers', () => {
     await call('c1', RPC_CHANNELS.lsp.DID_CHANGE, '/w/repo', '/w/repo/a.ts', 2, [{ text: 'x' }])
     await call('c1', RPC_CHANNELS.lsp.GET_STATE, '/w/repo')
     await call('c1', RPC_CHANNELS.lsp.DID_CLOSE, '/w/repo', '/w/repo/a.ts')
-    expect(manager.calls).toEqual(['open c1 /w/repo/a.ts', 'change /w/repo /w/repo/a.ts 2 1', 'state /w/repo', 'close c1 /w/repo /w/repo/a.ts'])
+    expect(manager.calls).toEqual(['open c1 /w/repo/a.ts', 'change c1 /w/repo /w/repo/a.ts 2 1', 'state /w/repo', 'close c1 /w/repo /w/repo/a.ts'])
     await call('c1', RPC_CHANNELS.lsp.ASK, { root: '/w/repo', path: '/w/repo/a.ts', feature: 'definition', line: 1, column: 1 })
     await call('c1', RPC_CHANNELS.lsp.DID_SAVE, '/w/repo', ['/w/repo/a.ts', '/w/repo/b.ts'])
     expect(manager.calls.slice(4)).toEqual(['ask definition /w/repo/a.ts', 'save /w/repo /w/repo/a.ts /w/repo/b.ts'])

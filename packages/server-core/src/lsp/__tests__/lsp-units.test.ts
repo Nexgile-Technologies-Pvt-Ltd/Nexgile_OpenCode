@@ -228,13 +228,13 @@ describe('the document size limit (RUN-13: the runner\'s 5 MiB)', () => {
     expect(() => m.didOpen('c1', doc('123456789'))).toThrow(DOCUMENT_TOO_LARGE)
     expect(() => m.didOpen('c1', doc('éééé€'))).toThrow(DOCUMENT_TOO_LARGE)
     m.didOpen('c1', doc('12345678'))
-    expect(() => m.didChange('/w', '/w/a.md', 2, [{ range: { startLine: 1, startColumn: 9, endLine: 1, endColumn: 9 }, text: '9' }])).toThrow(DOCUMENT_TOO_LARGE)
+    expect(() => m.didChange('c1', '/w', '/w/a.md', 2, [{ range: { startLine: 1, startColumn: 9, endLine: 1, endColumn: 9 }, text: '9' }])).toThrow(DOCUMENT_TOO_LARGE)
     // Two changes that end within the limit pass, though the first alone would not
-    m.didChange('/w', '/w/a.md', 3, [{ range: { startLine: 1, startColumn: 9, endLine: 1, endColumn: 9 }, text: '9' }, { range: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 }, text: '' }])
+    m.didChange('c1', '/w', '/w/a.md', 3, [{ range: { startLine: 1, startColumn: 9, endLine: 1, endColumn: 9 }, text: '9' }, { range: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 }, text: '' }])
     // Unchanged by the refused change: replacing columns 1 to 9 (the 8 characters) leaves only the new text
-    m.didChange('/w', '/w/a.md', 4, [{ range: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 9 }, text: 'short' }])
-    expect(() => m.didChange('/w', '/w/a.md', 5, [{ range: { startLine: 1, startColumn: 6, endLine: 1, endColumn: 6 }, text: '!!!!' }])).toThrow(DOCUMENT_TOO_LARGE)
-    m.didChange('/w', '/w/a.md', 6, [{ range: { startLine: 1, startColumn: 6, endLine: 1, endColumn: 6 }, text: '!!!' }])
+    m.didChange('c1', '/w', '/w/a.md', 4, [{ range: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 9 }, text: 'short' }])
+    expect(() => m.didChange('c1', '/w', '/w/a.md', 5, [{ range: { startLine: 1, startColumn: 6, endLine: 1, endColumn: 6 }, text: '!!!!' }])).toThrow(DOCUMENT_TOO_LARGE)
+    m.didChange('c1', '/w', '/w/a.md', 6, [{ range: { startLine: 1, startColumn: 6, endLine: 1, endColumn: 6 }, text: '!!!' }])
   })
 
   it('has no limit on the desktop', () => {

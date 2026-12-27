@@ -41,8 +41,8 @@ export interface OpenDocument {
   languageId: string
   version: number
   text: string
-  /** Windows / clients that have it open: it closes when the last one does */
-  owners: Set<string>
+  /** Windows / clients that have it open, each with the text it shows: it closes when the last one does */
+  owners: Map<string, string>
   /** Servers it was opened in (keys from LspManager) */
   servers: Set<string>
 }

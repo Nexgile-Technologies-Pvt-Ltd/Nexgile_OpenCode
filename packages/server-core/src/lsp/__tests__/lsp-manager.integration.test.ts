@@ -110,11 +110,11 @@ describe.skipIf(!hasTypeScriptServer)('TypeScript (typescript-language-server)',
     expect(recorder.statuses.map(s => s.state)).toContain('running')
 
     // An incremental edit: replace `"three"` (columns 23-30) with `3`
-    manager.didChange(dir, file, 2, [{ range: { startLine: 1, startColumn: 23, endLine: 1, endColumn: 30 }, text: '3' }])
+    manager.didChange('client-1', dir, file, 2, [{ range: { startLine: 1, startColumn: 23, endLine: 1, endColumn: 30 }, text: '3' }])
     await recorder.waitFor(() => recorder!.latest(file, 'typescript')?.diagnostics.length === 0, 'the error to clear')
 
     // Breaking it again with a whole-text change
-    manager.didChange(dir, file, 3, [{ text: 'const count: number = 3\ncount.nope()\n' }])
+    manager.didChange('client-1', dir, file, 3, [{ text: 'const count: number = 3\ncount.nope()\n' }])
     const again = await recorder.waitFor(() => recorder!.latest(file, 'typescript')?.diagnostics[0], 'the new error')
     expect(again.line).toBe(2)
     expect(again.message).toContain("Property 'nope' does not exist")
@@ -160,6 +160,34 @@ describe.skipIf(!hasTypeScriptServer)('TypeScript (typescript-language-server)',
     const reported = await recorder.waitFor(() => recorder!.latest(file, 'typescript')?.diagnostics.length ? recorder!.latest(file, 'typescript')!.diagnostics : null, 'the JSX diagnostics')
     expect(reported.some(d => d.message.includes('jsx-runtime'))).toBe(true)
     expect(reported.filter(d => /^1\d{3}$/.test(d.code ?? ''))).toEqual([])
+  }, 120_000)
+
+  it('keeps one text of a file that is open in two windows, although each says what changed in its own', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'nexgile-lsp-two-'))
+    const file = join(dir, 'a.ts')
+    const before = 'export function a() {\n  return 1\n}\n'
+    // One line more: with the places of the old text, a second replacement would leave the last line there twice
+    const after = '/** One. */\nexport function a() {\n  return 1\n}\n'
+    writeFileSync(file, before)
+    recorder = new Recorder()
+    const { manager } = recorder
+    const open = (client: string) => manager.didOpen(client, { root: dir, path: file, languageId: 'typescript', version: 1, text: before })
+    const all = (lines: number, text: string) => [{ range: { startLine: 1, startColumn: 1, endLine: lines, endColumn: 1 }, text }]
+    const problems = () => recorder!.latest(file, 'typescript')?.diagnostics.map(d => d.message)
+    open('client-1')
+    open('client-2')
+
+    // The agent wrote the file: both windows read it again
+    manager.didChange('client-1', dir, file, 2, all(4, after))
+    manager.didChange('client-2', dir, file, 2, all(4, after))
+    // The second window types something wrong, in the places that it shows
+    manager.didChange('client-2', dir, file, 3, [{ range: { startLine: 3, startColumn: 10, endLine: 3, endColumn: 11 }, text: 'nope' }])
+    await recorder.waitFor(() => problems()?.length, 'the new error')
+    expect(problems()).toEqual(["Cannot find name 'nope'."])
+
+    // It closes without saving that: the first window's text counts again
+    manager.didClose('client-2', dir, file)
+    await recorder.waitFor(() => problems()?.length === 0, 'the error to clear')
   }, 120_000)
 
   it('stops a server once its last file closes, and when the window goes away', async () => {
