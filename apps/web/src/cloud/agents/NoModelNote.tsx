@@ -20,9 +20,10 @@ let last: { orgId: string; missing: MissingModel | null } | null = null
 
 /**
  * Null while a model answers, and until that is known: a failed read is no reason to say anything. Asked only for a first
- * chat, because whoever had one before knows it from there, or has a key of their own in it.
+ * chat, because whoever had one before knows it from there, or has a key of their own in it. `isForNobody`: the caller knows
+ * that no connection is there for this person, also where one is for others.
  */
-export function useMissingModel(orgId: string, isFirstChat: boolean): MissingModel | null {
+export function useMissingModel(orgId: string, isFirstChat: boolean, isForNobody = false): MissingModel | null {
   const [read, setRead] = useState(last)
   useEffect(() => {
     if (!isFirstChat) return
@@ -30,7 +31,7 @@ export function useMissingModel(orgId: string, isFirstChat: boolean): MissingMod
     platform.call('orgs.home.get', { params: { orgId } }).then(
       ({ facts }) => {
         if (isGone) return
-        last = { orgId, missing: facts.aiModel === 'none' ? { helper: facts.helper } : null }
+        last = { orgId, missing: isForNobody || facts.aiModel === 'none' ? { helper: facts.helper } : null }
         setRead(last)
       },
       () => {},
@@ -38,7 +39,7 @@ export function useMissingModel(orgId: string, isFirstChat: boolean): MissingMod
     return () => {
       isGone = true
     }
-  }, [orgId, isFirstChat])
+  }, [orgId, isFirstChat, isForNobody])
   return isFirstChat && read?.orgId === orgId ? read.missing : null
 }
 

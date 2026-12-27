@@ -14,7 +14,9 @@
  *   connection is deleted;
  * - the runner's `GET /internal/v1/runner/ai-settings`: the connections whose scope includes its workspace with their
  *   keys, `org-` slugs, the managed policy keys only, the heartbeat's `aiSettingsVersion` moving with each change,
- *   `ai_connection.delivered` once per instance and version, `no-store`, another organisation's runner seeing none.
+ *   `ai_connection.delivered` once per instance and version, `no-store`, another organisation's runner seeing none;
+ * - Cowork's chat: who answers (nobody, the person's workspace, the platform), the provider asked with the connection's
+ *   key at its own address, the tokens counted, an answer that is not whole.
  *
  * Every key written here is a guarded value (test/helpers/secret-guard.ts): the world's close() fails the file when
  * one is in a log line, an answer of the public API, a job payload or an audit row. Run by `bun run test:platform`
@@ -795,5 +797,83 @@ describe("the runner's ai-settings", () => {
     expect((await rc('GET', 'ai-settings', 'not-a-token')).status).toBe(401)
     // The internal route is not on the public listener.
     expect((await app.call(owner, 'GET', '/internal/v1/runner/ai-settings')).status).toBe(404)
+  })
+})
+
+describe("Cowork's chat", () => {
+  const models = (who: Person, orgId: string) => app.call(who, 'GET', `/api/v1/orgs/${orgId}/ai/cowork/models`)
+  /** One message, with the provider's answer made up, so that nothing leaves the test. The keys and hosts it was asked with come back too. */
+  async function say(who: Person, orgId: string, answer: () => Response, message: Record<string, unknown> = { message: 'hello', turns: [] }) {
+    const asked: { host: string; key: string }[] = []
+    const before = globalThis.fetch
+    globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+      asked.push({ host: new URL(input instanceof Request ? input.url : input).host, key: headers.get('authorization')?.replace('Bearer ', '') ?? '' })
+      return answer()
+    }, { preconnect: before.preconnect }) as typeof fetch
+    try {
+      const res = await app.call(who, 'POST', `/api/v1/orgs/${orgId}/ai/cowork`, message)
+      return { status: res.status, events: res.text.split('\n').filter(Boolean).map((line) => JSON.parse(line)), asked }
+    } finally {
+      globalThis.fetch = before
+    }
+  }
+  const chunk = (choice: object, usage?: object) => `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: 'deepseek-chat', choices: [{ index: 0, ...choice }], ...(usage && { usage }) })}\n\n`
+  const spoken = (finish = 'stop') => () => new Response(
+    chunk({ delta: { role: 'assistant', content: 'Good ' } }) + chunk({ delta: { content: 'day' } }) + chunk({ delta: {}, finish_reason: finish }, { prompt_tokens: 12, completion_tokens: 3, total_tokens: 15 }) + 'data: [DONE]\n\n',
+    { headers: { 'content-type': 'text/event-stream' } },
+  )
+  /** What the organisation's usage counts for the chat. It is written after the answer, so the last amount is waited for. */
+  async function counted(orgId: string, rows: number) {
+    for (let i = 0; i < 50; i++) {
+      const found = await w.t.admin`select meter, quantity::int as quantity, dimensions->>'model' as model from usage_events where org_id = ${orgId} and source = 'cowork' order by meter` as { meter: string; quantity: number; model: string }[]
+      if (found.length >= rows) return found.map((r) => [r.meter, r.quantity, r.model])
+      await Bun.sleep(20)
+    }
+    return []
+  }
+
+  test('says who answers: nobody, a workspace for an address only a workspace reaches, or the platform by itself', async () => {
+    const o = await newOrg()
+    expect((await models(o.editor, o.org.id)).body).toEqual({ models: [], defaultModel: null, answers: 'nowhere' })
+    expect((await say(o.editor, o.org.id, spoken())).events).toEqual([{ error: 'no_model' }])
+
+    // A connection for one workspace of somebody else is not one for this person
+    const ws = await aWorkspace(o.org.id, o.owner)
+    await created(o.admin, o.org.id, { workspaceScope: 'selected', workspaceIds: [ws] })
+    expect((await models(o.editor, o.org.id)).body.answers).toBe('nowhere')
+    expect((await models(o.owner, o.org.id)).body.answers).toBe('nowhere')
+    // … but it is one for whoever has it as their private workspace
+    await w.t.admin`insert into workspace_events (id, org_id, workspace_id, from_state, to_state, reason, actor_type, actor_id, at) values (${Bun.randomUUIDv7()}, ${o.org.id}, ${ws}, null, 'stopped', 'cowork_personal', 'user', ${o.owner.userId}, ${new Date(w.clock.now)})`
+    await w.t.admin`insert into workspace_access (org_id, workspace_id, user_id, role, added_by) values (${o.org.id}, ${ws}, ${o.owner.userId}, 'owner', ${o.owner.userId}) on conflict do nothing`
+    expect((await models(o.owner, o.org.id)).body.answers).toBe('workspace')
+    expect((await models(o.editor, o.org.id)).body.answers).toBe('nowhere')
+
+    // The organisation's own address: a workspace asks it, the platform never does
+    await created(o.admin, o.org.id, { presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://models.acme.test/v1', models: ['own-1'], defaultModel: 'own-1' })
+    expect((await models(o.editor, o.org.id)).body).toEqual({ models: [], defaultModel: null, answers: 'workspace' })
+    const refused = await say(o.editor, o.org.id, spoken())
+    expect([refused.status, refused.events, refused.asked]).toEqual([200, [{ error: 'workspace' }], []])
+
+    // A provider the platform knows answers here, whichever it is
+    await created(o.admin, o.org.id, { presetId: 'anthropic', providerType: 'anthropic', models: ['claude-sonnet-4-6'], defaultModel: 'claude-sonnet-4-6' })
+    expect((await models(o.editor, o.org.id)).body).toEqual({ models: ['claude-sonnet-4-6'], defaultModel: 'claude-sonnet-4-6', answers: 'here' })
+    expect((await models(o.viewer, o.org.id)).status).toBe(403)
+  })
+
+  test("an answer goes to the provider's own address with the connection's key, counts its tokens, and says when it is not whole", async () => {
+    const o = await newOrg()
+    const connection = await created(o.admin, o.org.id)
+    const said = await say(o.editor, o.org.id, spoken())
+    expect([said.status, said.events]).toEqual([200, [{ model: 'deepseek-chat' }, { text: 'Good ' }, { text: 'day' }, { done: true, scope: null }]])
+    expect(said.asked).toEqual([{ host: 'api.deepseek.com', key: connection.key }])
+    expect(await counted(o.org.id, 2)).toEqual([['ai.tokens.input', 12, 'deepseek-chat'], ['ai.tokens.output', 3, 'deepseek-chat']])
+
+    const cut = await say(o.editor, o.org.id, spoken('length'))
+    expect(cut.events.at(-1)).toEqual({ done: true, scope: null, cut: true })
+    expect((await say(o.editor, o.org.id, () => Response.json({ error: { message: 'Authentication Fails' } }, { status: 401 }))).events).toEqual([{ model: 'deepseek-chat' }, { error: 'credentials' }])
+    // A model that the connection does not list is not asked for
+    const other = await say(o.editor, o.org.id, spoken(), { message: 'hello', turns: [], modelId: 'gpt-9' })
+    expect([other.events, other.asked]).toEqual([[{ error: 'no_model' }], []])
   })
 })

@@ -37,6 +37,7 @@
     "./auth/types": "./src/auth/types.ts",
     "./config": "./src/config/index.ts",
     "./config/paths": "./src/config/paths.ts",
+    "./config/models-pi": "./src/config/models-pi.ts",
     "./config/pi-provider-ids": "./src/config/pi-provider-ids.ts",
     "./config/preferred-models": "./src/config/preferred-models.ts",
     "./config/profile-settings": "./src/config/profile-settings.ts",

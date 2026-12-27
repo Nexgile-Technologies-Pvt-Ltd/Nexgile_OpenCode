@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, DatabaseZap, Folder, LoaderCircle, ShieldCheck, Terminal, X } from 'lucide-react'
-import { createIdempotencyKey } from '@nexgile/platform-client'
+import { createIdempotencyKey, type CoworkModels } from '@nexgile/platform-client'
 import { FreeFormInput } from '@/components/app-shell/input/FreeFormInput'
 import type { RichTextInputHandle } from '@/components/ui/rich-text-input'
 import { NewChatEmptyState } from '@/components/app-shell/chat-display/TranscriptStates'
 import { NewChatSuggestions } from '@/components/app-shell/chat-display/NewChatSuggestions'
 import { pickNewChatSuggestions, newChatSuggestionMessage } from '@/components/app-shell/chat-display/new-chat-suggestions'
+import { Notice } from '../../pages/page-parts'
 import { AnswerMarkdown } from '../../specs/agent/chat/AnswerMarkdown'
 import { platform } from '../../shell/platform'
 import { navigateShell, workspaceVisibility } from '../../shell/router'
 import { settingsPath } from '../../settings/registry'
 import { workspacePath, usagePath } from './agents-model'
 import { addFiles } from './chat-files'
-import { contextFor, type Draft, type Turn } from './direct-chat'
+import { allowAnswersInWorkspace, ANSWERS_IN_WORKSPACE, contextFor, mayAnswerInWorkspace, type Draft, type Turn } from './direct-chat'
 import { onHomeMessage, takeHomeMessage } from './direct-home'
 import { CHAT_START_TIMEOUT_MS, ChatProblem } from './chat-start'
 import { defaultSettings, keepLimit } from './chat-settings'
@@ -39,7 +40,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   const [repository, setRepository] = useState<ChatRepository | null>(null)
   const [settings, setSettings] = useState(defaultSettings)
   const [panel, setPanel] = useState<'repository' | 'model' | 'mode' | null>(null)
-  const [models, setModels] = useState<{ models: string[]; defaultModel: string | null }>()
+  const [models, setModels] = useState<CoworkModels>()
   const [fileError, setFileError] = useState('')
   const input = useRef<RichTextInputHandle>(null)
   const transcript = useRef<HTMLDivElement>(null)
@@ -52,7 +53,10 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   const invalidModel = error?.key === 'cloud.cowork.direct.noModel' || error?.key === 'cloud.cowork.direct.credentials'
   const existing = repository ? workspaceWith(items, userId, repository.id) : items.find(ws => isPersonalWorkspace(ws, userId)) ?? null
   const owner = userId + '/' + orgId
-  const missing = useMissingModel(orgId, models?.models.length === 0)
+  const isNowhere = models?.answers === 'nowhere'
+  const missing = useMissingModel(orgId, isNowhere, isNowhere)
+  // The model has an address that only a workspace reaches: every message goes there, and its answer comes back here
+  const inWorkspace = models?.answers === 'workspace' || error?.key === ANSWERS_IN_WORKSPACE
 
   useEffect(() => {
     const controller = new AbortController()
@@ -126,6 +130,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
       return
     }
     setPanel(null)
+    if (inWorkspace) allowAnswersInWorkspace(owner)
     const prior = contextFor(thread).slice(-4)
     void book.run(task, async signal => {
       const workspace = await workspaceFor(task, signal)
@@ -137,6 +142,13 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
       })
     }, turn)
   }
+
+  // Home sends before it is known who answers. The workspace then starts by itself only if the person allowed it before.
+  const sentFromHome = useRef(run)
+  useEffect(() => { sentFromHome.current = run })
+  useEffect(() => {
+    if (!busy && error?.key === ANSWERS_IN_WORKSPACE && draft.text.trim() && mayAnswerInWorkspace(owner)) sentFromHome.current(draft)
+  }, [busy, error, draft, owner])
 
   const toggle = (key: NonNullable<typeof panel>) => setPanel(panel === key ? null : key)
   const toolbar = <>
@@ -186,6 +198,10 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
             {turn.answer && <div className="min-w-0 overflow-x-auto [overflow-wrap:anywhere]" data-direct-answer="">
               <AnswerMarkdown text={turn.answer} citations={[]} place={null} />
             </div>}
+            {turn.cut && turn === last && !busy && <div className="flex flex-wrap items-center gap-3 text-label text-secondary">
+              <p>{t('cloud.cowork.direct.cut')}</p>
+              <button type="button" className="font-medium text-accent hover:underline" onClick={() => void book.ask({ text: t('cloud.cowork.direct.goOnMessage'), files: [] })}>{t('cloud.cowork.direct.goOn')}</button>
+            </div>}
             {turn.session && !turn.answer && pending?.session !== turn.session && (
               <p role="status" className="text-label text-secondary">
                 {t(turn.needsApproval ? 'cloud.cowork.direct.approval' : 'cloud.cowork.direct.checkTask')}
@@ -205,7 +221,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
             {pending.answer ? <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.answer}</p> : (
               <p role="status" className="flex items-center gap-2 text-label text-secondary">
                 <LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />
-                {t(pending.execution && !pending.session ? 'cloud.cowork.direct.preparing' : 'cloud.cowork.waitingForReply')}
+                {t(!pending.execution || pending.session ? 'cloud.cowork.waitingForReply' : inWorkspace ? 'cloud.cowork.direct.workspaceStarting' : 'cloud.cowork.direct.preparing')}
               </p>
             )}
           </>}
@@ -233,23 +249,25 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
               <button type="button" className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent"
                 onClick={() => { setPanel(null); input.current?.focus() }}>{t('common.done')}</button>
             </div>
-          </> : panel === 'mode' ? <p className="px-4 pb-4 text-label text-secondary">{t(repository ? 'cloud.cowork.direct.repoMode' : 'cloud.cowork.direct.autoMode')}</p>
+          </> : panel === 'mode' ? <p className="px-4 pb-4 text-label text-secondary">{t(repository ? 'cloud.cowork.direct.repoMode' : inWorkspace ? 'cloud.cowork.direct.workspaceNote' : 'cloud.cowork.direct.autoMode')}</p>
             : <div className="grid gap-1 p-2 pt-0">
               {models?.models.map(id => <button key={id} type="button" aria-pressed={model === id}
                 className="rounded-lg px-3 py-2 text-start text-label hover:bg-fill-hover aria-pressed:bg-accent-tint aria-pressed:text-accent"
                 onClick={() => { book.chooseModel(id); setPanel(null); input.current?.focus() }}>{id}</button>)}
-              {!models?.models.length && <p className="px-2 text-label-sm text-secondary">{t(models ? 'cloud.cowork.direct.noModel' : 'cloud.cowork.direct.modelFallback')}</p>}
+              {!models?.models.length && <p className="px-2 text-label-sm text-secondary">{t(inWorkspace ? 'cloud.cowork.direct.workspaceNote' : models ? 'cloud.cowork.direct.noModel' : 'cloud.cowork.direct.modelFallback')}</p>}
               {mayConnect && <a href={settingsPath(slug, 'ai')} className="px-3 py-2 text-label-sm text-accent">{t('cloud.cowork.direct.settingsAI')}</a>}
             </div>}
         </section>}
         {storageFailed && <p className="mb-2 text-label-sm text-secondary">{t('cloud.cowork.direct.temporary')}</p>}
+        {inWorkspace && !thread && !busy && !error && <div className="mb-3" data-answers-in-workspace=""><Notice tone="info">{t('cloud.cowork.direct.workspaceNote')}</Notice></div>}
         {missing && !error && <NoModelNote orgSlug={slug} mayConnect={mayConnect} {...missing} />}
         {fileError && <p role="alert" className="chat-files-problem mb-2 text-label-sm text-destructive">{fileError}</p>}
         {error && !error.silent && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-sunken px-3 py-2 text-label-sm">
           <p role="alert">{t(error.key, error.values)}</p>
           {error.usageLink && <a className="text-accent underline" href={usagePath(slug)}>{t('cloud.start.usage')}</a>}
           {invalidModel && mayConnect && <a href={settingsPath(slug, 'ai')} className="text-accent underline">{t('cloud.start.noModel.connect')}</a>}
-          {draft.text.trim() && !invalidModel && <button type="button" onClick={() => retryExecution ? run(draft, offer?.question === draft.text ? offer : undefined) : void book.ask()} className="px-2 font-medium text-accent">{t('common.retry')}</button>}
+          {error.key === ANSWERS_IN_WORKSPACE ? <button type="button" onClick={() => run(draft)} className="px-2 font-medium text-accent">{t('cloud.cowork.direct.workspaceStart')}</button>
+            : draft.text.trim() && !invalidModel && <button type="button" onClick={() => retryExecution ? run(draft, offer?.question === draft.text ? offer : undefined) : void book.ask()} className="px-2 font-medium text-accent">{t('common.retry')}</button>}
         </div>}
         {!busy && draft.files.map((file, i) => <button key={i} type="button" className="mb-2 me-2 inline-flex max-w-full items-center gap-2 rounded-lg bg-accent-tint px-3 py-1 text-label-sm"
           data-chat-file="" aria-label={t('cloud.start.files.remove', { name: file.name })}
@@ -274,7 +292,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
             if (busy || !text.trim()) return
             setPanel(null)
             const task = { ...book.snapshot().draft, text }
-            if (repository) run(task, offer?.question === text ? offer : undefined)
+            if (repository || inWorkspace) run(task, offer?.question === text ? offer : undefined)
             else void book.ask(task)
           }} />
       </div>

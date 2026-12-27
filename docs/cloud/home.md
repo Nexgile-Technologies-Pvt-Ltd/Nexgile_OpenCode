@@ -105,10 +105,24 @@ conversation. You can also open **Cowork** directly, type in the box at the bott
 Use Shift+Enter to start a new line. Choose **New** for a separate conversation.
 
 With direct chat enabled, owners, admins and editors can ask questions, draft text, discuss code and
-read small text files without setting up Git or starting a workspace. The organisation needs a shared
-DeepSeek connection available to all workspaces, with an allowed model and the standard provider URL.
-If the provider cannot answer, the message stays in the box. Check **Settings → AI** or ask an admin
-to check the connection, then try again.
+read small text files without setting up Git or starting a workspace. The organisation needs an AI connection
+under **Settings → AI** that is available to all workspaces and has an allowed model. Who answers depends on where
+that model is:
+
+| The connection | Who answers |
+| --- | --- |
+| A provider at its own address: Anthropic, OpenAI, Azure OpenAI, Google AI Studio, Mistral, DeepSeek, OpenRouter, Groq, xAI and the other providers of the list that take a key | The chat, at once |
+| An address of your own, Amazon Bedrock or Google Vertex AI | Your private workspace. The chat says so, starts it when you send, and brings the answer back. The first answer takes a minute or two |
+| Only connections for other workspaces, or none | Nobody. The chat names an administrator who can connect one |
+
+A connection that is the default of your organisation is the only one that the chat asks. Without a default it takes
+the first connection that answers at once. The model list below the box offers the models of the connection, or the
+first eight of the provider when the connection lists none.
+
+If the provider cannot answer, the message stays in the box and the chat says why: the key was refused, the account has
+no credit, too many requests, a model that is no longer offered, a conversation that is too long, or a filter of the
+provider. Check **Settings → AI** or ask an admin to check the connection, then try again. An answer that reaches the
+greatest length for one reply ends with a line that says so; **Go on** asks for the rest.
 
 **Recents** shows direct conversations saved in this browser for your account and organisation.
 They include the text of attached documents. Clearing site data removes them. They do not sync to other
@@ -147,8 +161,9 @@ its own.
 
 ### What a workspace chat may cost
 
-The limits below apply to workspace tasks. Direct chat uses your organisation's DeepSeek account.
-It records token usage and limits requests to 20 per minute per user and 4,096 output tokens per reply.
+The limits below apply to workspace tasks. Direct chat uses your organisation's account with the provider. It records
+token usage and allows 20 messages a minute for each person and 16,000 output tokens for each reply, with five minutes at
+most.
 
 A chat that begins here may cost 5 US dollars, or what you chose last: 1, 5, 10, 25 or no limit. When it has spent that, the
 agent stops, says so in the chat, and takes no message until somebody raises the limit. What it spent, the limit and the

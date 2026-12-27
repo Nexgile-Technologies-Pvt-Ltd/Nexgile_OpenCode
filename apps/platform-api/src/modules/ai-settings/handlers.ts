@@ -82,7 +82,7 @@ export function aiSettingsHandlers(
       audit: null,
       async handle(ctx) {
         noStore(ctx)
-        return coworkModels(orgScope(ctx).tx)
+        return coworkModels(orgScope(ctx).tx, actorOf(ctx).userId)
       },
     },
     'ai.cowork': {

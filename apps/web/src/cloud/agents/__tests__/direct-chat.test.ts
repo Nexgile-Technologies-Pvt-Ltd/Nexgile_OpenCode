@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { ChatBook, contextFor, messageFor, receive } from '../direct-chat'
+import { allowAnswersInWorkspace, ANSWERS_IN_WORKSPACE, ChatBook, contextFor, mayAnswerInWorkspace, messageFor, receive } from '../direct-chat'
 
 const draft = (text: string) => ({ text, files: [] })
 const ok = () => new Response('{"model":"test"}\n{"text":"Hello"}\n{"done":true}\n')
@@ -73,15 +73,42 @@ test('Home repository and file-only drafts wait for confirmation even when queue
 })
 
 test('provider failures, missing models, and broken streams preserve the question', async () => {
-  for (const code of ['no_model', 'credentials', 'limited', 'balance', 'timeout', 'provider']) {
+  const named: Record<string, string> = { no_model: 'noModel', workspace: 'workspaceAnswers', model: 'modelGone', too_long: 'tooLong', of_tomorrow: 'provider' }
+  for (const code of ['no_model', 'workspace', 'model', 'too_long', 'filtered', 'credentials', 'limited', 'balance', 'timeout', 'provider', 'of_tomorrow']) {
     const book = new ChatBook('a/b', async () => new Response(JSON.stringify({ error: code }) + '\n'))
     await book.ask(draft('try again'))
-    expect(book.snapshot().error?.key).toBe('cloud.cowork.direct.' + (code === 'no_model' ? 'noModel' : code))
+    expect(book.snapshot().error?.key).toBe('cloud.cowork.direct.' + (named[code] ?? code))
     expect(book.snapshot().draft.text).toBe('try again')
     expect(book.current()).toBeUndefined()
   }
   await expect(receive(new Response('{"text":"partial"}\n'), () => {})).rejects.toThrow()
   await expect(receive(new Response('{"done":true}\n'), () => {})).rejects.toThrow()
+})
+
+test('an answer that reached the greatest length is kept, and is known not to be whole', async () => {
+  const book = new ChatBook('a/b', async () => new Response('\n{"text":"The first half"}\n\n{"done":true,"scope":null,"cut":true}\n'))
+  await book.ask(draft('tell me everything'))
+  expect(book.current()?.turns).toEqual([expect.objectContaining({ answer: 'The first half', cut: true })])
+  await new ChatBook('a/c', async () => ok()).ask(draft('hi'))
+  expect(contextFor(book.current())).toEqual([{ question: 'tell me everything', answer: 'The first half' }])
+})
+
+test('a workspace starts for a message by itself only after its person allowed it once in this browser', () => {
+  const kept = new Map<string, string>()
+  const before = globalThis.localStorage
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) } })
+  try {
+    expect(ANSWERS_IN_WORKSPACE).toBe('cloud.cowork.direct.workspaceAnswers')
+    expect(mayAnswerInWorkspace('ada/acme')).toBe(false)
+    allowAnswersInWorkspace('ada/acme')
+    expect(mayAnswerInWorkspace('ada/acme')).toBe(true)
+    expect(mayAnswerInWorkspace('ada/globex')).toBe(false)
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => { throw new Error('No storage') } })
+    allowAnswersInWorkspace('ada/acme')
+    expect(mayAnswerInWorkspace('ada/acme')).toBe(false)
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: before })
+  }
 })
 
 test('small text documents can be read directly, binary and oversized documents stay unsent', async () => {

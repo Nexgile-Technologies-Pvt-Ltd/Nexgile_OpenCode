@@ -1,0 +1,260 @@
+/**
+ * The models that Cowork's chat asks by itself, without a workspace, and how it asks one (docs/cloud/home.md, "Cowork begins with a chat").
+ *
+ * The organisation's key goes only to an address that is certain: the provider's own, which the catalog in this program
+ * names, never one that a person typed. The one exception is Azure OpenAI, whose address names the customer's resource
+ * below a domain of Microsoft. A connection with any other address (a gateway or a server of the company, LiteLLM, vLLM)
+ * is asked by a workspace, whose network the organisation decides; `chatModelsOf` gives no model for it.
+ *
+ * How a provider is spoken to, which models think and how much each may write is the catalog's too, the one that the
+ * workspaces use (`@earendil-works/pi-ai`), so a model answers here as it does there.
+ */
+import type { Api, AssistantMessage, FetchFunction, Message, Model, ProviderStreams, Tool } from '@earendil-works/pi-ai'
+import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
+import { azureOpenAIResponsesApi } from '@earendil-works/pi-ai/api/azure-openai-responses.lazy'
+import { googleGenerativeAIApi } from '@earendil-works/pi-ai/api/google-generative-ai.lazy'
+import { mistralConversationsApi } from '@earendil-works/pi-ai/api/mistral-conversations.lazy'
+import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
+import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy'
+import { getSupportedThinkingLevels } from '@earendil-works/pi-ai/models'
+import { isContextOverflow } from '@earendil-works/pi-ai/utils/overflow'
+import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
+import { sortPiModelsByPreference } from '@nexgile/shared/config/llm-connections'
+import { getPiCatalogModels, getPiModelsForAuthProvider } from '@nexgile/shared/config/models-pi'
+import { orgConnectionPresetProblem } from '@nexgile/shared/config/org-ai-connections'
+import { regionalProviderBaseUrl } from '@nexgile/shared/config/pi-provider-ids'
+
+const APIS: Readonly<Record<string, ProviderStreams>> = {
+  'anthropic-messages': anthropicMessagesApi(),
+  'azure-openai-responses': azureOpenAIResponsesApi(),
+  'google-generative-ai': googleGenerativeAIApi(),
+  'mistral-conversations': mistralConversationsApi(),
+  'openai-completions': openAICompletionsApi(),
+  'openai-responses': openAIResponsesApi(),
+}
+
+const AZURE = 'azure-openai-responses'
+/** Microsoft's domains for the resources of Azure OpenAI and of Azure AI Foundry. */
+const AZURE_HOSTS = ['.openai.azure.com', '.cognitiveservices.azure.com', '.services.ai.azure.com']
+
+/** An answer in the chat, with what a model thinks before it. The browser keeps answers of 64,000 characters. */
+const MOST_TOKENS = 16_000
+const MOST_CHARACTERS = 60_000
+/** A provider that says nothing for so long is given up. */
+const SILENCE_MS = 90_000
+
+export interface ChatAddress {
+  presetId: string
+  providerType: string
+  baseUrl: string | null
+}
+
+export type ChatModel = Model<Api>
+
+const bare = (id: string): string => (id.startsWith('pi/') ? id.slice(3) : id)
+
+function httpsUrl(text: string): URL | null {
+  try {
+    const url = new URL(text)
+    return url.protocol === 'https:' && url.username === '' && url.password === '' ? url : null
+  } catch {
+    return null
+  }
+}
+
+/** Where the requests of a model go, or null when that is not certain (a placeholder in it, or an address of a person). */
+function addressOf(model: ChatModel, connection: ChatAddress): string | null {
+  if (connection.presetId === AZURE) {
+    const url = connection.baseUrl === null ? null : httpsUrl(connection.baseUrl)
+    return url && url.port === '' && AZURE_HOSTS.some(host => url.hostname.endsWith(host)) ? connection.baseUrl : null
+  }
+  if (connection.baseUrl !== null) return null
+  const address = regionalProviderBaseUrl(connection.presetId) ?? model.baseUrl
+  return address.includes('{') || !httpsUrl(address) ? null : address
+}
+
+/** The provider's models that the chat can ask, the ones to prefer first. None: only a workspace reaches this connection. */
+export function chatModelsOf(connection: ChatAddress): ChatModel[] {
+  const { presetId, providerType } = connection
+  if (orgConnectionPresetProblem(presetId) !== null) return []
+  if (presetId === 'anthropic' ? providerType !== 'anthropic' : providerType !== 'pi') return []
+  let known: ChatModel[]
+  try {
+    known = getPiCatalogModels(presetId)
+  } catch {
+    return [] // a provider that the catalog does not have
+  }
+  const offered = sortPiModelsByPreference(getPiModelsForAuthProvider(presetId), presetId).map(one => bare(one.id))
+  const place = new Map(offered.map((id, index) => [id, index]))
+  return known
+    .flatMap(model => {
+      const baseUrl = Object.hasOwn(APIS, model.api) ? addressOf(model, connection) : null
+      return baseUrl === null ? [] : [{ ...model, baseUrl }]
+    })
+    .sort((a, b) => (place.get(a.id) ?? known.length) - (place.get(b.id) ?? known.length))
+}
+
+/** The names to offer when the connection lists none: those that a workspace offers too, in its order. */
+export function offeredModels(connection: ChatAddress, models: readonly ChatModel[]): string[] {
+  const offered = new Set(getPiModelsForAuthProvider(connection.presetId).map(one => bare(one.id)))
+  return models.filter(model => offered.has(model.id)).map(model => model.id)
+}
+
+/**
+ * A model by the name that the organisation gave. A name that the catalog does not have (a newer model, a deployment of
+ * Azure) is asked as its nearest relative there, without a word on how much it should think.
+ */
+export function chatModelNamed(models: readonly ChatModel[], name: string): ChatModel | null {
+  const id = bare(name)
+  const known = models.find(model => model.id === id)
+  if (known) return known
+  const vendor = id.split('/')[0]
+  const relative = models.find(model => model.id.includes('/') && model.id.split('/')[0] === vendor) ?? models[0]
+  return relative ? { ...relative, id, name: id, reasoning: false, thinkingLevelMap: undefined } : null
+}
+
+export type ChatFailure = 'credentials' | 'balance' | 'limited' | 'model' | 'too_long' | 'filtered' | 'timeout' | 'provider'
+
+const NO_MODEL = /model[_ -]?not[_ -]?found|deployment[_ ]?not[_ ]?found|(model|deployment)\b.{0,100}\b(does not exist|not (found|supported|available))|supported (api )?model names|(unknown|invalid) model|decommissioned|has been retired/i
+
+/** What a person can do about an answer that did not come. The provider's own words stay here: they may repeat the question. */
+export function failureOf(status: number | null, answer: Pick<AssistantMessage, 'errorMessage' | 'rawStopReason'> | null): ChatFailure {
+  const said = `${answer?.rawStopReason ?? ''} ${answer?.errorMessage ?? ''}`
+  if (status === 402 || /insufficient[_ ](quota|balance|funds)|credit balance is too low|billing/i.test(said)) return 'balance'
+  if (status === 401 || status === 403 || /api[_ ]key[_ ](not valid|invalid)|API_KEY_INVALID|invalid[_ ]api[_ ]key/i.test(said)) return 'credentials'
+  if (status === 429) return 'limited'
+  if (status === 413 || (answer !== null && isContextOverflow({ ...answer, stopReason: 'error' } as AssistantMessage))) return 'too_long'
+  if (/content[_ ]?filter|refusal|safety|recitation|blocklist|prohibited_content|ResponsibleAIPolicy/i.test(said)) return 'filtered'
+  if (status === 404 || NO_MODEL.test(said)) return 'model'
+  return 'provider'
+}
+
+export class ChatProblem extends Error {
+  constructor(
+    readonly code: ChatFailure,
+    readonly status: number | null,
+    /** What the provider counted before it failed. */
+    readonly usage: AssistantMessage['usage'] | null,
+  ) {
+    super(`The model did not answer: ${code}${status === null ? '' : ` (${status})`}`)
+  }
+}
+
+export interface ChatQuestion {
+  turns: readonly { question: string; answer: string }[]
+  message: string
+}
+
+export interface ChatReply {
+  usage: AssistantMessage['usage']
+  /** The model offers to do it in a workspace. */
+  scope: 'personal' | 'repository' | null
+  /** The answer ends before its end, at the most that an answer may have. */
+  cut: boolean
+}
+
+const TOOL: Tool = {
+  name: 'request_execution',
+  description: 'Offer the user a choice to run the current task in an isolated environment. This does not run it.',
+  parameters: { type: 'object', properties: { scope: { type: 'string', enum: ['personal', 'repository'] } }, required: ['scope'] },
+}
+
+const NOTHING_USED: AssistantMessage['usage'] = {
+  input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+}
+
+export function contextOf(model: ChatModel, instructions: string, { turns, message }: ChatQuestion) {
+  const timestamp = Date.now()
+  const messages: Message[] = turns.flatMap((turn): Message[] => [
+    { role: 'user', content: turn.question, timestamp },
+    {
+      role: 'assistant', content: [{ type: 'text', text: turn.answer }], api: model.api, provider: model.provider, model: model.id,
+      usage: NOTHING_USED, stopReason: 'stop', timestamp,
+    },
+  ])
+  return normalizeContext({ systemPrompt: instructions, messages: [...messages, { role: 'user', content: message, timestamp }], tools: [TOOL] })
+}
+
+/** Sends to the model's own address and to no other, so that a key can never leave with a redirect. */
+export function onlyTo(model: ChatModel, send: FetchFunction = fetch): FetchFunction {
+  const { host } = new URL(model.baseUrl)
+  const only = (...[input, init]: Parameters<FetchFunction>): Promise<Response> => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    if (url.protocol !== 'https:' || url.host !== host) return Promise.reject(new Error('Not the address of the provider'))
+    return send(input, { ...init, redirect: 'error' })
+  }
+  return Object.assign(only, { preconnect: send.preconnect })
+}
+
+/**
+ * Asks once. Hands on only the text of the answer; what the model thinks and what a provider says of an error stay here.
+ * A conversation needs a quick answer, so a model that always thinks is told to do so as little as it can.
+ */
+export async function askModel(
+  model: ChatModel,
+  question: ChatQuestion,
+  opts: { instructions: string; apiKey: string; signal: AbortSignal; onText: (text: string) => void; fetch?: FetchFunction; silenceMs?: number },
+): Promise<ChatReply> {
+  const [least] = getSupportedThinkingLevels(model)
+  const ended = new AbortController()
+  let status: number | null = null
+  let size = 0
+  let isFull = false
+  let isSilent = false
+  const silence = opts.silenceMs ?? SILENCE_MS
+  const tooQuiet = () => {
+    isSilent = true
+    ended.abort()
+  }
+  let timer = setTimeout(tooQuiet, silence)
+  let last: AssistantMessage | null = null
+  try {
+    const stream = APIS[model.api]!.streamSimple(model, contextOf(model, opts.instructions, question), {
+      apiKey: opts.apiKey,
+      signal: AbortSignal.any([opts.signal, ended.signal]),
+      fetch: onlyTo(model, opts.fetch),
+      maxTokens: Math.min(MOST_TOKENS, model.maxTokens),
+      maxRetries: 1,
+      maxRetryDelayMs: 5_000,
+      identity: { userAgent: { custom: 'nexgile-cloud' } },
+      ...(model.reasoning && least !== undefined && least !== 'off' && { reasoning: least }),
+      onResponse: response => {
+        status = response.status
+      },
+    })
+    for await (const event of stream) {
+      clearTimeout(timer)
+      timer = setTimeout(tooQuiet, silence)
+      if (event.type === 'done') last = event.message
+      else if (event.type === 'error') last = event.error
+      else if (event.type === 'text_delta' && event.delta && !isFull) {
+        const room = MOST_CHARACTERS - size
+        const text = event.delta.length > room ? event.delta.slice(0, room).toWellFormed() : event.delta
+        size += text.length
+        if (text) opts.onText(text)
+        if (event.delta.length > room) {
+          isFull = true
+          ended.abort()
+        }
+      }
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+
+  const usage = last?.usage ?? null
+  const problem = (code: ChatFailure) => new ChatProblem(code, status, usage)
+  if (isFull) return { usage: usage ?? NOTHING_USED, scope: null, cut: true }
+  if (isSilent || opts.signal.aborted) throw problem('timeout')
+  if (!last || last.stopReason === 'error' || last.stopReason === 'aborted') throw problem(failureOf(status, last))
+  if (last.stopReason === 'toolUse') {
+    const call = last.content.find(part => part.type === 'toolCall' && part.name === TOOL.name)
+    const scope = call?.type === 'toolCall' ? call.arguments['scope'] : undefined
+    // The arguments are never a command: they only choose between two offers
+    if (scope === 'personal' || scope === 'repository') return { usage: last.usage, scope, cut: false }
+    if (size === 0) throw problem('provider')
+    return { usage: last.usage, scope: null, cut: false }
+  }
+  if (size === 0) throw problem('provider')
+  return { usage: last.usage, scope: null, cut: last.stopReason === 'length' }
+}

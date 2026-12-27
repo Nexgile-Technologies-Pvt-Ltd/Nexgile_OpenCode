@@ -774,7 +774,7 @@ test('direct Cowork opens the full New chat from either Home link with zero work
     if (path.endsWith('/flags')) return send({ flags: { 'cloud.cowork.direct': true, 'cloud.workspace.create': true } })
     if (path.endsWith('/home')) return send(home())
     if (path.endsWith('/setup')) return send(setup())
-    if (path.endsWith('/ai/cowork/models')) return send({ models: ['demo', 'second'], defaultModel: 'demo' })
+    if (path.endsWith('/ai/cowork/models')) return send({ models: ['demo', 'second'], defaultModel: 'demo', answers: 'here' })
     if (path.endsWith('/ai/cowork')) {
       sends.push(req.postDataJSON())
       return route.fulfill({ contentType: 'application/x-ndjson', body: '{"model":"second","text":"Done"}\n{"done":true}\n' })
@@ -937,6 +937,119 @@ test('direct Cowork keeps Home and follow-ups in one chat even with no available
   expect(sends).toHaveLength(7)
   expect(writes).toHaveLength(2)
   expect(errors).toEqual([])
+})
+
+test('a model that only a workspace reaches: the chat says so first, and the answers come from the workspace', async ({ page }) => {
+  const personal = workspace({ name: 'Chats', repositories: [], cowork: { canRun: true }, state: 'stopped', desiredState: 'stopped', lastActiveAt: null })
+  const { session, answers: rpc } = runnerAnswers(personal.name, true)
+  const commands: string[] = []
+  const starts: string[] = []
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message))
+  await page.routeWebSocket(/\/workspaces\/[^/]+\/rpc/, socket => {
+    socket.onMessage(data => {
+      const { id, type, channel, args } = JSON.parse(String(data))
+      if (type === 'handshake') socket.send(JSON.stringify({ id, type: 'handshake_ack', clientId: 'cowork', registeredChannels: Object.keys(rpc) }))
+      if (type !== 'request') return
+      if (channel === 'sessions:sendMessage') {
+        commands.push(args[1])
+        socket.send(JSON.stringify({ id: crypto.randomUUID(), type: 'event', channel: 'session:event', args: [{ type: 'text_complete', sessionId: session.id, text: `Workspace answer ${commands.length}` }] }))
+      }
+      socket.send(JSON.stringify({ id, type: 'response', channel, result: Object.hasOwn(rpc, channel) ? rpc[channel] : [] }))
+    })
+  })
+  await page.route('**/api/**', route => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    const send = (json: unknown) => route.fulfill({ json })
+    if (path.endsWith('/me')) return send(meBody({ memberships: [ACME] }))
+    if (path.endsWith('/flags')) return send({ flags: { 'cloud.cowork.direct': true, 'cloud.workspace.create': true } })
+    if (path.endsWith('/home')) return send(home())
+    if (path.endsWith('/setup')) return send(setup())
+    if (path.endsWith('/ai/cowork/models')) return send({ models: [], defaultModel: null, answers: 'workspace' })
+    if (path.endsWith('/ai/cowork')) return route.fulfill({ contentType: 'application/x-ndjson', body: '{"error":"workspace"}\n' })
+    if (path.endsWith('/workspaces')) return send({ items: [personal], nextCursor: null })
+    if (path.endsWith('/start')) {
+      starts.push(path)
+      personal.state = personal.desiredState = 'running'
+    }
+    if (path.includes('/workspaces/')) return send({ workspace: personal })
+    return send({ items: [], nextCursor: null })
+  })
+
+  // From Home nobody has read yet what an answer needs, so the first one waits for the person's word
+  await page.goto('/o/acme-dev/home')
+  const homeBox = page.locator('[data-home-box] textarea')
+  await homeBox.fill('hello')
+  await homeBox.press('Enter')
+  const chat = page.locator('[data-direct-chat]')
+  const answers = chat.locator('[data-direct-answer]')
+  const start = chat.getByRole('button', { name: 'Start it and answer', exact: true })
+  await expect(start).toBeVisible({ timeout: 90000 })
+  await expect(chat.getByRole('alert')).toContainText('answers from your private workspace')
+  await expect(chat.getByRole('textbox')).toHaveText('hello')
+  expect(starts).toEqual([])
+  await start.click()
+  await expect(answers).toHaveText(['Workspace answer 1'], { timeout: 20000 })
+  expect(starts).toHaveLength(1)
+
+  // The next message in the box goes the same way, and takes what was said before with it
+  const input = chat.getByRole('textbox')
+  await input.fill('and then?')
+  await input.press('Enter')
+  await expect(answers).toHaveText(['Workspace answer 1', 'Workspace answer 2'], { timeout: 20000 })
+  expect(commands[1]).toContain('and then?')
+  expect(commands[1]).toContain('Workspace answer 1')
+
+  // The person allowed it, so a message from Home is not held back again
+  await page.locator('[data-product-link=home]').click()
+  await homeBox.fill('another question')
+  await homeBox.press('Enter')
+  await expect(answers).toHaveText(['Workspace answer 3'], { timeout: 20000 })
+  await expect(start).toHaveCount(0)
+
+  // A new chat says it before anything is sent
+  await page.locator('[data-workspace-app]').getByText('New', { exact: true }).first().click()
+  await expect(chat.locator('[data-answers-in-workspace]')).toContainText('answers from your private workspace')
+  await expect(chat.locator('[data-no-model]')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('an answer that reached the greatest length says so and goes on, and a chat without any model says who can help', async ({ page }) => {
+  let answersFrom = 'here'
+  const sends: { message: string; turns: unknown[] }[] = []
+  await page.route('**/api/**', route => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    const send = (json: unknown) => route.fulfill({ json })
+    if (path.endsWith('/me')) return send(meBody({ memberships: [{ ...ACME, role: 'editor' }] }))
+    if (path.endsWith('/flags')) return send({ flags: { 'cloud.cowork.direct': true, 'cloud.workspace.create': true } })
+    if (path.endsWith('/home')) return send({ ...home(), facts: { ...home().facts, aiModel: 'own', helper: 'Adam Admin' } })
+    if (path.endsWith('/setup')) return send(setup())
+    if (path.endsWith('/ai/cowork/models')) return send(answersFrom === 'here' ? { models: ['demo'], defaultModel: 'demo', answers: 'here' } : { models: [], defaultModel: null, answers: 'nowhere' })
+    if (path.endsWith('/ai/cowork')) {
+      sends.push(req.postDataJSON())
+      const cut = sends.length === 1
+      return route.fulfill({ contentType: 'application/x-ndjson', body: `\n{"model":"demo"}\n{"text":"${cut ? 'The first half' : 'and the second'}"}\n{"done":true,"scope":null${cut ? ',"cut":true' : ''}}\n` })
+    }
+    return send({ items: [], nextCursor: null })
+  })
+  await page.goto('/o/acme-dev/agents/open')
+  const chat = page.locator('[data-direct-chat]')
+  const input = chat.getByRole('textbox')
+  await expect(input).toBeVisible({ timeout: 90000 })
+  await input.fill('tell me everything')
+  await input.press('Enter')
+  await expect(chat.getByText('The answer ends here')).toBeVisible()
+  await chat.getByRole('button', { name: 'Go on', exact: true }).click()
+  await expect(chat.locator('[data-direct-answer]')).toHaveText(['The first half', 'and the second'])
+  expect(sends[1]).toEqual({ message: 'Go on exactly where your answer ended.', turns: [{ question: 'tell me everything', answer: 'The first half' }] })
+  await expect(chat.getByText('The answer ends here')).toHaveCount(0)
+
+  // A connection is there for other workspaces, so Home counts one, but none is there for this person
+  answersFrom = 'nowhere'
+  await page.reload()
+  await expect(chat.locator('[data-no-model]')).toContainText('Adam Admin can connect one')
 })
 
 test('a configured deployment wakes on send and opens the new session without Git', async ({ page }) => {

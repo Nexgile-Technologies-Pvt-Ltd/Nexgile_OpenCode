@@ -1,25 +1,42 @@
 import { expect, test } from 'bun:test'
 import { ROUTES } from '@nexgile/platform-client'
-import { providerRequest, readProvider, selectChatModel } from '../cowork.ts'
+import { selectChatModel, type Connection } from '../cowork.ts'
 import { routeGates } from '../../../flags/registry.ts'
 
-const connection = {
-  id: 'example', preset_id: 'deepseek', default_model: 'deepseek-v4-pro',
+const connection: Connection = {
+  id: 'example', preset_id: 'deepseek', provider_type: 'pi', base_url: null, default_model: 'deepseek-v4-pro',
   models: ['deepseek-v4-flash', 'deepseek-v4-pro'], key_ciphertext: new Uint8Array(),
 }
+const claude: Connection = { ...connection, id: 'claude', preset_id: 'anthropic', provider_type: 'anthropic', default_model: null, models: [] }
+const gateway: Connection = { ...connection, id: 'gateway', preset_id: 'custom', provider_type: 'pi_compat', base_url: 'https://llm.acme.example/v1' }
 
 test('Cowork respects both kill switches, the configured provider and allowed models', () => {
   expect(routeGates().get('ai.cowork')).toEqual(['cloud.cowork.direct', 'cloud.tasks.start'])
   expect(selectChatModel([connection], null)?.model).toBe('deepseek-v4-pro')
   expect(routeGates().get('ai.cowork.models')).toEqual(['cloud.cowork.direct'])
-  expect(selectChatModel([connection], null, 'deepseek-v4-flash')?.model).toBe('deepseek-v4-flash')
+  expect(selectChatModel([connection], null, 'deepseek-v4-flash')).toMatchObject({ model: 'deepseek-v4-flash', asked: { id: 'deepseek-v4-flash', baseUrl: 'https://api.deepseek.com' } })
   expect(selectChatModel([connection], ['deepseek-*-flash'], 'deepseek-v4-pro')).toBeNull()
   expect(selectChatModel([connection], null, 'unknown')).toBeNull()
   expect(selectChatModel([connection], ['deepseek-*-flash'])?.models).toEqual(['deepseek-v4-flash'])
   expect(selectChatModel([connection], ['deepseek-*-flash'])?.model).toBe('deepseek-v4-flash')
   expect(selectChatModel([connection], [])).toBeNull()
-  expect(selectChatModel([{ ...connection, preset_id: 'custom' }], null)).toBeNull()
   expect(selectChatModel([], null)).toBeNull()
+})
+
+test('any provider with an address of its own answers, and a connection that only a workspace reaches is passed over', () => {
+  const chosen = selectChatModel([claude], null)!
+  expect(chosen).toMatchObject({ row: { id: 'claude' }, asked: { provider: 'anthropic', baseUrl: 'https://api.anthropic.com' } })
+  // The connection lists no models, so the first ones of the provider are offered, the best first
+  expect(chosen.model).toBe(chosen.models[0]!)
+  expect(chosen.models.length).toBeGreaterThan(2)
+  expect(chosen.models.length).toBeLessThanOrEqual(8)
+  expect(chosen.models.every(id => id.startsWith('claude-'))).toBe(true)
+  // The rule of the organisation comes before the cut, so a model further down is still found
+  expect(selectChatModel([claude], ['claude-haiku-*'])!.models.every(id => id.startsWith('claude-haiku-'))).toBe(true)
+  expect(selectChatModel([{ ...claude, default_model: 'claude-haiku-5-5' }], null)).toMatchObject({ model: 'claude-haiku-5-5', asked: { id: 'claude-haiku-5-5' } })
+  expect(selectChatModel([gateway], null)).toBeNull()
+  expect(selectChatModel([gateway, claude], null)?.row.id).toBe('claude')
+  expect(selectChatModel([{ ...claude, base_url: 'https://claude.acme.example' }], null)).toBeNull()
 })
 
 test('a client cannot choose a provider, supply tools or inject a system role', () => {
@@ -32,43 +49,4 @@ test('a client cannot choose a provider, supply tools or inject a system role', 
   expect(schema.safeParse({ ...prompt, tools: [] }).success).toBe(false)
   expect(schema.safeParse({ ...prompt, message: ' '.repeat(3) }).success).toBe(false)
   expect(schema.safeParse({ ...prompt, turns: Array(21).fill(prompt.turns[0]) }).success).toBe(false)
-  expect(providerRequest(prompt, 'model').messages.map(entry => entry.role)).toEqual(['system', 'user', 'assistant', 'user'])
-})
-
-const data = (part: object) => 'data: ' + JSON.stringify(part) + '\r\n\r\n'
-const chunk = (delta: object, finish_reason?: string) => data({ choices: [{ delta, finish_reason }] })
-const done = 'data: [DONE]\n\n'
-function stream(text: string) {
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const byte of new TextEncoder().encode(text)) controller.enqueue(Uint8Array.of(byte))
-      controller.close()
-    },
-  })
-}
-
-test('stream decoding keeps split Unicode and usage but never exposes reasoning or provider metadata', async () => {
-  const events: object[] = []
-  const usage = { prompt_tokens: 100, completion_tokens: 17, prompt_cache_hit_tokens: 5 }
-  const output = await readProvider(stream(': keepalive\n\n' + chunk({ reasoning_content: 'private' }) +
-    chunk({ content: 'Hi 🌊' }, 'stop') + data({ choices: [], usage }) + done), e => events.push(e))
-  expect(events).toEqual([{ text: 'Hi 🌊' }])
-  expect(output).toEqual({ scope: null, usage })
-})
-
-test('a tool can offer only one of the two execution scopes', async () => {
-  const tool = (scope: string) => stream(chunk({ tool_calls: [{ index: 0, function: { name: 'request_execution', arguments: '{"scope":' } }] }) +
-    chunk({ tool_calls: [{ index: 0, function: { arguments: JSON.stringify(scope) + '}' } }] }, 'tool_calls') + done)
-  for (const scope of ['personal', 'repository']) {
-    const events: object[] = []
-    expect((await readProvider(tool(scope), event => events.push(event))).scope).toBe(scope)
-    expect(events).toEqual([])
-  }
-  await expect(readProvider(tool('bad'), () => {})).rejects.toThrow()
-})
-
-test('truncated or malformed replies never become successful messages', async () => {
-  for (const text of [chunk({ content: 'partial' }, 'length') + done, chunk({ content: 'partial' }), done, 'data: {\n']) {
-    await expect(readProvider(stream(text), () => {})).rejects.toThrow()
-  }
 })

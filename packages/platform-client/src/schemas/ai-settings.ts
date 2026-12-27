@@ -275,6 +275,18 @@ export const AiHostedModelAnswer = z.strictObject({ hostedModel: AiHostedModel }
 export const PutAiHostedModelBody = z.strictObject({ enabled: z.boolean() })
 export type PutAiHostedModelBody = z.input<typeof PutAiHostedModelBody>
 
+/**
+ * The models of Cowork's chat. `answers` says where a message is answered: `here` by the chat itself, with one of `models`;
+ * `workspace` in the person's private workspace, because only that reaches the organisation's connection (an address of its
+ * own, or a connection for chosen workspaces); `nowhere` while no connection is there for this person.
+ */
+export const CoworkModels = z.strictObject({
+  models: z.array(AiModelId),
+  defaultModel: AiModelId.nullable(),
+  answers: z.enum(['here', 'workspace', 'nowhere']),
+})
+export type CoworkModels = z.infer<typeof CoworkModels>
+
 const KEY_IN_BODY = 'the body holds an API key, which is never stored with an idempotent answer'
 
 export const AI_SETTINGS_ROUTES = {
@@ -283,7 +295,7 @@ export const AI_SETTINGS_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/ai/cowork/models',
     params: z.strictObject({ orgId: Id }),
-    response: z.strictObject({ models: z.array(AiModelId), defaultModel: AiModelId.nullable() }),
+    response: CoworkModels,
     auth: 'session',
     scope: 'org',
   }),

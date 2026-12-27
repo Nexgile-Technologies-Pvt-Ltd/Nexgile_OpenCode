@@ -9,6 +9,8 @@ export type Turn = {
   answer: string
   scope?: Scope
   model?: string
+  /** The answer reached the greatest length for one reply, and is not whole. */
+  cut?: boolean
   // This is always an app-generated workspace address, never model output.
   session?: string
   needsApproval?: boolean
@@ -31,6 +33,17 @@ interface Snapshot {
 const empty = (): Draft => ({ text: '', files: [] })
 const MAX_CHARS = 64_000
 const MAX_CONTEXT = 80_000
+
+const workspaceKey = (owner: string) => 'cowork-workspace/' + owner
+
+/** Whoever once let their workspace start to answer a message is not asked again in this browser. */
+export function mayAnswerInWorkspace(owner: string): boolean {
+  try { return localStorage.getItem(workspaceKey(owner)) === '1' } catch { return false }
+}
+
+export function allowAnswersInWorkspace(owner: string) {
+  try { localStorage.setItem(workspaceKey(owner), '1') } catch { /* Asked again next time. */ }
+}
 
 /** The API validates the same turn limits. Never send tools, links or system instructions from history. */
 export function contextFor(thread?: Thread) {
@@ -60,8 +73,15 @@ export async function messageFor({ text, files }: Draft) {
   return message.length <= MAX_CHARS ? message : null
 }
 
+/** The connected model is reached by a workspace only. Whether one may start for it is the person's word. */
+export const ANSWERS_IN_WORKSPACE = 'cloud.cowork.direct.workspaceAnswers'
+
 const errors: Record<string, string> = {
   no_model: 'cloud.cowork.direct.noModel',
+  workspace: ANSWERS_IN_WORKSPACE,
+  model: 'cloud.cowork.direct.modelGone',
+  too_long: 'cloud.cowork.direct.tooLong',
+  filtered: 'cloud.cowork.direct.filtered',
   credentials: 'cloud.cowork.direct.credentials',
   balance: 'cloud.cowork.direct.balance',
   limited: 'cloud.cowork.direct.limited',
@@ -89,7 +109,7 @@ export async function receive(response: Response, update: (answer: string, model
         if (event.done) {
           const scope: Scope | undefined = event.scope === 'personal' || event.scope === 'repository' ? event.scope : undefined
           if (!scope && !answer.trim()) throw new Error('Empty reply')
-          return { answer, model, scope } as const
+          return { answer, model, scope, ...(event.cut === true && { cut: true }) } as const
         }
         if (typeof event.model === 'string') model = event.model
         if (typeof event.text === 'string') answer += event.text
@@ -246,7 +266,7 @@ export class ChatBook {
       if (ctrl.signal.aborted) return
       if ('error' in result && result.error) this.set({ error: { key: result.error } })
       else if ('answer' in result && typeof result.answer === 'string') {
-        await this.save({ question: message, answer: result.answer, scope: result.scope, model: result.model }, false)
+        await this.save({ question: message, answer: result.answer, scope: result.scope, model: result.model, ...(result.cut && { cut: true }) }, false)
       }
     } catch (cause) {
       if (!ctrl.signal.aborted) {
