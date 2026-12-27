@@ -198,6 +198,12 @@ describe('combineDocuments', () => {
     expect(file.contents).toEqual([])
   })
 
+  it('a document whose text has no last line end is parted from the next by an empty line, so that raw HTML does not take its heading', () => {
+    const file = combineDocuments({ ...base, items: [design('A', '# A\n\n<details>\nmore\n</details>'), design('B', '# B\n\n1. one'), design('C', '# C\n\ntext')] })
+    expect(file.markdown).toContain('</details>\n\n## B\n\n1. one\n\n## C\n\ntext\n')
+    expect(headings(file.markdown)).toEqual(expect.arrayContaining(['## A', '## B', '## C']))
+  })
+
   it('reads back as one document of the codec (the file is valid spec Markdown)', () => {
     const file = combineDocuments({ ...base, items: [design('A', '# A\n\n| a | b |\n| - | - |\n\n<div>raw</div>\n\n> quote\n')] })
     expect(() => parseSpecMarkdown(file.markdown, 'design')).not.toThrow()

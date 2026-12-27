@@ -204,7 +204,8 @@ export function combineDocuments(input: CombineInput): CombinedFile {
   if (input.subtitle) head.push({ type: N.paragraph, content: [{ type: N.text, text: input.subtitle, marks: [{ type: N.italic }] }] })
   if (anyItems) head.push(heading(2, input.contentsHeading), { type: N.bulletList, content: list })
 
-  const write = (blocks: JSONContent[]) => serializeSpecDoc({ type: N.doc, content: blocks }, { eol: '\n', finalNewline: true })
+  // a block that is kept byte for byte ends as its document did, with or without a line end
+  const write = (blocks: JSONContent[]) => serializeSpecDoc({ type: N.doc, content: blocks }, { eol: '\n', finalNewline: true }).replace(/\n?$/, '\n')
   const parts = [write(head), ...bodies.filter((b) => b.length).map(write)]
   return { markdown: parts.join('\n'), documents, contents }
 }
