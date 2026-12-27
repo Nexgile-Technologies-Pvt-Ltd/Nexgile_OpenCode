@@ -1335,6 +1335,8 @@ export const NOTIFICATION_TYPES = {
       name: Display,
       system: z.enum(KNOWLEDGE_CONNECTION_KINDS),
       kind: z.enum(['ends', 'ended']),
+      /** A relay signs in there: what it signs in with is in the relay's file. */
+      relay: z.literal(true).optional(),
       on: z.iso.datetime({ offset: true }),
       /** When the files close that are read by whom the system names; null: none are. */
       closesOn: z.iso.datetime({ offset: true }).nullable(),

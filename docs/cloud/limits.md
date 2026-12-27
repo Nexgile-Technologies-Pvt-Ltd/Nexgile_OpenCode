@@ -2336,6 +2336,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Orders that a relay works on at the same time | relay | 8 | — | the others wait | SRC-10 |
 | How far the clock of a relay may be from ours | request | 5 min | — | 401 `unauthenticated` (`details.reason`: `clock`) with our time, which the relay goes by from then on | SRC-10 |
 | Git servers of one relay | relay | 20 | — | the relay does not start with such a file, and says so | RPO-9 |
+| Jiras of one relay | relay | 20 | — | the relay does not start with such a file, and says so | SRC-10 |
+| Projects that the file of a relay lists for one Jira | connection | 500 | — | the relay does not start with such a file, and says so; `*` stands for all | SRC-10 |
 | Repositories of one Git server behind a relay | connection | 2,000 | — | the others are left out, and the connection says so | RPO-9 |
 | Requests to Git servers that a relay works on at the same time | relay | 16 | — | the others wait; after 45 seconds Git is told to try again in a minute | RPO-9 |
 | Requests of workspaces to Git servers behind a relay | workspace | 600 | 1 minute | 429 `rate_limited` with `Retry-After` | RPO-9 |

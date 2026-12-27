@@ -87,6 +87,7 @@ const WAITS: Readonly<Record<string, string>> = {
   too_many_requests: 'specs.trackers.wait.tooManyRequests',
   connection_waits: 'specs.trackers.wait.connectionWaits',
   unreachable: 'specs.trackers.wait.unreachable',
+  relay_away: 'specs.trackers.wait.relayAway',
   turned_off: 'specs.trackers.wait.turnedOff',
 }
 /** Why a run waits; each sentence takes `when`. An open list: a reason this page does not know reads in general words. */

@@ -7,8 +7,9 @@ import { RELAY_LIMITS, type RelayAnswerBody, type RelayEndBody } from '@nexgile/
 import { SecretSearch } from '../src/git/credential.ts'
 import { GitFailure } from '../src/git/failure.ts'
 import type { GitAnswer, GitOrder, GitServer } from '../src/git/server.ts'
-import { GitWork } from '../src/git/work.ts'
+import { GitWork, type JiraWorkServer } from '../src/git/work.ts'
 import { newKey, type Identity } from '../src/identity.ts'
+import type { JiraServer } from '../src/jira/server.ts'
 import type { LogFields } from '../src/log.ts'
 import { Refused, type Server } from '../src/server.ts'
 
@@ -59,7 +60,7 @@ const nexgile = {
   },
 } as unknown as Server
 
-function work(): GitWork {
+function work(jira: readonly JiraWorkServer[] = []): GitWork {
   const log = (event: string, fields: LogFields = {}) => void logged.push([event, fields])
   const server = {
     ref: 'plant',
@@ -83,7 +84,7 @@ function work(): GitWork {
       }
     }
   }
-  return new GitWork({ server: nexgile, servers: [{ ref: 'plant', told: server.told, server }, { ref: 'closed', told: { ...server.told, ref: 'closed' }, server: null }], temp: folder, log: { info: log, warn: log }, send })
+  return new GitWork({ server: nexgile, servers: [{ ref: 'plant', told: server.told, server }, { ref: 'closed', told: { ...server.told, ref: 'closed' }, server: null }], jira, temp: folder, log: { info: log, warn: log }, send })
 }
 const order = (over: Partial<GitOrder> = {}): GitOrder => ({ do: 'git', id: '01a2a3ce-64d7-70df-9a3d-13e55f458b14', source: 'plant', method: 'POST', path: '/plant/control.git/git-upload-pack', headers: {}, body: null, ...over })
 const answered = (body: ReadableStream<Uint8Array>, maxBytes: number | null = null) => ({ status: 200, headers: { 'content-type': 'application/x-git-upload-pack-result' }, body, maxBytes })
@@ -335,5 +336,28 @@ describe('a no', () => {
     expect(answers).toEqual([{ repositories: { repositories: [], more: false, account: 'relay-bot' } }])
     await one.check(stop.signal)
     expect(one.told().map((s) => [s.ref, s.problem])).toEqual([['plant', null], ['closed', 'host_not_listed']])
+    expect(one.toldOfJira()).toEqual([])
+  })
+
+  test('a Jira is told beside them, gets the orders that name it, and has no repositories', async () => {
+    const told = { ref: 'jira', kind: 'jira', name: 'Jira of the plant', address: 'https://jira.example.test' } as const
+    const asked: string[] = []
+    const server: JiraServer = {
+      ref: 'jira',
+      told,
+      check: async () => 'not_jira',
+      projects: async () => [],
+      writes: async () => null,
+      request: async (order) => (asked.push(order.path), { status: 200, headers: {}, body: pieces(new TextEncoder().encode('[]')), search: new SecretSearch([SECRET]), maxBytes: null }),
+    }
+    const one = work([{ ref: 'jira', told, server }, { ref: 'old-jira', told: { ...told, ref: 'old-jira' }, server: null }])
+    await one.check(stop.signal)
+    expect(one.toldOfJira()).toEqual([{ ...told, problem: 'not_jira' }, { ...told, ref: 'old-jira', problem: 'host_not_listed' }])
+    expect(one.told().map((s) => s.ref)).toEqual(['plant', 'closed'])
+    await one.work(me, order({ source: 'jira', method: 'GET', path: '/rest/api/2/project' }), stop.signal)
+    await one.work(me, order({ source: 'old-jira', method: 'GET', path: '/rest/api/2/project' }), stop.signal)
+    await one.work(me, { do: 'git_repositories', id: order().id, source: 'jira' }, stop.signal)
+    expect(asked).toEqual(['/rest/api/2/project'])
+    expect(answers).toEqual([{ git: { status: 200, headers: {}, body: Buffer.from('[]').toString('base64') } }, { failed: 'host_not_listed' }, { failed: 'source_not_listed' }])
   })
 })

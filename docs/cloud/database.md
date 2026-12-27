@@ -1662,6 +1662,8 @@ The base tables:
   adds the index `users_email_domain_idx`: accounts by the domain of their address.
 - `0415_role_requests.sql` ([organisations-and-roles.md](organisations-and-roles.md#asking-for-the-role-editor)) adds
   `role_requests`. Expand only.
+- `0416_relay_trackers.sql` ([connect-relay.md](../specs/connect-relay.md#a-jira-in-your-network)) adds `relays.trackers`: the
+  Jiras that a relay's own file names, with their addresses, like `git_hosts`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

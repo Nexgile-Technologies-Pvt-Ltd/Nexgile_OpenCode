@@ -7,6 +7,8 @@
  *   `name` are all that is told to Nexgile of it.
  * - A **Git server** (RPO-9) is one of `git`: its repositories that the relay passes requests to, and which of them may be pushed to.
  *   Its address is told to Nexgile, because Git in a workspace knows the repositories by it.
+ * - A **Jira** is one of `jira`: its projects whose tickets Nexgile may read through the relay, and in which of them it may change
+ *   something. Its address is told, because the tickets are opened with it.
  * - **`hosts`** is checked before every connection to a system in the network, redirects included. It is a list of its own beside
  *   the addresses, so that a change of one line does not lead the relay to another system.
  * - A **secret** is `{ "env": "NAME" }`, `{ "file": "/path" }`, or the text itself. It is read when it is needed, so a new
@@ -87,6 +89,21 @@ const GitServerConfig = z.strictObject({
 })
 export type GitServerConfig = z.infer<typeof GitServerConfig>
 
+const JiraConfig = z.strictObject({
+  ...common,
+  /** As people in the network open it, `https://jira.example.test`, with the path if it has one. */
+  address: Address.refine((v) => v.startsWith('https://'), 'is not an address that begins with https://'),
+  /** A personal access token of an account that reads the projects. */
+  token: Secret,
+  /** One of an account that may change tickets too, used for that alone. Without it `token` does both. */
+  writeToken: Secret.optional(),
+  projects: z
+    .array(z.strictObject({ key: z.string().regex(/^(?:\*|[A-Za-z][A-Za-z0-9_]{0,254})$/, 'is not the key of a project, such as SHOP, or * for each that the account sees'), /** Whether tickets may be made and changed in it. */ write: z.boolean().default(false) }))
+    .min(1)
+    .max(RELAY_LIMITS.trackerProjects),
+})
+export type JiraConfig = z.infer<typeof JiraConfig>
+
 /** `:8443`, `10.1.2.3:8443` or `[::1]:8443`. */
 const LISTEN = /^(\[[0-9a-f:.]+\]|[a-z0-9][a-z0-9.-]*)?:(\d{1,5})$/i
 const isOwn = (listen: string) => /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\]):/i.test(listen)
@@ -122,6 +139,8 @@ const ConfigFile = z
     sources: z.array(SourceConfig).max(RELAY_LIMITS.sources).default([]),
     /** RPO-9: the Git servers that workspaces and Specs reach through this relay. */
     git: z.array(GitServerConfig).max(RELAY_LIMITS.gitHosts).default([]),
+    /** The Jiras whose tickets are copied, and kept in step with work items, through this relay. */
+    jira: z.array(JiraConfig).max(RELAY_LIMITS.trackers).default([]),
     /** RPO-9: where the webhooks of these servers are taken. Without it the relay opens no port. */
     webhooks: WebhooksConfig.optional(),
     directories: z.record(z.string(), DirectoryConfig).default({}),
@@ -161,6 +180,17 @@ const ConfigFile = z
         if (paths.has(same)) wrong('is there twice')
         paths.add(same)
       })
+    })
+    file.jira.forEach((jira, i) => {
+      const say = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path: ['jira', i, ...path], message })
+      if (seen.has(jira.ref)) say(['ref'], 'is the ref of another source, Git server or Jira')
+      seen.add(jira.ref)
+      const keys = new Set<string>()
+      jira.projects.forEach(({ key }, at) => {
+        if (keys.has(key.toUpperCase())) say(['projects', at, 'key'], 'is there twice')
+        keys.add(key.toUpperCase())
+      })
+      if (jira.writeToken && !jira.projects.some((p) => p.write)) say(['writeToken'], 'is of no use: "write" is true for no project')
     })
     if (file.webhooks) {
       const { listen, certificate, key } = file.webhooks

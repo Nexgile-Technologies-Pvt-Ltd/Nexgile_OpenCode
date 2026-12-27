@@ -18,12 +18,18 @@ export interface WriterRow {
   setAt: Date
   setBy: string | null
   expiresAt: Date | null
+  /** There is no token here: the connection goes through a relay, whose file says what may be changed and has the token for it. */
+  relay: boolean
 }
+
+/** The connection, when a relay reaches its Jira. */
+const throughRelay = (tx: OrgTx, connectionId: string | null) => tx.fragment`from knowledge_connections c where c.org_id = ${tx.orgId} and c.id = ${connectionId}::uuid and c.config ? 'relay'`
 
 export async function writerOf(tx: OrgTx, connectionId: string | null): Promise<WriterRow | null> {
   const [row] = await tx.named('trackers.writer.get')<WriterRow>`
-    select w.set_at as "setAt", left(u.display_name, 200) as "setBy", w.expires_at as "expiresAt" from tracker_writers w left join users u on u.id = w.set_by
-    where w.org_id = ${tx.orgId} and w.connection_id = ${connectionId}::uuid`
+    select w.set_at as "setAt", left(u.display_name, 200) as "setBy", w.expires_at as "expiresAt", false as relay from tracker_writers w left join users u on u.id = w.set_by
+      where w.org_id = ${tx.orgId} and w.connection_id = ${connectionId}::uuid
+    union all select c.created_at, null, null, true ${throughRelay(tx, connectionId)}`
   return row ?? null
 }
 
@@ -31,7 +37,10 @@ export async function writerOf(tx: OrgTx, connectionId: string | null): Promise<
 export async function writerCredential(tx: OrgTx, decrypt: DecryptForOrg, connectionId: string): Promise<{ credential: ConnectionCredential; expiresAt: Date | null } | null> {
   const [row] = await tx.named('trackers.writer.credential')<{ credential: Uint8Array; expiresAt: Date | null }>`
     select credential, expires_at as "expiresAt" from tracker_writers where org_id = ${tx.orgId} and connection_id = ${connectionId}`
-  if (!row) return null
+  if (!row) {
+    const [relayed] = await tx.named('trackers.writer.relay')`select 1 ${throughRelay(tx, connectionId)}`
+    return relayed ? { credential: { relay: true }, expiresAt: null } : null
+  }
   const plain = await decrypt(tx, { label: WRITER_LABEL, id: connectionId }, unpackEncrypted(new Uint8Array(row.credential)))
   return { credential: JSON.parse(new TextDecoder().decode(plain)) as ConnectionCredential, expiresAt: row.expiresAt }
 }

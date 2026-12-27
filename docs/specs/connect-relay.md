@@ -5,18 +5,21 @@ reachable inside your network: a Confluence Data Center, a SharePoint Server, or
 program in your network, the relay. It takes about 30 minutes. You do not need an account at Nexgile.
 
 The same program can pass Git through to a GitLab, a Bitbucket Data Center or another Git server in your network. That is a page of its own:
-[Connect a Git server in your own network](/guides/connect-git-relay). What is said here of the program, its file and its pairing holds for both.
+[Connect a Git server in your own network](/guides/connect-git-relay). It can also let Nexgile work with the tickets of a Jira Data Center in
+your network: [A Jira in your network](#a-jira-in-your-network). What is said here of the program, its file and its pairing holds for all three.
 
 ## What the relay is, and what it is not
 
 - **It only calls out.** It asks Nexgile for work over HTTPS, port 443, and sends the answers back. It opens no port, so your
   firewall needs no rule for anything that comes in. (Only for the webhooks of a Git server in your network can you give it one, inside.)
 - **You say what it reads.** The addresses, the accounts and the passwords stand in a file on your server, and stay there. Nexgile
-  sees the name that you give to each source, and never its address or what the relay signs in with.
+  sees the name that you give to each source, and never its address or what the relay signs in with. (Of a Git server and a Jira it knows
+  the address, because people open them from Nexgile.)
 - **It calls only the servers that you list.** Nexgile can ask it for three things: what is in a source, one document of it, and who
-  may open some of them. There is no way to have it call another address, also not for somebody who took over an account at Nexgile.
-- **It only reads** documents. Please give it accounts that can do nothing else. In a Git server it changes only the repositories for which your
-  file says so.
+  may open some of them. For a Git server and a Jira it passes on single requests, each only when your file allows it. There is no way to
+  have it call another address, also not for somebody who took over an account at Nexgile.
+- **It only reads** documents. Please give it accounts that can do nothing else. In a Git server it changes only the repositories, and in a
+  Jira only the tickets of the projects, for which your file says so.
 
 ## What you need
 
@@ -29,6 +32,7 @@ The same program can pass Git through to a GitLab, a Bitbucket Data Center or an
 | SharePoint Server | 2016, 2019 or Subscription Edition, with Basic authentication over HTTPS for the web application. |
 | A file share | Windows, or another server that keeps Windows permissions. |
 | Active Directory | Only when the same people are to read the copies of SharePoint or of a file share. |
+| Jira Data Center | Version 8.14 or later, with an address that begins with `https://`. |
 
 ## 1. Install the program
 
@@ -143,6 +147,7 @@ library of SharePoint Server and a folder on a file share. Take out what you do 
 | `"certificates"` | A file with the certificates of your own certificate authority, as PEM, when your servers use one. |
 | `"links"` | `true` when Nexgile may keep the address of each document, so that people can open the original from there. Without this line no address of your network reaches Nexgile. |
 | `"git"`, `"webhooks"` | Git servers in your network, see [their own page](/guides/connect-git-relay). |
+| `"jira"` | A Jira Data Center in your network, see [below](#a-jira-in-your-network). |
 | `"state"` | The folder for the key of the relay and its list of files. You need it only when the usual one does not suit you. |
 
 ### For each source
@@ -216,6 +221,58 @@ system**. Only the last one needs more.
 The relay leaves out rather than in: a permission that it does not understand closes the copy, and nobody reads it until your colleague
 decides. People who come in only as administrators of the server, by a local group, or by a link do not read the copy.
 
+## A Jira in your network
+
+Leave this out when your colleague asked only for documents. With it, the relay lets Nexgile read the tickets of the projects that you
+choose, and change them where you allow it. A relay for this alone needs no `sources`: the whole file is then
+
+```
+{
+  "server": "https://the-address-your-colleague-told-you",
+  "hosts": ["jira.contoso.com"],
+  "certificates": "company-ca.pem",
+  "jira": [
+    {
+      "ref": "jira",
+      "name": "Jira of the plant",
+      "address": "https://jira.contoso.com",
+      "token": { "file": "jira-token.txt" },
+      "writeToken": { "file": "jira-write-token.txt" },
+      "projects": [
+        { "key": "SHOP", "write": true },
+        { "key": "HR" }
+      ]
+    }
+  ]
+}
+```
+
+| Line | What it says |
+| --- | --- |
+| `"ref"`, `"name"` | As for a source: a short word that stays the same, and what people see in Nexgile. |
+| `"address"` | Of your Jira, as people open it, with the path when it has one. Its server has to be in `"hosts"` too. |
+| `"token"` | A personal access token of a user who sees the projects. The steps are in [Connect Jira](/guides/connect-jira#jira-data-center). |
+| `"writeToken"` | A token of a second user who may also change tickets, see [its rights](/guides/connect-jira#a-second-account-that-may-write). It is used for changes alone. Leave it out when no project has `"write"`, or when one user does both. |
+| `"projects"` | Each project whose tickets Nexgile may read, by its `"key"`. `"*"` stands for every project that the user sees. |
+| `"write"` | `true` when Nexgile may change the tickets of this project, comment on them and make new ones. Without it the relay passes on nothing that changes something there. A project with a line of its own goes by that line, also beside `"*"`. |
+
+**What the relay passes on.** Only what Nexgile needs for tickets: the projects of your file with their types, statuses and fields, their
+tickets with the comments and attached files, the names of people, and, where `"write"` is there, changes, comments and new tickets. It
+looks up which project a ticket is of before it hands it over, also when a ticket was moved. Everything else is refused before your Jira is
+asked, and stands in the log. A token never leaves your network: the relay looks for it in every answer and holds back one that has it inside.
+
+A ticket can name tickets of other projects that it is linked to. Their key, title and status are part of the ticket, when the user sees them.
+Give the user only the projects that you list, and there are none.
+
+**`nexgile-relay check`** says how many projects were found, in how many of them tickets can be changed, which key was not found, and
+whether `writeToken` is let in.
+
+**In Nexgile** your colleague then chooses **Settings, Connections**, **Connect a system**, **Jira Data Center**, and **Through a relay in your
+network**. They pick the Jira by its name; there is no token to send them.
+
+A webhook is not needed: Nexgile asks every few minutes what changed. When your Jira may call out to the internet, one makes it faster,
+see [A webhook](/guides/connect-jira#a-webhook-when-your-colleague-asks-for-one). It goes from your Jira to Nexgile, and not through the relay.
+
 ## 5. Look at it, pair it and start it
 
 1. Look whether everything can be reached. This changes nothing:
@@ -243,15 +300,16 @@ The relay looks at each source when it starts and every five minutes, and `nexgi
 
 - signs in to Confluence or SharePoint Server and reads the name of the space or the library, or opens the folder of the share,
 - asks who may open the source, to find out whether the account is told,
-- signs in to Active Directory, when a source needs it.
+- signs in to Active Directory, when a source needs it,
+- signs in to each Jira and looks for its projects.
 
 It changes nothing. Nexgile is told whether each source can be read and, if not, why in one word.
 
 ## When something goes wrong
 
 - **The relay is not reachable for a while**, or your network is cut: nothing is lost. It goes on where it stopped. Nexgile shows it after two minutes,
-  at the connection and at each source that is read through it, with the time of the last contact. The files that were copied stay. After an
-  hour without contact the person who looks after the connection gets an email.
+  at the connection and at each source that is read through it, with the time of the last contact. The files and tickets that were copied stay,
+  and changes to tickets wait. After an hour without contact the person who looks after the connection gets an email.
 - **A source cannot be read:** `nexgile-relay check` says why for each one, and so does the page in Nexgile.
 - **What it does** is in its log, one line for each order: the name of the source, how long it took and what failed. There are no
   names of documents, no addresses and no passwords in it. On Windows it is `C:\ProgramData\Nexgile Relay\logs\relay.log`.
@@ -272,8 +330,9 @@ version came out that made it two versions old. To put a new one in, stop the re
 - **Who may open each copy**, when the same people are to read the copies: the ids of people and groups, and the email address of each
   person. Nexgile asks again at least once a day, and before a document is shown when that was more than 60 minutes ago. They are deleted
   when the source is no longer connected.
-- The addresses of your servers, your accounts and your passwords are never sent. The one exception is the address of a Git server that you list under
-  `"git"`, because a workspace clones from it. Addresses that people wrote into the text of a document are part of it, and are copied with it.
+- **Copies of the tickets** of the projects that your colleague chooses, with their comments, until somebody removes the project or the connection there.
+- The addresses of your servers, your accounts and your passwords are never sent. The exceptions are the address of a Git server that you list under
+  `"git"`, because a workspace clones from it, and of a Jira under `"jira"`, because people open its tickets. Addresses that people wrote into the text of a document are part of it, and are copied with it.
 - Backups hold what was deleted for 35 days more.
 
 ## How to stop it
@@ -284,8 +343,8 @@ Any one of these is enough, and none of them needs Nexgile:
 - **Everything:** stop the relay. To take it off the server, run `uninstall-service.ps1 -Everything` on Windows. On Linux delete the
   program, `/etc/nexgile-relay` and `/var/lib/nexgile-relay`.
 
-In Nexgile, an Owner or Admin can pause the connection or remove it. While it is paused no documents are read; a Git server can still be
-reached, until its own connection under **Settings**, **Git** is removed. From the moment it is removed, the next request of the relay is refused,
+In Nexgile, an Owner or Admin can pause the connection or remove it. While it is paused no documents are read. A Git server can still be
+reached until its own connection under **Settings**, **Git** is removed, and a Jira until its own connection beside the relay's is paused or removed. From the moment it is removed, the next request of the relay is refused,
 and its key is of no use any more. Nexgile asks whether the copies stay or are deleted too.
 
 ## For your firewall and your logs

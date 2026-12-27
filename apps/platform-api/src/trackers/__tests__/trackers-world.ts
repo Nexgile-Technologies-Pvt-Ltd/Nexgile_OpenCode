@@ -21,6 +21,7 @@ import { FAKE_DOCUMENT_HOSTS } from '../../knowledge/connections/development.ts'
 import type { ConnectionDeps } from '../../knowledge/connections/service.ts'
 import { issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
+import type { RelayService } from '../../relay/service.ts'
 import { MetricsRegistry } from '../../observability/metrics.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
 import { TRACKER_READ_JOB, TRACKER_REMOVE_JOB } from '../queue.ts'
@@ -119,7 +120,8 @@ export function freshJiras(): void {
   freshGitlab()
 }
 
-export async function openWorld(name: string): Promise<void> {
+/** `relaysOf`: the service of the relays, for a Jira that one of them reaches. */
+export async function openWorld(name: string, relaysOf?: () => RelayService): Promise<void> {
   w = await orgsWorld()
   c = await twoOrgs(w, name)
   A = c.orgA.id
@@ -144,7 +146,9 @@ export async function openWorld(name: string): Promise<void> {
   net = createFakeNetwork()
   for (const host of [...FAKE_DOCUMENT_HOSTS, 'dev.azure.com']) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
   connections = { ...w.deps.knowledgeConnections, logger: capture.logger, fetchRules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 5000 } }
-  app = w.app({ deps: { knowledgeConnections: connections, rateLimitStore } })
+  const relays = relaysOf?.()
+  if (relays) connections = { ...connections, relays, now: Date.now }
+  app = w.app({ deps: { knowledgeConnections: connections, rateLimitStore, ...(relays ? { relays } : {}) } })
   apps.push(app)
   await clear()
 }

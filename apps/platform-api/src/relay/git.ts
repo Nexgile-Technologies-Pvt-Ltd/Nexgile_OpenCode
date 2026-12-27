@@ -10,6 +10,9 @@
  *   in object storage until the relay fetched it; a longer answer comes in parts, straight through (git-stream.ts).
  *
  * The credential is in the relay's file: no order and no answer has it, and a request that brings one of its own is sent without it.
+ *
+ * **A Jira that the relay names** is asked the same way (`tracker`; tracker.ts says what). It belongs to the relays for documents, so
+ * the switch of Git does not count for it.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { RELAY_GIT_HEADERS, RELAY_LIMITS, RelayAnswerBody, RelayOrder, type RelayRepositories } from '@nexgile/platform-client'
@@ -17,8 +20,8 @@ import { ApiError } from '../http/errors.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../notifications/email-data.ts'
 import type { Logger } from '../observability/logger.ts'
+import type { GitAnswer, GitAsk, TrackerRelayPort } from './asked.ts'
 import { GitRelayError, problemOfFailure } from './git-errors.ts'
-import type { GitRequestMethod } from './git-requests.ts'
 import type { GitStreams, Hand } from './git-stream.ts'
 import { ANSWER_LABEL, ORDER_LABEL, ORDER_LIVES_MS, TRIES } from './order-rules.ts'
 import { RELAY_ORDERS_CHANNEL, type RelaySignals } from './signals.ts'
@@ -33,23 +36,6 @@ const BUSY_MS = 45_000
 /** While somebody reads a long answer, its order lives for this much longer, and is told so this often. */
 const READING_MS = 2 * 60_000
 const READING_BEAT_MS = 30_000
-
-export interface GitAsk {
-  method: GitRequestMethod
-  /** Below the server's address, with the query. */
-  path: string
-  /** Whether it changes something there (`readGitRequest`). */
-  writes: boolean
-  headers: Readonly<Record<string, string>>
-  body: Uint8Array | ReadableStream<Uint8Array> | null
-}
-
-export interface GitAnswer {
-  status: number
-  headers: Record<string, string>
-  /** A long one as it comes; it ends with a `GitRelayError` when the rest does not come. */
-  body: Uint8Array | ReadableStream<Uint8Array>
-}
 
 /** What the rest of platform-api needs of it. */
 export interface GitRelayPort {
@@ -68,6 +54,8 @@ export interface GitRelayDeps {
   signals: RelaySignals
   streams: GitStreams
   enabled(orgId: string): boolean
+  /** The same for a Jira. */
+  trackersEnabled(orgId: string): boolean
   count?(kind: string, result: string, seconds: number): void
 }
 
@@ -111,7 +99,7 @@ interface Asked {
   writes: boolean
 }
 
-export class GitRelay implements GitRelayPort {
+export class GitRelay implements GitRelayPort, TrackerRelayPort {
   constructor(private readonly deps: GitRelayDeps) {}
 
   enabled(orgId: string): boolean {
@@ -119,7 +107,14 @@ export class GitRelay implements GitRelayPort {
   }
 
   async request(orgId: string, connectionId: string | null, source: string, ask: GitAsk, { signal }: { signal: AbortSignal }): Promise<GitAnswer> {
-    const relay = await this.answering(orgId, connectionId, source)
+    return this.passOn(orgId, await this.answering(orgId, connectionId, source, 'gitHosts'), source, ask, ask.writes ? 'git_write' : 'git', signal)
+  }
+
+  async tracker(orgId: string, connectionId: string | null, source: string, ask: GitAsk, { signal }: { signal: AbortSignal }): Promise<GitAnswer> {
+    return this.passOn(orgId, await this.answering(orgId, connectionId, source, 'trackers'), source, ask, ask.writes ? 'tracker_write' : 'tracker', signal)
+  }
+
+  private async passOn(orgId: string, relay: RelayRow, source: string, ask: GitAsk, counts: string, signal: AbortSignal): Promise<GitAnswer> {
     const body = ask.body instanceof ReadableStream ? await startOf(ask.body, RELAY_LIMITS.gitInlineBytes) : ask.body
     const short = body instanceof Uint8Array && body.byteLength <= RELAY_LIMITS.gitInlineBytes ? body : null
     const id = Bun.randomUUIDv7()
@@ -127,7 +122,7 @@ export class GitRelay implements GitRelayPort {
     const sent = short ? (short.byteLength > 0 ? { inline: Buffer.from(short).toString('base64') } : null) : long ? { bytes: long.bytes } : null
     const order: GitOrder = { do: 'git', id, source, method: ask.method, path: ask.path, headers: passedHeaders('request', ask.headers), body: sent }
     const asked: Asked = { id, orgId, connectionId: relay.connectionId, writes: ask.writes }
-    return this.counted(ask.writes ? 'git_write' : 'git', () => this.placed<GitAnswer>(asked, relay, order, long?.id ?? null, signal, async (hand) => {
+    return this.counted(counts, () => this.placed<GitAnswer>(asked, relay, order, long?.id ?? null, signal, async (hand) => {
       const answer = await this.answerOf(asked, signal)
       if ('failed' in answer) throw problemOfFailure(answer.failed)
       if (!('git' in answer)) throw new GitRelayError('wrong_answer')
@@ -140,7 +135,7 @@ export class GitRelay implements GitRelayPort {
   }
 
   async repositories(orgId: string, connectionId: string | null, source: string, { signal }: { signal: AbortSignal }): Promise<RelayRepositories> {
-    const relay = await this.answering(orgId, connectionId, source)
+    const relay = await this.answering(orgId, connectionId, source, 'gitHosts')
     const id = Bun.randomUUIDv7()
     const asked: Asked = { id, orgId, connectionId: relay.connectionId, writes: false }
     return this.counted('git_repositories', () => this.placed(asked, relay, { do: 'git_repositories', id, source }, null, signal, async () => {
@@ -166,12 +161,12 @@ export class GitRelay implements GitRelayPort {
 
   // ── the relay ──────────────────────────────────────────────────────────────
 
-  /** The relay, which asks for work now and names this server. */
-  private async answering(orgId: string, connectionId: string | null, source: string): Promise<RelayRow> {
-    if (!this.deps.enabled(orgId)) throw new GitRelayError('turned_off')
+  /** The relay, which asks for work now and names this server, or this Jira. */
+  private async answering(orgId: string, connectionId: string | null, source: string, of: 'gitHosts' | 'trackers'): Promise<RelayRow> {
+    if (!(of === 'gitHosts' ? this.deps.enabled(orgId) : this.deps.trackersEnabled(orgId))) throw new GitRelayError('turned_off')
     const relay = connectionId ? await this.deps.db.withOrg(orgId, (tx) => relayOfConnection(tx, connectionId), { name: 'relay.git_relay' }) : null
     const answering = this.requireAnswering(relay)
-    if (!answering.gitHosts.some((h) => h.ref === source)) throw new GitRelayError('source_not_listed')
+    if (!answering[of].some((h) => h.ref === source)) throw new GitRelayError('source_not_listed')
     return answering
   }
 

@@ -173,11 +173,13 @@ export const WEBHOOK_BY_HAND: Readonly<Record<Tracker['kind'], { steps: string; 
 
 // ── what is sent to the tracker ─────────────────────────────────────────────────────
 
-/** What nothing gets through for, in words; `when` and `rights` are for the sentences that take them. Null: all is well. */
-export function sendingProblem({ problem, waitsUntil }: { problem: string | null; waitsUntil: string | null }): { key: string; waits: boolean } | null {
+/** What nothing gets through for, in words; `when` and `rights` are for the sentences that take them. Null: all is well. `writer`: with `relay`, what signs in is in the relay's file, so no other one is given here. */
+export function sendingProblem({ problem, waitsUntil, writer }: { problem: string | null; waitsUntil: string | null; writer?: TrackerSync['sending']['writer'] }): { key: string; waits: boolean } | null {
   if (problem === null) return null
   if (waitsUntil !== null && problem === 'too_many_requests') return { key: 'specs.trackers.sync.sending.asksToWait', waits: true }
   if (waitsUntil !== null && problem === 'unreachable') return { key: 'specs.trackers.sync.sending.away', waits: true }
+  if (waitsUntil !== null && problem === 'relay_away') return { key: 'specs.trackers.sync.sending.relayAway', waits: true }
+  if (writer?.relay) return { key: problemKey(problem, 'jira_datacenter', true), waits: false }
   if (problem === 'rights_missing' || problem === 'credential_refused' || problem === 'credential_expired') return { key: 'specs.trackers.sync.sending.newToken', waits: false }
   return { key: problemKey(problem), waits: false }
 }

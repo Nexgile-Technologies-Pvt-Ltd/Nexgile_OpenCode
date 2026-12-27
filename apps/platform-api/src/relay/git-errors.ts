@@ -1,6 +1,7 @@
 /**
  * RPO-9 (#983): why a request to a Git server behind a relay was not answered by that server, and the words for it. Git prints them in
- * a workspace (`remote: …` or `fatal: remote error: …`), so each says what happened and what helps.
+ * a workspace (`remote: …` or `fatal: remote error: …`), so each says what happened and what helps. The words for a Jira are in
+ * tracker.ts.
  */
 import { RELAY_REFUSALS, type RelayRefusal } from '@nexgile/platform-client'
 
@@ -45,6 +46,8 @@ const WORDS: Readonly<Record<GitRelayProblem, string>> = {
   source_not_listed: 'The file of the relay does not name this Git server any more.',
   host_not_listed: 'The file of the relay does not allow calls to the host of this Git server.',
   repository_not_listed: 'The file of the relay does not list this repository.',
+  project_not_listed: 'The file of the relay does not list this project.',
+  write_not_allowed: 'The file of the relay does not allow changes in this project.',
   push_not_allowed: 'The file of the relay allows reading this repository only: nothing can be pushed to it, and no merge request can be made.',
   request_not_allowed: 'The relay does not pass on this request.',
 }
@@ -64,6 +67,8 @@ const STATUS: Readonly<Record<GitRelayProblem, number>> = {
   source_not_listed: 403,
   host_not_listed: 403,
   repository_not_listed: 404,
+  project_not_listed: 404,
+  write_not_allowed: 403,
   push_not_allowed: 403,
   request_not_allowed: 403,
 }

@@ -5,7 +5,8 @@
  * - Before somebody presses **Start** it is a test: the list says what would be sent with what is chosen on the page, also
  *   before it is saved, and nothing is.
  * - **Start** asks for a sign-in that may write, with the reason, and nowhere before: a token, or in Azure DevOps also an
- *   application. One that is stored already is used again. What somebody typed is forgotten when the question closes. It
+ *   application. One that is stored already is used again. What somebody typed is forgotten when the question closes. A Jira
+ *   that a relay reaches needs none: the relay's file has it, and says in which projects something may be changed. It
  *   saves what is chosen, and turns on that work items follow their tickets, too.
  * - **Only follow the tickets** turns on that alone, for which no other sign-in is needed.
  * - **Stop** asks nothing: it counts before the next change is sent, and both sides stay as they are.
@@ -124,7 +125,7 @@ export function SyncSending({ orgId, orgSlug, projectKey, view, owners, client, 
         {view.on && sending.on && sending.waiting > 0 && <li data-sync-waiting={sending.waiting}>{t('specs.trackers.sync.sending.waiting', count(sending.waiting))}</li>}
         {sending.writer && (
           <li data-sync-writer="">
-            {t('specs.trackers.sync.sending.writer', { name: sending.writer.setBy ?? t('specs.workItems.formerMember'), when: whenWords(sending.writer.setAt, now, locale) })}
+            {sending.writer.relay ? t('specs.trackers.sync.sending.writerRelay') : t('specs.trackers.sync.sending.writer', { name: sending.writer.setBy ?? t('specs.workItems.formerMember'), when: whenWords(sending.writer.setAt, now, locale) })}
             {sending.writer.expiresAt && <> {t('specs.trackers.sync.sending.writerEnds', { date: formatDate(sending.writer.expiresAt, { locale }) })}</>}
           </li>
         )}
@@ -151,11 +152,11 @@ export function SyncSending({ orgId, orgSlug, projectKey, view, owners, client, 
         <div className="sync-actions">
           {starts && <PrimaryButton className="min-h-10" disabled={busy || blocked} onClick={onAskStart} data-sync-sending-action="start">{t('specs.trackers.sync.sending.start')}</PrimaryButton>}
           {usable && view.on && sending.on && button('stop', t('specs.trackers.sync.sending.stop'), () => onStop(false))}
-          {usable && view.on && sending.on && sending.enabled && bad && button('token', t('specs.trackers.sync.sending.replace'), onAskStart)}
+          {usable && view.on && sending.on && sending.enabled && bad && (sending.writer?.relay ? button('again', t('specs.trackers.sync.sending.again'), onAskStart) : button('token', t('specs.trackers.sync.sending.replace'), onAskStart))}
           {!view.on && usable && view.enabled && <SecondaryButton className="min-h-9" disabled={busy || blocked} onClick={onAskFollow} data-sync-turn="on">{t('specs.trackers.sync.turnOn')}</SecondaryButton>}
           {view.on && <SecondaryButton className="min-h-9" disabled={busy} onClick={onUnfollow} data-sync-turn="off">{t('specs.trackers.sync.turnOff')}</SecondaryButton>}
           {/* turning it off keeps the sign-in: it is said, and can be deleted, all the same */}
-          {usable && sending.writer && button('forget', t('specs.trackers.sync.sending.forget'), () => onStop(true), true)}
+          {usable && sending.writer && !sending.writer.relay && button('forget', t('specs.trackers.sync.sending.forget'), () => onStop(true), true)}
         </div>
       )}
     </section>
@@ -220,7 +221,7 @@ export function StartSendingDialog({ view, owners, locale, onStart, onClose }: {
   const { writer } = view.sending
   const [form, setForm] = useState(() => emptyForm(kind))
   /** Whether a sign-in is typed here: always the first time, and where the one that is stored works no more. */
-  const [asks, setAsks] = useState(writer === null || (sendingProblem(view.sending)?.waits === false))
+  const [asks, setAsks] = useState(writer === null || (!writer.relay && sendingProblem(view.sending)?.waits === false))
   const [left, setLeft] = useState<ReadonlySet<ConnectionField>>(new Set())
   const [refused, setRefused] = useState<FormProblems>({})
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -246,8 +247,10 @@ export function StartSendingDialog({ view, owners, locale, onStart, onClose }: {
       await onStart(asks ? writerBody(form) : {})
       onClose()
     } catch (error) {
-      const { fieldProblems } = connectionProblem(error, form)
-      if (fieldProblems && CREDENTIAL_ORDER.some((field) => fieldProblems[field])) {
+      const { fieldProblems } = connectionProblem(error, writer?.relay ? { ...form, reach: 'relay' } : form)
+      const [first] = Object.values(fieldProblems ?? {})
+      if (writer?.relay && first) setProblem(first)
+      else if (fieldProblems && CREDENTIAL_ORDER.some((field) => fieldProblems[field])) {
         // a stored one that does not do any more is replaced here
         setAsks(true)
         setRefused(fieldProblems)
@@ -269,7 +272,7 @@ export function StartSendingDialog({ view, owners, locale, onStart, onClose }: {
           <p>{t('specs.trackers.sync.sending.startHelp')}</p>
           <p data-sync-start-fields="">{sends.length > 0 ? t('specs.workItems.ticket.sends', { fields: formatList(sends.map((f) => t(FIELD_KEYS[f] as string)), { locale }) }) : t('specs.trackers.sync.sending.noField')}</p>
           {!view.on && sets.length > 0 && <p data-sync-start-sets="">{t('specs.trackers.sync.sending.startSets', { fields: formatList(sets.map((f) => t(FIELD_KEYS[f] as string)), { locale }) })}</p>}
-          {asks && <p>{t('specs.trackers.sync.sending.tokenWhy')}</p>}
+          {(asks || writer?.relay) && <p>{t(writer?.relay ? 'specs.trackers.sync.sending.relayWhy' : 'specs.trackers.sync.sending.tokenWhy')}</p>}
         </>
       }
       busy={busy}
@@ -301,7 +304,7 @@ export function StartSendingDialog({ view, owners, locale, onStart, onClose }: {
             onLeave={(field) => form[field] && setLeft((was) => new Set([...was, field]))}
           />
         </div>
-      ) : (
+      ) : !writer?.relay && (
         <div className="flex min-w-0 flex-col items-start gap-2 text-label-sm">
           <p data-sync-start-stored="">{t('specs.trackers.sync.sending.stored', { name: writer?.setBy ?? t('specs.workItems.formerMember') })}</p>
           <SecondaryButton className="min-h-9" disabled={busy} onClick={() => setAsks(true)} data-sync-start-other="">{t('specs.trackers.sync.sending.other')}</SecondaryButton>

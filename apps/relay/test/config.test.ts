@@ -120,3 +120,28 @@ describe('RPO-9: the Git servers of the file', () => {
     for (const secret of ['hunter2', 'glpat-made-up-0001', 'made-up-hook-secret']) expect(text).not.toContain(secret)
   })
 })
+
+describe('the Jiras of the file', () => {
+  const JIRA = { ref: 'jira', name: 'Jira of the plant', address: 'https://jira.example.test/jira', token: { env: 'JIRA_TOKEN' }, writeToken: 'made-up-write-token', projects: [{ key: 'SHOP', write: true }, { key: 'LAB' }] }
+
+  test('are taken as they are; nothing is changed where it is not turned on', () => {
+    expect(parsed({ jira: [JIRA] })).toMatchObject({ jira: [{ ref: 'jira', address: 'https://jira.example.test/jira', projects: [{ key: 'SHOP', write: true }, { key: 'LAB', write: false }] }] })
+    expect(parsed().jira).toEqual([])
+    expect(parsed({ jira: [{ ...JIRA, writeToken: undefined, projects: [{ key: '*' }] }] }).jira[0]!.projects).toEqual([{ key: '*', write: false }])
+  })
+
+  test.each<[string, object, string]>([
+    ['an address without encryption', { address: 'http://jira.example.test' }, 'jira.0.address: is not an address that begins with https://'],
+    ['a token in the address', { address: 'https://me:hunter2@jira.example.test' }, 'jira.0.address: is not an address'],
+    ['no project', { projects: [] }, 'jira.0.projects'],
+    ['the name of a project for its key', { projects: [{ key: 'Our shop' }] }, 'jira.0.projects.0.key: is not the key of a project, such as SHOP'],
+    ['a project twice, in other letters', { projects: [{ key: 'SHOP', write: true }, { key: 'shop' }] }, 'jira.0.projects.1.key: is there twice'],
+    ['a token to write with, and no project for it', { projects: [{ key: 'SHOP' }] }, 'jira.0.writeToken: is of no use'],
+    ['the ref of a source', { ref: 'wiki' }, 'jira.0.ref: is the ref of another source, Git server or Jira'],
+    ['a word that there is not', { kind: 'cloud' }, 'jira.0'],
+  ])('with %s', (_, over, said) => {
+    const text = wrong({ jira: [{ ...JIRA, ...over }] })
+    expect(text).toContain(said)
+    for (const secret of ['hunter2', 'made-up-write-token']) expect(text).not.toContain(secret)
+  })
+})

@@ -19,7 +19,7 @@ test('two packages, and no other', () => {
   expect([...new Set(inputs.flatMap((path) => /.*node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(path)?.[1] ?? []))].toSorted()).toEqual(['ldapts', 'zod'])
 })
 
-test('of platform-api only what reads documents, requests to a Git server and its webhooks', () => {
+test('of platform-api only what reads documents, requests to a Git server and its webhooks, and those to a Jira', () => {
   expect(inputs.filter((path) => path.startsWith('apps/platform-api/')).map((path) => path.slice('apps/platform-api/src/'.length)).toSorted()).toEqual([
     'knowledge/connections/kinds.ts',
     'knowledge/connectors/calls.ts',
@@ -38,6 +38,7 @@ test('of platform-api only what reads documents, requests to a Git server and it
     'modules/git/url-normalise.ts',
     'relay/git-events.ts',
     'relay/git-requests.ts',
+    'relay/jira-requests.ts',
   ])
   expect(inputs.filter((path) => !/^(?:apps\/(?:relay|platform-api)\/src|packages\/platform-client\/src)\/|node_modules\//.test(path))).toEqual([])
 })

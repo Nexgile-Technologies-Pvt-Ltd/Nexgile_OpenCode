@@ -5,6 +5,8 @@
  * - **A token that may write** is asked for when the sending is started, and never before: the connection's own only reads.
  *   The tracker is asked what it may do in the project, and nothing is stored when a right is missing. It is the connection's, so
  *   its other projects start without another one.
+ * - **Behind a relay** there is no such token to give: the relay's file says in which projects something may be changed, and has the
+ *   token for it.
  * - **Before Start it is a test**: the page shows what would be sent (compare.ts), and nothing is.
  * - **Stop** counts before the next call that changes a ticket, whatever the kill switches say. Both sides stay as they are.
  *
@@ -49,7 +51,7 @@ export async function sendingView(tx: OrgTx, tracker: TrackerRow, sync: SyncRow,
     waiting: sync.on ? await countToSend(tx, tracker.id) : 0,
     waitsUntil: sync.waitsUntil?.toISOString() ?? null,
     problem: sync.sendProblem,
-    writer: writer && { setAt: writer.setAt.toISOString(), setBy: writer.setBy, expiresAt: writer.expiresAt?.toISOString() ?? null },
+    writer: writer && { setAt: writer.setAt.toISOString(), setBy: writer.setBy, expiresAt: writer.expiresAt?.toISOString() ?? null, ...(writer.relay ? { relay: true as const } : {}) },
     statuses: await statusChoices(tx, tracker, sync),
     enabled,
   }
@@ -97,6 +99,7 @@ export async function startSending(deps: SendingDeps, caller: ConnectionCaller, 
   )
   const { credential } = body
   if (!credential && !stored) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is needed: a token that may write in the project', reason: 'token_needed' }] })
+  if (credential && stored?.relay) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is kept on the relay, in its own file' }] })
   if (credential && 'email' in credential && tracker.kind !== 'jira_cloud') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential.email', message: 'is only for Jira Cloud' }] })
   if (credential && 'clientId' in credential && tracker.kind !== 'azure_devops') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential.clientId', message: 'is only for Azure DevOps' }] })
   let expiresAt: Date | null = null
@@ -137,7 +140,9 @@ export async function startSending(deps: SendingDeps, caller: ConnectionCaller, 
 export async function stopSending(tx: OrgTx, deps: Pick<SendingDeps, 'auditSink'>, caller: ConnectionCaller, tracker: TrackerRow, forget: boolean): Promise<void> {
   const { sending } = await syncOf(tx, tracker.id, { lock: true })
   await setSending(tx, tracker.id, false)
-  const had = forget && (await writerOf(tx, tracker.connectionId)) !== null
+  const writer = forget ? await writerOf(tx, tracker.connectionId) : null
+  // what a relay has is not ours to delete
+  const had = writer !== null && !writer.relay
   const others = had ? await forgetWriter(tx, tracker.connectionId!) : []
   if (sending || had) await record(tx, deps, caller, 'specs.tracker.sending_stopped', tracker.id, { project_id: tracker.projectId, access_deleted: had, other_projects: others.length })
 }

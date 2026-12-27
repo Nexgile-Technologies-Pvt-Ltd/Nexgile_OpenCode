@@ -121,7 +121,7 @@ describe('what is sent', () => {
     expect(createBody(forms.mcpPeople, false)).toEqual({ kind: 'mcp', name: 'Policies', address: 'https://mcp.fabrikam.test/library', credential: { people: {} }, credentialExpiresAt: null })
     expect(credentialBody(forms.mcpClient, false)).toEqual({ credential: { people: { clientId: 'nexgile-7', clientSecret: 'made-up-client-secret' } }, credentialExpiresAt: null })
     expect(words(wrong(forms.mcpClient, { clientId: '' }))).toEqual([['clientId', 'Enter the client ID that belongs to the secret.']])
-    expect(words(wrong(forms.mcpClient, { clientId: 'nex gile', secret: 'short' }))).toEqual([['clientId', 'This cannot be right: a client ID has no spaces.'], ['secret', 'This cannot be right: it has 8 characters or more and no spaces.']])
+    expect(words(wrong(forms.mcpClient, { clientId: 'nex gile', secret: 'short' }))).toEqual([['clientId', 'This cannot be right: a client ID has no spaces.'], ['secret', 'This cannot be right: a real one has 8 characters or more and no spaces.']])
     // SRC-10: a relay signs in with what its own file says, so nothing is sent but its name
     expect(createBody({ ...forms.relay, address: 'https://left.over.test', places: 'left over', token: 'left-over', secret: 'left-over' }, true)).toEqual({ kind: 'relay', name: 'Head office' })
   })
@@ -200,7 +200,7 @@ describe('what is wrong before anything is sent', () => {
   test('the tenant, the app and the credential in the form their owner gives them', () => {
     for (const tenant of ['fabrikam', 'https://fabrikam.test', 'fabrikam..test', '-a.test', 'a b.test', '3f0c0b2e-0000-4000-a000']) expect([tenant, Object.keys(wrong(forms.secret, { tenant }))]).toEqual([tenant, ['tenant']])
     for (const clientId of ['Nexgile Specs', APP.slice(1), `${APP}0`]) expect(Object.keys(wrong(forms.secret, { clientId }))).toEqual(['clientId'])
-    for (const secret of ['short', 'two words in it', 'größer-als-ascii', 'x'.repeat(KNOWLEDGE_CONNECTION_LIMITS.secretChars + 1)]) expect(words(wrong(forms.secret, { secret }))).toEqual([['secret', 'This cannot be right: it has 8 characters or more and no spaces.']])
+    for (const secret of ['short', 'two words in it', 'größer-als-ascii', 'x'.repeat(KNOWLEDGE_CONNECTION_LIMITS.secretChars + 1)]) expect(words(wrong(forms.secret, { secret }))).toEqual([['secret', 'This cannot be right: a real one has 8 characters or more and no spaces.']])
     expect(Object.keys(wrong(forms.certificate, { certificate: KEY }))).toEqual(['certificate'])
     // a certificate in the place of its key, and the older form of a key
     expect(Object.keys(wrong(forms.certificate, { privateKey: CERTIFICATE }))).toEqual(['privateKey'])

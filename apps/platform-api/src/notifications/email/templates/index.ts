@@ -470,7 +470,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       subject,
       heading: subject,
       // Nothing of a system behind an MCP server is copied: the agent asks it each time
-      paragraphs: [{ key: data.system === 'mcp' ? `${base}.${data.kind}.mcp` : `${base}.${about}.body`, params }, ...(data.closesOn ? [{ key: `${base}.${about}.files`, params }] : [])],
+      paragraphs: [{ key: data.system === 'mcp' ? `${base}.${data.kind}.mcp` : data.relay ? `${base}.ended.relay` : `${base}.${about}.body`, params }, ...(data.closesOn ? [{ key: `${base}.${about}.files`, params }] : [])],
       action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/connections` },
       reason: reason(ctx),
     }

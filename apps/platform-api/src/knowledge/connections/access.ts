@@ -24,7 +24,7 @@ export const READABLE_AFTER_END_DAYS = 7
 const CHECKED_BEFORE_END_HOURS = 24
 
 /** With these the document system lets the connection in no more, whatever it asks for. */
-export const ENDED: readonly KnowledgeConnectionProblem[] = ['credential_expired', 'credential_refused', 'app_unknown', 'certificate_unknown', 'tenant_unknown', 'api_disabled', 'policy_blocked']
+export const ENDED: readonly KnowledgeConnectionProblem[] = ['credential_expired', 'credential_refused', 'relay_credential_refused', 'app_unknown', 'certificate_unknown', 'tenant_unknown', 'api_disabled', 'policy_blocked']
 /** With these it does, and something else is wrong. With every other nobody can say. */
 const LET_IN: readonly KnowledgeConnectionProblem[] = ['rights_missing', 'places_closed']
 

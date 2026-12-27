@@ -30,6 +30,7 @@ import {
 import { codeOf, reasonOf } from '../../shell/errors'
 import type { FieldProblems } from '../components/use-checked-form'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
+import { relayedJira } from './relay-jira-model'
 import { expiresAtOf, startOfLocalDay, type FieldProblem } from './secret-rules'
 
 export type { FieldProblem }
@@ -408,6 +409,10 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   relay_away: 'web.settings.connections.relay.problem.away',
   relay_outdated: 'web.settings.connections.relay.problem.outdated',
   host_not_listed: 'web.settings.connections.relay.problem.hostNotListed',
+  // of a Jira that a relay reaches
+  relay_credential_refused: 'web.settings.connections.relay.problem.refused',
+  not_on_relay: 'web.settings.connections.jira.relay.notNamed',
+  relay_writes_off: 'web.settings.connections.jira.relay.writesOff',
 }
 /** The same reason in other words where a kind has another credential and finds its places itself. */
 const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly<Record<string, string>>>>> = {
@@ -427,6 +432,7 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
     unreachable: 'web.settings.connections.relay.problem.unreachable',
     places_closed: 'web.settings.connections.relay.problem.sourceClosed',
   },
+  jira_datacenter: { address_private: 'web.settings.connections.jira.addressPrivate' },
   slack: {
     credential_refused: 'web.settings.connections.slack.tokenRefused',
     personal_token: 'web.settings.connections.slack.personalToken',
@@ -452,6 +458,14 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
     places_closed: 'web.settings.connections.gitlabIssues.placesClosed',
   },
 }
+/** The same of a Jira that a relay reaches: its address and its projects are in the relay's file. */
+const RELAYED_JIRA_KEYS: Readonly<Record<string, string>> = {
+  relay_unpaired: 'web.settings.connections.jira.relay.removed',
+  address_unknown: 'web.settings.connections.relay.problem.addressUnknown',
+  address_invalid: 'web.settings.connections.jira.relay.sentOn',
+  unreachable: 'web.settings.connections.relay.problem.unreachable',
+  places_closed: 'web.settings.connections.jira.relay.closed',
+}
 /** What comes after connecting a tracker: which tickets are copied is chosen elsewhere, and what each calls a ticket. */
 export const TRACKER_NEXT_KEYS: Readonly<Record<TrackerConnectionKind, string>> = {
   jira_cloud: 'web.settings.connections.jira.next',
@@ -460,8 +474,8 @@ export const TRACKER_NEXT_KEYS: Readonly<Record<TrackerConnectionKind, string>> 
   github_issues: 'web.settings.connections.githubIssues.next',
   gitlab_issues: 'web.settings.connections.gitlabIssues.next',
 }
-export function problemKey(reason: string | null | undefined, kind?: KnowledgeConnectionKind): string {
-  const own = kind && PROBLEM_KEYS_OF[kind]
+export function problemKey(reason: string | null | undefined, kind?: KnowledgeConnectionKind, throughRelay = false): string {
+  const own = throughRelay ? RELAYED_JIRA_KEYS : kind && PROBLEM_KEYS_OF[kind]
   if (reason && own && Object.hasOwn(own, reason)) return own[reason]!
   return reason && Object.hasOwn(PROBLEM_KEYS, reason) ? PROBLEM_KEYS[reason]! : 'web.settings.connections.problem.other'
 }
@@ -490,18 +504,18 @@ export const RELAY_SYSTEM_KEYS: Readonly<Record<RelaySourceKind, string>> = {
 }
 
 /** Nobody set it up yet, which is not a fault: its card says what comes next. */
-export const isUnpaired = (c: Pick<KnowledgeConnection, 'lastErrorCode' | 'state'>): boolean => c.state === 'failing' && c.lastErrorCode === 'relay_unpaired'
+export const isUnpaired = (c: Pick<KnowledgeConnection, 'lastErrorCode' | 'state' | 'through'>): boolean => c.state === 'failing' && c.lastErrorCode === 'relay_unpaired' && !c.through
 
 /** Paired, and the program was not heard of since: somebody starts it on the server now. That is no fault either. */
 export const isNotStarted = (c: Pick<KnowledgeConnection, 'lastErrorCode' | 'state' | 'relay'>): boolean => c.state === 'failing' && c.lastErrorCode === 'relay_away' && c.relay !== undefined && c.relay.pairedAt !== null && c.relay.lastSeenAt === null
 
 /** How often the page reads its connections again: soon while somebody sets a relay up, for whom the card then shows what it reads; null without a relay. */
-export const relayRefreshMs = (connections: ReadonlyArray<Pick<KnowledgeConnection, 'lastErrorCode' | 'state' | 'relay'>>): number | null => (connections.some(c => isUnpaired(c) || isNotStarted(c)) ? 5_000 : connections.some(c => c.relay) ? 30_000 : null)
+export const relayRefreshMs = (connections: ReadonlyArray<Pick<KnowledgeConnection, 'lastErrorCode' | 'state' | 'relay' | 'through'>>): number | null => (connections.some(c => isUnpaired(c) || isNotStarted(c)) ? 5_000 : connections.some(c => c.relay) ? 30_000 : null)
 
 /** RPO-9: the names of the Git servers that go through a relay; a pause does not stop them, and a removal does. */
 export const gitServersOf = (c: Pick<KnowledgeConnection, 'relay'>): string[] => (c.relay?.gitServers ?? []).map(server => server.name)
 
-export const pausedKey = (c: Pick<KnowledgeConnection, 'relay'>): string => (gitServersOf(c).length > 0 ? 'web.settings.connections.relay.pausedNotice' : 'web.settings.connections.pausedNotice')
+export const pausedKey = (c: Pick<KnowledgeConnection, 'relay'>): string => (gitServersOf(c).length + (c.relay?.trackers ?? []).length > 0 ? 'web.settings.connections.relay.pausedNotice' : 'web.settings.connections.pausedNotice')
 
 /** The newest version is another one than the relay's. An older relay goes on, until `endsAt` if that is said. */
 export const isOldRelay = (relay: Pick<KnowledgeRelay, 'version' | 'newest'>): boolean => relay.version !== null && relay.version !== relay.newest
@@ -514,6 +528,9 @@ const REFUSED_KEYS: Readonly<Record<string, string>> = {
   repository_not_listed: 'web.settings.connections.relay.refusedRepository',
   push_not_allowed: 'web.settings.connections.relay.refusedPush',
   request_not_allowed: 'web.settings.connections.relay.refusedRequest',
+  // of a Jira
+  project_not_listed: 'web.settings.connections.jira.relay.refusedProject',
+  write_not_allowed: 'web.settings.connections.jira.relay.refusedWrite',
 }
 export const refusedKey = (reason: string): string => (Object.hasOwn(REFUSED_KEYS, reason) ? REFUSED_KEYS[reason]! : 'web.settings.connections.relay.refusedRequest')
 
@@ -543,6 +560,9 @@ export const PROOFS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, readonl
   mcp: ['people', 'token', 'open'],
 }
 
+/** How a system of the customer's own is reached. */
+export type Reach = 'internet' | 'relay'
+
 export interface ConnectionForm {
   kind: KnowledgeConnectionKind
   name: string
@@ -552,6 +572,9 @@ export interface ConnectionForm {
   address: string
   /** What it signs in with where that is chosen (`PROOFS_OF`): an app with its secret or its certificate, a token, or each person themselves. */
   proof: Proof
+  /** Jira Data Center: whether a relay in the customer's network reaches it, and `server` is which Jira of which relay (`relay-jira-model.ts`). */
+  reach: Reach
+  server: string
   secret: string
   certificate: string
   privateKey: string
@@ -569,7 +592,7 @@ export interface ConnectionForm {
   /** One site, space or project a line. */
   places: string
 }
-export type ConnectionField = Exclude<keyof ConnectionForm, 'kind' | 'proof'>
+export type ConnectionField = Exclude<keyof ConnectionForm, 'kind' | 'proof' | 'reach'>
 export type FormProblems = FieldProblems<ConnectionField>
 
 /** The kind that an address of this page asks for (`?connect=jira_cloud`): the form opens with it. */
@@ -585,6 +608,8 @@ export const emptyForm = (kind: KnowledgeConnectionKind = 'sharepoint'): Connect
   clientId: '',
   address: '',
   proof: PROOFS_OF[kind]?.[0] ?? 'token',
+  reach: 'internet',
+  server: '',
   secret: '',
   certificate: '',
   privateKey: '',
@@ -596,6 +621,9 @@ export const emptyForm = (kind: KnowledgeConnectionKind = 'sharepoint'): Connect
   ends: '',
   places: '',
 })
+
+/** The relay's own file has its address and what signs in there, so neither is asked for. */
+export const isThroughRelay = (form: Pick<ConnectionForm, 'kind' | 'reach'>): boolean => form.kind === 'jira_datacenter' && form.reach === 'relay'
 
 /** Without what must not stay in memory once the dialog closed. */
 export const withoutCredential = (form: ConnectionForm): ConnectionForm => ({ ...form, secret: '', certificate: '', privateKey: '', token: '', keyFile: '', organisationKey: '', signingSecret: '' })
@@ -672,7 +700,7 @@ function clientProblems(form: ConnectionForm): FormProblems {
 function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
   const out: FormProblems = {}
   // what a relay signs in with is on it, and is never typed here
-  if (form.kind === 'relay') return out
+  if (form.kind === 'relay' || isThroughRelay(form)) return out
   const way = signsInWith(form)
   if (way === 'open') return out
   if (way === 'people') return clientProblems(form)
@@ -726,7 +754,8 @@ export function connectProblems(form: ConnectionForm, taken: readonly string[], 
   const places = placesProblem(form.places, form.kind)
   return {
     ...(name ? { name } : {}),
-    ...(!hasAddress(form.kind) || form.address.trim() ? {} : { address: { key: 'web.settings.connections.form.addressMissing' } }),
+    ...(isThroughRelay(form) && !form.server ? { server: { key: 'web.settings.connections.jira.relay.serverMissing' } } : {}),
+    ...(!hasAddress(form.kind) || isThroughRelay(form) || form.address.trim() ? {} : { address: { key: 'web.settings.connections.form.addressMissing' } }),
     ...(isApp(form) ? appProblems(form) : {}),
     ...credentialProblems(form, now),
     ...(places ? { places } : {}),
@@ -770,6 +799,7 @@ export const credentialField = (form: Pick<ConnectionForm, 'kind' | 'proof'>): C
 /** `accepted`: the person read which rights are too much and connects all the same. */
 export function createBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCreateBody {
   if (form.kind === 'relay') return { kind: form.kind, name: form.name.trim() }
+  if (form.kind === 'jira_datacenter' && isThroughRelay(form)) return { kind: form.kind, name: form.name.trim(), relay: relayedJira(form.server), places: linesOf(form.places) }
   const common = { name: form.name.trim(), credentialExpiresAt: endOf(form), ...(accepted ? { acceptExcessRights: true } : {}) }
   const places = linesOf(form.places)
   const address = form.address.trim()
@@ -816,6 +846,7 @@ const words = (value: unknown): string[] => (Array.isArray(value) ? value.filter
 /** The form's field for a path of a 400. */
 function fieldOf(path: string, form: Pick<ConnectionForm, 'kind' | 'proof'>): ConnectionField | null {
   const at = path.replace(/^body\./, '')
+  if (at === 'relay' || at.startsWith('relay.')) return 'server'
   if (at === 'credential.certificate') return 'certificate'
   if (at === 'credential.privateKey') return 'privateKey'
   if (at === 'credential.organisationKey') return 'organisationKey'
@@ -832,7 +863,7 @@ function fieldOf(path: string, form: Pick<ConnectionForm, 'kind' | 'proof'>): Co
 }
 
 /** The words for a refused call of the page; the ones about a field go under it. */
-export function connectionProblem(error: unknown, form?: Pick<ConnectionForm, 'kind' | 'proof' | 'places'>): ConnectionProblem {
+export function connectionProblem(error: unknown, form?: Pick<ConnectionForm, 'kind' | 'proof' | 'places' | 'reach'>): ConnectionProblem {
   const details = (error as { details?: unknown } | null)?.details
   const code = codeOf(error)
   if (code === 'name_taken') return { key: 'web.settings.invalid', fieldProblems: { name: { key: 'web.settings.connections.form.nameTaken' } } }
@@ -854,7 +885,7 @@ export function connectionProblem(error: unknown, form?: Pick<ConnectionForm, 'k
       if (reason === 'place_invalid' && place) {
         fieldProblems[field] = { key: FAMILY_KEYS[familyOf(form.kind)].placeInvalid, values: { place: linesOf(form.places)[Number(place[1])] ?? '' } }
       } else if (reason === 'rights_missing' && rights.length > 0) fieldProblems[field] = { key: 'web.settings.connections.problem.rightsMissingNamed', values: { rights: rights.join(', ') } }
-      else fieldProblems[field] = { key: reason ? problemKey(reason, form.kind) : 'web.settings.connections.form.refused' }
+      else fieldProblems[field] = { key: reason ? problemKey(reason, form.kind, isThroughRelay(form)) : 'web.settings.connections.form.refused' }
     }
     if (hasProblems(fieldProblems)) return { key: 'web.settings.invalid', fieldProblems }
   }

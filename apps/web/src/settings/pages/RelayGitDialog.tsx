@@ -8,7 +8,7 @@
  *
  * What the relays name is read again while the dialog is open: their file is changed on a server, by somebody else.
  */
-import { useEffect, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GitRelay } from '@nexgile/platform-client'
 import { formatList } from '../../format'
@@ -20,6 +20,7 @@ import { ShellLink } from '../../specs/components/parts'
 import { connectionsPath } from '../../specs/paths'
 import type { FormFieldsProps } from '../components/form-fields'
 import { LoadFailed } from '../components/LoadFailed'
+import { RelayServerChoice } from '../components/RelayServerChoice'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { useLoaded } from '../components/use-loaded'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
@@ -62,41 +63,22 @@ export function RelayGitDialog(props: HostDialogProps) {
 function Servers({ choices, fields }: { choices: ServerChoices; fields: FormFieldsProps<RelayGitForm, RelayGitField> }) {
   const { t, i18n } = useTranslation()
   const { id, form, problems, busy, onChange } = fields
-  const problem = problems.server
-  // Nothing to choose between: the one server is chosen already
-  const only = choices.servers.length === 1 ? choices.servers[0]! : null
-  const preset = only && !form.server ? only : null
-  useEffect(() => {
-    if (preset) onChange({ server: preset.value, label: preset.name })
-  }, [preset, onChange])
   return (
     <>
-      <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy} aria-describedby={problem ? `${id}-server-error` : undefined}>
-        <legend className="mb-1.5 text-label-sm font-medium">{t(RELAY_GIT_LABELS.server)}</legend>
-        {choices.servers.map((server, at) => (
-          <div key={server.value} className="flex items-start gap-2 text-label-sm" data-relay-server={server.name}>
-            <input
-              type="radio"
-              // the summary of what is missing leads to the first
-              id={at === 0 ? `${id}-server` : `${id}-server-${at}`}
-              name={`${id}-server`}
-              value={server.value}
-              checked={form.server === server.value}
-              aria-describedby={`${id}-server-${at}-about`}
-              onChange={() => onChange({ server: server.value, label: server.name })}
-              className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]"
-            />
-            <span className="flex min-w-0 flex-col gap-0.5 [overflow-wrap:anywhere]">
-              <label htmlFor={at === 0 ? `${id}-server` : `${id}-server-${at}`} className="cursor-pointer font-medium">{server.name}</label>
-              <span id={`${id}-server-${at}-about`} className="flex flex-col gap-0.5 text-secondary">
-                <span>{t('web.settings.git.relay.serverIs', { kind: t(SERVER_KIND_KEYS[server.kind]), address: server.address, relay: server.relay })}</span>
-                <ServerProblem server={server} locale={i18n.language || 'en'} />
-              </span>
-            </span>
-          </div>
-        ))}
-        {problem && <p id={`${id}-server-error`} className="text-label-sm text-destructive [overflow-wrap:anywhere]">{t(problem.key, problem.values)}</p>}
-      </fieldset>
+      <RelayServerChoice
+        id={`${id}-server`}
+        legend={t(RELAY_GIT_LABELS.server)}
+        servers={choices.servers.map(server => ({
+          value: server.value,
+          name: server.name,
+          about: t('web.settings.git.relay.serverIs', { kind: t(SERVER_KIND_KEYS[server.kind]), address: server.address, relay: server.relay }),
+          problem: <ServerProblem server={server} locale={i18n.language || 'en'} />,
+        }))}
+        value={form.server}
+        problem={problems.server}
+        busy={busy}
+        onPick={({ value, name }) => onChange({ server: value, label: name })}
+      />
       {choices.connected.length > 0 && <ConnectedAlready>{t('web.settings.git.relay.connectedAlready', { names: formatList(choices.connected) })}</ConnectedAlready>}
     </>
   )

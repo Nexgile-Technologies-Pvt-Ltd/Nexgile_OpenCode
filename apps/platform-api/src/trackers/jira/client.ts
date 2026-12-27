@@ -286,6 +286,7 @@ export function dataCenterClient(session: ConnectionSession): TrackerClient {
         const res = await search(`project = ${q.project} AND id in (${some.join(', ')}) ORDER BY id ASC`, { maxResults: some.length, fields: jira.fieldsOf(q), expand: ['changelog', 'renderedFields'] })
         return res.status === 400 ? null : jira.whole(jira.ticketsOf(read(res), q), q, Number.POSITIVE_INFINITY)
       }),
-    file: (file, maxBytes) => jira.file(`/secure/attachment/${file.externalId}/${encodeURIComponent(file.name)}`, maxBytes),
+    // a relay has to be told whose file it is; Jira is not asked with that
+    file: (file, maxBytes) => jira.file(`/secure/attachment/${file.externalId}/${encodeURIComponent(file.name)}${session.config.relay ? `?issue=${encodeURIComponent(file.ticket)}` : ''}`, maxBytes),
   }
 }

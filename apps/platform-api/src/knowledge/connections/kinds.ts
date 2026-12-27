@@ -6,7 +6,7 @@
  * form shows too; the guides under `docs/specs/` explain each entry.
  */
 import { createPrivateKey, type KeyObject } from 'node:crypto'
-import type { KnowledgeConnectionKind, KnowledgeConnectionPlace, KnowledgeConnectionProblem } from '@nexgile/platform-client'
+import type { KnowledgeConnectionKind, KnowledgeConnectionPlace, KnowledgeConnectionProblem, ThroughRelay } from '@nexgile/platform-client'
 import { z } from 'zod'
 import { AZURE_DEVOPS_HOST, organisationOf } from '../../modules/git/azure-devops/names.ts'
 import { normaliseBaseUrl } from '../../modules/git/url-normalise.ts'
@@ -82,6 +82,8 @@ export interface ConnectionConfig {
   /** Confluence, Jira, Azure DevOps, GitHub and GitLab: the base address (Confluence Cloud: `https://<site>.atlassian.net/wiki`; Azure DevOps: `https://dev.azure.com/<organisation>`; GitHub: `https://github.com/<owner>`), and Atlassian's id of the site. MCP: the whole address of the server. */
   address?: string
   cloudId?: string
+  /** Jira Data Center: it is reached through this relay, whose file says the address and has the token (relay/tracker.ts). */
+  relay?: ThroughRelay
   /** SRC-13. Slack: its id of the workspace, which the check found with the address. Teams: the tenant's id, also where the person gave a domain name. What the chat sends us names it. */
   workspaceId?: string
   /** Google Drive: the service account's address, which a shared drive has as a member. */

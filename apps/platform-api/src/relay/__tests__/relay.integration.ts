@@ -15,6 +15,7 @@ import { RELAY_VERSION, type KnowledgeSource } from '@nexgile/platform-client'
 import { A, B, log, P, w } from '../../knowledge/__tests__/sync-world.ts'
 import { ConnectorError } from '../../knowledge/connectors/connector.ts'
 import { watchRelays } from '../jobs.ts'
+import { RELAY_RELEASES } from '../versions.ts'
 import { MadeUpRelay, SPACE } from './made-up-relay.ts'
 import { app, call, closeRelayWorld, codeOf, create, flip, ok, openRelayWorld, paired, relays, shown } from './relay-world.ts'
 
@@ -28,6 +29,8 @@ beforeEach(async () => {
 })
 
 const MINUTE = 60_000
+/** The version that the made-up relay says. */
+const BEFORE = RELAY_RELEASES.at(-2)!.version
 const soon = () => ({ signal: AbortSignal.timeout(20_000) })
 const LIST = { do: 'list' as const, source: 'wiki', marker: null, runId: '01934f5e-7a1b-7c3d-8e9f-000000000001' }
 const list = (id: string, over: object = {}) => relays.ask<'list'>(A, id, { ...LIST, ...over }, soon())
@@ -72,7 +75,7 @@ describe('pairing', () => {
     expect(reasonOf(await other.pair(code))).toEqual([400, 'code_invalid'])
     expect((await relay.work({ free: 0 })).status).toBe(200)
     // the second changed nothing
-    expect((await shown(id)).relay).toMatchObject({ version: '1.0.0', codeExpiresAt: null })
+    expect((await shown(id)).relay).toMatchObject({ version: BEFORE, codeExpiresAt: null })
   })
 
   test('two that send it at the same moment are not both paired', async () => {
@@ -125,7 +128,7 @@ describe('pairing', () => {
     const { id } = await paired()
     await codeOf(id)
     expect(await audits('specs.knowledge.relay_code_made', id)).toMatchObject([{ details: { again: false }, actor_type: 'user' }, { details: { again: true } }])
-    expect(await audits('specs.knowledge.relay_paired', id)).toMatchObject([{ details: { version: '1.0.0', again: false }, actor_type: 'system' }])
+    expect(await audits('specs.knowledge.relay_paired', id)).toMatchObject([{ details: { version: BEFORE, again: false }, actor_type: 'system' }])
   })
 
   test('noise is limited for each address', async () => {
@@ -216,7 +219,7 @@ describe('what the connection says', () => {
     relay.sources = [SPACE, { ref: 'files', kind: 'files', name: 'Drawings\u0007 of the plant', problem: 'host_not_listed', readers: 'none' }]
     await relay.work({ free: 0 })
     const now = await shown(id)
-    expect(now).toMatchObject({ state: 'ok', lastErrorCode: null, relay: { version: '1.0.0', newest: RELAY_VERSION, endsAt: null, lastSeenAt: new Date(w.clock.now).toISOString() } })
+    expect(now).toMatchObject({ state: 'ok', lastErrorCode: null, relay: { version: BEFORE, newest: RELAY_VERSION, endsAt: null, lastSeenAt: new Date(w.clock.now).toISOString() } })
     expect(now.places).toMatchObject([
       { ref: 'wiki', name: 'Wiki of the plant', access: 'read', system: 'confluence', readers: 'all' },
       { ref: 'files', access: 'none', system: 'files', problem: 'host_not_listed' },

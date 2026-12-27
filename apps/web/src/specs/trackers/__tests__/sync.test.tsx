@@ -295,11 +295,27 @@ describe('what is sent to Jira', () => {
     for (const problem of KNOWLEDGE_CONNECTION_PROBLEMS) {
       const found = sendingProblem({ problem, waitsUntil: soon })!
       expect([problem, en(found.key, { when: 'x' })]).not.toEqual([problem, found.key])
-      expect([problem, found.waits]).toEqual([problem, problem === 'too_many_requests' || problem === 'unreachable'])
+      expect([problem, found.waits]).toEqual([problem, ['too_many_requests', 'unreachable', 'relay_away'].includes(problem)])
     }
     expect(sendingProblem({ problem: null, waitsUntil: soon })).toBeNull()
     expect(buttons(sending({ on: true, writer: WRITER, problem: 'credential_refused', waitsUntil: soon }))).toEqual(['stop', 'token', 'off', 'forget'])
     expect(buttons(sending({ on: true, writer: WRITER, problem: 'unreachable', waitsUntil: soon }))).toEqual(['stop', 'off', 'forget'])
+  })
+
+  test('through a relay there is no token here: the relay signs in, what is wrong is told in its words, and it can be tried again', () => {
+    const relayed = { ...WRITER, relay: true as const }
+    const soon = '2026-12-23T12:10:00.000Z'
+    const on = sending({ on: true, writer: relayed })
+    expect(textOf(on)).toContain(s('sending.writerRelay'))
+    expect(buttons(on)).toEqual(['stop', 'off'])
+    expect(buttons(sending({ writer: relayed }))).toEqual(['start', 'off'])
+    const away = sending({ on: true, writer: relayed, problem: 'relay_away', waitsUntil: soon })
+    expect(textOf(away)).toContain('The relay in your network does not answer. Nexgile tries again by itself')
+    expect(buttons(away)).toEqual(['stop', 'off'])
+    const refused = sending({ on: true, writer: relayed, problem: 'relay_credential_refused' })
+    expect(textOf(refused)).toContain('relay')
+    expect(textOf(refused)).not.toContain(s('sending.newToken'))
+    expect(buttons(refused)).toEqual(['stop', 'again', 'off'])
   })
 
   test('a change in a sentence: values as a person reads them, a description without its text', () => {

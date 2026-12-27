@@ -337,6 +337,7 @@ async function jiraWrites(session: ConnectionSession, projectKey?: string): Prom
   return Object.entries(JIRA_WRITES).flatMap(([key, name]) => (permissions?.[key]?.havePermission === true ? [name] : []))
 }
 
+/** What the account of a relay may do is not asked: the relay's file says what of it is used. */
 async function checkJira(session: ConnectionSession): Promise<Found> {
   const { places } = session.config
   const cloud = session.kind === 'jira_cloud'
@@ -356,7 +357,7 @@ async function checkJira(session: ConnectionSession): Promise<Found> {
     const some = all.status === 200 && listOf(cloud ? objectOf(all)?.values : all.json()).length > 0
     if (!some && rights.missingRights.length === 0) throw new ConnectionProblem('places_closed', 'The account sees no project of this Jira.')
     // no project is named that could say it of itself, so the rights of the whole account are told
-    if (!cloud) rights = { ...rights, excessRights: await jiraWrites(session) }
+    if (!cloud && !session.config.relay) rights = { ...rights, excessRights: await jiraWrites(session) }
   }
   const read = await eachOf(places, async (place) => {
     const res = await session.request(`${base}/project/${encodeURIComponent(place.ref)}`)
@@ -364,7 +365,7 @@ async function checkJira(session: ConnectionSession): Promise<Found> {
     const id = text(project?.id, 100)
     const key = text(project?.key, 255)
     if (!id || !key) return closed(place)
-    return { ...place, ref: key, id, name: text(project?.name, 255), access: 'read' as const, writable: !cloud && (await jiraWrites(session, key)).length > 0 }
+    return { ...place, ref: key, id, name: text(project?.name, 255), access: 'read' as const, writable: !cloud && !session.config.relay && (await jiraWrites(session, key)).length > 0 }
   })
   const address = cloud || me?.status !== 200 ? null : text(objectOf(me)?.emailAddress, 320)
   return { places: read, ...rights, ...(address ? { accountAddress: address } : {}) }

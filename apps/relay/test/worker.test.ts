@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { RELAY_VERSION, type RelayAnswerBody, type RelayOrder } from '@nexgile/platform-client/schemas/relay'
+import { RELAY_LIMITS, RELAY_VERSION, type RelayAnswerBody, type RelayOrder } from '@nexgile/platform-client/schemas/relay'
 import { ConnectorError } from '../../platform-api/src/knowledge/connectors/connector.ts'
+import type { GitWork } from '../src/git/work.ts'
 import { HostNotListed } from '../src/hosts.ts'
 import { newKey, type Identity } from '../src/identity.ts'
 import type { LogFields } from '../src/log.ts'
@@ -70,8 +71,11 @@ const source = (over: Partial<Source> = {}): Source => ({
 })
 const WIKI = (over: Partial<Source> = {}): WorkerSource => ({ ref: 'wiki', name: 'Wiki', kind: 'confluence', source: source(over) })
 async function worked(...sources: WorkerSource[]): Promise<void> {
+  await workedWith(null, ...sources)
+}
+async function workedWith(git: GitWork | null, ...sources: WorkerSource[]): Promise<void> {
   const log = (event: string, fields: LogFields = {}) => void logged.push([event, fields])
-  await new Worker({ server: nexgile, identity: () => identity(), sources, temp: join(folder, 'temp'), log: { info: log, warn: log }, sleep: async (ms) => void waits.push(ms) }).run(stop.signal)
+  await new Worker({ server: nexgile, identity: () => identity(), sources, ...(git ? { git } : {}), temp: join(folder, 'temp'), log: { info: log, warn: log }, sleep: async (ms) => void waits.push(ms) }).run(stop.signal)
 }
 const list = (id: string, of = 'wiki'): RelayOrder => ({ id, do: 'list', source: of, marker: null, runId: RUN })
 const read = (id: string, over: object = {}): RelayOrder => ({ id, do: 'read', source: 'wiki', item: { externalId: '7', version: '1' }, maxBytes: 100, ...over }) as RelayOrder
@@ -225,6 +229,18 @@ describe('its sources', () => {
     turns = [[]]
     await worked(WIKI())
     expect(asked[0]).toEqual({ version: RELAY_VERSION, sources: [{ ref: 'wiki', name: 'Wiki', kind: 'confluence', problem: null, readers: 'all' }], busy: [], free: 8 })
+  })
+  test('a Jira is told when the file names one, and the word is not sent when it names none', async () => {
+    const jira = { ref: 'jira', kind: 'jira', name: 'Jira', address: 'https://jira.example.test', problem: null } as const
+    const git = (told: Array<typeof jira>) => ({ hasServers: true, check: async () => {}, told: () => [], toldOfJira: () => told }) as unknown as GitWork
+    turns = [[]]
+    await workedWith(git([jira]))
+    expect(asked[0]).toMatchObject({ git: [], freeGit: RELAY_LIMITS.gitAtOnce, trackers: [jira] })
+    asked = []
+    stop = new AbortController()
+    turns = [[]]
+    await workedWith(git([]))
+    expect([asked[0]!.git, 'trackers' in asked[0]!]).toEqual([[], false])
   })
 })
 

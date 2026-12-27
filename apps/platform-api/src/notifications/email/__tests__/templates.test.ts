@@ -150,7 +150,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const system of KNOWLEDGE_CONNECTION_KINDS) {
     for (const kind of ['ends', 'ended'] as const) one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system, kind, ...(system === 'figma' || system === 'mcp' ? { closesOn: null } : {}) }, ctx)
   }
-  // RPO-9: a server that a relay signs in to: its new token goes into the relay's file
+  // a Jira that a relay signs in to, and RPO-9: such a Git server: the new token goes into the relay's file
+  one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system: 'jira_datacenter', kind: 'ended', relay: true, closesOn: null }, ctx)
   one('git.token_invalid', { ...SAMPLE_PAYLOADS['git.token_invalid'], relay: true }, ctx)
   // SGN-2: an invitation and a new document for each role, with and without the name of who shares; and everything a guest
   // is sent, whose links and reason are a guest's (a personal space has none)

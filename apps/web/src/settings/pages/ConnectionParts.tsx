@@ -20,8 +20,9 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ToldValue, ToldValues } from '../components/ToldValues'
 import { saveBlobAs } from '../audit-export'
 import { formatDate, formatShortDateTime } from '../format'
-import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, isAppId, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, TRACKER_NEXT_KEYS, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
+import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, isAppId, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isThroughRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, TRACKER_NEXT_KEYS, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
 import { SERVER_KIND_KEYS } from './relay-git-model'
+import { connectedAs, isAwayRelay } from './relay-jira-model'
 import { firstExpiryDay } from './secret-rules'
 import { slackManifest } from './slack-manifest'
 
@@ -51,6 +52,8 @@ export interface ConnectionCardProps {
   me: string | null
   /** RPO-9: the address of the page where a relay's Git servers are connected. */
   gitPage: string
+  /** All connections: a Jira that a relay reaches says through which, and the relay as what it is connected. */
+  all: readonly KnowledgeConnection[]
   onAction(action: CardAction): void
 }
 
@@ -61,7 +64,7 @@ export const STATE_TONE: Readonly<Record<KnowledgeConnection['state'], string>> 
   paused: 'bg-fill-selected text-secondary',
 }
 
-export function ConnectionCard({ connection: c, locale, now, running, signing = null, enabled, states, days, owner, me, gitPage, onAction }: ConnectionCardProps) {
+export function ConnectionCard({ connection: c, locale, now, running, signing = null, enabled, states, days, owner, me, gitPage, all, onAction }: ConnectionCardProps) {
   const { t } = useTranslation()
   const id = `connection-${c.id}`
   const ends = c.credentialExpiresAt ? formatDate(c.credentialExpiresAt, locale) : null
@@ -70,7 +73,9 @@ export function ConnectionCard({ connection: c, locale, now, running, signing = 
   const notStarted = isNotStarted(c)
   const waits = isUnpaired(c) || notStarted
   const gitServers = c.relay?.gitServers ?? []
-  const hasGit = gitServers.length > 0
+  const jiras = c.relay?.trackers ?? []
+  // a relay that has only these reads no documents, and says nothing about that
+  const hasServers = gitServers.length + jiras.length > 0
   const button = (action: CardAction, label: string, busy: string, off = false, danger = false) => (
     <SecondaryButton
       className={`${SMALL_BUTTON} ${danger ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
@@ -103,7 +108,7 @@ export function ConnectionCard({ connection: c, locale, now, running, signing = 
             {owner && button('owner', t('web.settings.connections.owner.open'), t('web.settings.connections.owner.open'), !enabled)}
             {c.relay
               ? button('code', t(c.relay.pairedAt ? 'web.settings.connections.relay.pairAgain' : 'web.settings.connections.relay.pair'), t('web.settings.connections.relay.pair'), !enabled || c.state === 'paused')
-              : button('credential', t('web.settings.connections.replaceCredential'), t('web.settings.connections.replaceCredential'), !enabled)}
+              : !c.through && button('credential', t('web.settings.connections.replaceCredential'), t('web.settings.connections.replaceCredential'), !enabled)}
             {c.signIn?.mine === 'done' && button('signOut', t('web.systemSignIn.signOut'), t('web.systemSignIn.signOut'), isBusy(signing))}
             {me !== null && c.responsible?.userId !== me && button('lookAfter', t('web.settings.connections.lookAfter'), t('web.settings.connections.lookAfterBusy'))}
             {c.state !== 'paused' && button('pause', t('web.settings.connections.pause'), t('web.settings.connections.pausing'))}
@@ -113,7 +118,7 @@ export function ConnectionCard({ connection: c, locale, now, running, signing = 
       >
         {c.state !== 'paused' && c.lastErrorCode && (
           <Finding tone={waits ? 'note' : 'error'} name="problem">
-            {notStarted ? t('web.settings.connections.relay.notStartedHelp') : c.lastErrorCode === 'relay_away' && c.relay?.lastSeenAt ? t('web.settings.connections.relay.awaySince', { time: formatShortDateTime(c.relay.lastSeenAt, locale) }) : t(problemKey(c.lastErrorCode, c.kind))}
+            {notStarted ? t('web.settings.connections.relay.notStartedHelp') : c.lastErrorCode === 'relay_away' && c.relay?.lastSeenAt ? t('web.settings.connections.relay.awaySince', { time: formatShortDateTime(c.relay.lastSeenAt, locale) }) : t(problemKey(c.lastErrorCode, c.kind, c.through !== undefined))}
           </Finding>
         )}
         {c.signIn && c.state !== 'paused' && c.signIn.mine !== 'done' && <Finding tone="note" name="sign-in">{t(c.signIn.mine === 'ended' ? 'web.settings.connections.mcp.signInEnded' : (c.tools ?? []).length === 0 ? 'web.settings.connections.mcp.signInFirst' : 'web.settings.connections.mcp.signInNeeded')}</Finding>}
@@ -135,6 +140,7 @@ export function ConnectionCard({ connection: c, locale, now, running, signing = 
             {ends ? t('web.settings.connections.credentialEnds', { kind: t(CREDENTIAL_KEYS[c.credential]), date: ends }) : t(CREDENTIAL_KEYS[c.credential])}
           </Fact>
           {c.relay ? <RelayFacts relay={c.relay} locale={locale} /> : <Fact label={t('web.settings.connections.lastCheck')}>{checked ?? t('web.settings.connections.never')}</Fact>}
+          {c.through && <Fact label={t('web.settings.connections.jira.relay.through')}><span data-connection-through={c.through.connectionId}>{all.find(relay => relay.id === c.through?.connectionId)?.name ?? t('web.settings.connections.jira.relay.throughRemoved')}</span></Fact>}
           {c.kind === 'mcp'
             ? (
                 <>
@@ -165,7 +171,7 @@ export function ConnectionCard({ connection: c, locale, now, running, signing = 
         {c.tools && <ServerTools tools={c.tools} isUnseen={c.signIn !== undefined && c.tools.length === 0} />}
 
         {c.kind !== 'mcp' && <div className="flex flex-col gap-2">
-          {!(hasGit && c.places.length === 0) && <h3 id={`${id}-places`} className="text-label-sm font-semibold">{t(words.places)}</h3>}
+          {!(hasServers && c.places.length === 0) && <h3 id={`${id}-places`} className="text-label-sm font-semibold">{t(words.places)}</h3>}
           {c.places.length > 0 && <ul aria-labelledby={`${id}-places`} className="flex flex-col divide-y divide-border rounded-md border border-border">
             {c.places.map(place => (
               <li key={place.ref} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-place={place.ref} data-place-access={place.access}>
@@ -175,14 +181,15 @@ export function ConnectionCard({ connection: c, locale, now, running, signing = 
                     <span className="text-caption text-secondary [overflow-wrap:anywhere]" data-place-system={place.system}>{t('web.settings.connections.relay.sourceIs', { system: t(RELAY_SYSTEM_KEYS[place.system]), ref: place.ref })}</span>
                   ) : place.name && place.name !== place.ref && <span className="text-caption text-secondary [overflow-wrap:anywhere]">{place.ref}</span>}
                 </span>
-                <PlaceAccess kind={c.kind} place={place} />
+                <PlaceAccess kind={c.kind} place={place} throughRelay={c.through !== undefined} />
               </li>
             ))}
           </ul>}
-          {c.places.length === 0 && !hasGit && <p className="text-label-sm text-secondary">{t(waits ? 'web.settings.connections.relay.noSourcesYet' : words.noPlaces)}</p>}
+          {c.places.length === 0 && !hasServers && <p className="text-label-sm text-secondary">{t(waits ? 'web.settings.connections.relay.noSourcesYet' : c.through ? 'web.settings.connections.jira.relay.everyProject' : words.noPlaces)}</p>}
           {isTrackerKind(c.kind) && <p className="text-label-sm text-secondary" data-connection-next="">{t(TRACKER_NEXT_KEYS[c.kind])}</p>}
         </div>}
-        {hasGit && <RelayGitServers servers={gitServers} gitPage={gitPage} />}
+        {gitServers.length > 0 && <RelayGitServers servers={gitServers} isAway={isAwayRelay(c)} gitPage={gitPage} />}
+        {jiras.length > 0 && <RelayJiras servers={jiras} isAway={isAwayRelay(c)} connectedAs={ref => connectedAs(all, c.id, ref)?.name ?? null} />}
       </SettingsCard>
     </div>
   )
@@ -253,13 +260,13 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
   )
 }
 
-function PlaceAccess({ kind, place }: { kind: KnowledgeConnectionKind; place: KnowledgeConnection['places'][number] }) {
+function PlaceAccess({ kind, place, throughRelay }: { kind: KnowledgeConnectionKind; place: KnowledgeConnection['places'][number]; throughRelay: boolean }) {
   const { t } = useTranslation()
   if (place.access === 'none') {
     return (
       <span className="inline-flex min-w-0 items-center gap-1.5 text-destructive">
         <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
-        {place.problem ? t(problemKey(place.problem, kind)) : t(FAMILY_KEYS[familyOf(kind)].noAccess, { name: shortPlaceName(place) })}
+        {place.problem ? t(problemKey(place.problem, kind, throughRelay)) : t(FAMILY_KEYS[familyOf(kind)].noAccess, { name: shortPlaceName(place) })}
       </span>
     )
   }
@@ -279,39 +286,73 @@ function PlaceAccess({ kind, place }: { kind: KnowledgeConnectionKind; place: Kn
   )
 }
 
-/** RPO-9: the Git servers that the relay's file names, which are connected on the Git page. */
-function RelayGitServers({ servers, gitPage }: { servers: NonNullable<KnowledgeRelay['gitServers']>; gitPage: string }) {
+/** The servers that the relay's file names and that are connected as something of their own, each with how it is; `children` says where. */
+function RelayServers({ mark, title, servers, isAway, children }: { mark: 'data-git-server' | 'data-relay-jira'; title: string; servers: ReadonlyArray<{ ref: string; name: string; about: string; problem: string | null; state: string }>; isAway: boolean; children: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
   return (
     <div className="flex flex-col gap-2">
-      <h3 id={id} className="text-label-sm font-semibold">{t('web.settings.connections.relay.gitServers')}</h3>
+      <h3 id={id} className="text-label-sm font-semibold">{title}</h3>
       <ul aria-labelledby={id} className="flex flex-col divide-y divide-border rounded-md border border-border">
         {servers.map(server => (
-          <li key={server.ref} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-git-server={server.ref}>
+          <li key={server.ref} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" {...{ [mark]: server.ref }}>
             <span className="flex min-w-0 flex-col">
               <span className="font-medium [overflow-wrap:anywhere]">{server.name}</span>
-              <span className="text-caption text-secondary [overflow-wrap:anywhere]">{t('web.settings.connections.relay.sourceIs', { system: t(SERVER_KIND_KEYS[server.kind]), ref: server.address })}</span>
+              <span className="text-caption text-secondary [overflow-wrap:anywhere]">{server.about}</span>
             </span>
-            {server.problem ? (
+            {isAway ? <span className="text-secondary">{t('web.settings.connections.relay.notReached')}</span> : server.problem ? (
               <span className="inline-flex min-w-0 items-center gap-1.5 text-destructive">
                 <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
-                {t(relayProblemKey(server.problem))}
+                {server.problem}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-secondary">
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-secondary [overflow-wrap:anywhere]">
                 <Check aria-hidden="true" className="size-4 shrink-0 text-success" />
-                {t('web.settings.connections.relay.gitReached')}
+                {server.state}
               </span>
             )}
           </li>
         ))}
       </ul>
+      {children}
+    </div>
+  )
+}
+
+/** RPO-9: the Git servers that the relay's file names, which are connected on the Git page. */
+function RelayGitServers({ servers, isAway, gitPage }: { servers: NonNullable<KnowledgeRelay['gitServers']>; isAway: boolean; gitPage: string }) {
+  const { t } = useTranslation()
+  return (
+    <RelayServers
+      mark="data-git-server"
+      isAway={isAway}
+      title={t('web.settings.connections.relay.gitServers')}
+      servers={servers.map(({ ref, name, kind, address, problem }) => ({ ref, name, about: t('web.settings.connections.relay.sourceIs', { system: t(SERVER_KIND_KEYS[kind]), ref: address }), problem: problem && t(relayProblemKey(problem)), state: t('web.settings.connections.relay.gitReached') }))}
+    >
       <p className="text-label-sm text-secondary">
         {t('web.settings.connections.relay.gitNext')}{' '}
         <ShellLink href={gitPage} className="font-medium text-accent underline underline-offset-2">{t('web.settings.connections.relay.gitLink')}</ShellLink>
       </p>
-    </div>
+    </RelayServers>
+  )
+}
+
+/** The Jiras that the relay's file names; each is connected here, and says as what. */
+function RelayJiras({ servers, isAway, connectedAs: nameOf }: { servers: NonNullable<KnowledgeRelay['trackers']>; isAway: boolean; connectedAs(ref: string): string | null }) {
+  const { t } = useTranslation()
+  const names = servers.map(server => nameOf(server.ref))
+  return (
+    <RelayServers
+      mark="data-relay-jira"
+      isAway={isAway}
+      title={t('web.settings.connections.jira.relay.servers')}
+      servers={servers.map(({ ref, name, address, problem }, at) => {
+        const known = names[at]
+        return { ref, name, about: address, problem: problem && t(problemKey(problem, 'relay')), state: known ? t('web.settings.connections.jira.relay.connectedAs', { name: known }) : t('web.settings.connections.relay.gitReached') }
+      })}
+    >
+      {names.includes(null) && <p className="text-label-sm text-secondary" data-relay-jira-next="">{t('web.settings.connections.jira.relay.next')}</p>}
+    </RelayServers>
   )
 }
 
@@ -474,25 +515,29 @@ const companyRights = (kind: KnowledgeConnectionKind) => KNOWLEDGE_COMPANY_RIGHT
 /** An MCP server has no rights with names that everybody knows: what the agent does there, and with whose rights. */
 const MCP_ABOUT = ['web.settings.connections.mcp.about.asks', 'web.settings.connections.mcp.about.reads', 'web.settings.connections.mcp.about.account', 'web.settings.connections.mcp.about.next'] as const
 /** SRC-10: a relay is given no right here; what it is, where it runs, and what stays with it. */
+/** A Jira that a relay reaches: what is written in the relay's file, which nobody enters here. */
+const RELAYED_JIRA_ABOUT = ['web.settings.connections.jira.relay.about.file', 'web.settings.connections.jira.relay.about.token', 'web.settings.connections.jira.relay.about.requests', 'web.settings.connections.jira.next'] as const
 const RELAY_ABOUT = ['web.settings.connections.relay.about.program', 'web.settings.connections.relay.about.outwards', 'web.settings.connections.relay.about.credential', 'web.settings.connections.relay.about.next'] as const
 
 /**
  * Each right with why it is needed, and the guide to send. `origin`: the address the copied link starts with. `rights` and
- * `section`: other ones than for reading, and the heading of the guide that says how to give them (SRC-17).
+ * `section`: other ones than for reading, and the heading of the guide that says how to give them (SRC-17). `throughRelay`: of a Jira that
+ * a relay reaches, whose guide is a part of the relay's.
  */
-export function RightsExplained({ kind, origin, rights, section }: { kind: KnowledgeConnectionKind; origin: string; rights?: ReadonlyArray<readonly [string, string]>; section?: string }) {
+export function RightsExplained({ kind: system, origin, rights, section: part, throughRelay = false }: { kind: KnowledgeConnectionKind; origin: string; rights?: ReadonlyArray<readonly [string, string]>; section?: string; throughRelay?: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   const [copied, setCopied] = useState<boolean | null>(null)
+  const [kind, section] = throughRelay ? ['relay' as const, 'a-jira-in-your-network'] : [system, part]
   const path = `${guidePath(CONNECTION_GUIDES[kind])}${section ? `#${section}` : ''}`
-  const about = kind === 'relay' ? RELAY_ABOUT : kind === 'mcp' ? MCP_ABOUT : null
+  const about = throughRelay ? RELAYED_JIRA_ABOUT : kind === 'relay' ? RELAY_ABOUT : kind === 'mcp' ? MCP_ABOUT : null
   const forReaders = rights ? [] : readerRights(kind)
   const forCompany = rights ? [] : companyRights(kind)
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3 rounded-md border border-border bg-sunken p-3 text-label-sm" data-connection-rights={kind}>
-      <h3 id={id} className="font-semibold">{t(kind === 'relay' ? 'web.settings.connections.relay.aboutTitle' : kind === 'mcp' ? 'web.settings.connections.mcp.aboutTitle' : 'web.settings.connections.rightsTitle')}</h3>
+    <section aria-labelledby={id} className="flex flex-col gap-3 rounded-md border border-border bg-sunken p-3 text-label-sm" data-connection-rights={system}>
+      <h3 id={id} className="font-semibold">{t(throughRelay ? 'web.settings.connections.jira.relay.aboutTitle' : kind === 'relay' ? 'web.settings.connections.relay.aboutTitle' : kind === 'mcp' ? 'web.settings.connections.mcp.aboutTitle' : 'web.settings.connections.rightsTitle')}</h3>
       {about ? (
-        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-secondary" data-connection-about={kind}>
+        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-secondary" data-connection-about={system}>
           {about.map(key => <li key={key}>{t(key)}</li>)}
         </ul>
       ) : <RightRows rights={rights ?? readingRights(kind)} />}
@@ -510,7 +555,7 @@ export function RightsExplained({ kind, origin, rights, section }: { kind: Knowl
           <RightRows rights={forCompany} />
         </div>
       )}
-      {KNOWLEDGE_KINDS_WITHOUT_READERS.includes(kind) && <p data-connection-readers="">{t('web.settings.connections.readersNotTold', { system: t(KIND_KEYS[kind]) })}</p>}
+      {KNOWLEDGE_KINDS_WITHOUT_READERS.includes(system) && <p data-connection-readers="">{t('web.settings.connections.readersNotTold', { system: t(KIND_KEYS[system]) })}</p>}
       <p>{t(kind === 'relay' ? 'web.settings.connections.relay.guideHelp' : 'web.settings.connections.guideHelp')}</p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <a href={path} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center gap-1.5 font-medium text-accent underline underline-offset-4" data-connection-guide="">
@@ -626,6 +671,7 @@ export function NameField(props: FormFieldsProps) {
 export function AddressFields(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useLine(props)
+  if (isThroughRelay(props.form)) return null
   if (hasAddress(props.form.kind)) {
     const words = ADDRESS_WORDS[props.form.kind]
     return field('address', t('web.settings.connections.form.address'), {
@@ -740,7 +786,7 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
   const { t } = useTranslation()
   const field = useLine(props)
   const { form, busy, keeps, onChange } = props
-  if (form.kind === 'relay') return null
+  if (form.kind === 'relay' || isThroughRelay(form)) return null
   const way = signsInWith(form)
   const all = PROOFS_OF[form.kind] ?? []
   const isMcp = form.kind === 'mcp'
@@ -789,7 +835,7 @@ export function PlacesField(props: FormFieldsProps) {
       field="places"
       rows={3}
       label={t(words.places)}
-      hint={t(words.placesHint)}
+      hint={t(isThroughRelay(props.form) ? 'web.settings.connections.jira.relay.projectsHint' : words.placesHint)}
     />
   )
 }

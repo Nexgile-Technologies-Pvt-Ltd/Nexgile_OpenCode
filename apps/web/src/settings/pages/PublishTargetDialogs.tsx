@@ -38,6 +38,7 @@ const labelsOf = (form: PublishForm): Readonly<Record<ConnectionField, string>> 
   keyFile: 'web.settings.connections.google.key',
   organisationKey: 'web.settings.connections.form.organisationKey',
   signingSecret: 'web.settings.connections.slack.signingSecret',
+  server: 'web.settings.connections.jira.relay.server',
   header: 'web.settings.connections.mcp.header',
   ends: 'web.settings.connections.form.ends',
   places: placeWords(form.kind).label,

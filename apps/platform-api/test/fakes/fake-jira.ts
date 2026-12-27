@@ -828,6 +828,8 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const [rendered, properties] = ['renderedBody', 'properties'].map((x) => listOf(q.get('expand')).includes(x))
       return { status: 200, body: { startAt, maxResults, total: seen.length, comments: (order.startsWith('-') ? seen.toReversed() : seen).slice(startAt, startAt + maxResults).map((c) => commentOf(t, c, rendered!, properties)) } }
     }
+    // one ticket by itself, as the relay asks for whose project it is of; a fake without its fields named says none
+    if (method === 'GET' && below === '') return { status: 200, body: issueOf(t, listOf(request.url.searchParams.get('fields')), new Set(listOf(request.url.searchParams.get('expand'))), who) }
     if (method === 'GET') return errors(405, 'Not in the fake')
 
     const at = performance.now()

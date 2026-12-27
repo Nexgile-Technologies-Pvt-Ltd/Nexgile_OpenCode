@@ -117,6 +117,40 @@ describe('its commands', () => {
     }
   })
 
+  test('check says of a Jira which projects are there, which may be changed, and that a token is refused', async () => {
+    const { certPem, keyPem } = createRunnerCa({ commonName: 'localhost', ca: false, keyUsage: null })
+    writeFileSync(join(folder, 'ca.pem'), certPem)
+    const jira = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      tls: { cert: certPem, key: keyPem },
+      fetch(req) {
+        const { pathname } = new URL(req.url)
+        if (req.headers.get('authorization') !== 'Bearer hunter2-reads') return new Response('', { status: 401 })
+        if (pathname === '/jira/rest/api/2/myself') return Response.json({ displayName: 'Relay' })
+        return pathname === '/jira/rest/api/2/project' ? Response.json([{ id: '1', key: 'SHOP' }, { id: '2', key: 'LAB' }]) : new Response('Welcome')
+      },
+    })
+    try {
+      const host = `localhost:${jira.port}`
+      const one = { name: 'Jira of the plant', address: `https://${host}/jira`, token: 'hunter2-reads', projects: [{ key: 'SHOP', write: true }, { key: 'LAB' }, { key: 'GONE' }] }
+      const [code, text] = await said(['check', '--config', file({ hosts: [host], certificates: 'ca.pem', jira: [
+        { ...one, ref: 'jira', writeToken: 'hunter2-writes' },
+        { ...one, ref: 'none', projects: [{ key: 'GONE' }] },
+        { ...one, ref: 'wrong', token: 'hunter2-other' },
+        { ...one, ref: 'closed', address: 'https://jira.example.test' },
+      ] })])
+      expect(code).toBe(1)
+      expect(text).toContain('Jira jira (Jira of the plant): 2 projects, tickets can be changed in 1 of them.\nJira jira (Jira of the plant): NOTHING FOUND for GONE. The key may have a mistake, or this account may not see the project.\nJira jira (Jira of the plant): "writeToken" is REFUSED: nothing can be changed until it is a good one.')
+      expect(text).toContain('Jira none (Jira of the plant): answers, and NONE of the projects in the file is there.')
+      expect(text).toMatch(/Jira wrong \(Jira of the plant\): NOT USED, .*token/)
+      expect(text).toContain('Jira closed (Jira of the plant): NOT USED, "jira.example.test" is not in "hosts" of the file, so nothing was called.')
+      expect(text).not.toContain('hunter2')
+    } finally {
+      await jira.stop(true)
+    }
+  })
+
   test('check names a directory that is not listed, for without it nobody is told who may open files', async () => {
     const directories = { company: { address: 'ldaps://dc1.example.test', base: 'DC=example,DC=test', account: 'relay', password: { env: 'HOME' } } }
     const [code, text] = await said(['check', '--config', file({ directories })])
@@ -198,4 +232,15 @@ test('the file that the guide shows is one that it takes, with each kind of sour
   // each line of it is explained; the sources are, one by one
   const rows = [...guide.matchAll(/^\| `"(\w+)"` \|/gm)].map((m) => m[1]!)
   for (const name of [...Object.keys(JSON.parse(shown[0]!)), ...config.sources.flatMap((s) => Object.keys(s))].filter((name) => name !== 'sources')) expect([name, rows.includes(name) || guide.includes(`\`${name}\``) || guide.includes(`\`"${name}"\``)]).toEqual([name, true])
+})
+
+test('and so is the one that the guide shows for a Jira alone, with each line explained', () => {
+  const guide = readFileSync(resolve(import.meta.dir, '../../../docs/specs/connect-relay.md'), 'utf8')
+  const section = guide.slice(guide.indexOf('## A Jira in your network'), guide.indexOf('## 5. '))
+  const [shown] = [...section.matchAll(/^```\n(\{\n[\s\S]*?\n\})\n```$/gm)].map((m) => m[1]!)
+  const config = parseConfig(shown!, '/etc/nexgile-relay')
+  expect(config.sources).toEqual([])
+  expect(config.jira.map((jira) => jira.projects)).toEqual([[{ key: 'SHOP', write: true }, { key: 'HR', write: false }]])
+  const rows = section.split('\n').filter((line) => line.startsWith('| `"')).map((line) => line.split('|')[1]!).join()
+  for (const name of [...Object.keys(config.jira[0]!), 'write']) expect([name, rows.includes(`"${name}"`)]).toEqual([name, true])
 })

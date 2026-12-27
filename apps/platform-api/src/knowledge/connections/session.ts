@@ -10,7 +10,8 @@
  *   when Graph refuses it.
  * - Confluence Cloud and Jira Cloud: the service account's token, at `api.atlassian.com/ex/<product>/<cloudId>`, the only
  *   address where a token with scopes works. The site's id is read from the site once.
- * - Confluence and Jira Data Center: a personal access token, at the base address.
+ * - Confluence and Jira Data Center: a personal access token, at the base address. A Jira that a relay reaches (`config.relay`) is asked
+ *   through it, and the relay has the token (../../relay/tracker.ts).
  * - Google Drive (SRC-12): a service account signs a statement with its key, which Google changes for an access token that may
  *   read and nothing else. The token is kept and renewed as Microsoft's. The key file names an address to sign in at; ours is
  *   fixed. Google says with a 403 that we ask too often, and that its interface is turned off: the answer's `reason` tells.
@@ -47,12 +48,13 @@ import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionKind } from '@nexg
 import { importPKCS8, SignJWT } from 'jose'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../http/safe-fetch.ts'
+import { trackerProblemOf } from '../../relay/tracker.ts'
 import { AZURE_DEVOPS_SCOPE } from '../../modules/git/azure-devops/names.ts'
 import { AzurePace } from '../../modules/git/azure-devops/pace.ts'
 import { ATLASSIAN_API_HOST, BOT_CONNECTOR_HOST, BOT_CONNECTOR_SCOPE, BusyProblem, ConnectionProblem, FIGMA_API_HOST, githubApi, GOOGLE_ADMIN_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, SLACK_API_HOST, type ConnectionConfig, type ConnectionCredential, type ServiceAccount } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
-export type FetchRules = Pick<SafeFetchOptions, 'resolve' | 'fetch' | 'timeoutMs'>
+export type FetchRules = Pick<SafeFetchOptions, 'resolve' | 'fetch' | 'timeoutMs' | 'via'>
 
 export interface SessionOptions {
   /** The service's version, for `User-Agent`. */
@@ -306,7 +308,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
       })
     } catch (err) {
       if (azure && signature && err instanceof SafeFetchError && err.reason === 'redirect') throw azureRefused()
-      throw problemOf(err)
+      throw (config.relay && trackerProblemOf(err)) || problemOf(err)
     }
   }
 
@@ -384,7 +386,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   }
 
   const tokenHeader = (): string | null => {
-    if (kind === 'mcp' && 'open' in credential) return null
+    if (config.relay || (kind === 'mcp' && 'open' in credential)) return null
     if (!('token' in credential)) throw new ConnectionProblem('credential_refused', `This is not a token of ${product}.`)
     if (kind === 'figma' || signedIn !== 'authorization') return credential.token
     // the name before the colon says nothing there

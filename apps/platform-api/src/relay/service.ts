@@ -17,7 +17,8 @@
  * - **A relay says no** to an order for a source that its file does not have, or whose host the file does not list
  *   (`RELAY_REFUSALS`). That is written on the relay, for the page of the connection, and into the audit log.
  *
- * **Orders for Git servers** (RPO-9) are taken and answered with the others, in places of their own; git.ts asks for them.
+ * **Orders for Git servers** (RPO-9), and for a Jira, are taken and answered with the others, in places of their own; git.ts asks for
+ * them.
  *
  * Nothing here can name an address: an order has the relay's own word for a source. The kill switch `specs.knowledge_relay` is
  * asked before anything else; off, a relay hears `feature_disabled` and comes back later, and no order is written.
@@ -29,6 +30,7 @@ import {
   RELAY_LIMITS,
   RELAY_REFUSALS,
   RELAY_SOURCE_KINDS,
+  RELAY_TRACKER_KINDS,
   RelayAnswerBody,
   RelayOrder,
   type KnowledgePairingCode,
@@ -54,6 +56,7 @@ import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../notifications/email-data.ts'
 import type { Logger } from '../observability/logger.ts'
 import { hashOfCode, newPairingCode } from '../signed-link/pairing.ts'
+import type { TrackerRelayPort } from './asked.ts'
 import { GIT_RELAY_FLAG, GitRelay } from './git.ts'
 import { GitStreams, type Part } from './git-stream.ts'
 import { ANSWER_LABEL, LEASE_MS, ORDER_LABEL, ORDER_LIVES_MS, TRIES } from './order-rules.ts'
@@ -84,8 +87,8 @@ interface Answers {
   readers: RelayReaders
 }
 
-/** What a connector needs of the relays (knowledge/connectors/relay.ts). */
-export interface RelayPort {
+/** What a connector needs of the relays (knowledge/connectors/relay.ts), and the connection to a Jira behind one. */
+export interface RelayPort extends TrackerRelayPort {
   enabled(orgId: string): boolean
   /** Throws a `ConnectorError`: the source's own, `throttled` while the relay does not answer, or what a refusal means. */
   ask<K extends RelayAsk['do']>(orgId: string, connectionId: string, order: Extract<RelayAsk, { do: K }>, opts: { signal: AbortSignal }): Promise<Answers[K]>
@@ -162,6 +165,7 @@ export class RelayService implements RelayPort {
       signals: this.signals,
       streams: this.streams,
       enabled: (orgId) => this.isGitOn(orgId),
+      trackersEnabled: (orgId) => this.enabled(orgId),
       count: (kind, result, seconds) => {
         deps.metrics?.orders(kind, result)
         deps.metrics?.waitedSeconds(kind, seconds)
@@ -176,6 +180,9 @@ export class RelayService implements RelayPort {
   close(): Promise<void> {
     return this.signals.close()
   }
+
+  /** A request to a Jira that the relay names. Throws a `GitRelayError`. */
+  tracker: TrackerRelayPort['tracker'] = (...ask) => this.git.tracker(...ask)
 
   /** 403 while Git through relays is off for the organisation. */
   requireGit(orgId: string): void {
@@ -317,7 +324,8 @@ export class RelayService implements RelayPort {
       me.orgId,
       async (tx) => {
         await tx.named('relay.seen')`
-          update relays set last_seen_at = ${new Date(now())}, version = ${body.version}, sources = ${JSON.stringify(uniqueSources(body.sources))}::text::jsonb where org_id = ${tx.orgId} and id = ${me.relayId}`
+          update relays set last_seen_at = ${new Date(now())}, version = ${body.version}, sources = ${JSON.stringify(uniqueSources(body.sources))}::text::jsonb,
+            trackers = ${JSON.stringify(uniqueSources(body.trackers))}::text::jsonb where org_id = ${tx.orgId} and id = ${me.relayId}`
         await this.storeGitHosts(tx, me, body.git)
         if (body.busy.length > 0) {
           await tx.named('relay.still_busy')`
@@ -335,7 +343,8 @@ export class RelayService implements RelayPort {
     const answer = (orders: RelayOrder[]): RelayWorkResult => ({ orders, newest: standing.newest, endsAt: standing.endsAt?.toISOString() ?? null })
     // a connection that is paused copies no documents; Git goes on
     const free = me.isPaused ? 0 : body.free
-    const freeGit = this.isGitOn(me.orgId) ? body.freeGit : 0
+    // a Jira is asked in the places for Git
+    const freeGit = this.isGitOn(me.orgId) || body.trackers.length > 0 ? body.freeGit : 0
     if (free + freeGit === 0 || !isServed(standing, now())) return answer([])
     const until = performance.now() + (body.wait ? RELAY_LIMITS.waitMs : 0)
     for (;;) {
@@ -473,7 +482,8 @@ export class RelayService implements RelayPort {
     const order = RelayOrder.parse(JSON.parse(new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: ORDER_LABEL, id: orderId }, unpackEncrypted(new Uint8Array(encrypted))))))
     const relay = await relayOfConnection(tx, me.connectionId)
     if (!relay) return
-    const known = order.do === 'git' || order.do === 'git_repositories' ? relay.gitHosts.find((h) => h.ref === order.source) : relay.sources.find((s) => s.ref === order.source)
+    const isTracker = order.do === 'git' && relay.trackers.some((t) => t.ref === order.source)
+    const known = (isTracker ? relay.trackers : order.do === 'git' || order.do === 'git_repositories' ? relay.gitHosts : relay.sources).find((s) => s.ref === order.source)
     const source = known?.name ?? order.source
     const at = new Date(this.deps.now())
     const again = relay.refused && relay.refused.source === source && relay.refused.reason === reason && at.getTime() - Date.parse(relay.refused.at) < REFUSED_AGAIN_MS
@@ -486,7 +496,7 @@ export class RelayService implements RelayPort {
         actor: { type: 'system', id: 'relay' },
         target: { type: 'knowledge_connection', id: me.connectionId },
         outcome: 'failure',
-        details: { reason, order: order.do, system: [...RELAY_SOURCE_KINDS, ...RELAY_GIT_KINDS].find((k) => k === known?.kind) ?? null },
+        details: { reason, order: isTracker ? 'tracker' : order.do, system: [...RELAY_SOURCE_KINDS, ...RELAY_GIT_KINDS, ...RELAY_TRACKER_KINDS].find((k) => k === known?.kind) ?? null },
       },
       tx,
     )

@@ -156,6 +156,7 @@ import {
   RELAY_REFUSALS,
   RELAY_GIT_KINDS,
   RELAY_SOURCE_KINDS,
+  RELAY_TRACKER_KINDS,
   REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
   WORK_ITEM_CONTEXT_KINDS,
@@ -5305,8 +5306,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.relay_refused': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ reason: z.enum(RELAY_REFUSALS), order: z.enum(['list', 'read', 'readers', 'git', 'git_repositories']), system: z.enum([...RELAY_SOURCE_KINDS, ...RELAY_GIT_KINDS]).nullable() }),
-    description: "SRC-10: a relay did not do what it was asked for, because its own file does not have the source (`source_not_listed`), or does not list the host that the source, or something in it, is on (`host_not_listed`). RPO-9: of a request to a Git server also, because the file does not list the repository (`repository_not_listed`) or lets nobody push to it (`push_not_allowed`), or because a relay passes on no such request (`request_not_allowed`). Neither the source's name, the repository nor the host is recorded. The same within an hour is one row.",
+    details: z.strictObject({ reason: z.enum(RELAY_REFUSALS), order: z.enum(['list', 'read', 'readers', 'git', 'git_repositories', 'tracker']), system: z.enum([...RELAY_SOURCE_KINDS, ...RELAY_GIT_KINDS, ...RELAY_TRACKER_KINDS]).nullable() }),
+    description: "SRC-10: a relay did not do what it was asked for, because its own file does not have the source (`source_not_listed`), or does not list the host that the source, or something in it, is on (`host_not_listed`). RPO-9: of a request to a Git server also, because the file does not list the repository (`repository_not_listed`) or lets nobody push to it (`push_not_allowed`), or because a relay passes on no such request (`request_not_allowed`). Of a request to a Jira also, because the file does not list the project (`project_not_listed`) or allows no change in it (`write_not_allowed`). Neither the source's name, the repository, the project nor the host is recorded. The same within an hour is one row.",
     sample: { reason: 'host_not_listed', order: 'list', system: 'confluence' },
   },
   'specs.knowledge.connection_refused': {

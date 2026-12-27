@@ -75,6 +75,7 @@ export async function tellOfEnd(deps: Pick<CareDeps, 'notifier'>, tx: OrgTx, con
       name: connection.name,
       system: connection.kind,
       kind: ended ? 'ended' : 'ends',
+      ...(connection.config.relay ? { relay: true as const } : {}),
       on: end.toISOString(),
       closesOn: filesCloseAt(connection, end)?.toISOString() ?? null,
     },
@@ -101,7 +102,7 @@ export async function careForConnections(deps: CareDeps, db: Db): Promise<{ chec
       await tx.named('knowledge.connections.due_checks')<Due>`
         select c.org_id as "orgId", c.id, c.kind from ${live(tx)}
           and (c.last_checked_at is null or c.last_checked_at < ${now}::timestamptz - make_interval(hours => ${CHECK_AFTER_HOURS}) or c.access_ended_at > c.last_checked_at
-            or (c.last_error_code in ('unreachable', 'too_many_requests') and c.last_checked_at < ${now}::timestamptz - make_interval(mins => ${AGAIN_MINUTES})))
+            or ((c.last_error_code in ('unreachable', 'too_many_requests') or (c.last_error_code = 'relay_away' and c.kind <> 'relay')) and c.last_checked_at < ${now}::timestamptz - make_interval(mins => ${AGAIN_MINUTES})))
         order by c.last_checked_at nulls first limit ${BATCH}`,
       await tx.named('knowledge.connections.due_ends')<Due>`
         select c.org_id as "orgId", c.id, c.kind from ${live(tx)}

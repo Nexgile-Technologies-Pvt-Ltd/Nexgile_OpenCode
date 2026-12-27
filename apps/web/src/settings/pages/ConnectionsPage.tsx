@@ -52,6 +52,7 @@ import { ConnectionStatesDialog, hasStates } from './ConnectionStatesDialog'
 import { ConnectionSignInDialog } from './ConnectionSignInDialog'
 import { ConnectionToolsDialog } from './ConnectionToolsDialog'
 import { PublishTargets } from './PublishTargets'
+import { throughRelay } from './relay-jira-model'
 
 type Dialog = { kind: 'connect'; of?: KnowledgeConnectionKind } | { kind: 'tools'; connection: KnowledgeConnection; isNew?: boolean } | { kind: 'signIn' | 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'remove'; connection: KnowledgeConnection }
 
@@ -222,6 +223,7 @@ export default function ConnectionsPage() {
             owner={ownersOn && hasColumns(connection.kind)}
             me={careOn ? (session?.user.id ?? null) : null}
             gitPage={orgGitSettingsPath(org.slug)}
+            all={snapshot.items}
             onAction={action => act(connection, action)}
           />
           {problem?.id === connection.id && <ProblemNotice problem={problem.problem} />}
@@ -234,8 +236,9 @@ export default function ConnectionsPage() {
       {dialog?.kind === 'connect' && (
         <ConnectDialog
           kind={dialog.of}
-          taken={taken}
+          connections={snapshot.items}
           relays={relaysOn}
+          onRefresh={() => void list.refresh()}
           onClose={close}
           onConnected={(connection) => {
             close()
@@ -330,6 +333,7 @@ export default function ConnectionsPage() {
       {dialog?.kind === 'remove' && (
         <RemoveConnectionDialog
           connection={dialog.connection}
+          relayed={throughRelay(snapshot.items, dialog.connection.id)}
           onClose={close}
           onRemoved={(copies, files) => {
             const { connection } = dialog

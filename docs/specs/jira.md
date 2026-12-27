@@ -30,7 +30,26 @@ An Owner or Admin of the organisation connects Jira once, under **Settings, Conn
    reads no other.
 
 Nexgile signs in at once and says what does not work. When the account could also change tickets, it says so and asks
-before it stores the token. A Jira that only your own network reaches cannot be connected.
+before it stores the token.
+
+**A Jira Data Center that only your own network reaches** goes through a relay, the small program that your IT runs there for
+[documents](knowledge.md#your-own-network-through-a-relay) and Git servers too. This is there where Nexgile has turned the relay on for your organisation.
+
+1. Send your IT the guide: [A Jira in your network](connect-relay.md#a-jira-in-your-network). They write the Jira into the relay's file, with its
+   projects and in which of them Nexgile may change tickets. The token stays in that file.
+2. [Connect the relay](knowledge.md#your-own-network-through-a-relay), when you have none yet. Its card then lists **Jira servers that the relay reaches**.
+3. Press **Connect a system**, **Jira Data Center**, and choose **Through a relay in your network**. Pick the Jira. There is no address and no token to enter.
+
+From there on everything on this page is the same, with these differences:
+
+- **A second token for changes** is not asked for: the relay has it, and sends a change only for a project whose line in the file has `"write"`. When
+  it has not, the page says so and names your IT's file.
+- **While the relay is away** the copied tickets stay, and changes wait. Both go on by themselves within minutes after it is back.
+- **What the relay refused** is on its card, with the day and the reason, such as a project that its file does not list.
+- **Pausing the relay's connection** stops documents only. To stop the tickets, pause or remove the connection of the Jira.
+- **When you remove the relay's connection**, the question names the Jiras behind it. They stop, and the copied tickets stay. Then remove
+  the connection of the Jira too and keep its copies. Connect it again through another relay and choose the same projects: they go on with the
+  tickets that are there.
 
 For Jira Cloud the token is the one of a **service account** of your own organisation at Atlassian. Nexgile has no app of
 its own at Atlassian that you would have to agree to.

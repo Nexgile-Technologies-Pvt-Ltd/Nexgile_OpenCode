@@ -92,9 +92,9 @@ export interface ReadOptions {
 export type TurnOutcome = 'went_on' | 'waiting' | 'lost' | 'skipped' | RunEnd
 
 /** What waiting can mend; everything else needs a person. */
-export const PASSES: ReadonlySet<string> = new Set<KnowledgeConnectionProblem>(['too_many_requests', 'unreachable'])
-/** A closed or missing project says nothing about the connection. */
-export const NOT_THE_CONNECTION: ReadonlySet<string> = new Set<KnowledgeConnectionProblem>(['places_closed', 'place_invalid'])
+export const PASSES: ReadonlySet<string> = new Set<KnowledgeConnectionProblem>(['too_many_requests', 'unreachable', 'relay_away'])
+/** A closed or missing project, or one that a relay lets nobody change, says nothing about the connection. */
+export const NOT_THE_CONNECTION: ReadonlySet<string> = new Set<KnowledgeConnectionProblem>(['places_closed', 'place_invalid', 'relay_writes_off'])
 
 type ReadContext = Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'now' | 'jobId' | 'attempt' | 'maxAttempts'>
 
@@ -316,7 +316,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
 type InTx = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => Promise<T>
 
 /** Reasons a good run shows to be over; what a check found of the connection's rights and projects stays. */
-const MENDED: readonly KnowledgeConnectionProblem[] = ['credential_refused', 'credential_expired', 'unreachable', 'too_many_requests']
+const MENDED: readonly KnowledgeConnectionProblem[] = ['credential_refused', 'relay_credential_refused', 'credential_expired', 'unreachable', 'too_many_requests', 'relay_away', 'relay_unpaired', 'relay_outdated', 'not_on_relay', 'host_not_listed', 'address_unknown', 'address_invalid', 'not_jira']
 
 const stillOurs = (inTx: InTx, step: Step): Promise<boolean> =>
   inTx('check', (tx) => hold(tx, step)).then(

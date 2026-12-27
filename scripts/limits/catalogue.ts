@@ -1706,6 +1706,8 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Orders that a relay works on at the same time', key: 'relay', limit: num(RELAY_LIMITS.atOnce), window: '—', over: 'the others wait', owner: 'SRC-10' },
     { what: 'How far the clock of a relay may be from ours', key: 'request', limit: duration(RELAY_LIMITS.clockMs / 1000), window: '—', over: '401 `unauthenticated` (`details.reason`: `clock`) with our time, which the relay goes by from then on', owner: 'SRC-10' },
     { what: 'Git servers of one relay', key: 'relay', limit: num(RELAY_LIMITS.gitHosts), window: '—', over: 'the relay does not start with such a file, and says so', owner: 'RPO-9' },
+    { what: 'Jiras of one relay', key: 'relay', limit: num(RELAY_LIMITS.trackers), window: '—', over: 'the relay does not start with such a file, and says so', owner: 'SRC-10' },
+    { what: 'Projects that the file of a relay lists for one Jira', key: 'connection', limit: num(RELAY_LIMITS.trackerProjects), window: '—', over: 'the relay does not start with such a file, and says so; `*` stands for all', owner: 'SRC-10' },
     { what: 'Repositories of one Git server behind a relay', key: 'connection', limit: num(RELAY_LIMITS.gitRepositories), window: '—', over: 'the others are left out, and the connection says so', owner: 'RPO-9' },
     { what: 'Requests to Git servers that a relay works on at the same time', key: 'relay', limit: num(RELAY_LIMITS.gitAtOnce), window: '—', over: 'the others wait; after 45 seconds Git is told to try again in a minute', owner: 'RPO-9' },
     { what: 'Requests of workspaces to Git servers behind a relay', key: 'workspace', limit: num(GIT_RELAY_PER_WORKSPACE_MINUTE), window: '1 minute', over: '429 `rate_limited` with `Retry-After`', owner: 'RPO-9' },

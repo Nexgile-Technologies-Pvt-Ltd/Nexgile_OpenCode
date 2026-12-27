@@ -76,8 +76,11 @@ export const TrackerSending = z.strictObject({
   waitsUntil: Timestamp.nullable(),
   /** Why nothing gets through. */
   problem: z.enum(KNOWLEDGE_CONNECTION_PROBLEMS).nullable(),
-  /** The token that may write, never the token itself; null: none is stored. It is the connection's, so one for all its projects. */
-  writer: z.strictObject({ setAt: Timestamp, setBy: z.string().max(200).nullable(), expiresAt: Timestamp.nullable() }).nullable(),
+  /**
+   * The token that may write, never the token itself; null: none is stored. It is the connection's, so one for all its projects. `relay`: the
+   * Jira is reached through a relay, whose own file has the token and says in which projects something may be changed.
+   */
+  writer: z.strictObject({ setAt: Timestamp, setBy: z.string().max(200).nullable(), expiresAt: Timestamp.nullable(), relay: z.literal(true).optional() }).nullable(),
   /** For each status here, the status that a ticket gets; null: the project has none for it. `decided`: a person said it. */
   statuses: z.array(z.strictObject({ from: z.enum(WORK_ITEM_STATUSES), to: NamedChoice.nullable(), decided: z.boolean() })).max(WORK_ITEM_STATUSES.length),
   /** False while the kill switch is off: nothing is sent then. */

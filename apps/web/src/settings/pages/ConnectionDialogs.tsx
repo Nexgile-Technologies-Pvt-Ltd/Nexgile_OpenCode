@@ -37,6 +37,7 @@ import {
   familyOf,
   gitServersOf,
   hasProblems,
+  isThroughRelay,
   linesOf,
   nameProblem,
   placesProblem,
@@ -46,6 +47,8 @@ import {
   type ConnectionProblem,
   type FormProblems,
 } from './connection-model'
+import { jiraChoices } from './relay-jira-model'
+import { ReachChoice, RelayJiraField } from './RelayJiraFields'
 import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts } from './ConnectionParts'
 
 const report = (error: unknown, problem: ConnectionProblem) => {
@@ -57,6 +60,7 @@ const FIELD_LABELS: Readonly<Record<Exclude<ConnectionField, 'places'>, string>>
   tenant: 'web.settings.connections.form.tenant',
   clientId: 'web.settings.connections.form.clientId',
   address: 'web.settings.connections.form.address',
+  server: 'web.settings.connections.jira.relay.server',
   secret: 'web.settings.connections.form.secret',
   certificate: 'web.settings.connections.form.certificate',
   privateKey: 'web.settings.connections.form.privateKey',
@@ -86,8 +90,8 @@ function useConnectionForm(initial: ConnectionForm, check: (form: ConnectionForm
 }
 type FormState = ReturnType<typeof useConnectionForm>
 
-/** Cancel and the form's button; after the question about rights, Back and the answer. */
-function FormActions({ state, label, busyLabel, acceptLabel, onClose }: { state: FormState; label: string; busyLabel: string; acceptLabel?: string; onClose(): void }) {
+/** Cancel and the form's button; after the question about rights, Back and the answer. `off`: there is nothing that could be sent. */
+function FormActions({ state, label, busyLabel, acceptLabel, off = false, onClose }: { state: FormState; label: string; busyLabel: string; acceptLabel?: string; off?: boolean; onClose(): void }) {
   const { t } = useTranslation()
   if (state.excess && acceptLabel) {
     return (
@@ -101,7 +105,7 @@ function FormActions({ state, label, busyLabel, acceptLabel, onClose }: { state:
     <>
       {/* The press keeps the focus in the field: the message a left field shows would move the button away from the click */}
       <SecondaryButton onClick={onClose} onMouseDown={event => event.preventDefault()} disabled={state.busy}>{t('cloud.common.cancel')}</SecondaryButton>
-      <PrimaryButton type="submit" disabled={state.busy || state.waiting > 0} data-connection-save="">
+      <PrimaryButton type="submit" disabled={state.busy || off || state.waiting > 0} data-connection-save="">
         {state.busy ? busyLabel : state.waiting > 0 ? t('web.settings.connections.saveIn', { seconds: state.waiting }) : label}
       </PrimaryButton>
     </>
@@ -122,8 +126,9 @@ function useFocusQuestion({ excess, form, fields }: FormState) {
   return ref
 }
 
-/** `relays`: whether a relay can be connected; false while that is switched off (SRC-10). `kind`: what is chosen beforehand. */
-export function ConnectDialog({ taken, relays, kind, onConnected, onClose }: { taken: readonly string[]; relays: boolean; kind?: KnowledgeConnectionKind; onConnected(connection: KnowledgeConnection): void; onClose(): void }) {
+/** `connections`: all that there are, with what each relay names, which `onRefresh` reads again. `relays`: whether a relay can be connected; false while that is switched off (SRC-10). `kind`: what is chosen beforehand. */
+export function ConnectDialog({ connections, relays, kind, onRefresh, onConnected, onClose }: { connections: readonly KnowledgeConnection[]; relays: boolean; kind?: KnowledgeConnectionKind; onRefresh(): void; onConnected(connection: KnowledgeConnection): void; onClose(): void }) {
+  const taken = connections.map(c => c.name)
   const { t } = useTranslation()
   const org = useCurrentOrg()
   useFlag('specs.knowledge_threads', org.orgId)
@@ -140,6 +145,7 @@ export function ConnectDialog({ taken, relays, kind, onConnected, onClose }: { t
     state.clear()
     onClose()
   }
+  const throughRelay = isThroughRelay(state.form)
   return (
     <SettingsDialog
       name="connect"
@@ -150,7 +156,7 @@ export function ConnectDialog({ taken, relays, kind, onConnected, onClose }: { t
       busy={state.busy}
       onClose={close}
       onSubmit={() => void state.submit(state.excess !== null)}
-      actions={<FormActions state={state} label={t('web.settings.connections.connect')} busyLabel={t(state.form.kind === 'relay' ? 'web.settings.connections.saving' : 'web.settings.connections.connecting')} acceptLabel={t('web.settings.connections.excess.connect')} onClose={close} />}
+      actions={<FormActions state={state} label={t('web.settings.connections.connect')} busyLabel={t(state.form.kind === 'relay' ? 'web.settings.connections.saving' : 'web.settings.connections.connecting')} acceptLabel={t('web.settings.connections.excess.connect')} off={throughRelay && jiraChoices(connections).servers.length === 0} onClose={close} />}
     >
       {state.excess ? (
         <div ref={question} tabIndex={-1} className="outline-none"><ExcessQuestion kind={state.form.kind} excess={state.excess} /></div>
@@ -158,10 +164,12 @@ export function ConnectDialog({ taken, relays, kind, onConnected, onClose }: { t
         <>
           {state.summary}
           <KindChoice kind={state.form.kind} chats={chats} systems={systems} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '', ...([kind, state.form.kind].includes('mcp') ? { clientId: '' } : {}) })} />
-          <RightsExplained key={state.form.kind} kind={state.form.kind} origin={window.location.origin} />
+          {state.form.kind === 'jira_datacenter' && relays && <ReachChoice reach={state.form.reach} busy={state.busy} onPick={reach => state.change({ ...withoutCredential(state.form), reach, server: '', address: '', places: '' })} />}
+          <RightsExplained key={`${state.form.kind} ${state.form.reach}`} kind={state.form.kind} origin={window.location.origin} throughRelay={throughRelay} />
           {state.form.kind === 'slack' && <SlackAppText origin={window.location.origin} />}
           {state.form.kind === 'teams' && <TeamsAppParts origin={window.location.origin} clientId={state.form.clientId} />}
           <NameField {...state.fields} />
+          {throughRelay && <RelayJiraField {...state.fields} connections={connections} onRefresh={onRefresh} />}
           <AddressFields {...state.fields} />
           <CredentialFields {...state.fields} origin={window.location.origin} />
           <PlacesField {...state.fields} />
@@ -177,7 +185,7 @@ export function EditConnectionDialog({ connection, taken, onSaved, onClose }: { 
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const [before] = useState(() => connection.places.map(p => p.ref))
-  const initial: ConnectionForm = { ...emptyForm(connection.kind), name: connection.name, places: before.join('\n') }
+  const initial: ConnectionForm = { ...emptyForm(connection.kind), name: connection.name, reach: connection.through ? 'relay' : 'internet', places: before.join('\n') }
   const others = taken.filter(name => name !== connection.name)
   const check = (form: ConnectionForm): FormProblems => {
     const name = nameProblem(form.name, others)
@@ -252,7 +260,8 @@ export function CredentialDialog({ connection, onSaved, onClose }: { connection:
   )
 }
 
-export function RemoveConnectionDialog({ connection, onRemoved, onClose }: { connection: KnowledgeConnection; onRemoved(copies: 'keep' | 'delete', files: number): void; onClose(): void }) {
+/** `relayed`: the connections that go through it, for a relay. */
+export function RemoveConnectionDialog({ connection, relayed, onRemoved, onClose }: { connection: KnowledgeConnection; relayed: readonly KnowledgeConnection[]; onRemoved(copies: 'keep' | 'delete', files: number): void; onClose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const gitServers = gitServersOf(connection)
@@ -292,6 +301,7 @@ export function RemoveConnectionDialog({ connection, onRemoved, onClose }: { con
         <>
           <p>{t(connection.kind === 'relay' ? 'web.settings.connections.relay.removeHelp' : connection.kind === 'mcp' ? 'web.settings.connections.mcp.removeHelp' : 'web.settings.connections.removeHelp')}</p>
           {gitServers.length > 0 && <p data-connection-git="">{t('web.settings.connections.relay.removeGit', { servers: gitServers.join(', ') })}</p>}
+          {relayed.length > 0 && <p data-connection-relayed="">{t('web.settings.connections.jira.relay.removeWith', { names: relayed.map(c => c.name).join(', ') })}</p>}
         </>
       }
       busy={busy}

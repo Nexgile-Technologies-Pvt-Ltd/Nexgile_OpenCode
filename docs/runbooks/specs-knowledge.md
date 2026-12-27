@@ -842,7 +842,12 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
 - **Git through a relay does not work** (RPO-9, `cloud.git_relay`): Git prints the reason in the workspace, and the same words are on the repository's connection. `select
   kind, state, tries, created_at from relay_orders where relay_id = '<id>' and kind like 'git%'; rollback;` as the organisation: a `git_write` that is `taken` is a push on its way
   and is never given again. A clone that ends with "was cut" is started again by whoever wants it. Do not copy `relays.git_hosts` into a ticket: it has
-  addresses of the customer's network.
+  addresses of the customer's network. `relays.trackers` has them too.
+- **Tickets of a Jira behind a relay do not come, or changes do not get there**: the card of the Jira's connection has the reason. `relay_away`, `relay_unpaired` and
+  `relay_outdated` are as above. `relay_credential_refused`: Jira does not let the token in the relay's file in. `not_on_relay`: the file names this Jira no more, or
+  with another address. `places_closed`: the file lists none of the chosen projects. `relay_writes_off`: the file has no `write` for the project. Only their IT can change
+  these, and copying and sending go on by themselves after it. `refused->>'reason'` of the relay is `project_not_listed` or `write_not_allowed` for a request that
+  it turned down.
 - **401 of a relay** (`relay_requests_refused_total` by reason): `relay_unknown` is one whose connection was removed, or that another relay took the place of; the
   program asks again every 30 seconds until somebody stops it.
   `clock` mends itself. `signature_invalid` in number, or `replayed`, is somebody else: tell the security owner.

@@ -5,6 +5,7 @@
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import type { RelayAnswerBody, RelayGitHost, RelayOrder, RelaySource, RelayWorkResult } from '@nexgile/platform-client'
 import type { WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { RELAY_RELEASES } from '../versions.ts'
 
 export interface Sent {
   status: number
@@ -33,7 +34,8 @@ export class MadeUpRelay {
   sources: RelaySource[] = [SPACE]
   /** RPO-9: the Git servers of its file. */
   git: RelayGitHost[] = []
-  version = '1.0.0'
+  /** The release before the newest one: it is old, and works on without an end (`../versions.ts`). */
+  version: string = RELAY_RELEASES.at(-2)!.version
 
   constructor(
     private readonly app: Pick<WorldApp, 'fetch'>,

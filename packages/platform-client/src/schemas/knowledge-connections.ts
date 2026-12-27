@@ -70,7 +70,7 @@ import {
   KnowledgeSourceResult,
 } from './specs-knowledge.ts'
 import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
-import { RELAY_CODE, RELAY_SOURCE_KINDS, RelayGitHost } from './relay.ts'
+import { RELAY_CODE, RELAY_SOURCE_KINDS, RelayGitHost, RelaySourceRef, RelayTracker } from './relay.ts'
 
 export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'relay', 'jira_cloud', 'jira_datacenter', 'azure_devops', 'github_issues', 'gitlab_issues', 'figma', 'slack', 'teams', 'mcp'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
@@ -249,6 +249,11 @@ export const KNOWLEDGE_CONNECTION_PROBLEMS = [
   'relay_outdated',
   /** The relay's own file does not list the host of what it is to read, so it calls nothing there. */
   'host_not_listed',
+  /** Of a Jira that a relay reaches: the relay's file does not name it any more, or lets nothing be changed in the project. */
+  'not_on_relay',
+  'relay_writes_off',
+  /** The same: that Jira refuses what the relay signs in with, which is in the relay's file. */
+  'relay_credential_refused',
 ] as const
 export type KnowledgeConnectionProblem = (typeof KNOWLEDGE_CONNECTION_PROBLEMS)[number]
 
@@ -308,6 +313,10 @@ const ExpiresAt = Timestamp.nullable().optional()
  */
 const AcceptExcess = z.boolean().optional()
 
+/** What a relay's file names, by the relay's connection and the file's own word for it. */
+export const ThroughRelay = z.strictObject({ connectionId: Id, source: RelaySourceRef })
+export type ThroughRelay = z.infer<typeof ThroughRelay>
+
 export const KnowledgeConnectionCreateBody = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('sharepoint'), name: ConnectionName, tenant: Tenant, clientId: ClientId, credential: SharePointCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
   /** The service account's shared drives are the ones that can be chosen from, so none is named here. */
@@ -320,8 +329,18 @@ export const KnowledgeConnectionCreateBody = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('notion'), name: ConnectionName, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, acceptExcessRights: AcceptExcess }),
   /** `https://<site>.atlassian.net`. `places`: the only Jira projects that may be read; none: each one the account sees. */
   z.strictObject({ kind: z.literal('jira_cloud'), name: ConnectionName, address: Address, credential: ConfluenceCloudCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
-  /** The base address of the customer's own Jira; a path is kept. */
-  z.strictObject({ kind: z.literal('jira_datacenter'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
+  /**
+   * The base address of the customer's own Jira; a path is kept. One inside their network, which we cannot call, is given by the relay
+   * that reaches it instead (`relay`): the relay's file has its address and its token.
+   */
+  z
+    .strictObject({ kind: z.literal('jira_datacenter'), name: ConnectionName, address: Address.optional(), credential: ConfluenceDataCenterCredential.optional(), relay: ThroughRelay.optional(), credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess })
+    .superRefine(({ relay, ...given }, ctx) => {
+      for (const path of ['address', 'credential'] as const) {
+        if ((given[path] !== undefined) === (relay !== undefined)) ctx.addIssue({ code: 'custom', path: [path], message: relay ? "is in the relay's own file" : 'is needed' })
+      }
+      if (relay && given.credentialExpiresAt) ctx.addIssue({ code: 'custom', path: ['credentialExpiresAt'], message: "is that of a token, which is in the relay's own file" })
+    }),
   /** `https://dev.azure.com/<organisation>`. The tenant and the app are given with a secret or a certificate, and only then. */
   z
     .strictObject({ kind: z.literal('azure_devops'), name: ConnectionName, address: Address, tenant: Tenant.optional(), clientId: ClientId.optional(), credential: AzureBoardsCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess })
@@ -439,6 +458,8 @@ export const KnowledgeRelay = z.strictObject({
   refused: z.strictObject({ at: Timestamp, source: z.string().max(100), reason: z.string().max(60) }).nullable(),
   /** RPO-9: the Git servers that its file names, which are connected on the Git settings page. */
   gitServers: z.array(RelayGitHost.pick({ ref: true, kind: true, name: true, address: true, problem: true })).max(20).optional(),
+  /** The Jiras that its file names; each is connected as a connection of its own (`through`). */
+  trackers: z.array(RelayTracker).max(20).optional(),
 })
 export type KnowledgeRelay = z.infer<typeof KnowledgeRelay>
 /** The code works once, and only until then. The one before does not work any more. */
@@ -505,6 +526,8 @@ export const KnowledgeConnection = z.strictObject({
   responsible: z.strictObject({ userId: Id, name: z.string().max(200).nullable() }).nullable(),
   /** SRC-10: of a relay only. */
   relay: KnowledgeRelay.optional(),
+  /** Of a Jira inside the customer's network: the relay that reaches it. */
+  through: ThroughRelay.optional(),
   /** Of an MCP server only: what it can do, as the last check found it. */
   tools: z.array(KnowledgeConnectionTool).max(KNOWLEDGE_CONNECTION_LIMITS.tools).optional(),
   /** Of one where each person signs in: whether the reader did, and how many people are signed in now. */

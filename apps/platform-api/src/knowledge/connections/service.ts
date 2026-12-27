@@ -25,6 +25,8 @@
  *   paused, resumed, kept and deleted with it in the same way, and counted as its sources and files.
  * - **A relay** (SRC-10, ../../relay): nothing is called from here. Its connection is made with a name and waits for a program to
  *   be paired; a check says what the program said last.
+ * - **A Jira behind a relay** (../../relay/tracker.ts): the relay's file has its address and its token, so there is no credential to
+ *   change, and each check takes the address from there.
  * - **Slack and Microsoft Teams** (SRC-13): what is copied are the threads that people save there (../threads). Slack's token is of one
  *   workspace, which stays the connection's, and so does the app of a bot in Teams.
  * - **Figma** (DSI-5): what is read are the files that projects chose and the frames in them (../../specs/frames). A paused
@@ -51,6 +53,7 @@ import {
   type KnowledgeConnectionValidityBody,
   type KnowledgeValidityColumns,
   type KnowledgeConnectionUpdateBody,
+  type ThroughRelay,
   writesNeedlessly,
 } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
@@ -60,7 +63,8 @@ import { requireUnchanged } from '../../http/unchanged.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { RelayPort } from '../../relay/service.ts'
-import { foundOf, insertRelay, RELAY_CONFIG, relayOfConnection } from '../../relay/store.ts'
+import { foundOf, insertRelay, RELAY_CONFIG, relayOfConnection, relayProblem } from '../../relay/store.ts'
+import { THROUGH_RELAY_MS, viaTracker } from '../../relay/tracker.ts'
 import { letTrackersGo, pauseTrackersOf, resumeTrackersOf } from '../../trackers/of-connection.ts'
 import { countFilesOf, filesDueOf, letFilesGo } from '../../specs/frames/of-connection.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
@@ -170,8 +174,9 @@ async function record<V extends Verb>(deps: Pick<ConnectionDeps, 'auditSink'>, c
 
 // ── refusals ─────────────────────────────────────────────────────────────────
 
-/** The field of the form a problem is about. */
-function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem): string {
+/** The field of the form a problem is about. `through`: a relay has the address and the token, so its form has neither. */
+function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem, through = false): string {
+  if (through && problem.code !== 'place_invalid' && problem.code !== 'places_closed') return 'relay'
   // its form has a name and a key
   if (kind === 'google_drive') return 'credential.serviceAccountKey'
   if (kind === 'notion' || kind === 'slack') return 'credential'
@@ -221,7 +226,7 @@ function requireScopes(kind: KnowledgeConnectionKind, found: Checked): void {
 }
 
 /** Runs `work`; what the document system or the input refuses is told, audited, and stored nowhere. */
-async function orRefused<T>(deps: ConnectionDeps, caller: ConnectionCaller, about: { kind: KnowledgeConnectionKind; operation: 'create' | 'places' | 'credential'; connectionId?: string }, work: () => Promise<T>): Promise<T> {
+async function orRefused<T>(deps: ConnectionDeps, caller: ConnectionCaller, about: { kind: KnowledgeConnectionKind; operation: 'create' | 'places' | 'credential'; connectionId?: string; through?: boolean }, work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (err) {
@@ -229,7 +234,7 @@ async function orRefused<T>(deps: ConnectionDeps, caller: ConnectionCaller, abou
     deps.logger.info('Knowledge connection refused', { event: 'knowledge.connection_refused', org_id: caller.orgId, kind: about.kind, reason: err.code, operation: about.operation, ...(about.connectionId ? { connection_id: about.connectionId } : {}) })
     if (err.code === 'address_private') deps.logger.warn('Knowledge connection refused by the address rules', { event: 'knowledge.connection_ssrf_refused', org_id: caller.orgId, kind: about.kind, range: err.detail ?? 'unknown' })
     await record(deps, caller, 'specs.knowledge.connection_refused', about.connectionId ?? null, { kind: about.kind, reason: err.code, operation: about.operation })
-    throw refusal(about.kind, err)
+    throw refusal(about.kind, err, fieldOf(about.kind, err, about.through))
   }
 }
 
@@ -248,8 +253,24 @@ const rulesFor = (deps: ConnectionDeps, kind: KnowledgeConnectionKind): { rules?
   const rules = (kind === 'azure_devops' ? deps.azureFetchRules : undefined) ?? deps.fetchRules
   return rules ? { rules } : {}
 }
-const sessionOf = (deps: ConnectionDeps, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential, signal?: AbortSignal): ConnectionSession =>
-  openSession(kind, config, credential, { version: deps.version, now: deps.now, ...(signal ? { signal } : {}), ...rulesFor(deps, kind) })
+const sessionOf = (deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential, signal?: AbortSignal): ConnectionSession =>
+  openSession(kind, config, credential, {
+    version: deps.version,
+    now: deps.now,
+    ...(signal ? { signal } : {}),
+    ...(config.relay ? { rules: { via: viaTracker(deps.relays, orgId, config.relay, config.address!), timeoutMs: THROUGH_RELAY_MS } } : rulesFor(deps, kind)),
+  })
+
+/** Where the Jira is that the relay reaches, as its file says it now. */
+async function addressThrough(deps: ConnectionDeps, orgId: string, { connectionId, source }: ThroughRelay): Promise<string> {
+  if (!deps.relays?.enabled(orgId)) throw new ConnectionProblem('unreachable', 'Relays are turned off for now.')
+  const relay = await deps.db.withOrg(orgId, (tx) => relayOfConnection(tx, connectionId), { name: 'knowledge.connections.through' })
+  const problem = relay ? relayProblem(relay, deps.now()) : 'relay_unpaired'
+  if (problem === 'relay_unpaired' || problem === 'relay_away' || problem === 'relay_outdated') throw new ConnectionProblem(problem, 'The relay does not answer now.')
+  const jira = relay!.trackers.find((t) => t.ref === source)
+  if (!jira) throw new ConnectionProblem('not_on_relay', 'The file of the relay does not name this Jira.')
+  return baseAddressOf('jira_datacenter', jira.address)
+}
 
 /** What a check found, and (SRC-9) whether the credential is of a person's own account; undefined when nobody can say. */
 type Checked = Omit<CheckResult, 'accountAddress'> & { ownAccount?: boolean }
@@ -263,7 +284,7 @@ async function check(deps: ConnectionDeps, orgId: string, kind: KnowledgeConnect
     })
     return { places: [], missingRights: [], excessRights: [], problem: null }
   }
-  const { accountAddress, ...found } = await checkConnection(sessionOf(deps, kind, config, credential, AbortSignal.timeout(CHECK_TIMEOUT_MS))).catch((err: unknown) => {
+  const { accountAddress, ...found } = await checkConnection(sessionOf(deps, orgId, kind, config, credential, AbortSignal.timeout(CHECK_TIMEOUT_MS))).catch((err: unknown) => {
     throw problemOf(err)
   })
   const own = isOwnAccount(kind, credential)
@@ -295,11 +316,11 @@ export function endOf(kind: KnowledgeConnectionKind | null, credential: Connecti
 type GivenCredential = KnowledgeConnectionCredentialBody['credential']
 
 /** `credential` has the shape of the connection's kind (a union in the contract, so checked here). `app`: an app reads in Azure DevOps, and no token. */
-function requireCredentialOf(kind: KnowledgeConnectionKind, credential: GivenCredential, app: boolean): void {
+function requireCredentialOf({ kind, config }: Pick<ConnectionRow, 'kind' | 'config'>, credential: GivenCredential, app: boolean): void {
   const given = credential as Partial<Record<'token' | 'email' | 'organisationKey' | 'signingSecret' | 'header', string>>
   const token = kind === 'slack' ? given.signingSecret !== undefined : given.token !== undefined && given.signingSecret === undefined && given.header === undefined && (isCloud(kind) || given.email === undefined) && (kind === 'confluence_cloud' || given.organisationKey === undefined)
-  // SRC-10: what a relay signs in with is on it, and never here
-  if (kind === 'relay') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is kept on the relay, in its own file' }] })
+  // SRC-10: what a relay signs in with is on it, and never here; the same for a Jira that it reaches
+  if (kind === 'relay' || config.relay) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is kept on the relay, in its own file' }] })
   const wanted = kind === 'mcp' && ('open' in credential || 'people' in credential || 'header' in credential) ? true : kind === 'sharepoint' || kind === 'teams' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of connection' }] })
 }
@@ -310,8 +331,10 @@ const credentialFrom = (given: GivenCredential): ConnectionCredential => ('servi
 /** What of a connection's settings the credential says itself. */
 const saidBy = (credential: ConnectionCredential): Pick<ConnectionConfig, 'credential' | 'account'> => ({ credential: credentialKindOf(credential), ...('account' in credential ? { account: credential.account } : {}) })
 
-/** One that is called from here. */
+/** One with an address and a credential of its own. */
 type CalledCreateBody = Exclude<KnowledgeConnectionCreateBody, { kind: 'relay' }>
+/** The relay that a new connection goes through; null: it is called from here. */
+const throughOf = (body: CalledCreateBody): ThroughRelay | null => (body.kind === 'jira_datacenter' ? (body.relay ?? null) : null)
 
 /** Where a new connection leads to. */
 function targetOf(body: CalledCreateBody): Partial<ConnectionConfig> {
@@ -320,11 +343,11 @@ function targetOf(body: CalledCreateBody): Partial<ConnectionConfig> {
   if (body.kind === 'github_issues') return { address: githubOwnerAddressOf(body.address) }
   if (body.kind === 'gitlab_issues') return { address: gitlabAddressOf(body.address) }
   if (body.kind === 'mcp') return { address: mcpAddressOf(body.address) }
-  return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' || body.kind === 'slack' ? {} : { address: baseAddressOf(body.kind, body.address) }
+  return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' || body.kind === 'slack' ? {} : { address: baseAddressOf(body.kind, body.address!) }
 }
 
-/** Where the connection leads to, as only a check can tell: Atlassian's id of the site, the workspace in Slack with its address, the tenant of Teams, and where the people of an MCP server sign in. */
-const learnedBy = ({ cloudId, workspaceId, address, signIn }: ConnectionConfig): Partial<ConnectionConfig> => ({ ...(signIn ? { signIn } : {}), ...(cloudId ? { cloudId } : {}), ...(workspaceId ? { workspaceId, ...(address ? { address } : {}) } : {}) })
+/** Where the connection leads to, as only a check can tell: Atlassian's id of the site, the workspace in Slack with its address, the tenant of Teams, where the people of an MCP server sign in, and the address that a relay's file says now. */
+const learnedBy = ({ cloudId, workspaceId, address, signIn, relay }: ConnectionConfig): Partial<ConnectionConfig> => ({ ...(signIn ? { signIn } : {}), ...(cloudId ? { cloudId } : {}), ...(workspaceId ? { workspaceId, ...(address ? { address } : {}) } : {}), ...(relay && address ? { address } : {}) })
 
 /** The places of the connection once a check found these. */
 const placesAfter = (kind: KnowledgeConnectionKind, chosen: readonly StoredPlace[], found: readonly StoredPlace[]): StoredPlace[] => (findsPlaces(kind) ? [...found] : mergePlaces(chosen, found))
@@ -353,9 +376,11 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   await deps.db.withOrg(caller.orgId, (tx) => requireRoom(tx, body.name, ctx), { name: 'knowledge.connections.room' })
   if (body.kind === 'relay') return createRelay(deps, ctx, caller, body.name)
   requireSystems(deps, caller.orgId, body.kind)
-  const made = await orRefused(deps, caller, { kind: body.kind, operation: 'create' }, async () => {
-    const entered = credentialFrom(body.credential)
-    const config: ConnectionConfig = { ...targetOf(body), ...saidBy(entered), places: 'places' in body ? placesOf(body.kind, body.places) : [] }
+  const relay = throughOf(body)
+  if (relay) requireRelays(deps, caller.orgId)
+  const made = await orRefused(deps, caller, { kind: body.kind, operation: 'create', through: relay !== null }, async () => {
+    const entered: ConnectionCredential = relay ? { relay: true } : credentialFrom(body.credential!)
+    const config: ConnectionConfig = { ...(relay ? { relay, address: await addressThrough(deps, caller.orgId, relay) } : targetOf(body)), ...saidBy(entered), places: 'places' in body ? placesOf(body.kind, body.places) : [] }
     const expiresAt = endOf(body.kind, entered, body.credentialExpiresAt, deps.now())
     const found = await check(deps, caller.orgId, body.kind, config, entered)
     requireScopes(body.kind, found)
@@ -380,9 +405,13 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   return connectionJson(row, deps.now())
 }
 
+function requireRelays(deps: ConnectionDeps, orgId: string): void {
+  if (!deps.relays?.enabled(orgId)) throw new ApiError('feature_disabled', 'Relays are turned off for now.', { details: { flag: 'specs.knowledge_relay' } })
+}
+
 /** SRC-10: a connection that waits for the customer's relay. Nothing is called, and there is no credential to keep. */
 async function createRelay(deps: ConnectionDeps, ctx: Pick<KnowledgeContext, 'onLimit'>, caller: ConnectionCaller, name: string): Promise<KnowledgeConnection> {
-  if (!deps.relays?.enabled(caller.orgId)) throw new ApiError('feature_disabled', 'Relays are turned off for now.', { details: { flag: 'specs.knowledge_relay' } })
+  requireRelays(deps, caller.orgId)
   const id = Bun.randomUUIDv7()
   const row = await deps.db.withOrg(
     caller.orgId,
@@ -452,6 +481,7 @@ async function look(deps: ConnectionDeps, orgId: string, row: ConnectionRow, cre
   }
   try {
     if (row.credentialExpiresAt && row.credentialExpiresAt.getTime() <= deps.now()) return { config, places: null, problem: 'credential_expired' }
+    if (config.relay) config.address = await addressThrough(deps, orgId, config.relay)
     const found = await check(deps, orgId, row.kind, config, credential)
     return { config, ...found }
   } catch (err) {
@@ -483,7 +513,7 @@ export async function updateConnection(deps: ConnectionDeps, caller: ConnectionC
   const { row, credential, mark } = await loaded(deps, caller.orgId, id)
   if (body.tools !== undefined && row.kind !== 'mcp') throw new ApiError('validation_failed', undefined, { details: [{ path: 'tools', message: 'are those of an MCP server' }] })
   if (body.places !== undefined && findsPlaces(row.kind)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'places', message: 'are those the account is a member of' }] })
-  const chosen = body.places === undefined ? null : await orRefused(deps, caller, { kind: row.kind, operation: 'places', connectionId: id }, async () => mergePlaces(placesOf(row.kind, body.places!), row.config.places))
+  const chosen = body.places === undefined ? null : await orRefused(deps, caller, { kind: row.kind, operation: 'places', connectionId: id, through: row.config.relay !== undefined }, async () => mergePlaces(placesOf(row.kind, body.places!), row.config.places))
   const known = new Set(row.config.places.map((p) => p.ref.toLowerCase()))
   const isNew = chosen !== null && (chosen.length !== known.size || chosen.some((p) => !known.has(p.ref.toLowerCase())))
   const found = isNew && row.state !== 'paused' ? await look(deps, caller.orgId, { ...row, config: { ...row.config, places: chosen } }, credential) : null
@@ -606,7 +636,7 @@ async function lostBy(deps: ConnectionDeps, orgId: string, row: ConnectionRow, s
 export async function changeCredential(deps: ConnectionDeps, caller: ConnectionCaller, id: string, body: KnowledgeConnectionCredentialBody): Promise<KnowledgeConnection> {
   const { row } = await loaded(deps, caller.orgId, id)
   const app = row.kind === 'azure_devops' && row.config.clientId !== undefined
-  requireCredentialOf(row.kind, body.credential, app)
+  requireCredentialOf(row, body.credential, app)
   requireSystems(deps, caller.orgId, row.kind)
   if (body.clientId !== undefined && row.kind !== 'sharepoint' && !app) throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: row.kind === 'teams' ? 'stays, because the app in Teams names it' : 'is only for an app of Microsoft Entra ID' }] })
   const made = await orRefused(deps, caller, { kind: row.kind, operation: 'credential', connectionId: id }, async () => {
@@ -616,7 +646,7 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
     const found = await check(deps, caller.orgId, row.kind, config, entered)
     requireScopes(row.kind, found)
     const credential = await madeKnown(deps, config, entered)
-    const lost = await lostBy(deps, caller.orgId, row, sessionOf(deps, row.kind, config, credential, AbortSignal.timeout(CHECK_TIMEOUT_MS)), found.places)
+    const lost = await lostBy(deps, caller.orgId, row, sessionOf(deps, caller.orgId, row.kind, config, credential, AbortSignal.timeout(CHECK_TIMEOUT_MS)), found.places)
     if (lost.length > 0) throw new ConnectionProblem('places_closed', `With this credential we could not read what is read now: ${lost.map((p) => p.name ?? p.ref).join(', ').slice(0, 500)}. Nothing was changed.`)
     return { credential, config, expiresAt, ...found }
   })
@@ -755,7 +785,7 @@ export async function openConnection(deps: ConnectionDeps, orgId: string, connec
   if (!deps.enabled(orgId)) throw new ConnectionProblem('unreachable', 'Connections are turned off for now.')
   const found = await loaded(deps, orgId, connectionId).catch(nullWhenGone)
   if (!found || (found.row.state === 'paused' && !evenPaused)) throw new ConnectionProblem('credential_refused', 'There is no connection to read with.')
-  return sessionFor(deps, found, signal)
+  return sessionFor(deps, orgId, found, signal)
 }
 
 /**
@@ -766,12 +796,12 @@ export async function openConnectionWith(deps: ConnectionDeps, orgId: string, co
   if (!deps.enabled(orgId)) throw new ConnectionProblem('unreachable', 'Connections are turned off for now.')
   const row = await deps.db.withOrg(orgId, (tx) => findConnection(tx, connectionId), { name: 'knowledge.connections.with' })
   if (!row || row.state === 'paused') throw new ConnectionProblem('credential_refused', 'There is no connection to write with.')
-  return sessionFor(deps, { row: { ...row, credentialExpiresAt: given.expiresAt }, credential: given.credential }, signal)
+  return sessionFor(deps, orgId, { row: { ...row, credentialExpiresAt: given.expiresAt }, credential: given.credential }, signal)
 }
 
-function sessionFor(deps: ConnectionDeps, { row, credential }: { row: ConnectionRow; credential: ConnectionCredential }, signal?: AbortSignal): ConnectionSession {
+function sessionFor(deps: ConnectionDeps, orgId: string, { row, credential }: { row: ConnectionRow; credential: ConnectionCredential }, signal?: AbortSignal): ConnectionSession {
   if (row.credentialExpiresAt && row.credentialExpiresAt.getTime() <= deps.now()) throw new ConnectionProblem('credential_expired', 'The credential of the connection has ended.')
-  return sessionOf(deps, row.kind, row.config, credential, signal)
+  return sessionOf(deps, orgId, row.kind, row.config, credential, signal)
 }
 
 /** The same for a person who chooses in the document system (choose.ts): 404 without the connection, 409 while it is paused. */
@@ -779,7 +809,7 @@ export async function connectionToRead(deps: ConnectionDeps, orgId: string, conn
   if (!deps.enabled(orgId)) throw new ConnectionProblem('unreachable', 'Connections are turned off for now.')
   const found = await loaded(deps, orgId, connectionId)
   if (found.row.state === 'paused') throw paused()
-  return sessionFor(deps, found, signal)
+  return sessionFor(deps, orgId, found, signal)
 }
 
 /**

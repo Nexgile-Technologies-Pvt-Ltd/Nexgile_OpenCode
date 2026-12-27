@@ -82,6 +82,7 @@ export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnec
     address: row.config.address ?? null,
     account: row.config.account ?? null,
     credential: row.config.credential,
+    ...(row.config.relay ? { through: row.config.relay } : {}),
     credentialExpiresAt: row.credentialExpiresAt?.toISOString() ?? null,
     places: row.config.places.map(({ ref, name, access, writable, readers, tooStrong, system, problem }) => ({ ref, name, access, writable: writable ?? false, ...(readers ? { readers } : {}), ...(tooStrong ? { tooStrong } : {}), ...(system ? { system } : {}), ...(problem ? { problem } : {}) })),
     missingRights: row.config.missingRights ?? [],
