@@ -75,6 +75,44 @@ describe('setExtraRemoteHosts (RUN-19: the cloud runner\'s GitLab connections)',
   })
 })
 
+describe('setExtraRemoteHosts: two servers on one host name (#1839)', () => {
+  afterEach(() => setExtraRemoteHosts(null))
+
+  it('a remote on another port than the connected GitLab is not its project: it reads as a repository of GitHub', () => {
+    // the local stack: the made-up GitHub on port 4110, the made-up GitLab on 4111, one host name
+    setExtraRemoteHosts([{ host: 'host.docker.internal', ports: ['4111'], pathPrefix: '', kind: 'gitlab' }])
+    expect(parseRemoteUrl('http://host.docker.internal:4110/open-data-office/magda.git')).toEqual({ host: 'host.docker.internal', owner: 'open-data-office', repo: 'magda' })
+    expect(otherHostName('http://host.docker.internal:4110/open-data-office/magda.git')).toBeNull()
+    expect(parseRemoteUrl('http://host.docker.internal:4111/open-data-office/tools/site.git')).toEqual({ host: 'host.docker.internal', owner: 'open-data-office/tools', repo: 'site', kind: 'gitlab' })
+    expect(otherHostName('http://host.docker.internal:4111/open-data-office/site.git')).toBe('GitLab')
+    // without a port the remote is on the protocol's own, which this connection does not have
+    expect(parseRemoteUrl('https://host.docker.internal/open-data-office/magda.git')).toEqual({ host: 'host.docker.internal', owner: 'open-data-office', repo: 'magda' })
+  })
+
+  it('the protocol\'s own port is written or left out; an SSH remote says nothing about the web port', () => {
+    setExtraRemoteHosts([{ host: 'git.example.com', ports: [''], pathPrefix: '', kind: 'gitlab' }])
+    const project = { host: 'git.example.com', owner: 'team/sub', repo: 'app', kind: 'gitlab' as const }
+    for (const url of ['https://git.example.com/team/sub/app.git', 'https://git.example.com:443/team/sub/app.git', 'http://git.example.com:80/team/sub/app.git', 'git@git.example.com:team/sub/app.git', 'ssh://git@git.example.com:2222/team/sub/app.git']) {
+      expect(parseRemoteUrl(url), url).toEqual(project)
+    }
+    // GitHub Enterprise Server of the same company on port 8443
+    expect(parseRemoteUrl('https://git.example.com:8443/team/app.git')).toEqual({ host: 'git.example.com', owner: 'team', repo: 'app' })
+    expect(parseRemoteUrl('https://git.example.com:8443/team/sub/app.git')).toBeNull()
+  })
+
+  it('a connection that is reached on two ports has both; Azure DevOps and Bitbucket follow the same rule', () => {
+    setExtraRemoteHosts([
+      { host: 'git.example.com', ports: ['', '8443'], pathPrefix: '', kind: 'gitlab' },
+      { host: 'code.example.com', ports: ['7990'], pathPrefix: 'bitbucket', kind: 'bitbucket' },
+    ])
+    expect(parseRemoteUrl('https://git.example.com:8443/team/sub/app.git')?.kind).toBe('gitlab')
+    expect(parseRemoteUrl('https://git.example.com/team/sub/app.git')?.kind).toBe('gitlab')
+    expect(parseRemoteUrl('https://git.example.com:9000/team/app.git')).toEqual({ host: 'git.example.com', owner: 'team', repo: 'app' })
+    expect(parseRemoteUrl('https://code.example.com:7990/bitbucket/scm/pay/shop.git')).toEqual({ host: 'code.example.com', owner: 'pay', repo: 'shop', kind: 'bitbucket' })
+    expect(parseRemoteUrl('https://code.example.com:8443/bitbucket/scm/pay/shop.git')?.kind).toBeUndefined()
+  })
+})
+
 describe('setExtraRemoteHosts (RPO-3.3: Azure DevOps)', () => {
   afterEach(() => setExtraRemoteHosts(null))
   const azure = { host: 'dev.azure.com', pathPrefix: 'Contoso', kind: 'azure_devops' as const }

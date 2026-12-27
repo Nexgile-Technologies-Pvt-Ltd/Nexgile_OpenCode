@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { GitCredentialsResponse, GitTokenCredential } from '@nexgile/platform-client/internal'
 import { clearSecretValues, setLogWriters } from '../../log.ts'
 import { PlatformApiError, type PlatformApi } from '../../platform-api.ts'
-import { GitHostTokens, HOST_TOKENS_UNAVAILABLE_MESSAGE, hostTokenOf, isHostTokenCredential, MAX_BACKOFF_MS, pathSegments, type HostToken } from '../host-tokens.ts'
+import { GitHostTokens, HOST_TOKENS_UNAVAILABLE_MESSAGE, hostTokenOf, isHostTokenCredential, MAX_BACKOFF_MS, pathSegments, webPortsOf, type HostToken } from '../host-tokens.ts'
 
 const lines: string[] = []
 let restore: () => void
@@ -108,6 +108,17 @@ function bitbucket(extra: Partial<GitTokenCredential> = {}): GitTokenCredential 
   }
 }
 const bitbucketServer = (extra: Partial<GitTokenCredential> = {}) => bitbucket({ host: 'code.example.com:8443', baseUrl: 'https://code.example.com:8443/bitbucket', repositories: ['PAY/shop', '~ada/notes'], ...extra })
+
+describe('webPortsOf (#1839)', () => {
+  test('the ports a remote of the connection can have: its own, and the one of the address people use', () => {
+    // the local stack's made-up GitLab, beside a made-up GitHub on the same host name and port 4110
+    expect(webPortsOf(hostTokenOf(gitlab({ host: 'host.docker.internal:4111', baseUrl: 'http://host.docker.internal:4111' }), true)!)).toEqual(['4111'])
+    expect(webPortsOf(hostTokenOf(gitlab(), false)!)).toEqual([''])
+    expect(webPortsOf(hostTokenOf(gitlab({ host: 'git.example.com', baseUrl: 'https://git.example.com:443/gitlab' }), false)!)).toEqual([''])
+    // a server behind a relay: people's address has another port than the one the runner calls
+    expect(webPortsOf(hostTokenOf(gitlab({ host: 'relay.example.com:8443', baseUrl: 'https://relay.example.com:8443', webUrl: 'https://git.corp.example' }), false)!).sort()).toEqual(['', '8443'])
+  })
+})
 
 describe('pathSegments and hostTokenOf', () => {
   test('a plain path is split and loses .git; anything else is refused', () => {

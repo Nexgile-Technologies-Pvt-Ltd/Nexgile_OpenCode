@@ -27,6 +27,11 @@ export interface RepoCoordinates {
 export interface ExtraRemoteHost {
   /** Lower-cased host name without the port, as `parseRemoteUrl` gives it. */
   host: string
+  /**
+   * The ports of the server's HTTP(S) addresses, `''` for the protocol's own (#1839). An HTTP(S) remote with another port is
+   * not this server's: a GitHub server can have the same host name. Absent: any port.
+   */
+  ports?: readonly string[]
   /** The server's sub-path, without leading or trailing slash (`''` at the root); on Azure DevOps the organisation, on Bitbucket Cloud the workspace. */
   pathPrefix: string
   kind: ExtraHostKind
@@ -42,38 +47,48 @@ let extraHosts: ExtraRemoteHost[] = []
  * Null clears them. The desktop never sets it.
  */
 export function setExtraRemoteHosts(hosts: ExtraRemoteHost[] | null): void {
-  extraHosts = (hosts ?? []).map(h => ({ host: h.host.toLowerCase(), pathPrefix: h.pathPrefix.replace(/^\/+|\/+$/g, ''), kind: h.kind }))
+  extraHosts = (hosts ?? []).map(h => ({ host: h.host.toLowerCase(), ...(h.ports ? { ports: [...h.ports] } : {}), pathPrefix: h.pathPrefix.replace(/^\/+|\/+$/g, ''), kind: h.kind }))
 }
 
 const ANY_SCP = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/)(\S+?)\/?$/
 const ANY_URL = /^(?:ssh|https?|git|git\+ssh):\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?\/(\S+?)\/?$/
 
-/** The host and the decoded path of an HTTPS remote (SSH ones of Azure DevOps and Bitbucket are not read: the runner has no key). */
-function webRemote(url: string): { host: string; path: string } | null {
-  const match = /^https?:\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?\/(\S+)$/i.exec(url)
+/** A web address's port as the connections name it: `''` when it is the protocol's own. */
+const webPort = (secure: boolean, port: string | undefined) => (!port || port === (secure ? '443' : '80') ? '' : port)
+
+/**
+ * The host, the port and the decoded path of an HTTPS remote (SSH ones of Azure DevOps and Bitbucket are not read: the
+ * runner has no key).
+ */
+function webRemote(url: string): { host: string; port: string; path: string } | null {
+  const match = /^http(s?):\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::(\d+))?\/(\S+)$/i.exec(url)
   if (!match) return null
   try {
-    return { host: match[1]!.toLowerCase(), path: decodeURIComponent(match[2]!) }
+    return { host: match[2]!.toLowerCase(), port: webPort(!!match[1], match[3]), path: decodeURIComponent(match[4]!) }
   } catch {
     return null
   }
 }
 
-const isConnected = (kind: ExtraHostKind, host: string, prefix: string) => extraHosts.some(e => e.kind === kind && e.host === host && e.pathPrefix.toLowerCase() === prefix.toLowerCase())
+/** Whether a remote on `port` can be the connection's: `null` is a remote that is no web address, whose port says nothing. */
+const onPort = (extra: ExtraRemoteHost, port: string | null) => port === null || !extra.ports || extra.ports.includes(port)
+
+const isConnected = (kind: ExtraHostKind, host: string, port: string, prefix: string) =>
+  extraHosts.some(e => e.kind === kind && e.host === host && onPort(e, port) && e.pathPrefix.toLowerCase() === prefix.toLowerCase())
 
 /** A remote of a connected organisation of Azure DevOps. */
-function parseAzure({ host, path }: { host: string; path: string }): RepoCoordinates | null {
+function parseAzure({ host, port, path }: { host: string; port: string; path: string }): RepoCoordinates | null {
   const at = azureAddressOf(path)
-  if (!at || at.pullRequest !== null || !isConnected('azure_devops', host, at.organisation)) return null
+  if (!at || at.pullRequest !== null || !isConnected('azure_devops', host, port, at.organisation)) return null
   return { host, owner: `${at.organisation}/${at.project}`, repo: at.repository, kind: 'azure_devops' }
 }
 
 /** A remote of a connected workspace of Bitbucket Cloud or of a connected Data Center server. */
-function parseBitbucket({ host, path }: { host: string; path: string }): RepoCoordinates | null {
+function parseBitbucket({ host, port, path }: { host: string; port: string; path: string }): RepoCoordinates | null {
   const at = bitbucketAddressOf(host, path)
   if (!at || at.pullRequest !== null) return null
   const [owner, repo] = at.fullName.split('/') as [string, string]
-  return isConnected('bitbucket', host, host === BITBUCKET_CLOUD_HOST ? owner : at.pathPrefix) ? { host, owner, repo, kind: 'bitbucket' } : null
+  return isConnected('bitbucket', host, port, host === BITBUCKET_CLOUD_HOST ? owner : at.pathPrefix) ? { host, owner, repo, kind: 'bitbucket' } : null
 }
 
 function parseExtra(url: string): RepoCoordinates | null {
@@ -87,7 +102,7 @@ function parseExtra(url: string): RepoCoordinates | null {
   const host = match[1]!.toLowerCase()
   const path = match[2]!.replace(/\.git$/i, '')
   for (const extra of extraHosts) {
-    if (extra.host !== host || extra.kind !== 'gitlab') continue
+    if (extra.host !== host || extra.kind !== 'gitlab' || !onPort(extra, web ? web.port : null)) continue
     let rest = path
     // An SSH remote names the project without the HTTPS sub-path
     if (extra.pathPrefix && !scp && !/^(?:ssh|git\+ssh):/i.test(url)) {

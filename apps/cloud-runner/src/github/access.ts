@@ -44,7 +44,7 @@ import { SUBMODULES_FEATURE } from './submodules.ts'
 import { writeRunnerGitConfig } from './gitconfig.ts'
 import { GitHubTokenBroker, type GitHubAccess } from './token-broker.ts'
 import { egressRefusal } from './egress-probe.ts'
-import { GitHostTokens, type HostToken } from '../gitlab/host-tokens.ts'
+import { GitHostTokens, webPortsOf, type HostToken } from '../gitlab/host-tokens.ts'
 import { GitLabClient } from '../gitlab/client.ts'
 import { azureRepositoryOf, azureRepositoryOfCoords, bitbucketRepositoryOf, bitbucketRepositoryOfCoords, gitLabProjectOf, gitLabProjectOfCoords, RunnerThreadGitHost } from '../gitlab/router.ts'
 import { watchedPrOf } from '../gitlab/map.ts'
@@ -174,7 +174,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
 
   /** RUN-19: the chat chip's watcher reads the remotes of the connections to GitLab, Azure DevOps and Bitbucket. */
   const remoteHosts = (h: GitHubHostHooks) =>
-    h.setExtraRemoteHosts(hostTokens.current().flatMap(e => (e.provider === 'generic' ? [] : [{ host: hostNameOf(e.host), pathPrefix: e.pathPrefix, kind: e.provider }])))
+    h.setExtraRemoteHosts(hostTokens.current().flatMap(e => (e.provider === 'generic' ? [] : [{ host: hostNameOf(e.host), ports: webPortsOf(e), pathPrefix: e.pathPrefix, kind: e.provider }])))
   const hostTokens: GitHostTokens = new GitHostTokens({
     api: opts.api,
     sessionToken: opts.sessionToken,
