@@ -320,13 +320,20 @@ const said = (text: string | null): string | null => (text === null || text.trim
 
 export function valueFor(value: VariantValue, index: VariantIndex, chosen: ReadonlyArray<string | null>): ValueFor {
   const left: VariantValueEntry[] = [];
+  /** How many dimensions the entry names that counts for a variant of the one open dimension. */
+  const counted = new Map<string, number>();
+  const oneOpen = chosen.filter((c) => c === null).length === 1;
   let whole: string | null | undefined;
   // more dimensions named win over fewer, then the one written first
-  for (const { entry, byDimension } of index.entries(value)) {
+  for (const { entry, byDimension, weight } of index.entries(value)) {
     if (byDimension.some((codes, d) => codes.length > 0 && chosen[d] !== null && !codes.includes(chosen[d]!))) continue;
     const open = chosen.includes(null) ? entry.codes.filter((c) => chosen[index.find(c)!.dimension] === null) : [];
-    if (open.length > 0) left.push({ codes: open, text: entry.text });
-    else {
+    if (open.length > 0) {
+      // the value that names more has won for these already: beside it, this one would read as a second value for them
+      const codes = oneOpen ? open.filter((c) => (counted.get(variantKey(c)) ?? weight) === weight) : open;
+      for (const c of codes) counted.set(variantKey(c), weight);
+      if (codes.length > 0) left.push({ codes, text: entry.text });
+    } else {
       whole = said(entry.text);
       break;
     }

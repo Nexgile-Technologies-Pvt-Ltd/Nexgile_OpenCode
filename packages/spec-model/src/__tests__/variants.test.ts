@@ -130,8 +130,17 @@ describe('for whom a rule holds', () => {
     expect(of('AT', 'BASIC')).toEqual({ text: '14' });
     expect(of('AT', 'PRO')).toEqual({ text: '20' });
     expect(of('FR')).toEqual({ left: { name: 'Days', base: '14', entries: [{ codes: ['PRO'], text: '20' }] } });
-    // for Germany alone: PRO's own 60 counts before the 30, and the 20 for PRO is written first
-    expect(of('DE')).toEqual({ left: { name: 'Days', base: '30', entries: [{ codes: ['PRO'], text: '60' }, { codes: ['PRO'], text: '20' }] } });
+    // for Germany alone: PRO's own 60 counts, so the 20 that PRO has elsewhere is not said beside it
+    expect(of('DE')).toEqual({ left: { name: 'Days', base: '30', entries: [{ codes: ['PRO'], text: '60' }] } });
+  });
+
+  test('the text for one of two lists never gives a variant of the other two values', () => {
+    const left = (line: string, code: string) => valueFor(readVariantValue(line)!, index, index.chosen([code])!);
+    // an entry for several keeps those that have no value of their own there
+    expect(left('_Value: Days: 14; PRO, BASIC: 20; DE, PRO: 60_', 'DE')).toEqual({ left: { name: 'Days', base: '14', entries: [{ codes: ['PRO'], text: '60' }, { codes: ['BASIC'], text: '20' }] } });
+    expect(left('_Value: Days: 14; PRO: 20; DE, pro: 60_', 'DE')).toEqual({ left: { name: 'Days', base: '14', entries: [{ codes: ['pro'], text: '60' }] } });
+    // nobody can tell which of these two counts: both stay, and the checks name them
+    expect(left('_Value: Days: 14; PRO: 20; PRO: 30_', 'DE')).toEqual({ left: { name: 'Days', base: '14', entries: [{ codes: ['PRO'], text: '20' }, { codes: ['PRO'], text: '30' }] } });
   });
 
   test('two of one dimension, or a code nobody has, are no choice', () => {
