@@ -24,7 +24,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock, ChevronDown, Forward, LogOut, Mail, MailOpen, Plug, SearchX, ShieldCheck, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
-import { ORG_ROLES, type InvitationSummary, type JoinRequest, type Member, type OrgRole, type PassOnResult } from '@nexgile/platform-client'
+import { ORG_ROLES, roleAllows, type InvitationSummary, type JoinRequest, type Member, type OrgRole, type PassOnResult, type RoleRequest } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { accountInitials } from '../../cloud/agents/new-workspace'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -56,6 +56,7 @@ import { useSettled } from '../components/use-settled'
 import { formatDate } from '../format'
 import { InvitePeople } from '../invite/InvitePeople'
 import { JoinRequests } from './JoinRequests'
+import { RoleRequests } from './RoleRequests'
 import { LastDayDialog } from './LastDayDialog'
 import { MemberRightsDialog } from './MemberRightsDialog'
 import { canInvite, extraRightsFor, inviterName, matchingMembers, mayEndMembership, mayGiveRights, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, MEMBERS_SEARCH_MAX, MEMBERS_SEARCH_WAIT_MS, sortInvitations, removeProblem, type ExtraRight, type MembersProblem } from './members-model'
@@ -127,6 +128,11 @@ export default function MembersPage() {
     deciding ? platform.call('orgs.joinRequests.list', { params: { orgId: org.orgId }, query: { limit: 25, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
   )
 
+  const givesRoles = roleAllows(org.role, 'member.role.update') && !org.personal
+  const [roleRequests, roleRequestList] = usePagedList<RoleRequest>(`role-requests:${org.orgId}:${givesRoles}`, cursor =>
+    givesRoles ? platform.call('orgs.roleRequests.list', { params: { orgId: org.orgId }, query: { limit: 25, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
+  )
+
   // Who sent an invitation may be on no page read so far, or not match the search: then everybody is read, once
   const [everybody, setEverybody] = useState<{ orgId: string; people: Member[] } | null>(null)
   const inviters = everybody?.orgId === org.orgId
@@ -148,6 +154,7 @@ export default function MembersPage() {
     requests.refresh()
     if (inviter) void invitationList.refresh()
     if (deciding) void joinRequestList.refresh()
+    if (givesRoles) void roleRequestList.refresh()
   }, MEMBERS_REFRESH_MS)
 
   // A link to `#invite` while the page is open is no route change; Back leads out of it again
@@ -386,6 +393,16 @@ export default function MembersPage() {
           setProblem(null)
           setNotice(said)
           if (letIn) void memberList.refresh()
+        }}
+      />
+      <RoleRequests
+        orgId={org.orgId}
+        requests={roleRequests}
+        list={roleRequestList}
+        onDecided={(said, given) => {
+          setProblem(null)
+          setNotice(said)
+          if (given) void memberList.refresh()
         }}
       />
       {requests.items.length > 0 && (

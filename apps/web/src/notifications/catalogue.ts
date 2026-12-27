@@ -31,7 +31,7 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.release.decided', 'studio.release.waits'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.release.decided', 'studio.release.waits'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not). */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean } | null | undefined): readonly T[] {
@@ -245,6 +245,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const domain = textOf(payload, 'domain')
     return domain ? { key: 'web.notifications.inbox.asksToJoin', values: { name: textOf(payload, 'personName') ?? somebody, domain } } : null
   },
+  'role_request.made': (payload, { somebody }) => ({ key: 'web.notifications.inbox.asksForRole', values: { name: personName(payload.personName, somebody) } }),
   'setup.handover_finished': (payload, { somebody }) => isStep(payload.step) ? { key: `web.notifications.inbox.stepDone.${payload.step}`, values: { name: personName(payload.personName, somebody) } } : null,
   'setup.handover_ending': (payload, { somebody, locale }) => {
     const date = day(typeof payload.expiresAt === 'string' ? payload.expiresAt.slice(0, 10) : null, locale)

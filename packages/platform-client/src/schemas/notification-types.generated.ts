@@ -20,6 +20,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'member.joined', category: 'organization', defaults: { inApp: true, email: false }, mandatory: false, titleKey: 'web.notifications.types.member.joined.title' },
   { type: 'join_request.made', category: 'organization', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.join_request.made.title' },
   { type: 'join_request.accepted', category: 'organization', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.join_request.accepted.title' },
+  { type: 'role_request.made', category: 'organization', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.role_request.made.title' },
+  { type: 'role_request.accepted', category: 'organization', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.role_request.accepted.title' },
   { type: 'guest.invitation_received', category: 'specs', defaults: { inApp: false, email: true }, mandatory: true, titleKey: 'web.notifications.types.guest.invitation_received.title' },
   { type: 'guest.questions', category: 'specs', defaults: { inApp: false, email: true }, mandatory: true, titleKey: 'web.notifications.types.guest.questions.title' },
   { type: 'guest.document_added', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.guest.document_added.title' },

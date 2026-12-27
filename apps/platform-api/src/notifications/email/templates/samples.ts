@@ -41,6 +41,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'setup.handover_ending': { handoverId: '0195d8a4-6c1e-7a00-8000-0000000000e1', step: 'git', personName: 'Kim Admin', opened: true, expiresAt: '2027-01-10T10:00:00.000Z' },
   'join_request.made': { requestId: '0195d8a4-6c1e-7a00-8000-0000000000e2', personName: 'Priya Rao', domain: 'acme.example' },
   'join_request.accepted': { requestId: '0195d8a4-6c1e-7a00-8000-0000000000e2', role: 'editor' },
+  'role_request.made': { requestId: '0195d8a4-6c1e-7a00-8000-0000000000e3', personName: 'Priya Rao' },
+  'role_request.accepted': { requestId: '0195d8a4-6c1e-7a00-8000-0000000000e3', role: 'editor' },
   'member.joined': { memberId: '0195d8a4-6c1e-7a00-8000-0000000000e1', memberName: 'Alex Kim', role: 'viewer' },
   'guest.invitation_received': {
     invitationId: '0195d8a4-6c1e-7a00-8000-0000000000d2',

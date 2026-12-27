@@ -13,7 +13,7 @@ import { useChatFiles } from '../../cloud/agents/use-chat-files'
 import { formatList } from '../../format'
 import { takeDraft } from '../../home/draft'
 import { StartLayout } from '../../home/StartLayout'
-import { Notice } from '../../pages/page-parts'
+import { AskForEditor } from '../../pages/AskForEditor'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -177,7 +177,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
     return (
       <StartLayout product="specs" title={t('specs.start.title')} line={t('specs.start.line')} heading={heading} aside={aside}>
         <div className="mt-7 grid gap-4">
-          <Notice tone="info">{t('specs.start.notAllowed')}</Notice>
+          <AskForEditor orgId={org.orgId} title={t('specs.start.notAllowed')} />
           <ShellLink href={specsHomePath(org.slug)} className="w-fit text-label font-medium text-accent underline underline-offset-2">{t('specs.start.toProjects')}</ShellLink>
         </div>
       </StartLayout>

@@ -510,4 +510,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.join_request.made.subject': 'team',
   'web.notifications.email.join_request.made.subject_anonymous': 'team',
   'web.notifications.types.join_request.accepted.description': 'organisations',
+  // who has a personal space is its owner, so nobody asks there for the role Editor
+  'web.notifications.email.role_request.accepted.action': 'team',
+  'web.notifications.email.role_request.accepted.subject': 'team',
+  'web.notifications.email.role_request.made.subject': 'team',
+  'web.notifications.email.role_request.made.subject_anonymous': 'team',
 }

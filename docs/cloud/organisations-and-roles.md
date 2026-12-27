@@ -401,6 +401,27 @@ The first page offers it, and so do the start page and the Home of a personal sp
 company was here, sees there that it is. Requests are deleted 7 days after they were decided on or ran out
 (`privacy.retention`).
 
+### Asking for the role Editor
+
+A viewer reads, and starts nothing of their own. Where they meet that (Home, the first page of Cowork, of Specs and of Studio) the
+app says who can change it and offers **Ask for the role Editor** (`orgs.roleRequest.get`, `.make`,
+`apps/platform-api/src/modules/role-requests/`, the table `role_requests`):
+
+- **Who can ask.** A member who is a viewer. They can add a line, such as what they want to work on. An editor or more gets
+  409 `not_needed`.
+- **A role from the company's directory.** When a [group](single-sign-on.md#roles-from-groups) gives the person their role, a role
+  given here would be gone at their next sign-in. The page names the group instead, for their IT, and asking answers 409
+  `role_from_group`.
+- **Who hears of it.** The owners and administrators, in the inbox and by one email for all who asked in ten minutes
+  (`role_request.made`), and on their Home, as one entry for everybody who waits. They decide on **Settings, Members**
+  (`orgs.roleRequests.list`, `.accept`, `.decline`), with the right to change roles (`member.role.update`), one by one or everybody
+  at once.
+- **Given.** The person is an editor at once, which the open page notices within a minute, and gets an email
+  (`role_request.accepted`). The log has `member.role_changed` as for any change of a role, and `role_request.accepted` beside it.
+- **Declined.** The person sees it where they asked and can ask again 7 days later. No email is sent.
+- **Nobody decides.** The request runs out after 30 days. One of somebody who is no viewer any more is not listed, and it goes with
+  the membership. Requests are deleted 7 days after they were decided on or ran out (`privacy.retention`).
+
 ### Rate limits
 
 | What | Limit |
@@ -408,6 +429,7 @@ company was here, sees there that it is. Requests are deleted 7 days after they 
 | Create an organisation | 10 an hour per person |
 | Invitations (create and resend) | 120 a minute per inviter; 50 an hour and 100 a day per organisation (counted after authorization, so outsiders cannot use up an organisation's budget). An organisation whose plan gives it more seats than the deployment's default sends as many in an hour as it has seats, and twice that in a day |
 | Ask to be let in | 20 an hour per person |
+| Ask for the role Editor | 20 an hour per person |
 | Read and decide on such requests | 120 a minute each per person |
 | Look up and accept an invitation | 20 per 10 minutes per person, 2,000 per 10 minutes per address |
 | Delete, transfer | 10 an hour per person |

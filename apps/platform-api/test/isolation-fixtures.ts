@@ -225,6 +225,19 @@ async function aHandover(ctx: TwoOrgContext): Promise<{ id: string; token: strin
   return { id, token }
 }
 
+/** An open request for the role Editor in A, of a viewer there. */
+async function aRoleRequest(ctx: TwoOrgContext): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const userId = Bun.randomUUIDv7()
+  const now = ctx.world.clock.now
+  await ctx.world.t.admin`insert into users (id, primary_email, email_verified) values (${userId}, ${uniqueEmail('viewer', 'a.test')}, true)`
+  await ctx.world.t.admin`insert into memberships (org_id, user_id, role) values (${ctx.orgA.id}, ${userId}, 'viewer')`
+  await ctx.world.t.admin`
+    insert into role_requests (id, org_id, user_id, created_at, expires_at)
+    values (${id}, ${ctx.orgA.id}, ${userId}, ${new Date(now)}, ${new Date(now + 30 * 86_400_000)})`
+  return id
+}
+
 /** An open request to be let into A, of somebody who is in no organisation. */
 async function aJoinRequest(ctx: TwoOrgContext): Promise<string> {
   const id = Bun.randomUUIDv7()
@@ -3951,6 +3964,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'orgs.joinRequests.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: [] }) },
   'orgs.joinRequests.accept': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), requestId: await aJoinRequest(ctx) }, body: { role: 'editor' } }, ids: [] }) },
   'orgs.joinRequests.decline': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), requestId: await aJoinRequest(ctx) } }, ids: [] }) },
+  'orgs.roleRequest.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.roleRequest.make': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: {} }, ids: [] }) },
+  'orgs.roleRequests.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: [] }) },
+  'orgs.roleRequests.accept': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), requestId: await aRoleRequest(ctx) } }, ids: [] }) },
+  'orgs.roleRequests.decline': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), requestId: await aRoleRequest(ctx) } }, ids: [] }) },
   'orgs.create': { setup: async () => ({ input: { body: { name: 'B side', slug: freshSlug() } }, ids: [], expect: 201 }) },
   'orgs.list': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'invitations.accept': {

@@ -17,6 +17,7 @@ import { gitConnectionHandlers } from './modules/git/connection-handlers.ts'
 import { companyHandlers } from './modules/company/handlers.ts'
 import { homeHandlers } from './modules/home/handlers.ts'
 import { joinRequestHandlers } from './modules/join-requests/handlers.ts'
+import { roleRequestHandlers } from './modules/role-requests/handlers.ts'
 import { setupHandoverHandlers } from './modules/setup-handovers/handlers.ts'
 import { healthHandlers } from './modules/health/handlers.ts'
 import { emailSignInHandlers } from './modules/identity/email-handlers.ts'
@@ -102,6 +103,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...orgHandlers(deps),
     ...companyHandlers(deps),
     ...joinRequestHandlers(deps),
+    ...roleRequestHandlers(deps),
     ...homeHandlers(deps),
     ...setupHandoverHandlers(deps),
     ...keyHandlers(deps),

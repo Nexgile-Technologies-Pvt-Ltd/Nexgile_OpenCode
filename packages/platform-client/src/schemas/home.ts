@@ -50,9 +50,11 @@ export const OrgHomeWaiting = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('questions'), at: Timestamp, ...ProjectFields, setId: Id, title: Title, waiting: z.number().int().min(1), dueOn: z.iso.date() }),
   /** An automation wants to use a tool that a person has to allow. */
   z.strictObject({ kind: z.literal('automation'), at: Timestamp, ...ProjectFields, automationId: Id, runId: Id, name: Name, tool: z.string().max(64), expiresAt: Timestamp }),
-  /** Somebody answered in a conversation of theirs on a document. */
   /** People who ask to be let in (for whoever may invite): how many, who has waited longest (`name` null: gave none), since when. */
   z.strictObject({ kind: z.literal('join_requests'), at: Timestamp, people: z.number().int().min(1), name: Name.nullable(), email: z.string().max(320) }),
+  /** Viewers who ask for the role Editor (for whoever may change roles), in the same way. */
+  z.strictObject({ kind: z.literal('role_requests'), at: Timestamp, people: z.number().int().min(1), name: Name.nullable(), email: z.string().max(320) }),
+  /** Somebody answered in a conversation of theirs on a document. */
   z.strictObject({ kind: z.literal('comments'), at: Timestamp, ...ProjectFields, specSlug: z.string().max(200).nullable(), documentKind: SpecDocumentKindSchema, documentName: Name.nullable(), title: Name, threads: z.number().int().min(1), threadId: Id }),
 ])
 

@@ -350,6 +350,9 @@ audit rows until retention or OPS-07 removes them.
 | `join_request.made` | `join_request` | `email_sha256` |  | Somebody whose confirmed address is at a domain of the organisation asked to be let in (the address is stored only as its SHA-256). |
 | `join_request.accepted` | `user` | `request_id`, `role` | `member.let_in` (org) | Somebody who had asked to be let in was made a member with this role. |
 | `join_request.declined` | `join_request` | `user_id` |  | Somebody who had asked to be let in was declined. They can ask again after 7 days. |
+| `role_request.made` | `role_request` | `role` |  | A viewer asked for the role Editor. |
+| `role_request.accepted` | `user` | `request_id`, `role` |  | A viewer who had asked for the role Editor got it; a `member.role_changed` row stands beside this one. |
+| `role_request.declined` | `role_request` | `user_id` |  | A viewer who had asked for the role Editor was declined. They can ask again after 7 days. |
 | `setup.handed_over` | `setup_handover` | `step`, `email_sha256`, `replaced_handover_id` |  | A step of the setup was handed over to a colleague for 7 days (the address is stored only as its SHA-256). |
 | `setup.handover_accepted` | `setup_handover` | `step` |  | The colleague opened the step that was handed over to them. |
 | `setup.handover_extended` | `setup_handover` | `step` |  | A colleague got 7 more days for a step of the setup, also after it had ended for them. Their link is a new one. |

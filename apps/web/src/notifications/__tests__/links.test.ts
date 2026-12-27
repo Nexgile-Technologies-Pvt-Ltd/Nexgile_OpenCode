@@ -37,6 +37,8 @@ describe('linkFor', () => {
     for (const type of ['setup.handover_finished', 'setup.handover_ending']) expect(linkFor(item(1, { type, payload: { step: 'git' } }), ORG)).toBe('/o/acme-dev/settings/setup')
     expect(linkFor(item(1, { type: 'join_request.made', payload: {} }), ORG)).toBe('/o/acme-dev/settings/members')
     expect(linkFor(item(1, { type: 'join_request.accepted', payload: {} }), ORG)).toBe('/o/acme-dev/home')
+    expect(linkFor(item(1, { type: 'role_request.made', payload: {} }), ORG)).toBe('/o/acme-dev/settings/members')
+    expect(linkFor(item(1, { type: 'role_request.accepted', payload: {} }), ORG)).toBe('/o/acme-dev/home')
     expect(linkFor(item(1, { type: 'member.access_ending', payload: { memberId: 'm' } }), ORG)).toBe('/o/acme-dev/settings/members')
     expect(linkFor(item(1, { type: 'git.token_invalid', payload: {} }), ORG)).toBe('/o/acme-dev/settings/git')
     expect(linkFor(item(1, { type: 'knowledge.connection_ending', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')

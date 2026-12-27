@@ -23,6 +23,7 @@ export const waitingId = (entry: OrgHomeWaitingEntry): string => {
     case 'automation': return `automation:${entry.runId}:${entry.at}`
     case 'comments': return `comments:${entry.threadId}`
     case 'join_requests': return 'join_requests'
+    case 'role_requests': return 'role_requests'
   }
 }
 

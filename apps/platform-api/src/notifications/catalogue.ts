@@ -402,6 +402,20 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ requestId: Id, role: Role }),
     defaults: { inApp: true, email: true },
   },
+  // A viewer asks for the role Editor (modules/role-requests/), and has it. Batched for the same reason.
+  'role_request.made': {
+    category: 'organization',
+    owner: 'PLT-04',
+    payload: z.strictObject({ requestId: Id, personName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+  },
+  'role_request.accepted': {
+    category: 'organization',
+    owner: 'PLT-04',
+    payload: z.strictObject({ requestId: Id, role: Role }),
+    defaults: { inApp: true, email: true },
+  },
   // SGN-2: guests. `invitation_received`: the link, to an address that may have no account yet; never a document's title,
   // nor the words of who invites (the page behind the link shows both to the invited person). `document_added`: a guest
   // was given another document or spec (`documents` of them, `documentId` the first). `invitation_accepted`: to who

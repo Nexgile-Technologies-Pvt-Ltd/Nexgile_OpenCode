@@ -218,6 +218,28 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'role_request.made': (data, ctx) => {
+    const subject: Msg = data.personName
+      ? { key: `${P}.role_request.made.subject`, params: { personName: data.personName, orgName: ctx.orgName } }
+      : { key: `${P}.role_request.made.subject_anonymous`, params: { orgName: ctx.orgName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.role_request.made.body` }],
+      action: { label: { key: `${P}.role_request.made.action` }, href: `${orgPath(ctx)}/settings/members` },
+      reason: reason(ctx),
+    }
+  },
+  'role_request.accepted': (data, ctx) => {
+    const subject: Msg = { key: `${P}.role_request.accepted.subject`, params: { orgName: ctx.orgName, role: String(ctx.t(roleMsg(data.role))) } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.role_request.accepted.body` }],
+      action: { label: { key: `${P}.role_request.accepted.action`, params: { orgName: ctx.orgName } }, href: `${orgPath(ctx)}/home` },
+      reason: reason(ctx),
+    }
+  },
   // SGN-2: the address may belong to somebody else, so nothing here says what the document is about
   'guest.invitation_received': (data, ctx) => {
     // SGN-10: a role on a whole project is no single document

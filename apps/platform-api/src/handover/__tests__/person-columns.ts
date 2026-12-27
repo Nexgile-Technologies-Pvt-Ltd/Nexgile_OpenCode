@@ -92,6 +92,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'handover_things.changed_by',
     'join_requests.decided_by',
     'join_requests.user_id',
+    'role_requests.decided_by',
+    'role_requests.user_id',
     'setup_handovers.accepted_by',
     'setup_handovers.handed_by',
     'invitations.accepted_by',

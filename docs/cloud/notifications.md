@@ -42,6 +42,8 @@ an agent said or a credential.
 | `setup.handover_ending` | organization | PLT-04 | the same | on | on | Two days before the step closes, while it is not done. |
 | `join_request.made` | organization | PLT-04 | owners and admins | on | on | Batched: somebody at a confirmed domain asks to be let in ([organisations-and-roles.md](organisations-and-roles.md#asking-to-be-let-in)). |
 | `join_request.accepted` | organization | PLT-04 | the person who was let in | on | on | |
+| `role_request.made` | organization | PLT-04 | owners and admins | on | on | Batched: a viewer asks for the role Editor ([organisations-and-roles.md](organisations-and-roles.md#asking-for-the-role-editor)). |
+| `role_request.accepted` | organization | PLT-04 | the person who asked | on | on | |
 | `thread.needs_you` | agents | PLT-15 | the workspace's owner and editors | on | on | Not its viewers: they cannot answer the agent. |
 | `thread.failed` | agents | PLT-15 | everyone with `workspace.connect` on the workspace | on | on | |
 | `thread.finished` | agents | PLT-15 | the same | on | off | Batched. |
@@ -232,7 +234,7 @@ writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample
 
 ### Digests
 
-A batched type (`member.joined`, `join_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
+A batched type (`member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
 `specs.suggestion.decided`, `specs.suggestion.proposed`) waits 10 minutes in the outbox. When the
 first of a person's batched rows in an organisation is due, every pending batched row of that person and organisation
 goes out with it as one email: the first 20 (oldest first) listed by their subjects, with the document where one is

@@ -148,13 +148,13 @@ test.describe('the first page after a first sign-in', () => {
       const waits = page.locator('[data-home-wait="join_requests"]')
       await expect(waits).toContainText(en('web.home.waiting.join.one', { name: 'Priya Shah' }))
       await waits.locator('[data-home-act]').click()
-      const request = page.locator(`[data-join-request="priya@${domain}"]`)
-      await expect(request.locator('[data-join-note]')).toHaveText('I work in the billing team')
+      const request = page.locator(`[data-request="priya@${domain}"]`)
+      await expect(request.locator('[data-request-note]')).toHaveText('I work in the billing team')
       await expectNoSeriousViolations(page)
       await request.getByLabel(en('web.settings.members.roleOf', { name: 'Priya Shah' })).selectOption('viewer')
       await request.getByRole('button', { name: en('web.settings.joinRequests.letInOf', { name: 'Priya Shah' }) }).click()
       await expect(page.getByText(en('web.settings.joinRequests.letIn', { name: 'Priya Shah', role: en('web.orgs.role.viewer') }))).toBeVisible()
-      await expect(page.locator('[data-join-requests]')).toHaveCount(0)
+      await expect(page.locator('[data-requests="join-requests"]')).toHaveCount(0)
       await expect(page.locator('[data-member-name]', { hasText: 'Priya Shah' })).toBeVisible()
       // Her page goes in, by itself when she comes back to it
       await colleague.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -335,11 +335,11 @@ test.describe('the first page after a first sign-in', () => {
         await other.close()
       }
       await page.reload()
-      await expect(page.locator('[data-join-request]')).toHaveCount(3)
+      await expect(page.locator('[data-request]')).toHaveCount(3)
       await page.getByLabel(en('web.settings.joinRequests.roleForAll')).selectOption('viewer')
-      await page.locator('[data-join-all]').click()
+      await page.locator('[data-request-all]').click()
       await expect(page.getByText(en('web.settings.joinRequests.letInMany_other', { count: 3, role: en('web.orgs.role.viewer') }))).toBeVisible()
-      await expect(page.locator('[data-join-request]')).toHaveCount(0)
+      await expect(page.locator('[data-request]')).toHaveCount(0)
 
       // An owner lets the domain in: Dana's card is back with the way in
       await page.goto(`/o/${org.slug}/settings/sso`)

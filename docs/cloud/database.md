@@ -112,6 +112,9 @@ The base tables:
 - `join_requests`: somebody with an address at a confirmed domain asks to be let in
   ([organisations-and-roles.md](organisations-and-roles.md#asking-to-be-let-in)), on the tenant convention. The person is no
   member: `me.company.*` reads and writes their own row in a `withOrg` transaction of the organisation of their domain.
+- `role_requests`: a viewer asks for the role Editor
+  ([organisations-and-roles.md](organisations-and-roles.md#asking-for-the-role-editor)), on the tenant convention. A row goes with
+  the membership.
 - `org_directory_people`, `org_directory_groups` and `org_directory_members`: who works at the company, as its directory says
   ([directory.md](directory.md)), on the tenant convention. An entry is not an account: `user_id` points at one once it is known.
 - `setup_handovers`: one step of an organisation's setup handed over to one colleague ([setup.md](setup.md)), on the tenant
@@ -1657,6 +1660,8 @@ The base tables:
 - `0413_auditors.sql` ([organisations-and-roles.md](organisations-and-roles.md#auditors)) adds `memberships.auditor`. Expand only.
 - `0414_users_email_domain.sql` ([organisations-and-roles.md](organisations-and-roles.md#people-of-your-domains-who-are-not-here))
   adds the index `users_email_domain_idx`: accounts by the domain of their address.
+- `0415_role_requests.sql` ([organisations-and-roles.md](organisations-and-roles.md#asking-for-the-role-editor)) adds
+  `role_requests`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

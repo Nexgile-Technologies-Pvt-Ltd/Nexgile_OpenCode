@@ -15,6 +15,7 @@
  * - `notifyHandoverFinished`: the colleague is done → whoever handed it over;
  * - `notifyMemberJoined`: PLT-04's accepted invitation → the organisation's owners and admins (batched);
  * - `notifyJoinRequested` and `notifyJoinAccepted`: somebody asks to be let in, and was (modules/join-requests/);
+ * - `notifyRoleRequested` and `notifyRoleGiven`: a viewer asks for the role Editor, and has it (modules/role-requests/);
  * - `notifyOrgDeletionScheduled`: OPS-07's organisation deletion → an email to every owner with the restore deadline;
  * - `SpecsNotifier`: what SPC-04, SPC-05, SPC-07 and SPC-10 call for their `specs.*` types (added with their rows).
  */
@@ -193,6 +194,31 @@ export async function notifyJoinAccepted(notifier: Notifier, tx: OrgTx, r: { req
     payload: { requestId: r.requestId, role: r.role },
     actorId: r.acceptedBy,
     dedupeKey: `join_request.accepted:${r.requestId}`,
+  })
+}
+
+/** A viewer asks for the role Editor: the owners and admins, who decide on the Members page. */
+export async function notifyRoleRequested(notifier: Notifier, tx: OrgTx, r: { requestId: string; userId: string }): Promise<NotifyResult> {
+  const [me] = await tx.named('notifications.member_name')<{ display_name: string | null }>`select display_name from users where id = ${r.userId}`
+  return notifier.notify(tx, {
+    type: 'role_request.made',
+    orgId: tx.orgId,
+    recipients: await admins(tx),
+    payload: { requestId: r.requestId, personName: me?.display_name?.trim().slice(0, 200) || null },
+    actorId: r.userId,
+    dedupeKey: `role_request.made:${r.requestId}`,
+  })
+}
+
+/** An administrator gave it to them. */
+export async function notifyRoleGiven(notifier: Notifier, tx: OrgTx, r: { requestId: string; userId: string; role: 'editor'; acceptedBy: string }): Promise<NotifyResult> {
+  return notifier.notify(tx, {
+    type: 'role_request.accepted',
+    orgId: tx.orgId,
+    recipients: [r.userId],
+    payload: { requestId: r.requestId, role: r.role },
+    actorId: r.acceptedBy,
+    dedupeKey: `role_request.accepted:${r.requestId}`,
   })
 }
 

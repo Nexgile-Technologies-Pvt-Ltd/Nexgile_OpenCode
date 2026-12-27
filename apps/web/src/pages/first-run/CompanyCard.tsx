@@ -15,11 +15,12 @@ import { navigateShell } from '../../shell/router'
 import { orgHomePath, sessionStore } from '../../shell/session'
 import { NoteField } from '../NoteField'
 import { Notice, PrimaryButton, SecondaryButton } from '../page-parts'
+import { putAway, readPutAway } from '../put-away'
 import { askLine } from './ask-line'
 import { askCompany, joinCompany, unexpected, type FirstRunProblem } from './first-run'
 
 const LOOK_MS = 60_000
-const KEY = 'nexgile.company.hidden.'
+const CARD = 'company'
 
 /** What the card says now: put away, it comes back when this changes. Null: there is nothing to say. */
 export function cardOf(company: Company | null): string | null {
@@ -31,27 +32,12 @@ export function cardOf(company: Company | null): string | null {
 
 const joinableIn = (company: Company): CompanyOrg | null => company.organisations.find(org => org.seatFree) ?? null
 
-function read(userId: string): string | null {
-  try {
-    return localStorage.getItem(KEY + userId)
-  } catch {
-    return null
-  }
-}
-function write(userId: string, card: string): void {
-  try {
-    localStorage.setItem(KEY + userId, card)
-  } catch {
-    // it is shown again next time
-  }
-}
-
 const deps = { client: platform, setCurrentOrg: (orgId: string) => sessionStore.setCurrentOrg(orgId), refresh: () => sessionStore.refresh() }
 
 export function CompanyCard({ userId, mayHide = false, onCompany }: { userId: string; mayHide?: boolean; onCompany?(company: Company | null): void }) {
   const { t } = useTranslation()
   const [company, setCompany] = useState<Company | null>(null)
-  const [hidden, setHidden] = useState(() => (mayHide ? read(userId) : null))
+  const [hidden, setHidden] = useState(() => (mayHide ? readPutAway(CARD, userId) : null))
   const [writes, setWrites] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -112,13 +98,13 @@ export function CompanyCard({ userId, mayHide = false, onCompany }: { userId: st
             </PrimaryButton>
           )}
           {mayHide && !writes && (
-            <SecondaryButton className="min-h-10" onClick={() => { write(userId, card); setHidden(card) }} data-company-hide="">{t('web.company.hide')}</SecondaryButton>
+            <SecondaryButton className="min-h-10" onClick={() => { putAway(CARD, userId, card); setHidden(card) }} data-company-hide="">{t('web.company.hide')}</SecondaryButton>
           )}
         </div>
       </div>
       {writes && ask?.state === 'open' && (
         <form className="flex flex-col gap-3 sm:ps-14" onSubmit={event => { event.preventDefault(); void press() }}>
-          <NoteField id="company-card-note" label={t('web.firstRun.ask.note')} example={t('web.firstRun.ask.noteExample')} maxLength={JOIN_REQUEST_NOTE_MAX} value={note} onChange={setNote} readOnly={busy} />
+          <NoteField id="company-card-note" label={t('web.firstRun.ask.note')} example={t('web.firstRun.ask.noteExample')} maxLength={JOIN_REQUEST_NOTE_MAX} value={note} onChange={setNote} readOnly={busy} takesFocus />
           <div className="flex flex-wrap gap-2">
             <PrimaryButton type="submit" disabled={busy} className="min-h-10 gap-2" data-company-press="">
               {busy && <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />}

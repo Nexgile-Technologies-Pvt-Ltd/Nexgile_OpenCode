@@ -42,6 +42,8 @@ describe('what waits', () => {
     expect(words(WAITING.run)).toMatchObject({ product: 'agents', action: 'Answer', href: `/o/acme/agents/w/${id(9)}?route=projects%2Fproject%2Fp1` })
     expect(words(WAITING.join_requests)).toEqual({ product: 'people', title: 'Priya Rao and 2 other people ask to join', lines: ['Waiting since yesterday', 'With an address at your verified domain'], action: 'Decide', href: '/o/acme/settings/members' })
     expect(words({ ...WAITING.join_requests, people: 1, name: null } as OrgHomeWaitingEntry).title).toBe('priya@acme.test asks to join')
+    expect(words(WAITING.role_requests)).toEqual({ product: 'people', title: 'Victor Viewer asks for the role Editor', lines: ['Waiting since yesterday', 'They can only read now'], action: 'Decide', href: '/o/acme/settings/members' })
+    expect(words({ ...WAITING.role_requests, people: 2 } as OrgHomeWaitingEntry).title).toBe('Victor Viewer and one other person ask for the role Editor')
     expect(words(WAITING.chat).title).toBe('“Compare supplier contracts” waits for your answer')
     expect(words({ ...WAITING.chat, title: null } as OrgHomeWaitingEntry).title).toBe('A chat waits for your answer')
     expect(words(WAITING.questions)).toMatchObject({ product: 'specs', href: `/answer/acme/${id(10)}` })

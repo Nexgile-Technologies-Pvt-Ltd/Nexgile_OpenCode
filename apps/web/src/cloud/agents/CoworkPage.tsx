@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Workspace } from '@nexgile/platform-client'
+import { AskForEditor } from '../../pages/AskForEditor'
 import { ErrorScreen } from '../../shell/ErrorScreen'
 import { LoadingScreen } from '../../shell/LoadingScreen'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -97,6 +98,10 @@ function CoworkApp({ workspace, chat, userId, canAddRepository, direct }: { work
         if (draft.input) draft.input.focus()
         else draft.focus = true
       }
+    } else if (!canCreateWorkspace(role)) {
+      menu.Composer = function Composer() {
+        return <ReaderStart orgId={orgId} line={menu.withoutWorkspace?.() ?? ''} />
+      }
     }
     return menu
   }, [orgId, slug, role, workspace, userId, canAddRepository, hasComposer, direct])
@@ -106,5 +111,19 @@ function CoworkApp({ workspace, chat, userId, canAddRepository, direct }: { work
     <Suspense fallback={pending ?? <LoadingScreen label={t('cloud.cowork.opening')} />}>
       <WorkspaceAppPage cowork connection={null} workspaceMenu={workspaceMenu} memberId={userId} connectingFallback={pending || undefined} />
     </Suspense>
+  )
+}
+
+/** A viewer starts no chat of their own: they open what is shared with them, or ask for the role that starts one. */
+function ReaderStart({ orgId, line }: { orgId: string; line: string }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-6 overflow-y-auto p-4 sm:p-6">
+      <div className="flex flex-col items-center gap-2 text-center">
+        <h2 className="font-serif text-display text-foreground text-balance">{t('session.emptyTitleFirst')}</h2>
+        <p className="max-w-prose text-copy text-secondary text-balance">{line}</p>
+      </div>
+      <div className="w-full max-w-xl"><AskForEditor orgId={orgId} title={t('cloud.start.askTitle')} /></div>
+    </div>
   )
 }

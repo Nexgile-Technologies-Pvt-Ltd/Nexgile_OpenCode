@@ -869,6 +869,9 @@
   "join_requests": {
     "optional": true
   },
+  "role_requests": {
+    "optional": true
+  },
   "org_directory_groups": {
     "optional": true
   },

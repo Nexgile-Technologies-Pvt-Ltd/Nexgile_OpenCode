@@ -3,7 +3,7 @@
  * periods of docs/privacy/data-inventory.md that no other job does:
  *
  * - invitations 7 days after they expired, were revoked or were accepted (PLT-04's `invitations.cleanup` keeps 30), and
- *   handed-over steps of a setup and requests to be let in 7 days after they ended;
+ *   handed-over steps of a setup and requests to be let in or for a role 7 days after they ended;
  * - used or expired sign-in state 7 days after it ended: `sign_in_attempts` (PLT-03 deletes them after a day) and
  *   `git_install_attempts` (PLT-05), and `user_git_link_attempts` (BRN-4's "Link your GitHub account");
  * - webhook payloads after 7 days (`webhook_deliveries.payload`; the row stays for PLT-05's 14-day replay check);
@@ -64,6 +64,7 @@ export interface RetentionSummary {
   invitations: number
   setupHandovers: number
   joinRequests: number
+  roleRequests: number
   signInAttempts: number
   installAttempts: number
   gitLinkAttempts: number
@@ -116,6 +117,8 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
         delete from setup_handovers where expires_at < ${short} or revoked_at < ${short} returning id`
       const joins = await tx.named('privacy.retention_join_requests')`
         delete from join_requests where expires_at < ${short} or decided_at < ${short} returning id`
+      const roles = await tx.named('privacy.retention_role_requests')`
+        delete from role_requests where expires_at < ${short} or decided_at < ${short} returning id`
       const signIns = await tx.named('privacy.retention_sign_ins')`
         delete from sign_in_attempts where coalesce(consumed_at, expires_at) < ${short} or expires_at < ${short} returning id`
       const installs = await tx.named('privacy.retention_install_attempts')`
@@ -142,6 +145,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
         invitations: invitations.length,
         handovers: handovers.length,
         joins: joins.length,
+        roles: roles.length,
         signIns: signIns.length,
         installs: installs.length,
         links: links.length,
@@ -161,6 +165,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
   count('invitations', deleted.invitations)
   count('setup_handovers', deleted.handovers)
   count('join_requests', deleted.joins)
+  count('role_requests', deleted.roles)
   count('sign_in_attempts', deleted.signIns)
   count('git_install_attempts', deleted.installs)
   count('git_link_attempts', deleted.links)
@@ -188,6 +193,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
     invitations: deleted.invitations,
     setupHandovers: deleted.handovers,
     joinRequests: deleted.joins,
+    roleRequests: deleted.roles,
     signInAttempts: deleted.signIns,
     installAttempts: deleted.installs,
     gitLinkAttempts: deleted.links,
@@ -205,6 +211,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
     invitations_deleted: summary.invitations,
     setup_handovers_deleted: summary.setupHandovers,
     join_requests_deleted: summary.joinRequests,
+    role_requests_deleted: summary.roleRequests,
     sign_in_attempts_deleted: summary.signInAttempts,
     install_attempts_deleted: summary.installAttempts,
     git_link_attempts_deleted: summary.gitLinkAttempts,

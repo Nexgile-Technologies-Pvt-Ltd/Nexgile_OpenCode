@@ -36,6 +36,7 @@ import { setupSteps } from './setup-steps'
 import { SetupList } from './SetupList'
 import { StartBox } from './StartBox'
 import { isAboutCode, suggestProduct } from './suggest-product'
+import { AskForEditor } from '../pages/AskForEditor'
 import { CompanyCard } from '../pages/first-run/CompanyCard'
 import { WaitingCards } from './WaitingCards'
 import { invitedLine, WelcomeCard, welcomePath } from './WelcomeCard'
@@ -114,6 +115,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
         </p>
       </header>
       {org.personal && <CompanyCard userId={person.id} mayHide />}
+      {org.role === 'viewer' && <AskForEditor orgId={org.orgId} title={t('web.roles.ask.homeTitle')} mayHide />}
       {start && <WelcomeCard kind={start.kind} name={start.kind === 'spec' ? start.specName : start.name} mayWrite={start.mayWrite} role={org.role} line={waits && invited ? invited : undefined} href={welcomePath(org.slug, start)} />}
       {waits && <WaitingCards entries={home.waiting} total={home.waitingTotal} orgSlug={org.slug} now={now} />}
       {mayStart && (

@@ -868,6 +868,25 @@ export const AUDIT_ACTIONS = {
     description: 'Somebody who had asked to be let in was declined. They can ask again after 7 days.',
     sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c7c' },
   },
+  // A viewer asks for the role Editor (docs/cloud/organisations-and-roles.md). The change of the role itself is `member.role_changed`.
+  'role_request.made': {
+    targetType: 'role_request',
+    details: z.strictObject({ role: z.literal('editor') }),
+    description: 'A viewer asked for the role Editor.',
+    sample: { role: 'editor' },
+  },
+  'role_request.accepted': {
+    targetType: 'user',
+    details: z.strictObject({ request_id: Uuid, role: z.literal('editor') }),
+    description: 'A viewer who had asked for the role Editor got it; a `member.role_changed` row stands beside this one.',
+    sample: { request_id: '01a2273d-97a2-7000-9e62-918f72541c7d', role: 'editor' },
+  },
+  'role_request.declined': {
+    targetType: 'role_request',
+    details: z.strictObject({ user_id: Uuid }),
+    description: 'A viewer who had asked for the role Editor was declined. They can ask again after 7 days.',
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c7c' },
+  },
 
   // A step of the setup handed over to a colleague (docs/cloud/setup.md). What they then change writes the rows of that change, with
   // the colleague as who did it.

@@ -187,6 +187,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.refuseSecretFiles.get` (GET /api/v1/orgs/:orgId/settings/refuse-secret-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-9 |
 | `orgs.refuseSecretFiles.set` (PUT /api/v1/orgs/:orgId/settings/refuse-secret-files) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-9 |
 | `orgs.restore` (POST /api/v1/orgs/:orgId/restore) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
+| `orgs.roleRequest.get` (GET /api/v1/orgs/:orgId/role-request) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.roleRequest.make` (POST /api/v1/orgs/:orgId/role-request) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.roleRequests.accept` (POST /api/v1/orgs/:orgId/role-requests/:requestId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.roleRequests.decline` (POST /api/v1/orgs/:orgId/role-requests/:requestId/decline) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.roleRequests.list` (GET /api/v1/orgs/:orgId/role-requests) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.setup.get` (GET /api/v1/orgs/:orgId/setup) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.setup.handovers.create` (POST /api/v1/orgs/:orgId/setup/handovers) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.setup.handovers.extend` (POST /api/v1/orgs/:orgId/setup/handovers/:handoverId/extend) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |

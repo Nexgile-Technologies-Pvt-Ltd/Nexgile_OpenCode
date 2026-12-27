@@ -328,6 +328,7 @@ describe('bun run db:migrate', () => {
       'requirement_sources',
       'restricted_finding_people',
       'restricted_findings',
+      'role_requests',
       'rule_check_answers',
       'rule_checks',
       'rule_sightings',

@@ -94,6 +94,8 @@ registerNotificationLink('setup.handover_finished', (_item, org) => orgPath(org,
 registerNotificationLink('setup.handover_ending', (_item, org) => orgPath(org, '/settings/setup'))
 registerNotificationLink('join_request.made', (_item, org) => orgPath(org, '/settings/members'))
 registerNotificationLink('join_request.accepted', (_item, org) => orgPath(org, '/home'))
+registerNotificationLink('role_request.made', (_item, org) => orgPath(org, '/settings/members'))
+registerNotificationLink('role_request.accepted', (_item, org) => orgPath(org, '/home'))
 // SGN-10: a member whose last day comes near
 registerNotificationLink('member.access_ending', (_item, org) => orgPath(org, '/settings/members'))
 registerNotificationLink('billing.payment_failed', (_item, org) => orgPath(org, '/settings/billing'))

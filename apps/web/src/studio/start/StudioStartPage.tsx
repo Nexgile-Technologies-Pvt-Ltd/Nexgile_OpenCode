@@ -10,7 +10,7 @@ import { roleAllows, STUDIO_ASSISTANT_LIMITS } from '@nexgile/platform-client'
 import { takeDraft } from '../../home/draft'
 import { StartLayout } from '../../home/StartLayout'
 import { RequestError } from '../../notifications/RequestError'
-import { Notice } from '../../pages/page-parts'
+import { AskForEditor } from '../../pages/AskForEditor'
 import { codeOf } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -134,7 +134,7 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
     return (
       <StartLayout product="studio" title={t('studio.start.title')} line={t('studio.start.line')} heading={heading} aside={<Picture />} below={<AgentsHere client={client} />}>
         <div className="mt-7 grid gap-4">
-          <Notice tone="info">{t('studio.start.notAllowed')}</Notice>
+          <AskForEditor orgId={org.orgId} title={t('studio.start.notAllowed')} />
           <ShellLink href={studioPath(org.slug)} className="w-fit text-label font-medium text-accent underline underline-offset-2">{t('studio.start.toStudio')}</ShellLink>
         </div>
       </StartLayout>

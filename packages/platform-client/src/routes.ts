@@ -31,6 +31,7 @@ import { KEY_ROUTES } from './schemas/keys.ts'
 import { LEGAL_ROUTES } from './schemas/legal.ts'
 import { ME_ROUTES } from './schemas/me.ts'
 import { COMPANY_ROUTES } from './schemas/company.ts'
+import { ROLE_REQUEST_ROUTES } from './schemas/role-requests.ts'
 import { MCP_ROUTES } from './schemas/mcp.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
@@ -181,6 +182,7 @@ export const ROUTES = {
   ...AUTH_ROUTES,
   ...ME_ROUTES,
   ...COMPANY_ROUTES,
+  ...ROLE_REQUEST_ROUTES,
   ...HOME_ROUTES,
   ...SETUP_HANDOVER_ROUTES,
   ...ORG_ROUTES,

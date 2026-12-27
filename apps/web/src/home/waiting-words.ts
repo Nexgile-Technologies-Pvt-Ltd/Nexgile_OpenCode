@@ -119,6 +119,13 @@ export function waitingWords(entry: OrgHomeWaitingEntry, orgSlug: string, now: n
         lines: [{ key: 'web.home.waiting.since', values: { when } }, { key: 'web.home.waiting.join.domain' }],
         action: { key: 'web.home.waiting.join.action', href: `/o/${encodeURIComponent(orgSlug)}/settings/members` },
       }
+    case 'role_requests':
+      return {
+        product: 'people',
+        title: { key: entry.people > 1 ? 'web.home.waiting.role.many' : 'web.home.waiting.role.one', values: { name: entry.name ?? entry.email, count: entry.people - 1 } },
+        lines: [{ key: 'web.home.waiting.since', values: { when } }, { key: 'web.home.waiting.role.now' }],
+        action: { key: 'web.home.waiting.join.action', href: `/o/${encodeURIComponent(orgSlug)}/settings/members` },
+      }
     case 'comments': {
       const { specSlug, documentKind: kind, documentName, projectKey, threadId } = entry
       const href = specSlug !== null
