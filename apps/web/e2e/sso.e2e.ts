@@ -172,7 +172,11 @@ test.describe('single sign-on (PLT-18)', () => {
     await expectNoSeriousViolations(page)
   })
 
-  test('a SAML provider takes its next certificate while it is on; metadata of another identity provider is refused', async ({ page, org, signInAs, consoleGuard, requestGuard }) => {
+  test('a SAML provider takes its next certificate while it is on; metadata of another identity provider is refused', async ({ page, org, signInAs, consoleGuard, cspGuard, requestGuard }) => {
+    // Firefox asks for the icon of the page that posts the answer on, and that page lets nothing be loaded
+    const icon = `${stack.web}/favicon.ico`
+    cspGuard.allow(`img-src ${icon}`)
+    consoleGuard.allow(`blocked the loading of a resource (img-src) at ${icon} because`)
     // The two metadata that are refused
     consoleGuard.allow('the server responded with a status of 400')
     consoleGuard.allow('the server responded with a status of 409')
