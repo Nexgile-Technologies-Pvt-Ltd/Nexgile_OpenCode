@@ -322,6 +322,15 @@ linked, and a person merges the pull request to make it Done. A run that is **Re
 status alone. The dialog, the run panel, what the thread is told and
 the limits are in [run-in-cloud.md](run-in-cloud.md).
 
+### Hand stories to an agent
+
+On a spec's [plan](#epic-story-and-task), check the stories that should be built now. The card beside them asks who builds
+them: an agent in the cloud, an agent on your computer, your own coding agent, or a colleague.
+
+In the cloud each story is one run with one pull request that does all of its tasks ([run-in-cloud.md](run-in-cloud.md#stories)). A
+story whose tasks wait for tasks of another story starts by itself when those are done, which is when a person merged
+their pull request.
+
 ## Notifications
 
 - **Assigned to you**, when someone else assigns you an item (also by email).

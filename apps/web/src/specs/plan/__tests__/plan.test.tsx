@@ -8,10 +8,10 @@ import { PlanView, type PlanViewProps } from '../PlanTab'
 import { WorkPlanTree } from '../WorkPlanTree'
 
 const place = { orgSlug: 'acme-dev', projectKey: 'NEX' }
-const item = (n: number, over: Partial<WorkPlanItem> = {}): WorkPlanItem => ({ id: `item${n}`, key: `NEX-${n}`, title: `Step ${n}`, status: 'ready', statusName: null, type: 'task', assigneeId: null, assigneeName: null, waitsFor: [], ...over }) as WorkPlanItem
+const item = (n: number, over: Partial<WorkPlanItem> = {}): WorkPlanItem => ({ id: `item${n}`, key: `NEX-${n}`, title: `Step ${n}`, status: 'ready', statusName: null, type: 'feature', version: 1, assigneeId: null, assigneeName: null, waitsFor: [], ...over }) as WorkPlanItem
 const task = (n: number, of: WorkPlanItem | null = null, over: Partial<WorkPlanTask> = {}): WorkPlanTask => ({ id: String(n), title: `Step ${n}`, line: n, optional: false, under: null, item: of, ...over })
 const story = (id: string, tasks: WorkPlanTask[], over: Partial<WorkPlanStory> = {}): WorkPlanStory => ({ id, title: `Story ${id}`, criteria: 2, notNow: false, tasks, ...over })
-const planOf = (stories: WorkPlanStory[], others: WorkPlanTask[] = []): SpecWorkPlan => ({ spec: { id: 'spec1', projectId: 'p1', slug: 'returns', title: 'Returns in the shop', type: 'feature' }, stories, others })
+const planOf = (stories: WorkPlanStory[], others: WorkPlanTask[] = []): SpecWorkPlan => ({ spec: { id: 'spec1', projectId: 'p1', slug: 'returns', title: 'Returns in the shop', type: 'feature' }, stories, others, runs: [] })
 
 const view = (over: Partial<PlanViewProps>) => html(<PlanView {...place} step={null} mayMake plan={planOf([])} busy={false} problem={null} onMake={() => {}} onApprove={() => {}} {...over} />)
 const step = (state: 'waiting' | 'current' | 'inReview' | 'approved', actions: Array<'approve'> = []) => ({ state, actions, file: 'tasks.md' })

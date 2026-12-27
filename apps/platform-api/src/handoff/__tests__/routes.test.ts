@@ -3,7 +3,7 @@
  * request body, a run as the API answers it, and the run's helpers (masked text, actor, metric label, audit details).
  */
 import { describe, expect, test } from 'bun:test'
-import { CloudRun, CreateCloudRunBody, HANDOFF_ROUTES, ROUTES } from '@nexgile/platform-client'
+import { CloudRun, CreateCloudRunBody, CreateStoryRunsBody, HANDOFF_ROUTES, ROUTES } from '@nexgile/platform-client'
 import type { AppDeps } from '../../http/deps.ts'
 import { CLOUD_RUN_CREATES, CLOUD_RUN_READS, CLOUD_RUN_STOPS, handoffHandlers } from '../handlers.ts'
 import { actingForOf, metricErrorCode, runActor, runAuditDetails, runTarget, runText } from '../service.ts'
@@ -17,6 +17,11 @@ const run = (o: Partial<RunRow> = {}): RunRow => ({
   workItemId: '01a23af9-c7fb-7000-94bd-06107623b443',
   projectKey: 'DM',
   itemNumber: 12,
+  moreItems: [],
+  storyId: null,
+  storyTitle: null,
+  waitsFor: [],
+  releasedAt: null,
   taskTitle: null,
   enabledSourceSlugs: null,
   workspaceId: '01a23af9-aeaa-7000-a289-9eae2bdb9303',
@@ -53,13 +58,15 @@ const run = (o: Partial<RunRow> = {}): RunRow => ({
 })
 
 describe('the routes', () => {
-  test('five session routes of the organisation, in ROUTES; create answers 202, takes Idempotency-Key and at most 4 KiB', () => {
+  test('the session routes of the organisation, in ROUTES; both ways to create answer 202, take Idempotency-Key and a small body', () => {
     const ids = Object.keys(HANDOFF_ROUTES)
-    expect(ids).toEqual(['specs.cloudRuns.options', 'specs.cloudRuns.create', 'specs.cloudRuns.list', 'specs.cloudRuns.get', 'specs.cloudRuns.stop'])
+    expect(ids).toEqual(['specs.cloudRuns.options', 'specs.cloudRuns.create', 'specs.cloudRuns.list', 'specs.cloudRuns.storyOptions', 'specs.cloudRuns.createForStories', 'specs.cloudRuns.get', 'specs.cloudRuns.stop'])
     for (const id of ids) expect((ROUTES as Record<string, unknown>)[id]).toBe((HANDOFF_ROUTES as Record<string, unknown>)[id])
     for (const r of Object.values(HANDOFF_ROUTES)) expect([r.id, r.auth, r.scope]).toEqual([r.id, 'session', 'org'])
     const create = HANDOFF_ROUTES['specs.cloudRuns.create']
     expect([create.method, create.path, create.status, create.idempotency, create.maxBodyBytes]).toEqual(['POST', '/api/v1/orgs/:orgId/work-items/:key/cloud-runs', 202, 'supported', 4096])
+    const stories = HANDOFF_ROUTES['specs.cloudRuns.createForStories']
+    expect([stories.method, stories.path, stories.status, stories.idempotency, stories.maxBodyBytes]).toEqual(['POST', '/api/v1/orgs/:orgId/specs/:specId/cloud-runs', 202, 'supported', 8192])
     expect(HANDOFF_ROUTES['specs.cloudRuns.stop'].path).toBe('/api/v1/orgs/:orgId/cloud-runs/:runId/stop')
   })
 
@@ -68,15 +75,17 @@ describe('the routes', () => {
     expect(CLOUD_RUN_CREATES).toEqual({ key: 'user', limit: 20, windowSeconds: 3600 })
     expect(CLOUD_RUN_STOPS).toEqual({ key: 'user', limit: 60, windowSeconds: 60 })
     expect(CLOUD_RUN_READS).toEqual({ key: 'user', limit: 120, windowSeconds: 60 })
-    expect(h['specs.cloudRuns.create'].authz).toMatchObject({ action: 'specs.workItem.write', orgFrom: 'params.orgId' })
-    expect(h['specs.cloudRuns.create'].rateLimit).toBe(CLOUD_RUN_CREATES)
-    for (const id of ['specs.cloudRuns.options', 'specs.cloudRuns.list', 'specs.cloudRuns.get'] as const) {
+    for (const id of ['specs.cloudRuns.create', 'specs.cloudRuns.createForStories'] as const) {
+      expect(h[id].authz).toMatchObject({ action: 'specs.workItem.write', orgFrom: 'params.orgId' })
+      expect(h[id].rateLimit).toBe(CLOUD_RUN_CREATES)
+    }
+    for (const id of ['specs.cloudRuns.options', 'specs.cloudRuns.storyOptions', 'specs.cloudRuns.list', 'specs.cloudRuns.get'] as const) {
       expect(h[id].authz).toMatchObject({ action: 'specs.project.view' })
       expect([id, h[id].rateLimit, h[id].audit]).toEqual([id, CLOUD_RUN_READS, null])
     }
     expect(h['specs.cloudRuns.stop'].authz).toMatchObject({ action: 'specs.project.view', transaction: 'authz-only' })
     expect(h['specs.cloudRuns.stop'].rateLimit).toBe(CLOUD_RUN_STOPS)
-    for (const id of ['specs.cloudRuns.create', 'specs.cloudRuns.stop'] as const) expect(h[id].audit).toEqual({ none: expect.stringContaining('work_item.cloud_run_') })
+    for (const id of ['specs.cloudRuns.create', 'specs.cloudRuns.createForStories', 'specs.cloudRuns.stop'] as const) expect(h[id].audit).toEqual({ none: expect.stringContaining('work_item.cloud_run_') })
   })
 })
 
@@ -96,11 +105,27 @@ describe('the request body', () => {
   })
 })
 
+describe('the request for stories', () => {
+  test('one to 20 stories, a workspace and a repository; no way to skip what they wait for', () => {
+    const ok = { stories: ['1', 'REQ-CHK-003'], workspaceId: ID, repositoryId: ID }
+    expect(CreateStoryRunsBody.safeParse(ok).success).toBe(true)
+    expect(CreateStoryRunsBody.safeParse({ ...ok, baseBranch: 'main', budgetUsd: 2, takeOver: true }).success).toBe(true)
+    for (const bad of [{ ...ok, stories: [] }, { ...ok, stories: [''] }, { ...ok, stories: Array.from({ length: 21 }, (_, i) => `${i}`) }, { ...ok, force: true }, { stories: ['1'] }]) expect(CreateStoryRunsBody.safeParse(bad).success).toBe(false)
+  })
+})
+
 describe('a run', () => {
   test('as the API answers it: the schema holds, the key is the item key, dates are ISO', () => {
     const json = runJson(run(), true)
     expect(CloudRun.parse(json)).toEqual(json)
     expect(json).toMatchObject({ id: ID, itemKey: 'DM-12', status: 'running', startedAt: '2026-12-03T09:59:30.000Z', finishedAt: null })
+  })
+
+  test("a story's run names the story, all its tasks and what it waits for", () => {
+    const json = runJson(run({ status: 'queued', storyId: '2', storyTitle: 'The money goes back', moreItems: [{ id: ID, key: 'DM-14' }], waitsFor: ['DM-3'] }), true)
+    expect(CloudRun.parse(json)).toEqual(json)
+    expect(json).toMatchObject({ itemKey: 'DM-12', itemKeys: ['DM-12', 'DM-14'], story: { id: '2', title: 'The money goes back' }, waitsFor: ['DM-3'] })
+    expect(runJson(run(), true)).toMatchObject({ story: null, itemKeys: ['DM-12'], waitsFor: [] })
   })
 
   test('a deleted requester has no name; a final run is final', () => {

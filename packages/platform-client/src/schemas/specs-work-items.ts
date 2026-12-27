@@ -1078,6 +1078,8 @@ export const WORK_PLAN_LIMITS = { stories: 1000, tasks: 5000, epics: 2000, title
 /** The item of a task, as the tree shows it. */
 export const WorkPlanItem = WorkItemRefView.extend({
   type: z.enum(WORK_ITEM_TYPES),
+  /** What a change of it is sent with (`specs.workItems.bulk`). */
+  version: z.number().int().min(1),
   assigneeId: Id.nullable(),
   assigneeName: z.string().max(200).nullable(),
   /** The items it waits for that are not finished. */
@@ -1112,12 +1114,26 @@ export const WorkPlanStory = z.strictObject({
 })
 export type WorkPlanStory = z.infer<typeof WorkPlanStory>
 
+/** An agent in the cloud that works on tasks of the spec, or that starts when what they wait for is done (HND-02). */
+export const WorkPlanRun = z.strictObject({
+  id: Id,
+  /** The story it does as a whole; null: one item. */
+  storyId: z.string().max(100).nullable(),
+  itemKeys: z.array(WorkItemKey).max(200),
+  status: z.enum(['queued', 'starting', 'running', 'needs_you']),
+  waitsFor: z.array(z.string().max(20)).max(1000),
+  requestedByName: z.string().max(200).nullable(),
+})
+export type WorkPlanRun = z.infer<typeof WorkPlanRun>
+
 /** `GET …/specs/:specId/plan`: the spec as an epic, its requirements as stories and the steps of its plan as tasks. */
 export const SpecWorkPlan = z.strictObject({
   spec: z.strictObject({ id: Id, projectId: Id, slug: z.string().max(64), title: z.string().max(200), type: z.enum(['feature', 'bugfix']) }),
   stories: z.array(WorkPlanStory).max(WORK_PLAN_LIMITS.stories),
   /** Tasks that name no requirement of the document. */
   others: z.array(WorkPlanTask).max(WORK_PLAN_LIMITS.tasks),
+  /** The runs that have not ended. */
+  runs: z.array(WorkPlanRun).max(1000),
 })
 export type SpecWorkPlan = z.infer<typeof SpecWorkPlan>
 

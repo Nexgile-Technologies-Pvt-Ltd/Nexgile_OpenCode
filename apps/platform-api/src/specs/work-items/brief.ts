@@ -5,6 +5,8 @@
  * out of scope, its sub-tasks with what each asks for (a task with sub-tasks often holds nothing but its title), the
  * spec's name and files (`.nexgile/specs/<slug>/…`, its API contracts among them), and what the item waits for.
  *
+ * The brief of a run that does a whole story (`BriefInput.story`) is about the story: its criteria, then its tasks.
+ *
  * Later issues add sections with `registerBriefSection(id, build)` (SAG-02's "Reference files"). They follow the
  * built-in ones in registration order; one that answers null is left out; one that throws or takes longer than 2 s is
  * left out and logged (`specs.work_items.brief_section_failed` with the section and item ids), so a broken extension
@@ -63,6 +65,19 @@ export interface BriefInput {
   waitsFor: readonly DependencyView[]
   /** The items under it, without the canceled ones. */
   subItems?: readonly SubItemView[]
+  story?: StoryBrief
+}
+
+/** A story (requirement) of the spec that one run does as a whole; the brief's item is the first of its tasks that is left. */
+export interface StoryBrief {
+  id: string
+  title: string
+  /** Its criteria and those its tasks name, each once. */
+  criteria: readonly WorkItemCriterion[]
+  /** The tasks of the run, `item` first; the ones that are done already among them. */
+  tasks: readonly SubItemView[]
+  /** Those that are left besides `item`, for the registered sections. */
+  others: readonly WorkItem[]
 }
 
 /** WI-4: a status as the brief says it: the project's own name, with the category when the name is another one. */
@@ -95,8 +110,52 @@ function subTasks(item: WorkItem, subItems: readonly SubItemView[]): string[] {
   return out
 }
 
+/** The spec's files, and what the item or the story waits for. */
+function filesAndWaits({ item, spec, waitsFor, story }: BriefInput): string[] {
+  const out: string[] = []
+  if (spec) {
+    out.push('', '## Spec files', '')
+    const kinds = ['requirements', 'bugfix', 'design', 'tasks'].filter((k) => spec.documents.some((d) => d.kind === k))
+    for (const kind of kinds) out.push(`- \`${spec.specsRoot}/${spec.slug}/${kind}.md\`${kind === 'tasks' && item.taskRef?.taskId && !story ? ` (task ${item.taskRef.taskId})` : ''}`)
+    for (const name of spec.contracts ?? []) out.push(`- \`${spec.specsRoot}/${contractPath(spec.slug, name)}\` (API contract)`)
+  }
+  if (waitsFor.length > 0) {
+    out.push('', '## Waits for', '')
+    for (const d of waitsFor) out.push(`- ${d.key} ${oneLine(d.title)} (${statusWords(d.status, d.statusName)})`)
+  }
+  return out
+}
+
+/** The built-in sections of a run that does a whole story. */
+function storyCore(input: BriefInput, story: StoryBrief): string {
+  const { item, spec } = input
+  const open = story.tasks.filter((task) => task.status !== 'done')
+  const done = story.tasks.filter((task) => task.status === 'done')
+  const out = [`# ${item.key}: ${oneLine(story.title)}`, '']
+  out.push(`Story ${story.id}${spec ? ` of the spec ${oneLine(spec.title)} (\`${spec.specsRoot}/${spec.slug}/\`)` : ''}`, '')
+  out.push(open.length > 1
+    ? `This run does the whole story with one pull request. ${item.key} is the first of its ${open.length} tasks and stands for all of them: what is asked of ${item.key} is asked of each.`
+    : `This run does what is left of the story with one pull request: ${item.key}.`)
+  out.push('', '## Acceptance criteria', '', ...(story.criteria.length > 0 ? story.criteria.map((c) => `- ${criterionLine(c)}`) : ['_None listed._']))
+  out.push('', '## Tasks', '')
+  if (open.length > 1) out.push(`Do them in this order. Name each one that you finished in the pull request's description, as in "Closes ${open.slice(0, 2).map((task) => task.key).join(', ')}": its status follows the pull request then.`, '')
+  for (const task of open) {
+    out.push(`### ${task.key}: ${oneLine(task.title)} (${statusWords(task.status, task.statusName)})`, '')
+    if (task.purpose.trim()) out.push(task.purpose.trim(), '')
+    if (task.criteria.length > 0) out.push(`Criteria: ${task.criteria.map(criterionName).join(', ')}`, '')
+    if (task.acceptance.length > 0) out.push(...task.acceptance.map((line) => `- ${oneLine(line)}`), '')
+  }
+  if (done.length > 0) out.push(`Done already: ${done.map((task) => task.key).join(', ')}.`, '')
+  out.pop()
+  const outOfScope = [item, ...story.others].filter((task) => task.description.outOfScope.trim())
+  if (outOfScope.length > 0) out.push('', '## Out of scope', '', ...outOfScope.map((task) => `- ${task.key}: ${oneLine(task.description.outOfScope)}`))
+  return [...out, ...filesAndWaits(input)].join('\n')
+}
+
 /** The built-in sections, as Markdown. */
-export function briefCore({ item, spec, criteria, waitsFor, subItems = [] }: BriefInput): string {
+export function briefCore(input: BriefInput): string {
+  const { item, spec, criteria, subItems = [] } = input
+  if (input.story) return storyCore(input, input.story)
   const out: string[] = [`# ${item.key}: ${oneLine(item.title)}`, '']
   const facts = [`Status: ${statusWords(item.status, item.statusName)}`, `Priority: ${PRIORITY_WORDS[item.priority] ?? item.priority}`, `Type: ${TYPE_WORDS[item.type] ?? item.type}`]
   if (item.assigneeId) facts.push(`Assignee: ${item.assigneeFormer ? 'Former member' : oneLine(item.assigneeName || 'Unnamed member')}`)
@@ -117,19 +176,7 @@ export function briefCore({ item, spec, criteria, waitsFor, subItems = [] }: Bri
 
   if (item.description.outOfScope.trim()) out.push('', '## Out of scope', '', item.description.outOfScope.trim())
 
-  out.push(...subTasks(item, subItems))
-
-  if (spec) {
-    out.push('', '## Spec files', '')
-    const kinds = ['requirements', 'bugfix', 'design', 'tasks'].filter((k) => spec.documents.some((d) => d.kind === k))
-    for (const kind of kinds) out.push(`- \`${spec.specsRoot}/${spec.slug}/${kind}.md\`${kind === 'tasks' && item.taskRef?.taskId ? ` (task ${item.taskRef.taskId})` : ''}`)
-    for (const name of spec.contracts ?? []) out.push(`- \`${spec.specsRoot}/${contractPath(spec.slug, name)}\` (API contract)`)
-  }
-
-  if (waitsFor.length > 0) {
-    out.push('', '## Waits for', '')
-    for (const d of waitsFor) out.push(`- ${d.key} ${oneLine(d.title)} (${statusWords(d.status, d.statusName)})`)
-  }
+  out.push(...subTasks(item, subItems), ...filesAndWaits(input))
   return out.join('\n')
 }
 
@@ -188,8 +235,14 @@ export async function buildBrief(tx: OrgTx, input: BriefInput, viewerId: string,
   const max = opts.maxBytes ?? WORK_ITEM_LIMITS.briefBytes
   const parts = [briefCore(input)]
   for (const [id, build] of SECTIONS) {
-    const text = await runSection(id, build, tx, input.item, viewerId, opts)
-    if (text !== null) parts.push(text)
+    const said = new Set<string>()
+    for (const item of [input.item, ...(input.story?.others ?? [])]) {
+      const text = await runSection(id, build, tx, item, viewerId, opts)
+      if (text === null || said.has(text)) continue
+      // another task of the story has its own of this section: its heading says whose
+      parts.push(said.size === 0 ? text : text.replace(/^#+ .*/, (heading) => `${heading} (${item.key})`))
+      said.add(text)
+    }
   }
   const whole = parts.join('\n\n') + '\n'
   if (utf8(whole) <= max) return whole

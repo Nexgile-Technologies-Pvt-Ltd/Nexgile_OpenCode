@@ -345,7 +345,7 @@ describe('what the report reads', () => {
     work_item_comments: 'source source_ref',
     spec_work_item_shared_chats: '',
     work_item_events: 'source field source_ref',
-    work_item_runs: 'base_branch source mode forced_waits status status_sync thread_id runner_project_id branch pr_url thread_state sync_key error_code error_message enabled_source_slugs',
+    work_item_runs: 'base_branch source mode forced_waits story_id waits_for status status_sync thread_id runner_project_id branch pr_url thread_state sync_key error_code error_message enabled_source_slugs',
     work_item_status_proposals: 'proposed_status verdict base_commit state',
     work_item_context_links: 'kind heading',
     test_cases: 'status source source_ref variant_mark',

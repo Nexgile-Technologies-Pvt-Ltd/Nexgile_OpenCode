@@ -133,6 +133,7 @@ import { handoffEnvOf } from './handoff/env.ts'
 import { registerHandoffJobs } from './handoff/dispatcher.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
+import { watchWaitingRuns } from './handoff/stories.ts'
 import { registerHandoffEventSink } from './handoff/sync.ts'
 import { registerAgentChatResolver } from './specs/agent-chat/handlers.ts'
 import { configureAgentChat, agentChatEnvOf } from './specs/agent-chat/env.ts'
@@ -469,6 +470,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerHandoffClaimCheck()
   const removeHandoffSink = registerHandoffEventSink()
   deps.lifecycle.onShutdown('handoff.event_sink', async () => removeHandoffSink())
+  // the run of a story starts when the work it waits for is done
+  watchWaitingRuns()
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)

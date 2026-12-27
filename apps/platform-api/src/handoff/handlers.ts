@@ -10,6 +10,8 @@
  * - `specs.cloudRuns.list` and `.get` (`specs.project.view`; 120 a minute).
  * - `specs.cloudRuns.stop` (`specs.project.view` to see it; the person who asked, the workspace's owner or a project
  *   Admin may stop it; 60 a minute): the run ends `stopped` in its own transaction, then the runner stops the thread.
+ * - `specs.cloudRuns.storyOptions` and `.createForStories`: the same for stories of a spec (stories.ts); a request makes a run
+ *   for each story, all or none, and the person's hourly number counts each of them.
  * Audit rows are the module's own (`work_item.cloud_run_*`, written with the change), so the routes say `audit: { none }`.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -21,13 +23,15 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { openableWorkspaces } from '../modules/runners/store.ts'
 import { specsResolver } from '../specs/authz.ts'
-import { actorOf, traceProject } from '../specs/http.ts'
+import { actorOf, specResource, traceProject } from '../specs/http.ts'
 import { openRequestsOf } from '../specs/project-requests/links.ts'
 import { keyOfRequest } from '../specs/project-requests/store.ts'
 import { dependenciesOf, itemResource, readItem, requireItem } from '../specs/work-items/records.ts'
 import { workItemsContext } from '../specs/work-items/routes.ts'
+import { scopeOn } from '../specs/scope/flag.ts'
 import { handoffEnvOf } from './env.ts'
 import { configuredHandoffEnv, createCloudRun, observeFinished, stopCloudRun, stopRunnerThread, type HandoffEnv } from './service.ts'
+import { createStoryRuns, storyRunOptions } from './stories.ts'
 import { activeRunOfItem, listRunsOfItem, readRun, runJson } from './store.ts'
 import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
@@ -122,6 +126,44 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
         })
         traceProject(ctx, run.projectId)
         return { run: runJson(run, (await openableWorkspaces(tx, [run.workspaceId], actor.userId, role)).has(run.workspaceId)) }
+      },
+    },
+
+    'specs.cloudRuns.storyOptions': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: CLOUD_RUN_READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { projectId, ...options } = await storyRunOptions(orgScope(ctx).tx, envOf(), params.specId, actorOf(ctx).userId)
+        traceProject(ctx, projectId)
+        return options
+      },
+    },
+
+    'specs.cloudRuns.createForStories': {
+      authz: { action: 'specs.workItem.write', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: CLOUD_RUN_CREATES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const actor = actorOf(ctx)
+        const { tx, role } = orgScope(ctx)
+        const { baseBranch, budgetUsd, takeOver } = body
+        const runs = await createStoryRuns(envOf(), tx, {
+          specId: params.specId,
+          stories: body.stories,
+          scope: scopeOn(deps.flags, params.orgId, actor.userId),
+          workspaceId: body.workspaceId,
+          repositoryId: body.repositoryId,
+          ...(baseBranch !== undefined ? { baseBranch } : {}),
+          ...(budgetUsd !== undefined ? { budgetUsd } : {}),
+          ...(takeOver !== undefined ? { takeOver } : {}),
+          requestedBy: actor.userId,
+          ...(actor.meta ? { meta: actor.meta } : {}),
+          work: workItemsContext(deps, ctx),
+        })
+        traceProject(ctx, runs[0]!.projectId)
+        const open = await openableWorkspaces(tx, [body.workspaceId], actor.userId, role)
+        return { runs: runs.map((run) => runJson(run, open.has(run.workspaceId))) }
       },
     },
 

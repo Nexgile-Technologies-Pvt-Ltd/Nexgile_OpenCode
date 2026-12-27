@@ -1,12 +1,13 @@
 /**
  * The work item brief (SPC-10 step 6): the built-in sections, sections later issues register (`registerBriefSection`)
  * in registration order, one that answers null, throws or runs past 2 s left out (and logged), a second registration
- * of an id refused, and the 64 KB cut on a character boundary.
+ * of an id refused, and the 64 KB cut on a character boundary. The brief of a run that does a whole story: its criteria, its
+ * tasks, and a registered section once for each task that has its own.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
 import type { WorkItem } from '@nexgile/platform-client'
-import { BRIEF_CUT_NOTE, briefCore, briefSectionIds, buildBrief, cutToBytes, registerBriefSection, unregisterBriefSection, type BriefInput } from '../brief.ts'
+import { BRIEF_CUT_NOTE, briefCore, briefSectionIds, buildBrief, cutToBytes, registerBriefSection, unregisterBriefSection, type BriefInput, type StoryBrief } from '../brief.ts'
 import { acceptanceLines, type SpecInfo, type SubItemView } from '../records.ts'
 
 const tx = {} as OrgTx
@@ -223,6 +224,74 @@ describe('registered sections', () => {
     expect(() => registerBriefSection('test.once', async () => null)).toThrow('registered already')
     expect(() => registerBriefSection('Not An Id', async () => null)).toThrow('not a section id')
     expect(() => registerBriefSection('', async () => null)).toThrow('not a section id')
+  })
+})
+
+describe('a whole story', () => {
+  const other = anItem({ id: '01a2273d-97a2-7000-9e62-0000000000b4', key: 'NEX-4', title: 'Send the link', description: { purpose: '', acceptance: [], outOfScope: 'Text messages.' } })
+  const story: StoryBrief = {
+    id: '1',
+    title: 'A person signs in',
+    criteria: [{ id: '1.1', text: 'WHEN a person asks for a link THEN the system SHALL email one.' }],
+    tasks: [
+      sub({ key: 'NEX-3', title: 'Ask for the link', purpose: 'A field and a button.', criteria: [{ id: '1.1', text: 'WHEN …' }], acceptance: ['The link works once'] }),
+      sub(),
+      sub({ key: 'NEX-5', title: 'Keep the session', status: 'done' }),
+    ],
+    others: [other],
+  }
+
+  test('says what the story asks for, then each task that is left', () => {
+    const md = briefCore(input({ story, waitsFor: [] }))
+    expect(md).toBe(`# NEX-3: A person signs in
+
+Story 1 of the spec Login flow (\`.nexgile/specs/login-flow/\`)
+
+This run does the whole story with one pull request. NEX-3 is the first of its 2 tasks and stands for all of them: what is asked of NEX-3 is asked of each.
+
+## Acceptance criteria
+
+- **1.1** WHEN a person asks for a link THEN the system SHALL email one.
+
+## Tasks
+
+Do them in this order. Name each one that you finished in the pull request's description, as in "Closes NEX-3, NEX-4": its status follows the pull request then.
+
+### NEX-3: Ask for the link (Ready)
+
+A field and a button.
+
+Criteria: 1.1
+
+- The link works once
+
+### NEX-4: Send the link (Ready)
+
+Done already: NEX-5.
+
+## Out of scope
+
+- NEX-3: Passwords.
+- NEX-4: Text messages.
+
+## Spec files
+
+- \`.nexgile/specs/login-flow/requirements.md\`
+- \`.nexgile/specs/login-flow/design.md\`
+- \`.nexgile/specs/login-flow/tasks.md\``)
+  })
+
+  test('a story with one task left says so', () => {
+    expect(briefCore(input({ story: { ...story, tasks: [story.tasks[0]!], others: [] } }))).toContain('This run does what is left of the story with one pull request: NEX-3.')
+  })
+
+  test('a registered section stands once for each task that has its own of it', async () => {
+    register('test.files', async (_tx, item) => `## Files\n\n- ${item.key}.pdf`)
+    register('test.same', async () => '## Rules\n\nThe same for all.')
+    const { logger } = captureWarn()
+    const md = await buildBrief(tx, input({ story }), VIEWER, { logger })
+    expect(md).toContain('## Files\n\n- NEX-3.pdf\n\n## Files (NEX-4)\n\n- NEX-4.pdf')
+    expect(md.match(/The same for all/g)).toHaveLength(1)
   })
 })
 

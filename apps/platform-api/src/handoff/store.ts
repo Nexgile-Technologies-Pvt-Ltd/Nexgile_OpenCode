@@ -1,7 +1,8 @@
 /**
- * The `work_item_runs` rows of HND-02 (migrations 0059 and 0062): reading one run (with its item's key, its workspace's
- * and repository's names and the requester's name), an item's active run and its history, and the answer of every
- * cloud run route. A cloud task's run (`startCloudTask`) has no item: its key is null and its title is the task's.
+ * The `work_item_runs` rows of HND-02 (migrations 0059, 0062 and 0395): reading one run (with its items' keys, its
+ * workspace's and repository's names and the requester's name), an item's active run and its history, and the answer of
+ * every cloud run route. A cloud task's run (`startCloudTask`) has no item: its key is null and its title is the task's. The
+ * run of a story does several items: `workItemId` is the first of them, `moreItems` (`work_item_run_items`) the others.
  * Every query runs in a transaction of the run's organisation (`withOrg`; the table has row-level security) and names
  * that organisation as well.
  */
@@ -16,6 +17,14 @@ export interface RunRow {
   workItemId: string | null
   projectKey: string
   itemNumber: number | null
+  /** The further items it does (a story's run), in their order. */
+  moreItems: Array<{ id: string; key: string }>
+  storyId: string | null
+  storyTitle: string | null
+  /** The keys of items outside the run that it is `queued` for; none: it has a dispatch job. */
+  waitsFor: string[]
+  /** When the last of them was done; null: it never waited, or still does. */
+  releasedAt: Date | null
   /** A cloud task's title (its prompt's first line); null for a work item's run. */
   taskTitle: string | null
   /** The only sources its thread's session may use; null: the session's default. */
@@ -55,6 +64,7 @@ export interface RunRow {
 }
 
 export const ACTIVE_RUN_STATUSES = ['queued', 'starting', 'running', 'needs_you'] as const satisfies readonly CloudRunStatus[]
+export type ActiveRunStatus = (typeof ACTIVE_RUN_STATUSES)[number]
 export const isFinal = (status: CloudRunStatus): boolean => !(ACTIVE_RUN_STATUSES as readonly string[]).includes(status)
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -70,7 +80,10 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   r.status_sync as "statusSync", r.thread_state as "threadState", r.thread_id as "threadId", r.runner_project_id as "runnerProjectId",
   r.branch, r.pr_url as "prUrl", r.spent_usd::float8 as "spentUsd", r.last_event_at as "lastEventAt", r.sync_key as "syncKey",
   r.error_code as "errorCode", r.error_message as "errorMessage", r.created_at as "createdAt", r.started_at as "startedAt",
-  r.finished_at as "finishedAt", r.updated_at as "updatedAt", r.task_title as "taskTitle", r.enabled_source_slugs as "enabledSourceSlugs"`
+  r.finished_at as "finishedAt", r.updated_at as "updatedAt", r.task_title as "taskTitle", r.enabled_source_slugs as "enabledSourceSlugs",
+  r.story_id as "storyId", r.story_title as "storyTitle", r.waits_for as "waitsFor", r.released_at as "releasedAt",
+  (select coalesce(json_agg(json_build_object('id', x.id, 'key', p.key || '-' || x.number) order by m.position), '[]'::json)
+   from work_item_run_items m join work_items x on x.id = m.item_id and x.org_id = m.org_id where m.org_id = r.org_id and m.run_id = r.id) as "moreItems"`
 
 const FROM = (tx: OrgTx) => tx.fragment`
   work_item_runs r
@@ -81,7 +94,7 @@ const FROM = (tx: OrgTx) => tx.fragment`
   left join users u on u.id = r.requested_by`
 
 function normalise(r: RunRow): RunRow {
-  return { ...r, forcedWaits: r.forcedWaits ?? [] }
+  return { ...r, forcedWaits: r.forcedWaits ?? [], waitsFor: r.waitsFor ?? [] }
 }
 
 /** The run, or null; `lock` takes its row (`for update`) until the transaction ends. */
@@ -95,11 +108,15 @@ export async function readRun(tx: OrgTx, id: string, opts: { lock?: boolean } = 
   return rows[0] ? normalise(rows[0]) : null
 }
 
-/** The item's run that is not final, or null (the partial unique index allows one). */
+/** That a run does the item, as its first or as one of the others of its story. */
+const doesItem = (tx: OrgTx, itemId: string) => tx.fragment`(r.work_item_id = ${itemId} or r.id in (select m.run_id from work_item_run_items m where m.org_id = ${tx.orgId} and m.item_id = ${itemId}))`
+
+/** The item's run that is not final, or null (the hand-off lock and the partial unique index allow one). */
 export async function activeRunOfItem(tx: OrgTx, itemId: string): Promise<RunRow | null> {
   const rows = await tx.named('handoff.runs.active_of_item')<RunRow>`
     select ${COLUMNS(tx)} from ${FROM(tx)}
-    where r.org_id = ${tx.orgId} and r.work_item_id = ${itemId} and r.status in ('queued', 'starting', 'running', 'needs_you')`
+    where r.org_id = ${tx.orgId} and ${doesItem(tx, itemId)} and r.status in ('queued', 'starting', 'running', 'needs_you')
+    order by r.created_at, r.id limit 1`
   return rows[0] ? normalise(rows[0]) : null
 }
 
@@ -107,13 +124,39 @@ export async function activeRunOfItem(tx: OrgTx, itemId: string): Promise<RunRow
 export async function listRunsOfItem(tx: OrgTx, itemId: string, limit: number): Promise<RunRow[]> {
   const rows = await tx.named('handoff.runs.list_of_item')<RunRow>`
     select ${COLUMNS(tx)} from ${FROM(tx)}
-    where r.org_id = ${tx.orgId} and r.work_item_id = ${itemId}
+    where r.org_id = ${tx.orgId} and ${doesItem(tx, itemId)}
     order by r.created_at desc, r.id desc limit ${Math.max(1, Math.min(100, Math.trunc(limit)))}`
   return rows.map(normalise)
 }
 
 /** The run's item key (`NEX-12`); null for a cloud task's run. */
 export const itemKeyOf = (r: Pick<RunRow, 'projectKey' | 'itemNumber'>): string | null => (r.itemNumber === null ? null : workItemKey(r.projectKey, r.itemNumber))
+
+/** The keys of every item the run does, the first one first; none for a cloud task. */
+export const itemKeysOf = (r: Pick<RunRow, 'projectKey' | 'itemNumber' | 'moreItems'>): string[] => {
+  const first = itemKeyOf(r)
+  return first === null ? [] : [first, ...r.moreItems.map((item) => item.key)]
+}
+/** Their ids. */
+export const itemIdsOf = (r: Pick<RunRow, 'workItemId' | 'moreItems'>): string[] => (r.workItemId === null ? [] : [r.workItemId, ...r.moreItems.map((item) => item.id)])
+
+/** The runs of a spec's items that have not ended, oldest first. */
+export async function activeRunsOfSpec(tx: OrgTx, specId: string): Promise<RunRow[]> {
+  const rows = await tx.named('handoff.runs.active_of_spec')<RunRow>`
+    select ${COLUMNS(tx)} from ${FROM(tx)}
+    where r.org_id = ${tx.orgId} and w.spec_id = ${specId} and r.status in ('queued', 'starting', 'running', 'needs_you')
+    order by r.created_at, r.id limit 1000`
+  return rows.map(normalise)
+}
+
+/** The project's runs that are `queued` until other work is done, oldest first. */
+export async function waitingRuns(tx: OrgTx, projectId: string): Promise<RunRow[]> {
+  const rows = await tx.named('handoff.runs.waiting')<RunRow>`
+    select ${COLUMNS(tx)} from ${FROM(tx)}
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.status = 'queued' and r.waits_for <> '{}'
+    order by r.created_at, r.id`
+  return rows.map(normalise)
+}
 
 /** A cloud task's prompt while its thread does not have it yet (null once the run is running or final). */
 export async function readTaskPrompt(tx: OrgTx, id: string): Promise<string | null> {
@@ -130,6 +173,9 @@ export function runJson(r: RunRow, mayOpen: boolean): CloudRun {
     workItemId: r.workItemId,
     itemKey: itemKeyOf(r),
     taskTitle: r.taskTitle,
+    story: r.storyId === null ? null : { id: r.storyId, title: r.storyTitle ?? r.storyId },
+    itemKeys: itemKeysOf(r),
+    waitsFor: r.waitsFor,
     projectId: r.projectId,
     workspaceId: r.workspaceId,
     workspaceName: r.workspaceName,

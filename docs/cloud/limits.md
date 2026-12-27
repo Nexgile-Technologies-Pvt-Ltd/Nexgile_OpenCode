@@ -372,10 +372,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.closing.updateDate` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/dates/:dateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
 | `specs.closing.updatePoint` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/points/:pointId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
 | `specs.cloudRuns.create` (POST /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.createForStories` (POST /api/v1/orgs/:orgId/specs/:specId/cloud-runs) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.get` (GET /api/v1/orgs/:orgId/cloud-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.list` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.options` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-run-options) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.stop` (POST /api/v1/orgs/:orgId/cloud-runs/:runId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.storyOptions` (GET /api/v1/orgs/:orgId/specs/:specId/cloud-run-options) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.codeAreas.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-6 |
 | `specs.codeAreas.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-6 |
 | `specs.codeImports.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
@@ -1642,6 +1644,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.approvalTemplates.create` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.approvalTemplates.update` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
+| A request body of `specs.cloudRuns.createForStories` | request | 8 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.codeAreas.set` | request | 512 KiB | — | 413 `payload_too_large` | RPO-6 |
 | A request body of `specs.codeImports.git.fetch` | request | 1 MiB | — | 413 `payload_too_large` | DBR-1.2 |
 | A request body of `specs.codeUploads.part` | request | 8 MiB | — | 413 `payload_too_large` | RPO-17 |

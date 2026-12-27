@@ -20,7 +20,8 @@ import { NOTHING_NOT_NOW, notNowOfSpec } from '../scope/not-now.ts'
 import { keyOf } from './records.ts'
 import { titleOf } from './tasks-doc.ts'
 
-type Plan = z.input<typeof SpecWorkPlan>
+/** The plan without the runs, which are the hand-off's (`activeRunsOfSpec`). */
+type Plan = Omit<z.input<typeof SpecWorkPlan>, 'runs'>
 type Task = Plan['others'][number]
 
 interface ItemRow {
@@ -31,6 +32,7 @@ interface ItemRow {
   status: NonNullable<Task['item']>['status']
   statusName: string | null
   type: NonNullable<Task['item']>['type']
+  version: number
   assigneeId: string | null
   assigneeName: string | null
   parentId: string | null
@@ -42,7 +44,7 @@ interface ItemRow {
 /** The items of a spec, each with the keys of those it waits for that are not finished. */
 async function itemsOfSpec(tx: OrgTx, specId: string): Promise<ItemRow[]> {
   return tx.named('specs.work_items.plan_view')<ItemRow>`
-    select i.id, p.key as "projectKey", i.number, i.title, i.status, s.name as "statusName", i.type, i.assignee_user_id as "assigneeId", u.display_name as "assigneeName",
+    select i.id, p.key as "projectKey", i.number, i.title, i.status, s.name as "statusName", i.type, i.version, i.assignee_user_id as "assigneeId", u.display_name as "assigneeName",
            i.parent_id as "parentId", i.requirement_ids::text[] as "requirementIds", i.task_ref->>'taskId' as "taskId",
            (select array_agg(p.key || '-' || w.number order by w.number)
             from work_item_dependencies d join work_items w on w.org_id = d.org_id and w.id = d.waits_for_id
@@ -61,6 +63,7 @@ const itemView = (row: ItemRow): NonNullable<Task['item']> => ({
   status: row.status,
   statusName: row.statusName,
   type: row.type,
+  version: Number(row.version),
   assigneeId: row.assigneeId,
   assigneeName: row.assigneeName,
   waitsFor: row.waitsFor ?? [],

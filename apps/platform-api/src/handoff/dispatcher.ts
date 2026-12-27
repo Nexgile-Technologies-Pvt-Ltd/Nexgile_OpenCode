@@ -9,7 +9,9 @@
  *   connected to the project, builds the thread's input (SPC-10's brief as that person reads it, the acceptance
  *   criteria, the spec's documents unless SPC-13 merged an export of the spec to the base branch, the project's documents
  *   they name (project-documents.ts), the item's address;
- *   for a cloud task's run, `startCloudTask`'s prompt and the sources it may use) and marks the run `starting`. Then,
+ *   for a cloud task's run, `startCloudTask`'s prompt and the sources it may use; for a story's run, the brief of the
+ *   story with the tasks that are left: stories.ts) and marks the run `starting`. A run that waits for other work has no
+ *   dispatch job until that is done (`handoff.waiting`). Then,
  *   outside the transaction, it reads the runner's own workspace id (`runnerWorkspaceId`, which wakes a stopped runner
  *   through PLT-07: RUN-08) and calls `threads:startWorkItemThread` through PLT-15's `callRunner` (`service:
  *   'handoff'`, acting for the person who asked, 30 seconds). The checkout's folder is `/data/workspace/<owner>/<repo>`
@@ -41,7 +43,7 @@ import { runContracts } from './contracts.ts'
 import { runProjectDocuments } from './project-documents.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { buildBrief } from '../specs/work-items/brief.ts'
-import { acceptanceLines, criteriaOfItem, dependenciesOf, itemJson, keyOf, readItem, specInfo, subItemsOf } from '../specs/work-items/records.ts'
+import { acceptanceLines, criteriaOfItem, dependenciesOf, itemJson, keyOf, readItem, readItemsByIds, specInfo, subItemsOf } from '../specs/work-items/records.ts'
 import { addLink } from '../specs/work-items/service.ts'
 import {
   actingForOf,
@@ -59,11 +61,13 @@ import {
   runRepository,
   runTarget,
   stopRunnerThread,
+  WAITING_JOB,
   WATCHDOG_JOB,
   type FinishInput,
   type HandoffEnv,
 } from './service.ts'
-import { isFinal, isUuid, itemKeyOf, readRun, readTaskPrompt, type RunRow } from './store.ts'
+import { isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, readTaskPrompt, type RunRow } from './store.ts'
+import { storyBriefOf, waitingJob } from './stories.ts'
 import { applyThreadChange, commentFinishedWithoutPr, type ThreadChangeInput } from './sync.ts'
 
 /** Calls of a runner time out after this (step 6). */
@@ -133,7 +137,10 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
       task: { runId: run.id, prompt, repository: repository.fullName, ...(run.baseBranch ? { baseBranch: run.baseBranch } : {}), requestedBy: await requesterName() },
     }
   }
-  const item = await readItem(tx, run.workItemId)
+  const rows = await readItemsByIds(tx, itemIdsOf(run))
+  const items = itemIdsOf(run).flatMap((id) => rows.find((row) => row.id === id) ?? [])
+  // a story's run is about the first of its tasks that is left; the others may have been finished while it waited
+  const item = (run.storyId === null ? undefined : items.find((row) => row.status !== 'done' && row.status !== 'canceled')) ?? items[0]
   if (!item) return null
   const json = itemJson(item)
   // one query at a time: queries sent together on one transaction's connection could hang it until the pool's idle
@@ -142,10 +149,12 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
   const spec = item.specId ? await specInfo(tx, item.specId) : null
   const requestedBy = await requesterName()
   const org = await tx.named('handoff.org_slug')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
-  const criteria = await criteriaOfItem(tx, spec, item)
-  const subItems = await subItemsOf(tx, spec, item)
-  const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor: deps.waitsFor, subItems }, run.requestedBy, { logger: env.logger })
-  const acceptance = acceptanceLines({ criteria, acceptance: item.acceptance }, subItems)
+  const story = run.storyId === null ? null : await storyBriefOf(tx, spec, { id: run.storyId, title: run.storyTitle ?? run.storyId }, item, items)
+  const criteria = story ? story.criteria : await criteriaOfItem(tx, spec, item)
+  const subItems = story ? story.tasks : await subItemsOf(tx, spec, item)
+  const waitsFor = story ? deps.waitsFor.filter((d) => !items.some((row) => row.id === d.id)) : deps.waitsFor
+  const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor, ...(story ? { story } : { subItems }) }, run.requestedBy, { logger: env.logger })
+  const acceptance = acceptanceLines({ criteria, acceptance: story ? [] : item.acceptance }, subItems)
   const baseBranch = run.baseBranch ?? repository.defaultBranch
   const inBranch = spec ? await specInBranch(tx, run, spec.id, baseBranch) : 'none'
   const projectDocuments = await runProjectDocuments(tx, run, { specId: spec?.id ?? null, baseBranch, texts: [brief, ...(spec?.documents.map((d) => d.markdown) ?? [])] })
@@ -156,7 +165,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
     ...common,
     input: {
       item: { id: item.id, key, url, runId: run.id },
-      title: item.title,
+      title: story?.title ?? item.title,
       brief,
       acceptance,
       ...(spec && inBranch !== 'current' ? { specDocuments: spec.documents.map((d) => ({ kind: d.kind, markdown: d.markdown })) } : {}),
@@ -182,7 +191,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
     orgId,
     async (tx): Promise<PhaseOne> => {
       const run = await readRun(tx, runId, { lock: true })
-      if (!run || run.status !== 'queued') return { kind: 'skip' }
+      if (!run || run.status !== 'queued' || run.waitsFor.length > 0) return { kind: 'skip' }
       if (!env.flagEnabled('specs.run_in_cloud', { orgId, ...(run.requestedBy ? { userId: run.requestedBy } : {}) })) {
         return ended(env, tx, run, { status: 'refused', errorCode: 'feature_disabled', commentOnItem: true })
       }
@@ -325,9 +334,9 @@ async function start(env: HandoffEnv, ctx: JobContext, go: Go): Promise<void> {
         where id = ${run.id} and org_id = ${tx.orgId}`
       const row = (await readRun(tx, run.id)) as RunRow
       const actor = runActor(row)
-      if (actor && row.threadId && row.workItemId) {
+      for (const itemId of actor && row.threadId ? itemIdsOf(row) : []) {
         try {
-          await addLink(tx, env.work, actor, row.workItemId, { kind: 'thread', workspaceId: row.workspaceId, threadId: row.threadId }, 'thread')
+          await addLink(tx, env.work, actor!, itemId, { kind: 'thread', workspaceId: row.workspaceId, threadId: row.threadId! }, 'thread')
         } catch (err) {
           if (!(err instanceof ApiError)) throw err
           ctx.log.info('Cloud run: the thread was not linked to the item', { event: 'handoff.item_change_refused', run_id: row.id, org_id: row.orgId, change: 'link', code: err.code })
@@ -340,7 +349,7 @@ async function start(env: HandoffEnv, ctx: JobContext, go: Go): Promise<void> {
           actor: { type: 'system', id: HANDOFF_SERVICE },
           ...runTarget(row),
           outcome: 'success',
-          details: runAuditDetails(row, { workspaceId: row.workspaceId, durationMs: Math.max(0, (row.startedAt ?? at).getTime() - row.createdAt.getTime()) }),
+          details: runAuditDetails(row, { workspaceId: row.workspaceId, durationMs: Math.max(0, (row.startedAt ?? at).getTime() - (row.releasedAt ?? row.createdAt).getTime()) }),
         },
         tx,
       )
@@ -355,7 +364,7 @@ async function start(env: HandoffEnv, ctx: JobContext, go: Go): Promise<void> {
     ctx.log.info('Cloud run ended before its thread started: the thread was stopped', { event: 'handoff.late_thread_stopped', run_id: run.id, org_id: run.orgId, status: out.row.status })
     return
   }
-  const durationMs = Math.max(0, (out.row.startedAt?.getTime() ?? env.now()) - out.row.createdAt.getTime())
+  const durationMs = Math.max(0, (out.row.startedAt?.getTime() ?? env.now()) - (out.row.releasedAt ?? out.row.createdAt).getTime())
   env.metrics.startSeconds.observe({}, durationMs / 1000)
   ctx.log.info('Cloud run started', { event: 'handoff.run_started', run_id: run.id, org_id: run.orgId, item: itemKeyOf(run), workspace_id: run.workspaceId, thread_id: threadId, attempt: ctx.attempt, duration_ms: durationMs })
 }
@@ -437,10 +446,11 @@ async function resync(payload: Record<string, unknown>, ctx: JobContext): Promis
   )
 }
 
-/** The worker's cloud run jobs: dispatch, watchdog and resync. */
+/** The worker's cloud run jobs: dispatch, watchdog, resync and the look at what a queued run waits for. */
 export function registerHandoffJobs(registry: JobRegistry): void {
   const sample = '01a2273d-97a2-7000-9e62-918f72541c99'
   if (!registry.has(DISPATCH_JOB)) registry.register(DISPATCH_JOB, { samplePayload: { runId: sample }, maxAttempts: DISPATCH_MAX_ATTEMPTS, handler: dispatch })
   if (!registry.has(WATCHDOG_JOB)) registry.register(WATCHDOG_JOB, { samplePayload: { runId: sample, deadline: 1_764_000_000_000 }, maxAttempts: 3, handler: watchdog })
+  if (!registry.has(WAITING_JOB)) registry.register(WAITING_JOB, { samplePayload: { runId: sample, n: 1 }, maxAttempts: 3, handler: waitingJob })
   if (!registry.has(RESYNC_JOB)) registry.register(RESYNC_JOB, { samplePayload: { runId: sample, n: 1 }, maxAttempts: 3, handler: resync })
 }

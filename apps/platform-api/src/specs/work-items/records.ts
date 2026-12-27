@@ -379,9 +379,13 @@ export async function subItemsOf(tx: OrgTx, spec: SpecInfo | null, item: Pick<Wo
       )
       select id from down order by path limit ${BRIEF_SUB_ITEMS}`
   ).map((r) => r.id)
+  return itemViews(tx, spec, ids, [item.id, ...ids])
+}
+
+/** The items as a brief says what each asks for, in the order of `ids`; no criterion names one of `family` as doing the rest. */
+export async function itemViews(tx: OrgTx, spec: SpecInfo | null, ids: readonly string[], family: readonly string[]): Promise<SubItemView[]> {
   if (ids.length === 0) return []
   const rows = new Map((await readItemsByIds(tx, ids)).map((r) => [r.id, r]))
-  const family = [item.id, ...ids]
   const specs = new Map<string, SpecInfo | null>(spec ? [[spec.id, spec]] : [])
   const out: SubItemView[] = []
   for (const id of ids) {

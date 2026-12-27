@@ -40,7 +40,7 @@ import { registerRunnerEventSink } from '../modules/runners/event-sinks.ts'
 import { readItem } from '../specs/work-items/records.ts'
 import { addComment, addLink, updateWorkItem } from '../specs/work-items/service.ts'
 import { configuredHandoffEnv, finishRun, IN_TX, observeFinished, RESYNC_EVERY_MS, RESYNC_JOB, runActor, runText, type FinishInput, type HandoffEnv } from './service.ts'
-import { activeRunOfItem, isFinal, isUuid, itemKeyOf, readRun, type RunRow } from './store.ts'
+import { activeRunOfItem, isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, type RunRow } from './store.ts'
 
 /** A thread's change as the event (or a re-read) gives it. */
 export interface ThreadChangeInput {
@@ -133,7 +133,7 @@ const WENT_ON: ReadonlySet<ThreadState> = new Set<ThreadState>(['working', 'queu
 /** Makes a run that was cut off active again, unless its item has a newer run that is. Returns the run as it is then. */
 async function wentOn(env: HandoffEnv, tx: OrgTx, run: RunRow): Promise<RunRow> {
   const now = new Date(env.now())
-  if (run.workItemId && (await activeRunOfItem(tx, run.workItemId))) return run
+  for (const itemId of itemIdsOf(run)) if (await activeRunOfItem(tx, itemId)) return run
   await tx.named('handoff.runs.went_on')`
     update work_item_runs set status = 'running', error_code = null, error_message = null, finished_at = null, updated_at = ${now}
     where id = ${run.id} and org_id = ${tx.orgId}`
@@ -160,7 +160,34 @@ function refusedChange(env: HandoffEnv, run: RunRow, what: string, err: unknown)
   env.logger.info('Cloud run: a change of the item was refused', { event: 'handoff.item_change_refused', run_id: run.id, org_id: run.orgId, item: itemKeyOf(run), change: what, code: err.code })
 }
 
-/** SPC-10's changes of one sync, as the run acting for its requester (a cloud task's run has no item to change). */
+/**
+ * SPC-10's changes of one sync, as the run acting for its requester (a cloud task's run has no item to change). The further
+ * tasks of a story's run get its pull request and go to In progress and In review with it; that it asks something or is
+ * blocked, and its comments, are said once, on the first task.
+ */
+async function applyToItems(env: HandoffEnv, tx: OrgTx, run: RunRow, sync: WorkItemSync): Promise<void> {
+  await applyToItem(env, tx, run, sync)
+  const actor = runActor(run)
+  if (!actor) return
+  for (const { id } of run.moreItems) {
+    if (sync.linkPr) {
+      try {
+        await addLink(tx, env.work, actor, id, { kind: 'pull_request', url: sync.linkPr }, 'thread')
+      } catch (err) {
+        refusedChange(env, run, 'link', err)
+      }
+    }
+    if (!sync.status || sync.status === 'blocked' || (await personChangedStatus(tx, id, run.startedAt ?? run.createdAt))) continue
+    const item = await readItem(tx, id)
+    if (!item || item.status === 'done' || item.status === 'canceled' || item.status === sync.status) continue
+    try {
+      await updateWorkItem(tx, env.work, actor, id, { status: sync.status }, { ignoreVersion: true })
+    } catch (err) {
+      refusedChange(env, run, 'status', err)
+    }
+  }
+}
+
 async function applyToItem(env: HandoffEnv, tx: OrgTx, run: RunRow, sync: WorkItemSync): Promise<void> {
   const actor = runActor(run)
   const itemId = run.workItemId
@@ -263,7 +290,7 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
     ended = await finishRun(env, tx, current, { ...end, errorMessage: runText(end.errorMessage) })
     current = ended
   }
-  await applyToItem(env, tx, current, sync)
+  await applyToItems(env, tx, current, sync)
   return { result: 'applied', run: current, ended }
 }
 

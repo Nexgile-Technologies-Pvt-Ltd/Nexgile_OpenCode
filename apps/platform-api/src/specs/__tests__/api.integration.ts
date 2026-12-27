@@ -1157,6 +1157,13 @@ const MATRIX: Record<string, RouteCase> = {
     ok: 422,
     call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/cloud-runs`, { workspaceId: crypto.randomUUID(), repositoryId: crypto.randomUUID(), budgetUsd: 1_000_000 }),
   },
+  'specs.cloudRuns.storyOptions': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/cloud-run-options`) },
+  // no story of that name: a caller the matrix allows gets 400 and nothing is written
+  'specs.cloudRuns.createForStories': {
+    action: 'workItem.write',
+    ok: 400,
+    call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/cloud-runs`, { stories: ['no-story'], workspaceId: crypto.randomUUID(), repositoryId: crypto.randomUUID() }),
+  },
   'specs.cloudRuns.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/cloud-runs`) },
   'specs.cloudRuns.get': { action: 'project.view', ok: 200, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}`) },
   'specs.cloudRuns.stop': { action: 'project.manage', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/stop`) },

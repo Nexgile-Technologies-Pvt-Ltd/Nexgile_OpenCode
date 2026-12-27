@@ -54,6 +54,24 @@ left out. The thread names the sub-tasks it finished in the pull request's descr
 move to In review and Done with it ([pull-requests.md](pull-requests.md)). To give them to several threads, run each
 sub-task by itself instead.
 
+## Stories
+
+A story, which is a requirement of a spec, can be handed over as a whole from the spec's **Plan**, and up to 20 at once.
+
+- **One run for each story.** It does the tasks of the story that are left, in their order, and opens one pull request. The
+  first of them stands for the story: the pull request's title starts with its key, and its brief is about the story,
+  with the acceptance criteria of all its tasks and those that no task names.
+- **The tasks move together.** They go to In progress when the thread works and to In review with the pull request, which is
+  linked on each. A question, a reason for Blocked and a comment are said once, on the first task. Each task shows the run
+  on its page.
+- **A story waits its turn.** When a task waits for a task outside the run that is not done, the run stays Queued and says
+  what it waits for. It starts when the last of those is done, so it works on a branch that has their merged code. If the
+  story was finished in the meantime the run ends, and after 30 days it ends too. Two stories that wait for each other would
+  never start: the later one starts, and its thread is told what may be missing.
+- **All of them or none.** When one of the stories cannot start (a limit, a task that has a run already, a task of somebody
+  else), none does, and the card says why. The budget is for each story. The limits below count each story as a run, also
+  while it waits.
+
 ## The Cloud run panel
 
 The item's **Cloud run** panel shows the latest run: its status (read out to screen readers when it changes), the

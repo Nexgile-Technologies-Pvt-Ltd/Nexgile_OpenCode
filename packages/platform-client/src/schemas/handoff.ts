@@ -5,8 +5,13 @@
  * GET    /api/v1/orgs/:orgId/work-items/:key/cloud-run-options   specs.cloudRuns.options   specs.project.view
  * POST   /api/v1/orgs/:orgId/work-items/:key/cloud-runs           specs.cloudRuns.create    specs.workItem.write + owner or editor of the workspace (202; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/work-items/:key/cloud-runs           specs.cloudRuns.list      specs.project.view
+ * GET    /api/v1/orgs/:orgId/specs/:specId/cloud-run-options      specs.cloudRuns.storyOptions  specs.project.view
+ * POST   /api/v1/orgs/:orgId/specs/:specId/cloud-runs             specs.cloudRuns.createForStories  as `create` (202; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/cloud-runs/:runId                    specs.cloudRuns.get       specs.project.view
  * POST   /api/v1/orgs/:orgId/cloud-runs/:runId/stop               specs.cloudRuns.stop      the person who asked, the workspace's owner or a project Admin
+ *
+ * `createForStories` hands over several stories of a spec at once: each gets a run, a pull request and a budget of its own, and
+ * one whose tasks wait for tasks outside the run stays `queued` (`waitsFor`) until those are done.
  *
  * A run is never merged by anyone but a person: no channel platform-api calls for it merges a pull request, and SPC-12
  * moves the item to Done only once a person merged it on GitHub.
@@ -73,6 +78,10 @@ export const CLOUD_RUN_ERRORS = {
   budget_reached: 'specs.cloudRun.errors.budgetReached',
   /** The thread stopped for another reason (the workspace stopped while it worked, the project was paused, …). */
   thread_stopped: 'specs.cloudRun.errors.threadStopped',
+  /** A story's run waited for other work, and by the time that was done nothing of the story was left to do. */
+  nothing_left: 'specs.cloudRun.errors.nothingLeft',
+  /** A story's run waited 30 days for other work. */
+  waited_too_long: 'specs.cloudRun.errors.waitedTooLong',
 } as const
 export type CloudRunErrorCode = keyof typeof CLOUD_RUN_ERRORS
 export const CLOUD_RUN_ERROR_CODES = Object.keys(CLOUD_RUN_ERRORS) as CloudRunErrorCode[]
@@ -87,6 +96,11 @@ export const CLOUD_RUN_LIMITS = {
   listMax: 100,
   /** A run's `errorMessage` (masked thread text or the runner's message). */
   errorMessageChars: 2000,
+  /** Stories of one request. */
+  stories: 20,
+  /** Tasks of one story's run. */
+  storyItems: 200,
+  storyTitleChars: 300,
   /** A base branch name. */
   branchChars: 255,
 } as const
@@ -121,6 +135,12 @@ export const CloudRun = z.strictObject({
   itemKey: z.string().max(20).nullable(),
   /** A cloud task's title (its prompt's first line); null for a work item's run. */
   taskTitle: z.string().max(200).nullable(),
+  /** The story of the spec that the run does as a whole; null for a run of one item. */
+  story: z.strictObject({ id: z.string().max(100), title: z.string().max(CLOUD_RUN_LIMITS.storyTitleChars) }).nullable(),
+  /** The keys of the items the run does, `itemKey` first; none for a cloud task. */
+  itemKeys: z.array(z.string().max(20)).max(CLOUD_RUN_LIMITS.storyItems),
+  /** The run is `queued` until these items are done; none: it waits for nothing. */
+  waitsFor: z.array(z.string().max(20)).max(1000),
   projectId: Id,
   workspaceId: Id,
   /** Null once the workspace was deleted. */
@@ -197,7 +217,29 @@ export const CloudRunOptions = z.strictObject({
 })
 export type CloudRunOptions = z.infer<typeof CloudRunOptions>
 
+const StoryId = z.string().min(1).max(100)
+
+export const CreateStoryRunsBody = z.strictObject({
+  /** The stories (requirements of the spec), in the order they should start in. */
+  stories: z.array(StoryId).min(1).max(CLOUD_RUN_LIMITS.stories),
+  workspaceId: Id,
+  repositoryId: Id,
+  baseBranch: BranchName.optional(),
+  /** US dollars for each story (default `HND_CLOUD_RUN_DEFAULT_BUDGET_USD`). */
+  budgetUsd: BudgetUsd.optional(),
+  /** Reassign tasks assigned to someone else to the requester (they are told). */
+  takeOver: z.boolean().optional(),
+})
+export type CreateStoryRunsBody = z.input<typeof CreateStoryRunsBody>
+
+/** The runs that were made, in the order of the request. */
+export const StoryRunsAnswer = z.strictObject({ runs: z.array(CloudRun).max(CLOUD_RUN_LIMITS.stories) })
+
+export const StoryRunOptions = CloudRunOptions.pick({ workspaces: true, defaultWorkspaceId: true, repositories: true, defaultRepositoryId: true, defaultBudgetUsd: true, maxBudgetUsd: true })
+export type StoryRunOptions = z.infer<typeof StoryRunOptions>
+
 const ItemParams = z.strictObject({ orgId: Id, key: WorkItemRef })
+const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 const RunParams = z.strictObject({ orgId: Id, runId: Id })
 
 export const HANDOFF_ROUTES = {
@@ -232,6 +274,28 @@ export const HANDOFF_ROUTES = {
     response: CloudRunList,
     auth: 'session',
     scope: 'org',
+  }),
+  'specs.cloudRuns.storyOptions': defineRoute({
+    id: 'specs.cloudRuns.storyOptions',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/specs/:specId/cloud-run-options',
+    params: SpecParams,
+    response: StoryRunOptions,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.cloudRuns.createForStories': defineRoute({
+    id: 'specs.cloudRuns.createForStories',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/specs/:specId/cloud-runs',
+    params: SpecParams,
+    body: CreateStoryRunsBody,
+    response: StoryRunsAnswer,
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 8192,
   }),
   'specs.cloudRuns.get': defineRoute({
     id: 'specs.cloudRuns.get',

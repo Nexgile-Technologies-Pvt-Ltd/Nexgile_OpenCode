@@ -1595,6 +1595,9 @@ The base tables:
   organisation writes once for all its projects, and `studio_text_uses`: which project took over which version. Expand only.
 - `0394_studio_draft_tests.sql` (#1767, [Assistant](../agents/assistant.md#when-tests-did-not-pass)) adds `studio_drafts.tests_because`: why a draft of the
   assistant changes a test of the project. Expand only.
+- `0395_work_item_run_stories.sql` ([work items](../specs/work-items.md#hand-stories-to-an-agent)) lets a cloud run do a whole story of a
+  spec: `work_item_run_items` (tenant convention, key `(org_id, run_id, item_id)`) holds the tasks it does besides its first one, and
+  `work_item_runs` gets `story_id` and `story_title`, `waits_for` (the keys it is queued behind) and `released_at`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

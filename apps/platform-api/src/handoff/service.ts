@@ -8,7 +8,9 @@
  *   lock, one active run per item (409 `run_active`), SPC-10's claim (409 `assigned_to_other` unless `takeOver`), the
  *   person's hourly rate (429), the organisation's active runs and day's budget (402 `quota_exceeded`). It assigns an
  *   unassigned item to the person (a take-over reassigns it and tells the previous assignee), inserts the run `queued`
- *   and enqueues `handoff.dispatch` and `handoff.watchdog`, all in the caller's transaction.
+ *   and enqueues `handoff.dispatch` and `handoff.watchdog`, all in the caller's transaction. With `story` the run does
+ *   several items and every check holds for each of them; with `wait` it is queued behind the items they wait for
+ *   (stories.ts) instead of being refused.
  * - `finishRun` gives a run its final status in one place (with the `work_item.cloud_run_finished` audit row, and a
  *   comment on the item when the run never started); `observeFinished` counts and logs it after the commit.
  * - `stopCloudRun`: the person who asked, the workspace's owner or an Admin of the project; the run ends `stopped` and
@@ -37,15 +39,18 @@ import { runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { claimCheckNames, registerClaimCheck } from '../specs/work-items/claims.ts'
 import { openRequestsOf } from '../specs/project-requests/links.ts'
 import { keyOfRequest } from '../specs/project-requests/store.ts'
-import { dependenciesOf, keyOf, readItem, requireItem } from '../specs/work-items/records.ts'
-import { textArray } from '../specs/work-items/rules.ts'
+import { dependenciesOf, keyOf, readItem, requireItem, type WorkItemRow } from '../specs/work-items/records.ts'
+import { textArray, uuidArray } from '../specs/work-items/rules.ts'
 import { addComment, setByTicket, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
 import { activeRuns, dailyCostDecision, lockOrgHandoff, personRateDecision, personRunsLastHour, runSpendToday, type HandoffLimit } from './limits.ts'
-import { activeRunOfItem, isFinal, itemKeyOf, readRun, type RunRow } from './store.ts'
+import { activeRunOfItem, isFinal, itemKeyOf, itemKeysOf, readRun, waitingRuns, type RunRow } from './store.ts'
 
 export const DISPATCH_JOB = 'handoff.dispatch'
 export const WATCHDOG_JOB = 'handoff.watchdog'
 export const RESYNC_JOB = 'handoff.resync'
+/** Looks whether what a queued run waits for is done; a change of an item asks at once (stories.ts), this one now and then. */
+export const WAITING_JOB = 'handoff.waiting'
+export const WAITING_EVERY_MS = 10 * 60_000
 /** A run's thread is read again when it sent nothing for this long (and checked this often). */
 export const RESYNC_EVERY_MS = 10 * 60_000
 /** PLT-02 attempts of one dispatch; after the last, a runner that cannot be reached ends the run `runner_unavailable`. */
@@ -215,10 +220,15 @@ async function checkRunLimits(env: HandoffEnv, tx: OrgTx, input: { source: 'pers
 }
 
 /** A new run's `handoff.dispatch` and `handoff.watchdog` jobs, in the transaction that inserts it. */
-async function enqueueRunJobs(env: HandoffEnv, tx: OrgTx, id: string, nowMs: number): Promise<void> {
+export async function enqueueRunJobs(env: HandoffEnv, tx: OrgTx, id: string, nowMs: number): Promise<void> {
   await IN_TX.enqueue({ kind: DISPATCH_JOB, payload: { runId: id }, dedupeKey: `handoff:${id}`, maxAttempts: DISPATCH_MAX_ATTEMPTS }, tx)
   const deadline = nowMs + env.startTimeoutSeconds * 1000 + WATCHDOG_GRACE_MS
   await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId: id, deadline }, dedupeKey: `handoff-watchdog:${id}`, maxAttempts: 3, runAt: new Date(deadline) }, tx)
+}
+
+/** The next look at what a queued run waits for, in the transaction that made or looked at it. */
+export async function enqueueWaitingCheck(tx: OrgTx, id: string, n: number, nowMs: number): Promise<void> {
+  await IN_TX.enqueue({ kind: WAITING_JOB, payload: { runId: id, n }, dedupeKey: `handoff-waiting:${id}:${n}`, maxAttempts: 3, runAt: new Date(nowMs + WAITING_EVERY_MS) }, tx)
 }
 
 /** The most sources an automation's run may name. */
@@ -242,6 +252,10 @@ export function sourceSlugs(slugs: readonly string[] | undefined): string | null
 export interface CreateCloudRunInput {
   /** The item's key or id. */
   key: string
+  /** The story of the spec that the run does as a whole: `key` is the first of its tasks, `itemIds` are the others. */
+  story?: { id: string; title: string; itemIds: readonly string[] }
+  /** Queue the run behind the items that its own wait for, instead of refusing it. */
+  wait?: boolean
   workspaceId: string
   repositoryId: string
   baseBranch?: string
@@ -291,6 +305,29 @@ export async function runRepository(tx: OrgTx, input: { workspaceId: string; rep
   return rows[0] ?? null
 }
 
+/** The keys of the open items outside `items` that one of them waits for; SGN-5: what it waits for from other projects counts too. */
+export async function openWaitsOf(tx: OrgTx, items: ReadonlyArray<Pick<WorkItemRow, 'id'>>): Promise<string[]> {
+  const own = new Set(items.map((item) => item.id))
+  const keys = new Set<string>()
+  for (const { id } of items) {
+    for (const d of (await dependenciesOf(tx, id)).waitsFor) if (!own.has(d.id) && d.status !== 'done' && d.status !== 'canceled') keys.add(d.key)
+    for (const request of await openRequestsOf(tx, id)) keys.add(keyOfRequest(request))
+  }
+  return [...keys]
+}
+
+/** Those of `open` that are in a run which itself waits, directly or behind other runs, for an item of `own`: they would wait for each other forever. */
+async function inCircle(tx: OrgTx, projectId: string, own: ReadonlySet<string>, open: readonly string[]): Promise<string[]> {
+  const waiting = await waitingRuns(tx, projectId)
+  const waitsForOwn = (key: string, seen: Set<string>): boolean => {
+    const run = waiting.find((r) => itemKeysOf(r).includes(key))
+    if (!run || seen.has(run.id)) return false
+    seen.add(run.id)
+    return run.waitsFor.some((next) => own.has(next) || waitsForOwn(next, seen))
+  }
+  return open.filter((key) => waitsForOwn(key, new Set()))
+}
+
 /**
  * Create a run in `tx` (a transaction of its organisation): every check and refusal of steps 4 and 10, the claim, the
  * row, the dispatch and watchdog jobs and the `work_item.cloud_run_requested` audit row. The caller's transaction
@@ -301,20 +338,23 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
     throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.run_in_cloud' } })
   }
   const loc = await requireItem(tx, input.key)
-  const item = await readItem(tx, loc.id, { forUpdate: true })
-  if (!item) throw new ApiError('not_found')
-  if (item.status === 'done' || item.status === 'canceled') {
-    throw new ApiError('item_closed', `${keyOf(item)} is ${item.status === 'done' ? 'done' : 'canceled'}: it cannot run in the cloud.`, { details: { status: item.status } })
+  const items: WorkItemRow[] = []
+  for (const id of [loc.id, ...(input.story?.itemIds ?? [])]) {
+    const row = await readItem(tx, id, { forUpdate: true })
+    if (!row) throw new ApiError('not_found')
+    if (row.status === 'done' || row.status === 'canceled') {
+      throw new ApiError('item_closed', `${keyOf(row)} is ${row.status === 'done' ? 'done' : 'canceled'}: it cannot run in the cloud.`, { details: { status: row.status } })
+    }
+    items.push(row)
   }
+  const item = items[0]!
   const budget = runBudget(env, input.budgetUsd)
   const slugs = sourceSlugs(input.enabledSourceSlugs)
   await checkWorkspace(tx, input.workspaceId, input.requestedBy)
   const repository = await runRepository(tx, { workspaceId: input.workspaceId, repositoryId: input.repositoryId, projectId: item.projectId })
   if (!repository) throw invalid('body.repositoryId', "must be one of the workspace's repositories that is connected to the item's project")
-  const { waitsFor } = await dependenciesOf(tx, item.id)
-  // SGN-5: what it waits for from other projects counts like an item of its own
-  const open = [...waitsFor.filter((d) => d.status !== 'done' && d.status !== 'canceled').map((d) => d.key), ...(await openRequestsOf(tx, item.id)).map(keyOfRequest)]
-  if (open.length > 0 && !input.force) {
+  const open = await openWaitsOf(tx, items)
+  if (open.length > 0 && !input.force && !input.wait) {
     throw new ApiError('waits_for_open', `${keyOf(item)} waits for items that are not done: ${open.slice(0, 10).join(', ')}.`, {
       details: { keys: open.slice(0, 100) },
     })
@@ -322,38 +362,50 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
 
   const nowMs = env.now()
   await lockOrgHandoff(tx)
-  const running = await activeRunOfItem(tx, item.id)
-  if (running) throw runActive(running)
-  const takeOver = !!item.assigneeId && item.assigneeId !== input.requestedBy
-  if (takeOver && !input.takeOver) {
-    const name = item.assigneeFormer ? 'Former member' : (item.assigneeName ?? null)
-    throw new ApiError('assigned_to_other', `${keyOf(item)} is assigned to ${name ?? 'someone else'}. Take it over to run it.`, { details: { assigneeId: item.assigneeId, assigneeName: name } })
+  for (const row of items) {
+    const running = await activeRunOfItem(tx, row.id)
+    if (running) throw runActive(running)
+  }
+  const takenOver = items.filter((row) => row.assigneeId && row.assigneeId !== input.requestedBy)
+  const [other] = takenOver
+  if (other && !input.takeOver) {
+    const name = other.assigneeFormer ? 'Former member' : (other.assigneeName ?? null)
+    throw new ApiError('assigned_to_other', `${keyOf(other)} is assigned to ${name ?? 'someone else'}. Take it over to run it.`, { details: { assigneeId: other.assigneeId, assigneeName: name } })
   }
   await checkRunLimits(env, tx, { source: input.source, requestedBy: input.requestedBy, budget, nowMs })
 
   // The claim: an unassigned item is the person's from now; a take-over reassigns it and tells the previous assignee.
   const work = input.work ?? env.work
-  if ((!item.assigneeId || takeOver) && !setByTicket(item).has('assignee')) {
-    await updateWorkItem(tx, work, { userId: input.requestedBy, source: 'person', ...(input.meta ? { meta: input.meta } : {}) }, item.id, { assigneeId: input.requestedBy }, { ignoreVersion: true })
+  for (const row of items) {
+    if (row.assigneeId === input.requestedBy || setByTicket(row).has('assignee')) continue
+    await updateWorkItem(tx, work, { userId: input.requestedBy, source: 'person', ...(input.meta ? { meta: input.meta } : {}) }, row.id, { assigneeId: input.requestedBy }, { ignoreVersion: true })
   }
 
   const id = Bun.randomUUIDv7()
   const at = new Date(nowMs)
-  const forced = input.force ? open.slice(0, 1000) : []
+  const forced = (input.force ? open : input.wait ? await inCircle(tx, item.projectId, new Set(items.map(keyOf)), open) : []).slice(0, 1000)
+  const waitsFor = open.filter((key) => !forced.includes(key)).slice(0, 1000)
+  const waits = !input.force && waitsFor.length > 0
   try {
     await tx.named('handoff.runs.insert')`
       insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, base_branch, requested_by, source, automation_run_id,
-                                  budget_usd, mode, open_pull_request, forced_waits, enabled_source_slugs, status, created_at, updated_at)
+                                  budget_usd, mode, open_pull_request, forced_waits, enabled_source_slugs, story_id, story_title, waits_for, status, created_at, updated_at)
       values (${id}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${input.workspaceId}, ${repository.id}, ${input.baseBranch ?? null}, ${input.requestedBy},
               ${input.source}, ${input.automationRunId ?? null}, ${budget}, ${input.mode ?? 'code'}, ${input.openPullRequest ?? true},
-              ${textArray(forced)}::text[], ${slugs}::text[], 'queued', ${at}, ${at})`
+              ${textArray(forced)}::text[], ${slugs}::text[], ${input.story?.id ?? null}, ${input.story?.title ?? null}, ${textArray(waits ? waitsFor : [])}::text[], 'queued', ${at}, ${at})`
   } catch (err) {
     // The partial unique index (one run not final per item). The item's lock above orders requests, so only a run
     // inserted outside this function gets here.
     if (sqlState(err) === '23505') throw new ApiError('run_active', 'This item has a cloud run that has not ended.')
     throw err
   }
-  await enqueueRunJobs(env, tx, id, nowMs)
+  if (items.length > 1) {
+    await tx.named('handoff.runs.insert_items')`
+      insert into work_item_run_items (org_id, run_id, item_id, position)
+      select ${tx.orgId}, ${id}, t.item_id, t.n from unnest(${uuidArray(items.slice(1).map((row) => row.id))}::uuid[]) with ordinality as t(item_id, n)`
+  }
+  if (waits) await enqueueWaitingCheck(tx, id, 1, nowMs)
+  else await enqueueRunJobs(env, tx, id, nowMs)
   const run = await readRun(tx, id)
   if (!run) throw new Error('work_item_runs: the insert returned no row')
   const actor = input.source === 'person' ? { type: 'user' as const, id: input.requestedBy } : { type: 'system' as const, id: 'automation' }
@@ -365,20 +417,20 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
       actor,
       target: { type: 'work_item', id: item.id },
       outcome: 'success',
-      details: { ...runAuditDetails(run), workspaceId: run.workspaceId, repositoryId: run.repositoryId, budgetUsd: run.budgetUsd, mode: run.mode, ...(forced.length ? { forcedWaits: forced.length } : {}) },
+      details: { ...runAuditDetails(run), workspaceId: run.workspaceId, repositoryId: run.repositoryId, budgetUsd: run.budgetUsd, mode: run.mode, ...(forced.length ? { forcedWaits: forced.length } : {}), ...(items.length > 1 ? { items: items.length } : {}), ...(waits ? { waitsFor: waitsFor.length } : {}) },
       ...meta,
     },
     tx,
   )
-  if (takeOver && item.assigneeId) {
+  for (const row of takenOver) {
     await env.audit.record(
       {
         action: 'work_item.cloud_run_taken_over',
         orgId: tx.orgId,
         actor,
-        target: { type: 'work_item', id: item.id },
+        target: { type: 'work_item', id: row.id },
         outcome: 'success',
-        details: { runId: run.id, item: keyOf(item), previousAssigneeId: item.assigneeId },
+        details: { runId: run.id, item: keyOf(row), previousAssigneeId: row.assigneeId! },
         ...meta,
       },
       tx,
@@ -392,8 +444,10 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
     workspace_id: run.workspaceId,
     source: run.source,
     budget_usd: run.budgetUsd,
-    took_over: takeOver,
+    took_over: takenOver.length > 0,
     forced_waits: forced.length,
+    items: items.length,
+    waits: waits ? waitsFor.length : 0,
   })
   return run
 }
@@ -469,6 +523,9 @@ function runActive(run: RunRow): ApiError {
 
 // ── finish ──────────────────────────────────────────────────────────────────
 
+/** How long a run took until `endMs`: from the request, or from when what it waited for was done; none for one that only waited. */
+const durationOf = (run: RunRow, endMs: number): number => (run.waitsFor.length > 0 ? 0 : Math.max(0, endMs - (run.releasedAt ?? run.createdAt).getTime()))
+
 export interface FinishInput {
   status: Extract<CloudRunStatus, 'finished' | 'failed' | 'stopped' | 'refused'>
   errorCode?: string | null
@@ -498,7 +555,7 @@ export async function finishRun(env: HandoffEnv, tx: OrgTx, run: RunRow, f: Fini
       actor: { type: 'system', id: HANDOFF_SERVICE },
       ...runTarget(row),
       outcome: 'success',
-      details: runAuditDetails(row, { durationMs: Math.max(0, at.getTime() - row.createdAt.getTime()) }),
+      details: runAuditDetails(row, { durationMs: durationOf(row, at.getTime()) }),
     },
     tx,
   )
@@ -526,7 +583,7 @@ export function metricErrorCode(code: string | null): string {
 
 /** Metrics and the `handoff.run_finished` log line of a run that just ended (after its transaction committed). */
 export function observeFinished(env: HandoffEnv, row: RunRow): void {
-  const durationMs = Math.max(0, (row.finishedAt?.getTime() ?? env.now()) - row.createdAt.getTime())
+  const durationMs = durationOf(row, row.finishedAt?.getTime() ?? env.now())
   env.metrics.runs.inc({ outcome: row.status, source: row.source, error_code: metricErrorCode(row.errorCode) })
   env.logger.info('Cloud run finished', {
     event: 'handoff.run_finished',

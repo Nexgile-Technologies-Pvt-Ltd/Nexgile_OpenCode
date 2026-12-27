@@ -409,6 +409,10 @@ const CloudRunDetails = z.strictObject({
   mode: z.enum(CLOUD_RUN_MODES).optional(),
   /** How many items it waits for were not done when the person started it anyway. */
   forcedWaits: Count.optional(),
+  /** How many items the run does, when it does a whole story. */
+  items: Count.optional(),
+  /** How many items outside the run it is queued behind. */
+  waitsFor: Count.optional(),
   errorCode: Code.optional(),
   spentUsd: z.number().min(0).max(1_000_000).optional(),
   durationMs: Count.optional(),
