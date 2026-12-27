@@ -42,7 +42,7 @@
 import { serverNow } from '../../../server-clock'
 import { LoadingStatus } from '../../../shell/LoadingState'
 import { SpecsIcon } from '../../components/SpecsIcon'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, Bot, ChevronDown, Info, Paperclip } from 'lucide-react'
 import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
@@ -92,7 +92,7 @@ import { QuestionBox, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
 import { skillOfSent, skillsSourceFor, skillTitles, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
 import { SpecStarters } from './SpecStarters'
-import { createdTogether } from './structure'
+import { cardsInOrder, createdTogether } from './structure'
 import { canShareChat } from './share'
 import { ShareChatDialog, type ShareSource } from './ShareChatDialog'
 import { modelsSourceFor, useModels, type ModelsClient, type ModelsState } from './chat-models'
@@ -713,7 +713,7 @@ function ProposalCard({
           {t('specs.agent.chat.proposal.inFolder', { path: proposal.folder.join(' / ') })}
         </p>
       )}
-      {proposal.kind === 'structure' && <ProposedStructure proposal={proposal} place={place} busy={busy} onWrite={onWrite} {...(onFollow ? { onFollow } : {})} />}
+      {proposal.kind === 'structure' && <ProposedStructure proposal={proposal} proposals={message.proposals} place={place} busy={busy} onWrite={onWrite} {...(onFollow ? { onFollow } : {})} />}
       {proposal.kind === 'work_items' && <ProposedWorkItems proposal={proposal} />}
       {proposal.kind === 'test_cases' && <ProposedTestCases proposal={proposal} />}
       {proposal.kind === 'work_item_changes' && <ProposedItemChanges proposal={proposal} place={place} {...(onFollow ? { onFollow } : {})} />}
@@ -907,6 +907,11 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   const again = props.onAskAgain && !props.setup ? questionToAskAgain(props.state.messages, message.id) : null
   const text = visibleAnswerText(message.text, streaming)
   const together = createdTogether(message)
+  const createAll = together.length > 0 && props.onApplyAll && (
+    <PrimaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
+      {t('specs.agent.chat.proposal.createAll', { count: together.length })}
+    </PrimaryButton>
+  )
   return (
     <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
       <span className="sr-only">{t('specs.agent.chat.agent')}</span>
@@ -966,26 +971,25 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
         </p>
       )}
       {!streaming && <AnswerChanges message={message} place={props.place} {...(props.onFollow ? { onFollow: props.onFollow } : {})} />}
-      {message.proposals.map((p) => (
-        <ProposalCard
-          key={p.id}
-          message={message}
-          proposal={p}
-          busy={props.state.busy}
-          place={props.place}
-          testsWrite={props.state.testsWrite}
-          problem={problemIsAt(props.state.problem, message.id, p.id) ? props.state.problem : null}
-          onApply={props.onApply}
-          onAskConfirm={props.onAskConfirm}
-          onWrite={props.onAsk && props.state.messages.at(-1)?.id === message.id ? () => props.onAsk?.(t('specs.agent.chat.proposal.structureWriteRequest')) : undefined}
-          {...(props.onFollow ? { onFollow: props.onFollow } : {})}
-        />
+      {cardsInOrder(message.proposals).map((p) => (
+        <Fragment key={p.id}>
+          <ProposalCard
+            message={message}
+            proposal={p}
+            busy={props.state.busy}
+            place={props.place}
+            testsWrite={props.state.testsWrite}
+            problem={problemIsAt(props.state.problem, message.id, p.id) ? props.state.problem : null}
+            onApply={props.onApply}
+            onAskConfirm={props.onAskConfirm}
+            onWrite={props.onAsk && props.state.messages.at(-1)?.id === message.id ? () => props.onAsk?.(t('specs.agent.chat.proposal.structureWriteRequest')) : undefined}
+            {...(props.onFollow ? { onFollow: props.onFollow } : {})}
+          />
+          {/* a long answer has it at the structure too, which names all that it makes */}
+          {p.id === together[0] && p.kind === 'structure' && together.length > 3 && createAll}
+        </Fragment>
       ))}
-      {together.length > 0 && props.onApplyAll && (
-        <PrimaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
-          {t('specs.agent.chat.proposal.createAll', { count: together.length })}
-        </PrimaryButton>
-      )}
+      {createAll}
       {!streaming && props.answerCard?.messageId === message.id && props.answerCard.card}
       {message.questions && message.questions.length > 0 && !streaming && (
         <QuestionsCard

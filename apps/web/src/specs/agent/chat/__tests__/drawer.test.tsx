@@ -34,6 +34,7 @@ import {
   setAgentDrawerWidth,
   setAgentProject,
   toggleAgentDrawer,
+  type AgentProject,
   type AgentTarget,
 } from '../drawer-state'
 import { chipQuote, editorAgentTarget, headingSlugBefore } from '../editor-target'
@@ -432,6 +433,20 @@ describe('the drawer as drawn', () => {
     // a full-screen sheet below 768 px, over the page from 768 px, beside it from 1280 px
     expect(html).toMatch(/<aside[^>]*class="fixed inset-0 [^"]*md:w-\[var\(--agent-drawer-w\)\][^"]*xl:sticky/)
     expect(textOf(html)).toContain(en('specs.agent.drawer.title'))
+  })
+
+  test('DOC-7: beside the specification, a new chat offers to write it to a person who may write', () => {
+    const starters = (over: Partial<AgentProject>, frame: AgentTarget) => {
+      resetAgentDrawer()
+      setAgentProject({ ...project, ...over }, frame)
+      openAgentDrawer()
+      return (render(createElement(AgentDrawerHost, { client })).match(/data-spec-starter="/g) ?? []).length
+    }
+    const specsPage: AgentTarget = { context: { kind: 'page', page: 'specs' }, label: 'Specs' }
+    expect(starters({ canWrite: true }, specsPage)).toBe(4)
+    expect(starters({ canWrite: true }, itemsPage)).toBe(0)
+    // a viewer asks, and is not offered what they cannot do
+    expect(starters({ canWrite: false }, specsPage)).toBe(0)
   })
 
   test('the chip removed: the words say so and offer it back; a passage too long says why it is not sent', () => {

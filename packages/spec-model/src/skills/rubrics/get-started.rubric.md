@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 9
+version: 10
 points: 20
 pass: 15
 ---
@@ -35,6 +35,10 @@ Version 8 (#1111) reads the project's description, which the prompt carries now:
 nothing else, the agent offered answers that said something else than it ("a personal calendar of upcoming events" for a
 service that says when somebody may deploy). A product document that it proposes as a whole has a row for each measure.
 This scenario's project has notes, and its document **Measures of success** exists, so its criteria are the same.
+
+Version 10 (DOC-7) proposes the folders of the specification in step 4, with the product documents and the specs in them,
+where the project has folders turned on. In a run with a real model that was asked for a whole specification at once, seventeen
+documents came in no folder, though the person had asked for folders. This scenario's tools have no folders, so its criteria are the same.
 
 ## Scenario
 

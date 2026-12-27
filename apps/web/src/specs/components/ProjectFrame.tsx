@@ -35,7 +35,7 @@ import { askPath, automationsPath, changesPath, demandsPath, designPath, feature
 import { lastDay } from '../../guest/model'
 import { useGuestOrgs } from '../../guest/orgs'
 import { GUEST_TABS, PART_TABS } from '../areas/places'
-import { seesLess, visibleSettingsTabs } from '../permissions'
+import { projectAllows, seesLess, visibleSettingsTabs } from '../permissions'
 import { PROGRAMMES_FLAG } from '../programmes/model'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { useSpecsTitle } from './page-title'
@@ -165,14 +165,15 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   useAgentDrawerOpenHere(loading || !withDrawer ? null : current === 'specs')
   // AGT-6: a role that may comment may share a chat on a work item
   const canShare = project.allowed.includes('document.comment') && !part
+  const canWrite = projectAllows(project, 'document.edit') && !part
   useEffect(() => {
     if (loading) return
     if (!withDrawer) {
       setAgentProject(null, null)
       return
     }
-    setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key, canShare, part }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
-  }, [loading, withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, part, page, pageLabel])
+    setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key, canShare, canWrite, part }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
+  }, [loading, withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, canWrite, part, page, pageLabel])
   useEffect(() => {
     if (!loading) return () => setAgentProject(null, null)
   }, [loading])

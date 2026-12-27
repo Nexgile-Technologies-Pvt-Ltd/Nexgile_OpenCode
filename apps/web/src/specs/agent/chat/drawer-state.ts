@@ -27,6 +27,8 @@ export interface AgentProject {
   projectKey: string
   /** AGT-6: the person's role may comment there (`document.comment`), so they may share a chat on a work item. */
   canShare?: boolean
+  /** DOC-7: the person may write its documents, so a new chat offers to write them. */
+  canWrite?: boolean
   /** SGN-7: the person has a role on a part of the project only. */
   part?: boolean
 }

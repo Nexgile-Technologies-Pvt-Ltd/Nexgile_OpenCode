@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 34
+version: 35
 points: 28
 pass: 23
 ---
@@ -167,6 +167,10 @@ gets its places and the names the others proposed, and nobody reads along. `reve
 them: an area only proposes features and designs, a module design for each feature; no two areas propose the same name or
 title, and each parent is there; every link and every line of evidence is of the area's own files; an area asks once at
 most, with at most 8 questions.
+
+In a project with folders for its specification (DOC-7), not scored in points: every product, steering and system design document
+that the run proposes has a folder, and no feature document or note has one. A run with a real model on the shop, before version 35, left the
+product and steering documents in none, and proposed a second structure that dropped the new specs of its first.
 
 ## Pass
 

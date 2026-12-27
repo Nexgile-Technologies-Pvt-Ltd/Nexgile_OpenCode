@@ -1732,12 +1732,14 @@ named in the answer with the connected ones, also when GitHub cannot be asked.
 Write, Ask the agent turns only (DOC-7, [spec-folders.md](spec-folders.md)). Adds a proposal of how the specification is divided to the turn's
 answer and answers its id; the person creates all of it with one press, or nothing. `folders` (1 to 100, in the order they are read) each have
 a `path` (their names from the top, at most 5), and optionally a `description` (what belongs there), `parts` (the specs, by slug or id, and the
-product, steering and system design documents, by id, that go into it) and `specs` (new specs with their `title`, `type`, `flow` and what they are
+product, steering and system design documents, by id, that go into it, and those that the same answer proposes, by the id of their card,
+such as `p3`: **Create** on that card puts them there) and `specs` (new specs with their `title`, `type`, `flow` and what they are
 `about`, at most 50 in all: **Create** makes them with their starter text, `about` as the introduction). A folder that is there is used, one above it
 that is not named is made too, and what the call does not name stays where it is. A part that is in that folder already is left out and keeps its
-place. The answer names what is in no folder still. A second call in the same answer replaces the first proposal.
+place. The answer names what is in no folder still. A second call in the same answer replaces the first proposal, and its answer names what only
+the first one had. A new spec that a card of the answer writes too is on that card alone, with the folder of the structure.
 Refused with `invalid_input`: one part in two folders, a document that belongs to a spec (the spec is named instead) or that has no place in the
-folders (a feature, a skill), a planned spec whose address the project has already (it is named, to be put in the folder instead), the same
+folders (a feature, a skill, a note), a new folder with the name of the one part in it, a planned spec whose address the project has already (it is named, to be put in the folder instead), the same
 planned spec twice, more folders than a project may have (300), and a call that would change nothing. Other errors: `not_found` (a part), `forbidden`
 (the person may not edit the project's specs or create any, the kill switch `specs.agent_writes`, the answer ended), `limit_reached`,
 `request_id_reused`, `feature_disabled` while `specs.folders` is off (not listed then).

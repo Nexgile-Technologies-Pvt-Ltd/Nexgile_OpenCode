@@ -112,10 +112,19 @@ connected code, and it knows the folders with what belongs in each, and the inde
    it, or, if something is refused, nothing. Nothing is deleted, and what the card does not name stays where it is;
 4. then writes the new specs one or two an answer, those first that others build on: **Write the new specs** under the created card asks for that.
 
-When an answer has several of these cards, **Create all** creates them together, the structure first. The text of a new spec always arrives as
-[suggestions](suggestions.md) that a person accepts.
+Asked for the texts at once, it writes the documents and specs first and then one structure that puts them in their folders. That card stands
+first in the answer and names what goes where; each new spec is on one card, so none is made twice. **Create all** creates everything
+together, in the order of the folders. The text of a new spec always arrives as [suggestions](suggestions.md) that a person accepts.
 
-A new chat on the Specs, Product and Design pages offers four starts. Each fills the question box, where you add what you know, and sends nothing:
+**Create** refuses a new spec when the project has got one of the same name since the answer was written: open that one, and ask the agent to
+add what it lacks there.
+
+The skill **Get started** (a new product) and the skill **Reverse engineering** (a product whose code exists) put what they write in folders
+too: what holds everywhere in one, and a folder for each part of the product as its users see it. A project has its own copy of these
+skills, so one made before 27 December 2026 gets this with **Update** in the notice on its copy ([A newer version](skills.md)).
+
+A new chat on the Specs, Product and Design pages offers four starts to people who may write. Each fills the question box, where you add what
+you know, and sends nothing:
 
 | Start | For |
 |---|---|

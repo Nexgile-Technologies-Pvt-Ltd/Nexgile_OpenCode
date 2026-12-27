@@ -23533,7 +23533,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "parts": {
-                "description": "Specs (slug) and product, steering and system design documents (id) that go into it, in order",
+                "description": "Specs (slug), product, steering and system design documents (id), and new ones this answer proposed (p3) that go into it, in order",
                 "items": {
                   "maxLength": 100,
                   "type": "string",

@@ -39,7 +39,7 @@ import { deleteComment, type CommentsEnv } from '../comments.ts'
 import type { CellByName } from '../config-tables/service.ts'
 import { moveFeature } from '../feature-tree.ts'
 import { setSpecFeatures, specFeatures } from '../features.ts'
-import { placeAtPath } from '../folders/for-agent.ts'
+import { placeAtPath, specNamed } from '../folders/for-agent.ts'
 import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, type CheckedSource, type NamedSource, type SourceOfText } from '../requirement-sources.ts'
 import { codeRepositories } from '../rule-evidence/check.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
@@ -59,6 +59,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
 import { findItem, keyOf } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
+import { eachSpecOnce, inFolders } from './planned-specs.ts'
 import { readMessage } from './store.ts'
 
 /** A proposal as a tool makes it: the answer gives it its id, and it is not applied yet. */
@@ -89,8 +90,8 @@ export type TestCasesProposal = Extract<AgentChatProposal, { kind: 'test_cases' 
 export type TargetProposal = Extract<AgentChatProposal, { kind: 'rename' | 'move' | 'delete' }>
 export type ItemChangesProposal = Extract<AgentChatProposal, { kind: 'work_item_changes' }>
 
-/** The number of an answer's next proposal, `p<n>`: after its last one, as one that was replaced leaves a gap. */
-export const nextProposalNumber = (proposals: readonly Pick<AgentChatProposal, 'id'>[]): number => Number(proposals.at(-1)?.id.slice(1) ?? 0) + 1
+/** The number of an answer's next proposal, `p<n>`: after the highest, as one that was replaced leaves a gap and a structure orders the others. */
+export const nextProposalNumber = (proposals: readonly Pick<AgentChatProposal, 'id'>[]): number => Math.max(0, ...proposals.map((p) => Number(p.id.slice(1)))) + 1
 
 /** Two proposals of one document: the second would be refused once the first is created. */
 const isSameDocument = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean =>
@@ -101,10 +102,12 @@ const isSameStructure = (a: NewAgentChatProposal, b: NewAgentChatProposal): bool
 
 /**
  * Adds a proposal to the turn's answer while it streams (its row locked): `p<n>` after the ones it holds. A document that
- * the answer proposes again replaces its earlier proposal, so the person never has two of one name to choose from. 403
+ * the answer proposes again replaces its earlier proposal, so the person never has two of one name to choose from, and a
+ * spec that a structure plans and a card of its own writes is on that card alone (DOC-7, `eachSpecOnce`). `folders` are the
+ * folders that a structure gives to the answer's other cards. 403
  * `forbidden` once the answer ended; 422 `limit_reached` past `AGENT_CHAT_LIMITS.proposalsPerMessage`.
  */
-export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: NewAgentChatProposal): Promise<AgentChatProposal> {
+export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: NewAgentChatProposal, folders: ReadonlyMap<string, string[]> = new Map()): Promise<AgentChatProposal> {
   const message = await readMessage(tx, messageId, { lock: true })
   if (!message || message.role !== 'agent' || message.status !== 'streaming') throw new ApiError('forbidden', 'This answer has ended; nothing more can be proposed from it.')
   const max = AGENT_CHAT_LIMITS.proposalsPerMessage
@@ -114,7 +117,7 @@ export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: Ne
   }
   const made = { ...proposal, id: `p${nextProposalNumber(message.proposals)}`, applied: null } as AgentChatProposal
   await tx.named('specs.agent_chat.proposal_add')`
-    update spec_agent_chat_messages set proposals = ${JSON.stringify([...kept, made])}::text::jsonb where id = ${messageId} and org_id = ${tx.orgId}`
+    update spec_agent_chat_messages set proposals = ${JSON.stringify(eachSpecOnce(inFolders([...kept, made], folders)))}::text::jsonb where id = ${messageId} and org_id = ${tx.orgId}`
   return made
 }
 
@@ -361,6 +364,10 @@ export async function createProposedDocument(
 ): Promise<NonNullable<AgentChatApplied['created']>> {
   if (proposal.documentType === 'spec') {
     await s.checkSpecs(tx, person, 'spec.create', { projectId })
+    // DOC-7: made since from a structure that planned it, or by somebody: a second one would be beside it under `<name>-2`
+    if (await specNamed(tx, projectId, proposal.title)) {
+      throw new ApiError('conflict', 'The project has a spec of this name since the agent proposed it. Ask the agent to write its text there.', { details: { reason: 'spec_exists' } })
+    }
     const kind = firstDocumentKind(proposal)
     const type = proposal.specType ?? 'feature'
     // GRN-1.2: the document the agent's text goes into starts with its title only (the starter's first line), so that

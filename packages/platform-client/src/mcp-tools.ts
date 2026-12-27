@@ -2329,7 +2329,7 @@ const ProposeStructureInput = z.strictObject({
           .array(z.string().min(1).max(SPECS_MCP_LIMITS.refChars))
           .max(SPEC_CONTENTS_LIMITS.entries)
           .optional()
-          .describe('Specs (slug) and product, steering and system design documents (id) that go into it, in order'),
+          .describe('Specs (slug), product, steering and system design documents (id), and new ones this answer proposed (p3) that go into it, in order'),
         specs: z
           .array(
             z.strictObject({

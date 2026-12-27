@@ -122,6 +122,8 @@ export function applyProblem(error: unknown): AgentProblem {
   if (code === 'version_conflict' && item) return { key: 'specs.agent.chat.errors.itemChanged', values: { key: item } }
   if (code === 'conflict') {
     const reason = reasonOf(error)
+    // DOC-7: the new spec of the card is there since
+    if (reason === 'spec_exists') return { key: 'specs.agent.chat.errors.specExists' }
     if (reason === 'has_children' && item) return { key: 'specs.agent.chat.errors.itemHasChildren', values: { key: item } }
     if (reason === 'phase_order' || reason === 'phase_gone' || reason === 'duplicate_canceled') return { key: PLAN_CONFLICT_KEYS[reason], ...(item ? { values: { key: item } } : {}) }
   }

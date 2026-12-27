@@ -263,6 +263,94 @@ describe('propose_document with a folder', () => {
     expect(read.parts.find((p) => p.title === 'Ledger')).toMatchObject({ kind: 'system_design', number: '1.2' })
   })
 
+  test('a spec that the structure plans and a card writes is on that card alone, and Create makes each once', async () => {
+    const shop = await aShop()
+    const turn = await turnOf(s.P.whole, shop.projectId)
+    expect(refusal(await structure(turn, [{ path: ['Money'], specs: [{ title: 'Instalments' }, { title: 'Vouchers' }] }]))).toStartWith('not refused')
+    expect(refusal(await document(turn, { type: 'spec', title: 'Instalments' }))).toStartWith('not refused')
+    await finish(turn)
+    const cards = await proposalsOf(turn)
+    expect(cards.map((c) => (c.kind === 'structure' ? c.folders.map((f) => f.specs.map((x) => x.title)) : c.kind === 'document' && c.folder))).toEqual([[['Vouchers']], ['Money']])
+    for (const card of cards) expect((await create(s.P.whole, turn, card.id)).status).toBe(200)
+    expect((await index(shop)).filter((l) => l.startsWith('1'))).toEqual(['1 Money/', '1.1 Vouchers in Money', '1.2 Instalments in Money'])
+  })
+
+  test('documents proposed without a folder: the answer says so, and one structure puts their cards in folders by their ids', async () => {
+    const shop = await aShop()
+    const turn = await turnOf(s.P.whole, shop.projectId)
+    const spec = await document(turn, { type: 'spec', title: 'Instalments' })
+    expect(said(spec)).toContain('It has no folder yet')
+    await document(turn, { type: 'product', title: 'Prices' })
+    expect(said(await document(turn, { type: 'feature', title: 'Wish list' }))).not.toContain('It has no folder yet')
+    await document(turn, { type: 'system_design', title: 'Ledger', scope: 'service' })
+    // a folder for one part of the same name is no folder
+    expect(refusal(await structure(turn, [{ path: ['Money', 'instalments'], parts: ['p1'] }]))).toContain('put "Instalments" into "Money" itself')
+    expect(refusal(await structure(turn, [{ path: ['Vouchers'], specs: [{ title: 'Vouchers' }] }]))).toContain('A folder holds several parts')
+    expect(refusal(await document(turn, { type: 'spec', title: 'Vouchers', folder: ['Money', 'Vouchers'] }))).toContain('put it into "Money"')
+    // twice, a feature, and a card that is not there
+    expect(refusal(await structure(turn, [{ path: ['A'], parts: ['p1'] }, { path: ['B'], parts: ['p1'] }]))).toContain('goes into "A" already')
+    expect(refusal(await structure(turn, [{ path: ['A'], parts: ['p3'] }]))).toContain('is a feature document')
+    expect(refusal(await structure(turn, [{ path: ['A'], parts: ['p9'] }]))).toContain('no card p9 now')
+    const divided = await structure(turn, [{ path: ['Foundations'], parts: ['p2'] }, { path: ['Money'], parts: ['p1', shop.specs.Cards!.slug] }])
+    expect(refusal(divided)).toStartWith('not refused')
+    expect(said(divided)).toContain('The 2 new documents you named go into their folder')
+    expect(said(divided)).toContain('Proposed in this answer and in no folder: p4 "Ledger".')
+    await finish(turn)
+    const cards = await proposalsOf(turn)
+    // in the order of the folders, as they are created one after the other
+    expect(cards.map((c) => [c.id, c.kind === 'document' ? (c.folder ?? null) : c.kind])).toEqual([['p2', ['Foundations']], ['p1', ['Money']], ['p3', null], ['p4', null], ['p5', 'structure']])
+    // as Create all does: the structure, then the documents
+    for (const id of ['p5', 'p1', 'p2', 'p4']) expect((await create(s.P.whole, turn, id)).status).toBe(200)
+    expect((await index(shop)).filter((l) => /^[1-9]/.test(l))).toEqual(['1 Foundations/', '2 Money/', '2.1 Cards in Money', '2.2 Instalments in Money'])
+    const read = ReadSpecIndexOutput.parse((await tool(await turnOf(s.P.whole, shop.projectId), 'read_spec_index', { project: shop.key })).structuredContent)
+    expect(read.parts.find((p) => p.title === 'Prices')).toMatchObject({ kind: 'product', number: '1.1' })
+  })
+
+  test('a new spec whose name the project has since is refused, not made a second time', async () => {
+    const shop = await aShop()
+    const turn = await turnOf(s.P.whole, shop.projectId)
+    expect(refusal(await document(turn, { type: 'spec', title: 'Instalments' }))).toStartWith('not refused')
+    await finish(turn)
+    const later = await turnOf(s.P.whole, shop.projectId)
+    expect(refusal(await structure(later, [{ path: ['Money'], specs: [{ title: 'Instalments' }] }]))).toStartWith('not refused')
+    await finish(later)
+    expect((await create(s.P.whole, later, 'p1')).status).toBe(200)
+    const [card] = await proposalsOf(turn)
+    const res = await create(s.P.whole, turn, card!.id)
+    expect([res.status, res.body.error.code, res.body.error.details]).toEqual([409, 'conflict', { reason: 'spec_exists' }])
+    expect((await index(shop)).filter((l) => l.includes('Instalments'))).toEqual(['1.1 Instalments in Money'])
+  })
+
+  test('a second structure replaces the first, and the agent is told what is lost with it', async () => {
+    const shop = await aShop()
+    const turn = await turnOf(s.P.whole, shop.projectId)
+    expect(refusal(await document(turn, { type: 'steering', title: 'Tech' }))).toStartWith('not refused')
+    await structure(turn, [
+      { path: ['Money'], parts: [shop.specs.Refunds!.slug], specs: [{ title: 'Instalments' }, { title: 'Vouchers' }] },
+      { path: ['Money', 'Reports'], specs: [{ title: 'Monthly report' }] },
+    ])
+    const second = await structure(turn, [{ path: ['Foundations'], parts: ['p1'] }, { path: ['Money'], specs: [{ title: 'Vouchers' }] }])
+    expect(said(second)).toContain('It replaces the structure that this answer proposed before, and leaves out what that one had: the new spec "Instalments" in "Money", "Refunds" in "Money", the new spec "Monthly report" in "Reports".')
+    const third = await structure(turn, [
+      { path: ['Foundations'], parts: ['p1'] },
+      { path: ['Money'], parts: [shop.specs.Refunds!.slug], specs: [{ title: 'Instalments' }, { title: 'Vouchers' }] },
+      { path: ['Money', 'Reports'], specs: [{ title: 'Monthly report' }] },
+    ])
+    expect(said(third)).not.toContain('It replaces')
+    expect((await proposalsOf(turn)).filter((c) => c.kind === 'structure')).toHaveLength(1)
+  })
+
+  test('a card that goes into no folder is named for what it is, not as something that is not in the project', async () => {
+    const shop = await aShop()
+    const turn = await turnOf(s.P.whole, shop.projectId)
+    expect(refusal(await document(turn, { type: 'feature', title: 'Cart' }))).toStartWith('not refused')
+    expect(refusal(await document(turn, { type: 'steering', title: 'Tech' }))).toStartWith('not refused')
+    const feature = refusal(await structure(turn, [{ path: ['Money'], parts: ['p1'] }]))
+    expect(feature).toStartWith('invalid_input')
+    expect(feature).toContain('p1 ("Cart") is a feature document, which has a place of its own in the product. Leave it out. The cards that can go into folders: p2 "Tech".')
+    expect(refusal(await structure(turn, [{ path: ['Money'], parts: ['p9'] }]))).toContain('this answer has no card p9 now')
+  })
+
   test('while the folders are turned off, the folder is left out and the document is made all the same', async () => {
     const shop = await aShop()
     const turn = await turnOf(s.P.whole, shop.projectId)

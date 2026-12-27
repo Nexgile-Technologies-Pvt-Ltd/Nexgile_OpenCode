@@ -120,6 +120,7 @@ import {
 import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { planFolderMove } from '../../knowledge/folders.ts'
+import { isFolderOfItself } from '../../specs/agent-chat/planned-specs.ts'
 import { pathInProject } from '../../specs/folders/for-agent.ts'
 import { FOLDERS_FLAG } from '../../specs/folders/service.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
@@ -196,9 +197,9 @@ const KIND_WORDS: Record<AgentChatProposal['kind'], string> = {
 }
 
 /** Adds the proposal in `place`'s project, after `check` (in the same transaction), and answers its id. */
-export async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, place: TurnPlace, check: (tx: OrgTx) => Promise<NewAgentChatProposal>, note: (tx: OrgTx, made: AgentChatProposal) => Promise<string> = async () => '') {
+export async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, place: TurnPlace, check: (tx: OrgTx) => Promise<NewAgentChatProposal>, note: (tx: OrgTx, made: AgentChatProposal) => Promise<string> = async () => '', folders?: ReadonlyMap<string, string[]>) {
   const { made, extra } = await inOrg(deps, ctx, place.org, name, async (tx) => {
-    const added = await addTurnProposal(tx, place.turn.messageId, await check(tx))
+    const added = await addTurnProposal(tx, place.turn.messageId, await check(tx), folders)
     return { made: added, extra: await note(tx, added) }
   })
   const confirm = made.kind === 'move' || made.kind === 'delete' ? ' They confirm it in a dialog before anything happens.' : ''
@@ -238,6 +239,9 @@ export function codeSpanPathsNote(markdown: string, again = `and propose the des
   const named = `${paths.slice(0, 3).map((p) => `\`${p}\``).join(', ')}${paths.length > 3 ? ', …' : ''}`
   return ` Note: the design names code only in code spans (${named}) and links none, and a path in a code span is no link: the Code coverage panel and the link check do not read it. Where that code exists, write each path as #[[file:<path>]] or #[[folder:<path>]] in plain text, never in backticks, ${again}`
 }
+
+/** DOC-7: what the answer to a proposal without a folder adds. */
+const NO_FOLDER_SAID = ' It has no folder yet: once this answer has proposed its documents, call propose_structure and name this id among the parts of a folder.'
 
 /** A project document's file name from its title (null when nothing is left). */
 export const docNameOf = projectDocNameOf
@@ -367,12 +371,19 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
 
   /** DOC-7: the folder of the specification the document goes into, named as the folders that are there are; Create makes the others. */
   async function folderOf(tx: OrgTx): Promise<{ folder?: string[] }> {
-    if (!input.folder) return {}
+    if (!input.folder) {
+      // an answer that wrote a whole specification forgot the folders, though its instructions name them: it is told while it can still give them
+      if (input.type !== 'note' && input.type !== 'feature' && !place.turn.recovery && ctx.agentTurn && !ctx.agentTurn.areas && deps.app.flags.isEnabled(FOLDERS_FLAG, { orgId: tx.orgId, userId: ctx.principal.userId })) folderSaid = NO_FOLDER_SAID
+      return {}
+    }
     if (input.type === 'note' || input.type === 'feature') {
       throw new McpToolFailure('invalid_input', `folder: only specs and product, steering and system design documents go into the folders of the specification. ${input.type === 'feature' ? 'A feature goes under another one with parent.' : 'Leave it out for a note.'}`)
     }
     if (!deps.app.flags.isEnabled(FOLDERS_FLAG, { orgId: tx.orgId, userId: ctx.principal.userId })) return {}
     const known = await pathInProject(tx, place.projectId, input.folder)
+    if (known.folderId === null && isFolderOfItself(known.names.at(-1)!, input.title)) {
+      throw new McpToolFailure('invalid_input', `folder: a folder "${known.names.at(-1)}" for this one document of the same name. A folder holds several parts: ${known.names.length > 1 ? `put it into "${known.names.slice(0, -1).join(' / ')}"` : 'name the part of the product that it belongs to'}.`)
+    }
     folderSaid = known.folderId === null ? ` Its folder "${known.names.join(' / ')}" is not there yet: Create makes it.` : ''
     return { folder: known.names }
   }

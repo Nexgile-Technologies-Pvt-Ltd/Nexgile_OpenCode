@@ -72,6 +72,29 @@ describe('the card of a structure', () => {
     expect(html).not.toContain('{{')
   })
 
+  test("the answer's new documents show in the folders they go into, also after they were created", () => {
+    const card = (id: string, title: string, folder: string[] | undefined, applied: unknown = null) =>
+      ({ id, kind: 'document', summary: 'Why', documentType: 'spec', title, name: null, specType: 'feature', flow: null, scope: null, markdown: '# Text', applied, ...(folder ? { folder } : {}) }) as AgentChatProposal
+    const cards = [card('p7', 'Instalments', ['shop', 'Payments']), card('p8', 'Vision', ['Foundations'], { at: '2026-12-27T00:00:00.000Z' }), card('p9', 'Loose', undefined), card('p10', 'Elsewhere', ['Payments'])]
+    const html = view([message([structure(), ...cards])])
+    const placed = [...html.matchAll(/data-structure-(folder|card)="([^"]+)"/g)].map((m) => m[2])
+    expect(placed).toEqual(['Foundations', 'p8', 'Shop', 'Payments', 'p7', 'Accounts'])
+    expect(textOf(html)).toContain(`Instalments ${en('specs.agent.chat.proposal.structureCard')}`)
+    expect(textOf(html)).toContain(`Vision ${en('specs.agent.chat.proposal.structureCardCreated')}`)
+    expect(textOf(html)).toContain(en('specs.agent.chat.proposal.structureCardsNote'))
+    expect(textOf(view([message([structure()])]))).not.toContain(en('specs.agent.chat.proposal.structureCardsNote'))
+  })
+
+  test('the structure is read first, wherever the agent proposed it, and a long answer has Create all beside it too', () => {
+    const doc = (id: string) => ({ id, kind: 'document', summary: 'Why', documentType: 'product', title: `Text ${id}`, name: id, specType: null, flow: null, scope: null, markdown: '# Text', applied: null }) as AgentChatProposal
+    const buttons = (html: string) => (html.match(/data-proposals-create-all=""/g) ?? []).length
+    const long = view([message([doc('p1'), doc('p2'), doc('p3'), structure({ id: 'p4' })])], { onApplyAll: () => {} })
+    expect(long.indexOf('data-proposal-structure')).toBeLessThan(long.indexOf('Text p1'))
+    expect(buttons(long)).toBe(2)
+    expect(buttons(view([message([doc('p1'), structure({ id: 'p4' })])], { onApplyAll: () => {} }))).toBe(1)
+    expect(buttons(view([message([doc('p1'), doc('p2'), doc('p3'), doc('p5')])], { onApplyAll: () => {} }))).toBe(1)
+  })
+
   test('says what Create makes and, once created, what was made; its link is the complete index; it asks nothing first', () => {
     expect(proposalLine(structure(), en)).toBe('3 new folders, 2 new specs, 2 specs and documents put in folders')
     expect(applyLabel(structure(), en)).toBe(en('specs.agent.chat.proposal.structureCreate'))
