@@ -3,7 +3,7 @@
  * signed up with their email address has no name until they give one, on `/welcome` or on the account page; the
  * people of their organisations read "Unnamed member" until then.
  */
-import { DISPLAY_NAME_MAX_LENGTH, DisplayName, type PlatformClient } from '@nexgile/platform-client'
+import { DISPLAY_NAME_MAX_LENGTH, DisplayName, type PlatformClient, type WorkArea } from '@nexgile/platform-client'
 import { codeOf, isHandledBySession, requestIdOf, retryAfterOf } from '../shell/errors'
 
 type Client = Pick<PlatformClient, 'call'>
@@ -32,12 +32,12 @@ export type SaveNameOutcome =
   | { kind: 'session' }
   | { kind: 'unexpected'; requestId?: string }
 
-/** Saves the trimmed name; a name the client refuses is not sent. */
-export async function saveDisplayName(client: Client, value: string): Promise<SaveNameOutcome> {
+/** Saves the trimmed name, and what the person mostly does where that was asked with it; a name the client refuses is not sent. */
+export async function saveDisplayName(client: Client, value: string, workArea: WorkArea | null = null): Promise<SaveNameOutcome> {
   const problem = nameProblem(value)
   if (problem) return { kind: 'invalid', problem }
   try {
-    const answer = await client.call('me.update', { body: { displayName: value.trim() } })
+    const answer = await client.call('me.update', { body: { displayName: value.trim(), ...(workArea ? { workArea } : {}) } })
     return { kind: 'saved', displayName: answer.displayName ?? value.trim() }
   } catch (error) {
     if (isHandledBySession(error)) return { kind: 'session' }

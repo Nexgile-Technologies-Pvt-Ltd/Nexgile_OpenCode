@@ -58,9 +58,10 @@ test('signed out: the invitation waits through the sign-in, its details show, an
   await pressOnProvider(guest, guest.getByRole('button', { name: /member@acme\.test/ }))
   await expect(guest).toHaveURL(`${stack.web}/invite`)
   const details = guest.locator('[data-invitation]')
-  await expect(details.locator('[data-invitation-org]')).toHaveText(org.name)
+  await expect(details.locator('[data-first-run-name]')).toHaveText(org.name)
   await expect(details.locator('[data-invitation-inviter]')).toHaveText('Olivia Owner')
   await expect(details).toContainText(en('web.orgs.role.editor'))
+  await expect(guest.getByRole('heading', { level: 1, name: en('web.firstRun.join.heading', { name: org.name }) })).toBeVisible()
   // Read back and removed at once
   expect(await pendingOf(guest)).toBeNull()
 
@@ -151,8 +152,13 @@ test('somebody without an account joins with a code by email and gives their nam
   await expect(accept).toBeDisabled()
   await expectNoSeriousViolations(invited)
   await invited.getByLabel(en('web.welcome.name.label')).fill('Dora Decker')
+  await invited.getByRole('radio', { name: new RegExp(`^${en('web.workArea.product.name')}`) }).check()
+  await invited.setViewportSize({ width: 320, height: 900 })
+  await expectNoSidewaysScroll(invited, 'the invitation at 320 px')
   await accept.click()
   await expect(invited).toHaveURL(url => url.pathname === `/o/${org.slug}/home`)
+  // Both are kept: the home page follows what they mostly do
+  expect((await platformClient(invited.request).call('me.get', {})).user).toMatchObject({ displayName: 'Dora Decker', workArea: 'product' })
 
   await page.goto(`${stack.web}/o/${org.slug}/settings/members`)
   await expect(page.getByRole('row', { name: /Dora Decker/ })).toBeVisible()
@@ -226,7 +232,7 @@ test('names that look like markup stay text in the switcher, on /welcome and on 
       await route.fulfill({ response, json: { ...(await response.json()), inviterName } })
     })
     await member.goto(acceptUrl)
-    await expect(member.locator('[data-invitation-org]')).toHaveText(orgName)
+    await expect(member.locator('[data-invitation] [data-first-run-name]')).toHaveText(orgName)
     await expect(member.locator('[data-invitation-inviter]')).toHaveText(inviterName)
     await member.getByRole('button', { name: en('web.invite.accept') }).click()
     await expect(member).toHaveURL(url => url.pathname === `/o/${created.slug}/home`)

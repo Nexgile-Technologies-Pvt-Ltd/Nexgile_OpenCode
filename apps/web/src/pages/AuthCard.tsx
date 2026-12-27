@@ -12,7 +12,7 @@ import './auth-card.css'
 
 export function AuthCard({ title, description, step = 'start', aside, children }: {
   title: string
-  description: ReactNode
+  description?: ReactNode
   /** `start` also says who decides about access; the steps after it have one thing to do and leave that out. */
   step?: 'start' | 'next'
   aside?: ReactNode
@@ -28,7 +28,7 @@ export function AuthCard({ title, description, step = 'start', aside, children }
           <div className="auth-panel">
             <div className="auth-heading">
               <h1 ref={heading} tabIndex={-1} className="auth-title outline-none">{title}</h1>
-              <p className="auth-description">{description}</p>
+              {description && <p className="auth-description">{description}</p>}
             </div>
             {children}
           </div>

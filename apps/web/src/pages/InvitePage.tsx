@@ -7,37 +7,32 @@
  * - Signed in: `invitations.lookup` shows the organisation, who invited, the role and the expiry.
  *   For another email address the page says so and offers "Use another account" (sign out, then
  *   the sign-in page or the account chooser, the token kept); Accept is never offered then.
- * - Someone without a name gives it first, with Accept as that form's button: once they have accepted they have a
- *   space, so `/welcome`, which asks for it, never shows.
+ * - Someone without a name gives it first, and may say what they mostly do, with Accept as that form's button: once
+ *   they have accepted they have a space, so `/welcome`, which asks for it, never shows.
  * - Accept (`invitations.accept`, one request at a time) refreshes the session and goes to the
  *   organisation's Agents home; each refusal has its own message (`invite.ts`).
+ * - It looks like the sign-in and the first page (`first-run/FirstRunPage.tsx`): the form, and beside it the products or,
+ *   once it is known, where the person is about to go.
  * - Names (organisation, inviter) are React text, cut to 80 characters, the whole value in `title`.
  */
-import { dateTimeFormat } from '../format'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { InvitableRole } from '@nexgile/platform-client'
-import { nameProps } from '../shell/display'
 import { useFragmentLinks } from '../shell/fragment-link'
 import { clearPendingInvitation, isInvitationToken, readInvitationToken, savePendingInvitation } from '../shell/invite-token'
 import { LoadingScreen } from '../shell/LoadingScreen'
-import { useRoleLabel } from '../shell/OrgSwitcher'
-import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore, useSession } from '../shell/session'
 import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
+import { AuthCard } from './AuthCard'
 import { loadSignInMethods } from './email-sign-in'
+import { InvitationAside, type ShownInvitation } from './first-run/InvitationAside'
 import { invitationSignInPath, otherAccountUrl } from './invitation-link'
 import { InvitationAccept, lookupProblem, problemKey, type InviteProblem } from './invite'
-import { InvitedName } from './NameForm'
-import { Notice, PageColumn, PrimaryButton, SecondaryButton } from './page-parts'
+import { NameForm } from './NameForm'
+import { Notice, PrimaryButton, SecondaryButton } from './page-parts'
 
-interface Lookup {
-  orgName: string
-  inviterName: string | null
-  role: InvitableRole
-  expiresAt: string
+interface Lookup extends ShownInvitation {
   emailMatches: boolean
 }
 
@@ -51,9 +46,7 @@ async function goToOrg(orgId: string | undefined): Promise<void> {
 }
 
 export default function InvitePage() {
-  const { t, i18n } = useTranslation()
-  const roleLabel = useRoleLabel()
-  const heading = usePageHeadingFocus()
+  const { t } = useTranslation()
   const [token, setToken] = useState(() => readInvitationToken())
   const { state, session, error, refresh } = useSession()
   const [lookup, setLookup] = useState<LookupState>({ status: 'loading' })
@@ -96,15 +89,6 @@ export default function InvitePage() {
     }
   }, [state, token, wellFormed, round])
 
-  const expires = useMemo(() => {
-    if (lookup.status !== 'done') return ''
-    try {
-      return dateTimeFormat(i18n.language || 'en', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(lookup.invitation.expiresAt))
-    } catch {
-      return lookup.invitation.expiresAt
-    }
-  }, [lookup, i18n.language])
-
   async function onAccept() {
     if (!token || accept.inFlight) return
     setAccepting(true)
@@ -134,37 +118,19 @@ export default function InvitePage() {
     await sessionStore.signOut({ next: otherAccountUrl('/invite', await loadSignInMethods(platform)) })
   }
 
-  const title = <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.invite.title')}</h1>
+  const title = t('web.invite.title')
 
-  if (!token) {
-    return (
-      <PageColumn>
-        {title}
-        <p className="text-label-sm text-foreground/70">{t('web.invite.missing')}</p>
-      </PageColumn>
-    )
-  }
-  if (!wellFormed) {
-    return (
-      <PageColumn>
-        {title}
-        <Notice>{t('web.invite.malformed')}</Notice>
-      </PageColumn>
-    )
-  }
+  if (!token) return <AuthCard title={title} step="next" description={t('web.invite.missing')}>{null}</AuthCard>
+  if (!wellFormed) return <AuthCard title={title} step="next"><Notice>{t('web.invite.malformed')}</Notice></AuthCard>
   if (state === 'error') return <SessionErrorScreen error={error} onRetry={() => void refresh()} />
   if (state === 'loading') return <LoadingScreen />
   // OPS-14: someone new accepts the legal documents first; the invitation is looked up once they have
   if (state === 'legal') return <AcceptScreen />
   if (state === 'signed-out') {
     return (
-      <PageColumn>
-        {title}
-        <p className="text-label-sm text-foreground/70">{t('web.invite.signInToAccept')}</p>
-        <div>
-          <PrimaryButton onClick={() => navigateShell(invitationSignInPath('/invite'))}>{t('web.invite.signIn')}</PrimaryButton>
-        </div>
-      </PageColumn>
+      <AuthCard title={title} step="next" description={t('web.invite.signInToAccept')}>
+        <PrimaryButton className="auth-button" onClick={() => navigateShell(invitationSignInPath('/invite'))}>{t('web.invite.signIn')}</PrimaryButton>
+      </AuthCard>
     )
   }
   if (lookup.status === 'loading') return <LoadingScreen />
@@ -172,59 +138,54 @@ export default function InvitePage() {
     const problem = lookup.problem
     if (problem.kind === 'handled') return <LoadingScreen />
     return (
-      <PageColumn>
-        {title}
+      <AuthCard title={title} step="next">
         <Notice>{t(problemKey(problem), problem.kind === 'rateLimited' ? { seconds: problem.seconds } : problem.kind === 'unexpected' ? { requestId: problem.requestId } : undefined)}</Notice>
         {problem.kind !== 'noLongerValid' && problem.kind !== 'malformed' && (
-          <div>
-            <SecondaryButton onClick={() => setRound(n => n + 1)}>{t('web.shell.retry')}</SecondaryButton>
-          </div>
+          <SecondaryButton className="auth-button" onClick={() => setRound(n => n + 1)}>{t('web.shell.retry')}</SecondaryButton>
         )}
-      </PageColumn>
+      </AuthCard>
     )
   }
 
   const invitation = lookup.invitation
   const wrongEmail = !invitation.emailMatches || refusal?.kind === 'wrongEmail'
   const gone = refusal?.kind === 'noLongerValid'
+  const email = session?.user.email
   return (
-    <PageColumn>
-      {title}
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 rounded-md border border-border p-4 text-label-sm" data-invitation="">
-        <dt className="text-foreground/65">{t('web.invite.organisation')}</dt>
-        <dd className="min-w-0 truncate font-medium" data-invitation-org="" {...nameProps(invitation.orgName)} />
-        <dt className="text-foreground/65">{t('web.invite.invitedBy')}</dt>
-        <dd className="min-w-0 truncate" data-invitation-inviter="" {...nameProps(invitation.inviterName ?? t('web.invite.someone'))} />
-        <dt className="text-foreground/65">{t('web.invite.role')}</dt>
-        <dd>{roleLabel(invitation.role)}</dd>
-        <dt className="text-foreground/65">{t('web.invite.expires')}</dt>
-        <dd><time dateTime={invitation.expiresAt}>{expires}</time></dd>
-      </dl>
-      {wrongEmail ? (
+    <AuthCard
+      title={wrongEmail || gone ? title : t('web.firstRun.join.heading', { name: invitation.orgName })}
+      step="next"
+      description={!wrongEmail && (
         <>
+          {email && <>{t('web.firstRun.signedInAs')} <strong>{email}</strong> </>}
+          <button type="button" className="text-accent underline underline-offset-2" onClick={() => void switchAccount()} disabled={leaving}>{t('web.firstRun.notYou')}</button>
+        </>
+      )}
+      aside={<InvitationAside invitation={invitation} />}
+    >
+      {wrongEmail ? (
+        <div className="flex flex-col gap-5">
           <Notice>
             {t('web.invite.wrongEmail')}{' '}
-            {session?.user.email && t('web.invite.signedInAs', { email: session.user.email })}
+            {email && t('web.invite.signedInAs', { email })}
           </Notice>
-          <div>
-            <SecondaryButton onClick={() => void switchAccount()} disabled={leaving}>{t('web.invite.useAnotherAccount')}</SecondaryButton>
-          </div>
-        </>
+          <SecondaryButton className="auth-button" onClick={() => void switchAccount()} disabled={leaving}>{t('web.invite.useAnotherAccount')}</SecondaryButton>
+        </div>
       ) : (
-        <>
+        <div className="flex flex-col gap-5">
           {refusal && refusal.kind !== 'handled' && (
             <Notice>{t(problemKey(refusal), refusal.kind === 'rateLimited' ? { seconds: refusal.seconds } : refusal.kind === 'unexpected' ? { requestId: refusal.requestId } : undefined)}</Notice>
           )}
-          {!gone && !session?.user.displayName && !accepting && <InvitedName submitLabel={t('web.invite.accept')} onSaved={() => void onAccept()} />}
-          {!gone && (session?.user.displayName || accepting) && (
-            <div>
-              <PrimaryButton onClick={() => void onAccept()} disabled={accepting} aria-disabled={accepting}>
-                {accepting ? t('web.invite.accepting') : t('web.invite.accept')}
-              </PrimaryButton>
-            </div>
+          {!gone && !session?.user.displayName && !accepting && (
+            <NameForm initial="" label={t('web.welcome.name.label')} hint={t('web.welcome.name.hint')} submitLabel={t('web.invite.accept')} asksArea onSaved={() => void onAccept()} />
           )}
-        </>
+          {!gone && (session?.user.displayName || accepting) && (
+            <PrimaryButton className="auth-button" onClick={() => void onAccept()} disabled={accepting} aria-disabled={accepting}>
+              {accepting ? t('web.invite.accepting') : t('web.invite.accept')}
+            </PrimaryButton>
+          )}
+        </div>
       )}
-    </PageColumn>
+    </AuthCard>
   )
 }

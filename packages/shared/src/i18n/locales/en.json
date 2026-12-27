@@ -36924,8 +36924,6 @@
   "web.invite.missing": "Open the invitation link from your email to join an organisation.",
   "web.invite.noLongerValid": "This invitation can no longer be used. Ask the person who invited you for a new one.",
   "web.invite.orgFull": "This organisation has no room for another member. Ask the person who invited you.",
-  "web.invite.organisation": "Organisation",
-  "web.invite.role": "Role",
   "web.invite.signIn": "Sign in",
   "web.invite.signInHint": "You are invited to an organisation. Sign in with the email address the invitation came to, and it opens.",
   "web.invite.signInToAccept": "Sign in to accept your invitation.",

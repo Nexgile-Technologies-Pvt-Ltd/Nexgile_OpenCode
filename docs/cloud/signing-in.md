@@ -139,8 +139,9 @@ removes it from the address bar as soon as it opens.
 - **Signed out:** the page asks you to sign in. **Sign in** shows every way to do so, and **Create your account** for
   someone who is new. The invitation waits in this browser tab (for at most an hour) and opens again after the sign-in.
 - **Signed in:** the page shows the organisation, who invited you, the role you will have and when the invitation
-  expires. If you have no name yet (you signed up with a code by email), the page asks for it first: the people you
-  work with see it. **Accept invitation** adds you and opens the organisation.
+  expires. If you have no name yet (you signed up with a code by email), the page asks for it first, because the people
+  you work with see it, and for what you mostly do, which decides what your home page shows first. You may leave the second
+  one out. **Accept invitation** adds you and opens the organisation.
 - **Another email address:** an invitation is for one email address. If you are signed in with another one, the page
   says so and offers **Use another account**, which signs you out and opens the sign-in page, where you type the invited
   address or choose another account; the invitation is kept.
