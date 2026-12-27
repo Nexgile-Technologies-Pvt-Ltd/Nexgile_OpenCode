@@ -540,6 +540,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.map.results.leftOut.*': 'apps/web/src/studio/ontology/FilePage.tsx',
   'studio.map.risk.*': 'apps/web/src/studio/ontology/MapList.tsx',
   'studio.map.state.*': 'apps/web/src/studio/ontology/EntryView.tsx',
+  // The questions of the app store before something is withdrawn, taken back or deleted, by the action.
+  'studio.store.delete.*': 'apps/web/src/studio/store/Decide.tsx',
+  'studio.store.takeBack.*': 'apps/web/src/studio/store/Decide.tsx',
+  'studio.store.withdraw.*': 'apps/web/src/studio/store/Decide.tsx',
   // EVL-4: the tests of a project. What a value has to be, the lists of a set, why a case waits and what a file is like.
   'studio.tables.columns.kinds.*': 'apps/web/src/studio/tables/ColumnDialog.tsx',
   'studio.tables.columns.missing.*': 'apps/web/src/studio/tables/ColumnDialog.tsx',
