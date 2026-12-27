@@ -76,7 +76,15 @@ describe('parityDocument', () => {
   test('what is open is named, with the drop that waits', () => {
     const list = below(blocks, 'Still open')[0] as Extract<TreeBlock, { type: 'list' }>
     expect(list.items.map((i) => paragraphs(i))).toEqual([['Suche (a second person has to agree to drop it)']])
-    expect(paragraphs(below(tree([pay]), 'Still open'))).toEqual(['Nothing is open: every feature of the old system is decided.'])
+    expect(paragraphs(below(tree([pay, limit]), 'Still open'))).toEqual(['Nothing is open: every feature and every rule of the old system is decided.'])
+  })
+
+  test('a decided feature with rules nobody decided is still open; a rule of the new system only is not', () => {
+    const undecided = (id: string, over: Partial<ParityItem> = {}) => item({ level: 'rule', parentId: 'pay', old: entity({ ruleId: id, ref: id, text: 'Rounds up' }), ...over })
+    const newOnly = item({ level: 'rule', parentId: 'pay', new: [entity({ name: 'Payment', ruleId: 'x', ref: 'REQ-12', text: 'Pays by card' })], state: 'added' })
+    const openOf = (...rules: ParityItem[]) => (below(tree([pay, limit, ...rules, fax]), 'Still open')[0] as Extract<TreeBlock, { type: 'list' }>).items.map((i) => paragraphs(i))
+    expect(openOf(undecided('REQ-2'), newOnly)).toEqual([['Zahlung: 1 rule is open']])
+    expect(openOf(undecided('REQ-2'), undecided('REQ-3', { waiting: true, decision: decided('dropped') }))).toEqual([['Zahlung: 2 rules are open']])
   })
 
   test('each feature with its pair, its decision and who made it, and its rules; text is never read as Markdown', () => {
