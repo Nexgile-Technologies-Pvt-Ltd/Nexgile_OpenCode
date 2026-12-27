@@ -3,12 +3,12 @@
 Pictures and drawings for the GitHub issues with the label `specs-screens-plan`. The issues say what to build; this
 folder shows how it should look. It is part of no build and no package.
 
-| Folder | What is in it |
+| Files | What they are |
 | --- | --- |
-| `target/` | 22 screens as they should be, 1440 × 900 |
-| `tasks/` | The same screens with a pink frame round the part one task builds. The name is the task's ID |
-| `drawings/` | The 22 screens as single HTML files. Open one in a browser, or read sizes and words in it |
-| `today/` | 22 screens of the application on 27 December 2026, with the seeded test people and made-up data |
+| `UIK-3.webp`, `UIK-3-a.webp`, … | The part one task builds, with a pink frame round it. The name is the task's ID |
+| `t-….webp` | 22 screens as they should be, 1440 × 900 |
+| `html/` | The 22 screens as single HTML files. Open one in a browser, or read sizes and words in it |
+| `n-….webp` | 22 screens of the application on 27 December 2026, with the seeded test people and made-up data |
 
 Rules:
 
