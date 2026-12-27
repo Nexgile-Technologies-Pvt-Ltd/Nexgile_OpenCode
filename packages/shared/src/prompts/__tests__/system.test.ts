@@ -18,6 +18,7 @@ import {
   SMALL_WINDOW_LEFT_OUT,
   APP_NAMES_LINE,
   FIGURES_LINE,
+  PASSAGE_LINE,
   SETTING_PATH_LINE,
   getDateTimeContext,
   getMiniAgentSystemPrompt,
@@ -85,7 +86,8 @@ describe('system prompt guidance', () => {
     // ~155 more for the path of a nested setting (DeepSeek made up five of five in ten answers about a Java service)
     // ~145 more for the guide on project rules and ignore files (#1786: an agent asked how to keep a file from it searched
     // the disk with 31 commands, because nothing named the guide)
-    expect(lengthAsOnLinux(prompt)).toBeLessThan(26_160)
+    // ~380 more for the passage of a document that a statement comes from, which the app marks beside the answer
+    expect(lengthAsOnLinux(prompt)).toBeLessThan(26_560)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -524,7 +526,8 @@ describe('coding agent profile', () => {
     // ~120 more for the figures of an answer (see the default prompt's budget)
     // ~145 more for the path of a nested setting (same)
     // ~250 more for a type check that covers the package that was changed (checks-rule.ts)
-    expect(lengthAsOnLinux(coding())).toBeLessThan(16_425)
+    // ~380 more for the passage of a document that a statement comes from (same)
+    expect(lengthAsOnLinux(coding())).toBeLessThan(16_825)
   })
 
   it('keeps the coding essentials', () => {
@@ -555,6 +558,11 @@ describe('coding agent profile', () => {
   it('tells both prompts to read the enclosing blocks before writing the path of a nested setting', () => {
     expect(getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')).toContain(SETTING_PATH_LINE)
     expect(coding()).toContain(SETTING_PATH_LINE)
+  })
+
+  it('tells both prompts to link what comes from a document to its passage', () => {
+    expect(getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')).toContain(PASSAGE_LINE)
+    expect(coding()).toContain(PASSAGE_LINE)
   })
 
   it('teaches the app features a coding session uses', () => {

@@ -21,6 +21,8 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - **Help > Get Help** opens a page that says how to report a problem (with **Help > Export Logs**), what the log zip holds, where the logs are if the app does not start, and where to report a security concern.
 - **Settings > App > About** has an **Install and download** row: **Install guide** opens the guide to supported systems, installing, updates and removing the app, and **Download page** opens https://code.nexgile.com/download/.
 
+- **Where an answer comes from** — In an answer from documents (PDF, Word, Excel, PowerPoint, text), a statement with a dotted line under it opens the document beside the chat, with the words it comes from marked. When the document does not have those words, the app says so.
+
 ## Improvements
 
 - **Threads stop less often for a push** — A project thread in Auto mode that chains the push of its own branch to other commands (`git commit … && git push …`) is told to push on its own line, instead of waiting for you to allow it. Every other push still asks.

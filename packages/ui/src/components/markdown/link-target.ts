@@ -1,9 +1,13 @@
 import { splitFilePosition, type FilePosition } from '../../lib/file-position'
+import { splitPassage } from '../../lib/passage'
 import { isFilePathTarget } from './linkify'
 
 export type ResolvedMarkdownLinkTarget =
-  /** `line`, `endLine`: the place in the file that the link names (`src/main.rs:49-61`) */
-  | { kind: 'file'; path: string; line?: number; endLine?: number }
+  /**
+   * `line`, `endLine`: the place in the file that the link names (`src/main.rs:49-61`); `quote`, `page`: the passage of
+   * a document (`contract.pdf#quote=ends on 30 September`)
+   */
+  | { kind: 'file'; path: string; line?: number; endLine?: number; quote?: string; page?: number }
   | { kind: 'url'; url: string }
 
 /** Anchor relative file links in the directory of the view that displayed them; `../` leads to its parent. */
@@ -106,6 +110,13 @@ function resolveFileTarget(target: string): FilePosition | null {
 export function resolveMarkdownLinkTarget(target: string): ResolvedMarkdownLinkTarget {
   const trimmed = target.trim()
 
+  const passage = splitPassage(trimmed)
+  if (passage) {
+    const { path, ...place } = passage
+    const document = resolveMarkdownLinkTarget(path)
+    if (document.kind === 'file') return { ...document, ...place }
+  }
+
   const fileUrlPath = resolveFileUrlPath(trimmed)
   if (fileUrlPath) {
     return { kind: 'file', ...splitFilePosition(fileUrlPath + (new URL(trimmed).hash)) }
@@ -142,6 +153,9 @@ export interface FileLinkClick {
   /** The lines of the file that the link names (`src/main.rs:49-61`): a preview opens there. */
   line?: number
   endLine?: number
+  /** The words of a document that the link says a statement comes from, and their page if it names one. */
+  quote?: string
+  page?: number
 }
 
 /**

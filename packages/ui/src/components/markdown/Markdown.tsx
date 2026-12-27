@@ -8,6 +8,7 @@ import { createStreamFadeState, rehypeStreamFade, type StreamFadeState } from '.
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import 'katex/dist/katex.min.css'
+import { fileNameOfPath } from '../../lib/file-name'
 import { cn } from '../../lib/utils'
 import { CodeBlock, InlineCode } from './CodeBlock'
 import { MarkdownDiffBlock } from './MarkdownDiffBlock'
@@ -271,6 +272,9 @@ function createComponents(
       const trimmedHref = href?.trim() ?? ''
       const sanitized = trimmedHref ? defaultUrlTransform(trimmedHref) : ''
       const safeHref = sanitized ? sanitized : undefined
+      // The words of a document that this statement comes from, not a page to go to
+      const target = trimmedHref.includes('#') ? resolveMarkdownLinkTarget(trimmedHref) : null
+      const passageOf = target?.kind === 'file' && target.quote ? fileNameOfPath(target.path) : null
 
       const handleClick = (e: React.MouseEvent<HTMLAnchorElement> | React.KeyboardEvent<HTMLAnchorElement>) => {
         e.preventDefault()
@@ -292,8 +296,8 @@ function createComponents(
           const click = 'clientY' in e
             ? describeFileLinkClick(e)
             : describeFileLinkClick({ currentTarget: e.currentTarget, detail: 0, clientY: 0, altKey: e.altKey })
-          const { path, line, endLine } = resolvedTarget
-          onFileClick(path, { ...click, ...(line ? { line } : {}), ...(endLine ? { endLine } : {}) })
+          const { kind: _, path, ...place } = resolvedTarget
+          onFileClick(path, { ...click, ...place })
         } else if (resolvedTarget.kind === 'url' && onUrlClick) {
           onUrlClick(resolvedTarget.url, e.ctrlKey || e.metaKey)
         }
@@ -316,7 +320,8 @@ function createComponents(
           href={safeHref}
           {...linkWithoutHref}
           onClick={handleClick}
-          className="cursor-pointer text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-current"
+          {...(passageOf ? { title: passageOf, 'data-passage': '' } : {})}
+          className={cn('cursor-pointer text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-current', passageOf && 'decoration-dotted decoration-accent')}
         >
           {children}
         </a>

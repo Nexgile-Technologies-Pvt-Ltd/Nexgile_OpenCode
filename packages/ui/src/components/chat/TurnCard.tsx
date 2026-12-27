@@ -71,7 +71,8 @@ import { AcceptPlanDropdown } from './AcceptPlanDropdown'
 import { CompactAcceptPlanDrawer } from './CompactAcceptPlanDrawer'
 import { PlanDocumentReview, PlanExitChoices, PlanExitDecision, PlanExitReviewEcho, PlanExitReviewPanel, type PlanExitChoice, type PlanExitComment, type PlanExitReview } from './PlanExitChoices'
 import { ResponseFooter } from './turn/ResponseFooter'
-import { NextSteps } from './next-steps'
+import { NextSteps, PassageHint } from './next-steps'
+import { withoutPassages } from '../../lib/passage'
 import { ChatReplyContext } from './reply'
 import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { WorkLog } from './turn/WorkLog'
@@ -838,7 +839,8 @@ export function ResponseCard({
     sourceKey: selectionMenuSourceKey,
   })
 
-  const handleCopy = useCallback(() => copy(text), [copy, text])
+  // The links to passages lead into documents of this workspace: a copy keeps their words
+  const handleCopy = useCallback(() => copy(withoutPassages(text)), [copy, text])
 
   const renderedAnnotations = useMemo(() => {
     const persisted = annotations ?? []
@@ -1488,7 +1490,7 @@ export function ResponseCard({
 
   // Save as artifact (ART-31): the answer's menu and its blocks' toolbars, once the answer is settled
   const saver = React.useContext(ChatSaveAsArtifactContext)
-  const saveTarget = saver && (isCompleted || variant === 'plan') && sessionId && messageId && text.trim() ? { sessionId, messageId, text } : null
+  const saveTarget = saver && (isCompleted || variant === 'plan') && sessionId && messageId && text.trim() ? { sessionId, messageId, text: withoutPassages(text) } : null
   const saveAnswer = saveTarget ? () => saver!.saveAnswer(saveTarget) : undefined
   const saveBlock = React.useMemo(
     () => (saver && saveTarget ? (request: SaveBlockRequest) => saver.saveBlock(saveTarget, request) : null),
@@ -1702,6 +1704,7 @@ export function ResponseCard({
       ) : (
         <div className="group/answer flex min-w-0 flex-col gap-2">
           {body}
+          {isSettled && <PassageHint text={text} />}
           {isSettled && beforeFooter}
           {isSettled && reactions?.bar}
           {isSettled && isLastResponse && <NextSteps text={text} onSave={saveAnswer} />}
