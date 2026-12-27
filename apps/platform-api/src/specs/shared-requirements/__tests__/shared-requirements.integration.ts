@@ -327,7 +327,7 @@ describe('twelve projects use one requirement', () => {
 
   test('a reason that somebody gave is not replaced by one of a person who had the question open meanwhile', async () => {
     const s = await aShared()
-    const [one, two] = [await aUse(s), await aUse(s)]
+    const [one, two, three] = [await aUse(s), await aUse(s), await aUse(s)]
     await nextVersion(s)
     await work()
     const seen = await theSource(one.documentId)
@@ -344,6 +344,13 @@ describe('twelve projects use one requirement', () => {
     const last = await answer(two.documentId, open, { answer: 'different', reason: 'nobody works at night' }, P.owner)
     expect(last.status).toBe(404)
     expect((await theSource(two.documentId)).shared).toMatchObject({ state: 'same', different: null })
+    // somebody said meanwhile that the text says it already: no word is another one, so the refusal says who was first, not that
+    const asIs = await theSource(three.documentId)
+    good(await confirm(three.documentId, asIs))
+    for (const body of [{ answer: 'different', reason: 'nobody works at night' }, { answer: 'suggest' }] as const) {
+      const second = await answer(three.documentId, asIs, body, P.owner)
+      expect([second.status, second.body.error?.details?.reason]).toEqual([409, 'settled_already'])
+    }
     // of the next version anybody may say it
     await nextVersion(s, 16)
     good(await answer(one.documentId, await theSource(one.documentId), { answer: 'different', reason: 'the till signs out itself' }, P.owner))

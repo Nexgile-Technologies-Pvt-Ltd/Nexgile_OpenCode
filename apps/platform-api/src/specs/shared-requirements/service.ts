@@ -342,6 +342,8 @@ export async function answerShared(env: SharedEnv, principal: Principal, actor: 
     if (body.answer === 'different' ? !mayConfirmSources(access) : !access.actions.has('specs.document.suggest')) throw new ApiError('forbidden')
     const { shared } = found
     const state = store.stateOf(found.place, shared)
+    // the last change is the one they saw, and the place is settled about it: somebody answered while they had the question open
+    if ((state === 'same' || state === 'kept') && body.changedAt !== null && new Date(body.changedAt).getTime() === shared.changedAt.getTime()) throw conflict('settled_already', 'Somebody else said meanwhile that the text stays as it is.')
     if ((body.changedAt === null ? null : new Date(body.changedAt).getTime()) !== (state === 'same' ? null : shared.changedAt.getTime())) throw changedAgain()
     const fits = body.answer === 'remove' ? shared.withdrawnAt !== null : body.answer === 'different' ? shared.withdrawnAt === null : state === 'changed' || state === 'different'
     // the reason that the other project reads already is not replaced by one of somebody who has not seen it

@@ -45,6 +45,7 @@ export const PROBLEM_KEYS: Record<SharingProblemName, string> = {
 const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   changed_again: 'specs.shared.errors.changedAgain',
   said_already: 'specs.shared.errors.saidAlready',
+  settled_already: 'specs.shared.errors.settledAlready',
   no_change: 'specs.shared.errors.noChange',
   withdrawn: 'specs.shared.errors.withdrawn',
   document_changed: 'specs.shared.errors.documentChanged',

@@ -25183,6 +25183,7 @@
   "specs.shared.errors.notShareable": "This requirement cannot be shared with other projects as it is.",
   "specs.shared.errors.placesLimit": "This requirement is used in {{max}} places already. No more can use it.",
   "specs.shared.errors.saidAlready": "Somebody else said meanwhile why it is different here. Their reason stays.",
+  "specs.shared.errors.settledAlready": "Somebody else was first: they said that the text stays as it is here.",
   "specs.shared.errors.suggestionInTheWay": "Another suggestion changes the same words. Decide on that one first.",
   "specs.shared.errors.versionsLimit": "This requirement has {{max}} versions already. No more can be published.",
   "specs.shared.errors.withdrawn": "This requirement was withdrawn meanwhile. Choose another one.",

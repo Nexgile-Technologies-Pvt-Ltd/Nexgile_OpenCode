@@ -78,7 +78,7 @@ describe('in words', () => {
     for (const key of keys) expect(en(key), key).not.toMatch(/specs\.shared|\{\{/)
     for (const problem of SHARING_PROBLEMS) expect(sharedProblem(refusal('requirement_not_shareable', { problem }, 422)).key).toBe(PROBLEM_KEYS[problem])
     expect(sharedProblem(refusal('requirement_not_shareable', { problem: 'a new one' }, 422)).key).toBe('specs.shared.errors.notShareable')
-    for (const reason of ['changed_again', 'said_already', 'no_change', 'withdrawn', 'document_changed']) expect(sharedProblem(refusal('conflict', { reason }))).toMatchObject({ key: expect.stringMatching(/^specs\.shared\.errors\./), stale: true })
+    for (const reason of ['changed_again', 'said_already', 'settled_already', 'no_change', 'withdrawn', 'document_changed']) expect(sharedProblem(refusal('conflict', { reason }))).toMatchObject({ key: expect.stringMatching(/^specs\.shared\.errors\./), stale: true })
     expect(sharedProblem(refusal('conflict', { reason: 'suggestion_in_the_way' })).stale).toBe(false)
     expect(said(sharedProblem(refusal('limit_reached', { limit: 'shared_requirement_places', max: 500 }, 422)))).toBe('This requirement is used in 500 places already. No more can use it.')
     expect(sharedProblem(refusal('feature_disabled', {}, 403)).key).toBe('specs.shared.off')
@@ -86,6 +86,7 @@ describe('in words', () => {
     // somebody accepted the new words while this person was answering: their source is another one
     expect(answerProblem(refusal('not_found', {}, 404))).toMatchObject({ key: 'specs.shared.errors.answered', stale: true })
     expect(answerProblem(refusal('conflict', { reason: 'said_already' })).key).toBe('specs.shared.errors.saidAlready')
+    expect(answerProblem(refusal('conflict', { reason: 'settled_already' })).key).toBe('specs.shared.errors.settledAlready')
   })
   test('a suggestion that the platform prepared says of which requirement it is', () => {
     const made = { source: 'automation' as const, sourceRef: { sharedRequirement: 'SEC REQ-SEC-003: Session timeout (v2)' }, authorName: 'Olivia Owner' }
