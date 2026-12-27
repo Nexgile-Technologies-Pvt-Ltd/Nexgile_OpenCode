@@ -1,7 +1,8 @@
 /**
  * PLT-05 step 11: one fake GitHub, OPS-01's (`infra/dev/fake-github/server.ts`). No file of apps/platform-api starts
  * another HTTP server that answers GitHub's routes; the GitHub tests start OPS-01's server with `startFakeGitHub`.
- * Unit tests may script `fetch` (no server); that is not a second fake.
+ * Unit tests may script `fetch` (no server); that is not a second fake. The tests of the trackers (JSY-4) have a made-up
+ * GitHub with issues only (`test/fakes/fake-github-issues.ts`), which answers through the one server of all trackers.
  */
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -39,8 +40,17 @@ describe('one fake GitHub', () => {
     const helper = readFileSync(join(APP, 'test/helpers/github-world.ts'), 'utf8')
     expect(helper).toMatch(/import \{[^}]*\bstartFakeGitHub\b[^}]*\} from '\.\.\/\.\.\/\.\.\/\.\.\/infra\/dev\/fake-github\/server\.ts'/)
     const users = all.filter((f) => /\.integration\.ts$/.test(f) && /github/i.test(f))
-    expect(users.length).toBeGreaterThanOrEqual(3)
-    for (const f of users) expect([relative(APP, f), /githubWorld\(|startFakeGitHub\(/.test(readFileSync(f, 'utf8'))]).toEqual([relative(APP, f), true])
+    const trackers = users.filter((f) => relative(APP, f).replaceAll('\\', '/').startsWith('src/trackers/'))
+    for (const f of trackers) expect(readFileSync(f, 'utf8')).toMatch(/import \{[^}]*\bopenWorld\b[^}]*\} from '[./]+\/__tests__\/trackers-world\.ts'/)
+    const issues = readFileSync(join(APP, 'test/fakes/fake-github-issues.ts'), 'utf8')
+    expect([SERVER.test(issues), GITHUB_ROUTES.test(issues)]).toEqual([false, false])
+    // The pull requests of the other Git hosts, whose code stands beside that of GitHub: each host has a fake of its own
+    const otherHosts = join(APP, 'src/specs/github/__tests__/pr-sync-hosts.integration.ts')
+    expect(users).toContain(otherHosts)
+    expect(readFileSync(otherHosts, 'utf8')).not.toMatch(/provider: 'github'/)
+    const others = users.filter((f) => !trackers.includes(f) && f !== otherHosts)
+    expect(others.length).toBeGreaterThanOrEqual(3)
+    for (const f of others) expect([relative(APP, f), /githubWorld\(|startFakeGitHub\(/.test(readFileSync(f, 'utf8'))]).toEqual([relative(APP, f), true])
   })
 
   test('the check would catch a second fake', () => {

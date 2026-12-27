@@ -200,7 +200,8 @@ expect:
 export function newFile(part: PartName, id: string, files: PackageFiles, day: string): string {
   const here = new Here(files, part, id, undefined)
   const names = (value: unknown): string[] => (value !== null && typeof value === 'object' ? Object.keys(value) : [])
-  const first: Names = (part, otherwise) => (part === 'models' ? names((here.value('models') as { models?: unknown } | undefined)?.models) : here.ids(part))[0] ?? otherwise
+  /** By their names: whatever order the files came in, a new file says the same. */
+  const first: Names = (part, otherwise) => (part === 'models' ? names((here.value('models') as { models?: unknown } | undefined)?.models) : [...here.ids(part)].sort())[0] ?? otherwise
   const owner = (here.value('manifest') as { owner?: unknown } | undefined)?.owner
   /** A name such as 2026 or true needs quotes in YAML, or it is no text. A policy has quotes of its own. */
   const written = (text: string) => (part === 'policies' ? text : onOneLine(text, true))

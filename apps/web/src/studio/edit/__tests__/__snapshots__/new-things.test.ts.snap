@@ -307,7 +307,7 @@ exports[`a new thing in "policies" is there under its name, and asks for what is
 "// Write here in one sentence who may do what, and why.
 permit (
   principal == Agent::"helper",
-  action == Action::"by-search",
+  action == Action::"by-facts",
   resource
 );
 "
