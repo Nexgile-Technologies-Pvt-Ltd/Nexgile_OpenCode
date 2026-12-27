@@ -127,6 +127,10 @@ async function agreements(tx: OrgTx, pairs: ReadonlyArray<{ first: string; file:
 /** The groups of the place (`projectId`; null: the organisation's own files) that `userId` sees. */
 export async function listCopies(tx: OrgTx, userId: string, projectId: string | null): Promise<KnowledgeCopies> {
   const scopes = await knowledgeReadScopes(tx, userId, projectId)
+  // before the pairs: a file whose comparison ends between the two reads is then missing AND waiting, and the page asks
+  // again. The other way round it is missing and nothing waits, and the page keeps a group without it
+  const [waiting] = await tx.named('knowledge.copies.waiting')<{ n: number }>`
+    select count(*)::int as n from knowledge_files where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and status = 'ready' and compared_version < ${FINGERPRINT_VERSION}`
   const pairs = (await pairsAt(tx, projectId, scopes)).filter(isNearCopy)
   const groups = groupsOf(pairs)
   const members = await membersOf(tx, groups.flat())
@@ -140,8 +144,6 @@ export async function listCopies(tx: OrgTx, userId: string, projectId: string | 
   const own = projectId !== null && (await manages(projectId))
   const orgs = await manages(null)
 
-  const [waiting] = await tx.named('knowledge.copies.waiting')<{ n: number }>`
-    select count(*)::int as n from knowledge_files where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and status = 'ready' and compared_version < ${FINGERPRINT_VERSION}`
   return {
     groups: page.map(({ files, total, decidedAt }) => ({
       total,
