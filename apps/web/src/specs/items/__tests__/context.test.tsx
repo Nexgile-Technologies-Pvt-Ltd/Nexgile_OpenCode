@@ -57,7 +57,8 @@ describe('the words and addresses of a Context', () => {
     expect(contextHref('acme', 'NEX', GONE_HEADING)).toBe('/o/acme/specs/NEX/s/checkout/requirements')
     expect(contextHref('acme', 'NEX', STEERING)).toBe('/o/acme/specs/NEX/product/api-rules')
     expect(contextHref('acme', 'NEX', SYSTEM)).toBe('/o/acme/specs/NEX/design/payments')
-    expect(contextHref('acme', 'NEX', FILE)).toBe('/o/acme/specs/NEX/knowledge')
+    // #1118: the file's own page, not the list of a thousand files in which the person has to find it again
+    expect(contextHref('acme', 'NEX', FILE)).toBe(`/o/acme/specs/NEX/knowledge/${FILE.targetId}`)
     expect(contextHref('acme', 'NEX', FEEDBACK)).toBe('/o/acme/specs/NEX/feedback/FB-3')
     expect(contextHref('acme', 'NEX', THEME)).toBe('/o/acme/specs/NEX/feedback/themes/THM-1')
     // nothing to name: no link
