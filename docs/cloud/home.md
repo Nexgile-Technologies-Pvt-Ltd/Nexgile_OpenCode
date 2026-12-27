@@ -92,6 +92,8 @@ product. Your words stay in the memory of the tab until the product has them: th
 **Attach files** and **Repository** stand below the words, and go with them to the product you choose: Cowork reads the files
 with your first message, Specs keeps them as documents of the project, and Studio reads them as the procedure. Files alone,
 or a repository alone, are enough to go on. With a repository the button leads to Cowork unless your words fit Specs.
+While something waits for you, the box is one line for words alone: the page it leads to asks for the files and the
+repository.
 
 Enter starts, Shift+Enter is a new line. Only products that are on for your organisation are offered, the one of your work
 first (**Your area** on the first page after signing up, and in your account).
