@@ -272,7 +272,7 @@ Firecracker microVM with a kernel of its own, so a workspace gets no cluster, no
 | A gateway Machine `nexgile-runner-<instance id>-egress` | `nexgile-staging-egress` | RUN-09's egress gateway for that one runner: the same image in gateway mode, 1 shared vCPU, 256 MB |
 
 A Machine is billed by the second while it runs; a stopped one costs its disk only, and a volume costs by its size
-whether or not its workspace runs. `PLATFORM_MAX_RUNNING_RUNNERS` (4 on staging) limits how many workspaces run at once.
+whether or not its workspace runs. `PLATFORM_MAX_RUNNING_RUNNERS` (10 on staging) limits how many workspaces run at once.
 
 ### What holds a runner to its gateway
 
