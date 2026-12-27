@@ -233,7 +233,10 @@ test.describe('shell pages at each width', () => {
       { path: '/inbox' },
       { path: `/o/${org.slug}/agents` },
       { path: `/o/${org.slug}/agents/new` },
+      { path: `/o/${org.slug}/home` },
+      { path: `/o/${org.slug}/specs/start` },
       ...await settingsPages(page, org.slug, consoleGuard),
+      { path: `/o/${org.slug}/settings/members#invite` },
       { path: '/no-such-page' },
     ]
     for (const width of [390, 1280]) {

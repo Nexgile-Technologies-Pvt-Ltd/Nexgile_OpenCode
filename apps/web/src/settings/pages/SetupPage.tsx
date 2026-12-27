@@ -80,42 +80,45 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
           </div>
         </div>
       </div>
-      <div className={`grid items-start gap-x-10 gap-y-6 ${step || sent ? 'xl:grid-cols-[minmax(0,1fr)_23rem]' : ''}`}>
-        <div className="flex min-w-0 flex-col gap-4">
-          <ul className="flex flex-col divide-y divide-border border-y border-border">
-            {steps.map(one => (
-              <StepRow
-                key={one.id}
-                step={one}
-                panelId={panelId}
-                isChosen={!sent && one.id === step?.id}
-                onHandOver={isHandable(one)
-                  ? () => {
-                      setSent(null)
-                      setChosen(one.id)
-                      requestAnimationFrame(() => emailRef.current?.focus())
-                    }
-                  : undefined}
-                onTakeBack={one.handover ? () => setTakingBack(one) : undefined}
+      {/* Beside each other where the page has room for both, also in a larger text */}
+      <div className="@container">
+        <div className={`grid items-start gap-x-10 gap-y-6 ${step || sent ? '@min-[50rem]:grid-cols-[minmax(0,1fr)_23rem]' : ''}`}>
+          <div className="flex min-w-0 flex-col gap-4">
+            <ul className="flex flex-col divide-y divide-border border-y border-border">
+              {steps.map(one => (
+                <StepRow
+                  key={one.id}
+                  step={one}
+                  panelId={panelId}
+                  isChosen={!sent && one.id === step?.id}
+                  onHandOver={isHandable(one)
+                    ? () => {
+                        setSent(null)
+                        setChosen(one.id)
+                        requestAnimationFrame(() => emailRef.current?.focus())
+                      }
+                    : undefined}
+                  onTakeBack={one.handover ? () => setTakingBack(one) : undefined}
+                />
+              ))}
+            </ul>
+            {!org.personal && <p className="text-label-sm text-secondary">{t('web.setup.studio')}</p>}
+          </div>
+          {sent
+            ? <SentPanel id={panelId} sent={sent} onDone={() => setSent(null)} />
+            : step && (
+              <HandOverPanel
+                key={step.id}
+                id={panelId}
+                step={step}
+                emailRef={emailRef}
+                onSent={(result) => {
+                  setSent(result)
+                  onChange()
+                }}
               />
-            ))}
-          </ul>
-          {!org.personal && <p className="text-label-sm text-secondary">{t('web.setup.studio')}</p>}
+            )}
         </div>
-        {sent
-          ? <SentPanel id={panelId} sent={sent} onDone={() => setSent(null)} />
-          : step && (
-            <HandOverPanel
-              key={step.id}
-              id={panelId}
-              step={step}
-              emailRef={emailRef}
-              onSent={(result) => {
-                setSent(result)
-                onChange()
-              }}
-            />
-          )}
       </div>
       {takingBack?.handover && (
         <ConfirmDialog
