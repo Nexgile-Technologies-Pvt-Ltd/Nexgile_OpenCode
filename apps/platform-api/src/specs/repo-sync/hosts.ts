@@ -17,8 +17,10 @@ import { importHost } from '../code-imports/host.ts'
 import { AzureDevOpsHostClient, AzureHostAccessError } from './azure-host-client.ts'
 import { BitbucketConnectionClient } from './bitbucket-connection-client.ts'
 import { BitbucketHostAccessError, type BitbucketHostClient } from './bitbucket-host-client.ts'
+import type { FollowedHost } from './followed-request.ts'
 import { GitHubHostClient, type GitHostClient, type TokenSource } from './git-host.ts'
 import { GitLabAccessError, GitLabHostClient } from './gitlab-host-client.ts'
+import { azureComments, bitbucketComments, gitlabComments, type HostComments } from './host-comments.ts'
 import { HOST_NAMES, isConnectedHost, type ConnectedHost } from './host-error-types.ts'
 import { hostFailureOf } from './host-errors.ts'
 import { readsFilesOf, type ConnectedRepository } from './store.ts'
@@ -163,6 +165,35 @@ export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (
     if (repo.provider === 'azure_devops') return azure(orgId, repo)
     if (repo.provider === 'bitbucket') return bitbucket(orgId, repo)
     return repo.provider === 'gitlab' ? gitlab(orgId, repo) : github(orgId, repo)
+  }
+}
+
+/** SPC-12: what the work items that follow pull requests ask of a host that is reached with a connection's credential. */
+export interface PullRequestsHost extends FollowedHost {
+  /** The comments of this platform on a pull request, found again by the marker that they begin with. */
+  comments(marker: string): Promise<HostComments>
+}
+
+/** The pull requests of a repository of GitLab, Azure DevOps or Bitbucket. */
+export function pullRequestsHost(deps: Pick<AppDeps, 'db' | 'gitTokens'>): (orgId: string, repo: { id: string; installationId: string; provider: ConnectedHost }) => PullRequestsHost {
+  const hosts = { gitlab: gitlabHost(deps), azure_devops: azureHost(deps), bitbucket: bitbucketHost(deps) }
+  const of = (client: FollowedHost, comments: PullRequestsHost['comments']): PullRequestsHost => ({
+    followedRequest: (number, wanted) => client.followedRequest(number, wanted),
+    followedRequests: (wanted, max) => client.followedRequests(wanted, max),
+    comments,
+  })
+  return (orgId, { id, installationId, provider }) => {
+    const place = { installationId, gitRepositoryId: id }
+    if (provider === 'gitlab') {
+      const client = hosts.gitlab(orgId, place)
+      return of(client, (marker) => gitlabComments(client, marker))
+    }
+    if (provider === 'azure_devops') {
+      const client = hosts.azure_devops(orgId, place)
+      return of(client, (marker) => azureComments(client, marker))
+    }
+    const client = hosts.bitbucket(orgId, place)
+    return of(client, async (marker) => bitbucketComments(client, marker))
   }
 }
 

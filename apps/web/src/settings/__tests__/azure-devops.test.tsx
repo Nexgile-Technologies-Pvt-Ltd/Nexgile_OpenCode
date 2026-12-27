@@ -190,10 +190,10 @@ describe('RPO-3.3: what works with a connection', () => {
   const states = (o: Partial<Parameters<typeof azureFunctions>[0]>) => Object.fromEntries(azureFunctions({ canPush: true, webhook: true, credentialState: 'valid', ...o }).map((f) => [f.key.split('.').at(-1)!, f.state]))
 
   test('each part by the right to push and the service hooks; a sign-in that ended or was refused stops all of them', () => {
-    expect(states({})).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'works', export: 'works', drift: 'works' })
-    expect(states({ webhook: false })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'later', export: 'works', drift: 'webhook' })
-    expect(states({ canPush: false })).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'works', export: 'scope', drift: 'scope' })
-    expect(states({ canPush: false, webhook: false })).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'later', export: 'scope', drift: 'both' })
+    expect(states({})).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'works', follow: 'works', export: 'works', drift: 'works' })
+    expect(states({ webhook: false })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'later', follow: 'later', export: 'works', drift: 'webhook' })
+    expect(states({ canPush: false })).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'works', follow: 'works', export: 'scope', drift: 'scope' })
+    expect(states({ canPush: false, webhook: false })).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'later', follow: 'later', export: 'scope', drift: 'both' })
     // the right is the person's; whether their token has the scope to push is what Azure DevOps tells nobody
     const needs = (signIn: 'token' | 'certificate', canPush = true) => azureFunctions({ canPush, webhook: true, credentialState: 'valid', signIn }).flatMap((f) => (f.needs ? [`${f.key.split('.').at(-1)}: ${f.needs.split('.').at(-1)}`] : []))
     expect(needs('token')).toEqual(['push: worksWithScope', 'export: worksWithScope', 'drift: worksWithScope'])
@@ -205,7 +205,7 @@ describe('RPO-3.3: what works with a connection', () => {
     const shown = (canPush: boolean, webhook: boolean, credentialState: 'valid' | 'expired' = 'valid') =>
       render(createElement(ConnectionFunctions, { provider: 'azure_devops', connection: { host: 'dev.azure.com', scopes: [], canPush, webhook, credentialState } }))
     const least = shown(false, false)
-    for (const key of ['title', 'push', 'export', 'drift', 'worksLater', 'needsPush', 'needsBoth']) expect(least).toContain(en(`web.settings.git.azure.functions.${key}`))
+    for (const key of ['title', 'push', 'export', 'drift', 'follow', 'worksLater', 'worksHourly', 'needsPush', 'needsBoth']) expect(least).toContain(en(`web.settings.git.azure.functions.${key}`))
     expect(shown(true, false)).toContain(en('web.settings.git.azure.functions.needsHooks'))
     expect(shown(true, true, 'expired')).toContain(en('web.settings.git.azure.functions.needsSignIn'))
     for (const html of [least, shown(true, false), shown(true, true), shown(true, true, 'expired')]) expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/\{\{|scope|token|merge request|GitLab|GitHub/i)

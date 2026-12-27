@@ -54,6 +54,7 @@ describe('commentBody', () => {
 
   it('says when no item is linked any more', () => {
     expect(commentBody([], [])).toContain('No work items are linked to this pull request now.')
+    expect(commentBody([], [], 'merge request')).toContain('No work items are linked to this merge request now.')
   })
 
   it('names the keys beyond the limit', () => {

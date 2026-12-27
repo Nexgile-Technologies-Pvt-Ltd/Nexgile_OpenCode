@@ -21,7 +21,7 @@ import { GitLabHostClient } from '../../src/specs/repo-sync/gitlab-host-client.t
 import { createFakeAzureDevOps, DEVOPS_HOST, ENTITLEMENTS_HOST, LOGIN_HOST, type FakeAzureDevOps, type FakeAzureOrganisation, type FakeAzureRepository } from '../fakes/fake-azure-devops.ts'
 import { API_HOST, createFakeBitbucketCloud, WEB_HOST, type FakeBitbucketCloud, type FakeBitbucketRepository, type FakeBitbucketToken } from '../fakes/fake-bitbucket-cloud.ts'
 import { createFakeBitbucketServer, type FakeBitbucketServer, type FakeServerRepository, type FakeServerToken } from '../fakes/fake-bitbucket-server.ts'
-import { createFakeGitLab } from '../fakes/fake-gitlab.ts'
+import { createFakeGitLab, type FakeGitLab } from '../fakes/fake-gitlab.ts'
 import { createFakeNetwork, type FakeNetwork } from '../fakes/fake-network.ts'
 import { FakeGitRepository } from '../fakes/git-repository.ts'
 import { serveSources, type SourceServer } from '../fakes/source-server.ts'
@@ -64,6 +64,9 @@ export async function githubUnderTest(): Promise<HostUnderTest> {
 }
 
 export interface GitLabUnderTest extends HostUnderTest {
+  host: GitLabHostClient
+  fake: FakeGitLab
+  projectId: number
   /** A person merges a merge request, as one commit with `squash`. */
   merge(number: number, squash?: boolean): Promise<void>
   close(number: number): void
@@ -93,6 +96,8 @@ export async function gitlabUnderTest(): Promise<GitLabUnderTest> {
     },
     pullRequestUrl: /\/acme\/specs\/-\/merge_requests\/\d+$/,
     stop: () => fake.stop(),
+    fake,
+    projectId,
     async merge(number, squash = false) {
       const res = await net.fetch(`https://gitlab.test/api/v4/projects/${projectId}/merge_requests/${number}/merge`, { method: 'PUT', headers: { 'private-token': token, 'content-type': 'application/json' }, body: JSON.stringify({ squash }) })
       if (!res.ok) throw new Error(`the merge answered ${res.status}: ${await res.text()}`)

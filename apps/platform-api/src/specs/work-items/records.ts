@@ -10,6 +10,7 @@ import {
   WORK_ITEM_KEY_PATTERN,
   WORK_ITEM_REF_PATTERN,
   workItemKey,
+  type PullRequestHost,
   type WorkItem,
   type WorkItemCriterion,
   type WorkItemDependencyOrigin,
@@ -313,13 +314,14 @@ export async function linksOf(tx: OrgTx, itemId: string): Promise<LinkRow[]> {
 export function linkJson(l: LinkRow): WorkItemLink {
   const base = { id: l.id, origin: l.origin, createdBy: l.createdBy, createdAt: l.createdAt.toISOString() }
   if (l.kind === 'pull_request') {
-    const r = l.ref as { repo: string; number: number; url: string; title?: string | null; state?: string | null; checks?: string | null; review?: string | null; headRef?: string | null; author?: string | null; updatedAt?: string | null; mergedAt?: string | null; staleSince?: string | null }
+    const r = l.ref as { provider?: Exclude<PullRequestHost, 'github'>; repo: string; number: number; url: string; title?: string | null; state?: string | null; checks?: string | null; review?: string | null; headRef?: string | null; author?: string | null; updatedAt?: string | null; mergedAt?: string | null; staleSince?: string | null }
     // SPC-12's fields once the pull request has been read (absent on a link never read)
     const read = r.headRef !== undefined || r.staleSince !== undefined
     return {
       ...base,
       kind: 'pull_request',
       ref: {
+        ...(r.provider ? { provider: r.provider } : {}),
         repo: r.repo,
         number: r.number,
         url: r.url,

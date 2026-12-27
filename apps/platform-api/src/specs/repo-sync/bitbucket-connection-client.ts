@@ -50,6 +50,8 @@ export class BitbucketConnectionClient extends BitbucketHostClient {
   readIssue = this.of('readIssue')
   pullRequest = this.of('pullRequest')
   headOf = this.of('headOf')
+  followedRequest = this.of('followedRequest')
+  followedRequests = this.of('followedRequests')
   listPullRequestFiles = this.of('listPullRequestFiles')
   assertCanReport = this.of('assertCanReport')
   setBuildStatus = this.of('setBuildStatus')

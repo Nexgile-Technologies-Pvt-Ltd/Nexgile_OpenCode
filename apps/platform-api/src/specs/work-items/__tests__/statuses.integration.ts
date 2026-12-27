@@ -25,7 +25,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { WORK_ITEM_STATUSES, WorkItemStatusList, type WorkItemStatus } from '@nexgile/platform-client'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
-import { applyStatusFromGitHub, createWorkItem, updateWorkItem } from '../service.ts'
+import { applyStatusFromPullRequest, createWorkItem, updateWorkItem } from '../service.ts'
 
 setDefaultTimeout(60_000)
 
@@ -514,7 +514,7 @@ describe('every rule by category', () => {
 
     // pull request sync sets a category: the item goes to its first status
     const b = await anItem('Synced', { status: 'in_progress' })
-    const synced = await inA(async (tx) => applyStatusFromGitHub(tx as never, ctxOf(), b.id, 'in_review', 'acme/app#12'))
+    const synced = await inA(async (tx) => applyStatusFromPullRequest(tx as never, ctxOf(), b.id, 'in_review', { host: 'github', name: 'acme/app#12' }))
     expect(synced).toMatchObject({ status: 'in_review', statusName: 'QA' })
     const events = (await api(P.viewer, 'GET', `${item(b.key)}/events?limit=100`)).body.items as Array<{ field: string; source: string; sourceRef: string | null; new: unknown }>
     expect(events.find((e) => e.field === 'customStatus')).toMatchObject({ source: 'github', sourceRef: 'acme/app#12', new: { name: 'QA' } })

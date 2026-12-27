@@ -14,6 +14,7 @@
  * - Errors are `BitbucketApiError` with Bitbucket's status and words; a missing permission is named.
  * - Each try is one `bitbucket.request` line, counted in `runner_bitbucket_requests_total{op,result}`.
  */
+import type { BitbucketBuild, BitbucketMergeChecks } from '@nexgile/shared/threads/host-checks'
 import { HostRest, HostWaits, retryAfterMs, type HostAnswer, type HostMethod, type HostRestOptions, type HostRules } from '../host-rest.ts'
 
 /** What Bitbucket takes at most. */
@@ -73,23 +74,7 @@ export interface BitbucketPr {
   version?: number
 }
 
-/** A build status of the newest commit. */
-export interface BitbucketBuild {
-  name: string
-  /** `SUCCESSFUL`, `FAILED`, `INPROGRESS`, `STOPPED` (Data Center: `CANCELLED`), or one that a later version has. */
-  state: string
-  url: string | null
-}
-
-/** Whether Bitbucket would merge it as it is. */
-export interface BitbucketMergeChecks {
-  /** Null when Bitbucket did not find out. */
-  conflicts: boolean | null
-  /** A check of the target branch, or what the token may do, is in the way. */
-  blocked: boolean
-  /** Approvals are missing. */
-  approvalsMissing: boolean
-}
+export type { BitbucketBuild, BitbucketMergeChecks }
 
 export interface BitbucketComment {
   id: number

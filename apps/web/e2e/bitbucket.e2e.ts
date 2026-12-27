@@ -167,7 +167,7 @@ test('an Admin connects a workspace; each thing that is wrong is named under its
   await expect(mine).toContainText(en('web.settings.git.type.bitbucketWorkspace'))
   await expect(mine.locator('[data-connection-credential]')).toHaveAttribute('data-connection-credential', 'ok')
   await expect(mine).toContainText(en('web.settings.git.credential.canPush'))
-  expect(await states(page, own.workspace)).toEqual(['clone works', 'push works', 'code works', 'pushes later', 'export works', 'drift webhook'])
+  expect(await states(page, own.workspace)).toEqual(['clone works', 'push works', 'code works', 'pushes later', 'follow later', 'export works', 'drift webhook'])
   await expect(mine).not.toContainText(/GitHub|GitLab|Azure|merge request/i)
   await expect(connectButton(page)).toBeFocused()
   await expectNoSeriousViolations(page)
@@ -233,7 +233,7 @@ test.describe('at 320 px', () => {
     await expect(saved(page)).toContainText(words('cannotPush'))
     const mine = installation(page, name)
     await expect(mine).toContainText(en('web.settings.git.credential.readsOnly'))
-    expect(await states(page, name)).toEqual(['clone works', 'push scope', 'code works', 'pushes later', 'export scope', 'drift webhook'])
+    expect(await states(page, name)).toEqual(['clone works', 'push scope', 'code works', 'pushes later', 'follow later', 'export scope', 'drift webhook'])
     await expect(mine).toContainText(words('functions.needsWrite'))
     await expect(repositoriesOf(page, name)).toHaveText([name])
     await fits()
@@ -319,8 +319,8 @@ test('Webhook: what works says that it is missing; a secret is made and shown on
   await connectByApi(page, org, own, await own.token())
   await openPage(page, org)
   const mine = installation(page, own.workspace)
-  const works = ['clone works', 'push works', 'code works', 'pushes works', 'export works', 'drift works']
-  expect(await states(page, own.workspace)).toEqual(works.map(f => f.replace('pushes works', 'pushes later').replace('drift works', 'drift webhook')))
+  const works = ['clone works', 'push works', 'code works', 'pushes works', 'follow works', 'export works', 'drift works']
+  expect(await states(page, own.workspace)).toEqual(works.map(f => f.replace('pushes works', 'pushes later').replace('follow works', 'follow later').replace('drift works', 'drift webhook')))
   await expect(mine).toContainText(en('web.settings.git.functions.needsWebhook'))
   await expect(mine).not.toContainText(/GitLab|Azure|merge request/i)
 
@@ -438,7 +438,7 @@ test('a project of a Bitbucket Data Center server: its own hints and guide, what
   await expect(mine).toContainText(en('web.settings.git.credential.canPush'))
   await expect(repositoriesOf(page, own.project)).toHaveCount(2)
   await expect(repositoriesOf(page, own.project).getByText(`${own.project}/order.service`)).toBeVisible()
-  expect(await states(page, own.project)).toEqual(['clone works', 'push works', 'code works', 'pushes later', 'export works', 'drift webhook'])
+  expect(await states(page, own.project)).toEqual(['clone works', 'push works', 'code works', 'pushes later', 'follow later', 'export works', 'drift webhook'])
   await expectNoSeriousViolations(page)
   await page.screenshot({ path: test.info().outputPath('bitbucket-server-connected.png'), fullPage: true })
 
@@ -460,7 +460,7 @@ test('a project of a Bitbucket Data Center server: its own hints and guide, what
   expect(await send(secret)).toBe(202)
   expect(await send(`${secret}x`)).toBe(401)
   await hooks.locator('[data-hooks-done]').click()
-  expect(await states(page, own.project)).toEqual(['clone works', 'push works', 'code works', 'pushes works', 'export works', 'drift works'])
+  expect(await states(page, own.project)).toEqual(['clone works', 'push works', 'code works', 'pushes works', 'follow works', 'export works', 'drift works'])
 
   // the same project once more is said before it is sent, in whatever way its address is written
   await connectButton(page).click()
@@ -486,7 +486,7 @@ test('one repository of a Bitbucket Data Center server at 320 px: by its clone a
   const mine = installation(page, name)
   await expect(mine).toContainText(en('web.settings.git.type.bitbucketRepository'))
   await expect(mine).toContainText(en('web.settings.git.credential.readsOnly'))
-  expect(await states(page, name)).toEqual(['clone works', 'push scope', 'code works', 'pushes later', 'export scope', 'drift both'])
+  expect(await states(page, name)).toEqual(['clone works', 'push scope', 'code works', 'pushes later', 'follow later', 'export scope', 'drift both'])
   await expect(mine).toContainText(words('functions.needsServerWriteAndWebhook'))
   await expect(repositoriesOf(page, name)).toHaveText([name])
   await fits()

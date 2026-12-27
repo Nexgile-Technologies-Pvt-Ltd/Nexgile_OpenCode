@@ -166,12 +166,22 @@ export interface ConnectionFunction {
   needs?: string
 }
 
+/** What the webhook is for one thing: it needs it, or is only faster with it (every 15 minutes without it, or every hour). */
+export type WebhookUse = 'needed' | 'faster' | 'hourly'
+
+/** The state of a thing that the token allows: `later` without a webhook that would make it faster, in its own words when that is an hour. */
+export function hookState(use: WebhookUse | undefined, hasWebhook: boolean, hourly = 'web.settings.git.functions.worksHourly'): Pick<ConnectionFunction, 'state' | 'needs'> {
+  if (hasWebhook || !use) return { state: 'works' }
+  return use === 'needed' ? { state: 'webhook' } : use === 'hourly' ? { state: 'later', needs: hourly } : { state: 'later' }
+}
+
 /** Each thing with the scopes of which its token needs one (the first is the one to ask for), and whether it needs the webhook or is only faster with it. */
-const GITLAB_FUNCTIONS: ReadonlyArray<{ key: string; scopes: readonly string[]; webhook?: 'needed' | 'faster' }> = [
+const GITLAB_FUNCTIONS: ReadonlyArray<{ key: string; scopes: readonly string[]; webhook?: WebhookUse }> = [
   { key: 'web.settings.git.functions.clone', scopes: ['read_repository'] },
   { key: 'web.settings.git.functions.push', scopes: ['write_repository'] },
   { key: 'web.settings.git.functions.code', scopes: ['read_api', 'api'] },
   { key: 'web.settings.git.functions.pushes', scopes: ['read_api', 'api'], webhook: 'faster' },
+  { key: 'web.settings.git.functions.follow', scopes: ['read_api', 'api'], webhook: 'hourly' },
   { key: 'web.settings.git.functions.export', scopes: ['api'] },
   { key: 'web.settings.git.functions.drift', scopes: ['api'], webhook: 'needed' },
 ]
@@ -181,10 +191,8 @@ export function gitlabFunctions(connection: Pick<GitConnection, 'scopes' | 'webh
   return GITLAB_FUNCTIONS.map(({ key, scopes, webhook }) => {
     if (connection.credentialState !== 'valid') return { key, state: 'token' }
     const scope = scopes.some(s => connection.scopes.includes(s)) ? null : scopes[0]!
-    const hook = webhook === 'needed' && !connection.webhook
-    if (scope) return { key, state: hook ? 'both' : 'scope', scope }
-    if (hook) return { key, state: 'webhook' }
-    return { key, state: webhook === 'faster' && !connection.webhook ? 'later' : 'works' }
+    if (scope) return { key, state: webhook === 'needed' && !connection.webhook ? 'both' : 'scope', scope }
+    return { key, ...hookState(webhook, connection.webhook) }
   })
 }
 
@@ -195,11 +203,12 @@ export function gitlabFunctions(connection: Pick<GitConnection, 'scopes' | 'webh
 export const pushesByScope = (connection: Pick<GitConnection, 'canPush'> & Partial<Pick<GitConnection, 'signIn'>>): boolean => connection.canPush && connection.signIn === 'token'
 
 /** RPO-3.3: the same of an Azure DevOps connection, which has rights instead of scopes: whether it may push, and the service hooks. */
-const AZURE_FUNCTIONS: ReadonlyArray<{ key: string; push?: true; webhook?: 'needed' | 'faster' }> = [
+const AZURE_FUNCTIONS: ReadonlyArray<{ key: string; push?: true; webhook?: WebhookUse }> = [
   { key: 'web.settings.git.functions.clone' },
   { key: 'web.settings.git.azure.functions.push', push: true },
   { key: 'web.settings.git.functions.code' },
   { key: 'web.settings.git.functions.pushes', webhook: 'faster' },
+  { key: 'web.settings.git.azure.functions.follow', webhook: 'hourly' },
   { key: 'web.settings.git.azure.functions.export', push: true },
   { key: 'web.settings.git.azure.functions.drift', push: true, webhook: 'needed' },
 ]
@@ -207,27 +216,26 @@ const AZURE_FUNCTIONS: ReadonlyArray<{ key: string; push?: true; webhook?: 'need
 export function azureFunctions(connection: Pick<GitConnection, 'canPush' | 'webhook' | 'credentialState'> & Partial<Pick<GitConnection, 'signIn'>>): ConnectionFunction[] {
   return AZURE_FUNCTIONS.map(({ key, push, webhook }) => {
     if (connection.credentialState !== 'valid') return { key, state: 'token' }
-    const right = push === true && !connection.canPush
-    const hook = webhook === 'needed' && !connection.webhook
-    if (right) return { key, state: hook ? 'both' : 'scope' }
-    if (hook) return { key, state: 'webhook' }
-    if (push && pushesByScope(connection)) return { key, state: 'works', needs: 'web.settings.git.azure.functions.worksWithScope' }
-    return { key, state: webhook === 'faster' && !connection.webhook ? 'later' : 'works' }
+    if (push && !connection.canPush) return { key, state: webhook === 'needed' && !connection.webhook ? 'both' : 'scope' }
+    const hook = hookState(webhook, connection.webhook, 'web.settings.git.azure.functions.worksHourly')
+    if (hook.state === 'works' && push && pushesByScope(connection)) return { key, state: 'works', needs: 'web.settings.git.azure.functions.worksWithScope' }
+    return { key, ...hook }
   })
 }
 
 /**
  * RPO-4: the same of a Bitbucket connection, by the permissions of its token. `requests`: writing needs two permissions, because
  * Nexgile pushes a branch and opens a pull request; a drift check only reads pull requests, for which Bitbucket lets it write
- * its status and its comment too. `scopes` is empty when Bitbucket does not tell them: the token is taken to have what it needs.
+ * its status and its comment too. `follow`: work items only read them, which a token of a server may with its one permission. `scopes` is empty when Bitbucket does not tell them: the token is taken to have what it needs.
  * A token of a Data Center server has one permission for its repositories and their pull requests, and writes about them only
  * with the one to write.
  */
-const BITBUCKET_FUNCTIONS: ReadonlyArray<{ key: string; requests?: 'read' | 'write'; webhook?: 'needed' | 'faster' }> = [
+const BITBUCKET_FUNCTIONS: ReadonlyArray<{ key: string; requests?: 'follow' | 'read' | 'write'; webhook?: WebhookUse }> = [
   { key: 'web.settings.git.functions.clone' },
   { key: 'web.settings.git.azure.functions.push', requests: 'write' },
   { key: 'web.settings.git.functions.code' },
   { key: 'web.settings.git.functions.pushes', webhook: 'faster' },
+  { key: 'web.settings.git.azure.functions.follow', requests: 'follow', webhook: 'hourly' },
   { key: 'web.settings.git.azure.functions.export', requests: 'write' },
   { key: 'web.settings.git.azure.functions.drift', requests: 'read', webhook: 'needed' },
 ]
@@ -235,7 +243,7 @@ const BITBUCKET_FUNCTIONS: ReadonlyArray<{ key: string; requests?: 'read' | 'wri
 export function bitbucketFunctions(connection: Pick<GitConnection, 'host' | 'canPush' | 'scopes' | 'webhook' | 'credentialState'>): ConnectionFunction[] {
   const server = connection.host !== 'bitbucket.org'
   const may = (scope: string) => connection.scopes.length === 0 || connection.scopes.includes(scope)
-  const has = server ? { read: connection.canPush, write: connection.canPush } : { read: may('pullrequest'), write: connection.canPush && may('pullrequest:write') }
+  const has = server ? { follow: true, read: connection.canPush, write: connection.canPush } : { follow: may('pullrequest'), read: may('pullrequest'), write: connection.canPush && may('pullrequest:write') }
   return BITBUCKET_FUNCTIONS.map(({ key, requests, webhook }) => {
     if (connection.credentialState !== 'valid') return { key, state: 'token' }
     const hook = webhook === 'needed' && !connection.webhook
@@ -244,7 +252,6 @@ export function bitbucketFunctions(connection: Pick<GitConnection, 'host' | 'can
       if (requests === 'write') return { key, state: 'scope' }
       return hook ? { key, state: 'both', needs: 'web.settings.git.bitbucket.functions.needsRequestsAndWebhook' } : { key, state: 'scope', needs: 'web.settings.git.bitbucket.functions.needsRequests' }
     }
-    if (hook) return { key, state: 'webhook' }
-    return { key, state: webhook === 'faster' && !connection.webhook ? 'later' : 'works' }
+    return { key, ...hookState(webhook, connection.webhook) }
   })
 }

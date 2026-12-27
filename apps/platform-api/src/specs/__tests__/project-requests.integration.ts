@@ -32,7 +32,7 @@ import { applyServerChange, startCollab, type CollabService } from '../collab/in
 import { remindUnanswered, requestRemindersEnv, type RequestRemindersEnv } from '../project-requests/reminders.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { RECONCILE_JOB } from '../work-items/queue.ts'
-import { applyStatusFromGitHub } from '../work-items/service.ts'
+import { applyStatusFromPullRequest } from '../work-items/service.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from '../work-items/sync.ts'
 
 setDefaultTimeout(60_000)
@@ -634,7 +634,7 @@ describe('the work item waits', () => {
     const answer = (await done(P.ben, receiving, r.id, 'accept', { date: day(3) })).item!
     await w.t.admin`insert into work_item_links (id, org_id, project_id, item_id, kind, ref, origin, created_at)
       values (${Bun.randomUUIDv7()}, ${A}, ${receiving.id}, ${answer.id}, 'pull_request', ${JSON.stringify({ number: 7, state: 'merged' })}::text::jsonb, 'mention', now())`
-    const moved = await w.t.db.withOrg(A, (tx) => applyStatusFromGitHub(tx, workItemsEnv(w.deps).work, answer.id, 'done', 'acme/app#7'))
+    const moved = await w.t.db.withOrg(A, (tx) => applyStatusFromPullRequest(tx, workItemsEnv(w.deps).work, answer.id, 'done', { host: 'github', name: 'acme/app#7' }))
     expect(moved?.status).toBe('done')
     expect(await read(P.ann, asking, r.id)).toMatchObject({ state: 'done' })
     expect((await told(P.ann, r.id)).at(-1)).toBe('answered:done')

@@ -14,9 +14,11 @@
  * - Comments are read from the activities, the newest first: `GET comments` answers those of one file only.
  * - A token does not say what it may do. `GET repos?permission=REPO_WRITE` lists the repositories that it may write to.
  */
+import { bitbucketBuildsOf, bitbucketChecks, bitbucketReview, bitbucketServerMergeChecksOf, bitbucketVerdictsOf } from '@nexgile/shared/threads/host-checks'
 import { objectOf } from '../../modules/git/bitbucket/api.ts'
 import { SERVER_PERMISSIONS, serverAccount } from '../../modules/git/bitbucket/server.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
+import { followedOf, REQUESTS_PAGE, whenOf, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { fetchObjects, type GitObjectRead } from './git-fetch.ts'
 import { commitOn, pushCommit, type GitPerson, type PushAnswer } from './git-push.ts'
 import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, lastChange, type GitLastChange, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
@@ -38,6 +40,7 @@ import {
   whole,
   wholeSha,
   type BitbucketAccess,
+  type BitbucketComment,
   type BitbucketPullRequest,
   type BuildStatus,
   type PullRequestText,
@@ -249,6 +252,52 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     return pr
   }
 
+  // ── SPC-12: the pull requests that work items follow ─────────────────────
+
+  /** The pull request, the builds of its newest commit, and whether approvals are missing. */
+  async followedRequest(number: number, wanted?: (pr: ListedRequest) => boolean): Promise<FollowedRequest | null> {
+    const found = await this.requestOf(number)
+    if (!found) return null
+    const pr = serverPullRequestOf(found)
+    if (!pr) throw new BitbucketHostRequestError('pull_requests.get', 200, 'Bitbucket gave the pull request no state or branch.', false)
+    if (wanted && !wanted({ number, title: pr.title, body: pr.description, headRef: pr.sourceBranch })) return null
+    const builds = pr.head === null ? null : await this.find('statuses.list', `//build-status/latest/commits/${enc(pr.head)}?limit=100`, { scope: READ })
+    return followedOf({
+      number,
+      title: pr.title,
+      body: pr.description,
+      url: (await this.pageOf(number)).url,
+      state: pr.state,
+      draft: pr.draft,
+      headRef: pr.sourceBranch,
+      author: pr.author?.login || null,
+      updatedAt: whenOf(found.updatedDate),
+      mergedAt: pr.mergedAt,
+      checks: bitbucketChecks(bitbucketBuildsOf(builds)),
+      review: bitbucketReview(bitbucketVerdictsOf(found), pr.state === 'open' && (await this.approvalsMissing(number))),
+    })
+  }
+
+  private async approvalsMissing(number: number): Promise<boolean> {
+    try {
+      const res = await this.send('pull_requests.merge_checks', `/pull-requests/${number}/merge`)
+      return res.status === 200 && bitbucketServerMergeChecksOf(objectOf(res)).approvalsMissing
+    } catch (err) {
+      if (err instanceof BitbucketHostScopeError) return false
+      throw err
+    }
+  }
+
+  /** `GET /pull-requests`, pages of 100, the newest first. */
+  async followedRequests(wanted: RequestsWanted, max: number): Promise<ListedRequest[]> {
+    const list = await this.pages('pull_requests.list', `/pull-requests?state=${wanted.state === 'open' ? 'OPEN' : 'MERGED'}&order=NEWEST&limit=${REQUESTS_PAGE}`, max, { scope: READ })
+    return (list?.items ?? []).flatMap((item) => {
+      const pr = serverPullRequestOf(item)
+      if (!pr || (wanted.state === 'merged' && (pr.mergedAt?.getTime() ?? 0) < wanted.since.getTime())) return []
+      return [{ number: pr.number, title: pr.title, body: pr.description, headRef: pr.sourceBranch }]
+    })
+  }
+
   async headOf(pr: BitbucketPullRequest): Promise<string | null> {
     return wholeSha(pr.head)
   }
@@ -313,8 +362,8 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     return (await this.pageOf(number)).url
   }
 
-  async commentsWith(number: number, mark: string): Promise<number[]> {
-    return (await this.comments(number)).filter((c) => text(c.text)?.startsWith(mark)).map((c) => c.id as number)
+  async commentsWith(number: number, mark: string): Promise<BitbucketComment[]> {
+    return (await this.comments(number)).filter((c) => text(c.text)?.startsWith(mark)).map((c) => ({ id: c.id as number, body: c.text as string }))
   }
 
   async createComment(number: number, body: string): Promise<void> {

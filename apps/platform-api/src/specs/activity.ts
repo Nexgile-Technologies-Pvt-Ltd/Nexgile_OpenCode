@@ -18,7 +18,7 @@
  * idempotent: a job can run again after a crash.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import type { SPECS_ROUTES } from '@nexgile/platform-client'
+import type { PullRequestHost, SPECS_ROUTES } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../audit/catalogue.ts'
 import type { AuditActorType, AuditSink } from '../audit/sink.ts'
 import { orgScope } from '../authz/authorize.ts'
@@ -34,7 +34,7 @@ export const SPECS_ACTIVITY_CHANNEL = 'spec_activity'
 /** Every specs verb is an audit action of the catalogue (src/audit/catalogue.ts). */
 export type SpecsVerb = Extract<AuditAction, `specs.${string}`>
 
-export type SpecsEventSource = SpecsActor['source'] | 'github' | 'system'
+export type SpecsEventSource = SpecsActor['source'] | PullRequestHost | 'system'
 
 /** The request that made the change, for the audit row (absent for jobs and seeds). */
 export interface SpecsRequestMeta {
@@ -55,7 +55,7 @@ export interface SpecsEvent<V extends SpecsVerb = SpecsVerb> {
   /** The event stream's `type` (SPC-02 step 11), such as SPC-06's `document.restored`; `<object type>.changed` when absent. */
   eventType?: string
   source: SpecsEventSource
-  /** The person the change acts for; null for `system` and `github` events. */
+  /** The person the change acts for; null for `system` and what a pull request changed. */
   actorUserId?: string | null
   sourceRef?: string
   chainDepth?: number
@@ -87,7 +87,7 @@ export interface ShownActivity extends ActivityEntry {
   specId: string | null
 }
 
-/** The audit actor of an event: a person (directly, or through an agent, automation or MCP client), a token, GitHub or the system. */
+/** The audit actor of an event: a person (directly, or through an agent, automation or MCP client), a token, a Git host or the system. */
 export function auditActorOf(source: SpecsEventSource, actorUserId: string | null | undefined): { type: AuditActorType; id: string | null } {
   switch (source) {
     case 'person':
@@ -98,7 +98,10 @@ export function auditActorOf(source: SpecsEventSource, actorUserId: string | nul
     case 'api':
       return { type: 'api_token', id: actorUserId ?? null }
     case 'github':
-      return { type: 'webhook', id: 'github' }
+    case 'gitlab':
+    case 'azure_devops':
+    case 'bitbucket':
+      return { type: 'webhook', id: source }
     case 'system':
       return { type: 'system', id: 'specs' }
   }

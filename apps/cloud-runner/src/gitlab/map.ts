@@ -5,12 +5,8 @@
  *
  * - `state`: `opened` and `locked` (GitLab's short state during a merge) → open (draft when `draft`), `merged`,
  *   `closed` (GitLab's four documented states).
- * - checks, from `head_pipeline.status` as one check named "pipeline": `success` passes; `failed` fails; `created`,
- *   `waiting_for_resource`, `preparing`, `pending`, `scheduled` are queued and `running`, `canceling` in progress
- *   (pending); `manual` waits for someone to start a job (pending); `canceled` and `skipped` are done without failing,
- *   as GitHub's cancelled and skipped checks are; an unknown status is pending (never passing); no pipeline: none.
- * - review: `requested_changes` (GitLab's "Request changes") → changes requested; approvals still needed →
- *   review required; approved by someone → approved; else none.
+ * - checks, from `head_pipeline.status` as one check named "pipeline", and the review, from `detailed_merge_status` and the
+ *   approvals: `@nexgile/shared/threads/host-checks`, which the platform's own reads use too.
  * - mergeable, from `detailed_merge_status`: `mergeable` → mergeable (GitHub's CLEAN), `conflict` (or `has_conflicts`)
  *   → conflicting (DIRTY), `need_rebase` → BEHIND, `draft_status` → DRAFT, `unchecked`, `checking`, `preparing`,
  *   `approvals_syncing` → unknown; every other status (`not_approved`, `ci_must_pass`, `ci_still_running`,
@@ -23,35 +19,15 @@
  *   Approvals are reviews without words.
  */
 import type { ChecksRollup, MergeState, PrState, ReviewDecision } from '@nexgile/shared/protocol'
+import { gitlabChecks, gitlabReview, NO_APPROVALS } from '@nexgile/shared/threads/host-checks'
 import { summarizePr, type PrCheck, type PrComment, type PrInlineComment, type PrReview, type PrView } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadPr } from '@nexgile/shared/threads/types'
 import type { GitLabApprovals, GitLabMr, GitLabNote } from './client.ts'
 
-export const NO_APPROVALS: GitLabApprovals = { approved: false, approvals_required: 0, approvals_left: 0, approved_by: [] }
-
-/** GitLab's pipeline statuses (Pipelines API, checked 2026-12-04) as a check run's `status` and `conclusion`. */
-const PIPELINE: Record<string, Pick<PrCheck, 'status' | 'conclusion'>> = {
-  success: { status: 'COMPLETED', conclusion: 'SUCCESS' },
-  failed: { status: 'COMPLETED', conclusion: 'FAILURE' },
-  canceled: { status: 'COMPLETED', conclusion: 'CANCELLED' },
-  skipped: { status: 'COMPLETED', conclusion: 'SKIPPED' },
-  created: { status: 'QUEUED', conclusion: null },
-  waiting_for_resource: { status: 'QUEUED', conclusion: null },
-  preparing: { status: 'QUEUED', conclusion: null },
-  pending: { status: 'QUEUED', conclusion: null },
-  scheduled: { status: 'QUEUED', conclusion: null },
-  running: { status: 'IN_PROGRESS', conclusion: null },
-  canceling: { status: 'IN_PROGRESS', conclusion: null },
-  manual: { status: 'WAITING', conclusion: null },
-}
+export { NO_APPROVALS }
 
 /** The head pipeline as one check (none without a pipeline). */
-export function pipelineChecks(mr: Pick<GitLabMr, 'head_pipeline'>): PrCheck[] {
-  const p = mr.head_pipeline
-  if (!p || typeof p.status !== 'string') return []
-  const known = PIPELINE[p.status.toLowerCase()] ?? { status: 'IN_PROGRESS', conclusion: null }
-  return [{ __typename: 'CheckRun', name: 'pipeline', workflowName: 'GitLab', ...known, detailsUrl: p.web_url ?? null }]
-}
+export const pipelineChecks = (mr: Pick<GitLabMr, 'head_pipeline'>): PrCheck[] => gitlabChecks(mr.head_pipeline)
 
 /** GitHub's `state` for a merge request. */
 export function prStateOf(mr: Pick<GitLabMr, 'state'>): 'OPEN' | 'MERGED' | 'CLOSED' {
@@ -73,12 +49,7 @@ export function mergeStateOf(mr: Pick<GitLabMr, 'detailed_merge_status' | 'has_c
 }
 
 /** GitHub's `reviewDecision` for a merge request and its approvals. */
-export function reviewDecisionOf(mr: Pick<GitLabMr, 'detailed_merge_status'>, approvals: GitLabApprovals): string | null {
-  if ((mr.detailed_merge_status ?? '').toLowerCase() === 'requested_changes') return 'CHANGES_REQUESTED'
-  if (approvals.approvals_left > 0) return 'REVIEW_REQUIRED'
-  if (approvals.approved_by.length > 0) return 'APPROVED'
-  return null
-}
+export const reviewDecisionOf = (mr: Pick<GitLabMr, 'detailed_merge_status'>, approvals: GitLabApprovals): string | null => gitlabReview(mr.detailed_merge_status, approvals)
 
 export interface MrPeople {
   /** The project's visibility (`private`, `internal`, `public`); unknown counts as public. */

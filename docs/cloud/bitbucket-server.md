@@ -117,6 +117,8 @@ Everything that works with Bitbucket Cloud, except merging from Nexgile:
 - An urgent fix can be recorded with the address of its pull request, and the spec's draft is written after the merge.
 - A workspace opens these repositories: the agent and the people in it clone, pull, commit and push over HTTPS. The thread opens a
   pull request and shows its state, its builds and its reviews. Merge it in Bitbucket.
+- **Work items follow their pull requests.** A pull request that names a work item, such as `SHOP-12`, is linked to it, and the item
+  moves with it ([how](../specs/pull-requests.md)). With the webhook at once, and without it within an hour.
 - Drift checks compare a pull request with the specs that it is linked to. The result is a build status with the name **Nexgile
   drift check** on the pull request's newest commit, and one comment. They need the webhook. Pull requests from forks are not
   checked.

@@ -11,6 +11,7 @@
  *
  * GitLab's documentation of each call is listed in `apps/cloud-runner/README.md`, "GitLab" (checked 2026-12-04).
  */
+import { gitlabApprovalsOf, type GitLabApprovals } from '@nexgile/shared/threads/host-checks'
 import { HostRest, type HostAnswer, type HostRestOptions, type HostRules } from '../host-rest.ts'
 
 /** A project as the client addresses it. */
@@ -61,12 +62,7 @@ export interface GitLabNote {
   discussionId: string
 }
 
-export interface GitLabApprovals {
-  approved: boolean
-  approvals_required: number
-  approvals_left: number
-  approved_by: Array<{ user: { username: string } }>
-}
+export type { GitLabApprovals }
 
 /** Pages of `discussions` read at most (100 per page). */
 export const GITLAB_MAX_PAGES = 20
@@ -173,17 +169,7 @@ export class GitLabClient {
   /** `GET /projects/:id/merge_requests/:iid/approvals`. */
   async approvals(p: GitLabProjectRef, iid: number): Promise<GitLabApprovals> {
     const a = await this.request('mr_approvals', p.apiBase, 'GET', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}/approvals`, undefined, p.projectPath)
-    const o = (a.json ?? {}) as Record<string, unknown>
-    const by = Array.isArray(o.approved_by) ? o.approved_by : []
-    return {
-      approved: o.approved === true,
-      approvals_required: typeof o.approvals_required === 'number' ? o.approvals_required : 0,
-      approvals_left: typeof o.approvals_left === 'number' ? o.approvals_left : 0,
-      approved_by: by.flatMap(x => {
-        const name = (x as { user?: { username?: unknown } })?.user?.username
-        return typeof name === 'string' ? [{ user: { username: name } }] : []
-      }),
-    }
+    return gitlabApprovalsOf(a.json)
   }
 
   /** `GET /projects/:id/merge_requests/:iid/discussions`, every page (at most `GITLAB_MAX_PAGES`): the notes, oldest first. */

@@ -1,6 +1,6 @@
 ---
 owner: SPC-12
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-27
 alerts: [SpecsPrSyncDeliveriesLost, SpecsPrSyncGraphqlErrors, SpecsPrSyncJobsDead]
 ---
 # Pull requests not following their work items
@@ -12,7 +12,7 @@ Status: Proposed with SPC-12 (#421). Alerts: `SpecsPrSyncDeliveriesLost`, `Specs
 
 A pull request whose title, description or head branch names a work item key (`NEX-12`) is linked to that item, and
 the item's status follows the pull request: a draft moves it to In progress, an open pull request to In review, the
-merge to Done. The code is `apps/platform-api/src/specs/github/`; how it works for people is in
+merge to Done. GitLab's merge requests and the pull requests of Azure DevOps and Bitbucket do the same. The code is `apps/platform-api/src/specs/github/`; how it works for people is in
 [docs/specs/pull-requests.md](../specs/pull-requests.md).
 
 - **Deliveries.** PLT-05 takes GitHub's webhook deliveries (`webhook_deliveries`, the `github.webhook` job) and
@@ -20,10 +20,19 @@ merge to Done. The code is `apps/platform-api/src/specs/github/`; how it works f
   (a delivery seen twice is skipped) and queues one `specs.pr_sync.read` job per pull request for the end of the
   5-second window it arrived in. `specs_pr_sync_deliveries_total{result}` counts them: `applied`, `duplicate`,
   `not_connected` (no project uses the repository), `disabled` (the kill switch is off).
+  The deliveries of the other hosts (`gitlab.webhook` and its like) come the same way.
 - **Reads.** The read job asks GitHub's GraphQL API for the pull request with an installation token of the
   `spec_pr_sync` set and applies what it answers, under a lock per pull request, so the order of deliveries never
   matters. `specs_pr_sync_graphql_calls_total{status}` counts the reads (`ok`, `not_found`, `rate_limited`, `error`).
   A timeout or a 5xx is retried three times (20 s, 40 s, 80 s); then the job is dead. A rate limit waits for its reset.
+  A pull request of GitLab, Azure DevOps or Bitbucket is read with the token of its connection, and counted in
+  `specs_pr_sync_host_reads_total{provider,status}` (`ok`, `not_found`, `rate_limited`, `refused`, `error`). `refused` is
+  a token that was revoked, expired or may not read pull requests: the links say "Not reachable" until a new one is
+  entered.
+- **What the other hosts do not send.** No event tells that a build ended: while the checks of an open pull request are
+  pending, the read queues the next one (after 1, 3, 5, 10, 20, 40, 60 and 60 minutes). And a repository may have no
+  webhook: `specs.pr_sync.look_sweep` runs every hour and queues `specs.pr_sync.look` for each repository no webhook told
+  of in the last day, in a project somebody used in the last 14 days.
 - **Reconciliation.** Every 6 hours `specs.pr_sync.reconcile` reads every linked pull request that is open, a draft or
   never read, updated in the last 30 days. Each link or status it has to fix is counted in
   `specs_pr_sync_reconcile_corrections_total`: a change whose delivery never arrived.
@@ -43,6 +52,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   `sum by (event, outcome) (increase(github_webhooks_total[1h]))`.
 - Reads by status: `sum by (status) (rate(specs_pr_sync_graphql_calls_total[5m]))`; error share:
   `sum(rate(specs_pr_sync_graphql_calls_total{status=~"error|rate_limited"}[5m])) / sum(rate(specs_pr_sync_graphql_calls_total[5m]))`.
+- Reads of the other hosts: `sum by (provider, status) (rate(specs_pr_sync_host_reads_total[5m]))`.
 - Delivery to item updated: `histogram_quantile(0.95, sum by (le) (rate(specs_pr_sync_latency_seconds_bucket[15m])))`
   (it includes the 5-second window; above 10 s means the worker is behind).
 - Corrections: `sum(increase(specs_pr_sync_reconcile_corrections_total[6h]))`.
@@ -51,7 +61,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Logs: Loki `{service_name="nexgile-platform-api"} | event = "specs.pr_sync.applied"` (repository id, pull request
   number, item keys, status changes), `| event = "specs.pr_sync.read_failed"` (GitHub status, attempt, whether it is
   retried), `| event = "specs.pr_sync.stale"` (installation id), `| event = "specs.pr_sync.disabled"` and
-  `| event = "specs.pr_sync.comment_skipped"`.
+  `| event = "specs.pr_sync.comment_skipped"`. For repositories without a webhook: `| event = "specs.pr_sync.look_sweep"`
+  (how many looks were queued) and `| event = "specs.pr_sync.looked"` (what one found).
 
 ## First 5 minutes
 
@@ -89,6 +100,15 @@ It reads only open, draft or never-read links updated in the last 30 days; older
 - Rate limited: reads wait for the reset by themselves. A repository with thousands of check events an hour is debounced
   to one read per pull request per 5 seconds; if one organisation exhausts its budget, tell its admin.
 
+### Another host refuses or does not answer
+
+- `refused` for one organisation: the token of its connection. Its administrator sees the same under organisation
+  settings, Git, and enters a new one; the next look or re-scan reads the pull requests again.
+- `error` for one host and many organisations: that host. Reads are retried, and the looks and the reconciliation catch
+  up.
+- `rate_limited`: reads wait for the time that the host names. A connection with hundreds of repositories and no webhook
+  is asked once an hour for each: tell its administrator to add the webhook.
+
 ### Jobs dead
 
 A dead job does not run again by itself.
@@ -97,6 +117,7 @@ A dead job does not run again by itself.
 - `specs.pr_sync.backfill`: the repository's pull requests are not linked yet. Once the cause is fixed, a project admin
   disconnects and connects the repository again on the project's settings, which queues the backfill again; it is safe
   to repeat (links are made once, statuses move only for open pull requests).
+- `specs.pr_sync.look`: nothing to do, the next one is an hour away and looks back 26 hours.
 - `specs.pr_sync.comment`: the PR comment is out of date until the pull request's next change.
 - `specs.activity.pr_sync.*`: a link made by hand was not read (it fills on the pull request's next change or the next
   reconciliation), or a repository connection did not queue its backfill (connect it again).

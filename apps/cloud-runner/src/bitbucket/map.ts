@@ -3,20 +3,21 @@
  * `PrView`), as `azure-devops/map.ts` does for Azure DevOps.
  *
  * - `state`: open (draft when it is one), merged, or closed when it was declined or another took its place.
- * - checks: the build statuses of the newest commit. `SUCCESSFUL` passes, `FAILED` fails, `STOPPED` and `CANCELLED` are done
- *   without failing, as a cancelled check of GitHub is, and `INPROGRESS` or an unknown one is pending.
- * - review: somebody asked for changes → changes requested; approvals that a merge check asks for are missing → review
- *   required; somebody approved → approved; else none.
+ * - checks and review, from the build statuses of the newest commit, the verdicts and the merge checks:
+ *   `@nexgile/shared/threads/host-checks`, which the platform's own reads use too.
  * - mergeable: conflicts → DIRTY; a draft → DRAFT; a merge check in the way → BLOCKED; no conflicts → CLEAN; else unknown,
  *   also when Bitbucket did not tell.
  * - comments: those whose thread is not resolved; on a line, inline comments. Bitbucket does not say what a comment's author
  *   may do, so an author counts as one who can write only in a private repository, or when they are a reviewer of the pull
  *   request. The account of a token or an app does not, and what Nexgile wrote itself (its drift check) is left out.
  */
-import type { PrCheck, PrComment, PrInlineComment, PrReview, PrView } from '@nexgile/shared/threads/pr-watch'
+import { bitbucketChecks, bitbucketReview } from '@nexgile/shared/threads/host-checks'
+import type { PrComment, PrInlineComment, PrReview, PrView } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadMergeMethod } from '@nexgile/shared/threads/types'
 import { watchedPrOf, type WatchedRequest } from '../host-pull-requests.ts'
 import type { BitbucketBuild, BitbucketComment, BitbucketMergeChecks, BitbucketPerson, BitbucketPr, BitbucketRepoRef } from './client.ts'
+
+export { bitbucketChecks as checksOf }
 
 export interface BitbucketPrFacts {
   pr: BitbucketPr
@@ -48,19 +49,7 @@ export function methodOf(product: BitbucketRepoRef['product'], pr: Pick<Bitbucke
   return (first && allowed(first) ? ways.find(([, names]) => names.includes(first)) : undefined)?.[0] ?? ways.find(([, names]) => names.some(allowed))?.[0] ?? 'merge'
 }
 
-const STATUS_STATE: Readonly<Record<string, string | undefined>> = { SUCCESSFUL: 'SUCCESS', FAILED: 'FAILURE' }
-const STOPPED = new Set(['STOPPED', 'CANCELLED'])
-
-export const checksOf = (builds: readonly BitbucketBuild[]): PrCheck[] =>
-  builds.map((b): PrCheck => (STOPPED.has(b.state)
-    ? { __typename: 'CheckRun', name: b.name, status: 'COMPLETED', conclusion: 'CANCELLED', detailsUrl: b.url }
-    : { __typename: 'StatusContext', context: b.name, state: STATUS_STATE[b.state] ?? 'PENDING', targetUrl: b.url }))
-
-export function reviewDecisionOf(f: Pick<BitbucketPrFacts, 'pr' | 'checks'>): string | null {
-  if (f.pr.verdicts.some(v => !v.approved)) return 'CHANGES_REQUESTED'
-  if (f.checks?.approvalsMissing) return 'REVIEW_REQUIRED'
-  return f.pr.verdicts.length > 0 ? 'APPROVED' : null
-}
+export const reviewDecisionOf = (f: Pick<BitbucketPrFacts, 'pr' | 'checks'>): string | null => bitbucketReview(f.pr.verdicts.map(v => v.approved), f.checks?.approvalsMissing === true)
 
 export function mergeStateOf(f: Pick<BitbucketPrFacts, 'pr' | 'checks'>): { mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'; mergeStateStatus: string } {
   if (f.checks?.conflicts) return { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' }
@@ -99,7 +88,7 @@ export function prViewOf(f: BitbucketPrFacts): PrView {
     isDraft: pr.draft,
     ...mergeStateOf(f),
     reviewDecision: reviewDecisionOf(f),
-    statusCheckRollup: checksOf(f.builds),
+    statusCheckRollup: bitbucketChecks(f.builds),
     comments,
     reviews,
     ...(pr.headSha ? { headRefOid: pr.headSha } : {}),

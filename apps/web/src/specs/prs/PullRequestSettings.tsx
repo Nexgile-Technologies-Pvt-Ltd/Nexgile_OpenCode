@@ -1,15 +1,16 @@
 /**
  * The "Pull requests" tab of a project's settings (SPC-12 step 8): the three switches (items move with their pull
- * requests; Done on merge; the PR comment, with the note that it sends item keys and titles to GitHub), when the last
- * GitHub delivery arrived, and each connected repository with whether the comment can be posted there and Re-scan
- * (its open pull requests and those merged in the last 30 days read again, once per 10 minutes).
+ * requests; Done on merge; the PR comment, with the note that it puts item keys and titles there), when a Git host last
+ * sent something, and each connected repository with whether the comment can be posted there and Re-scan (its open pull
+ * requests and those merged in the last 30 days read again, once per 10 minutes). A Git server that Nexgile only
+ * clones from has no pull requests to follow, and says so.
  *
  * The switches need `project.manage` (shown read-only otherwise); Re-scan needs `repositories.manage`. A switch saves
  * when it is pressed and goes back if the save fails.
  */
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ProjectSettings, PrSyncSettings, SpecProjectDetail } from '@nexgile/platform-client'
+import type { ProjectSettings, PrSyncRepository, PrSyncSettings, SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -19,7 +20,7 @@ import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { rescanWaitMinutes } from './model'
+import { isPullRequestHost, rescanWaitMinutes } from './model'
 import { serverNow } from '../../server-clock'
 
 const SWITCHES = [
@@ -78,10 +79,14 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
   const locale = i18n.language || 'en'
   const { prSync, pullRequests } = settings
   const last = pullRequests.lastDeliveryAt ? relativeTime(pullRequests.lastDeliveryAt, now, locale) : null
-  // only GitHub's pull requests are linked to items (`provider` is absent from an older server)
-  const linked = pullRequests.repositories.filter(r => (r.provider ?? 'github') === 'github')
+  // `provider` is absent from an older server, whose repositories here are GitHub's
+  const hostOf = (r: PrSyncRepository) => r.provider ?? 'github'
+  const linked = pullRequests.repositories.filter(r => isPullRequestHost(hostOf(r)))
   const hasLinked = linked.length > 0 || pullRequests.repositories.length === 0
   const noComment = linked.filter(r => !r.removed && !r.canComment)
+  const noAppPermission = noComment.filter(r => hostOf(r) === 'github')
+  const noTokenPermission = noComment.filter(r => hostOf(r) !== 'github')
+  const isAsked = linked.some(r => !r.removed && hostOf(r) !== 'github')
   return (
     <div className="flex flex-col gap-6" data-pr-settings="">
       <ProjectSettingsHeading title={t('specs.prs.settings.title')} description={t('specs.prs.settings.description')} />
@@ -100,9 +105,14 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
             note={s.key === 'commentOnPr' ? t('specs.prs.settings.commentPrivacy') : null}
           />
         ))}
-        {prSync.commentOnPr && noComment.length > 0 && (
+        {prSync.commentOnPr && noAppPermission.length > 0 && (
           <div className="col-span-full"><Notice tone="info">
-            <span className="wrap-anywhere" data-pr-no-comment="">{t('specs.prs.settings.noCommentPermission', { repositories: noComment.map(r => r.fullName).join(', ') })}</span>
+            <span className="wrap-anywhere" data-pr-no-comment="">{t('specs.prs.settings.noCommentPermission', { repositories: noAppPermission.map(r => r.fullName).join(', ') })}</span>
+          </Notice></div>
+        )}
+        {prSync.commentOnPr && noTokenPermission.length > 0 && (
+          <div className="col-span-full"><Notice tone="info">
+            <span className="wrap-anywhere" data-pr-no-comment-token="">{t('specs.prs.settings.noCommentToken', { repositories: noTokenPermission.map(r => r.fullName).join(', ') })}</span>
           </Notice></div>
         )}
         {!canManage && <p className="col-span-full text-label-sm text-muted-foreground" data-pr-read-only="">{t('specs.prs.settings.readOnly')}</p>}
@@ -114,6 +124,7 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
             {last && pullRequests.lastDeliveryAt ? t('specs.prs.settings.lastDelivery', { when: last }) : t('specs.prs.settings.noDelivery')}
           </p>
         )}
+        {isAsked && <p className="text-label-sm text-foreground/70" data-pr-asked="">{t('specs.prs.settings.asked')}</p>}
         {pullRequests.repositories.length === 0 ? (
           <p className="text-label-sm text-foreground/70" data-pr-no-repositories="">{t('specs.prs.settings.noRepositories')}</p>
         ) : (
@@ -126,15 +137,15 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
                 return (
                   <li key={r.id} className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-raised p-3 text-label-sm" data-pr-repository={r.fullName}>
                     <span className="min-w-0 font-mono wrap-anywhere">{r.fullName}</span>
-                    <span className="text-foreground/70" data-pr-repository-not-linked="">{t(r.provider === 'gitlab' ? 'specs.prs.settings.notLinked' : 'specs.prs.settings.notLinkedPulls')}</span>
+                    <span className="text-foreground/70" data-pr-repository-not-linked="">{t('specs.prs.settings.noPullRequests')}</span>
                   </li>
                 )
               }
               return (
                 <li key={r.id} className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-raised p-3 text-label-sm" data-pr-repository={r.fullName}>
                   <span className="min-w-0 font-mono wrap-anywhere">{r.fullName}</span>
-                  {r.removed && <span className="text-foreground/70" data-pr-repository-removed="">{t('specs.prs.settings.repositoryRemoved')}</span>}
-                  {!r.removed && !r.canComment && <span className="text-foreground/70" data-pr-repository-no-comment="">{t('specs.prs.settings.cannotComment')}</span>}
+                  {r.removed && <span className="text-foreground/70" data-pr-repository-removed="">{t(hostOf(r) === 'github' ? 'specs.prs.settings.repositoryRemoved' : 'specs.prs.settings.repositoryUnreachable')}</span>}
+                  {!r.removed && !r.canComment && <span className="text-foreground/70" data-pr-repository-no-comment="">{t(hostOf(r) === 'github' ? 'specs.prs.settings.cannotComment' : 'specs.prs.settings.tokenCannotComment')}</span>}
                   <span className="text-foreground/70">{when ? t('specs.prs.settings.scanned', { when }) : t('specs.prs.settings.notScanned')}</span>
                   {rescanned === r.id && <span role="status" className="text-foreground/70" data-pr-rescan-queued="">{t('specs.prs.settings.rescanQueued')}</span>}
                   {canRescan && (

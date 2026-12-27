@@ -8,6 +8,7 @@
  */
 import { workItemKey, type WorkItemType } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { requestNumber } from '@nexgile/shared/threads/pull-requests'
 import { McpToolFailure } from '../errors.ts'
 import { doneItemsOf, pullRequestsOf, type McpPullRequestRow } from '../reads.ts'
 import { encodeCursor } from '../../modules/orgs/store.ts'
@@ -86,7 +87,7 @@ export const listDoneWorkItemsTool = defineSpecsTool('list_done_work_items', asy
   })
   const last = page.shown.at(-1)
   const nextCursor = page.more && last ? encodeCursor(last.us, last.id) : null
-  const prWords = (p: (typeof items)[number]['pullRequests'][number]) => `${p.repository}#${p.number}${p.state ? ` ${p.state}` : ''}${p.mergedAt ? ` ${day(new Date(p.mergedAt))}` : ''}`
+  const prWords = (p: (typeof items)[number]['pullRequests'][number]) => `${p.repository}${requestNumber(p.url, p.number)}${p.state ? ` ${p.state}` : ''}${p.mergedAt ? ` ${day(new Date(p.mergedAt))}` : ''}`
   const lines = items.map((i) => `- **${i.key}** ${i.title} (done ${day(new Date(i.doneAt))}; ${i.pullRequests.length === 0 ? 'no pull request' : i.pullRequests.map(prWords).join(', ')})`)
   const span = `${range.from.toISOString()} to ${range.to.toISOString()}`
   const head = items.length === 0 ? `No work item of ${found.hit.key} moved to Done from ${span}.` : `${items.length} work item${items.length === 1 ? '' : 's'} of ${found.hit.key} done from ${span}, oldest first:`

@@ -531,7 +531,10 @@ const IN_SPEC_KEYS: Readonly<Record<string, string>> = {
 const SOURCE_KEYS: Readonly<Record<string, string>> = {
   agent: 'specs.project.activity.byAgent',
   automation: 'specs.project.activity.byAutomation',
-  github: 'specs.project.activity.byGithub',
+  github: 'web.gitHost.github',
+  gitlab: 'web.gitHost.gitlab',
+  azure_devops: 'web.gitHost.azureDevOps',
+  bitbucket: 'web.gitHost.bitbucket',
   system: 'specs.project.activity.bySystem',
 }
 

@@ -34,13 +34,13 @@ export function escapeMarkdown(text: string): string {
     .slice(0, 600)
 }
 
-/** The comment body for `items` (in key order) and the keys beyond the item limit. */
-export function commentBody(items: readonly CommentItem[], overLimit: readonly string[]): string {
-  const lines = [MARKER, '**Work items linked to this pull request**', '']
+/** The comment body for `items` (in key order) and the keys beyond the item limit. `request`: what its host calls a pull request. */
+export function commentBody(items: readonly CommentItem[], overLimit: readonly string[], request: 'pull request' | 'merge request' = 'pull request'): string {
+  const lines = [MARKER, `**Work items linked to this ${request}**`, '']
   for (const item of items) lines.push(`- [${item.key}](${item.url}) ${escapeMarkdown(item.title)}`)
-  if (items.length === 0) lines.push('_No work items are linked to this pull request now._')
+  if (items.length === 0) lines.push(`_No work items are linked to this ${request} now._`)
   if (overLimit.length > 0) {
-    lines.push('', `_This pull request names more items than are linked (20 at most): ${overLimit.slice(0, 50).map((k) => escapeMarkdown(k)).join(', ')}._`)
+    lines.push('', `_This ${request} names more items than are linked (20 at most): ${overLimit.slice(0, 50).map((k) => escapeMarkdown(k)).join(', ')}._`)
   }
   lines.push('', '_Kept by Nexgile Specs. Links follow the work item keys in the title, description and branch name._')
   return lines.join('\n')

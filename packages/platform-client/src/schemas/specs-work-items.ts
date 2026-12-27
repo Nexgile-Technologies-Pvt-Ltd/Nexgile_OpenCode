@@ -55,6 +55,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalLinkTitle, ExternalUrl, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { PULL_REQUEST_HOSTS } from './git.ts'
 import { PROJECT_REQUEST_KEY_PATTERN, PROJECT_REQUEST_STATES, PROJECT_REQUEST_WARNINGS } from './project-request-codes.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
 import { RULE_VERDICTS } from './specs-open-point-kinds.ts'
@@ -90,8 +91,8 @@ export type WorkItemType = (typeof WORK_ITEM_TYPES)[number]
 /** Who acts: a person, or a program acting for one. */
 export const WORK_ITEM_ACTOR_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api'] as const
 export type WorkItemActorSource = (typeof WORK_ITEM_ACTOR_SOURCES)[number]
-/** Where a change in an item's history came from: an actor, the task line in `tasks.md`, GitHub (SPC-12), its ticket in Jira (JSY-2) or the platform. */
-export const WORK_ITEM_EVENT_SOURCES = [...WORK_ITEM_ACTOR_SOURCES, 'tasks_md', 'github', 'tracker', 'system'] as const
+/** Where a change in an item's history came from: an actor, the task line in `tasks.md`, a pull request on its Git host (SPC-12), its ticket in Jira (JSY-2) or the platform. */
+export const WORK_ITEM_EVENT_SOURCES = [...WORK_ITEM_ACTOR_SOURCES, 'tasks_md', ...PULL_REQUEST_HOSTS, 'tracker', 'system'] as const
 export type WorkItemEventSource = (typeof WORK_ITEM_EVENT_SOURCES)[number]
 /** WI-7 adds `external`: an `https` address outside Nexgile with an optional title. */
 export const WORK_ITEM_LINK_KINDS = ['pull_request', 'thread', 'external'] as const
@@ -410,6 +411,8 @@ export const WorkItemDependency = WorkItemRefView.extend({ origin: z.enum(WORK_I
 export type WorkItemDependency = z.infer<typeof WorkItemDependency>
 
 export const PullRequestRef = z.strictObject({
+  /** The Git host of its repository; absent for GitHub. */
+  provider: z.enum(PULL_REQUEST_HOSTS).optional(),
   /** `owner/name` of a repository connected to the project. */
   repo: z.string().max(512),
   number: z.number().int().min(1),
@@ -418,12 +421,12 @@ export const PullRequestRef = z.strictObject({
   state: z.enum(WORK_ITEM_PR_STATES).nullable(),
   checks: z.enum(WORK_ITEM_PR_CHECKS).nullable(),
   review: z.enum(WORK_ITEM_PR_REVIEWS).nullable(),
-  /** SPC-12, absent until the pull request is first read: its head branch, author, GitHub's last change and merge time. */
+  /** SPC-12, absent until the pull request is first read: its head branch, author, last change (which Azure DevOps does not say of an open one) and merge time. */
   headRef: z.string().max(255).nullable().optional(),
   author: z.string().max(100).nullable().optional(),
   updatedAt: Timestamp.nullable().optional(),
   mergedAt: Timestamp.nullable().optional(),
-  /** GitHub stopped returning the pull request, or its installation went, at this time ("Not reachable"); the fields above are the last read. */
+  /** The host stopped returning the pull request, or its connection went, at this time ("Not reachable"); the fields above are the last read. */
   staleSince: Timestamp.nullable().optional(),
 })
 export const ThreadRef = z.strictObject({
@@ -1166,20 +1169,25 @@ export const AddWorkItemDependencyBody = z.strictObject({
   waitsFor: WorkItemRef,
 })
 
-const PULL_REQUEST_URL = /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})\/pull\/([1-9][0-9]{0,9})(?:[/?#].*)?$/
+const GITHUB_PULL_REQUEST_URL = /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})\/pull\/([1-9][0-9]{0,9})(?:[/?#].*)?$/
 
 /** `owner/name` and the number of a GitHub pull request address, also of one of its tabs (`/files`, `/commits`), or null. */
 export function parsePullRequestUrl(url: string): { repo: string; number: number } | null {
-  const m = PULL_REQUEST_URL.exec(url)
+  const m = GITHUB_PULL_REQUEST_URL.exec(url)
   if (!m) return null
   return { repo: `${m[1]}/${m[2]}`, number: Number(m[3]) }
 }
 
+const PULL_REQUEST_URL = /^https:\/\/[^\s/?#@]+\/[^\s?#]+\/(?:pull|(?:-\/)?merge_requests|pullrequest|pull-requests)\/[1-9][0-9]{0,8}(?:[/?#]\S*)?$/i
+
+/** Whether an address looks like that of a pull request on any Git host, or of one of its tabs. The server says whether its repository is connected. */
+export const isPullRequestUrl = (url: string): boolean => PULL_REQUEST_URL.test(url)
+
 export const AddWorkItemLinkBody = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('pull_request'),
-    /** `https://github.com/<owner>/<name>/pull/<number>` of a repository connected to the project. */
-    url: z.string().max(2048).refine((u) => parsePullRequestUrl(u) !== null, { message: 'is not a GitHub pull request address' }),
+    /** The page of a pull request of a repository connected to the project: `https://github.com/<owner>/<name>/pull/<number>`, or what GitLab, Azure DevOps or Bitbucket has for it. */
+    url: z.string().max(2048).refine(isPullRequestUrl, { message: 'is not the address of a pull request' }),
   }),
   z.strictObject({
     kind: z.literal('thread'),

@@ -1,5 +1,5 @@
 /**
- * Applying one pull request as GitHub shows it now to the work items of an organisation (SPC-12 steps 2 to 4). Every
+ * Applying one pull request as its Git host shows it now to the work items of an organisation (SPC-12 steps 2 to 4). Every
  * read of a pull request ends here, whatever started it (a delivery, a link made on the item, the reconciliation, a
  * backfill), so the order of deliveries does not matter: the state stored on each link is compared with the state read,
  * and the status rules run only when it changed or the link is new.
@@ -11,29 +11,31 @@
  * 2. Mentions (`mentions.ts`) whose key is one of those projects' and whose item exists are linked (origin `mention`),
  *    at most `MENTIONS_PER_PR`. A pull request linked to the item already (any origin), or whose link to it a person
  *    removed, is not linked again.
- * 3. Each active link of the pull request in those projects gets the pull request's `ref`; a pull request GitHub no
+ * 3. Each active link of the pull request in those projects gets the pull request's `ref`; a pull request the host no
  *    longer returns keeps its state and gets `staleSince`.
  * 4. The status rules (`status-rules.ts`) run for the items whose link is new or whose state changed, with the
- *    project's switches; a change is written with source `github` and the pull request. A backfill's read of a merged
+ *    project's switches; a change is written with the host as its source and the pull request. A backfill's read of a merged
  *    pull request runs them only where the link was known as open or a draft (`ApplyOptions.rules`).
  *
- * The organisation comes from the installation (PLT-05 routes each delivery to the organisation that owns it), so a
+ * The organisation comes from the installation or the connection (each delivery goes to the organisation that owns it), so a
  * pull request of one organisation's repository never reaches another organisation's items, whatever their keys.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { WorkItemStatus } from '@nexgile/platform-client'
+import type { PullRequestHost, WorkItemStatus } from '@nexgile/platform-client'
 import { readOnlyRow } from '../authz.ts'
 import { uuidArray } from '../work-items/rules.ts'
-import { applyStatusFromGitHub, linkPullRequestFromGitHub } from '../work-items/service.ts'
-import type { WorkItemsContext } from '../work-items/service.ts'
+import type { FollowedRequest } from '../repo-sync/followed-request.ts'
+import { pullRequestName } from '../repo-sync/host-pages.ts'
+import { applyStatusFromPullRequest, linkMentioned, type PullRequestSource, type WorkItemsContext } from '../work-items/service.ts'
 import { MENTIONS_PER_PR, mentionedKeys, type Mention } from './mentions.ts'
-import { pullRequestRef, type PullRequestNode, type PullRequestRefData } from './queries.ts'
+import { pullRequestRef, type PullRequestRefData } from './queries.ts'
 import { nextStatusFromPullRequests, prSyncSettingsOf, type PrSyncSettings, type PullRequestState } from './status-rules.ts'
 
 /** A repository as the sync reads it (PLT-05's `repositories` row). */
 export interface SyncRepository {
   id: string
-  /** `owner/name` as GitHub spells it now. */
+  provider: PullRequestHost
+  /** `owner/name` as the host spells it now. */
   fullName: string
   installationId: string
 }
@@ -79,7 +81,7 @@ export interface ApplyOptions {
   /**
    * Run the status rules for every link that is new or changed. A backfill sets it for open pull requests only, so an
    * old merge does not close an item: without it, the rules run only for a link that this app knew as open or a
-   * draft, whose merge is news that GitHub's webhook did not bring.
+   * draft, whose merge is news that no webhook brought.
    */
   rules: boolean
   /** When the read happened (the clock of `staleSince`). */
@@ -109,15 +111,15 @@ export async function connectedProjects(tx: OrgTx, repositoryId: string): Promis
   return rows.map((r) => ({ projectId: r.projectId, key: r.key, settings: prSyncSettingsOf(r.settings) }))
 }
 
-const isOpen = (state: PullRequestState | null | undefined): boolean => state === 'open' || state === 'draft'
+export const isOpen = (state: string | null | undefined): boolean => state === 'open' || state === 'draft'
 
 /** Every link (active or not) of the pull request on items of `projectIds`. */
-async function linksOf(tx: OrgTx, repo: string, number: number, projectIds: readonly string[]): Promise<LinkRow[]> {
+async function linksOf(tx: OrgTx, repo: SyncRepository, number: number, projectIds: readonly string[]): Promise<LinkRow[]> {
   if (projectIds.length === 0) return []
   return tx.named('specs.pr_sync.links_of_pr')<LinkRow>`
     select id, item_id as "itemId", project_id as "projectId", ref, origin, unlinked_at as "unlinkedAt"
     from work_item_links
-    where org_id = ${tx.orgId} and kind = 'pull_request' and lower(ref->>'repo') = lower(${repo}) and ref->>'number' = ${String(number)}
+    where org_id = ${tx.orgId} and kind = 'pull_request' and coalesce(ref->>'provider', 'github') = ${repo.provider} and lower(ref->>'repo') = lower(${repo.fullName}) and ref->>'number' = ${String(number)}
       and project_id = any(${uuidArray(projectIds)}::uuid[])
     order by created_at, id`
 }
@@ -156,31 +158,32 @@ function sameRef(a: Partial<PullRequestRefData>, b: Partial<PullRequestRefData>)
   return keys.every((k) => (a[k] ?? null) === (b[k] ?? null))
 }
 
-/** `<owner>/<repo>#<number>`: the history's `source_ref` of a change this pull request made. */
-export const pullRequestSourceRef = (repo: string, number: number) => `${repo}#${number}`.slice(0, 300)
+/** The history's source of a change that this pull request made: `acme/web#12`, or `acme/api!42` as GitLab and Azure DevOps write it. */
+export const sourceOf = (repo: SyncRepository, number: number): PullRequestSource => ({ host: repo.provider, name: pullRequestName(repo, number).slice(0, 300) })
 
 /**
- * Apply `node` (null: GitHub did not return pull request `number`) of `repo` inside `tx` (an organisation
+ * Apply `pr` (null: the host did not return pull request `number`) of `repo` inside `tx` (an organisation
  * transaction of the repository's organisation). See the file comment.
  */
-export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: SyncRepository, number: number, node: PullRequestNode | null, opts: ApplyOptions): Promise<ApplyResult> {
+export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: SyncRepository, number: number, pr: FollowedRequest | null, opts: ApplyOptions): Promise<ApplyResult> {
   await tx.named('specs.pr_sync.lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.pr:${repo.id}:${number}`}, 0))`
   const projects = await connectedProjects(tx, repo.id)
   const out: ApplyResult = { result: 'applied', linked: [], moved: [], refreshed: 0, overLimit: [], projects: [] }
   if (projects.length === 0) return { ...out, result: 'not_connected' }
-  const links = await linksOf(tx, repo.fullName, number, projects.map((p) => p.projectId))
+  const links = await linksOf(tx, repo, number, projects.map((p) => p.projectId))
   const at = opts.at.toISOString()
-  const ref: PullRequestRefData | null = node ? pullRequestRef(repo.fullName, node, at) : null
+  const ref: PullRequestRefData | null = pr ? pullRequestRef(repo, pr) : null
+  const source = sourceOf(repo, number)
 
   // 2. links from mentions
   const fresh = new Set<string>()
-  if (node && ref) {
-    const { items, overLimit } = await mentionedItems(tx, mentionedKeys({ title: node.title, body: node.body, headRef: node.headRefName }), projects)
+  if (pr && ref) {
+    const { items, overLimit } = await mentionedItems(tx, mentionedKeys(pr), projects)
     out.overLimit = overLimit
     for (const item of items) {
       // linked already with any origin, or a link a person removed: never added again by a mention
       if (links.some((l) => l.itemId === item.id)) continue
-      const link = await linkPullRequestFromGitHub(tx, c, item.id, { ...ref }, pullRequestSourceRef(repo.fullName, number))
+      const link = await linkMentioned(tx, c, item.id, { ...ref }, source)
       if (!link) continue
       fresh.add(link.id)
       out.linked.push(item.key)
@@ -206,11 +209,11 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
   }
 
   // 4. the status rules
-  if (node) {
+  if (pr) {
     for (const itemId of opts.rules ? changedItems : endedItems) {
       const link = active.find((l) => l.itemId === itemId)!
       const project = projects.find((p) => p.projectId === link.projectId)!
-      const move = await moveItem(tx, c, itemId, project.settings, pullRequestSourceRef(repo.fullName, number))
+      const move = await moveItem(tx, c, itemId, project.settings, source)
       if (move) out.moved.push(move)
     }
   }
@@ -219,8 +222,8 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
   return out
 }
 
-/** The item's status by the rules over all its active pull request links; written with source `github`. */
-async function moveItem(tx: OrgTx, c: WorkItemsContext, itemId: string, settings: PrSyncSettings, sourceRef: string): Promise<StatusMove | null> {
+/** The item's status by the rules over all its active pull request links; written with the pull request as its source. */
+async function moveItem(tx: OrgTx, c: WorkItemsContext, itemId: string, settings: PrSyncSettings, source: PullRequestSource): Promise<StatusMove | null> {
   if (!settings.moveItems) return null
   const rows = await tx.named('specs.pr_sync.item_for_rules')<{ status: WorkItemStatus; blockedSource: string | null; key: string }>`
     select w.status, w.blocked_source as "blockedSource", p.key || '-' || w.number as key
@@ -234,6 +237,6 @@ async function moveItem(tx: OrgTx, c: WorkItemsContext, itemId: string, settings
     where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'pull_request' and unlinked_at is null`
   const to = nextStatusFromPullRequests(item, prs, settings)
   if (!to) return null
-  const after = await applyStatusFromGitHub(tx, c, itemId, to, sourceRef)
+  const after = await applyStatusFromPullRequest(tx, c, itemId, to, source)
   return after ? { itemId, key: item.key, from: item.status, to } : null
 }

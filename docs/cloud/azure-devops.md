@@ -147,6 +147,8 @@ push if the token has the scope Code (Read & write)" when the person may push.
 - A push refreshes the code search, checks the links to code again and starts the automations that wait for it: at once with
   the [service hooks](#5-let-azure-devops-tell-nexgile-what-happens), and within 15 minutes without them, then only for the
   default branch.
+- **Work items follow their pull requests.** A pull request that names a work item, such as `SHOP-12`, is linked to it, and the item
+  moves with it ([how](../specs/pull-requests.md)). With the service hooks at once, and without them within an hour.
 - Drift checks compare a pull request with the specs that it is linked to. The result is a status on the pull request with the
   name **Nexgile drift check** and one comment. To make it a condition for completing a pull request, add a **Status check** in
   the branch policies and choose that status. It needs the service hooks. Pull requests from forks are not checked.

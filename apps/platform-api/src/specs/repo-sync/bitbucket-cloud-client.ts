@@ -17,6 +17,7 @@
  *   comment. Reading a repository is enough for the first and reading its pull requests for the second. An access token
  *   cannot ask who it is, so a comment is known by its first line and by Bitbucket letting the token change it.
  */
+import { bitbucketBuildsOf, bitbucketChecks, bitbucketCloudMergeChecksOf, bitbucketReview, bitbucketVerdictsOf } from '@nexgile/shared/threads/host-checks'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { CLOUD_SCOPES, cloudRepositoryAddress } from '../../modules/git/bitbucket/cloud.ts'
 import { objectOf, scopesOf } from '../../modules/git/bitbucket/api.ts'
@@ -43,11 +44,13 @@ import {
   whole,
   wholeSha,
   type BitbucketAccess,
+  type BitbucketComment,
   type BitbucketCall,
   type BitbucketPullRequest,
   type BuildStatus,
   type PullRequestText,
 } from './bitbucket-host-client.ts'
+import { followedOf, whenOf, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { rootsOf } from './gitlab-host-client.ts'
 
 /** Comments read of one pull request to find the drift check's: a pull request with more gets a new one. */
@@ -240,6 +243,54 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     return pr
   }
 
+  // ── SPC-12: the pull requests that work items follow ─────────────────────
+
+  /** The pull request, the build statuses of its newest commit, and whether approvals are missing (which not every plan and token is told). */
+  async followedRequest(number: number, wanted?: (pr: ListedRequest) => boolean): Promise<FollowedRequest | null> {
+    const found = await this.find('pull_requests.get', `/pullrequests/${number}`, { scope: CLOUD_SCOPES.readRequests })
+    if (!found) return null
+    const pr = pullRequestOf(found)
+    if (!pr) throw new BitbucketHostRequestError('pull_requests.get', 200, 'Bitbucket gave the pull request no state or branch.', false)
+    const body = text(obj(found.summary).raw) ?? pr.description
+    if (wanted && !wanted({ number, title: pr.title, body, headRef: pr.sourceBranch })) return null
+    const builds = pr.head === null ? null : await this.find('statuses.list', `/commit/${enc(pr.head)}/statuses?pagelen=100`, { scope: CLOUD_SCOPES.read })
+    return followedOf({
+      number,
+      title: pr.title,
+      body,
+      url: (await this.pageOf(number)).url,
+      state: pr.state,
+      draft: pr.draft,
+      headRef: pr.sourceBranch,
+      author: pr.author?.login || null,
+      updatedAt: whenOf(found.updated_on),
+      mergedAt: pr.mergedAt,
+      checks: bitbucketChecks(bitbucketBuildsOf(builds)),
+      review: bitbucketReview(bitbucketVerdictsOf(found), pr.state === 'open' && (await this.approvalsMissing(number))),
+    })
+  }
+
+  private async approvalsMissing(number: number): Promise<boolean> {
+    try {
+      const res = await this.send('pull_requests.merge_checks', `/pullrequests/${number}/mergeability/checks`)
+      return res.status === 200 && bitbucketCloudMergeChecksOf(objectOf(res)).approvalsMissing
+    } catch (err) {
+      if (err instanceof BitbucketHostScopeError) return false
+      throw err
+    }
+  }
+
+  /** `GET /pullrequests` with a condition, pages of 50, those that changed last first. */
+  async followedRequests(wanted: RequestsWanted, max: number): Promise<ListedRequest[]> {
+    const condition = wanted.state === 'open' ? 'state="OPEN"' : `state="MERGED" AND updated_on>=${wanted.since.toISOString()}`
+    const list = await this.pages('pull_requests.list', `/pullrequests?q=${enc(condition)}&sort=-updated_on&pagelen=50`, max, { scope: CLOUD_SCOPES.readRequests })
+    return (list?.items ?? []).flatMap((item) => {
+      const pr = pullRequestOf(item)
+      if (!pr || (wanted.state === 'merged' && (pr.mergedAt?.getTime() ?? 0) < wanted.since.getTime())) return []
+      return [{ number: pr.number, title: pr.title, body: text(obj(item.summary).raw) ?? pr.description, headRef: pr.sourceBranch }]
+    })
+  }
+
   /** The whole id of a pull request's newest commit; null when this repository does not have it (a fork's). */
   async headOf(pr: BitbucketPullRequest): Promise<string | null> {
     return pr.head === null ? null : (wholeSha(pr.head) ?? (await this.commitNamed(pr.head)))
@@ -284,10 +335,13 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     return (await this.pageOf(number)).url
   }
 
-  async commentsWith(number: number, mark: string): Promise<number[]> {
+  async commentsWith(number: number, mark: string): Promise<BitbucketComment[]> {
     const fields = ['next', 'values.id', 'values.deleted', 'values.content.raw'].map(enc).join(',')
     const list = await this.pages('comments.list', `/pullrequests/${number}/comments?pagelen=100&sort=created_on&fields=${fields}`, COMMENTS_MAX, { scope: CLOUD_SCOPES.readRequests })
-    return (list?.items ?? []).flatMap((c) => (c.deleted !== true && typeof c.id === 'number' && text(obj(c.content).raw)?.startsWith(mark) ? [c.id] : []))
+    return (list?.items ?? []).flatMap((c) => {
+      const body = text(obj(c.content).raw)
+      return c.deleted !== true && typeof c.id === 'number' && body?.startsWith(mark) ? [{ id: c.id, body }] : []
+    })
   }
 
   async createComment(number: number, body: string): Promise<void> {

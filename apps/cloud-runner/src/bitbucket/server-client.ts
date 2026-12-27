@@ -12,6 +12,7 @@
  *   (https://confluence.atlassian.com/bitbucketserver/http-access-tokens-939515499.html). It is tried all the same, for the
  *   servers that take a person's token, and the refusal says what to do.
  */
+import { bitbucketBuildsOf, bitbucketServerMergeChecksOf } from '@nexgile/shared/threads/host-checks'
 import { Kept } from '../host-pull-requests.ts'
 import { cutText, type HostAnswer, type HostMethod } from '../host-rest.ts'
 import {
@@ -28,7 +29,6 @@ const ACTIVITY_PAGES = 5
 const CHANGE_TRIES = 3
 /** How long the ways to merge of a repository are taken as they were read. */
 const SETTINGS_FRESH_MS = 10 * 60_000
-const APPROVALS = /approv/i
 
 /** What the card says when the server does not let the token merge. */
 export const BITBUCKET_MERGE_ELSEWHERE = 'Bitbucket does not let an access token merge a pull request: merge it on its page in Bitbucket.'
@@ -105,23 +105,16 @@ export class BitbucketServerClient implements BitbucketClient {
   async builds(r: BitbucketRepoRef, sha: string): Promise<BitbucketBuild[]> {
     // of the commit, in whatever repository of the server; the newer addresses answer one build of a key that one knows
     const a = await this.api.request('pr_statuses', r, 'GET', `/build-status/latest/commits/${enc(sha)}?limit=100`)
-    return valuesOf(a.json).flatMap(s => {
-      const name = text(s.name) ?? text(s.key)
-      return name ? [{ name, state: text(s.state) ?? '', url: text(s.url) }] : []
-    })
+    return bitbucketBuildsOf(a.json)
   }
 
   async mergeChecks(r: BitbucketRepoRef, number: number): Promise<BitbucketMergeChecks | null> {
-    let merge: Json
     try {
-      merge = obj((await this.request('pr_checks', r, 'GET', `${this.pr(number)}/merge`)).json)
+      return bitbucketServerMergeChecksOf((await this.request('pr_checks', r, 'GET', `${this.pr(number)}/merge`)).json)
     } catch (error) {
       if (error instanceof BitbucketApiError && error.code !== 'sign_in' && error.code !== 'no_token') return null
       throw error
     }
-    const vetoes = list(merge.vetoes)
-    const conflicts = merge.conflicted === true || merge.outcome === 'CONFLICTED' ? true : merge.outcome === 'UNKNOWN' ? null : merge.conflicted === false ? false : null
-    return { conflicts, blocked: vetoes.length > 0 || (merge.canMerge === false && conflicts === false), approvalsMissing: vetoes.some(v => APPROVALS.test(`${String(v.summaryMessage)} ${String(v.detailedMessage)}`)) }
   }
 
   async comments(r: BitbucketRepoRef, number: number): Promise<BitbucketComment[]> {

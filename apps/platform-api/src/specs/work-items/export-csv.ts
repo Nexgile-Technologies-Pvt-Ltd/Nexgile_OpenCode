@@ -28,6 +28,7 @@ import {
 import { csvCell } from '@nexgile/shared/audit/csv'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import { ApiError } from '../../http/errors.ts'
+import { pullRequestName } from '../repo-sync/host-pages.ts'
 import { countItems, queryItems, type QueryScope } from './query.ts'
 import { uuidArray } from './rules.ts'
 
@@ -150,7 +151,7 @@ export function exportValue(column: WorkItemTableColumn, item: WorkItemListItem,
     case 'spec':
       return item.specId ? (names.specs.get(item.specId) ?? null) : null
     case 'pullRequests':
-      return (item.pullRequests ?? []).length > 0 ? (item.pullRequests ?? []).map((pr) => `${pr.repo}#${pr.number}`).join(', ') : null
+      return (item.pullRequests ?? []).length > 0 ? (item.pullRequests ?? []).map((pr) => pullRequestName({ provider: pr.provider ?? 'github', fullName: pr.repo }, pr.number)).join(', ') : null
     case 'updated':
       return item.updatedAt
   }

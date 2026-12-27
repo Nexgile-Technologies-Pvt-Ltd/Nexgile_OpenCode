@@ -10,6 +10,7 @@
  * - Whether it can be merged comes from Bitbucket's own list of checks, which has a limit of calls of its own. Without an
  *   answer nobody knows, and nothing is merged by itself.
  */
+import { bitbucketBuildsOf, bitbucketCloudMergeChecksOf } from '@nexgile/shared/threads/host-checks'
 import { cutText, type HostAnswer, type HostMethod } from '../host-rest.ts'
 import {
   BITBUCKET_DESCRIPTION_CUT, BITBUCKET_DESCRIPTION_MAX, BITBUCKET_MERGE_READS, BITBUCKET_TITLE_MAX, BitbucketApiError, obj, text, valuesOf,
@@ -23,8 +24,6 @@ const STATES = { OPEN: 'open', MERGED: 'merged', DECLINED: 'closed', SUPERSEDED:
 const COMMENT_PAGES = 3
 /** The whole ids of commits that are kept. */
 const COMMITS_KEPT = 1_000
-/** `minimum_approvals`, `minimum_default_reviewer_approvals`, `minimum_group_approvals` and what may come. */
-const APPROVALS = /approval/i
 
 const numberOf = (number: number): number => {
   if (!Number.isInteger(number) || number <= 0) throw new BitbucketApiError('pr', null, `#${number} is not a pull request.`)
@@ -81,26 +80,15 @@ export class BitbucketCloudClient implements BitbucketClient {
 
   async builds(r: BitbucketRepoRef, sha: string): Promise<BitbucketBuild[]> {
     const a = await this.request('pr_statuses', r, 'GET', `/commit/${sha}/statuses?pagelen=100`)
-    return valuesOf(a.json).flatMap(s => {
-      const name = text(s.name) ?? text(s.key)
-      return name ? [{ name, state: text(s.state) ?? '', url: text(s.url) }] : []
-    })
+    return bitbucketBuildsOf(a.json)
   }
 
   async mergeChecks(r: BitbucketRepoRef, number: number): Promise<BitbucketMergeChecks | null> {
-    let checks: Array<Record<string, unknown>>
     try {
-      checks = valuesOf((await this.request('pr_checks', r, 'GET', `/pullrequests/${numberOf(number)}/mergeability/checks`, undefined, 'checks')).json)
+      return bitbucketCloudMergeChecksOf((await this.request('pr_checks', r, 'GET', `/pullrequests/${numberOf(number)}/mergeability/checks`, undefined, 'checks')).json)
     } catch (error) {
       if (error instanceof BitbucketApiError && error.code !== 'sign_in' && error.code !== 'no_token') return null
       throw error
-    }
-    const git = checks.find(c => c.type === 'git_mergeability_check')
-    const inTheWay = checks.filter(c => c.blocking === true && !(c === git && git.reason === 'conflicts'))
-    return {
-      conflicts: git?.status === 'PASSED' ? false : git?.reason === 'conflicts' ? true : null,
-      blocked: inTheWay.length > 0,
-      approvalsMissing: inTheWay.some(c => c.type === 'standard_merge_check' && APPROVALS.test(String(obj(c.check).kind))),
     }
   }
 

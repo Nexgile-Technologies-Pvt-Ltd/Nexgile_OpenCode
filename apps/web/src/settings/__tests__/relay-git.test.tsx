@@ -164,9 +164,9 @@ describe('what works through a relay', () => {
   const states = (provider: string, its: ReturnType<typeof connection>) => Object.fromEntries(relayFunctions(provider, its).map((f) => [f.key.slice(f.key.lastIndexOf('.') + 1), f.state]))
 
   test('by what the relay\'s file allows: pushing, and the webhook', () => {
-    expect(states('gitlab', connection())).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'works', export: 'works', drift: 'works' })
-    expect(states('gitlab', connection({}, { webhooks: false }))).toMatchObject({ push: 'works', pushes: 'later', export: 'works', drift: 'webhook' })
-    expect(states('bitbucket', connection({ canPush: false }, { webhooks: false }))).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'later', export: 'scope', drift: 'both' })
+    expect(states('gitlab', connection())).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'works', follow: 'works', export: 'works', drift: 'works' })
+    expect(states('gitlab', connection({}, { webhooks: false }))).toMatchObject({ push: 'works', pushes: 'later', follow: 'later', export: 'works', drift: 'webhook' })
+    expect(states('bitbucket', connection({ canPush: false }, { webhooks: false }))).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'later', follow: 'later', export: 'scope', drift: 'both' })
     // a server without a REST API is for workspaces alone
     expect(states('generic', connection())).toEqual({ clone: 'works', push: 'works' })
   })

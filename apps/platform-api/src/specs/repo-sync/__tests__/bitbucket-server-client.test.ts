@@ -234,7 +234,7 @@ describe('pull requests', () => {
     const mark = `${NEXGILE_MARK}drift-check)`
     await s.host.createComment(pr.id, `${mark}\none`)
     const theirs = s.repository.comment(pr.id, `${mark}\nquoted by a person`)
-    const [ours] = await s.host.commentsWith(pr.id, mark)
+    const [ours] = (await s.host.commentsWith(pr.id, mark)).map((c) => c.id)
     s.server.fail({ method: 'PUT', path: '/comments/' }, { kind: 'status', status: 409, body: { errors: [{ message: 'out of date' }] } })
     expect(await s.host.updateComment(pr.id, ours!, `${mark}\ntwo`)).toBe('updated')
     expect(pr.comments[0]).toMatchObject({ text: `${mark}\ntwo`, version: 1 })

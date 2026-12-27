@@ -26,14 +26,16 @@ import { wholeProject, type OrgTx } from '@nexgile/db'
 import {
   COMMENT_LIMITS,
   normalizeExternalUrl,
-  parsePullRequestUrl,
   TICKET_KIND_NAMES,
   trackerName,
+  WORK_ITEM_ACTOR_SOURCES,
   WORK_ITEM_LIMITS,
   WORK_ITEM_REF_PATTERN,
   type AddWorkItemLinkBody,
   type CreateWorkItemBody,
+  type PullRequestHost,
   type UpdateWorkItemBody,
+  type WorkItemActorSource,
   type WorkItemDependencyOrigin,
   type WorkItemEventSource,
   type WorkItemField,
@@ -52,6 +54,8 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequest
 import { partRoleOn } from '../areas/reach.ts'
 import { allowedSpecsActions, findLiveProject, specsActionsOf, type SpecsActor } from '../authz.ts'
 import { lockCircles, refuseCircleOfDependency, requestsFollowItem, requestsLoseItem } from '../project-requests/links.ts'
+import { connectedPullRequest } from '../repo-sync/connected-pull-request.ts'
+import { pullRequestPage } from '../repo-sync/host-pages.ts'
 import { getProject, touchProject } from '../store.ts'
 import { projectTemplateText } from '../templates.ts'
 import { claimInProgress } from './claims.ts'
@@ -290,6 +294,8 @@ async function hasMergedPullRequest(tx: OrgTx, itemId: string): Promise<boolean>
   return rows.length > 0
 }
 
+const isActorSource = (source: WorkItemEventSource): source is WorkItemActorSource => (WORK_ITEM_ACTOR_SOURCES as readonly string[]).includes(source)
+
 const nonEmpty = (s: string | null | undefined): string | null => (s && s.trim() ? s.trim() : null)
 
 // ---- create ----
@@ -497,7 +503,7 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   const statusChanged = set('status')
   const d = patch.description ?? {}
   const blockedBy = to === 'blocked' ? (statusChanged || reasonChanged ? actor.userId : row.blockedBy) : null
-  const blockedSource = to === 'blocked' ? (statusChanged || reasonChanged ? (opts.source && opts.source !== 'tasks_md' && opts.source !== 'github' && opts.source !== 'tracker' ? opts.source : actor.source) : row.blockedSource) : null
+  const blockedSource = to === 'blocked' ? (statusChanged || reasonChanged ? (opts.source && isActorSource(opts.source) ? opts.source : actor.source) : row.blockedSource) : null
   const canceledFrom = to === 'canceled' ? (row.status === 'canceled' ? row.canceledFrom : row.status) : null
   const canceledFromStatusId = to === 'canceled' ? (row.status === 'canceled' ? (row.canceledFromStatusId ?? null) : (row.statusId ?? null)) : null
   // the trigger keeps the status with its category: the one asked for, the one it had (a restore: the one before the
@@ -773,14 +779,19 @@ export async function recordPutRight(tx: OrgTx, c: WorkItemsContext, item: WorkI
   await writeEvents(tx, item, 'tracker', null, fields.map(({ field, from, to }) => ({ field: 'putRight', old: said(field, from), new: said(field, to) })), new Date(c.now()), key)
 }
 
-// ---- GitHub (SPC-12) ----
+// ---- pull requests (SPC-12) ----
+
+/** A pull request as the reason of a change: its host is the history's source, its name (`acme/web#12`) the `source_ref`; nobody is the actor. */
+export interface PullRequestSource {
+  host: PullRequestHost
+  name: string
+}
 
 /**
- * Link pull request `ref` to an item because the pull request names its key (origin `mention`, history source `github`
- * with the pull request as `source_ref`, no actor). Answers the new link, or null when the item is gone, the pull request
+ * Link pull request `ref` to an item because the pull request names its key (origin `mention`). Answers the new link, or null when the item is gone, the pull request
  * is linked to it already, or the item has its links' limit (counted like any refusal; a mention never fails the read).
  */
-export async function linkPullRequestFromGitHub(tx: OrgTx, c: WorkItemsContext, itemId: string, ref: Record<string, unknown> & { repo: string; number: number }, sourceRef: string): Promise<{ id: string } | null> {
+export async function linkMentioned(tx: OrgTx, c: WorkItemsContext, itemId: string, ref: Record<string, unknown> & { repo: string; number: number }, by: PullRequestSource): Promise<{ id: string } | null> {
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) return null
   if (await sameLink(tx, row.id, 'pull_request', ref)) return null
@@ -794,53 +805,52 @@ export async function linkPullRequestFromGitHub(tx: OrgTx, c: WorkItemsContext, 
   const at = new Date(c.now())
   const link: LinkRow = { id: Bun.randomUUIDv7(), itemId: row.id, kind: 'pull_request', ref, origin: 'mention', createdBy: null, createdAt: at }
   if (!(await insertLink(tx, row, link))) return null
-  await writeEvents(tx, row, 'github', null, [{ field: 'links', old: null, new: linkSummary(link) }], at, sourceRef)
+  await writeEvents(tx, row, by.host, null, [{ field: 'links', old: null, new: linkSummary(link) }], at, by.name)
   await recordSpecsEvent(tx, c, {
     projectId: row.projectId,
     verb: 'specs.work_item.linked',
     objectType: 'work_item',
     objectId: row.id,
     ...(row.specId ? { specId: row.specId } : {}),
-    source: 'github',
+    source: by.host,
     actorUserId: null,
-    sourceRef: sourceRef.slice(0, 200),
+    sourceRef: by.name.slice(0, 200),
     data: { item: keyOf(row), fields: ['links'], linkId: link.id, linkKind: link.kind, origin: link.origin },
   })
   return { id: link.id }
 }
 
 /**
- * Set the status the pull request rules gave (status-rules.ts): one history event of source `github` with the pull
- * request as `source_ref` (no actor), the activity and audit row, a new version, and the task line's checkbox written
+ * Set the status the pull request rules gave (status-rules.ts): one history event of the pull request, the activity and audit row, a new version, and the task line's checkbox written
  * back like any status change. Done only with a merged pull request linked, like any program; Blocked and Canceled are
  * never set or left. Answers the item after the change, or null when nothing changed.
  */
-export async function applyStatusFromGitHub(tx: OrgTx, c: WorkItemsContext, itemId: string, to: WorkItemStatus, sourceRef: string): Promise<WorkItemRow | null> {
+export async function applyStatusFromPullRequest(tx: OrgTx, c: WorkItemsContext, itemId: string, to: WorkItemStatus, by: PullRequestSource): Promise<WorkItemRow | null> {
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row || row.status === to || setByTicket(row).has('status')) return null
   if (to === 'blocked' || to === 'canceled' || row.status === 'canceled') return null
   if (row.status === 'blocked' && !(to === 'done' && isBlockedByProgram(row))) return null
   if (to === 'done' && !(await hasMergedPullRequest(tx, row.id))) return null
   const at = new Date(c.now())
-  await tx.named('specs.work_items.from_github')`
+  await tx.named('specs.work_items.from_pull_request')`
     update work_items set status = ${to}, blocked_reason = null, blocked_by = null, blocked_source = null, version = version + 1, updated_at = ${at}
     where id = ${row.id} and org_id = ${tx.orgId}`
   if (row.taskRef) await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: row.version + 1 })
-  await writeEvents(tx, row, 'github', null, [
+  await writeEvents(tx, row, by.host, null, [
     { field: 'status', old: row.status, new: to },
     ...(row.blockedReason !== null ? [{ field: 'blockedReason', old: row.blockedReason, new: null } as const] : []),
-  ], at, sourceRef)
+  ], at, by.name)
   const after = (await readItem(tx, row.id)) as WorkItemRow
-  await writeStatusEvent(tx, row, after, 'github', null, at, sourceRef)
+  await writeStatusEvent(tx, row, after, by.host, null, at, by.name)
   await recordSpecsEvent(tx, c, {
     projectId: row.projectId,
     verb: 'specs.work_item.updated',
     objectType: 'work_item',
     objectId: row.id,
     ...(row.specId ? { specId: row.specId } : {}),
-    source: 'github',
+    source: by.host,
     actorUserId: null,
-    sourceRef: sourceRef.slice(0, 200),
+    sourceRef: by.name.slice(0, 200),
     data: { item: keyOf(after), fields: ['status'], statusFrom: row.status, statusTo: to },
   })
   await requestsFollowItem(tx, c, after, row.status, null)
@@ -991,6 +1001,24 @@ export async function requireRoomForLink(tx: OrgTx, c: WorkItemsContext, itemId:
   if (kind === 'external' && external >= WORK_ITEM_LIMITS.externalLinksPerItem) throw limitReached(c, 'external_links_per_item', WORK_ITEM_LIMITS.externalLinksPerItem)
 }
 
+/** The pull request that an address names, of a repository that is connected to the project; what its host says of it is not read yet. */
+async function pullRequestRefOf(tx: OrgTx, projectId: string, url: string): Promise<Record<string, unknown> & { repo: string; number: number }> {
+  const found = await connectedPullRequest(tx, projectId, url)
+  if (!found) throw invalid('body.url', 'is not the address of a pull request')
+  const { repository, number } = found
+  if (!repository) throw new ApiError('repository_not_connected', undefined, { details: { repo: found.named.slice(0, 200) } })
+  return {
+    ...(repository.provider === 'github' ? {} : { provider: repository.provider }),
+    repo: repository.fullName,
+    number,
+    url: repository.provider === 'github' ? `https://github.com/${repository.fullName}/pull/${number}` : (pullRequestPage(repository, number) ?? repository.htmlUrl),
+    title: null,
+    state: null,
+    checks: null,
+    review: null,
+  }
+}
+
 /** False when the item has this link already. */
 async function insertLink(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>, link: LinkRow): Promise<boolean> {
   const inserted = await tx.named('specs.work_items.link_insert')<{ id: string }>`
@@ -1002,8 +1030,8 @@ async function insertLink(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>
 }
 
 /**
- * Link a pull request (its repository must be connected to the project: 422 `repository_not_connected`; no GitHub
- * call, SPC-12 reads its title and state later) or a cloud thread. The same pull request or thread linked already is
+ * Link a pull request (its repository must be connected to the project: 422 `repository_not_connected`; its host is not
+ * asked here, SPC-12 reads its title and state later) or a cloud thread. The same pull request or thread linked already is
  * answered with that link (`created: false`). 422 `limit_reached` past 50 links.
  */
 export async function addLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, body: AddWorkItemLinkBody, origin: WorkItemLinkOrigin = 'manual'): Promise<{ link: LinkRow; created: boolean }> {
@@ -1011,15 +1039,7 @@ export async function addLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemAct
   if (!row) throw new ApiError('not_found')
   let ref: Record<string, unknown>
   if (body.kind === 'pull_request') {
-    const pr = parsePullRequestUrl(body.url)
-    if (!pr) throw invalid('body.url', 'is not a GitHub pull request address')
-    const repos = await tx.named('specs.work_items.connected_repo')<{ fullName: string }>`
-      select r.full_name as "fullName"
-      from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-      where c.org_id = ${tx.orgId} and c.project_id = ${row.projectId} and r.provider = 'github' and r.removed_at is null and lower(r.full_name) = lower(${pr.repo})`
-    const repo = repos[0]
-    if (!repo) throw new ApiError('repository_not_connected', undefined, { details: { repo: pr.repo.slice(0, 200) } })
-    ref = { repo: repo.fullName, number: pr.number, url: `https://github.com/${repo.fullName}/pull/${pr.number}`, title: null, state: null, checks: null, review: null }
+    ref = await pullRequestRefOf(tx, row.projectId, body.url)
   } else if (body.kind === 'external') {
     // WI-7: stored as `new URL(...).href`, so one address typed two ways is one link; never fetched
     const url = normalizeExternalUrl(body.url)
@@ -1065,7 +1085,7 @@ export async function removeLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItem
 
 const linkSummary = (l: Pick<LinkRow, 'kind' | 'ref'>) =>
   l.kind === 'pull_request'
-    ? { kind: l.kind, repo: l.ref.repo, number: l.ref.number }
+    ? { kind: l.kind, ...(l.ref.provider ? { provider: l.ref.provider } : {}), repo: l.ref.repo, number: l.ref.number }
     : l.kind === 'external'
       ? { kind: l.kind, url: l.ref.url }
       : { kind: l.kind, workspaceId: l.ref.workspaceId, threadId: l.ref.threadId }
@@ -1076,7 +1096,7 @@ async function sameLink(tx: OrgTx, itemId: string, kind: string, ref: Record<str
       ? await tx.named('specs.work_items.link_same_pr')<LinkRow>`
           select id, item_id as "itemId", kind, ref, origin, created_by as "createdBy", created_at as "createdAt" from work_item_links
           where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'pull_request' and unlinked_at is null
-            and lower(ref->>'repo') = lower(${String(ref.repo)}) and ref->>'number' = ${String(ref.number)}`
+            and coalesce(ref->>'provider', 'github') = ${String(ref.provider ?? 'github')} and lower(ref->>'repo') = lower(${String(ref.repo)}) and ref->>'number' = ${String(ref.number)}`
       : kind === 'external'
         ? await tx.named('specs.work_items.link_same_external')<LinkRow>`
           select id, item_id as "itemId", kind, ref, origin, created_by as "createdBy", created_at as "createdAt" from work_item_links

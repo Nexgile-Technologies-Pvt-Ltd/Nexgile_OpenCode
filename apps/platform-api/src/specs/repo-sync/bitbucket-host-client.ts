@@ -24,6 +24,7 @@ import { HostUnavailableError, type FetchRules } from '../../modules/git/gitlab.
 import { relayProblemOf } from '../../modules/git/relay-connection.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
 import { entriesOf, fetchObjects, GitFetchError, lsRefs, newestFirst, PACK_MAX_BYTES, parentsOfCommit, pathsBetween, treeOfCommit, wordsOfCommit, type GitObjectRead, type GitRemote } from './git-fetch.ts'
+import { type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 import { commitTextOf, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { outermost } from './gitlab-host-client.ts'
@@ -192,10 +193,16 @@ export const statusJson = (s: BuildStatus) => ({ key: BITBUCKET_DRIFT_KEY, state
 /** The beginning of the first line of a comment that this platform wrote; nobody sees it on the page. */
 export const NEXGILE_MARK = '[//]: # (nexgile-'
 
+/** A comment on a pull request that begins with a mark of this platform. */
+export interface BitbucketComment {
+  id: number
+  body: string
+}
+
 /** What a call of the REST API needs of the token, by Bitbucket Cloud's name for it. */
 export type BitbucketCall = BitbucketRequest & { scope?: string }
 
-export abstract class BitbucketHostClient implements GitHostClient {
+export abstract class BitbucketHostClient implements GitHostClient, FollowedHost {
   private access: Promise<BitbucketAccess> | null = null
   private rulesUsed: FetchRules | undefined
   readTreePart?: NonNullable<GitHostClient['readTreePart']>
@@ -562,6 +569,10 @@ export abstract class BitbucketHostClient implements GitHostClient {
 
   // ── what a drift check reads and shows ───────────────────────────────────
 
+  // SPC-12: the pull requests that work items follow
+  abstract followedRequest(number: number, wanted?: (pr: ListedRequest) => boolean): Promise<FollowedRequest | null>
+  abstract followedRequests(wanted: RequestsWanted, max: number): Promise<ListedRequest[]>
+
   /** The pull request; null when there is none with this number. */
   abstract pullRequest(number: number): Promise<BitbucketPullRequest | null>
   /** The whole id of a pull request's newest commit; null when this repository does not have it. */
@@ -574,7 +585,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
   /** The page of a pull request, for a status that has no other address. */
   abstract pullRequestUrl(number: number): Promise<string>
   /** The comments of a pull request that begin with `mark`, the oldest first. */
-  abstract commentsWith(number: number, mark: string): Promise<number[]>
+  abstract commentsWith(number: number, mark: string): Promise<BitbucketComment[]>
   abstract createComment(number: number, body: string): Promise<void>
   /** `not_ours`: somebody else wrote it, or it was deleted. */
   abstract updateComment(number: number, commentId: number, body: string): Promise<'updated' | 'not_ours'>

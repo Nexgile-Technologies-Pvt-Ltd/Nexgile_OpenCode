@@ -117,7 +117,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-collab-persist-slow.md](specs-collab-persist-slow.md) | SPC-02 | `SpecsCollabPersistSlow`, `SpecsCollabBufferHigh` (SPC-02) | page | 2026-11-30 |
 | [specs-mcp-availability.md](specs-mcp-availability.md) | OPS-04 | `SpecsMcpAvailabilityBudgetBurnFast`, `SpecsMcpAvailabilityBudgetBurnSlow` (page), `SpecsMcpAvailabilityBudgetBurnTicket` (ticket) | page, ticket | 2026-12-10 |
 | [specs-mcp.md](specs-mcp.md) | HND-01 | `SpecsMcpToolFailures` (page), `SpecsMcpRateLimitedHigh` (ticket) (HND-01) | page, ticket | 2026-12-03 |
-| [specs-pr-sync.md](specs-pr-sync.md) | SPC-12 | `SpecsPrSyncDeliveriesLost`, `SpecsPrSyncGraphqlErrors`, `SpecsPrSyncJobsDead` (SPC-12) | ticket | 2026-12-03 |
+| [specs-pr-sync.md](specs-pr-sync.md) | SPC-12 | `SpecsPrSyncDeliveriesLost`, `SpecsPrSyncGraphqlErrors`, `SpecsPrSyncJobsDead` (SPC-12) | ticket | 2026-12-27 |
 | [specs-drift-checks.md](specs-drift-checks.md) | SAG-06 | `SpecsDriftChecksCouldNotRun`, `SpecsDriftGitHubErrors` (SAG-06); also finding a pull request's checks and retrying stale ones | ticket | 2026-12-03 |
 | [specs-feedback.md](specs-feedback.md) | SAG-05 | `SpecsFeedbackFormSpam`, `SpecsFeedbackFormErrors` (SAG-05); also rotating a form's link, the switch `specs.feedback_form` and removing spam | ticket | 2026-12-03 |
 | [specs-link-checks.md](specs-link-checks.md) | SPC-09 | `SpecsLinkChecksFailing` (SPC-09); also what people see while checks fail | ticket | 2026-12-22 |

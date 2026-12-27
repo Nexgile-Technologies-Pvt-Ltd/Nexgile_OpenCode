@@ -195,7 +195,7 @@ const noRepository = (name: string) => error(404, `Repository ${name} not found`
  * Bitbucket refuses.
  */
 export function conditionOf(query: string): ((valueOf: (field: string) => unknown) => boolean) | null {
-  const tokens = query.match(/"(?:[^"\\]|\\.)*"|[()]|!?=|[\w.]+/g) ?? []
+  const tokens = query.match(/"(?:[^"\\]|\\.)*"|[()]|[!<>]?=|\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d)|[\w.]+/g) ?? []
   let at = 0
   type Condition = (valueOf: (field: string) => unknown) => boolean
   const one = (): Condition | null => {
@@ -206,7 +206,8 @@ export function conditionOf(query: string): ((valueOf: (field: string) => unknow
     }
     const [field, operator, value] = tokens.slice(at, at + 3)
     at += 3
-    if (!field || !/^[\w.]+$/.test(field) || (operator !== '=' && operator !== '!=') || !value) return null
+    if (!field || !/^[\w.]+$/.test(field) || !operator || !['=', '!=', '<=', '>='].includes(operator) || !value) return null
+    if (operator === '<=' || operator === '>=') return (valueOf) => (operator === '>=' ? Date.parse(String(valueOf(field))) >= Date.parse(value) : Date.parse(String(valueOf(field))) <= Date.parse(value))
     const text = value.startsWith('"') ? value.slice(1, -1).replace(/\\(.)/g, '$1') : value
     return (valueOf) => (String(valueOf(field)) === text) === (operator === '=')
   }
@@ -539,7 +540,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       const q = url.searchParams.get('q')
       const condition = q === null ? null : conditionOf(q)
       if (q !== null && !condition) return error(400, 'Invalid query')
-      const valueOf = (p: FakeBitbucketPullRequest) => (field: string) => ({ state: p.state, 'source.branch.name': p.source, 'destination.branch.name': p.destination })[field]
+      const valueOf = (p: FakeBitbucketPullRequest) => (field: string) => ({ state: p.state, 'source.branch.name': p.source, 'destination.branch.name': p.destination, updated_on: pullRequestJson(r, p, false).updated_on })[field]
       // without a condition only the open ones
       const all = pulls(r).filter((p) => (condition ? condition(valueOf(p)) : p.state === 'OPEN'))
       return listOf(request, [...all].reverse().map((p) => pullRequestJson(r, p, false)), 50)
