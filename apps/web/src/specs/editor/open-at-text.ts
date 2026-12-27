@@ -16,8 +16,8 @@ const BEFORE_TEXT = 240
 /** The same below the steps of a spec: what the open one waits for and what can be done with the spec come before the controls. */
 const BELOW_STEPS = { wide: 380, narrow: 540 }
 const NARROW = 700
-/** How much of the first line has to be in the window. */
-const LINE = 24
+/** How much of the first line has to be in the window: all of it, or this much of a picture or a long paragraph. */
+const LINE = { least: 24, most: 96 }
 
 /** What scrolls around `element`; null when the window does. */
 export function scrollerOf(element: Element): HTMLElement | null {
@@ -29,9 +29,10 @@ export function scrollerOf(element: Element): HTMLElement | null {
 }
 
 /** How far to scroll so that the text is seen: 0 when its first line is in the window, else what brings the place above it to the top. */
-export function scrollToText(at: { top: number; bottom: number; tabs: number; line: number | null }, before = BEFORE_TEXT): number {
-  const line = at.line ?? at.tabs + before
-  return line >= at.top && line + LINE <= at.bottom ? 0 : Math.round(at.tabs - at.top - GAP)
+export function scrollToText(at: { top: number; bottom: number; tabs: number; line: { top: number; height: number } | null }, before = BEFORE_TEXT): number {
+  const line = at.line?.top ?? at.tabs + before
+  const tall = Math.min(LINE.most, Math.max(LINE.least, at.line?.height ?? 0))
+  return line >= at.top && line + tall <= at.bottom ? 0 : Math.round(at.tabs - at.top - GAP)
 }
 
 /** Opens the page with `place` (what stands above the text) at the top, and holds it there while the page loads. Returns what ends it. */
@@ -43,7 +44,7 @@ export function openAtText(page: Document, place: () => Element | null, firstLin
     const scroller = scrollerOf(top)
     const box = scroller?.getBoundingClientRect() ?? { top: 0, bottom: win.innerHeight }
     const before = top.matches('.spec-steps') ? (win.innerWidth < NARROW ? BELOW_STEPS.narrow : BELOW_STEPS.wide) : BEFORE_TEXT
-    const by = scrollToText({ top: Math.max(0, box.top), bottom: Math.min(win.innerHeight, box.bottom), tabs: top.getBoundingClientRect().top, line: firstLine()?.getBoundingClientRect().top ?? null }, before)
+    const by = scrollToText({ top: Math.max(0, box.top), bottom: Math.min(win.innerHeight, box.bottom), tabs: top.getBoundingClientRect().top, line: firstLine()?.getBoundingClientRect() ?? null }, before)
     if (by !== 0) (scroller ?? win).scrollBy({ top: by, behavior: 'instant' })
   }
   const stop = () => {
