@@ -4,7 +4,8 @@
  *   rewritten (where the co-editing rooms run). A failure is logged (`specs.search.index_failed`) and the verify job
  *   (`jobs.ts`, every 10 minutes) catches up, since each run reads the whole document;
  * - SPC-01's `onSpecsActivity('search.index', SEARCH_ACTIVITY_VERBS)`: a PLT-02 job `specs.activity.search.index`
- *   per comment or work item change (and a new document or spec, and a restored spec), retried with backoff until `dead`.
+ *   per comment or work item change (and a new document or spec, a restored spec, and the skills a new project starts
+ *   with), retried with backoff until `dead`.
  * Deletions do not wait for either: the deleting transaction removes the chunks (migration 0075's triggers).
  *
  * Each write is logged as `specs.search.indexed` (object type and id, chunks written) and timed from the source
@@ -21,9 +22,14 @@ import { addWrites, indexDocument, indexing, indexOpenPoint, indexSpec, indexTes
 export const SEARCH_HANDLER = 'search.index'
 /** Imported test cases that one transaction indexes. */
 const IMPORT_BATCH = 200
+/** Skills of a new project that one transaction indexes: each is a whole document. */
+const SKILL_BATCH = 20
 
 /** Activity about one document, whose object it is: a new one that no spec brings with it, and a contract with another name. */
 const DOCUMENT_VERBS = ['specs.project_document.created', 'specs.design_document.created', 'specs.contract.created', 'specs.contract.updated'] as const
+
+/** Activity that gives a project skills nobody made one by one (SSK-3.1): they have no activity of their own. */
+const PROJECT_SKILL_VERBS = ['specs.project.created', 'specs.project.copied', 'specs.project.writing_rules_added'] as const
 
 /** The activity that changes what search finds (full names: SPC-01 allows no wildcard). */
 export const SEARCH_ACTIVITY_VERBS = [
@@ -56,6 +62,7 @@ export const SEARCH_ACTIVITY_VERBS = [
   // a new document has its text from the start (a template's, a file's, the agent's): its first edit may never come
   'specs.spec.created',
   ...DOCUMENT_VERBS,
+  ...PROJECT_SKILL_VERBS,
 ] as const
 
 /**
@@ -108,33 +115,67 @@ async function documentChangedAt(tx: OrgTx, documentId: string): Promise<Date | 
   return row?.updatedAt ?? null
 }
 
-/** The cases an import wrote, a portion in each transaction: it can write as many as a project holds. */
-async function indexImport(env: SearchIndexEnv, entry: SpecsActivityEntry, importId: string): Promise<IndexWrite> {
+/** Many objects of one activity row, a portion in each transaction: `next` gives the ids after one, `index` writes the chunks of one. */
+async function indexMany(
+  env: SearchIndexEnv,
+  entry: SpecsActivityEntry,
+  many: { objectType: string; objectId: string; batch: number; name: string; next(tx: OrgTx, after: string | null): Promise<string[]>; index(tx: OrgTx, id: string): Promise<IndexWrite> },
+): Promise<IndexWrite> {
   let write = NO_WRITE
   for (let after: string | null = null; ; ) {
     const done: { last: string | null; write: IndexWrite } = await env.db.withOrg(
       entry.orgId,
       async (tx) => {
-        const ids = await casesOfImport(tx, entry.projectId, importId, after, IMPORT_BATCH)
+        const ids = await many.next(tx, after)
         let written = NO_WRITE
-        for (const id of ids) written = addWrites(written, await indexTestCase(tx, id))
-        return { last: ids.length === IMPORT_BATCH ? ids.at(-1)! : null, write: written }
+        for (const id of ids) written = addWrites(written, await many.index(tx, id))
+        return { last: ids.length === many.batch ? ids.at(-1)! : null, write: written }
       },
-      { name: 'specs.search.index_import' },
+      { name: many.name },
     )
     write = addWrites(write, done.write)
     if (done.last === null) break
     after = done.last
   }
-  report(env, 'test_case_import', importId, write, entry.at)
+  report(env, many.objectType, many.objectId, write, entry.at)
   return write
 }
+
+/** The cases an import wrote: it can write as many as a project holds. */
+const indexImport = (env: SearchIndexEnv, entry: SpecsActivityEntry, importId: string): Promise<IndexWrite> =>
+  indexMany(env, entry, {
+    objectType: 'test_case_import',
+    objectId: importId,
+    batch: IMPORT_BATCH,
+    name: 'specs.search.index_import',
+    next: (tx, after) => casesOfImport(tx, entry.projectId, importId, after, IMPORT_BATCH),
+    index: indexTestCase,
+  })
+
+/** The skills of a project that search does not know yet. */
+const indexProjectSkills = (env: SearchIndexEnv, entry: SpecsActivityEntry): Promise<IndexWrite> =>
+  indexMany(env, entry, {
+    objectType: 'project_skills',
+    objectId: entry.projectId,
+    batch: SKILL_BATCH,
+    name: 'specs.search.index_project_skills',
+    next: async (tx, after) =>
+      (
+        await tx.named('specs.search.new_skills')<{ id: string }>`
+          select d.id from spec_documents d
+          where d.org_id = ${tx.orgId} and d.project_id = ${entry.projectId} and d.kind = 'skill' and d.deleted_at is null and (${after}::uuid is null or d.id > ${after}::uuid)
+            and not exists (select 1 from spec_search_chunks c where c.org_id = d.org_id and c.document_id = d.id)
+          order by d.id limit ${SKILL_BATCH}`
+      ).map((row) => row.id),
+    index: (tx, id) => indexDocument(tx, id),
+  })
 
 /** The chunks one activity row changes (exported for tests). */
 export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivityEntry): Promise<IndexWrite> {
   env.beforeActivityWrite?.(entry)
   const data = (entry.data ?? {}) as Record<string, unknown>
   if (entry.verb === 'specs.test_cases.imported') return indexImport(env, entry, String(data.importId))
+  if ((PROJECT_SKILL_VERBS as readonly string[]).includes(entry.verb)) return indexProjectSkills(env, entry)
   return indexing((contracts) => env.db.withOrg(
     entry.orgId,
     async (tx) => {
