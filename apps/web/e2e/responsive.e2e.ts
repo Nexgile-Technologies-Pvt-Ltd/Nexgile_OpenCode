@@ -89,13 +89,14 @@ async function checkFits(page: Page, shellPage: ShellPage, width: number): Promi
     const button = page.getByRole('button', { name: shellPage.primary, exact: true }).first()
     const { width: inner, height } = viewportOf(width)
     // Scrolled to and measured in one go, and again while the page still grows: on a slow computer a part above the
-    // button is drawn between the two, and moves it
+    // button is drawn between the two, and moves it. As long as `settled` waits: after dozens of pages Firefox stands
+    // still for some seconds now and then, also in the middle of a measurement
     const outside = async () => {
       await button.scrollIntoViewIfNeeded()
       const box = await button.boundingBox()
       return box && box.x >= 0 && box.x + box.width <= inner && box.y >= 0 && box.y + box.height <= height ? '' : JSON.stringify(box)
     }
-    await expect.soft.poll(outside, { message: `${shellPage.path} at ${width} px: ${shellPage.primary}`, timeout: 5_000 }).toBe('')
+    await expect.soft.poll(outside, { message: `${shellPage.path} at ${width} px: ${shellPage.primary}`, timeout: 30_000 }).toBe('')
   }
 }
 
@@ -184,27 +185,28 @@ test.describe('shell pages at each width', () => {
     }
   })
 
-  test('signed in: every page of the shell fits, with its primary button in the window', async ({ page, org, consoleGuard }) => {
-    test.setTimeout(600_000)
-    // The pages that name no organisation show the one that the shared session used last. It may be another worker's, deleted meanwhile
-    consoleGuard.allow(new RegExp(`/api/v1/orgs/(?!${org.id})[0-9a-f-]{36}/flags$`))
-    const pages: ShellPage[] = [
-      { path: '/orgs/new', primary: en('web.orgs.create.submit') },
-      { path: '/account/profile' },
-      { path: '/account/notifications' },
-      { path: '/account/api-tokens', primary: en('web.apiTokens.create.open') },
-      { path: '/account/privacy' },
-      { path: '/inbox' },
-      { path: `/o/${org.slug}/agents`, primary: en('cloud.agents.newWorkspace') },
-      { path: `/o/${org.slug}/agents/new`, primary: en('cloud.newWorkspace.create') },
-      ...await settingsPages(page, org.slug, consoleGuard),
-      { path: '/legal/terms' },
-      { path: '/no-such-page' },
-    ]
-    for (const width of WIDTHS) {
+  // A test for each width: all five in one are 145 pages, more than Firefox opens on GitHub's machine in ten minutes
+  for (const width of WIDTHS) {
+    test(`signed in, ${width} px: every page of the shell fits, with its primary button in the window`, async ({ page, org, consoleGuard }) => {
+      test.setTimeout(300_000)
+      // The pages that name no organisation show the one that the shared session used last. It may be another worker's, deleted meanwhile
+      consoleGuard.allow(new RegExp(`/api/v1/orgs/(?!${org.id})[0-9a-f-]{36}/flags$`))
+      const pages: ShellPage[] = [
+        { path: '/orgs/new', primary: en('web.orgs.create.submit') },
+        { path: '/account/profile' },
+        { path: '/account/notifications' },
+        { path: '/account/api-tokens', primary: en('web.apiTokens.create.open') },
+        { path: '/account/privacy' },
+        { path: '/inbox' },
+        { path: `/o/${org.slug}/agents`, primary: en('cloud.agents.newWorkspace') },
+        { path: `/o/${org.slug}/agents/new`, primary: en('cloud.newWorkspace.create') },
+        ...await settingsPages(page, org.slug, consoleGuard),
+        { path: '/legal/terms' },
+        { path: '/no-such-page' },
+      ]
       for (const shellPage of pages) await checkFits(page, shellPage, width)
-    }
-  })
+    })
+  }
 
   test('below 768 px the settings navigation is the list of pages at the top; from 768 px the side list', async ({ page, org }) => {
     const nav = page.getByRole('navigation', { name: en('web.settings.navLabel') })
