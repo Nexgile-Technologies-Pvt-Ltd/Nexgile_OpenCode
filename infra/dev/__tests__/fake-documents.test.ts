@@ -590,6 +590,11 @@ describe('commands', () => {
       expect((await github(titles, 'made-up-other', root)).status).toBe(401)
     }
 
+    // GitHub gives a closed issue the status of its reason, so the made-up organisation has one for each of the three
+    const reasons = 'query { repository(owner: "fabrikam", name: "shop") { planningStatuses(first: 100) { nodes { category { stateReason } } } } }'
+    const closing = (await github(reasons, DEV_GITHUB.token)).body.data.repository.planningStatuses.nodes.flatMap((n: any) => (n.category.stateReason ? [n.category.stateReason] : []))
+    expect(closing.sort()).toEqual(['COMPLETED', 'DUPLICATE', 'NOT_PLANNED'])
+
     // each test makes its own owner
     const mine = { repository: 'contoso-1/web', people: { mia: 'READ' }, tokens: { 'mine-github': { person: 'mia', issues: 'read' } } }
     await own('/_dev/github', { ...mine, has: { types: ['Bug'] }, fill: 3 })

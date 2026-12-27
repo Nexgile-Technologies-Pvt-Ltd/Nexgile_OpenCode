@@ -104,6 +104,7 @@ export const trackerShapeOf = (shape: GithubShape): TrackerShape => ({
   types: typesOf(shape),
   statuses: statusesOf(shape).map(({ id, name, category }) => ({ id, name, category })),
   dropped: statusesOf(shape).flatMap((s) => (s.dropped ? [s.id] : [])),
+  notFromHere: statusesOf(shape).flatMap((s) => (s.duplicate ? [s.id] : [])),
   // the two that are read as priority and due date are no fields to pick
   fields: shape.fields.filter((f) => f !== shape.priority && f !== shape.due).map(({ id, name, kind }) => ({ id, name, kind })),
   linkTypes: shape.nests ? [{ name: 'Blocks', outward: 'blocks', inward: 'is blocked by' }] : [],

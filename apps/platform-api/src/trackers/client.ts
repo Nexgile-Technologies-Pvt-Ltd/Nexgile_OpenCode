@@ -44,6 +44,11 @@ export interface TrackerShape {
   statuses: Array<{ id: string; name: string; category: TrackerCategory | null }>
   /** The ids of the statuses that the tracker itself calls closed without being built, whatever a team named them. */
   dropped?: string[]
+  /**
+   * The ids of the statuses that a ticket cannot be given from here: GitHub closes an issue as a duplicate only together
+   * with the one that it repeats. Nobody is offered one of them as the status that a work item's ticket gets.
+   */
+  notFromHere?: string[]
   /** The customer's own fields, which a person may pick. */
   fields: Array<{ id: string; name: string; kind: TrackerFieldKind }>
   linkTypes: Array<{ name: string; outward: string; inward: string }>

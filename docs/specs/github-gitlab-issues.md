@@ -81,6 +81,9 @@ You can change every row under **What the tickets become**, as for Jira.
 - **Priority** goes to the field of this name. Without it none is sent.
 - **Texts for GitLab:** a line that begins with a slash, such as `/close`, would be an order to GitLab. Nexgile sends it as text.
 - **A canceled work item** closes its issue in GitHub as **not planned**. GitLab without statuses can only close it.
+- **Duplicate** is no status that a ticket gets from Nexgile: GitHub closes an issue as a duplicate only together with the issue that
+  it repeats. So **Statuses in GitHub** does not offer it. An issue that somebody closed as a duplicate in GitHub is still read, and
+  cancels its work item.
 
 **Start** asks for a second token ([GitHub](connect-github-issues.md#a-second-one-that-may-write),
 [GitLab](connect-gitlab-issues.md#a-second-one-that-may-write)). Nexgile checks at once whether it may write, and makes no issue for

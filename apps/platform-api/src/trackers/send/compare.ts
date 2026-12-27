@@ -48,7 +48,9 @@ export async function statusChoices(tx: OrgTx, tracker: TrackerRow, sync: SyncRo
   const there = thereOf((await mappingOf(tx, tracker)).mapping, sync)
   return WORK_ITEM_STATUSES.map((from) => {
     const { to, decided } = statusesFor(from, there)
-    return { from, to: to[0] ? { id: to[0].id, name: to[0].name } : null, decided }
+    // the first that a ticket can be given: the page says the one that it gets
+    const first = to.find((s) => !tracker.shape.notFromHere?.includes(s.id)) ?? to[0]
+    return { from, to: first ? { id: first.id, name: first.name } : null, decided: decided && first === to[0] }
   })
 }
 
