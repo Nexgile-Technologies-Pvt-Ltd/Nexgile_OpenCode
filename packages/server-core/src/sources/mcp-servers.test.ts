@@ -2,12 +2,13 @@
  * The MCP Servers page's service (MCP-04): row status and counts, Start / Retry, the cached
  * tool list ("Tools cached; starts on first use"), the row switch, Delete and Enable MCP Servers.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import { getCredentialManager, type StoredCredential } from '@nexgile/shared/credentials'
 import { setMcpServersEnabled } from '@nexgile/shared/config/storage'
 import { syncMcpJsonSources, getWorkspaceMcpConfigPath } from '@nexgile/shared/mcp-config'
 import { resetMcpServersEnabledCache, MCP_SERVERS_DISABLED_MESSAGE } from '@nexgile/shared/mcp-config/servers-enabled'
@@ -182,6 +183,67 @@ describe('McpServersService', () => {
       expect(summariseServerError(rowOf('keyed').error)?.key).toBe('keyNeeded')
       expect(isSignInError(rowOf('keyed').error)).toBe(false)
     } finally {
+      void server.stop(true)
+    }
+  })
+
+  it('a sign-in that ran out and cannot be renewed is a sign-in to do again, not a server that cannot be reached', async () => {
+    writeWorkspaceMcp({ remote: { url: 'http://127.0.0.1:9/mcp' } })
+    const config = loadSourceConfig(workspace, 'remote')!
+    saveSourceConfig(workspace, { ...config, mcp: { ...config.mcp!, authType: 'bearer' }, isAuthenticated: true, connectionStatus: 'connected' })
+    const get = spyOn(getCredentialManager(), 'get').mockResolvedValue({ value: 'old', expiresAt: 1, refreshToken: 'old-too' })
+    try {
+      expect((await service.start(workspace, 'remote')).ok).toBe(false)
+      expect(isSignInError(rowOf('remote').error)).toBe(true)
+      expect(rowOf('remote').signIn).toBe('token')
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it('renews the access token of an OAuth sign-in before it connects, and asks for a sign-in when that is refused', async () => {
+    let renewals = 0
+    const sent: Array<string | null> = []
+    let refuse = false
+    const server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      async fetch(request) {
+        const { pathname, origin } = new URL(request.url)
+        if (pathname.startsWith('/.well-known/')) {
+          return Response.json({ issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token` })
+        }
+        if (pathname === '/token') {
+          renewals++
+          if (refuse) return Response.json({ error: 'invalid_grant' }, { status: 400 })
+          return Response.json({ access_token: 'renewed', refresh_token: 'next', expires_in: 3600, token_type: 'bearer' })
+        }
+        sent.push(request.headers.get('authorization'))
+        return new Response(null, { status: 500 })
+      },
+    })
+    writeWorkspaceMcp({ remote: { url: `http://127.0.0.1:${server.port}/mcp` } })
+    const config = loadSourceConfig(workspace, 'remote')!
+    const signedIn = { ...config, mcp: { ...config.mcp!, authType: 'oauth' as const, clientId: 'app' }, isAuthenticated: true, connectionStatus: 'connected' as const }
+    saveSourceConfig(workspace, signedIn)
+    let kept: StoredCredential = { value: 'ran-out', expiresAt: 1, refreshToken: 'renew-me', clientId: 'app' }
+    const get = spyOn(getCredentialManager(), 'get').mockImplementation(async id => id.type === 'source_oauth' ? kept : null)
+    const set = spyOn(getCredentialManager(), 'set').mockImplementation(async (_id, credential) => { kept = credential })
+    try {
+      await service.start(workspace, 'remote')
+      expect(renewals).toBe(1)
+      expect(sent.filter(Boolean)).toContain('Bearer renewed')
+      expect(sent).not.toContain('Bearer ran-out')
+
+      kept = { value: 'ran-out', expiresAt: 1, refreshToken: 'renew-me', clientId: 'app' }
+      refuse = true
+      saveSourceConfig(workspace, signedIn)
+      expect((await service.start(workspace, 'remote')).ok).toBe(false)
+      expect(isSignInError(rowOf('remote').error)).toBe(true)
+      expect(rowOf('remote').signIn).toBe('oauth')
+    } finally {
+      get.mockRestore()
+      set.mockRestore()
       void server.stop(true)
     }
   })

@@ -67,6 +67,10 @@ import {
   loadWorkspaceSources,
   saveSourceConfig,
   adoptServerSignIn,
+  getSourceCredentialManager,
+  isRefreshableSource,
+  SERVER_BUILD_ERRORS,
+  TokenRefreshManager,
   type LoadedSource,
   type McpServerSettings,
 } from '@nexgile/shared/sources'
@@ -161,12 +165,14 @@ export class McpServersService {
   private previousObserver: McpPoolObserver | null = null
   private installed = false
   private readonly answerWithinMs: number
+  private readonly tokens: TokenRefreshManager
 
   constructor(options: McpServersServiceOptions = {}) {
     this.log = options.log ?? createScopedLogger(CONSOLE_LOGGER, 'mcp-servers')
     this.onChanged = options.onChanged ?? (() => {})
     this.reloadSessions = options.reloadSessions ?? (async () => {})
     this.answerWithinMs = options.answerWithinMs ?? ANSWER_WITHIN_MS
+    this.tokens = new TokenRefreshManager(getSourceCredentialManager(), { log: message => this.log.debug(message) })
   }
 
   /** Start watching every MCP pool of this process. */
@@ -367,6 +373,8 @@ export class McpServersService {
     this.onChanged(workspaceRootPath)
     const pool = this.ownPool(workspaceRootPath)
     try {
+      // The access token of a sign-in lasts an hour or so. A chat renews it before it connects; so does this page.
+      if (!this.needsSignIn(source!) && isRefreshableSource(source!)) await this.tokens.ensureFreshToken(source!)
       if (this.needsSignIn(source!)) {
         // A connection of before still holds the sign-in that is gone, and would keep the row at Connected
         await pool.disconnect(slug)
@@ -376,7 +384,8 @@ export class McpServersService {
       const config = mcpServers[slug]
       if (!config) {
         const reason = errors.find(e => e.sourceSlug === slug)?.error
-        throw new Error(reason === 'Authentication required' ? MCP_AUTH_REQUIRED_ERROR : reason ?? 'The server could not be built from its configuration.')
+        const signInGone = reason === SERVER_BUILD_ERRORS.AUTH_REQUIRED || reason === SERVER_BUILD_ERRORS.TOKEN_EXPIRED
+        throw new Error(signInGone ? MCP_AUTH_REQUIRED_ERROR : reason ?? 'The server could not be built from its configuration.')
       }
       await pool.disconnect(slug)
       await pool.ensureConnected(slug, config)
