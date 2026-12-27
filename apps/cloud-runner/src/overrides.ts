@@ -50,7 +50,7 @@ import type { HandlerDeps } from '@nexgile/server-core/handlers'
 import { getEditorFileDirs, getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
 import { WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
 import type { RequestContext } from '@nexgile/server-core/transport'
-import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { checkoutFolderOf, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { parseTaskYaml } from '@nexgile/shared/tasks'
 import { CodedError, RPC_CHANNELS, type DirectoryListingResult } from '@nexgile/shared/protocol'
@@ -527,14 +527,27 @@ export const WORKING_FOLDER_CHANNELS: Readonly<Record<string, PathsOf>> = {
 export const WORKING_FOLDER_REFUSED = 'Access denied: in the cloud, a working folder must be inside the folder where the repositories are checked out'
 
 /**
+ * A thread works in a worktree of a checkout, in the app's own folder. A chat started from it ("Generate steering
+ * docs", a spec's session) works in the same folder, so that folder counts as the checkout's it is a copy of. Any
+ * other folder counts as itself.
+ */
+async function checkoutOfThreadFolder(folder: unknown): Promise<unknown> {
+  if (typeof folder !== 'string' || !isAbsolute(folder)) return folder
+  return checkoutFolderOf(await realPathOf(normalize(folder))) ?? folder
+}
+
+/**
  * The working folder check: every folder `foldersOf` finds must be inside `workspaceRoot` (the checkouts
  * folder) or the temporary folder, by real path, else the call fails with `WORKING_FOLDER_REFUSED` and
- * logs `rpc.path_refused` (the channel only).
+ * logs `rpc.path_refused` (the channel only). A new chat may also work in the folder of a thread; a project and the
+ * workspace may not, since that folder goes when its thread is finished.
  */
 export function workingFolderOverride(channel: string, workspaceRoot: string | null, foldersOf: PathsOf): ChannelOverride {
   const at: PathContext = { sessionFolders: () => [] }
+  const forChat = channel === RPC_CHANNELS.sessions.CREATE
   return core => async (ctx, ...args: unknown[]) => {
-    const folders = foldersOf(args, at)
+    const named = foldersOf(args, at)
+    const folders = forChat ? await Promise.all(named.map(checkoutOfThreadFolder)) : named
     if (folders.length > 0 && !(await insideWorkspaceFolders(folders, workspaceRoot ? [workspaceRoot] : []))) {
       pathRefused(ctx, channel)
       throw new Error(`${WORKING_FOLDER_REFUSED}${workspaceRoot ? ` (${workspaceRoot})` : ''} or the temporary folder`)

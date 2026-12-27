@@ -15,6 +15,7 @@ import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { setLogWriters } from '../log.ts'
 import { DISK_FULL_CHANNELS } from '../disk-watch.ts'
 import { providerOverrides } from '../providers/channels.ts'
+import { git, repoAt } from '../trust/__tests__/fixtures.ts'
 import { setBuiltinSkillsDirForTests } from '@nexgile/shared/skills'
 import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, folderPickerOverride, insideWorkspaceFolders, CHAT_FOLDER_GONE, OUTSIDE_WORKSPACE_REFUSED, readUserAttachmentOverride, resetFolderOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WATCHED_PATH_CHANNELS, watchedPathsOverride, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
 
@@ -555,6 +556,45 @@ describe('working folders (RUN-03)', () => {
     expect([accountsFile.refused, accountsFile.calls.length]).toEqual([null, 1])
     const workItem = await call(RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: repo, input: {} }])
     expect([workItem.refused, workItem.calls.length]).toEqual([null, 1])
+  })
+
+  it.skipIf(!posix)('takes a thread\'s folder for a new chat, which is a worktree of a checkout, and nothing else in the config folder', async () => {
+    const before = process.env.NEXGILE_CONFIG_DIR
+    process.env.NEXGILE_CONFIG_DIR = config
+    const worktrees = join(config, 'worktrees')
+    const threadOf = (checkout: string, name: string) => {
+      const folder = join(worktrees, name)
+      git(checkout, 'worktree', 'add', '-q', '-b', name, folder)
+      return folder
+    }
+    try {
+      mkdirSync(worktrees, { recursive: true })
+      const thread = threadOf(repoAt(join(checkouts, 'shop'), { 'src/a.ts': 'a\n' }), 'thread-shop-1a2b')
+      // "Generate steering docs" and a spec's session start a chat in the folder of the open one
+      for (const folder of [thread, join(thread, 'src')]) {
+        const r = await call(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: folder }])
+        expect([r.refused, r.calls.length]).toEqual([null, 1])
+      }
+      // The folder goes when its thread is finished: no project and no workspace works there
+      const elsewhere = threadOf(repoAt(join(home, 'private'), { 'a.ts': 'a\n' }), 'thread-private-3c4d')
+      mkdirSync(join(worktrees, 'plain'))
+      symlinkSync(home, join(thread, 'out'))
+      for (const [channel, args] of [
+        [RPC_CHANNELS.projects.CREATE, ['ws', { name: 'p', workingDirectory: thread }]],
+        [RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'workingDirectory', thread]],
+        [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: elsewhere }]],
+        [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: join(worktrees, 'plain') }]],
+        [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: worktrees }]],
+        [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: join(thread, 'out') }]],
+        [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: join(thread, '..', '..') }]],
+      ] as const) {
+        const r = await call(channel, [...args])
+        expect([channel, r.refused, r.calls.length]).toEqual([channel, `${WORKING_FOLDER_REFUSED} (${checkouts}) or the temporary folder`, 0])
+      }
+    } finally {
+      if (before === undefined) delete process.env.NEXGILE_CONFIG_DIR
+      else process.env.NEXGILE_CONFIG_DIR = before
+    }
   })
 
   it.skipIf(!posix)('refuses the config folder, the home folder, /, a link out, ~, a relative path and a non-string, logging the channel only', async () => {
