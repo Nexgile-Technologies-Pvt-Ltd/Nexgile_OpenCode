@@ -2788,6 +2788,9 @@ const WorkItemSummary = z.strictObject({
   phase: z.strictObject({ id: Id, name: z.string().max(100) }).optional(),
   /** WI-2: the keys of the items it waits for (its dependencies), when there are any. */
   waitsFor: z.array(ItemKey).max(WORK_ITEM_LIMITS.dependenciesPerItem).optional(),
+  /** #1118: the roadmap's dates of the item, as `YYYY-MM-DD`, when they are set. */
+  startDate: z.string().max(10).optional(),
+  dueDate: z.string().max(10).optional(),
 })
 
 /** WI-2: a phase of the project, in the project's order, and whether today (UTC) is within its dates. */

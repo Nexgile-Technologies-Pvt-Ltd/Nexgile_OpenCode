@@ -363,6 +363,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       },
                     ],
                   },
+                  "dueDate": {
+                    "maxLength": 10,
+                    "type": "string",
+                  },
                   "key": {
                     "maxLength": 16,
                     "type": "string",
@@ -423,6 +427,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "type": "null",
                       },
                     ],
+                  },
+                  "startDate": {
+                    "maxLength": 10,
+                    "type": "string",
                   },
                   "status": {
                     "enum": [

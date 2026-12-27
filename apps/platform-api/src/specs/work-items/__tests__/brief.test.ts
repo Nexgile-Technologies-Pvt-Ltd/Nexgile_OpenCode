@@ -153,6 +153,14 @@ describe('briefCore', () => {
     expect(shared([{ key: 'NEX-7', done: true }])).toContain('- **6.1** THE system')
   })
 
+  test('#1118: the start and the due date stand with the facts when they are set, each one alone too, and not when they are not', () => {
+    const facts = (over: Partial<WorkItem>) => briefCore(input({ item: anItem(over) })).split('\n')[2]
+    expect(facts({ startDate: '2027-01-20', dueDate: '2027-02-10' })).toBe('Status: Ready · Priority: High · Type: Feature · Assignee: Ada Example · Start: 2027-01-20 · Due: 2027-02-10')
+    expect(facts({ dueDate: '2027-02-10' })).toBe('Status: Ready · Priority: High · Type: Feature · Assignee: Ada Example · Due: 2027-02-10')
+    expect(facts({ startDate: '2027-01-20', assigneeId: null })).toBe('Status: Ready · Priority: High · Type: Feature · Start: 2027-01-20')
+    expect(facts({})).toBe('Status: Ready · Priority: High · Type: Feature · Assignee: Ada Example')
+  })
+
   test('a backlog item without a spec: no spec lines, empty sections say so', () => {
     const md = briefCore(input({ item: anItem({ specId: null, taskRef: null, description: { purpose: '', acceptance: [], outOfScope: '' }, assigneeId: null, assigneeName: null }), spec: null, criteria: [], waitsFor: [] }))
     expect(md).not.toContain('Spec')

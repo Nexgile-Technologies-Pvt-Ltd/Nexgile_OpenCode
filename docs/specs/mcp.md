@@ -155,7 +155,9 @@ in every project they can open. Input: `organisation`, `project`, `assignee` (`m
 `cursor` (the `nextCursor` of the previous page). Each item has `organisation`, `key`, `title`, `status`, `statusName` (WI-4: the
 name of the project's own status, such as "QA" for `in_review`, or the built-in name), `priority`, `type`,
 `assignee`, `spec`, `url` and `updatedAt`; WI-2: `phase` (`id`, `name`) and `waitsFor` (the keys of the items it
-waits for) when it has them. With `project`, the answer also has `phases` when the project has any: each phase's `id`,
+waits for) when it has them, and `startDate` and `dueDate` (the roadmap's dates, as `2027-02-10`) when they are set. The text
+says them too ("starts 2027-01-20, due 2027-02-10"), as the brief of `get_work_item` does ("Start: … · Due: …"), so that an
+agent that reads only the text does not say that an item has no due date. With `project`, the answer also has `phases` when the project has any: each phase's `id`,
 `name`, `startDate`, `targetDate` and `current` (today's date in UTC is inside its dates), in the roadmap's order, for
 the planning skills ([skills.md](skills.md#phase-planning)). Errors: `not_found` and `ambiguous_item` for the project,
 `invalid_input`.
@@ -2577,6 +2579,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   the snapshot test failing on main.)
 - **2026-12 (#1118):** `submit_feedback` describes its `body` as plain text, not as Markdown: the inbox shows every text of feedback as it
   was sent, so an agent that wrote `**twice**` left the stars for the team to read.
+- **2026-12 (#1118):** `list_work_items` gives each item's `startDate` and `dueDate` when they are set, in the text too, and the brief of
+  `get_work_item` names them with the item's other facts. Before, the dates were only in the structured answer of `get_work_item`.
 - **2026-12 (#1751):** the text of every list that goes on names the cursor of the next page, not only the structured answer: `list_work_items`,
   `list_done_work_items`, `list_open_points`, `list_test_cases`, `list_document_comments`, `list_live_features` and `list_parity`. A client that
   gives its model the text alone could not read past the first page.

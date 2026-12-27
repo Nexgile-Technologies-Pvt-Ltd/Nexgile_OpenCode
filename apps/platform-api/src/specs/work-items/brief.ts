@@ -100,6 +100,9 @@ export function briefCore({ item, spec, criteria, waitsFor, subItems = [] }: Bri
   const out: string[] = [`# ${item.key}: ${oneLine(item.title)}`, '']
   const facts = [`Status: ${statusWords(item.status, item.statusName)}`, `Priority: ${PRIORITY_WORDS[item.priority] ?? item.priority}`, `Type: ${TYPE_WORDS[item.type] ?? item.type}`]
   if (item.assigneeId) facts.push(`Assignee: ${item.assigneeFormer ? 'Former member' : oneLine(item.assigneeName || 'Unnamed member')}`)
+  // #1118: the roadmap's dates, so that an agent that reads the brief can say when the item starts and when it is due
+  if (item.startDate) facts.push(`Start: ${item.startDate}`)
+  if (item.dueDate) facts.push(`Due: ${item.dueDate}`)
   out.push(facts.join(' · '))
   if (item.status === 'blocked' && item.blockedReason) out.push('', `Blocked: ${oneLine(item.blockedReason)}`)
   if (spec) out.push('', `Spec: ${oneLine(spec.title)} (\`${spec.specsRoot}/${spec.slug}/\`)${item.taskRef?.taskId ? `, task ${item.taskRef.taskId}` : ''}`)
