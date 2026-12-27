@@ -157,7 +157,7 @@
 @container auth (max-width: 63rem) {
   .auth-card .auth-method { font-size: .875rem; padding-inline: .625rem; gap: .5rem; }
 }
-@container auth (58rem < width <= 63rem), (max-width: 23rem) {
+@container auth (58rem < width <= 63rem) or (max-width: 23rem) {
   .auth-method > svg { display: none; }
 }
 .auth-method:dir(rtl) > svg { transform: scaleX(-1); }
@@ -429,7 +429,7 @@
   .auth-also { display: none; }
 }
 
-@container auth (max-width: 58rem), (max-height: 31rem) {
+@container auth (max-width: 58rem) or (max-height: 31rem) {
   .auth-page { grid-template: 'form' 1fr 'products' auto 'legal' auto / minmax(0, 1fr); }
   [data-shell-frame]:has(.auth-page) > .shell-header { position: static; width: auto; }
   [data-shell-frame]:has(.auth-page) .shell-bar { padding-inline: max(1rem, calc((100% - 25rem) / 2)); }
@@ -467,7 +467,7 @@
     .auth-card { gap: .5rem; }
   }
 }
-@container auth (max-height: 35rem), (max-width: 58rem) and (max-height: 40rem) {
+@container auth (max-height: 35rem) or ((max-width: 58rem) and (max-height: 40rem)) {
   .auth-promise { display: none; }
 }
 
