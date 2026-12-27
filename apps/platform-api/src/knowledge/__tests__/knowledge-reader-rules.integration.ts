@@ -14,6 +14,7 @@ import { KnowledgeUnreadFiles } from '@nexgile/platform-client'
 import { addMember, uniqueEmail } from '../../../test/helpers/two-orgs.ts'
 import { GROUP_LEVELS_MAX, GROUP_PEOPLE_MAX } from '../connectors/reader-rules.ts'
 import { COMPANY, EVERYONE, type FileReaders, type SourceGroup, type SourcePrincipal } from '../connectors/readers.ts'
+import { storeMembers, storePrincipals } from '../readers/store.ts'
 import { app, closed, copied, doc, finds, later, listed, m, newSourceSystem, only, opens, org, reads, says, team, them } from './source-readers-world.ts'
 import { A, B, connected, connection, log, openSyncWorld, P, project, w } from './sync-world.ts'
 
@@ -140,6 +141,29 @@ describe('how many people', () => {
     expect((await finds(P.editor)).names).toEqual(['plan.md'])
     expect(performance.now() - began).toBeLessThan(2_500)
   }, 180_000)
+
+  test('the first large group of an organisation is stored at once, also by a connection that has only seen small ones', async () => {
+    m.put(doc('pay'))
+    says({ pay: only(them('editor')) })
+    const { sourceId } = await copied()
+    const few = [team('first'), team('second'), ...manyFrom(0, 40)]
+    await w.t.db.withOrg(A, (tx) => storePrincipals(tx, sourceId, few))
+    // the table as small as its rows are, whatever the tests before this one left in it
+    await w.t.admin`vacuum (full, analyze) knowledge_principals`
+    const took = await w.t.db.withOrg(A, async (tx) => {
+      const store = async (group: string, people: SourcePrincipal[]) => {
+        const ids = await storePrincipals(tx, sourceId, [team(group), ...people])
+        await storeMembers(tx, ids.get(group)!, people.map((p) => ids.get(p.externalId)!), new Date(w.clock.now))
+      }
+      await store('first', manyFrom(0, 40))
+      const began = performance.now()
+      await store('second', manyFrom(100, GROUP_PEOPLE_MAX))
+      return performance.now() - began
+    })
+    expect(took).toBeLessThan(12_000)
+    const [stored] = (await w.t.admin`select count(*)::int as people from knowledge_principal_members m join knowledge_principals g on g.org_id = m.org_id and g.id = m.group_id where g.source_id = ${sourceId} and g.external_id = 'second'`) as Array<{ people: number }>
+    expect(stored!.people).toBe(GROUP_PEOPLE_MAX)
+  })
 
   test('a group of which the source tells more than that is not stored, and closes the file', async () => {
     m.put(doc('pay'))

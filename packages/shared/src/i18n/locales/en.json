@@ -36648,7 +36648,7 @@
   "web.home.work.look": "Look at the task",
   "web.home.work.mine": "{{place}}, started {{when}}",
   "web.home.work.needsYou": "Has a question",
-  "web.home.work.openOf": "Open {{title}}",
+  "web.home.work.openOf": "{{what}}: {{title}}",
   "web.home.work.queued": "Waits for its turn",
   "web.home.work.running": "At work",
   "web.home.work.spent": "{{spent}} of {{limit}}",

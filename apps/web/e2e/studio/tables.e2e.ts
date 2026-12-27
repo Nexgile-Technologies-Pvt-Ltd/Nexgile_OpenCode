@@ -11,6 +11,7 @@
  * - 500 rows with 8 conditions are checked at once and scroll smoothly.
  */
 import type { Page } from '@playwright/test'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { copyElsewhere, pasteElsewhere } from '../support/clipboard.ts'
 import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
@@ -773,22 +774,26 @@ test('500 rows with 8 conditions are checked at once and scroll smoothly', async
   expect(await page.locator('[data-table-row]').count()).toBeLessThan(60)
 
   // How long each picture took while the wheel turned through the whole table, down and up
-  const box = (await grid(page).boundingBox())!
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await page.evaluate(() => {
-    const times: number[] = []
-    let last = performance.now()
-    const next = (now: number) => {
-      times.push(now - last)
-      last = now
+  // With the machine to itself (support/alone.ts): another worker's test takes from the pictures too
+  const { value: times } = await alone(async () => {
+    const box = (await grid(page).boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.evaluate(() => {
+      const times: number[] = []
+      let last = performance.now()
+      const next = (now: number) => {
+        times.push(now - last)
+        last = now
+        requestAnimationFrame(next)
+      }
       requestAnimationFrame(next)
-    }
-    requestAnimationFrame(next)
-    ;(window as unknown as { frames: number[] }).frames = times
+      ;(window as unknown as { frames: number[] }).frames = times
+    })
+    for (const by of [400, -400]) for (let turned = 0; turned < 50; turned++) await page.mouse.wheel(0, by)
+    await expect(page.locator('[data-table-row="r0"]')).toBeVisible()
+    return page.evaluate(() => (window as unknown as { frames: number[] }).frames)
   })
-  for (const by of [400, -400]) for (let turned = 0; turned < 50; turned++) await page.mouse.wheel(0, by)
-  await expect(page.locator('[data-table-row="r0"]')).toBeVisible()
-  const frames = (await page.evaluate(() => (window as unknown as { frames: number[] }).frames)).sort((a, b) => a - b)
+  const frames = times.sort((a, b) => a - b)
   const share = (of: number) => Math.round(frames[Math.min(frames.length - 1, Math.floor(frames.length * of))]!)
   console.log(`scrolling: ${frames.length} pictures, half of them within ${share(0.5)} ms, 95 of 100 within ${share(0.95)} ms, the slowest ${share(1)} ms`)
   expect(share(0.5)).toBeLessThan(40)

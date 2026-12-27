@@ -87,6 +87,8 @@ async function fits320(page: Page, ...parts: Locator[]): Promise<void> {
 }
 
 test('SGN-1.2: Legal, Security and Business set up with the keyboard; each approves in turn, one sends back, and a changed text is approved again', async ({ browser, specsTeam }) => {
+  // four people approve in turn, each on a page of their own: over two minutes in WebKit on GitHub's machine
+  test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: LEGAL, orgRole: 'editor' }, { email: ADMIN, orgRole: 'admin' }])
   const target = await setUp(team, { [EDITOR]: 'editor', [LEGAL]: 'editor', [ADMIN]: 'admin' })
   const documentId = target.documents.requirements!

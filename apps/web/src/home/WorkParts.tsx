@@ -33,6 +33,7 @@ export function AgentsAtWork({ runs, orgSlug, now }: { runs: readonly OrgHomeRun
       <ul>
         {runs.map((run) => {
           const spent = Math.min(100, run.limitUsd > 0 ? run.spentUsd / run.limitUsd * 100 : 0)
+          const open = run.mayOpen ? 'web.home.work.watch' : 'web.home.work.look'
           const href = run.mayOpen ? chatPath(orgSlug, run) : run.itemKey ? workItemPath(orgSlug, run.projectKey, run.itemKey) : null
           return (
             <li key={run.runId} data-home-run={run.status}>
@@ -44,7 +45,7 @@ export function AgentsAtWork({ runs, orgSlug, now }: { runs: readonly OrgHomeRun
                 <p><span>{t(RUN_STATUS[run.status])}</span><span>{t('web.home.work.spent', { spent: usd(run.spentUsd), limit: usd(run.limitUsd) })}</span></p>
                 <div aria-hidden="true"><span style={{ width: `${spent}%` }} /></div>
               </div>
-              {href && <ShellLink href={href} className="home-act" aria-label={t('web.home.work.openOf', { title: run.title })}>{run.mayOpen ? t('web.home.work.watch') : t('web.home.work.look')}</ShellLink>}
+              {href && <ShellLink href={href} className="home-act" aria-label={t('web.home.work.openOf', { what: t(open), title: run.title })}>{t(open)}</ShellLink>}
             </li>
           )
         })}

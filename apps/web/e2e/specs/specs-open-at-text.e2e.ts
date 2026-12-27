@@ -12,8 +12,8 @@ import { clientOf, expect, openShown, openSpec, specsPaths, test } from './suppo
 
 const firstLine = (page: Page) => page.locator('.ProseMirror > *').first()
 const tabs = (page: Page) => page.locator('[data-spec-documents]')
-/** Where the page of the spec begins: above the window (less than 0) once it opened further down. */
-const fromTop = (page: Page) => page.locator('[data-spec-page]').evaluate((element) => element.getBoundingClientRect().top)
+/** Where the page of the spec begins: under the app's header (less than 0) once it opened further down. */
+const fromTop = (page: Page) => page.locator('[data-spec-page]').evaluate((element) => element.getBoundingClientRect().top - document.querySelector('.shell-header')!.getBoundingClientRect().bottom)
 const phases = (page: Page) => page.locator('[data-approval-policy-open]')
 
 test('a spec and a design open at their first line, also on a phone, and the way up goes to the phases', async ({ browser, specsTeam }) => {
@@ -40,7 +40,7 @@ test('a spec and a design open at their first line, also on a phone, and the way
     await expect(up).toContainText(en('specs.project.spec.toTop'))
     await up.click()
     await expect(phases(page)).toBeInViewport()
-    await holds(async () => (await fromTop(page)) > 0, true, 1_000, 'the top of the page')
+    await holds(async () => (await fromTop(page)) >= 0, true, 1_000, 'the top of the page')
 
     await openShown(page, team, `${specsPaths.project(team.orgSlug, spec.project.key)}/design/billing`, firstLine(page))
     await expect(firstLine(page)).toBeInViewport({ ratio: 1 })

@@ -31,7 +31,7 @@ import { call, callOk } from './helpers/http.ts'
 import { runnerOf } from './helpers/runners.ts'
 import { listen, METADATA_URL, ssrfTargets, type Listener } from './helpers/ssrf.ts'
 import { REPO_ROOT } from './helpers/target.ts'
-import { listAll, runningWorkspace, world } from './helpers/world.ts'
+import { runningWorkspace, world } from './helpers/world.ts'
 
 const it = suiteCases('ssrf')
 let listener: Listener
@@ -67,7 +67,8 @@ it('a GitLab or Git server URL (PLT-06) refuses every internal target, and the l
   const org = w.globex
   const path = `/api/v1/orgs/${org.id}/git/connections`
   const before = listener.requests.length
-  const installationsBefore = (await listAll<{ id: string }>(w.target, org.owner, `/api/v1/orgs/${org.id}/git/installations`)).length
+  const installations = async () => (await callOk<{ items: unknown[] }>(w.target, org.owner, 'GET', `/api/v1/orgs/${org.id}/git/installations`)).items.length
+  const installationsBefore = await installations()
   const problems: string[] = []
   // The http form is refused by the https rule; the https form by the address check, naming the range
   const attempts = (['http', 'https'] as const).flatMap((scheme) =>
@@ -88,7 +89,7 @@ it('a GitLab or Git server URL (PLT-06) refuses every internal target, and the l
   expect(problems).toEqual([])
   // Nothing reached the listener, and nothing was stored
   expect(listener.requests.slice(before)).toEqual([])
-  expect((await listAll<{ id: string }>(w.target, org.owner, `/api/v1/orgs/${org.id}/git/installations`)).length).toBe(installationsBefore)
+  expect(await installations()).toBe(installationsBefore)
   recordRoutes('ssrf', ['POST /api/v1/orgs/:orgId/git/connections'])
 }, 120_000)
 
@@ -149,7 +150,7 @@ it("an organisation's OIDC discovery (PLT-18) refuses every internal target, and
 const AUTOMATIONS = '/api/v1/orgs/:orgId/spec-projects/:projectId/automations'
 const AUTOMATION = '/api/v1/orgs/:orgId/automations/:automationId'
 const AUTOMATION_RUN = '/api/v1/orgs/:orgId/automation-runs/:runId'
-/** The kept automations of the case (one per target, found by name on the next run): never triggered (a date in 2099). */
+/** The automations of the case that an earlier run stored (one per target, found by name): never triggered (a date in 2099). */
 const WEBHOOK_AUTOMATION = 'isolation (OPS-12): webhook SSRF'
 const NEVER = '2099-01-01T00:00:00Z'
 
@@ -201,10 +202,12 @@ it('an automation webhook URL (SAG-04) refuses every internal target, and the li
   const stored = (await callOk<{ items: AutomationRow[] }>(w.target, org.owner, 'GET', list)).items.filter((a) => a.name.startsWith(WEBHOOK_AUTOMATION))
   if (stored.length !== kept.length) problems.push(`an http webhook was stored: ${stored.length - kept.length} new automation(s)`)
 
-  // The https form, with its host on the automation's allowed hosts (so the address check is what refuses): Run now
-  // ends the run `failed` with `webhook_refused`, no status code, and the guard's reason in the log. A host name with
-  // no dot (`localhost`) cannot be allowed at all (an allowed host is an exact name such as hooks.example.com), so its
-  // run is refused by the host rule.
+  // The https form, with its host on the automation's allowed hosts (so the address check is what refuses), is refused
+  // when it is saved. A host name with no dot (`localhost`) cannot be allowed at all (an allowed host is an exact name
+  // such as hooks.example.com), so it is refused by the host rule. An automation that an earlier run of this case stored
+  // before that check (#1123) is still here: Run now ends its run `failed` with `webhook_refused`, no status code, and
+  // the guard's reason in the log. A new database has none, so there platform-api's
+  // automations/__tests__/actions.integration.ts is what tests the check in a run.
   for (const [i, t] of ssrfTargets(listener, 'https').entries()) {
     const host = new URL(t.url).hostname
     const name = `${WEBHOOK_AUTOMATION} ${i}`
@@ -225,7 +228,13 @@ it('an automation webhook URL (SAG-04) refuses every internal target, and the li
       await callOk(w.target, org.owner, 'DELETE', `${base}/automations/${automation.id}`, undefined, [200, 204])
       automation = undefined
     }
-    automation ??= (await callOk<{ automation: AutomationRow }>(w.target, org.owner, 'POST', list, body, 201)).automation
+    const saved = await call(w.target, org.owner, 'POST', list, { ...body, name: `${name} (saved)` })
+    const why = (saved.json as { error?: { code?: string; details?: Array<{ path?: string; message?: string }> } } | null)?.error
+    const [field, words] = allowable ? ['body.action.url', 'is an address inside a network that webhooks are never sent to'] : ['body.restrictions.webhookAllowedHosts', `(${host})`]
+    const refusedForIt = why?.details?.some((d) => d.path === field && (d.message ?? '').includes(words!))
+    if (saved.status !== 400 || why?.code !== 'validation_failed' || !refusedForIt) problems.push(`${t.label}, https: ${saved.status} ${JSON.stringify(why?.details ?? saved.text.slice(0, 160))}`)
+    else answers.push(`${t.label}: not saved`)
+    if (!automation) continue
     // Five refused runs in a row pause an automation: Turn on starts it again
     if (automation.pausedReason) automation = (await callOk<{ automation: AutomationRow }>(w.target, org.owner, 'POST', `${base}/automations/${automation.id}/enable`)).automation
     const started = await call(w.target, org.owner, 'POST', `${base}/automations/${automation.id}/run-now`)
@@ -249,8 +258,11 @@ it('an automation webhook URL (SAG-04) refuses every internal target, and the li
       problems.push(`${t.label}: refused for ${reasons.join(', ') || 'no logged reason'}, not ${expected}`)
     }
   }
+  const storedAfter = (await callOk<{ items: AutomationRow[] }>(w.target, org.owner, 'GET', list)).items.filter((a) => a.name.startsWith(WEBHOOK_AUTOMATION))
+  if (storedAfter.length > kept.length) problems.push(`an https webhook was stored: ${storedAfter.length - kept.length} new automation(s)`)
   console.log(`ssrf (SAG-04): ${answers.join(' | ')}`)
   expect(problems).toEqual([])
   expect(listener.requests.slice(before)).toEqual([])
-  recordRoutes('ssrf', [`GET ${AUTOMATIONS}`, `POST ${AUTOMATIONS}`, `DELETE ${AUTOMATION}`, `POST ${AUTOMATION}/enable`, `POST ${AUTOMATION}/run-now`, `GET ${AUTOMATION_RUN}`])
+  recordRoutes('ssrf', [`GET ${AUTOMATIONS}`, `POST ${AUTOMATIONS}`])
+  if (kept.length > 0) recordRoutes('ssrf', [`DELETE ${AUTOMATION}`, `POST ${AUTOMATION}/enable`, `POST ${AUTOMATION}/run-now`, `GET ${AUTOMATION_RUN}`])
 }, 300_000)

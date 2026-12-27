@@ -1,27 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { keepNoticesInView } from './notices-in-view'
 
+export { showDialog } from './show-dialog'
+
 export const DIALOG_SURFACE = 'm-auto w-[calc(100vw-2rem)] rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim'
 export const DIALOG_SCROLL_LAYOUT = 'flex max-h-[calc(100dvh-3rem-2px)] min-w-0 flex-col'
-
-/** Keep the first field or action as the browser's initial focus, and let Tab reach the scroll region afterwards. */
-export function showDialog(dialog: HTMLDialogElement | null) {
-  if (!dialog || dialog.open || typeof dialog.showModal !== 'function') return
-  const body = dialog.querySelector<HTMLElement>('[data-dialog-body]')
-  if (!body) {
-    dialog.showModal()
-    return
-  }
-  // Scroll containers can take native dialog focus even without a tabindex.
-  body.removeAttribute('tabindex')
-  body.style.overflow = 'clip'
-  try {
-    dialog.showModal()
-  } finally {
-    body.style.removeProperty('overflow')
-    body.tabIndex = 0
-  }
-}
 
 export function DialogSections({ titleId, title, children, actions }: { titleId: string; title: ReactNode; children: ReactNode; actions: ReactNode }) {
   const body = useRef<HTMLDivElement>(null)
