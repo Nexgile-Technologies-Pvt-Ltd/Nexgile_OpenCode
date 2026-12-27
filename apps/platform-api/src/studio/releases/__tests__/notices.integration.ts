@@ -93,8 +93,30 @@ describe('a release that waits', () => {
     expect(await heard()).toEqual(['admin: waits', 'bea: waits', 'owner: waits'])
   })
 
+  test('whoever is asked by name is the only one who hears of it, and has to be able to approve it', async () => {
+    const id = await r.ready(named())
+    await touch(id, A.admin)
+    await r.addReport(id)
+    const { version, approvers } = await r.page(id)
+    // those who can say yes come first, and of the others the page knows why they cannot
+    expect(approvers.map(({ person, role, versions }) => [whoIs(person.id), role, versions]).sort()).toEqual([['admin', 'admin', 1], ['bea', 'admin', 0], ['owner', 'owner', 0]])
+    expect(whoIs(approvers.at(-1)!.person.id)).toBe('admin')
+    const ask = (body: object) => r.call(A.editor, 'POST', id, '/releases', { version, words: 'Please look.', ...body })
+    for (const to of [A.admin.userId, A.viewer.userId, Bun.randomUUIDv7()]) {
+      expect(await r.refused(ask({ to }))).toMatchObject({ status: 400, code: 'validation_failed', details: { field: 'to', reason: 'cannot_approve' } })
+    }
+    expect(await heard()).toEqual([])
+    const release = await ask({ to: bea.userId })
+    expect(release.status).toBe(201)
+    expect(await heard()).toEqual(['bea: waits'])
+    // it is no order: everybody else who may approve it still can
+    expect((await r.get(id, (release.body as { id: string }).id, A.owner)).mayNotReview).toBeNull()
+  })
+
   test('one only for tests waits for nobody', async () => {
     const id = await r.ready(named())
+    const { version } = await r.files(id)
+    expect(await r.refused(r.call(A.admin, 'POST', id, '/releases', { version, words: 'Try it.', forTests: true, to: bea.userId }))).toMatchObject({ status: 400, details: { field: 'to' } })
     const { id: release } = await r.ask(id, { forTests: true }, A.admin)
     expect(await heard()).toEqual([])
     // whoever asked hears that somebody else signed it

@@ -113,7 +113,7 @@ nexgile-agents map check shop --from-sql ORDERS_DATABASE_URL --results results.j
 
 1. The package in the folder says the same as the project: load it down from there, or draft both from the same source. `draft-map`, whose file goes to Studio, and `map draft`, which writes into the folder, make the same drafts. The owner and the days are a part of an entry: say the same ones in Studio and with `--owner` and `--from-day`.
 2. The command writes `results.json`, also when a check has failed. `check-map` of the Runtime does the same.
-3. In the project, somebody who may edit it opens **Business map**, then **Take in a file**, and chooses `results.json`.
+3. In the project, somebody who may edit it opens the step **Rules**, then **Take in a file**, and chooses `results.json`.
 
 Each result then stands beside its entry, with the time of the check. A draft for which every check has passed is `tested`, as in the package. The files of the package stay as they are, and nothing is approved.
 

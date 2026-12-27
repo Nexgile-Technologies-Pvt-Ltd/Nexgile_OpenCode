@@ -14,7 +14,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { bytesToSign, withSignature } from '@nexgile/agent-spec/release'
 import {
-  STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type StudioReleaseDetails, type StudioReleaseEditors, type StudioReleaseList, type StudioReleaseNeed, type StudioReleasePage, type StudioReleaseStatement,
+  STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type StudioReleaseApprover, type StudioReleaseDetails, type StudioReleaseEditors, type StudioReleaseList, type StudioReleaseNeed, type StudioReleasePage, type StudioReleaseStatement,
   type StudioReportSource, type StudioReviewRefusal, type StudioTestReport, type StudioTestRule,
 } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
@@ -34,11 +34,11 @@ import { signWith } from './keys.ts'
 import { missingFor, needsFor, type ReleaseFacts } from './needs.ts'
 import { tellDecided, tellOthers } from './notices.ts'
 import {
-  activeKey, cameBack, changedBy, digestOf, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, nextReportId, numbersOf, openReleases, othersOf, publishedOf, readArchive, releaseJson, reportDays, setPublished,
+  activeKey, cameBack, changedBy, digestOf, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, membersWith, namesOf, newestReport, nextReportId, numbersOf, openReleases, othersOf, publishedOf, readArchive, releaseJson, reportDays, setPublished,
   setReviewed, setTakenBack, setWithdrawn, statementOf, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
-import { lastRun, placesOf } from './test-runs-view.ts'
+import { lastRun, placesOf, workPlacesOf } from './test-runs-view.ts'
 import { runRelease } from './run.ts'
 
 /** Somebody who is signed in, with their role in the organisation. */
@@ -160,6 +160,12 @@ const mayApprove = (role: OrgRole): boolean => roleAllows(role, 'studio.release.
 const mayManage = (role: OrgRole): boolean => roleAllows(role, 'studio.runtime.manage')
 const beforeJson = (before: Published | null) => before && { id: before.id, version: before.version, digest: before.digest, projectVersion: before.projectVersion }
 
+/** Everybody with the right to release, and whose own versions are in the way of some. */
+async function approversOf(tx: OrgTx, { ids, json: { people } }: Editors): Promise<StudioReleaseApprover[]> {
+  const versions = new Map(people.map((one) => [one.person.id, one.versions]))
+  return (await membersWith(tx, APPROVERS, ids, L.approvers)).map(({ id, name, role }) => ({ person: person(id, name)!, role, versions: versions.get(id) ?? (ids.includes(id) ? 1 : 0) }))
+}
+
 export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string): Promise<StudioReleasePage> {
   const project = await openProject(tx, projectId)
   const { digest, looked, report, editors, ...at } = await lookAt(env, tx, project)
@@ -173,6 +179,8 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     needsForTests: needsFor(facts, true),
     before: beforeJson(editors.before),
     editors: editors.json,
+    approvers: facts.isPersonal ? [] : await approversOf(tx, editors),
+    places: await workPlacesOf(env, tx),
     report: report?.shown ?? null,
     tests: { places: await placesOf(env, tx), last: await lastRun(env, tx, projectId) },
     open: open.toSorted((a, b) => Number(a.forTests) - Number(b.forTests)).map((row) => releaseJson(row, digest)),
@@ -244,7 +252,7 @@ const json = async (tx: OrgTx, projectId: string, id: string, digest: string): P
 /** What becomes of the package's own words when it cannot be made into a release although nothing was missing. */
 const cannot = (message: string): ApiError => new ApiError('validation_failed', message, { details: { reason: 'cannot_release' } })
 
-export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, body: { version: number; words: string; forTests: boolean }): Promise<StudioRelease> {
+export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, body: { version: number; words: string; forTests: boolean; to?: string | undefined }): Promise<StudioRelease> {
   if (body.forTests && !mayManage(actor.role)) throw new AuthzRefusal('studio.runtime.manage', 'role', 'forbidden', { message: 'Only Owners and Admins release for tests: no second person looks at such a release.' })
   const project = await holdProject(tx, projectId)
   if (body.version !== project.version) throw refuseStep('newer_version', 'Somebody changed the project meanwhile. Look at what is new, then ask again.', { version: project.version })
@@ -253,6 +261,10 @@ export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
   if (open?.digest === at.digest) throw refuseStep('already_asked', 'Somebody asked for this release already.', { release: releaseJson(open, at.digest) })
   const missing = missingFor(needsFor(at.facts, body.forTests), 'ask')
   if (missing.length > 0) throw notReady(missing)
+  // whoever is asked by name has to be able to say yes
+  if (body.to !== undefined && (body.forTests || !at.others.includes(body.to))) {
+    throw new ApiError('validation_failed', body.forTests ? 'Nobody approves a release that is only for tests, so nobody can be asked.' : 'This person cannot approve this release: they have no right to, or changed something in it. Ask somebody else.', { details: { field: 'to', reason: 'cannot_approve' } })
+  }
   if (open) {
     await setWithdrawn(tx, open.id)
     await record(env, tx, actor, 'studio.release.withdrawn', projectId, { releaseId: open.id, version: open.version, because: 'newer_request' })
@@ -269,7 +281,7 @@ export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     id, projectVersion: project.version, package: name, version, digest: at.digest, forTests: body.forTests, statement, beforeId: at.editors.before?.id ?? null, userId: actor.userId, at: new Date(now), words: body.words,
   })
   await record(env, tx, actor, 'studio.release.asked', projectId, { releaseId: id, version, projectVersion: project.version, digest: at.digest, forTests: body.forTests })
-  if (!body.forTests) await tellOthers(env, tx, actor, project, { id, version }, at.others)
+  if (!body.forTests) await tellOthers(env, tx, actor, project, { id, version }, body.to === undefined ? at.others : [body.to])
   return json(tx, projectId, id, at.digest)
 }
 

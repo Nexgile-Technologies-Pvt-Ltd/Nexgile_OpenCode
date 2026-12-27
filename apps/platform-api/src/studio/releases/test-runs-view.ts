@@ -17,6 +17,16 @@ export async function placesOf({ now }: Pick<Env, 'now'>, tx: OrgTx): Promise<St
     order by lower(r.name), r.id, area limit ${L.testPlaces}`
 }
 
+/** The areas with real work of connected Runtimes. */
+export async function workPlacesOf({ now }: Pick<Env, 'now'>, tx: OrgTx): Promise<StudioTestPlace[]> {
+  const since = new Date(now() - STUDIO_RUNTIME_LIMITS.silentMinutes * 60_000)
+  return await tx.named('studio.releases.places')<StudioTestPlace>`
+    select r.id as "runtimeId", r.name, a.value->>'id' as area, coalesce(r.last_seen_at, r.paired_at) >= ${since} as "isThere"
+    from studio_runtimes r cross join lateral jsonb_array_elements(r.said->'areas') a
+    where r.org_id = ${tx.orgId} and r.public_key is not null and r.stands_for is null and not (a.value->>'isTest')::boolean
+    order by lower(r.name), r.id, area limit ${L.testPlaces}`
+}
+
 /** Why there is no report, when no answer came. */
 const WHY: Partial<Record<OrderFailure, string>> = {
   not_taken: 'The Runtime did not take the tests within 15 minutes. Look whether its program runs and reaches Studio, and start them again.',

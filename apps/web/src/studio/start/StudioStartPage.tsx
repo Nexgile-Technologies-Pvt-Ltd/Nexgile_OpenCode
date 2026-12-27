@@ -22,6 +22,7 @@ import { keepUnsentDocuments, keepUnsentText } from '../assistant/unsent'
 import type { StudioClient } from '../home-store'
 import { studioPath, studioProjectPath } from '../paths'
 import { studioProblem, type StudioProblem } from '../studio-errors'
+import { AgentsHere } from './AgentsHere'
 import { AgentStarter } from './start-agent'
 import './start.css'
 
@@ -131,7 +132,7 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
   const problem = error === null ? null : documentProblem(error) ?? studioProblem(error)
   if (!mayCreate) {
     return (
-      <StartLayout product="studio" title={t('studio.start.title')} line={t('studio.start.line')} heading={heading} aside={<Picture />}>
+      <StartLayout product="studio" title={t('studio.start.title')} line={t('studio.start.line')} heading={heading} aside={<Picture />} below={<AgentsHere client={client} />}>
         <div className="mt-7 grid gap-4">
           <Notice tone="info">{t('studio.start.notAllowed')}</Notice>
           <ShellLink href={studioPath(org.slug)} className="w-fit text-label font-medium text-accent underline underline-offset-2">{t('studio.start.toStudio')}</ShellLink>
@@ -142,7 +143,7 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
   return (
     <StartLayout
       product="studio" title={t('studio.start.title')} line={t('studio.start.line')} heading={heading} aside={<Picture />}
-      below={(
+      below={<>
         <section className="start-panel studio-start-who" aria-label={t('studio.start.who.label')}>
           <ul>
             {WHO.map(({ Icon, name, does }) => (
@@ -153,7 +154,8 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
             ))}
           </ul>
         </section>
-      )}
+        <AgentsHere client={client} />
+      </>}
     >
       <form
         className="start-box" onSubmit={event => void start(event)} aria-busy={busy} data-studio-start=""

@@ -29,6 +29,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { OrgRoleSchema } from './roles.ts'
 import { StudioFinding } from './studio-assistant.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 
@@ -49,6 +50,8 @@ export const STUDIO_RELEASE_LIMITS = {
   entries: 100,
   cases: 200,
   editors: 100,
+  /** Owners and Admins that the page names, those who may approve first. */
+  approvers: 50,
   /** Areas for tests of connected Runtimes that the page offers. */
   testPlaces: 50,
   /** The name of a signing key, and older keys that the page shows. */
@@ -207,6 +210,10 @@ export const StudioReleaseEditors = z.strictObject({
 })
 export type StudioReleaseEditors = z.infer<typeof StudioReleaseEditors>
 
+/** Somebody with the right to release. `versions`: so many versions since the last release are theirs. With none of them they may approve it. */
+export const StudioReleaseApprover = z.strictObject({ person: StudioPerson, role: OrgRoleSchema, versions: Count })
+export type StudioReleaseApprover = z.infer<typeof StudioReleaseApprover>
+
 /** The release before this one, which the reviewer compares with. */
 export const StudioReleaseBefore = z.strictObject({ id: Id, version: PackageVersion, digest: Digest, projectVersion: ProjectVersion })
 export type StudioReleaseBefore = z.infer<typeof StudioReleaseBefore>
@@ -260,6 +267,10 @@ export const StudioReleasePage = z.strictObject({
   needsForTests: z.array(StudioReleaseNeed).max(STUDIO_RELEASE_NEEDS.length),
   before: StudioReleaseBefore.nullable(),
   editors: StudioReleaseEditors,
+  /** Everybody with the right to release, those who may approve this version first. Nobody in a personal space. */
+  approvers: z.array(StudioReleaseApprover).max(L.approvers),
+  /** The areas with real work of connected Runtimes, in which a release can work. No release needs one. */
+  places: z.array(StudioTestPlace).max(L.testPlaces),
   /** The newest report about exactly these files. */
   report: StudioTestReport.nullable(),
   /** Where the tests can run, and the last run of them in a connected Runtime, of whatever version. */
@@ -376,8 +387,11 @@ export const STUDIO_RELEASE_ROUTES = {
   }),
   'studio.releases.ask': defineRoute({
     id: 'studio.releases.ask', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/releases`, params: ProjectParams,
-    /** `version`: the version of the project that the person saw. `words`: what is new, for the person who decides. */
-    body: z.strictObject({ version: ProjectVersion, words: Words, forTests: z.boolean().default(false) }), response: StudioRelease, status: 201, idempotency: 'supported', ...session,
+    /**
+     * `version`: the version of the project that the person saw. `words`: what is new, for the person who decides. `to`: only this person is
+     * told, one of those who may approve it. Everybody else who may approve it still can.
+     */
+    body: z.strictObject({ version: ProjectVersion, words: Words, forTests: z.boolean().default(false), to: Id.optional() }), response: StudioRelease, status: 201, idempotency: 'supported', ...session,
   }),
   'studio.releases.get': defineRoute({ id: 'studio.releases.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: ONE, params: ReleaseParams, response: StudioReleaseDetails, ...session }),
   'studio.releases.approve': defineRoute({

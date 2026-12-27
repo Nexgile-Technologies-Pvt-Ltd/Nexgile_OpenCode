@@ -92,7 +92,7 @@ const idOf = (path: string): string => path.slice('agents/'.length, -'.yaml'.len
 const ORDER = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 
 /** The places where a release is active, by the digest of its files. A Runtime whose key was taken back is not heard any more. */
-async function activePlaces(tx: OrgTx): Promise<Map<string, StudioAgentPlace[]>> {
+export async function activePlaces(tx: OrgTx): Promise<Map<string, StudioAgentPlace[]>> {
   const places = new Map<string, StudioAgentPlace[]>()
   for (const { id, name, said, takenBackAt } of await listRuntimes(tx)) {
     if (takenBackAt || !('areas' in said)) continue

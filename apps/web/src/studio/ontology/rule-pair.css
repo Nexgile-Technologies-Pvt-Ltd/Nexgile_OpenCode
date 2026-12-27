@@ -1,0 +1,31 @@
+/* An entry beside the words that it comes from: the sentence on paper, and what the agent makes of it in a card of Studio's colour. */
+.rule-pair { display: grid; min-width: 0; gap: 1.25rem 1.5rem; }
+.rule-pair > section { min-width: 0; }
+.rule-pair h3 { font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; }
+.rule-pair > [data-entry-part='source'] { display: flex; flex-direction: column; gap: .625rem; }
+@container (min-width: 44rem) {
+  .rule-pair { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; }
+  .rule-pair > [data-entry-part='source'] { padding-top: .75rem; }
+}
+
+.rule-paper { min-width: 0; padding: 1.5rem 1.75rem; border: 1px solid var(--border); border-radius: .375rem; background: var(--surface-raised); box-shadow: var(--shadow-lift-1); font-family: Georgia, 'Times New Roman', serif; font-size: 1.0625rem; line-height: 1.875rem; white-space: pre-line; overflow-wrap: anywhere; }
+.rule-paper mark { background: var(--product-studio-mark); color: inherit; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+
+.rule-card { overflow: hidden; border: 1px solid color-mix(in srgb, var(--product-studio) 30%, var(--border)); border-radius: 1.125rem; background: var(--surface-raised); box-shadow: var(--shadow-lift-1); }
+.rule-card > h3 { display: flex; align-items: center; gap: .625rem; padding: .6875rem 1.25rem; background: var(--product-studio-tint); color: var(--product-studio); }
+.rule-card > div { display: flex; min-width: 0; flex-direction: column; gap: 1rem; padding: 1.125rem 1.25rem 1.25rem; }
+
+.rule-point { min-width: 0; padding: .875rem 1rem; border: 1px solid var(--info-border); border-radius: .75rem; background: var(--info-tint); }
+.rule-point > p:first-child { color: var(--info-text); font-weight: 600; }
+.rule-point[data-risk='high'] { border-color: var(--info-text); }
+
+/* A line of the list: the sign says whether it is decided, and the open one stands on Studio's tint. */
+.map-row { display: flex; min-width: 0; align-items: flex-start; gap: .5rem; padding: .625rem .75rem; border: 1px solid transparent; border-radius: .75rem; }
+.map-row:hover { background: var(--fill-hover); }
+.map-row[data-row-open] { background: var(--product-studio-tint); }
+.map-row-sign { width: .75rem; height: .75rem; flex: none; margin: .25rem .125rem; border: 1.5px solid var(--border-control); border-radius: 999px; }
+.map-row[data-row-open] .map-row-sign { border-color: var(--product-studio); background: var(--product-studio); }
+@media (forced-colors: active) {
+  .map-row a[aria-current] { outline: 2px solid Highlight; outline-offset: 2px; }
+  .map-row[data-row-open] .map-row-sign { background: Highlight; forced-color-adjust: none; }
+}

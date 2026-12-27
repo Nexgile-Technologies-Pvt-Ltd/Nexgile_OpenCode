@@ -18,3 +18,12 @@ export function wordsForInitials(name: string): string[] {
   if (wide) return [Array.from(wide)[0]!]
   return lettered.length > 0 ? lettered : words
 }
+
+/** The letters themselves, one or two. */
+export function initialsOf(name: string): string {
+  const words = wordsForInitials(name)
+  if (words.length === 0) return '?'
+  const first = Array.from(words[0]!)[0] ?? '?'
+  const last = words.length > 1 ? Array.from(words[words.length - 1]!)[0] ?? '' : ''
+  return (first + last).toUpperCase()
+}

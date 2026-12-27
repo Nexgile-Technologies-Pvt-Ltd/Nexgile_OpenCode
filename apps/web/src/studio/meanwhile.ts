@@ -49,7 +49,7 @@ export type ProblemOf = (t: TFunction, error: unknown) => { text: string } | Stu
 
 const addressNow = (): string => `${window.location.pathname}${window.location.search}`
 const PAGE_TITLES: Readonly<Record<string, string>> = { runtimes: 'studio.runtimes.title', agents: 'studio.agents.title', store: 'studio.store.title', ready: 'studio.store.title', storeEntry: 'studio.store.title', texts: 'studio.texts.title', newText: 'studio.texts.new', text: 'studio.texts.title' }
-/** "Business map", for an address of a project. */
+/** "Rules", for an address of a project. */
 function nameOfPage(t: TFunction, address: string): string {
   const route = matchStudioRoute(/^\/o\/[^/]+\/studio\/?([^?]*)/.exec(address)?.[1] ?? '')
   return t(route.page === 'project' ? `studio.project.views.${route.view}` : PAGE_TITLES[route.page] ?? 'studio.home.title')

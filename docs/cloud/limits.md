@@ -1406,6 +1406,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.map.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.reviewers` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/reviewers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.settings` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/map) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
+| `studio.progress.list` (GET /api/v1/orgs/:orgId/studio/progress) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-1 |
 | `studio.projects.bringBack` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/bring-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.create` (POST /api/v1/orgs/:orgId/studio/projects) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.delete` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |

@@ -5963,6 +5963,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx) } }, ids: p.ids }
     },
   },
+  // the five steps of each project
+  'studio.progress.list': {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { project: p.ids[0]! } }, ids: p.ids }
+    },
+  },
   // #1771: the shared texts
   'studio.texts.list': {
     setup: async (ctx) => {

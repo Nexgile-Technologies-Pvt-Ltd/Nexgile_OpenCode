@@ -7,9 +7,9 @@ import { serverNow } from '../../server-clock'
 import { LoadingRows } from '../../shell/LoadingState'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, FolderOpen } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { roleAllows } from '@nexgile/platform-client'
+import { roleAllows, type StudioProgress } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -17,8 +17,7 @@ import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { detailsOf, reasonOf } from '../../shell/errors'
 import { flagsStore } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { PROJECT_BACK, PROJECT_TITLE } from '../../pages/page-headings'
-import { ICON_TILE } from '../layout'
+import { PROJECT_BACK } from '../../pages/page-headings'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
@@ -26,7 +25,9 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import type { UndoHistory } from '../edit/edit-store'
 import type { StudioClient } from '../home-store'
-import { PROJECT_VIEWS, studioPath, studioProjectPath, type ProjectView } from '../paths'
+import { studioPath, studioProjectPath, type ProjectView } from '../paths'
+import { ALSO_VIEWS, newerWords, progressWords, useProgress } from '../progress/progress'
+import { StepBar } from '../progress/StepBar'
 import { studioProblem } from '../studio-errors'
 import { checkFiles } from './check'
 import { leadsNowhere } from './link'
@@ -41,7 +42,20 @@ const TextsNote = lazy(() => import('../texts/TextsNote').then(({ TextsNote: not
 
 const LINK = 'inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-label-sm font-medium text-secondary hover:bg-accent-tint hover:text-accent'
 
-export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, history, menu, note }: { open: OpenProject; view: ProjectView; orgSlug: string; mayEdit: boolean; onReload(): Promise<void>; history: UndoHistory; menu?: ReactNode; note?: ReactNode }) {
+export interface OpenProjectViewProps {
+  open: OpenProject
+  view: ProjectView
+  orgSlug: string
+  mayEdit: boolean
+  onReload(): Promise<void>
+  history: UndoHistory
+  /** How far it is. Null while nobody knows. */
+  progress?: StudioProgress | null
+  menu?: ReactNode
+  note?: ReactNode
+}
+
+export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, history, progress = null, menu, note }: OpenProjectViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { project, version, files } = open
@@ -53,33 +67,32 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, histor
   const by = project.updatedBy?.name
   return (
     <>
-      <header className="flex min-w-0 shrink-0 flex-col gap-3 border-b border-border bg-background px-4 py-3 sm:px-8 sm:pt-6">
-        <ShellLink href={studioPath(orgSlug)} className={`${PROJECT_BACK} self-start`}>
-          <ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('studio.project.back')}
-        </ShellLink>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className={ICON_TILE}><FolderOpen aria-hidden="true" className="size-5" /></span>
-            <h1 ref={heading} tabIndex={-1} dir="auto" className={PROJECT_TITLE}>{project.title}</h1>
-          </div>
-          <p className="min-w-0 text-label-sm text-secondary wrap-anywhere max-sm:order-last max-sm:basis-full" data-project-version={version}>
-            {by ? t('studio.project.versionBy', { version, name: by, time: formatDateTime(project.updatedAt) }) : t('studio.project.version', { version, time: formatDateTime(project.updatedAt) })}
-          </p>
-          {menu && <div className="ms-auto rounded-lg border border-border bg-raised">{menu}</div>}
-        </div>
-        {PROJECT_VIEWS.length > 1 && (
-          <nav aria-label={t('studio.project.views.label')} data-specs-segments="standard" className="flex min-w-0 flex-wrap gap-0.5 border border-border bg-sunken min-[50rem]:max-[64rem]:grid min-[50rem]:max-[64rem]:grid-cols-5">
-            {PROJECT_VIEWS.map((name) => {
+      <header className="studio-head">
+        <div className="studio-head-top">
+          <ShellLink href={studioPath(orgSlug)} className={PROJECT_BACK}>
+            <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('studio.project.back')}
+          </ShellLink>
+          <nav aria-label={t('studio.project.views.label')} className="studio-also">
+            {ALSO_VIEWS.map((name) => {
               const { label, icon: Icon, forEditors } = VIEWS[name]
               if (forEditors && !mayEdit) return null
               return (
-                <ShellLink key={name} href={studioProjectPath(orgSlug, project.id, name)} aria-current={name === view ? 'page' : undefined} className={`inline-flex min-h-9 min-w-0 grow items-center justify-center gap-1.5 px-2.5 py-1.5 text-center text-label-sm font-medium wrap-anywhere no-underline transition-colors focus-visible:ring-inset ${name === view ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`} data-project-view={name}>
-                  <Icon aria-hidden="true" className="size-3.5 shrink-0" />{t(label)}
+                <ShellLink key={name} href={studioProjectPath(orgSlug, project.id, name)} aria-current={name === view ? 'page' : undefined} data-project-view={name}>
+                  <Icon aria-hidden="true" className="size-4 shrink-0" />{t(label)}
                 </ShellLink>
               )
             })}
           </nav>
-        )}
+          {menu}
+        </div>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5">
+          <h1 ref={heading} tabIndex={-1} dir="auto" className="min-w-0 text-[1.75rem] leading-tight font-semibold tracking-tight wrap-anywhere outline-none">{project.title}</h1>
+          <p className="min-w-0 text-label-sm text-secondary wrap-anywhere">
+            {progress && <span dir="auto" className="font-medium text-foreground" data-project-progress="">{[progressWords(t, progress), newerWords(t, progress)].filter(Boolean).join('. ')}. </span>}
+            <span data-project-version={version}>{by ? t('studio.project.versionBy', { version, name: by, time: formatDateTime(project.updatedAt) }) : t('studio.project.version', { version, time: formatDateTime(project.updatedAt) })}</span>
+          </p>
+        </div>
+        <StepBar orgSlug={orgSlug} projectId={project.id} view={view} progress={progress} />
       </header>
       {note}
       {isLinkBroken && <div className="px-3 pt-3 sm:px-4" data-link-broken=""><Notice tone="info">{t('studio.project.brokenLink')}</Notice></div>}
@@ -161,6 +174,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
     }
   }, [store])
 
+  const progress = useProgress(client, org.orgId, { project: projectId, version: open?.version, place: view }).value?.projects[0] ?? null
   const { isLive } = VIEWS[view]
   useEffect(() => {
     if (!isLive) return
@@ -201,7 +215,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       {!open && error === null && <LoadingRows label={t('studio.project.loading')} className="p-4 sm:p-6" />}
       {open && !isDeleted && (
         <OpenProjectView
-          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onReload={() => store.read()} history={history}
+          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onReload={() => store.read()} history={history} progress={progress}
           menu={mayEdit && <ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
           note={mayEdit && (
             <Suspense>

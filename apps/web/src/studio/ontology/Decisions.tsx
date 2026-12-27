@@ -3,7 +3,7 @@
  * any more. Only for who has the right to; everybody else sees the entry without these. What they wrote and did not send is there again when
  * they come back to the entry, also when it says something else by then.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_MAP_LIMITS, type StudioMapDecide, type StudioMapEntry } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -97,7 +97,12 @@ function Give({ entry, client, orgId, roles, busy, isAgain, first: { to: firstTo
   )
 }
 
-export function Decisions({ entry, sending, client, orgId, projectId, roles, onDecide, onChange, onLater }: DecisionsProps) {
+export interface DecisionsHandle {
+  /** Opens the form to change the entry, with the focus at this field. */
+  change(field: string | null): void
+}
+
+export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, client, orgId, projectId, roles, onDecide, onChange, onLater }, handle) {
   const { t } = useTranslation()
   const id = useId()
   const { revision, state, rejectMeans } = entry
@@ -118,7 +123,10 @@ export function Decisions({ entry, sending, client, orgId, projectId, roles, onD
   const [note, setNote] = useState(unsent !== null && unsent.open !== 'change' && unsent.open !== 'give' ? unsent.note : '')
   const [isMissing, setIsMissing] = useState(false)
   const bar = useRef<HTMLDivElement>(null)
-  const show = (what: Open) => { setOpen(what); setNote(''); setIsMissing(false) }
+  /** The field that the person came for. Another object each time, so that the same one can be asked for again. */
+  const [about, setAbout] = useState<{ field: string | null } | null>(null)
+  const show = (what: Open) => { setOpen(what); setNote(''); setIsMissing(false); setAbout(null) }
+  useImperativeHandle(handle, () => ({ change: (field) => { if (open !== 'change') show('change'); setAbout({ field }) } }))
   const writeNote = (about: 'note' | 'reject' | 'stop', words: string) => {
     setNote(words)
     keep(words === '' ? null : { open: about, note: words })
@@ -164,7 +172,7 @@ export function Decisions({ entry, sending, client, orgId, projectId, roles, onD
       {open === null && buttons}
       {isOlder && open !== null && open !== 'change' && <Notice tone="info"><span data-written-before="">{t('studio.map.decide.older')}</span></Notice>}
       {open === 'change' && (
-        <ChangeForm entry={entry} busy={busy} first={unsent?.open === 'change' ? unsent.change : null} isOlder={isOlder} onWrite={(change) => keep(change && { open, change })} onSave={onChange} onCancel={cancel} />
+        <ChangeForm entry={entry} busy={busy} first={unsent?.open === 'change' ? unsent.change : null} about={about} isOlder={isOlder} onWrite={(change) => keep(change && { open, change })} onSave={onChange} onCancel={cancel} />
       )}
       {open === 'give' && <Give entry={entry} client={client} orgId={orgId} roles={roles} busy={busy} isAgain={unsent !== null} first={unsent?.open === 'give' ? unsent : NOT_GIVEN} onWrite={(given) => keep(given && { open, ...given })} onGive={(owner, words) => onDecide({ decision: 'give', revision, owner, note: words })} onCancel={cancel} />}
       {open === 'note' && (
@@ -200,4 +208,4 @@ export function Decisions({ entry, sending, client, orgId, projectId, roles, onD
       )}
     </div>
   )
-}
+})

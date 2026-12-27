@@ -64,7 +64,7 @@ describe('what failed after the person went on', () => {
     tellElsewhere(t, { code: 'forbidden', status: 403 }, { to: '/o/acme-dev/studio/runtimes' })
     tellElsewhere(t, { code: 'forbidden', status: 403 }, { to: '/o/acme-dev/studio' })
     expect(said.map(({ title }) => title)).toEqual([
-      '“Business map”: your last step there did not work.', '“Refunds over 100 euros”: your last step there did not work.', '“Runtimes”: your last step there did not work.', '“Studio”: your last step there did not work.',
+      '“Rules”: your last step there did not work.', '“Refunds over 100 euros”: your last step there did not work.', '“Runtimes”: your last step there did not work.', '“Studio”: your last step there did not work.',
     ])
     expect([said[0]!.description, said[1]!.description]).toEqual([t('cloud.common.offline'), 'Somebody else changed it.'])
     expect([said[0]!.action.label, said[0]!.duration]).toEqual(['Go there', Infinity])

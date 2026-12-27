@@ -122,7 +122,7 @@ not its words. Which of the two it is, is not said.
 
 ## The page
 
-A [project](projects.md) has the view **Business map** beside its picture: `/o/<organisation>/studio/projects/<project>/map`. The address
+A [project](projects.md) shows its business map in the step **Rules**: `/o/<organisation>/studio/projects/<project>/map`. The address
 keeps the filters and what is open, so a link leads somebody else to the same entry.
 
 - **The list** shows what waits for a decision, the riskiest first, 50 at a time. On a phone the entry takes the place of the list.

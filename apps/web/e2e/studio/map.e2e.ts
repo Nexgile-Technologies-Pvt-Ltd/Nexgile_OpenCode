@@ -530,6 +530,35 @@ test('the results of the checks stand beside their entries, and one for an older
   expect([customer.state, customer.checks?.results.map(({ outcome }) => outcome)]).toEqual(['approved', ['passed', 'failed']])
 })
 
+test('a question that the procedure does not answer leads to its field, and the answer is approved in one go', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const asked = 'How much in a day, for all cases together?'
+  await sendDrafts(page.request, org, project, [{ ...ruleDraft('small', 'Pay small refunds at once'), open: [{ kind: 'question', code: 'limit', field: 'expressions', risk: 'high', text: asked }] }])
+  await page.goto(mapPath(org, project, { entry: keyOf('rule/small') }))
+  const says = entry(page, 'rule/small').locator('[data-entry-part="says"]')
+  const source = entry(page, 'rule/small').locator('[data-entry-part="source"]')
+  await expect(source).toContainText('refund-policy.pdf, page 4')
+  await expect(says.locator('[data-entry-point="question"]')).toContainText(asked)
+  // beside each other where there is room, and one below the other on a phone
+  const places = async () => [(await source.boundingBox())!, (await says.boundingBox())!] as const
+  const [left, right] = await places()
+  expect(right.x).toBeGreaterThanOrEqual(left.x + left.width)
+  await shot(page, 'question')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(async () => { const [above, below] = await places(); return below.y >= above.y + above.height }).toBe(true)
+  await expectNoSidewaysScroll(page, 'a rule beside its sentence, on a phone')
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  await says.locator('[data-answer-point]').click()
+  const field = page.locator('[data-change-value="expressions.allowed"]')
+  await expect(field).toBeFocused()
+  await field.fill('decimal(${input.amount}) <= 100')
+  await decide(page, 'change-approve').click()
+  await expect(done(page)).toContainText(en('studio.map.done.approve', { title: 'Pay small refunds at once' }))
+  const { state, content } = await now(page.request, org, project, 'rule/small')
+  expect([state, (content.expressions as { allowed: string }).allowed]).toEqual(['approved', 'decimal(${input.amount}) <= 100'])
+})
+
 test('5,000 entries, and one with 60 fields', async ({ page, org }) => {
   test.setTimeout(180_000)
   const project = await makeProject(page.request, org, 'A large company', [])

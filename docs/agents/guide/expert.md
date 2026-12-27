@@ -6,10 +6,12 @@ You know how the work is done. You write no code. At the end of this page, a tes
 
 ## 1. Give Studio the procedure
 
-1. Open **Studio** and press **New project**. Give it the name of the work, such as "Refund".
-2. Press **Describe it to the assistant**.
-3. Press **Attach a procedure** and choose the file. It is read at once, and the page says how many pages it found.
-4. Write what you want in one or two sentences, such as: "Make an agent that reads the letters of customers and pays refunds after this procedure." Press **Send**.
+1. Open **Studio** and press **Begin with a procedure**.
+2. Drop the file on the page, or press **Choose a file**.
+3. Write what you want in one or two sentences, such as: "Make an agent that reads the letters of customers and pays refunds after this procedure."
+4. Press **Draft the agent**. Studio makes the project and hands both to its assistant.
+
+You would rather begin with an empty project? Press **New project**, give it the name of the work, and then **Describe it to the assistant**. **Attach a procedure** is beside the field there.
 
 The assistant reads the procedure and then asks what it does not say, such as "How much may be paid back in a day?" Choose an answer for each question. If you do not know one, ask the person who does before you go on: your answer becomes a rule.
 
@@ -23,7 +25,7 @@ Is your project one that others could begin with? Open it and choose **Project**
 
 ## 2. Read and approve the business map
 
-Open **Business map** and press **Begin with the first one**. Each entry stands beside the sentence of the procedure that it comes from. Compare the two and choose **Approve**, **Change** or **Reject**.
+Open the step **Rules** and press **Begin with the first one**. Each entry stands beside the sentence of the procedure that it comes from. Compare the two and choose **Approve**, **Change** or **Reject**.
 
 - An agent may only act on what is approved.
 - What cannot be taken back, such as a refund, needs two people. After your yes, the entry says who else has to agree.
@@ -33,7 +35,7 @@ More: [The review of the business map](../map-review.md).
 
 ## 3. Look at the picture and set the limits
 
-**Picture** shows the steps from top to bottom. Choose a step to read what it does. A step that does something answers four questions: what it does, how much it may do, when a person has to agree, and what happens when it fails. Press the answer to change it.
+**Procedure** shows the steps from top to bottom. Choose a step to read what it does. A step that does something answers four questions: what it does, how much it may do, when a person has to agree, and what happens when it fails. Press the answer to change it.
 
 Set the limit so that the worst day is one that you can explain. It counts for all cases together, whoever wrote the letters. Saving goes by itself. After that, approve the entry again (step 2).
 
@@ -67,7 +69,7 @@ More: [Test sets](../test-sets.md), [Tests out of past cases](../make-tests.md).
 
 ## 6. Ask for the release
 
-Open **Releases**. The page lists what is still missing, each with a link: errors, entries that nobody approved, the report of the tests.
+Open the step **Release**. The page lists what is still missing, each with a link: errors, entries that nobody approved, the report of the tests.
 
 Press **Run the tests**. A Runtime of your company runs each case three times, and the report comes back to this page. You can leave it meanwhile. A case has failed? Its line says what was expected and what happened. Press **Propose a fix**, and the assistant looks for the cause and proposes a change. Or change the project yourself, or the case when it was wrong. Then run them again: nothing is proved before that.
 

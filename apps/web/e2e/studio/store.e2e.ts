@@ -85,7 +85,7 @@ test('a ready project: found by words and by area, looked at, and used as a proj
   await expect(page).toHaveURL(/\/store\/ready\/leave-request$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Leave request' })).toBeFocused()
   await expect(page.locator('[data-workflow-canvas]')).toBeVisible()
-  await expect(page.locator('[data-store-part="tests"] details')).toHaveCount(10)
+  await expect(page.locator('[data-store-part="tests"] details')).toHaveCount(11)
   const agent = page.locator('[data-store-fold="agent request-reader"]')
   await agent.locator('summary').click()
   await expect(agent.getByText(en('studio.store.agent.instructions'))).toBeVisible()

@@ -39,7 +39,7 @@ const entry = (page: Page, name: string) => page.locator(`[data-map-entry="${nam
 const row = (page: Page, name: string) => page.locator(`[data-map-row="${name}"]`)
 /** Another view of the project, by its tab. */
 async function goTo(page: Page, view: string): Promise<void> {
-  await page.getByRole('navigation', { name: en('studio.project.views.label') }).getByRole('link', { name: en(`studio.project.views.${view}`), exact: true }).click()
+  await page.locator(`[data-project-view="${view}"]`).click()
   await page.waitForURL(new RegExp(`/${view}$`))
 }
 const isAt = (page: Page, end: string) => expect(new URL(page.url()).pathname.endsWith(end), page.url()).toBe(true)

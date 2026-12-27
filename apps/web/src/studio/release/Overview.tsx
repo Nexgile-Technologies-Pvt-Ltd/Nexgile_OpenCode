@@ -1,9 +1,10 @@
 /** The next release of a project (STU-8): what it still needs, the request, the report of the tests, a release for tests only, and all releases so far. */
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { PackageModel } from '@nexgile/agent-spec/files'
 import { STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleasePage, type StudioReleaseState } from '@nexgile/platform-client'
 import { formatBytes } from '../../format'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, MoreButton, Problem } from '../changes/parts'
 import { useOlder } from '../changes/use-pages'
@@ -11,13 +12,15 @@ import { contentOf } from '../content-of'
 import type { StudioClient } from '../home-store'
 import type { TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
+import { studioProjectPath } from '../paths'
+import { AskCard, AskForm } from './AskCard'
+import { Cases } from './Cases'
 import { Needs, Warnings } from './Needs'
-import { Marks, Part, Refused, SUMMARY, useStep, WordsField } from './parts'
+import { Marks, Part, Refused, SUMMARY, useStep } from './parts'
 import type { ReleasesPlace } from './place'
 import { ProposeFix } from './ProposeFix'
 import { Report } from './Report'
 import { TestRuns } from './TestRuns'
-import { useUnsentText } from '../unsent'
 import { nameOf, stateWords } from './words'
 
 export interface ReleasesProps {
@@ -33,33 +36,6 @@ export interface ReleasesProps {
   onArrived(): void
   /** Says what the person just did. `holds`: for as long as the open release is in this state. When another person takes it further, the words go. */
   onSay(words: string, holds?: StudioReleaseState): void
-}
-
-/** The form of a request. A press sends one, also when the answer to it is lost. */
-function AskForm({ client, params, page, forTests, onAsked, onChanged }: Pick<ReleasesProps, 'client' | 'params'> & { page: StudioReleasePage; forTests: boolean; onAsked(release: StudioRelease, focus: TakeFocus): void; onChanged(): void }) {
-  const { t } = useTranslation()
-  const [words, setWords] = useUnsentText(`release.${forTests ? 'tests' : 'ask'}.${params.projectId}`)
-  const [isTouched, setTouched] = useState(false)
-  const once = useOnce()
-  const { busy, error, run } = useStep(onChanged)
-  const submit = () => {
-    setTouched(true)
-    if (words.trim() === '') return
-    void run('ask', async ({ focus }) => {
-      const body = { version: page.version, words, forTests }
-      const release = await once(body, (idempotencyKey) => client.call('studio.releases.ask', { params, body }, { idempotencyKey }))
-      setWords('')
-      onAsked(release, focus)
-    })
-  }
-  const Button = forTests ? SecondaryButton : PrimaryButton
-  return (
-    <form noValidate onSubmit={(event) => { event.preventDefault(); submit() }} className="flex min-w-0 flex-col gap-3" data-ask-form={forTests ? 'tests' : 'real'}>
-      <WordsField name={forTests ? 'tests' : 'ask'} label={t(forTests ? 'studio.releases.tests.why' : 'studio.releases.ask.why')} hint={t(forTests ? 'studio.releases.tests.whyHint' : 'studio.releases.ask.whyHint')} value={words} onChange={setWords} isMissing={isTouched && words.trim() === ''} disabled={busy !== null} />
-      <Refused error={error} />
-      <Button type="submit" disabled={busy !== null} className="w-fit">{t(busy ? 'studio.releases.ask.busy' : forTests ? 'studio.releases.tests.press' : 'studio.releases.ask.press')}</Button>
-    </form>
-  )
 }
 
 /** The file that `testRelease` wrote. It is read by the service, which works everything out again. */
@@ -127,14 +103,17 @@ function AllReleases({ client, params, first, next, hrefOf, onMove }: Pick<Relea
   )
 }
 
-export function Overview({ client, params, orgSlug, isPersonal, heading, hrefOf, onMove, onArrived, onChanged, onSay, page, list, onAsked }: ReleasesProps & {
+export function Overview({ client, params, orgSlug, isPersonal, heading, hrefOf, onMove, onArrived, onChanged, onSay, page, model, list, onAsked }: ReleasesProps & {
   page: StudioReleasePage
+  /** Of the newest version, which the page is about. */
+  model: PackageModel
   list: { releases: readonly StudioRelease[]; next: string | null }
   onAsked(release: StudioRelease, focus: TakeFocus): void
   /** Reads again what the page shows. */
   onChanged(): void
 }) {
   const { t } = useTranslation()
+  const id = useId()
   useEffect(onArrived, [onArrived])
   const { needs, needsForTests, package: named, open, report, may, before, version } = page
   const missing = needs.filter(({ ok, code }) => !ok && code !== 'key')
@@ -160,14 +139,17 @@ export function Overview({ client, params, orgSlug, isPersonal, heading, hrefOf,
           <ShellLink href={hrefOf({ release: one.id })} onClick={onMove} className={`${LINK} w-fit`} data-open-release={one.id}>{t(one.isOutdated ? 'studio.releases.openOld' : one.state === 'approved' ? 'studio.releases.openToSign' : 'studio.releases.openToReview')}</ShellLink>
         </div>
       ))}
-      <Part title={named ? t('studio.releases.next.title', { name: named.name, number: named.version, version }) : t('studio.releases.next.titleWithout', { version })} name="next">
-        {before && <p className="text-secondary">{t('studio.releases.next.before', { version: before.version, number: before.projectVersion })}</p>}
-        <Needs needs={needs} {...shared} warnings={<Warnings needs={needs} orgSlug={orgSlug} projectId={params.projectId} />} />
-        {!waits(false) && may.ask && (missing.length === 0
-          ? <AskForm client={client} params={params} page={page} forTests={false} onAsked={onAsked} onChanged={onChanged} />
-          : <p className="border-t border-border pt-3 text-label-sm font-medium" data-not-yet={missing.length}>{t('studio.releases.ask.notYet', { count: missing.length })}</p>)}
-        {!may.ask && <p className="text-secondary" data-may-not-ask="">{t('studio.releases.ask.notForRole')}</p>}
-      </Part>
+      <div className="release-next">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Cases report={report} model={model} testsHref={studioProjectPath(orgSlug, params.projectId, 'tests')} />
+          <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3" data-release-part="next">
+            <h3 id={id} className="text-title font-semibold">{t('studio.releases.next.heading')}</h3>
+            <p className="text-secondary wrap-anywhere">{named ? t('studio.releases.next.title', { name: named.name, number: named.version, version }) : t('studio.releases.next.titleWithout', { version })} {before && t('studio.releases.next.before', { version: before.version, number: before.projectVersion })}</p>
+            <Needs needs={needs} {...shared} places={isPersonal ? undefined : page.places} warnings={<Warnings needs={needs} orgSlug={orgSlug} projectId={params.projectId} />} />
+          </section>
+        </div>
+        <AskCard client={client} params={params} page={page} missing={missing.length} mayAsk={may.ask} isAsked={waits(false)} onAsked={onAsked} onChanged={onChanged} />
+      </div>
       <Part title={t('studio.releases.report.title')} name="report">
         <TestRuns client={client} params={params} orgSlug={orgSlug} page={page} mayRun={may.addReport} onSay={onSay} onChanged={onChanged} />
         {report ? <Report report={report} onAllow={may.allow ? allow : null} fix={may.addReport && <ProposeFix notPassed={report.notPassed} version={version} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} />} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}

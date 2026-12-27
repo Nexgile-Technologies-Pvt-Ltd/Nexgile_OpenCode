@@ -34,7 +34,7 @@ const view = (name: string) => en(`studio.project.views.${name}`)
 /** The title as a tab shows it: `parts`, and what the shell adds to each page. */
 const titled = (page: Page, org: TestOrg, ...parts: string[]) => expect(page).toHaveTitle([...parts, org.name, en('web.shell.productName')].join(' · '))
 async function goTo(page: Page, name: string): Promise<void> {
-  await page.getByRole('navigation', { name: en('studio.project.views.label') }).getByRole('link', { name: view(name), exact: true }).click()
+  await page.locator(`[data-project-view="${name}"]`).click()
 }
 /** A second workflow, so that a link can name one of them. */
 const SECOND = workflow('second-look', 'A second look', {
