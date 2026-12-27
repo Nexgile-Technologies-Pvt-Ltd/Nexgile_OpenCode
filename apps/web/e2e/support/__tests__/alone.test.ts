@@ -78,7 +78,8 @@ describe('alone', () => {
       // enough on the Intel Mac runner, where the worker took 0.6 s to start (waited 567 ms, Tests run 48886135542)
       await other.starting
       await new Promise((r) => setTimeout(r, 1_000))
-      expect(otherTests()).toEqual([])
+      // Its file is there for a moment at each look, every quarter of a second (`enterTest`)
+      expect(await until(() => otherTests().length === 0)).toBe(true)
       timingEnded = Date.now()
     }, { quietMs: 0 })
     leaveTest()
