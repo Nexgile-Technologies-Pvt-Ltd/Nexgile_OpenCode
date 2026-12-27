@@ -632,8 +632,8 @@
     },
     "cloud/audit-log": {
       "outcome": "pass",
-      "checked": "Owner and admins read it on the screen and by token, others are refused and recorded; filters, details, CSV and JSON Lines exports, their limits and the verification of the chain behave as the guide says; two sentences of the guide corrected",
-      "at": "2026-12-27T00:16:04.957Z"
+      "checked": "Screen, filters, details, exports and their limits, refusals and the chain as the guide says. New on 27 December: following the log from the first entry gave 31,906 entries without a gap or a double, wrong values refused, an auditor's own token stops with the right",
+      "at": "2026-12-27T22:22:50.673Z"
     },
     "cloud/security": {
       "outcome": "pass",
@@ -849,8 +849,8 @@
     },
     "cloud/setup": {
       "outcome": "pass",
-      "checked": "Checklist for owner and admin, step handed over by mail and taken back, wrong person, broken link, joining by domain, invitation that shows a spec, phone width",
-      "at": "2026-12-27T14:10:46.563Z"
+      "checked": "Checklist, step handed over and taken back, wrong person, broken link, joining by domain, phone. New on 27 December: five colleagues for one step and the sixth refused, I'm done with a note, 7 more days with a new link, the old link dead, a double press makes one",
+      "at": "2026-12-27T22:22:51.353Z"
     },
     "specs/product-forks": {
       "outcome": "pass",
@@ -918,9 +918,9 @@
     },
     "specs/spec-folders": {
       "outcome": "fixed",
-      "checked": "Folders by mouse, keyboard, drag, menu and several at once, for two people, viewer, phone and print, full index with search and depths; one wording repaired",
-      "commit": "408084b9e",
-      "at": "2026-12-27T21:00:32.194Z"
+      "checked": "Folders by mouse, keyboard, drag and menu, two people, viewer, phone, print, index. Set up folders with six structures, corner cases of the names, the agent's card with 45 parts, one file as Markdown, Word and PDF. Repaired: a wording, typed lines past the limit, two documents run together",
+      "commit": "8b9722061",
+      "at": "2026-12-27T22:22:52.221Z"
     },
     "cloud/directory": {
       "outcome": "fixed",
@@ -1143,6 +1143,7 @@
       "ai.policy.get",
       "ai.policy.put",
       "audit.export",
+      "audit.follow",
       "audit.list",
       "auth.callback",
       "auth.email.start",
@@ -1294,6 +1295,7 @@
       "orgs.restore",
       "orgs.setup.get",
       "orgs.setup.handovers.create",
+      "orgs.setup.handovers.extend",
       "orgs.setup.handovers.revoke",
       "orgs.specsWebSearch.get",
       "orgs.specsWebSearch.set",
@@ -1328,6 +1330,7 @@
       "secrets.workspace.list",
       "secrets.workspace.put",
       "setupHandovers.accept",
+      "setupHandovers.finish",
       "setupHandovers.lookup",
       "setupHandovers.mine",
       "skills.library.approve",
