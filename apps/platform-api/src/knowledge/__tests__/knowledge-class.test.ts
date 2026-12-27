@@ -204,7 +204,8 @@ describe('the ready and rejected hooks', () => {
   test('onRejected: the current version of an uploading file fails with upload_rejected; nothing is enqueued', async () => {
     const { tx, calls } = fakeTx({ ...base, version: uploading })
     await knowledgeObjectRejected(tx, object({ state: 'rejected' }))
-    expect(calls.map((c) => c.name)).toEqual(['knowledge.object_version', 'knowledge.upload_rejected'])
+    // the version lets go of the object, or it would be deleted with it and could not be tried again
+    expect(calls.map((c) => c.name)).toEqual(['knowledge.object_version', 'knowledge.upload_rejected', 'knowledge.detach_rejected_upload'])
     expect(calls[1]!.text).toContain("failed_reason = 'upload_rejected'")
   })
 })
