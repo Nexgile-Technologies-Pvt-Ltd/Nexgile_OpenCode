@@ -387,10 +387,12 @@
   [data-grouped-editor] [data-mode] svg {
     display: none;
   }
+  /* As wide as their words, so that the usual four are one line */
   [data-grouped-editor] [data-document-toolbar] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: flex;
   }
   [data-grouped-editor] [data-document-toolbar] button {
+    flex: 1 1 auto;
     gap: .2rem;
   }
 }
@@ -404,9 +406,6 @@
 @container spec (width < 19rem) {
   [data-grouped-editor] [data-mode] {
     padding-inline: .2rem;
-  }
-  [data-grouped-editor] [data-document-toolbar] {
-    grid-template-columns: 1fr 1fr;
   }
 }
 
