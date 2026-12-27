@@ -70,6 +70,7 @@ import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_C
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { keptAmong, keptNotes, noteFiles } from '../../knowledge/labels/kept.ts'
+import { askableSystems, systemsForPrompt, systemsOn } from '../../knowledge/systems/service.ts'
 import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
 import { todayOf } from '../../knowledge/validity/store.ts'
 import { trustOn } from '../../knowledge/trust/switch.ts'
@@ -164,7 +165,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -436,6 +437,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const securityFindings = tools && deps.toolFlag('specs.security_findings', { orgId: turn.orgId, userId: turn.userId })
   // AGT-8: the web while its kill switch is on (and the organisation's setting, read below)
   const webFlag = tools && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
+  // the organisation's other systems, while their kill switch is on
+  const systemsOnHere = tools && systemsOn(deps.toolFlag, turn.orgId, turn.userId)
   // BRN-4: before the transaction (it may ask GitHub, at most once per repository and 10 minutes)
   const scope = deps.personScope ? await deps.personScope({ orgId: turn.orgId, projectId: turn.projectId, userId: turn.userId }) : null
   const connection = await connectionOf(env, deps, turn)
@@ -660,6 +663,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // AGT-8: a person's turn searches the web while the kill switch and the organisation's setting are on (an
       // automation's run does not: its run is read by nobody, and nobody asked it to reach out)
       const webSearch = webFlag && chat.automationMessageId !== turn.messageId && (await orgWebSearchOn(tx)) ? 'on' : 'off'
+      // other systems of the organisation, for a person whose role is on the whole project (knowledge/systems/service.ts)
+      const systems = systemsOnHere && !narrow && chat.automationMessageId !== turn.messageId ? systemsForPrompt(await askableSystems(tx, project.id, Date.now())) : []
       // DSI-4: the agreed terms that occur in what the turn is about (a session that holds the chat: in what is new)
       const termLines = async (texts: string[], documentId: string | null) =>
         termsPromptLines(await promptTerms(tx, { flagEnabled: (key, who) => deps.toolFlag(key, who) }, { projectId: project.id, userId: turn.userId, documentId, texts }))
@@ -675,7 +680,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const partLines = parts ? agentChatPartLines(parts.map((a) => a.title)) : []
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
-        base: { ...base, webSearch, feedbackAvailable, securityFindingsAvailable: securityFindings && !narrow, goalsAvailable: base.goalsAvailable === true && !narrow },
+        base: { ...base, webSearch, systems, feedbackAvailable, securityFindingsAvailable: securityFindings && !narrow, goalsAvailable: base.goalsAvailable === true && !narrow },
         writes,
         writeLimits,
         questions,

@@ -38,7 +38,7 @@
  */
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
-import { answerJsonBlocks, escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LATER_RULE_WINS, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type RequirementsStandard, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentTrustLevel } from '@nexgile/spec-model';
+import { answerJsonBlocks, connectedSystemLines, escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LATER_RULE_WINS, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type RequirementsStandard, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentSystem, type SpecAgentTrustLevel } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
@@ -946,6 +946,8 @@ export interface AgentChatPromptInput {
    * without the tools says the agent could not search the web just now (`AGENT_CHAT_WEB_UNREACHABLE_LINE`).
    */
   webSearch?: 'on' | 'off';
+  /** The organisation's other systems that the agent may ask in this turn (`read_connected_system`). Only with `toolsAvailable`. */
+  systems?: readonly SpecAgentSystem[];
   /** AGT-8: the limits stated with the web's rules (default `AGENT_CHAT_WEB_LIMITS`). */
   webLimits?: AgentChatWebLimits;
   /**
@@ -1488,6 +1490,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.knowledgeAvailable && input.validityAvailable === true) lines.push(`- ${KNOWLEDGE_VALIDITY_RULES}`);
     if (input.knowledgeAvailable && input.trustAvailable === true) lines.push(`- ${KNOWLEDGE_TRUST_RULES}`);
     if (input.knowledgeAvailable && input.outlineAvailable === true) lines.push(`- ${LONG_KNOWLEDGE_FILE_RULES} In your answer, name the chapters of such a file that you did not read.`);
+    lines.push(...connectedSystemLines(input.systems ?? []));
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
     if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);

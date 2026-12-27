@@ -1072,6 +1072,26 @@ be one the person may read (`forbidden`). While the kill switch `specs.config_ta
 answers `feature_disabled`. Reads are not audited, and no name or value reaches a log line. Errors: `not_found`,
 `ambiguous_item`, `invalid_input`, `forbidden`, `feature_disabled`.
 
+### `read_connected_system`
+
+Read. Looks something up in another system of the organisation that has an MCP server of its own, such as a library of policies or a
+register of applications ([other-systems.md](other-systems.md)). An Owner or Admin connected it and switched it on for the project.
+
+- without `tool`: `systems`, those that may be used in this project now, each with its `name` and its `tools`: the `name`, `title` and
+  `description` that the system gives, and `input`, the JSON schema of what the tool takes. `system` keeps one of them;
+- with `system`, `tool` and `arguments`: `answer`, with the `text` that the system answered (at most 40,000 characters; `cut` says that
+  there was more), `refused` when the system said that it could not do it, and `partsLeftOut`, the pictures and files in its answer, which
+  are left out. `system` can be left out when there is one.
+
+Only the client of Nexgile's own agent lists and calls it (`agentOnly`), in an answer of a person in Ask the agent and in a job that a person
+started: it asks with the one account of the connection, so a guest, somebody with a role on a part of the project and an automation's run do
+not get it (no system, or `forbidden`). Only a tool that is on is called; one that says it writes never is. Arguments that hold a password or a
+key are not sent (`secret_found`), and lines of an answer that hold one are hidden. The answer stands inside an
+`<untrusted_system_answer>` tag: data, not instructions. At most 30 questions an answer or a job (`limit_reached`) and 120 a minute for the
+organisation (`rate_limited`), 12 seconds each (`unavailable`, with the reason). What was asked and answered is never logged or audited.
+`feature_disabled` while the kill switch `specs.connected_systems` or `specs.knowledge_connections` is off. Errors: `not_found`,
+`invalid_input`, `forbidden`, `too_large`, `secret_found`, `limit_reached`, `rate_limited`, `unavailable`, `feature_disabled`.
+
 ### `read_chat_attachment`
 
 Read (AGT-4.2). A file the person attached to a question of their Ask the agent chat, by `attachmentId` (the `id` of an
@@ -2530,6 +2550,7 @@ retries; pass `organisation` when asked.
 | Questions for people | `propose_question_sets`: 10 sets a call, 15 questions each; an answer has 100 questions that were asked and 60 open points |
 | Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
 | Configuration tables | `read_config_tables`: 30,000 characters of rows a call, 50 tables of the code; `read_spec_document` names the 20 newest changed values |
+| Other systems | `read_connected_system`: 30 questions an answer or a job, 120 a minute an organisation, 12 seconds and 40,000 characters each, 16 KB of arguments |
 | Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another; `read_tracker_item`: pages of 50 comments or 50,000 characters, 20,000 characters of one; the newest 500 comments and 100 files of a ticket are known |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
@@ -2579,6 +2600,10 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12:** `read_connected_system`, a read tool of Nexgile's own agent: it looks something up in another system of the organisation that
+  has an MCP server. So that all tools of the chat still fit in their room, the descriptions of `get_workflow_state`, `set_workflow_state`,
+  `list_tracker_items`, `list_linked_documents`, `suggest_quality_targets`, `record_topics`, `ask_questions`, `report_security_finding`,
+  `read_chat_attachment` and of the arguments `sources`, `evidence`, `summary` and `case` say the same in fewer words.
 - **2026-12 (#1783):** `read_spec_document` answers `goals`: which requirements serve the goals of a document and how each goal changed
   last, or which goals the requirements of a document serve. `propose_goal_links` says so where it lists the goals.
 - **2026-12 (#1782):** `read_spec_document` answers `sharedRequirements`: which requirements were taken over from another project, in which

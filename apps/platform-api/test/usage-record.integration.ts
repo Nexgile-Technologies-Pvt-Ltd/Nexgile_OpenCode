@@ -66,7 +66,7 @@ describe('usage.record', () => {
 
   test('caps: exactly the cap is kept, one more is refused with a log line and a metric; fractions, negatives, unknown meters refused', async () => {
     expect((await inA((tx) => recorder.record(tx, input({ quantity: 10_000_000 })))).recorded).toBe(true)
-    expect(await inA((tx) => recorder.record(tx, input({ quantity: 10_000_001 })))).toEqual({ recorded: false, reason: 'rejected', problem: 'over_cap' })
+    expect(await inA((tx) => recorder.record(tx, input({ quantity: 1_000_000_001 })))).toEqual({ recorded: false, reason: 'rejected', problem: 'over_cap' })
     expect((await inA((tx) => recorder.record(tx, input({ meter: 'runner.seconds', quantity: 3600 })))).recorded).toBe(true)
     expect(await inA((tx) => recorder.record(tx, input({ meter: 'runner.seconds', quantity: 3601 })))).toMatchObject({ problem: 'over_cap' })
     expect(await inA((tx) => recorder.record(tx, input({ quantity: 1.5 })))).toMatchObject({ problem: 'not_an_integer' })
@@ -127,9 +127,28 @@ describe('the AI-token sink', () => {
     await inA((tx) => sink(tiny as never, { orgId: A(), workspaceId: ws, runnerInstanceId: 'r-1', tx }))
     expect(((await w.t.admin`select meter from usage_events where idempotency_key like ${`runner-event:${tiny.id}:%`}`) as Array<{ meter: string }>).map((r) => r.meter)).toEqual(['ai.tokens.input'])
     // a turn over the cap is refused (logged), the others of the event are kept
-    const huge = { ...event, id: Bun.randomUUIDv7(), data: { ...event.data, inputTokens: 20_000_000 } }
+    const huge = { ...event, id: Bun.randomUUIDv7(), data: { ...event.data, inputTokens: 2_000_000_000 } }
     await inA((tx) => sink(huge as never, { orgId: A(), workspaceId: ws, runnerInstanceId: 'r-1', tx }))
     expect(((await w.t.admin`select meter from usage_events where idempotency_key like ${`runner-event:${huge.id}:%`} order by meter`) as Array<{ meter: string }>).map((r) => r.meter)).toEqual(['ai.cost_estimate_microusd', 'ai.tokens.output'])
+  })
+
+  test('a long turn of many requests counts in full: the conversation is read from the cache again by each of them', async () => {
+    const ws = await workspace(A())
+    const event = {
+      id: Bun.randomUUIDv7(),
+      type: 'usage.ai_tokens',
+      at: new Date(w.clock.now).toISOString(),
+      userId: ctx.members.A.editor.userId,
+      data: { model: 'deepseek-chat', connectionKind: 'byok', inputTokens: 310_000, outputTokens: 60_000, cacheReadTokens: 100 * 150_000, cacheCreationTokens: 0, costUsd: 0.09 },
+    }
+    await inA((tx) => usageRunnerEventSink(recorder)(event as never, { orgId: A(), workspaceId: ws, runnerInstanceId: 'r-1', tx }))
+    const rows = (await w.t.admin`select meter, quantity::int as q from usage_events where idempotency_key like ${`runner-event:${event.id}:%`} order by meter`) as Array<{ meter: string; q: number }>
+    expect(rows.map((r) => [r.meter, r.q])).toEqual([
+      ['ai.cost_estimate_microusd', 90000],
+      ['ai.tokens.cache_read', 15_000_000],
+      ['ai.tokens.input', 310_000],
+      ['ai.tokens.output', 60_000],
+    ])
   })
 })
 

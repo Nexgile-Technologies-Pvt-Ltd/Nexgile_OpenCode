@@ -12,7 +12,9 @@ describe('meters', () => {
     expect(quantityProblem('ai.tokens.input', 1.5)).toBe('not_an_integer')
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, '5', null]) expect(quantityProblem('ai.tokens.input', bad)).toBe('not_an_integer')
     expect(quantityProblem('ai.tokens.input', -1)).toBe('negative')
-    expect([quantityProblem('ai.tokens.input', 10_000_000), quantityProblem('ai.tokens.input', 10_000_001)]).toEqual([null, 'over_cap'])
+    expect([quantityProblem('ai.tokens.input', 1_000_000_000), quantityProblem('ai.tokens.input', 1_000_000_001)]).toEqual([null, 'over_cap'])
+    // one event is a whole turn: a long one sends a hundred requests, and each reads the conversation again
+    for (const meter of ['ai.tokens.input', 'ai.tokens.cache_read', 'ai.tokens.cache_creation'] as const) expect([meter, quantityProblem(meter, 100 * 180_000)]).toEqual([meter, null])
     expect([quantityProblem('runner.seconds', 3600), quantityProblem('runner.seconds', 3601)]).toEqual([null, 'over_cap'])
     expect(quantityProblem('members', 0)).toBeNull()
   })

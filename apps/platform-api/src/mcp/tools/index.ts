@@ -82,7 +82,7 @@ import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mc
 import { opensOnDemand, searchesAllCode } from '../../specs/agent-jobs/project-repositories.ts'
 import { CODE_RELEASES_FLAG } from '../../specs/releases/code.ts'
 import { turnHidesTool } from '../agent-turn.ts'
-import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, OPENED_FOR_A_TURN, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_PROGRAM_TOOLS, SPECS_STUDIO_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
+import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, OPENED_FOR_A_TURN, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_PROGRAM_TOOLS, SPECS_STUDIO_TOOLS, SPECS_TEST_AGENT_TOOLS, SYSTEM_TOOL } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
@@ -150,6 +150,7 @@ import { proposeWireframeTool, WIREFRAMES_OFF } from './propose-wireframe.ts'
 import { CONTRACTS_OFF, proposeContractTool } from './propose-contract.ts'
 import { ITEM_CHANGES_OFF, proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemChangesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
 import { readChatAttachmentTool } from './read-chat-attachment.ts'
+import { readConnectedSystemTool, SYSTEMS_OFF, systemToolsOn } from './connected-systems.ts'
 import { CONFIG_TABLES_OFF, configTablesToolOn, readConfigTablesTool } from './read-config-tables.ts'
 import { FRAMES_OFF, framesToolOn, readFramesTool } from './read-frames.ts'
 import { readCodeFileAsRulesTool, RULE_FILES_OFF, ruleFilesOn } from './read-code-file-as-rules.ts'
@@ -203,6 +204,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   readWireframeTool,
   readFramesTool,
   readConfigTablesTool,
+  readConnectedSystemTool,
   readChatAttachmentTool,
   listSkillsTool,
   listTermsTool,
@@ -368,6 +370,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const ticketOff = (name: string) => (name === 'read_tracker_item' || name === 'read_ticket_file') && !ticketToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // DSI-5: the frames in Figma only while their kill switch is on
   const framesOff = (name: string) => name === 'read_frames' && !framesToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // the organisation's other systems (docs/specs/other-systems.md) only while their kill switch is on
+  const systemsOff = (name: string) => name === SYSTEM_TOOL && !systemToolsOn(deps, ctx, ctx.agentTurn?.orgId ?? ctx.agentJob?.orgId)
   // DBR-2: configuration tables only while their kill switch is on
   const configTablesOff = (name: string) => name === 'read_config_tables' && !configTablesToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-1: the demands of a tender only while their kill switch is on
@@ -404,7 +408,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const outsidePart = (name: string) => ctx.agentTurn?.areas === true && !AREA_TOOLS.has(name)
   // CIX-8: processes and decision tables in words only while their kill switch is on
   const ruleFilesOff = (name: string) => name === 'read_code_file_as_rules' && !ruleFilesOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !testLinksOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !testLinksOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -463,6 +467,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                 ? TICKET_COMMENTS_OFF
                                 : framesOff(name)
                                 ? FRAMES_OFF
+                                : systemsOff(name)
+                                ? SYSTEMS_OFF
                                 : configTablesOff(name)
                                 ? CONFIG_TABLES_OFF
                                 : parityOff(name)

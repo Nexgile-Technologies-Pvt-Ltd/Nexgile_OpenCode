@@ -405,7 +405,7 @@ them in dependency order and waits for each health check before the services tha
 | `fake-gitlab` | `bun --watch infra/dev/fake-gitlab/server.ts`, only with `--gitlab=fake` | 4111 (HTTPS) | `GET /healthz` over TLS on 127.0.0.1 | off by default (RUN-19) |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
 | `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange, tokens of their own per sign-in, refresh with rotation, RFC 7009 revocation at `/revoke`) and `GET /api/search` for API sources, for source sign-ins; `--token-lifetime <s>` (default 3600). Tests read one sign-in's counts, never a token, at `GET /_dev/sign-in?state=…` and shorten its tokens' lifetime with `POST` there before Approve | 4130 | `GET /healthz` | always on (WEB-16) |
-| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, a made-up Slack, two made-up Confluences, two made-up Jiras, two made-up GitHubs and two made-up GitLabs with issues ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
+| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, a made-up Slack, two made-up Confluences, two made-up Jiras, two made-up GitHubs, two made-up GitLabs with issues and a library of policies with an MCP server ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
 | `fake-azure-devops` | `bun --watch infra/dev/fake-azure-devops.ts --port 4141`: a made-up Azure DevOps organisation and the Microsoft tenant that signs in to it ([Fake Azure DevOps](#fake-azure-devops)) | 4141 | `GET /healthz` | always on (RPO-3) |
 | `fake-bitbucket` | `bun --watch infra/dev/fake-bitbucket.ts --port 4142`: a made-up workspace of Bitbucket Cloud and a made-up Data Center server ([Fake Bitbucket](#fake-bitbucket)) | 4142 | `GET /healthz` | always on (RPO-4) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
@@ -844,7 +844,7 @@ The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`
 
 ## Fake document systems
 
-`infra/dev/fake-documents.ts` (port 4140) answers as fourteen systems that hold made-up documents, tickets and designs, for the
+`infra/dev/fake-documents.ts` (port 4140) answers as fifteen systems that hold made-up documents, tickets and designs, for the
 connections of the stories SRC-2, SRC-12, SRC-13, JSY-1 and DSI-5, and for publishing approved specs (SRC-17): a Microsoft tenant with SharePoint sites (`login.microsoftonline.com`,
 `graph.microsoft.com`, `fabrikam.sharepoint.com`), a Confluence and a Jira in Atlassian's cloud
 (`fabrikam.atlassian.net`, `api.atlassian.com`), a Confluence Data Center (`confluence.fabrikam.test`), a Jira Data
@@ -958,6 +958,12 @@ curl -d '{"channel":"Shop/Decisions","id":"<id>","delete":true}' http://127.0.0.
 curl -d '{"team":"Shop","leave":["viewer@acme.test"]}' http://127.0.0.1:4140/_dev/teams
 curl -d '{"channel":"Shop/Prices","kind":"private","join":["owner@acme.test"],"app":"<client id>"}' http://127.0.0.1:4140/_dev/teamschannel
 curl -d '{"channel":"Shop/Prices","removeApp":"<client id>"}' http://127.0.0.1:4140/_dev/teamschannel
+# the library of policies, whose MCP server is asked and never copied: another token, one taken back, a policy, which tools it has; the
+# answer says what was asked there
+curl -d '{"token":"made-up-second-token"}' http://127.0.0.1:4140/_dev/policies
+curl -d '{"revoke":"made-up-second-token"}' http://127.0.0.1:4140/_dev/policies
+curl -d '{"policy":{"id":"POL-40","title":"Bicycles","text":"A bicycle is locked."}}' http://127.0.0.1:4140/_dev/policies
+curl -d '{"tools":["search","read_document"]}' http://127.0.0.1:4140/_dev/policies
 # the next request for a file waits, is refused with 429, or is cut off
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"slow","ms":5000}}' http://127.0.0.1:4140/_dev/fail
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"status","status":429,"retryAfter":120}}' http://127.0.0.1:4140/_dev/fail

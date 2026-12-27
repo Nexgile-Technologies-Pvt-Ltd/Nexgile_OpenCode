@@ -83,6 +83,7 @@ import { createUploads, updateFile as updateKnowledgeFile } from '../src/knowled
 import { createFolder as createKnowledgeFolder } from '../src/knowledge/folders.ts'
 import { createLink } from '../src/knowledge/links.ts'
 import { insertConnection as insertDocumentConnection } from '../src/knowledge/connections/store.ts'
+import { setSystem, storeTools } from '../src/knowledge/systems/store.ts'
 import { markDue, storePublishing } from '../src/specs/publishing/store.ts'
 import { insertTarget as insertPublishTarget } from '../src/specs/publishing/target-store.ts'
 import { insertTracker } from '../src/trackers/store.ts'
@@ -3076,6 +3077,31 @@ function documentConnectionFixture(more: { query?: Record<string, string>; body?
   }
 }
 
+/** A system with an MCP server that A connected, with a tool, and A's project whose agent may ask there. */
+function connectedSystemFixture(more: (c: { id: string }) => { params?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [p, id] = [await aSpecProject(ctx), Bun.randomUUIDv7()]
+      const made = { name: `a-secret-system-${++n}`, address: `https://a-secret-system-${n}.test/mcp`, token: `a-secret-mcp-token-${n}`, tool: `a_secret_tool_${n}`, title: `A secret tool ${n}` }
+      await ctx.world.t.db.withOrg(
+        A(ctx),
+        async (tx) => {
+          await insertDocumentConnection(tx, (t, c, plain) => ctx.world.deps.keys.encryptForOrg(t, c, plain), {
+            id, kind: 'mcp', name: made.name, credential: { token: made.token }, expiresAt: null, problem: null, checkedAt: new Date(ctx.world.clock.now), createdBy: ctx.members.A.owner.userId,
+            config: { address: made.address, credential: 'token', places: [] },
+          })
+          await storeTools(tx, id, [{ name: made.tool, title: made.title, description: null, inputSchema: { type: 'object' }, does: 'reads' }], true)
+          await setSystem(tx, p.projectId, id, true)
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const { params, ...rest } = more({ id })
+      const input = (orgId: string) => ({ params: { orgId, projectId: p.projectId, ...params }, ...rest })
+      return { input: input(A(ctx)), ids: [...p.ids, id, ...Object.values(made)], mixed: input(B(ctx)) }
+    },
+  }
+}
+
 /** SRC-3.2: a source of A's connection that is copied, with a chosen place, a filter and the numbers of another one, all secret. */
 function startedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
   return {
@@ -5761,6 +5787,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.heldTexts.decide': restrictedFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { ids: [r.textId], choice: 'cancel' } })),
   'specs.documentMarks.get': restrictedFixture((r, ctx) => ({ params: { orgId: A(ctx), documentId: r.documentId } })),
   'specs.documentMarks.remove': restrictedFixture((r, ctx) => ({ params: { orgId: A(ctx), documentId: r.documentId }, body: { mark: r.mark, reason: 'Checked by B' } })),
+  'specs.systems.get': connectedSystemFixture(),
+  'specs.systems.set': connectedSystemFixture((c) => ({ params: { connectionId: c.id }, body: { on: false } })),
   'specs.figma.get': figmaFixture(),
   'specs.figma.update': figmaFixture(() => ({ body: { readyOnly: true } })),
   'specs.figma.addFile': figmaFixture((f) => ({ body: { connectionId: f.connectionId, link: 'https://www.figma.com/design/another/x' } })),

@@ -103,6 +103,7 @@ export const FLAG_KEYS = [
   'specs.tracker_comments',
   'specs.agent_tracker_items',
   'specs.figma_frames',
+  'specs.connected_systems',
   'specs.config_tables',
   'specs.unused_code',
   'specs.job_plans',

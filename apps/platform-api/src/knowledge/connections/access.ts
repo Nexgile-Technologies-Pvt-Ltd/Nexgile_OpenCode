@@ -67,6 +67,7 @@ const SERVICE_ACCOUNT = /@serviceaccount\.atlassian\.com$/i
 export function isOwnAccount(kind: KnowledgeConnectionKind, credential: ConnectionCredential): boolean | null {
   if (kind === 'sharepoint' || kind === 'google_drive' || kind === 'relay' || isChatKind(kind)) return false
   if (kind === 'figma') return true
+  if ('open' in credential) return false
   if (kind === 'azure_devops' && !('token' in credential)) return false
   if (!isCloud(kind)) return null
   return 'email' in credential && credential.email !== undefined && !SERVICE_ACCOUNT.test(credential.email)

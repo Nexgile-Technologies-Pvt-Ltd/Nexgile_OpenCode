@@ -89,13 +89,13 @@ const Paths = z
   .array(OneLine(WORKFLOW_STATE_LIMITS.pathChars))
   .max(WORKFLOW_STATE_LIMITS.pathsPerEntry)
   .optional()
-  .describe('Its folders or files (owner/name//path when the project has several repositories)')
+  .describe('Its folders or files (owner/name//path with several repositories)')
 
 export const ProductArea = z.strictObject({
   name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe('As people say it'),
   answer: z.enum(PRODUCT_AREA_ANSWERS).describe('What the person said happens with it; replaced: it is being replaced; unknown: they do not know yet'),
   paths: Paths,
-  lastChanged: Day.optional().describe('The day its code was last changed (get_code_coverage with lastChanged says it), such as 2024-03-18'),
+  lastChanged: Day.optional().describe('The day its code was last changed (get_code_coverage: lastChanged), such as 2024-03-18'),
   document: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("The name of its folder in the feature tree: the area's feature document, once proposed"),
 })
 export type ProductArea = z.infer<typeof ProductArea>
@@ -174,12 +174,12 @@ export const ReverseEngineeringScope = z.strictObject({
     .describe('What the project already covers, by the names of its documents'),
   leftOut: z.array(ReverseEngineeringLeftOut).max(WORKFLOW_STATE_LIMITS.areas).optional().describe('What the run leaves out: areas for a later run, and what no run analyses'),
   budgetUsd: z.number().min(0).max(1000).optional().describe("The run's estimated cost in US dollars, from the scope's file counts"),
-  confirmed: z.boolean().describe('True once the person confirmed the scope (cooperative), or the run settled it (autonomous)'),
+  confirmed: z.boolean().describe('True once the person confirmed the scope, or an autonomous run settled it'),
 })
 export type ReverseEngineeringScope = z.infer<typeof ReverseEngineeringScope>
 
 export const ReverseEngineeringFeature = z.strictObject({
-  name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The feature's name: the name of its feature document (its title in lower case with dashes, such as billing-and-plans), which its design document's name starts with"),
+  name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The name of its feature document (its title in lower case with dashes, such as billing-and-plans); its design document's name starts with it"),
   parent: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe('The name of the feature it belongs under in the tree; none for a top-level feature'),
   paths: Paths,
   step: z.enum(REVERSE_ENGINEERING_FEATURE_STEPS),
@@ -222,7 +222,7 @@ export const ReverseEngineeringState = z
     step: z.enum(REVERSE_ENGINEERING_STEPS),
     mode: z.enum(REVERSE_ENGINEERING_MODES).optional().describe('cooperative (the person confirms the scope and the feature tree) or autonomous (no cards; questions become comments)'),
     scope: ReverseEngineeringScope.optional(),
-    featureTreeConfirmed: z.boolean().optional().describe('True once the person confirmed the feature tree (cooperative), or the run settled it (autonomous)'),
+    featureTreeConfirmed: z.boolean().optional().describe('True once the person confirmed the feature tree, or an autonomous run settled it'),
     features: z
       .array(ReverseEngineeringFeature)
       .max(WORKFLOW_STATE_LIMITS.features)

@@ -36,8 +36,8 @@ const asked = (id: GuideId): string[] => [...new Set<string>(KNOWLEDGE_CONNECTIO
 describe('the rights in the code, the form and the guides', () => {
   test('each guide names every right the code asks for, and none that it does not ask for', () => {
     for (const id of SYSTEMS) expect({ id, permissions: permissionsOf(guide(id).blocks).sort() }).toEqual({ id, permissions: asked(id) })
-    // the comparison sees something: each guide has its table, but for the relay's: its file says what it reads (SRC-10)
-    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 0, 4, 3, 3, 2, 3, 6, 4])
+    // the comparison sees something: each guide has its table, but for the relay's, whose file says what it reads (SRC-10), and that of an MCP server, which has tools and no rights
+    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 0, 4, 3, 3, 2, 3, 6, 4, 0])
   })
 
   test('what only copied permissions need stands apart, in the guides and in the form (SRC-6.3)', () => {
@@ -149,7 +149,7 @@ describe('the texts', () => {
   test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
     for (const id of ACCOUNTS) {
       const { title, blocks } = guide(id)
-      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|GitHub Issues|GitLab Issues|Figma|Slack|Microsoft Teams|your own network) to Nexgile Specs|(?:GitLab|Azure DevOps|Bitbucket|a Bitbucket Data Center server|another Git server|a Git server in your own network) to Nexgile)$/)
+      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|GitHub Issues|GitLab Issues|Figma|Slack|Microsoft Teams|your own network|another system over MCP) to Nexgile Specs|(?:GitLab|Azure DevOps|Bitbucket|a Bitbucket Data Center server|another Git server|a Git server in your own network) to Nexgile)$/)
       const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
       for (const wanted of ['What the check does', 'What Nexgile keeps, and for how long', 'How to stop it', 'For your firewall and your logs']) expect(headings).toContain(wanted)
       const text = source(id)

@@ -37,6 +37,7 @@ import { githubClient, repositoriesOf, repositoryNamed } from '../../trackers/gi
 import { GITHUB_WRITER_PERMISSION, githubWriter } from '../../trackers/github/writer.ts'
 import { gitlabClient, projectNamed as gitlabProjectNamed, projectsOf as gitlabProjectsOf } from '../../trackers/gitlab/client.ts'
 import { TrackerError } from '../../trackers/errors.ts'
+import { type FoundTool, toolsOf } from '../systems/client.ts'
 import { PAGE_STATE } from '../connectors/confluence-reader.ts'
 import { DRIVE_FIELDS, driveOf, membersAddress, permissionsAddress } from './google-drives.ts'
 import { ATLASSIAN_API_HOST, ConnectionProblem, findsPlaces, SLACK_WORKSPACE_ADDRESS, type StoredPlace } from './kinds.ts'
@@ -63,6 +64,8 @@ export interface CheckResult {
   readsStates?: boolean
   /** DSI-5, Figma: `ConnectionConfig.makesWebhooks`. */
   makesWebhooks?: boolean
+  /** An MCP server: what it can do. */
+  tools?: FoundTool[]
 }
 type Found = Omit<CheckResult, 'problem'>
 
@@ -598,6 +601,13 @@ async function checkTeams(session: ConnectionSession): Promise<Found> {
   return { places: [], missingRights: [], excessRights: session.granted() ?? [] }
 }
 
+// ── MCP ──────────────────────────────────────────────────────────────────────
+
+const MCP_CHECK_MS = 20_000
+
+/** Whether it speaks MCP, lets the account in and says what it can do. Which of that the agent may use is an Admin's to say. */
+const checkMcp = async (session: ConnectionSession): Promise<Found> => ({ places: [], missingRights: [], excessRights: [], tools: await toolsOf(session, AbortSignal.timeout(MCP_CHECK_MS)) })
+
 function foundBy(session: ConnectionSession): Promise<Found> {
   if (session.kind === 'sharepoint') return checkSharePoint(session)
   if (session.kind === 'google_drive') return checkGoogleDrive(session)
@@ -610,6 +620,7 @@ function foundBy(session: ConnectionSession): Promise<Found> {
   if (session.kind === 'azure_devops') return checkAzureDevOps(session)
   if (session.kind === 'github_issues') return checkGitHub(session)
   if (session.kind === 'gitlab_issues') return checkGitLab(session)
+  if (session.kind === 'mcp') return checkMcp(session)
   return isTrackerKind(session.kind) ? checkJira(session) : checkConfluence(session)
 }
 

@@ -16,6 +16,7 @@
 .spec-row .chat-note { flex: 1 1 14rem; }
 .spec-places { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .625rem; font-size: var(--fs-label); line-height: 1.375rem; }
 .spec-places > p { flex: 1 0 100%; font-weight: 600; }
+.spec-places .chat-tool[aria-pressed='true'] { border-color: var(--area); background: var(--tint); color: var(--area); font-weight: 600; }
 .spec-copying { display: grid; gap: .375rem; }
 .spec-copying li { display: flex; align-items: center; gap: .5rem; font-size: var(--fs-label); line-height: 1.375rem; }
 .spec-copying small { color: var(--text-secondary); font-size: var(--fs-label-sm); }

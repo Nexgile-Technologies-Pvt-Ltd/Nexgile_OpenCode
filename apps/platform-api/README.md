@@ -5937,6 +5937,25 @@ requirement. Nexgile only reads in Figma, but for the webhook that it makes ther
   browser `apps/web/e2e/specs/specs-figma-frames.e2e.ts`. `test/fakes/fake-figma.ts` answers in Figma's published shapes
   (`test/fake-documents-shapes.test.ts`).
 
+## Other systems, over MCP
+
+`src/knowledge/systems`, migration `0401_connected_systems.sql`: a system of the customer's that has an MCP server, which a project's agent asks
+when it needs to. Nothing is copied. For people: [docs/specs/other-systems.md](../../docs/specs/other-systems.md); for their IT:
+[docs/specs/connect-mcp.md](../../docs/specs/connect-mcp.md).
+
+- **The connection** is a row of `knowledge_connections` of the kind `mcp` (`knowledge/connections/`), with the whole address of the server, the token of
+  one account that is encrypted with the organisation's key (or nothing, for a server that asks for none), and no places. A check signs in and stores the
+  server's tools (`knowledge_connection_tools`, `store.ts`): the ones that only read are on at first, one that says nothing about itself or comes later is
+  off until an Admin turns it on, and one that writes can never be on, neither in the service nor in the table.
+- **The project** (`project_connected_systems`; `specs.systems.*` in `routes.ts`) says which systems its agent may ask. Switching one on needs
+  `knowledge.connect`, as everybody who asks the agent there gets what the connection's account sees.
+- **The agent** has the MCP tool `read_connected_system` (`mcp/tools/connected-systems.ts`): without a tool's name it lists the systems and their tools, with one it
+  asks. `client.ts` speaks MCP over HTTP through the guarded fetch of the connections, with the limits of `SYSTEM_LIMITS`. A question that holds a secret
+  is not sent, and one in an answer is hidden. Guests, people with a role on a part of a project, and the runs of automations have no such tool.
+- **Kill switch** `specs.connected_systems` (default on). Audit: `specs.systems.changed`, the `specs.knowledge.connection_*` of the connection, and `mcp.tool_called`.
+- **Tests**: `knowledge/__tests__/connected-systems.integration.ts` and `knowledge/systems/client.test.ts` against `test/fakes/fake-mcp.ts`, and in the browser
+  `apps/web/e2e/specs/specs-other-systems.e2e.ts`.
+
 ## Publishing approved specs
 
 SRC-17 (#920): `src/specs/publishing`, migration `0285_publishing.sql`. The approved version of a spec as pages in one space of Confluence, or as

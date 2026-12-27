@@ -7,6 +7,7 @@
  *   than reading by name, the credential's kind and end (never the credential), and how many files came through it.
  * - A relay in the company's own network (SRC-10): when it was heard of, its version, what waits for it, what it turned down
  *   by its own file, and the code that pairs it.
+ * - Any other system with an MCP server: what its server can do, and which of it the agent may use (`ConnectionToolsDialog.tsx`).
  * - Who looks after it (SRC-9): they are told before its access ends, and each Owner and Admin can say that they do now.
  * - Check now, change, replace the credential, pause, resume and remove. One action of a card runs at a time.
  * - While the kill switch `specs.knowledge_connections` is off, the page says so and only pausing and removing work.
@@ -45,9 +46,10 @@ import { ConnectionDaysDialog, hasColumns } from './ConnectionDaysDialog'
 import { ConnectionOwnerDialog } from './ConnectionOwnerDialog'
 import { ConnectionPairDialog } from './ConnectionPairDialog'
 import { ConnectionStatesDialog, hasStates } from './ConnectionStatesDialog'
+import { ConnectionToolsDialog } from './ConnectionToolsDialog'
 import { PublishTargets } from './PublishTargets'
 
-type Dialog = { kind: 'connect'; of?: KnowledgeConnectionKind } | { kind: 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'remove'; connection: KnowledgeConnection }
+type Dialog = { kind: 'connect'; of?: KnowledgeConnectionKind } | { kind: 'tools'; connection: KnowledgeConnection; isNew?: boolean } | { kind: 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'remove'; connection: KnowledgeConnection }
 
 const byName = (a: KnowledgeConnection, b: KnowledgeConnection) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 
@@ -64,6 +66,7 @@ export default function ConnectionsPage() {
   const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, org.orgId)
   const daysOn = useFlag(KNOWLEDGE_VALIDITY_FLAG, org.orgId)
   const ownersOn = useFlag(KNOWLEDGE_OWNERS_FLAG, org.orgId)
+  const systemsOn = useFlag('specs.connected_systems', org.orgId)
   const careOn = useFlag('specs.knowledge_connection_care', org.orgId)
   const { session } = useSession()
   const [snapshot, list] = usePagedList<KnowledgeConnection>(`connections:${org.orgId}`, async () => ({
@@ -145,7 +148,7 @@ export default function ConnectionsPage() {
   }
 
   function act(connection: KnowledgeConnection, action: CardAction) {
-    if (action === 'edit' || action === 'states' || action === 'days' || action === 'owner' || action === 'credential' || action === 'code' || action === 'remove') open({ kind: action, connection })
+    if (action === 'edit' || action === 'tools' || action === 'states' || action === 'days' || action === 'owner' || action === 'credential' || action === 'code' || action === 'remove') open({ kind: action, connection })
     else void run(connection, action)
   }
 
@@ -161,6 +164,7 @@ export default function ConnectionsPage() {
       </div>
       {!enabled && <Notice tone="info">{t('web.settings.connections.off')}</Notice>}
       {enabled && !relaysOn && snapshot.items.some(c => c.kind === 'relay') && <Notice tone="info"><span data-relays-off="">{t('web.settings.connections.relay.off')}</span></Notice>}
+      {enabled && !systemsOn && snapshot.items.some(c => c.kind === 'mcp') && <Notice tone="info"><span data-systems-off="">{t('web.settings.connections.mcp.switchedOff')}</span></Notice>}
       {notice && <div ref={told} tabIndex={-1} className="outline-none"><Notice tone="info">{notice}</Notice></div>}
       {orphan && <ProblemNotice problem={problem.problem} />}
       {snapshot.status === 'loading' && snapshot.items.length === 0 && <SettingsLoading />}
@@ -187,7 +191,7 @@ export default function ConnectionsPage() {
             locale={i18n.language || 'en'}
             now={serverNow()}
             running={running?.id === connection.id ? running.action : null}
-            enabled={connection.kind === 'relay' ? relaysOn : enabled}
+            enabled={connection.kind === 'relay' ? relaysOn : connection.kind === 'mcp' ? enabled && systemsOn : enabled}
             states={statesOn && hasStates(connection.kind)}
             days={daysOn && hasColumns(connection.kind)}
             owner={ownersOn && hasColumns(connection.kind)}
@@ -214,6 +218,11 @@ export default function ConnectionsPage() {
               list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort(byName))
               return setDialog({ kind: 'code', connection })
             }
+            // what the agent may do there is known only now
+            if (connection.tools?.some(tool => tool.does !== 'writes')) {
+              list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort(byName))
+              return setDialog({ kind: 'tools', connection, isNew: true })
+            }
             keep(connection, t(connection.state === 'ok' ? 'web.settings.connections.connected' : 'web.settings.connections.connectedFailing', { name: connection.name }))
           }}
         />
@@ -226,6 +235,17 @@ export default function ConnectionsPage() {
           onSaved={(connection) => {
             close()
             keep(connection, t('web.settings.connections.saved', { name: connection.name }))
+          }}
+        />
+      )}
+      {dialog?.kind === 'tools' && (
+        <ConnectionToolsDialog
+          connection={dialog.connection}
+          isNew={dialog.isNew}
+          onClose={close}
+          onSaved={(connection) => {
+            close()
+            keep(connection, t(dialog.isNew ? 'web.settings.connections.mcp.connected' : 'web.settings.connections.saved', { name: connection.name }))
           }}
         />
       )}

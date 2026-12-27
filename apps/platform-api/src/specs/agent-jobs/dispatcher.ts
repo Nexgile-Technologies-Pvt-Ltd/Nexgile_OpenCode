@@ -46,6 +46,7 @@ import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeIn
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { keptAmong, noteFiles } from '../../knowledge/labels/kept.ts'
 import { modelOfConnection } from '../../knowledge/labels/model.ts'
+import { askableSystems, systemsForPrompt, systemsOn } from '../../knowledge/systems/service.ts'
 import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
 import { trustOn } from '../../knowledge/trust/switch.ts'
 import { validityOn } from '../../knowledge/validity/switch.ts'
@@ -82,6 +83,7 @@ import {
   type FinishInput,
   type RunnerQuestions,
 } from './service.ts'
+import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import { RESTRICTED_FLAG } from '../restricted/switch.ts'
 import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
@@ -520,6 +522,15 @@ async function namesOpenPoints(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, w
   return openPointsOn(env.openPoints, who.orgId, who.userId) && env.flagEnabled('specs.knowledge', who) && (await hasReadableKnowledge(tx, job.requestedBy, job.projectId))
 }
 
+/** The organisation's other systems that a job may ask: one that a person started who has a role on the whole project (knowledge/systems/service.ts). */
+async function systemsOfJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow): Promise<Array<{ name: string; tools: string[] }>> {
+  if (job.source !== 'person' || !job.requestedBy || !systemsOn(env.flagEnabled, tx.orgId, job.requestedBy)) return []
+  const project = await findLiveProject(tx, job.projectId)
+  if (!project) return []
+  const { role, areas, guest } = await allowedSpecsActions(tx, { userId: job.requestedBy }, project)
+  return role && !areas && !guest ? systemsForPrompt(await askableSystems(tx, project.id, Date.now())) : []
+}
+
 /**
  * KB-1.2: the Specs read tools a job's kind may give its turn: the organisation's slug and the project's key, and
  * whether the knowledge tools answer. Null without an MCP address or a person who asked, or while
@@ -532,7 +543,8 @@ async function specsToolsOf(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow): Pro
   const [names] = await tx.named('specs.agent_jobs.tools_names')<{ key: string; orgSlug: string }>`
     select p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${job.projectId}`
   if (!names?.key || !names.orgSlug) return null
-  return { organisation: names.orgSlug, project: names.key, knowledge: env.flagEnabled('specs.knowledge', who), outline: env.flagEnabled(KNOWLEDGE_OUTLINE_FLAG, who), validity: validityOn(tx.orgId), trust: trustOn(tx.orgId) }
+  const systems = await systemsOfJob(env, tx, job)
+  return { ...(systems.length > 0 ? { systems } : {}), organisation: names.orgSlug, project: names.key, knowledge: env.flagEnabled('specs.knowledge', who), outline: env.flagEnabled(KNOWLEDGE_OUTLINE_FLAG, who), validity: validityOn(tx.orgId), trust: trustOn(tx.orgId) }
 }
 
 /**

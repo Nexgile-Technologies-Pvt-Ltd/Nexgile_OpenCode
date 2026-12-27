@@ -1159,6 +1159,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.suggestions.reject` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.withdraw` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.write` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/written) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
+| `specs.systems.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/connected-systems) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SRC |
+| `specs.systems.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/connected-systems/:connectionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC |
 | `specs.templates.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
@@ -2302,6 +2304,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | How often one field of a ticket is put right that something there changes back | field of a ticket | 5 | 1 hour | the value from there stays, and the work item says so | JSY-2 |
 | Labels of the rule by which new tickets become work items | copied project of a tracker | 20 | — | 400 `validation_failed` | JSY-2 |
 | Tickets that are being made of work items | copied project of a tracker | 200 | 1 day | 409 `conflict` with `reason: too_many`; made ones do not count | JSY-2 |
+| Questions of an agent to a project's connected systems with an MCP server | answer or job | 30 | 1 hour | the tool says that the agent goes on with what it has | SRC |
+| Questions of agents to an organisation's connected systems with an MCP server | organisation | 120 | 1 min | the tool says to go on without it, or to try again in a minute | SRC |
+| What one answer of such a system gives the agent | question | 40,000 characters | — | the rest is left out, and the answer says so | SRC |
 | Places that an organisation publishes specs to | organisation | 10 | — | 422 `limit_reached` (`details.limit`: `publish_targets`) | SRC-17 |
 | Places to publish to that are added or checked, and credentials changed, refused ones included | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-17 |
 | Spaces of a Confluence that a credential for publishing may see: each is asked whether it could write there | place to publish to | 500 | — | the credential is refused (`too_many_places`) | SRC-17 |

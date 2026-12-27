@@ -36,6 +36,9 @@
  * - Microsoft Teams (SRC-13): the app of the customer's bot, signed in to Graph as SharePoint's is. Its rights are given in each team,
  *   so no token names them. One thing is asked of Microsoft's Bot Connector: which team in Graph a team in a message is.
  *
+ * - An MCP server: the token of one account, in the header that the server asks for, or none where anybody may read. What is said to it
+ *   is the MCP client's (../systems/client.ts).
+ *
  * What goes wrong is a `ConnectionProblem`: a word and our own sentence, never the answer's text, which can hold names.
  * The credential is in no message, and nothing here logs.
  */
@@ -286,6 +289,8 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const allowHost = (host: string) => mayCall(kind, config, host)
   const agent = userAgentOf(opts.version)
   const azure = kind === 'azure_devops'
+  /** The header that a token of its own goes in. */
+  const signedIn = kind === 'figma' ? 'x-figma-token' : kind === 'mcp' && 'token' in credential && credential.header ? credential.header.toLowerCase() : 'authorization'
   const azureRefused = () => new ConnectionProblem('credential_refused', 'token' in credential ? 'Azure DevOps refused the token.' : 'Azure DevOps refused the app. It is not a user of the organisation, or was removed from it.')
   /** One call as it leaves, signed by `signature` unless that is null. */
   const send = async (address: string, init: SessionRequest, signature: string | null): Promise<SafeResponse> => {
@@ -295,7 +300,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
         ...opts.rules,
         ...init,
         // Azure DevOps then refuses a call that is not signed in, and shows no page to sign in on
-        headers: { accept: 'application/json', ...init.headers, 'user-agent': agent, ...(kind === 'notion' ? { 'notion-version': NOTION_VERSION } : {}), ...(azure ? { 'x-tfs-fedauthredirect': 'Suppress' } : {}), ...(signature ? { [kind === 'figma' ? 'x-figma-token' : 'authorization']: signature } : {}) },
+        headers: { accept: 'application/json', ...init.headers, 'user-agent': agent, ...(kind === 'notion' ? { 'notion-version': NOTION_VERSION } : {}), ...(azure ? { 'x-tfs-fedauthredirect': 'Suppress' } : {}), ...(signature ? { [signedIn]: signature } : {}) },
         allowHost,
         ...(signals.length > 0 ? { signal: AbortSignal.any(signals) } : {}),
       })
@@ -321,7 +326,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   /** Atlassian's Cloud: where the site's API is. */
   const gatewayOf = (cloudId: string) => `https://${ATLASSIAN_API_HOST}/ex/${kind === 'jira_cloud' ? `jira/${cloudId}` : `confluence/${cloudId}/wiki`}`
   let gateway: string | null = config.cloudId ? gatewayOf(config.cloudId) : null
-  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', relay: 'Relay', figma: 'Figma', azure_devops: 'Azure DevOps', github_issues: 'GitHub', gitlab_issues: 'GitLab', slack: 'Slack', teams: 'Microsoft Teams' }[kind]
+  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', relay: 'Relay', figma: 'Figma', azure_devops: 'Azure DevOps', github_issues: 'GitHub', gitlab_issues: 'GitLab', slack: 'Slack', teams: 'Microsoft Teams', mcp: 'The system' }[kind]
 
   async function microsoftToken(again: boolean, scope: string = azure ? AZURE_DEVOPS_SCOPE : GRAPH_SCOPE): Promise<string> {
     const known = tokens.get(scope)
@@ -378,9 +383,10 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     return res.status === 503 || res.status === 529 ? new BusyProblem('unreachable', message, retryAfterOf(res)) : new ConnectionProblem('unreachable', message)
   }
 
-  const tokenHeader = (): string => {
+  const tokenHeader = (): string | null => {
+    if (kind === 'mcp' && 'open' in credential) return null
     if (!('token' in credential)) throw new ConnectionProblem('credential_refused', `This is not a token of ${product}.`)
-    if (kind === 'figma') return credential.token
+    if (kind === 'figma' || signedIn !== 'authorization') return credential.token
     // the name before the colon says nothing there
     if (azure) return `Basic ${Buffer.from(`:${credential.token}`).toString('base64')}`
     return credential.email ? `Basic ${Buffer.from(`${credential.email}:${credential.token}`).toString('base64')}` : `Bearer ${credential.token}`
@@ -415,7 +421,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
 
   /** What Atlassian's 401 means: Cloud says it also when the token is good and has not the scope. */
   const tokenRefused = (res: SafeResponse): ConnectionProblem =>
-    isCloud(kind) && /scope does not match/i.test(res.text().slice(0, 2000)) ? new ConnectionProblem('rights_missing', 'The token lacks a right that is needed.') : new ConnectionProblem('credential_refused', `${product} refused the token.`)
+    kind === 'mcp' ? mcpRefusal() : isCloud(kind) && /scope does not match/i.test(res.text().slice(0, 2000)) ? new ConnectionProblem('rights_missing', 'The token lacks a right that is needed.') : new ConnectionProblem('credential_refused', `${product} refused the token.`)
 
   /** What Figma's 403 says of the token; null when it is about the file. */
   const figmaRefusal = (res: SafeResponse): ConnectionProblem | null => {
@@ -442,8 +448,12 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const gitlabRefusal = (res: SafeResponse): ConnectionProblem | null =>
     jsonOf(res).error === 'insufficient_scope' ? new ConnectionProblem('rights_missing', 'The token lacks a right that is needed.', undefined, KNOWLEDGE_CONNECTION_RIGHTS.gitlab_issues) : null
 
+  /** A system with an MCP server says with either that this account may not come in. */
+  const mcpRefusal = (): ConnectionProblem =>
+    'open' in credential ? new ConnectionProblem('credential_refused', 'The system wants a sign-in. Give it the token of an account that only reads.') : new ConnectionProblem('credential_refused', 'The system refused the token.')
+
   const API: Partial<Record<KnowledgeConnectionKind, string>> = { sharepoint: `https://${GRAPH_HOST}/v1.0`, teams: `https://${GRAPH_HOST}/v1.0`, google_drive: `https://${GOOGLE_API_HOST}/drive/v3`, figma: `https://${FIGMA_API_HOST}`, notion: `https://${NOTION_API_HOST}`, slack: `https://${SLACK_API_HOST}/api` }
-  const REFUSALS: Partial<Record<KnowledgeConnectionKind, (res: SafeResponse) => ConnectionProblem | null>> = { figma: figmaRefusal, github_issues: githubRefusal, gitlab_issues: gitlabRefusal, google_drive: googleRefusal, notion: notionRefusal, slack: slackRefusal }
+  const REFUSALS: Partial<Record<KnowledgeConnectionKind, (res: SafeResponse) => ConnectionProblem | null>> = { figma: figmaRefusal, github_issues: githubRefusal, gitlab_issues: gitlabRefusal, google_drive: googleRefusal, mcp: mcpRefusal, notion: notionRefusal, slack: slackRefusal }
 
   /** Whose calls Azure DevOps counts together. */
   const identity = azure ? createHash('sha256').update(JSON.stringify([config.address, 'token' in credential ? credential.token : [config.clientId, credential]])).digest('hex') : ''

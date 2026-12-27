@@ -8,6 +8,7 @@
  * and for an organisation's Owners and Admins the way to connect one (SRC-4.2).
  * SRC-8: under them, the organisation's sources that are shared with the project (`SharedSources`), with their files, and
  * for the project's own Owners and Admins the way to ask for one.
+ * And the other systems that the project's agent may ask over MCP (`ConnectedSystems`).
  * SRC-13: and the project's address for forwarded emails (`MailAddress`), for who may add files.
  */
 import { useState } from 'react'
@@ -24,6 +25,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { oldSpecsPath } from '../paths'
 import { seesLess } from '../permissions'
 import { canConnectPlaces } from './choose-model'
+import { ConnectedSystems } from './ConnectedSystems'
 import { canManageKnowledge } from './model'
 import { KnowledgePanel, type KnowledgeClient } from './KnowledgePanel'
 import { KnowledgeSources } from './KnowledgeSources'
@@ -61,6 +63,7 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
         </div>
         {!part && <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={client} onFilesChanged={() => setReread((n) => n + 1)} onRead={setOthers} />}
         {!part && <SharedSources orgId={org.orgId} projectId={project.id} shared={others?.shared ?? null} ask={others?.ask ?? null} canAsk={canAsk} client={client} onAsk={(ask) => setOthers((now) => (now ? { ...now, ask } : now))} />}
+        {!part && project.guest !== true && <ConnectedSystems orgId={org.orgId} orgSlug={org.slug} projectId={project.id} client={client} />}
         {!part && canManage && project.guest !== true && <MailAddress orgId={org.orgId} projectId={project.id} client={client} />}
         <KnowledgePanel part={part} guest={project.guest === true} scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} client={client} orgSlug={org.slug} canErase={canEraseKnowledge(org.role)} canApprove={canApprove} reread={reread} />
       </section>

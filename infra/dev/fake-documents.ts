@@ -3,12 +3,13 @@
  * The document systems of the local stack (SRC-2.2, service `fake-documents`, port 4140): a made-up Microsoft tenant
  * with SharePoint sites, a Confluence and a Jira of Atlassian's cloud, one of each as a Data Center (JSY-1), a Figma
  * (DSI-5), a Google with shared drives and a workspace of Notion (SRC-12), a workspace of Slack and teams of
- * Microsoft Teams (SRC-13), and the issues of a GitHub and a GitLab (`fake-issues.ts`). Development and tests only:
+ * Microsoft Teams (SRC-13), the issues of a GitHub and a GitLab (`fake-issues.ts`), and a library of policies that is
+ * reached over MCP (docs/specs/other-systems.md). Development and tests only:
  * with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nothing, except
  * an address of this machine that a command names.
  *
  * The fakes are the ones the platform's tests use (`apps/platform-api/test/fakes/fake-graph.ts`, `fake-confluence.ts`,
- * `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts`, `fake-teams.ts`).
+ * `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts`, `fake-teams.ts`, `fake-mcp.ts`).
  * A request names the real host in `x-fake-host` (`graph.microsoft.com`); under its own name the server answers:
  *
  * - `GET /healthz`: `{ ok: true }`;
@@ -30,6 +31,7 @@ import { createFakeGoogle, type DriveRole, type FakeGoogle, type FakeGoogleGroup
 import { createFakeGraph, type FakeGraph, type FakeGroup, type FakePerson, type ItemGrant, type SiteRole } from '../../apps/platform-api/test/fakes/fake-graph.ts'
 import type { AddPage, FakePage } from '../../apps/platform-api/test/fakes/fake-graph-lists.ts'
 import { createFakeJira, jiraText, type FakeJira } from '../../apps/platform-api/test/fakes/fake-jira.ts'
+import { createFakeMcp, type FakeMcp } from '../../apps/platform-api/test/fakes/fake-mcp.ts'
 import { createFakeNotion, type FakeNotion, type FakeNotionConnection, type FakeNotionDatabase, type FakeNotionPage, type NotionCapability, type NotionColumn } from '../../apps/platform-api/test/fakes/fake-notion.ts'
 import { createFakeSlack, type FakeSlack, type FakeSlackApp, type FakeSlackChannel, type FakeSlackPerson } from '../../apps/platform-api/test/fakes/fake-slack.ts'
 import { createFakeTeams, TEAMS_RIGHTS, type FakeTeam, type FakeTeams, type FakeTeamsChannel, type TeamsPost } from '../../apps/platform-api/test/fakes/fake-teams.ts'
@@ -68,6 +70,8 @@ export const DEV_NOTION = { connection: 'Nexgile reader', token: 'made-up-notion
 export const DEV_SLACK = { app: 'Nexgile Specs', token: 'xoxb-made-up-slack-token', signingSecret: '5e0ff5e0ff5e0ff5e0ff5e0ff5e0ff00' } as const
 /** The app of the Teams in the Microsoft tenant: its registration in Entra has no right of its own, each team gives it (SRC-13). */
 export const DEV_TEAMS = { clientId: '7c1d5f0e-0000-4000-a000-000000000004', name: 'Nexgile Specs', secret: 'made-up-teams-secret' } as const
+/** Its address is the whole one of the MCP server. */
+export const DEV_LIBRARY = { host: 'mcp.fabrikam.test', path: '/library', token: 'made-up-mcp-token' } as const
 /** What the guide for Confluence Cloud asks for, and nothing that writes. */
 const READING_SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'folder', 'content-details', 'group', 'user'].map(s => `read:${s}:confluence`)
 
@@ -96,6 +100,7 @@ export interface FakeDocuments {
   notionPages: Map<string, FakeNotionPage>
   notionDatabases: Map<string, FakeNotionDatabase>
   notionConnections: Map<string, FakeNotionConnection>
+  library: FakeMcp
   slack: FakeSlack
   /** Its apps, people and channels, by their name. */
   slackApps: Map<string, FakeSlackApp>
@@ -809,6 +814,17 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         return { id: page.id, address: page.url }
       },
     },
+    policies: {
+      takes: '{ token?, revoke?: token, tools?: ["search", "read_document", "change_document", "latest_changes"], policy?: { id, title, text } }: the library of policies that is asked over MCP: another token for it, the tools it has from now on, a policy more. Answered with every call of a tool',
+      run(i) {
+        const { library } = docs
+        if (i.token) library.tokens!.add(i.token)
+        if (i.revoke) library.tokens!.delete(i.revoke)
+        if (i.tools) library.tools = new Set(i.tools)
+        if (i.policy) library.policies.push(i.policy)
+        return { tools: [...library.tools], calls: library.calls }
+      },
+    },
     notiontable: {
       takes: '{ table, in?: page, columns?: { <name>: type }, rows?, add?: { <column>: value }, change?: { row, <column>: value }, share?: connection }: a database of Notion by its title, thousands of made-up rows in it, and one row that is added or changed',
       run(i) {
@@ -997,7 +1013,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
     async handle(request) {
       const { pathname } = request.url
       if (pathname === '/healthz') return json(200, { ok: true })
-      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, slack, slackPeople, slackChannels, teams, graphPeople, teamsChannels, issues, server } = docs()
+      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, library, slack, slackPeople, slackChannels, teams, graphPeople, teamsChannels, issues, server } = docs()
       commands ??= commandsOf(docs())
       if (pathname === '/_dev' && request.method === 'GET') {
         return json(200, {
@@ -1013,6 +1029,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
             account: googleAccounts.get(DEV_GOOGLE.account)?.email, keyFile: googleAccounts.get(DEV_GOOGLE.account)?.keyFile, drives: [...drives.keys()],
           },
           notion: { connection: DEV_NOTION.connection, token: DEV_NOTION.token, page: 'Shop handbook' },
+          library: { address: library.url, token: DEV_LIBRARY.token, policies: library.policies.map(p => `${p.id} ${p.title}`) },
           slack: { address: slack.address, ...DEV_SLACK, people: [...slackPeople.keys()], channels: [...slackChannels.keys()] },
           teams: { tenantId: teams.tenantId, ...DEV_TEAMS, people: [...graphPeople.keys()], channels: [...teamsChannels.keys()] },
           commands: Object.fromEntries(Object.entries(commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])),
@@ -1042,6 +1059,7 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const figma = createFakeFigma()
   const google = createFakeGoogle()
   const notion = createFakeNotion()
+  const library = createFakeMcp({ host: DEV_LIBRARY.host, path: DEV_LIBRARY.path, tokens: [DEV_LIBRARY.token] })
   const slack = createFakeSlack()
   const teams = createFakeTeams(graph)
   const graphPeople = fillGraph(graph)
@@ -1057,13 +1075,13 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const issues = startFakeIssues()
   let docs: FakeDocuments | null = null
   // Jira and Confluence share Atlassian's hosts: Jira knows its own paths there, Confluence takes the rest. Teams and Graph do the same
-  const server = await serveSources([teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, slack, ...Object.values(issues), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  const server = await serveSources([teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, library, slack, ...Object.values(issues), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
   // a change that Nexgile sent brings a message too, as a change by hand does
   const messages = setInterval(() => deliverHere(messagesOf(docs!)), 250)
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())
-  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, slack, ...ofSlack, teams, ...ofTeams, issues }
+  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, library, slack, ...ofSlack, teams, ...ofTeams, issues }
   return docs
 }
 

@@ -5,8 +5,8 @@
  */
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, FileText, FolderSync, GitBranch, Lightbulb } from 'lucide-react'
-import type { KnowledgeConnection, SpecProjectListItem, SpecProjectRepository } from '@nexgile/platform-client'
+import { Check, FileText, FolderSync, GitBranch, Lightbulb, Plug } from 'lucide-react'
+import type { ConnectedSystem, KnowledgeConnection, SpecProjectListItem, SpecProjectRepository } from '@nexgile/platform-client'
 import { canInstallApp } from '../../cloud/agents/agents-model'
 import { AttachButton, AttachedFiles } from '../../cloud/agents/ChatFiles'
 import { CodePicker } from '../../cloud/agents/CodePicker'
@@ -19,6 +19,7 @@ import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { choosable } from '../knowledge/choose-model'
+import { connectSystemPath } from '../knowledge/ConnectedSystems'
 import { KNOWLEDGE_ACCEPT } from '../knowledge/model'
 
 export type Already = 'code' | 'documents'
@@ -103,7 +104,7 @@ export function CodeThere({ client, project, value, disabled, onChange }: {
   )
 }
 
-export function DocumentsThere({ client, files, disabled, isInProject, hasPlaces, mayConnect, places, onPlace }: {
+export function DocumentsThere({ client, files, disabled, isInProject, hasPlaces, mayConnect, places, onPlace, mayConnectSystems, systemsOn, asked, onAsk }: {
   client: SpecsClient
   files: ChatFiles
   disabled: boolean
@@ -115,20 +116,29 @@ export function DocumentsThere({ client, files, disabled, isInProject, hasPlaces
   /** Chosen here just now; their files are copied. */
   places: ReadonlyArray<{ id: string; name: string }>
   onPlace(connectionId: string): void
+  /** May say which other systems the agent asks (`useCanConnectSystems`). */
+  mayConnectSystems: boolean
+  /** The agent of the project asks them already. */
+  systemsOn: ReadonlyArray<Pick<ConnectedSystem, 'id' | 'name'>>
+  /** Chosen here just now, by the ids of their connections: they are switched on when the spec begins. */
+  asked: readonly string[]
+  onAsk(connectionId: string, isAsked: boolean): void
 }) {
   const { t, i18n } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const id = useId()
   const [connections, setConnections] = useState<readonly KnowledgeConnection[] | null>(null)
   useEffect(() => {
-    if (!mayConnect) return
+    if (!mayConnect && !mayConnectSystems) return
     let isLeft = false
     client.call('specs.knowledgeConnections.list', { params: { orgId } }).then(
-      (answer) => { if (!isLeft) setConnections(choosable(answer.connections, i18n.language || 'en').filter(one => one.state !== 'paused')) },
+      (answer) => { if (!isLeft) setConnections(answer.connections.filter(one => one.state !== 'paused')) },
       () => { if (!isLeft) setConnections(null) },
     )
     return () => { isLeft = true }
-  }, [client, orgId, mayConnect, i18n.language])
+  }, [client, orgId, mayConnect, mayConnectSystems])
+  const copied = choosable(connections ?? [], i18n.language || 'en')
+  const systems = (connections ?? []).filter(one => one.kind === 'mcp' && one.state !== 'expired' && one.tools?.some(tool => tool.on) && !systemsOn.some(on => on.id === one.id))
   return (
     <fieldset className="spec-there" disabled={disabled} data-spec-documents="">
       <div className="spec-row">
@@ -140,17 +150,35 @@ export function DocumentsThere({ client, files, disabled, isInProject, hasPlaces
       {mayConnect && connections !== null && (
         <div role="group" aria-labelledby={`${id}-places`} className="spec-places">
           <p id={`${id}-places`}>{t('specs.start.documents.places')}</p>
-          {connections.map(one => (
+          {copied.map(one => (
             <button key={one.id} type="button" className="chat-tool" onClick={() => onPlace(one.id)} data-spec-place={one.kind}>
               <FolderSync aria-hidden="true" className="size-4" />
               <span {...nameProps(one.name, 60)} />
             </button>
           ))}
           <ShellLink href={`/o/${encodeURIComponent(slug)}/settings/connections`} className="font-medium underline underline-offset-2">
-            {t(connections.length === 0 ? 'specs.start.documents.connect' : 'specs.start.documents.connectMore')}
+            {t(copied.length === 0 ? 'specs.start.documents.connect' : 'specs.start.documents.connectMore')}
           </ShellLink>
         </div>
       )}
+      {mayConnectSystems && connections !== null && (
+        <div role="group" aria-labelledby={`${id}-systems`} className="spec-places" data-spec-systems="">
+          <p id={`${id}-systems`}>{t('specs.start.systems.title')}</p>
+          {systems.map((one) => {
+            const isAsked = asked.includes(one.id)
+            return (
+              <button key={one.id} type="button" className="chat-tool" aria-pressed={isAsked} onClick={() => onAsk(one.id, !isAsked)} data-spec-system={one.id}>
+                {isAsked ? <Check aria-hidden="true" className="size-4" /> : <Plug aria-hidden="true" className="size-4" />}
+                <span {...nameProps(one.name, 60)} />
+              </button>
+            )
+          })}
+          <ShellLink href={connectSystemPath(slug)} className="font-medium underline underline-offset-2">
+            {t(systems.length + systemsOn.length === 0 ? 'specs.start.systems.connect' : 'specs.start.documents.connectMore')}
+          </ShellLink>
+        </div>
+      )}
+      {systemsOn.length > 0 && <p className="chat-note" data-spec-systems-on="">{t('specs.start.systems.on', { names: formatList(systemsOn.map(one => one.name)) })}</p>}
       {places.length > 0 && (
         <ul className="spec-copying" aria-label={t('specs.start.documents.copying')}>
           {places.map(one => <li key={one.id}><FolderSync aria-hidden="true" className="size-4" /><span {...nameProps(one.name, 60)} /><small>{t('specs.start.documents.isCopied')}</small></li>)}

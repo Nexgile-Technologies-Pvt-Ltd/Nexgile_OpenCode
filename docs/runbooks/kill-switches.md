@@ -2246,6 +2246,19 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **Command and back on**: `kill specs.figma_frames`, then `set specs.figma_frames --enabled true`. Files that were due meanwhile are
   asked for within a minute, and what changed is shown then. Guide: [../specs/figma-frames.md](../specs/figma-frames.md).
 
+### specs.connected_systems
+
+- **When**: asking customers' own systems over MCP ([../specs/other-systems.md](../specs/other-systems.md)) misbehaves: an agent asks one too
+  often, what it is told there leads it astray, or a fault in the calls to addresses that customers enter is suspected.
+- **What stops**: no agent asks such a system, and the tool `read_connected_system` is not listed. No system is connected, checked, resumed,
+  given another credential or switched on for a project (403 `feature_disabled`).
+- **What people see**: **Settings > Connections** says that these systems are turned off for now, and the kind is gone from **Connect**. The
+  Knowledge page of a project and the start of a new spec do not offer them.
+- **What stays**: the connections, their tools, and which projects may ask there. A connection can be paused and removed, and a system can be
+  switched off for a project. Files, copied sources and every other kind of connection are not touched.
+- **Command and back on**: `kill specs.connected_systems` (or `set specs.connected_systems --deny-org <slug>` for one organisation), then
+  `set specs.connected_systems --enabled true`. Agents ask there again with the next question.
+
 ### specs.publishing
 
 - **When**: publishing approved specs to customers' Confluence or SharePoint (SRC-17) misbehaves: it writes pages it should not,

@@ -5,11 +5,12 @@
  * The dialogs themselves need a page: `e2e/knowledge-connections.e2e.ts` walks through them in Chromium.
  */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionTool } from '@nexgile/platform-client'
 import { CONNECTION_GUIDES } from '../../guides/guides'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { emptyForm, type ConnectionForm } from '../pages/connection-model'
 import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, excessOf, ExcessQuestion, KindChoice, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
+import { switched, toolsOn } from '../pages/ConnectionToolsDialog'
 import { PairingCode } from '../pages/ConnectionPairDialog'
 import { rightsOf } from '../pages/publish-model'
 
@@ -66,6 +67,28 @@ describe('a connection', () => {
     expect(text).toContain('Not checked yet')
     expect([...html.matchAll(/data-place-access="(\w+)"/g)].map(([, access]) => access)).toEqual(['read', 'none', 'none', 'unknown'])
     expect(textOf(card({ kind: 'confluence_cloud', tenant: null, address: 'https://fabrikam.atlassian.net/wiki', places: [{ ref: 'TEAM', name: null, access: 'none', writable: false }] }))).toContain('No access to space TEAM')
+  })
+
+  test('to an MCP server: what the agent may do there, in words, how many projects ask it, and no files', () => {
+    const tools: KnowledgeConnectionTool[] = [
+      { name: 'search', title: 'Search policies', description: 'Policies that hold these words.', does: 'reads', on: true },
+      { name: 'change_document', title: null, description: null, does: 'writes', on: false },
+      { name: 'latest_changes', title: null, description: 'What changed last.', does: 'unsaid', on: false },
+    ]
+    const mcp = { kind: 'mcp' as const, tenant: null, clientId: null, address: 'https://mcp.fabrikam.test/library', credential: 'token' as const, credentialExpiresAt: null, places: [], fileCount: 0 }
+    const html = card({ ...mcp, tools }, { states: false, days: false, owner: false })
+    for (const part of ['Another system, over MCP', 'https://mcp.fabrikam.test/library', 'What the agent may do there', 'Search policies', 'Policies that hold these words.', 'Only reads', 'change_document', 'Changes something there', 'Stays off', 'Does not say whether it only reads', '1 Specs project']) expect(textOf(html)).toContain(part)
+    for (const part of ['files', 'Nothing is chosen']) expect(textOf(html)).not.toContain(part)
+    expect([...html.matchAll(/data-tool="(\w+)" data-tool-on="(\w+)"/g)].map(([, name, on]) => [name, on])).toEqual([['search', 'true'], ['change_document', 'false'], ['latest_changes', 'false']])
+    expect(buttons(html).map(([action]) => action)).toEqual(['check', 'edit', 'tools', 'credential', 'pause', 'remove'])
+    // without a tool that could be on there is nothing to choose
+    expect(buttons(card({ ...mcp, tools: tools.slice(1, 2) })).map(([action]) => action)).not.toContain('tools')
+    const bare = textOf(card({ ...mcp, credential: 'open', tools: [], sourceCount: 0, state: 'failing', lastErrorCode: 'not_mcp' }))
+    for (const part of ['Nothing: anybody may read there', 'The system offers nothing that the agent could use.', 'No Specs project yet', 'There is no MCP server at this address that Nexgile can talk to.']) expect(bare).toContain(part)
+    // one that writes is never switched on
+    expect(toolsOn(switched(switched(tools, 'latest_changes', true), 'change_document', true))).toEqual(['search', 'latest_changes'])
+    expect(toolsOn(switched(tools, 'search', false))).toEqual([])
+    expect(textOf(render(<CopiesQuestion kind="mcp" files={0} value="keep" busy={false} onPick={nothing} />))).toBe('Nothing was copied from it. What the agent wrote with its help stays.')
   })
 
   test('SRC-9: who looks after it, by name, as you, or nobody, with a button for who does not', () => {
@@ -415,10 +438,10 @@ describe('the form', () => {
     expect(textOf(google)).toContain('Choose the file')
     // SRC-10: a relay asks for its name alone, and is offered only while relays are turned on
     expect(fields(all(props({ kind: 'relay' })))).toEqual(['name'])
-    expect(render(<KindChoice kind="sharepoint" chats busy={false} relays onPick={nothing} />)).toContain('data-choice="kind:relay"')
-    expect(render(<KindChoice kind="sharepoint" chats busy={false} relays={false} onPick={nothing} />)).not.toContain('data-choice="kind:relay"')
+    expect(render(<KindChoice kind="sharepoint" chats systems busy={false} relays onPick={nothing} />)).toContain('data-choice="kind:relay"')
+    expect(render(<KindChoice kind="sharepoint" chats systems busy={false} relays={false} onPick={nothing} />)).not.toContain('data-choice="kind:relay"')
     const picked = (html: string) => [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => /data-choice="([^"]+)"/.exec(input)![1])
-    expect(picked(render(<KindChoice kind="confluence_cloud" chats busy={false} relays onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
+    expect(picked(render(<KindChoice kind="confluence_cloud" chats systems busy={false} relays onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
     expect(picked(all(props({ proof: 'certificate' })))).toEqual(['proof:certificate'])
   })
 
@@ -428,9 +451,25 @@ describe('the form', () => {
     for (const part of ['The “Bot User OAuth Token” of the app, which starts with xoxb-.', 'Your IT finds it in the settings of the app in Slack, under “Basic Information”.']) expect(textOf(slack)).toContain(part)
     // its credential is replaced as a whole
     expect(fields(render(<CredentialFields {...props({ kind: 'slack' })} keeps="token" />))).toEqual(['token', 'signingSecret', 'ends'])
-    const offered = (chats: boolean) => [...render(<KindChoice kind="sharepoint" chats={chats} busy={false} relays onPick={nothing} />).matchAll(/data-choice="kind:(\w+)"/g)].map(([, kind]) => kind)
+    const offered = (chats: boolean) => [...render(<KindChoice kind="sharepoint" chats={chats} systems busy={false} relays onPick={nothing} />).matchAll(/data-choice="kind:(\w+)"/g)].map(([, kind]) => kind)
     expect(offered(true)).toEqual([...KNOWLEDGE_CONNECTION_KINDS])
     expect(offered(false)).toEqual(KNOWLEDGE_CONNECTION_KINDS.filter((kind) => kind !== 'slack' && kind !== 'teams'))
+  })
+
+  test('another system over MCP asks for its address and the token of one account, in a header of its own, or for nothing where nobody signs in', () => {
+    const token = all(props({ kind: 'mcp', proof: 'token' }))
+    expect(fields(token)).toEqual(['name', 'address', 'token', 'header', 'ends'])
+    for (const part of ['How does Nexgile sign in there?', 'One account that only reads', 'Everybody gets the same answers: what this account can see.', 'Nobody signs in there']) expect(textOf(token)).toContain(part)
+    expect(fields(all(props({ kind: 'mcp', proof: 'open' })))).toEqual(['name', 'address'])
+    // its sign-in is replaced by either, whatever it was
+    expect(fields(render(<CredentialFields {...props({ kind: 'mcp', proof: 'open' })} keeps="open" />))).toEqual([])
+    expect(render(<CredentialFields {...props({ kind: 'mcp', proof: 'open' })} keeps="open" />)).toContain('data-choice="proof:token"')
+    const offered = (systems: boolean) => render(<KindChoice kind="sharepoint" chats systems={systems} busy={false} relays onPick={nothing} />).includes('data-choice="kind:mcp"')
+    expect([offered(true), offered(false)]).toEqual([true, false])
+    const about = render(<RightsExplained kind="mcp" origin="https://app.example.test" />)
+    expect(about.match(/<li>/g)).toHaveLength(4)
+    expect(about).toContain('href="/guides/connect-mcp"')
+    expect(about).not.toContain('data-right=')
   })
 
   test('SRC-13: Teams asks for its tenant, its app and a secret or a certificate; the app itself stays when that is replaced', () => {

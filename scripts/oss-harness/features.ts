@@ -127,10 +127,10 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     pages: [
       'specs/knowledge', 'specs/knowledge-sources', 'specs/sources', 'specs/share-a-source', 'specs/old-specs', 'specs/missing-topics', 'specs/past-versions',
       'specs/figma-frames', 'specs/feedback', 'specs/connect-confluence', 'specs/connect-figma', 'specs/connect-google-drive', 'specs/connect-notion',
-      'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams',
+      'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams', 'specs/connect-mcp', 'specs/other-systems',
     ],
     routes: [
-      'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.feedback',
+      'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.systems', 'specs.feedback',
       'specs.feedbackLinks', 'specs.themes', 'specs.themeQuotes', 'specs.themeProposals', 'specs.themeCases', 'specs.oldSpecs', 'specs.pastVersions', 'specs.topics', 'specs.ownTopics',
     ],
     channels: [],

@@ -7,7 +7,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, Download, ExternalLink, TriangleAlert } from 'lucide-react'
-import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, TEAMS_WEBHOOK_PATH, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeRelay } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, TEAMS_WEBHOOK_PATH, type ConnectionToolKind, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionTool, type KnowledgeRelay } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -27,7 +27,7 @@ export const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-
 
 // ── a connection ─────────────────────────────────────────────────────────────
 
-export type CardAction = 'check' | 'lookAfter' | 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'pause' | 'resume' | 'remove'
+export type CardAction = 'check' | 'lookAfter' | 'edit' | 'tools' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'pause' | 'resume' | 'remove'
 
 export interface ConnectionCardProps {
   connection: KnowledgeConnection
@@ -92,6 +92,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
               ? button('resume', t('web.settings.connections.resume'), t('web.settings.connections.resuming'), !enabled)
               : button('check', t('web.settings.connections.check'), t('web.settings.connections.checking'), !enabled)}
             {button('edit', t('web.settings.connections.edit'), t('web.settings.connections.edit'), !enabled)}
+            {(c.tools ?? []).some(tool => tool.does !== 'writes') && button('tools', t('web.settings.connections.mcp.choose'), t('web.settings.connections.mcp.choose'), !enabled)}
             {states && button('states', t('web.settings.connections.states.open'), t('web.settings.connections.states.open'), !enabled)}
             {days && button('days', t('web.settings.connections.days.open'), t('web.settings.connections.days.open'), !enabled)}
             {owner && button('owner', t('web.settings.connections.owner.open'), t('web.settings.connections.owner.open'), !enabled)}
@@ -127,7 +128,9 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
             {ends ? t('web.settings.connections.credentialEnds', { kind: t(CREDENTIAL_KEYS[c.credential]), date: ends }) : t(CREDENTIAL_KEYS[c.credential])}
           </Fact>
           {c.relay ? <RelayFacts relay={c.relay} locale={locale} /> : <Fact label={t('web.settings.connections.lastCheck')}>{checked ?? t('web.settings.connections.never')}</Fact>}
-          <Fact label={t('web.settings.connections.copies')}><span data-connection-files={c.fileCount}>{t(words.copied, { count: c.fileCount, number: formatNumber(c.fileCount, { locale }) })}</span></Fact>
+          {c.kind === 'mcp'
+            ? <Fact label={t('web.settings.connections.mcp.askedBy')}><span data-connection-projects={c.sourceCount}>{t(c.sourceCount === 0 ? 'web.settings.connections.mcp.projectsNone' : 'web.settings.connections.mcp.projects', { count: c.sourceCount, number: formatNumber(c.sourceCount, { locale }) })}</span></Fact>
+            : <Fact label={t('web.settings.connections.copies')}><span data-connection-files={c.fileCount}>{t(words.copied, { count: c.fileCount, number: formatNumber(c.fileCount, { locale }) })}</span></Fact>}
           {me !== null && (
             <Fact label={t('web.settings.connections.lookedAfter')}>
               <span data-connection-responsible={c.responsible?.userId ?? ''}>
@@ -147,7 +150,9 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
           </p>
         )}
 
-        <div className="flex flex-col gap-2">
+        {c.tools && <ServerTools tools={c.tools} />}
+
+        {c.kind !== 'mcp' && <div className="flex flex-col gap-2">
           {!(hasGit && c.places.length === 0) && <h3 id={`${id}-places`} className="text-label-sm font-semibold">{t(words.places)}</h3>}
           {c.places.length > 0 && <ul aria-labelledby={`${id}-places`} className="flex flex-col divide-y divide-border rounded-md border border-border">
             {c.places.map(place => (
@@ -164,9 +169,58 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
           </ul>}
           {c.places.length === 0 && !hasGit && <p className="text-label-sm text-secondary">{t(waits ? 'web.settings.connections.relay.noSourcesYet' : words.noPlaces)}</p>}
           {isTrackerKind(c.kind) && <p className="text-label-sm text-secondary" data-connection-next="">{t(TRACKER_NEXT_KEYS[c.kind])}</p>}
-        </div>
+        </div>}
         {hasGit && <RelayGitServers servers={gitServers} gitPage={gitPage} />}
       </SettingsCard>
+    </div>
+  )
+}
+
+/** What a tool of an MCP server says that it does. */
+const TOOL_KEYS: Readonly<Record<ConnectionToolKind, string>> = {
+  reads: 'web.settings.connections.mcp.reads',
+  writes: 'web.settings.connections.mcp.writes',
+  unsaid: 'web.settings.connections.mcp.unsaid',
+}
+
+/** The name of a tool for people; the one the server calls it by stands below it. */
+export const toolTitle = (tool: Pick<KnowledgeConnectionTool, 'name' | 'title'>): string => tool.title ?? tool.name
+
+/** A tool in words: its name, what it says of itself, and whether it reads. `id`: where the words are found by the switch beside them. */
+export function ToolWords({ tool, id }: { tool: KnowledgeConnectionTool; id?: string }) {
+  const { t } = useTranslation()
+  return (
+    <span className="flex min-w-0 flex-1 basis-56 flex-col">
+      <span id={id} className="font-medium [overflow-wrap:anywhere]" dir="auto">{toolTitle(tool)}</span>
+      {tool.description && <span id={id && `${id}-about`} className="line-clamp-2 text-caption text-secondary [overflow-wrap:anywhere]" dir="auto">{tool.description}</span>}
+      <span id={id && `${id}-does`} className="text-caption text-secondary" data-tool-does={tool.does}>{t(TOOL_KEYS[tool.does])}</span>
+    </span>
+  )
+}
+
+/** What the agent may do in the system: the server's tools, each with whether it is on. */
+function ServerTools({ tools }: { tools: readonly KnowledgeConnectionTool[] }) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 id={id} className="text-label-sm font-semibold">{t('web.settings.connections.mcp.tools')}</h3>
+      {tools.length === 0 ? <p className="text-label-sm text-secondary">{t('web.settings.connections.mcp.noTools')}</p> : (
+        <ul aria-labelledby={id} className="flex max-h-96 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border">
+          {tools.map(tool => (
+            <li key={tool.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-tool={tool.name} data-tool-on={tool.on}>
+              <ToolWords tool={tool} />
+              {tool.on ? (
+                <span className="inline-flex items-center gap-1.5 text-secondary">
+                  <Check aria-hidden="true" className="size-4 shrink-0 text-success" />
+                  {t('web.settings.connections.mcp.on')}
+                </span>
+              ) : <span className="text-secondary">{t(tool.does === 'writes' ? 'web.settings.connections.mcp.staysOff' : 'web.settings.connections.mcp.off')}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-label-sm text-secondary" data-connection-next="">{t('web.settings.connections.mcp.next')}</p>
     </div>
   )
 }
@@ -405,6 +459,8 @@ function readerRights(kind: KnowledgeConnectionKind): Array<readonly [string, st
 /** Each right that tells who the whole company is (SRC-7). */
 const companyRights = (kind: KnowledgeConnectionKind) => KNOWLEDGE_COMPANY_RIGHTS[kind].map(right => [right, COMPANY_RIGHT_KEYS[right]] as const)
 
+/** An MCP server has no rights with names that everybody knows: what the agent does there, and with whose rights. */
+const MCP_ABOUT = ['web.settings.connections.mcp.about.asks', 'web.settings.connections.mcp.about.reads', 'web.settings.connections.mcp.about.account', 'web.settings.connections.mcp.about.next'] as const
 /** SRC-10: a relay is given no right here; what it is, where it runs, and what stays with it. */
 const RELAY_ABOUT = ['web.settings.connections.relay.about.program', 'web.settings.connections.relay.about.outwards', 'web.settings.connections.relay.about.credential', 'web.settings.connections.relay.about.next'] as const
 
@@ -417,14 +473,15 @@ export function RightsExplained({ kind, origin, rights, section }: { kind: Knowl
   const id = useId()
   const [copied, setCopied] = useState<boolean | null>(null)
   const path = `${guidePath(CONNECTION_GUIDES[kind])}${section ? `#${section}` : ''}`
+  const about = kind === 'relay' ? RELAY_ABOUT : kind === 'mcp' ? MCP_ABOUT : null
   const forReaders = rights ? [] : readerRights(kind)
   const forCompany = rights ? [] : companyRights(kind)
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3 rounded-md border border-border bg-sunken p-3 text-label-sm" data-connection-rights={kind}>
-      <h3 id={id} className="font-semibold">{t(kind === 'relay' ? 'web.settings.connections.relay.aboutTitle' : 'web.settings.connections.rightsTitle')}</h3>
-      {kind === 'relay' ? (
-        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-secondary" data-relay-about="">
-          {RELAY_ABOUT.map(key => <li key={key}>{t(key)}</li>)}
+      <h3 id={id} className="font-semibold">{t(kind === 'relay' ? 'web.settings.connections.relay.aboutTitle' : kind === 'mcp' ? 'web.settings.connections.mcp.aboutTitle' : 'web.settings.connections.rightsTitle')}</h3>
+      {about ? (
+        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-secondary" data-connection-about={kind}>
+          {about.map(key => <li key={key}>{t(key)}</li>)}
         </ul>
       ) : <RightRows rights={rights ?? readingRights(kind)} />}
       {forReaders.length > 0 && (
@@ -541,16 +598,16 @@ export function TeamsAppParts({ origin, clientId, again = false }: { origin: str
 /** The form's state, as `useCheckedForm` gives it. */
 export type FormFieldsProps = FieldsOf<ConnectionForm, ConnectionField>
 
-/** `relays`: whether a relay can be connected (SRC-10), `chats`: whether threads can be saved from a chat (SRC-13); false while that is switched off. */
-export function KindChoice({ kind, busy, relays, chats, onPick }: { kind: KnowledgeConnectionKind; busy: boolean; relays: boolean; chats: boolean; onPick(kind: KnowledgeConnectionKind): void }) {
+/** `relays`: whether a relay can be connected (SRC-10), `chats`: whether threads can be saved from a chat (SRC-13), `systems`: whether another system can be asked over MCP; false while that is switched off. */
+export function KindChoice({ kind, busy, relays, chats, systems, onPick }: { kind: KnowledgeConnectionKind; busy: boolean; relays: boolean; chats: boolean; systems: boolean; onPick(kind: KnowledgeConnectionKind): void }) {
   const { t } = useTranslation()
-  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.filter(value => (value !== 'relay' || relays) && (!isChatKind(value) || chats)).map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
+  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.filter(value => (value !== 'relay' || relays) && (!isChatKind(value) || chats) && (value !== 'mcp' || systems)).map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
 }
 
 export function NameField(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useLine(props)
-  return field('name', t('web.settings.connections.form.name'), { hint: t(isTrackerKind(props.form.kind) ? 'web.settings.connections.form.nameHintTickets' : 'web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
+  return field('name', t('web.settings.connections.form.name'), { hint: t(props.form.kind === 'mcp' ? 'web.settings.connections.mcp.nameHint' : isTrackerKind(props.form.kind) ? 'web.settings.connections.form.nameHintTickets' : 'web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
 }
 
 /** Where the system is, and for SharePoint and Teams the app in it; nothing for Google Drive, Notion, Figma and Slack, which have one address, and for a relay, which knows its own. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */
@@ -630,7 +687,10 @@ const PROOF_KEYS: Readonly<Record<Proof, { label: string; long: string; hint: st
   certificate: { label: 'web.settings.connections.credential.certificate', long: 'web.settings.git.azure.method.certificate', hint: 'web.settings.git.azure.method.certificateHint' },
   secret: { label: 'web.settings.connections.credential.secret', long: 'web.settings.git.azure.method.secret', hint: 'web.settings.git.azure.method.secretHint' },
   token: { label: 'web.settings.connections.credential.token', long: 'web.settings.git.azure.method.token', hint: 'web.settings.git.azure.method.tokenHint' },
+  open: { label: 'web.settings.connections.credential.open', long: 'web.settings.connections.mcp.method.open', hint: 'web.settings.connections.mcp.method.openHint' },
 }
+/** The same for an MCP server, where the token is one account's. */
+const MCP_TOKEN_KEYS = { label: 'web.settings.connections.credential.token', long: 'web.settings.connections.mcp.method.token', hint: 'web.settings.connections.mcp.method.tokenHint' } as const
 
 /**
  * The secret, the certificate with its key, the token, or the key file; what is typed is never shown again.
@@ -645,24 +705,27 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
   if (form.kind === 'relay') return null
   const way = signsInWith(form)
   const all = PROOFS_OF[form.kind] ?? []
-  const proofs = keeps === undefined ? all : all.filter(proof => (proof === 'token') === (keeps === 'token'))
+  const isMcp = form.kind === 'mcp'
+  const proofs = keeps === undefined || isMcp ? all : all.filter(proof => (proof === 'token') === (keeps === 'token'))
+  const keysOf = (proof: Proof) => (isMcp && proof === 'token' ? MCP_TOKEN_KEYS : PROOF_KEYS[proof])
   const long = proofs.includes('token')
   return (
     <>
       {proofs.length > 1 && (
         <Choice
-          legend={t(long ? 'web.settings.git.azure.method.legend' : 'web.settings.connections.form.proof')}
+          legend={t(isMcp ? 'web.settings.connections.mcp.method.legend' : long ? 'web.settings.git.azure.method.legend' : 'web.settings.connections.form.proof')}
           name="proof"
           value={form.proof}
           busy={busy}
           onPick={proof => onChange({ proof })}
-          options={proofs.map(proof => (long ? { value: proof, label: t(PROOF_KEYS[proof].long), hint: t(PROOF_KEYS[proof].hint) } : { value: proof, label: t(PROOF_KEYS[proof].label) }))}
+          options={proofs.map(proof => (long ? { value: proof, label: t(keysOf(proof).long), hint: t(keysOf(proof).hint) } : { value: proof, label: t(keysOf(proof).label) }))}
         />
       )}
       {form.kind === 'azure_devops' && isApp(form) && (keeps === undefined ? <AppFields {...props} /> : <ClientIdField {...props} />)}
       {way === 'key' && <KeyFileField {...props} />}
       {way === 'token' && field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: props.tokenHint ?? t(tokenHint(form.kind)) })}
       {form.kind === 'slack' && field('signingSecret', t('web.settings.connections.slack.signingSecret'), { type: 'password', mono: true, hint: t('web.settings.connections.slack.signingSecretHint') })}
+      {isMcp && way === 'token' && field('header', t('web.settings.connections.mcp.header'), { mono: true, placeholder: 'Authorization', maxLength: 64, hint: t('web.settings.connections.mcp.headerHint') })}
       {way === 'secret' && field('secret', t('web.settings.connections.form.secret'), { type: 'password', mono: true, hint: t('web.settings.connections.form.secretHint') })}
       {/* it finds the people who read a page: an account that only publishes (SRC-17) needs none */}
       {form.kind === 'confluence_cloud' && !props.toPublish && field('organisationKey', t('web.settings.connections.form.organisationKey'), { type: 'password', mono: true, hint: t('web.settings.connections.form.organisationKeyHint') })}
@@ -672,7 +735,7 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
           <TextArea {...props} field="privateKey" rows={4} label={t('web.settings.connections.form.privateKey')} hint={t('web.settings.connections.form.privateKeyHint')} />
         </>
       )}
-      {way !== 'certificate' && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date()) })}
+      {way !== 'certificate' && way !== 'open' && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date()) })}
     </>
   )
 }

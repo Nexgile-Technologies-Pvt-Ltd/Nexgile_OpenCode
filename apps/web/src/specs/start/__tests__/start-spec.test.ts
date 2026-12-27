@@ -102,6 +102,12 @@ describe('what is there already', () => {
     expect(calls.find(call => call.id === 'specs.repositories.connect')).toMatchObject({ params: { projectId: 'p-new' }, body: { gitRepositoryId: 'repo' } })
     expect(calls.at(-1)!.body).toEqual({ kind: 'draft', target: 'requirements', specId: 's1', sources: [{ kind: 'knowledgeFile', id: 'rules.docx' }] })
   })
+  test('the other systems are switched on in the project before the agent writes', async () => {
+    const { calls, starter: start } = withDocuments()
+    await start.start({ text: 'A basket', project: { id: 'p1', key: 'SHO' }, systemIds: ['library', 'register'] })
+    expect(calls.map(call => call.id)).toEqual(['specs.systems.set', 'specs.systems.set', 'specs.specs.create', 'specs.agentJobs.create'])
+    expect(calls.slice(0, 2)).toMatchObject([{ params: { projectId: 'p1', connectionId: 'library' }, body: { on: true } }, { params: { projectId: 'p1', connectionId: 'register' }, body: { on: true } }])
+  })
   test('a repository that is connected already is no mistake; another refusal stops before anything else is made', async () => {
     const refusal = (reason: string) => new PlatformApiError({ status: 409, code: 'conflict' as never, message: 'conflict', routeId: 'specs.repositories.connect', details: { reason } })
     const there = withDocuments(() => refusal('repository_connected'))

@@ -970,6 +970,17 @@ export const FLAGS = [
     enforcedIn: "the two route gates above, specs/frames/routes.ts (both, and Figma's messages), specs/requirement-sources.ts (a new source of the kind frame), specs/frames/read.ts (the reading, per organisation) and specs/source-changes/switch.ts (what is shown as changed)",
   },
   {
+    key: 'specs.connected_systems',
+    description:
+      "Any other system with an MCP server as a place where a project's agent may look (docs/specs/other-systems.md): while off, no such system is asked by an agent, its tools are not listed, and none is connected, checked, given another credential or switched on for a project (403 feature_disabled). The list, switching one off, and pausing and removing a connection go on.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-27',
+    gates: {},
+    enforcedIn: "knowledge/systems/routes.ts (switching one on), knowledge/connections/service.ts (connecting, checking, resuming and replacing the credential), mcp/tools/connected-systems.ts (both tools), mcp/tools/index.ts (their listing), and specs/agent-chat/turns.ts and specs/agent-jobs/dispatcher.ts (what the agent's instructions name)",
+  },
+  {
     key: 'specs.config_tables',
     description:
       'Configuration tables as evidence for rules (DBR-2): exports of small tables of a customer\'s database, whose cells rules rest on. The states of feature flags (DBR-5) are such a table. While off, its routes answer 403 feature_disabled, no cell becomes a source, agents do not read the tables, and no source is shown as changed because its cell did. Tables, and sources that name a cell with the value it had, stay.',

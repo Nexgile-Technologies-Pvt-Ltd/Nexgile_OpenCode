@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createSign } from 'node:crypto'
 import { join } from 'node:path'
 import { DEV_GITHUB, DEV_GITLAB } from '../fake-issues.ts'
-import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_NOTION, DEV_SHAREPOINT, DEV_SLACK, DEV_TEAMS, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
+import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_LIBRARY, DEV_NOTION, DEV_SHAREPOINT, DEV_SLACK, DEV_TEAMS, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 
@@ -65,7 +65,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft; the pages are a list of their own (SRC-6.3)
     const { id } = (await graph(handbook())).body
@@ -260,6 +260,30 @@ describe('Notion', () => {
     expect([(await notion('/users/me', undefined, token)).status, (await notion('/users/me', undefined, other)).status]).toEqual([401, 200])
     // a person's token says whose it is
     expect((await notion('/users/me', undefined, (await own('/_dev/notion', { person: 'Mia Member' })).body.token)).body.bot.owner.type).toBe('user')
+  })
+})
+
+describe('the library of policies, over MCP', () => {
+  const ask = async (token: string, method: string, params: object = {}) => {
+    const answer = await fetch(`${docs.server.url}${DEV_LIBRARY.path}`, {
+      method: 'POST',
+      headers: { 'x-fake-host': DEV_LIBRARY.host, 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    })
+    return { status: answer.status, text: await answer.text() }
+  }
+
+  it('says what to enter in Nexgile, answers with that token alone, and shows what was asked', async () => {
+    const { body } = await own('/_dev')
+    expect(body.library).toMatchObject({ address: `https://${DEV_LIBRARY.host}${DEV_LIBRARY.path}`, token: DEV_LIBRARY.token })
+    expect((await ask('made-up-other', 'tools/list')).status).toBe(401)
+    const listed = await ask(DEV_LIBRARY.token, 'tools/list')
+    expect([listed.status, listed.text.includes('Search policies'), listed.text.includes('Change a policy')]).toEqual([200, true, true])
+    await own('/_dev/policies', { token: 'made-up-second', policy: { id: 'POL-99', title: 'Bicycles', text: 'A bicycle is locked.' } })
+    expect((await ask('made-up-second', 'tools/call', { name: 'search', arguments: { query: 'bicycle' } })).text).toContain('POL-99 Bicycles')
+    expect((await own('/_dev/policies', { revoke: 'made-up-second', tools: ['search'] })).body).toMatchObject({ tools: ['search'], calls: [{ tool: 'search', arguments: { query: 'bicycle' }, token: 'made-up-second' }] })
+    expect((await ask('made-up-second', 'tools/list')).status).toBe(401)
+    expect((await ask(DEV_LIBRARY.token, 'tools/list')).text).not.toContain('Change a policy')
   })
 })
 
