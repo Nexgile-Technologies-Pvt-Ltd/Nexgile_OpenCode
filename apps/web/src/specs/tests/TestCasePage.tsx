@@ -85,6 +85,11 @@ const icon = 'size-4 shrink-0 text-accent'
 const editButton = 'gap-1.5 px-3 text-label-sm'
 const panel = `${SPECS_PANEL} case-panel flex min-w-0 flex-col gap-3`
 const pair = `${SPECS_PANEL} case-pair`
+const linkSelect = `${FIELD} select-long-label truncate [--select-line:2.25rem]`
+
+function criterionLabel(criterion: TestSpecCriterion): string {
+  return `${criterion.id} · ${criterion.text}`
+}
 
 export interface Person {
   userId: string
@@ -367,6 +372,7 @@ export function TestCaseView(props: TestCaseViewProps) {
   const picked = specs.find((s) => s.id === pickedSpec) ?? null
   const criteria = props.criteria && props.criteria.specId === pickedSpec ? props.criteria : null
   const pickable = (criteria?.items ?? []).filter((c) => picked && CRITERION_REF_PATTERN.test(criterionRef(picked.slug, c.id)) && !tc.criteria.some((x) => x.ref === criterionRef(picked.slug, c.id)))
+  const selectedCriterion = pickable.find((c) => c.id === pickedCriterion)
   const assigneeId = tc.defaultAssignee?.id ?? ''
   const assigneeKnown = !assigneeId || writers.some((p) => p.userId === assigneeId)
   const statusWord = (s: string) => ((TEST_CASE_STATUSES as readonly string[]).includes(s) ? t(STATUS_KEYS[s as TestCaseStatus]) : s)
@@ -608,7 +614,8 @@ export function TestCaseView(props: TestCaseViewProps) {
                 <label htmlFor={id('spec-pick')} className={label}>{t('specs.tests.page.pickSpec')}</label>
                 <select
                   id={id('spec-pick')}
-                  className={FIELD}
+                  className={linkSelect}
+                  title={picked?.title || picked?.slug}
                   value={pickedSpec}
                   onChange={(event) => {
                     setPickedSpec(event.target.value)
@@ -626,14 +633,15 @@ export function TestCaseView(props: TestCaseViewProps) {
                   <label htmlFor={id('criterion-pick')} className={label}>{t('specs.tests.page.pickCriterion')}</label>
                   <select
                     id={id('criterion-pick')}
-                    className={FIELD}
+                    className={linkSelect}
+                    title={selectedCriterion ? criterionLabel(selectedCriterion) : undefined}
                     value={pickedCriterion}
                     disabled={!criteria?.items}
                     onChange={(event) => setPickedCriterion(event.target.value)}
                     data-case-criterion-pick=""
                   >
                     <option value="">{criteria?.failed ? t('specs.tests.page.criteriaFailed') : !criteria?.items ? t('specs.tests.page.criteriaLoading') : pickable.length === 0 ? t('specs.tests.page.criteriaNone') : t('specs.tests.page.pickCriterionNone')}</option>
-                    {pickable.map((c) => <option key={c.id} value={c.id}>{`${c.id} · ${c.text}`}</option>)}
+                    {pickable.map((c) => <option key={c.id} value={c.id}>{criterionLabel(c)}</option>)}
                   </select>
                 </div>
               )}

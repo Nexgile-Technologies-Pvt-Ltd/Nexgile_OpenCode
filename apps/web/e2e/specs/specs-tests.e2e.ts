@@ -192,10 +192,19 @@ test('create and edit: the dialog checks first and makes one case; the page edit
   await expect(editor.locator('[data-test-case="TC-1"]')).toHaveAttribute('data-case-version', '3')
 
   // a criterion with its text, picked from the spec
-  await editor.locator('[data-case-spec-pick]').selectOption(target.spec.id)
+  const specPicker = editor.locator('[data-case-spec-pick]')
+  await specPicker.selectOption(target.spec.id)
   const criterion = editor.locator('[data-case-criterion-pick]')
-  await expect(criterion.locator('option[value="1.1"]')).toHaveText('1.1 · WHEN the reader presses the toggle THE SYSTEM SHALL switch to the dark theme')
+  const criterionText = '1.1 · WHEN the reader presses the toggle THE SYSTEM SHALL switch to the dark theme'
+  await expect(criterion.locator('option[value="1.1"]')).toHaveText(criterionText)
   await criterion.selectOption('1.1')
+  await expect(criterion).toHaveAttribute('title', criterionText)
+  if (await criterion.evaluate(el => getComputedStyle(el).appearance === 'base-select')) {
+    for (const picker of [specPicker, criterion]) {
+      await expect(picker).toHaveCSS('-webkit-line-clamp', '1')
+      await expect(picker).toHaveCSS('overflow-y', 'hidden')
+    }
+  }
   await editor.locator('[data-case-criterion-add]').click()
   const ref = `${target.spec.slug}:1.1`
   await expect(editor.locator(`[data-case-criterion="${ref}"]`)).toContainText('switch to the dark theme')
