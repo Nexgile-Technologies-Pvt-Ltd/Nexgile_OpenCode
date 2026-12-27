@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, STUDIO_PROJECT_LIMITS as L, STUDIO_STORE_AREAS, STUDIO_STORE_LIMITS, type StudioProject, type StudioStoreArea, type StudioStoreEntry, type StudioStoreRefusal } from '@nexgile/platform-client'
+import { memberAllows, STUDIO_PROJECT_LIMITS as L, STUDIO_STORE_AREAS, STUDIO_STORE_LIMITS, type StudioProject, type StudioStoreArea, type StudioStoreEntry, type StudioStoreRefusal } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -71,7 +71,8 @@ function Places({ refusal: { places, total }, hrefOf }: { refusal: StudioStoreRe
 
 function Form({ client, project, version, onClose, entry }: PutInProps & { entry: StudioStoreEntry | null }) {
   const { t } = useTranslation()
-  const { orgId, slug, role } = useCurrentOrg()
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
   const id = useId()
   const last = entry?.open ?? entry?.newest
   const [title, setTitle] = useState(last?.title ?? project.title)
@@ -81,7 +82,7 @@ function Form({ client, project, version, onClose, entry }: PutInProps & { entry
   const [missing, setMissing] = useState<readonly ('title' | 'description' | 'area')[]>([])
   const once = useOnce()
   const { busy, error, run } = useStep(undefined, storeProblem)
-  const mayApprove = roleAllows(role, 'studio.store.approve')
+  const mayApprove = memberAllows(org, 'studio.store.approve')
   // The first field that is missing, in the order of the form
   useEffect(() => {
     const [first] = missing

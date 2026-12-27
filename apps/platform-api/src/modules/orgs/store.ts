@@ -98,6 +98,8 @@ export interface MemberRow {
   endsAt: Date | null
   /** The group of the identity provider that gave the role (#1147, sso/group-roles.ts). */
   roleGroup: string | null
+  /** They approve in Studio, whatever their role (`memberAllows`). */
+  studioApprover: boolean
 }
 
 export interface InvitationRow {
@@ -119,6 +121,8 @@ export interface MembershipRow {
   suspended?: true
   /** The person's personal space (ADR 0014). */
   personal?: true
+  /** The person approves in Studio, whatever their role (`memberAllows`). */
+  studioApprover?: true
 }
 
 export const ORG_ON_DELETED = 'org.on_deleted'
@@ -326,8 +330,8 @@ export class OrgStore {
     return this.db.withUser(
       userId,
       async (tx) => {
-        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; created_at: Date; suspended: boolean; personal: boolean }>`
-          select o.id, o.slug, o.name, m.role, o.created_at, o.suspended_at is not null as suspended, o.personal
+        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; created_at: Date; suspended: boolean; personal: boolean }>`
+          select o.id, o.slug, o.name, m.role, m.studio_approver, o.created_at, o.suspended_at is not null as suspended, o.personal
           from memberships m join organizations o on o.id = m.org_id
           where m.user_id = ${userId} and o.deleted_at is null
           order by o.name, o.id
@@ -341,6 +345,7 @@ export class OrgStore {
           createdAt: r.created_at,
           ...(r.suspended ? { suspended: true as const } : {}),
           ...(r.personal ? { personal: true as const } : {}),
+          ...(r.studio_approver ? { studioApprover: true as const } : {}),
         }))
         const current = session[0]?.current_org_id ?? null
         return { memberships, currentOrgId: current && memberships.some((m) => m.orgId === current) ? current : null }
@@ -638,12 +643,12 @@ export class OrgStore {
   }
 
   async member(tx: OrgTx, userId: string): Promise<MemberRow | null> {
-    const rows = await tx.named('orgs.member_get')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; role_group: string | null; display_name: string | null; primary_email: string | null }>`
-      select m.user_id, m.role, m.created_at, m.ends_at, m.role_group, u.display_name, u.primary_email
+    const rows = await tx.named('orgs.member_get')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; role_group: string | null; studio_approver: boolean; display_name: string | null; primary_email: string | null }>`
+      select m.user_id, m.role, m.created_at, m.ends_at, m.role_group, m.studio_approver, u.display_name, u.primary_email
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
     const r = rows[0]
-    return r ? { userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, roleGroup: r.role_group, displayName: r.display_name, email: r.primary_email } : null
+    return r ? { userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, roleGroup: r.role_group, studioApprover: r.studio_approver, displayName: r.display_name, email: r.primary_email } : null
   }
 
   /**
@@ -656,8 +661,8 @@ export class OrgStore {
   ): Promise<{ items: MemberRow[]; nextCursor: string | null }> {
     const after = page.cursor
     const searched = page.byEmail ? tx.fragment`concat_ws(chr(10), u.display_name, u.primary_email)` : tx.fragment`u.display_name`
-    const rows = await tx.named('orgs.members_list')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; role_group: string | null; us: string; display_name: string | null; primary_email: string | null }>`
-      select m.user_id, m.role, m.created_at, m.ends_at, m.role_group, (extract(epoch from m.created_at) * 1000000)::bigint::text as us, u.display_name, u.primary_email
+    const rows = await tx.named('orgs.members_list')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; role_group: string | null; studio_approver: boolean; us: string; display_name: string | null; primary_email: string | null }>`
+      select m.user_id, m.role, m.created_at, m.ends_at, m.role_group, m.studio_approver, (extract(epoch from m.created_at) * 1000000)::bigint::text as us, u.display_name, u.primary_email
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
         and (${page.role}::text is null or m.role = ${page.role}::text)
@@ -670,7 +675,7 @@ export class OrgStore {
     const items = rows.slice(0, page.limit)
     const last = items[items.length - 1]
     return {
-      items: items.map((r) => ({ userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, roleGroup: r.role_group, displayName: r.display_name, email: r.primary_email })),
+      items: items.map((r) => ({ userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, roleGroup: r.role_group, studioApprover: r.studio_approver, displayName: r.display_name, email: r.primary_email })),
       nextCursor: more && last ? encodeCursor(last.us, last.user_id) : null,
     }
   }
@@ -719,6 +724,19 @@ export class OrgStore {
       update memberships set ends_at = ${endsAt}, ends_set_by = ${endsAt ? actor.userId : null}, ending_told = ${endsAt ? toldAtStart(endsAt, this.now()) : null}
       where org_id = ${tx.orgId} and user_id = ${targetId}`
     await this.record(tx, actor, 'member.end_changed', { type: 'user', id: targetId }, { from: was ? lastDayOf(was) : null, to: endsAt ? lastDayOf(endsAt) : null })
+  }
+
+  /**
+   * Lets a member of any role approve in Studio, or no longer (`member.studio_approver_changed`): entries of the business map, test
+   * cases, releases and apps for the store. Owners and admins do that by their role.
+   */
+  async setStudioApprover(tx: OrgTx, actor: Actor, targetId: string, on: boolean): Promise<void> {
+    if (!(await this.memberForUpdate(tx, targetId))) throw new ApiError('not_found')
+    const changed = await tx.named('orgs.member_studio_approver')`
+      update memberships set studio_approver = ${on} where org_id = ${tx.orgId} and user_id = ${targetId} and studio_approver <> ${on} returning user_id`
+    if (changed.length === 0) return
+    await this.record(tx, actor, 'member.studio_approver_changed', { type: 'user', id: targetId }, { from: !on, to: on })
+    await notifyMembershipChanged(tx, targetId)
   }
 
   /**

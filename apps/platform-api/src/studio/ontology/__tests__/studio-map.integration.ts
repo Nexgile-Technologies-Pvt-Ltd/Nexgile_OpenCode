@@ -359,6 +359,32 @@ describe('the owner', () => {
   })
 })
 
+describe('a member whom an administrator lets approve', () => {
+  test('answers for an entry as a Viewer, approves it, and may not once the right is taken away', async () => {
+    const id = await m.project()
+    const lead = await m.w.signIn(uniqueEmail('finance-lead'))
+    await addMember(m.w, m.c.orgA.id, lead, 'viewer')
+    const let_ = async (studioApprover: boolean) => expect((await m.w.call(m.c.members.A.admin, 'PATCH', `/api/v1/orgs/${m.c.orgA.id}/members/${lead.userId}`, { studioApprover })).status).toBe(200)
+    const theirs = `person:${lead.email}`
+    const { approvers } = (await m.map(id)).settings
+    expect((await m.refused(id, RULE, { decision: 'give', revision: (await m.entry(id, RULE)).revision, owner: theirs })).reason).toBe('owner_may_not')
+
+    await let_(true)
+    expect(await m.map(id, '', lead)).toMatchObject({ mayDecide: true, settings: { approvers: approvers + 1 } })
+    const { entry } = await m.decide(id, RULE, { decision: 'give', revision: (await m.entry(id, RULE)).revision, owner: theirs })
+    expect([entry.blocks, (await m.entry(id, RULE, lead)).blocks]).toEqual([['other_owner'], []])
+    expect((await m.approve(id, RULE, lead)).entry).toMatchObject({ state: 'approved', approved: { by: { id: lead.userId } } })
+
+    await let_(false)
+    // as when an Admin leaves: the approval holds, and the next one needs another owner
+    expect(await m.entry(id, RULE)).toMatchObject({ state: 'approved' })
+    expect((await m.entry(id, RULE, lead)).blocks).toContain('no_right')
+    await m.save(id, [changed((await m.file(id, RULE_FILE))!.replace('at_most: "5000.00"', 'at_most: "4000.00"'))])
+    expect((await m.entry(id, RULE)).blocks).toEqual(['owner_may_not'])
+    await m.w.t.admin`delete from memberships where org_id = ${m.c.orgA.id} and user_id = ${lead.userId}`
+  })
+})
+
 describe('an action that cannot be taken back', () => {
   test('needs two people, and the same person does not count twice', async () => {
     const id = await m.project()

@@ -111,7 +111,7 @@ describe('one set', () => {
     expect([...found.matchAll(/href="([^"]*)"[^>]*data-case-list/g)].map(([, href]) => new URLSearchParams(href!.replaceAll('&amp;', '&').split('?')[1]).get('search'))).toEqual(['paid 1,200.00', 'paid 1,200.00', 'paid 1,200.00', 'paid 1,200.00'])
     // Whoever may not read the locked cases hears that they are not searched, and not whether one of them has the words
     expect(words(show({ locked: 5 }, { search: 'x' }))).not.toContain('not searched')
-    expect(words(show({ locked: 5 }, { search: 'x', mayDecide: false }))).toContain('The 5 locked cases are not searched, because only Owners and Admins can read them.')
+    expect(words(show({ locked: 5 }, { search: 'x', mayDecide: false }))).toContain('The 5 locked cases are not searched, because only Owners, Admins and Studio approvers can read them.')
     expect(words(show({ locked: 1 }, { search: 'x', mayDecide: false }))).toContain('The locked case is not searched')
   })
   test('without cases it asks for a file; without its rule it takes none', () => {
@@ -147,7 +147,7 @@ describe('a case', () => {
     expect(words(page)).toContain('was decided in different ways')
     const editor = show(open, false)
     expect(editor).not.toContain('<form')
-    expect(words(editor)).toContain('An Owner or Admin answers this.')
+    expect(words(editor)).toContain('An Owner, Admin or Studio approver answers this.')
   })
   test('a rule that decides nothing here cannot be right', () => {
     const page = show({ state: 'open', because: 'rule_differs', right: null, now: { decision: null, row: null, result: null, message: 'No row fits <this>.' } })

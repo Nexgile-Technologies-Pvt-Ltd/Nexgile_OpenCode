@@ -7,7 +7,7 @@
  * - The Invite form: the email checked with PLT-13's `Email` before anything is sent, one request at a time (a double click sends one), and a 429's wait keeping Invite disabled.
  * - The words of every refusal by its code (`settingsProblem`), with the field it belongs under.
  */
-import { MEMBERSHIP_DAYS_MAX, Email, ORG_ROLES, roleAllows, type InvitableRole, type InvitationStartRef, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
+import { MEMBERSHIP_DAYS_MAX, Email, ORG_ROLES, roleAllows, STUDIO_APPROVER_ACTIONS, type InvitableRole, type InvitationStartRef, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
 import { isHandledBySession } from '../../shell/errors'
 import { handoverProblem } from '../../specs/handover/model'
 import { folded } from '../../shell/find-words'
@@ -93,6 +93,16 @@ export function lastDayFault(value: string, now: number): 'required' | 'over' | 
 export function mayEndMembership(viewerRole: OrgRole, member: Pick<Member, 'role'>): boolean {
   return member.role !== 'owner' && roleAllows(viewerRole, 'member.role.update')
 }
+
+/**
+ * Whether the viewer decides if this member approves in Studio (docs/cloud/organisations-and-roles.md): whoever may change
+ * roles, for a member whose own role does not approve there.
+ */
+export function mayChooseApprover(viewerRole: OrgRole, member: Pick<Member, 'role'>): boolean {
+  return roleAllows(viewerRole, 'member.role.update') && !approvesByRole(member)
+}
+
+export const approvesByRole = (member: Pick<Member, 'role'>): boolean => STUDIO_APPROVER_ACTIONS.every(action => roleAllows(member.role, action))
 
 /** The words for a refused Remove that passes things on with it: the only field a person fills in is the new person. */
 export function removeProblem(error: unknown): MembersProblem {

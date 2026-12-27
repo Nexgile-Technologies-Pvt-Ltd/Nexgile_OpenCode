@@ -1,6 +1,7 @@
 /**
  * The routes of releases (STU-8, `STUDIO_RELEASE_ROUTES`; docs/agents/studio-releases.md). Every member sees them. Owners, Admins and Editors
- * ask for one. Owners and Admins approve and sign, after they signed in again, and take back.
+ * ask for one. Owners, Admins and Studio approvers approve and sign, after they signed in again. Owners and Admins
+ * take back.
  */
 import { createJobQueue } from '@nexgile/db'
 import { STUDIO_RELEASE_LIMITS as L, type STUDIO_RELEASE_ROUTES } from '@nexgile/platform-client'
@@ -35,7 +36,7 @@ export function studioReleaseHandlers(deps: AppDeps): Handlers<typeof STUDIO_REL
     audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db), notifier: deps.notifier,
     encryptForOrg: (tx, c, plaintext) => deps.keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => deps.keys.decryptForOrg(tx, c, value),
   }
-  const who = (ctx: RequestContext): ReleaseActor => ({ ...actorOf(ctx), role: orgScope(ctx).role })
+  const who = (ctx: RequestContext): ReleaseActor => ({ ...actorOf(ctx), role: orgScope(ctx).role, studioApprover: orgScope(ctx).studioApprover })
   /** A step that lets something out: the person at the keyboard has to be the one who signed in. */
   const lately = (ctx: RequestContext): void => requireRecentAuth(ctx, L.recentMinutes * 60)
 

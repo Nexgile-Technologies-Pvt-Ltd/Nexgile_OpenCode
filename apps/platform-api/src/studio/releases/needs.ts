@@ -88,7 +88,7 @@ function personNeed({ isPersonal, others, isApproved }: ReleaseFacts): StudioRel
     ? ''
     : isPersonal
       ? 'You are alone in your personal space, and a release for the real work needs a second person. Make the project in an organisation, or release it for tests only.'
-      : 'Nobody can approve this: everybody with the right to release has changed something in it. Invite another Owner or Admin, or release it for tests only.'
+      : 'Nobody can approve this: everybody with the right to release has changed something in it. Invite another Owner or Admin, make a member a Studio approver (Settings, Members), or release it for tests only.'
   return { code: 'second_person', ok, message, people: isPersonal ? 0 : others }
 }
 

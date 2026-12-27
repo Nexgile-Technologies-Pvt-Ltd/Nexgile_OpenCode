@@ -761,6 +761,12 @@ export const AUDIT_ACTIONS = {
     description: 'The last day of a membership was set, moved or taken away (null: none), by the actor (SGN-10).',
     sample: { from: '2027-03-31', to: '2027-06-30' },
   },
+  'member.studio_approver_changed': {
+    targetType: 'user',
+    details: z.strictObject({ from: z.boolean(), to: z.boolean() }),
+    description: 'An owner or admin let a member approve in Studio whatever their role, or took this away: entries of the business map, test cases, releases and apps for the store.',
+    sample: { from: false, to: true },
+  },
   'member.removed': {
     targetType: 'user',
     details: z.strictObject({ role: Role, reason: z.enum(['last_day', 'directory']).optional() }),

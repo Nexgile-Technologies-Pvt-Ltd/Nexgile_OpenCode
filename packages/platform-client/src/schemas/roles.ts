@@ -71,6 +71,18 @@ export function roleAllows(role: OrgRole, action: string): boolean {
 }
 
 /**
+ * What a member of any role may do when an administrator lets them approve in Studio (`studioApprover` of a member and of a
+ * membership): decide about entries of the business map and test cases, approve a release that they changed nothing in, and
+ * approve apps for the store. For the people who answer for a decision and do not run the organisation, such as a head of finance.
+ */
+export const STUDIO_APPROVER_ACTIONS: readonly string[] = ['studio.entry.approve', 'studio.release.approve', 'studio.store.approve']
+
+/** `roleAllows` for a member, who may approve in Studio with any role. */
+export function memberAllows(member: { role: OrgRole; studioApprover?: boolean | undefined }, action: string): boolean {
+  return roleAllows(member.role, action) || (member.studioApprover === true && STUDIO_APPROVER_ACTIONS.includes(action))
+}
+
+/**
  * What nobody may do in a personal space (ADR 0014), whatever their role: it has one member, its owner, so there is
  * nobody to invite, remove or hand it to, no domain to sign in through, no second person who could approve a release of
  * Studio (STU-1), and it is deleted with its owner's account, not by itself. The server refuses these with 403 `forbidden`, `details.reason: 'personal_space'` (`decide()` reads

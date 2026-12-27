@@ -7,7 +7,7 @@
  * person (an admin cannot change, remove or invite owners; the last owner stays) are checked by the members and
  * invitations handlers after `authorize()` allowed the action.
  */
-import { ORG_ROLES, type OrgRole } from '@nexgile/platform-client'
+import { ORG_ROLES, STUDIO_APPROVER_ACTIONS, type OrgRole } from '@nexgile/platform-client'
 import { SPECS_RESOURCE_ACTION_NAMES, type Action } from './actions.ts'
 
 const ALL: readonly OrgRole[] = ORG_ROLES
@@ -92,6 +92,17 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
 export function roleAllows(role: OrgRole, action: Action): boolean {
   const roles = POLICY[action]
   return roles !== 'resource' && roles.includes(role)
+}
+
+/** Who somebody is in the organisation: their role, and whether an administrator lets them approve in Studio (`memberships.studio_approver`). */
+export interface Standing {
+  role: OrgRole
+  studioApprover?: boolean | undefined
+}
+
+/** `roleAllows` for a person: whoever approves in Studio does so with any role (`STUDIO_APPROVER_ACTIONS`). */
+export function memberAllows({ role, studioApprover }: Standing, action: Action): boolean {
+  return roleAllows(role, action) || (studioApprover === true && STUDIO_APPROVER_ACTIONS.includes(action))
 }
 
 /** The actions `role` has without a resource grant, sorted (compared with ROLE_ACTIONS). */

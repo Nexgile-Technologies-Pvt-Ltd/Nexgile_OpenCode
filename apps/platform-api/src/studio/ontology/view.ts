@@ -4,43 +4,42 @@ import type { EntryKind } from '@nexgile/agent-ontology'
 import { REFERENCES, aloneBecause, diffContents, fieldOf, riskOf, withStanding, type EntryContent, type FieldChange, type MapEntry, type OpenPoint } from '@nexgile/agent-ontology/entry'
 import { PACKAGE_PARTS, readPart, type Source } from '@nexgile/agent-spec/schema'
 import {
-  STUDIO_MAP_LIMITS as L, roleAllows, type OrgRole, type StudioMapBlock, type StudioMapChange, type StudioMapDecision, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource, type StudioPerson,
+  STUDIO_MAP_LIMITS as L, type OrgRole, type StudioMapBlock, type StudioMapChange, type StudioMapDecision, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource, type StudioPerson,
 } from '@nexgile/platform-client'
+import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { person } from '../projects/store.ts'
 import { fileOf, partOfKind } from './catch-up.ts'
 import { approvalsOf, decisionsOf, readEntries, readEntry, sourceNames, stateOf, type GivenApproval, type MapRow } from './store.ts'
 
 /** The person who looks at the map, or decides. */
-export interface Caller {
+export interface Caller extends Standing {
   userId: string
-  role: OrgRole
   /** The address with which this person signs in: `person:mia@acme.test` in a package. Null when they have none. */
   email: string | null
 }
 
-export const mayDecide = (caller: Pick<Caller, 'role'>): boolean => roleAllows(caller.role, 'studio.entry.approve')
+export const mayDecide = (member: Standing): boolean => memberAllows(member, 'studio.entry.approve')
 
-export async function callerOf(tx: OrgTx, userId: string, role: OrgRole): Promise<Caller> {
+export async function callerOf(tx: OrgTx, userId: string, { role, studioApprover }: Standing): Promise<Caller> {
   const [row] = await tx.named('studio.map.caller')<{ email: string | null }>`select primary_email::text as email from users where id = ${userId}`
-  return { userId, role, email: row?.email ?? null }
+  return { userId, role, studioApprover, email: row?.email ?? null }
 }
 
 /** How a package names this person. An address with a character that a package does not take is replaced by the id. */
 export const nameInPackage = ({ email, userId }: Pick<Caller, 'email' | 'userId'>): `person:${string}` =>
   `person:${email && /^[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}$/.test(email) ? email.toLowerCase() : userId}`
 
-export interface OwnerPerson {
+export interface OwnerPerson extends Standing {
   id: string
   name: string | null
-  role: OrgRole
 }
 
 /** The member of the organisation that `person:…` names, or null when there is none (any more). */
 export async function ownerPersonOf(tx: OrgTx, owner: string): Promise<OwnerPerson | null> {
   const name = owner.slice('person:'.length)
   const [row] = await tx.named('studio.map.owner')<OwnerPerson>`
-    select u.id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id
+    select u.id, u.display_name as name, m.role, m.studio_approver as "studioApprover" from memberships m join users u on u.id = m.user_id
     where m.org_id = ${tx.orgId} and (lower(u.primary_email::text) = lower(${name}) or u.id::text = lower(${name}))`
   return row ?? null
 }

@@ -169,7 +169,7 @@ describe('each condition', () => {
     // both people with the right to release write something: each of them sees a change of the other one, and of themselves
     for (const [who, words] of [[A.owner, 'one'], [A.admin, 'two']] as const) await r.m.save(id, [{ path: HEAD, content: `${textOf((await r.files(id)).files, HEAD)}# ${words}\n` }], [], who)
     await r.addReport(id)
-    await expectMissing(id, 'second_person', 'everybody with the right to release has changed something in it. Invite another Owner or Admin, or release it for tests only')
+    await expectMissing(id, 'second_person', 'everybody with the right to release has changed something in it. Invite another Owner or Admin, make a member a Studio approver (Settings, Members), or release it for tests only')
     const { people, unknown } = (await r.page(id)).editors
     expect([people.map(({ person, versions }) => `${person.id} ${versions}`).sort(), unknown]).toEqual([[A.owner, A.admin, A.editor].map(({ userId }) => `${userId} 1`).sort(), []])
     const guest = await r.m.w.signIn(`third-${id}@a.test`)

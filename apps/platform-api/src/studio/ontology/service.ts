@@ -21,7 +21,7 @@ import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
-import { releaseApprovalOf } from '../rights.ts'
+import { approves, releaseApprovalOf } from '../rights.ts'
 import { currentMap, fileOf, holdMap, known, partOfKind, personOf, writtenAs } from './catch-up.ts'
 import {
   approvalsOf, approvedSince, countEntries, countFiltered, decisionsOf, digestOf, facetsOf, insertDecisions, itemJson, listEntries, readEntries, readEntry, reviewersOf, setHead, writeEntries, type ListFilter, type ListPlace, type MapHead, type MapRow,
@@ -98,8 +98,8 @@ export async function mapList(tx: OrgTx, projectId: string, caller: Pick<Caller,
 
 /** How many people of the organisation may approve. */
 async function approversIn(tx: OrgTx): Promise<number> {
-  const rows = await tx.named('studio.map.approvers')<{ role: Caller['role']; n: number }>`select role, count(*)::int as n from memberships where org_id = ${tx.orgId} group by role`
-  return rows.filter(mayDecide).reduce((sum, { n }) => sum + n, 0)
+  const [row] = await tx.named('studio.map.approvers')<{ n: number }>`select count(*)::int as n from memberships m where m.org_id = ${tx.orgId} and ${approves(tx, 'studio.entry.approve')}`
+  return row?.n ?? 0
 }
 
 export async function mapEntry(env: StudioEnv, tx: OrgTx, projectId: string, key: StudioMapKey, caller: Caller): Promise<StudioMapEntry> {

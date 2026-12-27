@@ -31,7 +31,7 @@ file was deleted. After `reject` it is a draft, whatever its file says.
 
 | Who is the owner of the entry | Who can approve it |
 | --- | --- |
-| `role:finance-lead` | everybody with the right `studio.entry.approve`: Owners and Admins of the organisation. Which person has the role is decided in the area of a Runtime, and Studio does not know it |
+| `role:finance-lead` | everybody with the right `studio.entry.approve`: Owners and Admins of the organisation, and [Studio approvers](../cloud/organisations-and-roles.md#studio-approvers). Which person has the role is decided in the area of a Runtime, and Studio does not know it |
 | `person:mia@acme.test` | only this person, and only with the right. Where two people are needed, this person is one of them, and the other one is anybody with the right |
 | a person who left, or who lost the right | nobody. The entry is given to somebody else first. What that person approved before stays approved: they had the right when they signed |
 | nobody | nobody, until it has an owner |
@@ -150,7 +150,7 @@ never hides a part of an entry.
 
 ## The routes
 
-All of them are under `/api/v1/orgs/:orgId/studio/projects/:projectId/map`. Every member reads, and Owners and Admins decide. A project of another organisation answers 404.
+All of them are under `/api/v1/orgs/:orgId/studio/projects/:projectId/map`. Every member reads, and whoever has the right decides. A project of another organisation answers 404.
 
 | Route | What it does |
 | --- | --- |

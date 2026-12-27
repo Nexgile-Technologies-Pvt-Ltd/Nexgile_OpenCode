@@ -16,7 +16,7 @@ import { ApiError } from '../../http/errors.ts'
 import { holdProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
 import { wordsOf } from './search.ts'
-import { addSaid, changeSet, countCases, countWithWords, decideCase, DECIDERS, deleteSet, differentAnswers, findSet, hasRole, holdCases, insertCases, insertSet, listCases, listSets, lockCases, lockShare, peopleWith, readyCases, storedBytes, type CaseCount, type CaseRow, type NewCase, type SetRow } from './store.ts'
+import { addSaid, changeSet, countCases, countWithWords, decideCase, deciders, deleteSet, differentAnswers, findSet, holdCases, insertCases, insertSet, isDecider, listCases, listSets, lockCases, lockShare, readyCases, storedBytes, type CaseCount, type CaseRow, type NewCase, type SetRow } from './store.ts'
 import type { KeptCase, Now, Overview, Past, ReadyCase, Texts } from './tasks.ts'
 import { runTests } from './run.ts'
 
@@ -46,7 +46,7 @@ async function knownSet(tx: OrgTx, projectId: string, setId: string): Promise<Se
 
 export async function testsOf(tx: OrgTx, projectId: string, withLocked: boolean): Promise<StudioTests> {
   const project = await openProject(tx, projectId)
-  const [sets, counts, owners] = [await listSets(tx, projectId), await countCases(tx, projectId), await peopleWith(tx, DECIDERS, L.owners)]
+  const [sets, counts, owners] = [await listSets(tx, projectId), await countCases(tx, projectId), await deciders(tx, L.owners)]
   const ready = await readyCases(tx, sets.filter(({ tests }) => tests.kind === 'rule').map(({ id }) => id))
   const asked = []
   for (const { id, tests } of sets) {
@@ -123,14 +123,14 @@ export async function makeAgain(env: StudioEnv, tx: OrgTx, actor: Person, projec
 
 /** Whoever answers for a set has to be able to answer. */
 async function checkOwner(tx: OrgTx, userId: string): Promise<void> {
-  if (!(await hasRole(tx, userId, DECIDERS))) throw refuse('ownerId', 'The owner of a set decides who was right, so it has to be an Owner or an Admin of the organisation.')
+  if (!(await isDecider(tx, userId))) throw refuse('ownerId', 'The owner of a set decides who was right, so it has to be somebody who may approve in Studio: an Owner, an Admin, or a member whom one of them lets approve.')
 }
 
 export async function createSet(env: StudioEnv, tx: OrgTx, actor: Person, projectId: string, { title, tests, ownerId }: StudioTestSetCreate): Promise<StudioTestSet> {
   await checkTested(tx, await openProject(tx, projectId), tests)
   await holdProject(tx, projectId)
   if ((await listSets(tx, projectId)).length >= L.sets) throw new ApiError('limit_reached', `A project can have at most ${L.sets} sets of cases.`, { details: { limit: 'studio_test_sets_per_project', max: L.sets } })
-  if (ownerId === undefined && !(await hasRole(tx, actor.userId, DECIDERS))) throw refuse('ownerId', 'Say who answers for this set: an Owner or an Admin of the organisation.')
+  if (ownerId === undefined && !(await isDecider(tx, actor.userId))) throw refuse('ownerId', 'Say who answers for this set: an Owner, an Admin or a Studio approver.')
   await checkOwner(tx, ownerId ?? actor.userId)
   const id = Bun.randomUUIDv7()
   await insertSet(tx, projectId, { id, title, tests, ownerId: ownerId ?? actor.userId, secret: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'), userId: actor.userId, at: new Date(env.now()) })

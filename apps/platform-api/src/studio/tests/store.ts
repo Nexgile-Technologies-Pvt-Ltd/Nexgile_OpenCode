@@ -7,13 +7,10 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { StudioCaseState, StudioPerson, StudioSaid, StudioTestCase, StudioTested } from '@nexgile/platform-client'
-import { POLICY } from '../../authz/policy.ts'
 import { textList, uuidList } from '../lists.ts'
+import { approves } from '../rights.ts'
 import { person } from '../projects/store.ts'
 import { APOSTROPHES } from './search.ts'
-
-/** The roles that decide about cases, lock them and read the locked ones. Whoever answers for a set has one of them. */
-export const DECIDERS = POLICY['studio.entry.approve'] as readonly string[]
 
 type Fields = Record<string, unknown>
 const parsed = (text: string | null): Fields | null => (text === null ? null : (JSON.parse(text) as Fields))
@@ -45,7 +42,7 @@ const setOf = ({ kind, tested, ownerId, ownerName, reading, ...row }: RawSet): S
 const setsWith = (tx: OrgTx) => tx.fragment`
   s.id, s.title, s.tests_kind as kind, s.tests_id as tested, m.user_id as "ownerId", u.display_name as "ownerName", s.secret, s.reading::text as reading, s.created_at as "createdAt", s.updated_at as "updatedAt"
   from studio_test_sets s
-  left join memberships m on m.org_id = s.org_id and m.user_id = s.owner_id and m.role = any(${textList(tx, DECIDERS)})
+  left join memberships m on m.org_id = s.org_id and m.user_id = s.owner_id and ${approves(tx, 'studio.entry.approve')}
   left join users u on u.id = m.user_id`
 
 export async function listSets(tx: OrgTx, projectId: string): Promise<SetRow[]> {
@@ -75,17 +72,17 @@ export async function deleteSet(tx: OrgTx, projectId: string, id: string): Promi
   return gone.length > 0
 }
 
-/** The people with one of these roles, by name. */
-export async function peopleWith(tx: OrgTx, roles: readonly string[], limit: number): Promise<StudioPerson[]> {
+/** Who decides about cases, locks them and reads the locked ones, by name. Whoever answers for a set is one of them. */
+export async function deciders(tx: OrgTx, limit: number): Promise<StudioPerson[]> {
   const rows = await tx.named('studio.tests.people')<{ id: string; name: string | null }>`
     select m.user_id as id, u.display_name as name from memberships m join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and m.role = any(${textList(tx, roles)}) order by u.display_name, m.user_id limit ${limit}`
+    where m.org_id = ${tx.orgId} and ${approves(tx, 'studio.entry.approve')} order by u.display_name, m.user_id limit ${limit}`
   return rows.map(({ id, name }) => person(id, name)!)
 }
 
-export async function hasRole(tx: OrgTx, userId: string, roles: readonly string[]): Promise<boolean> {
-  const rows = await tx.named('studio.tests.has_role')`
-    select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and m.role = any(${textList(tx, roles)})`
+export async function isDecider(tx: OrgTx, userId: string): Promise<boolean> {
+  const rows = await tx.named('studio.tests.is_decider')`
+    select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and ${approves(tx, 'studio.entry.approve')}`
   return rows.length > 0
 }
 

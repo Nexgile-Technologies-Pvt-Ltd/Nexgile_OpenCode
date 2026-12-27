@@ -87,7 +87,6 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
 
   // Studio: a role below owner, and a release's second approver (the page has its own sentence for a personal space)
   'studio.git.notConnected': 'team',
-  'studio.home.approval.oneApprover': 'team',
   'studio.home.approval.personalSpace': 'organisations',
   'studio.home.emptyView': 'team',
   // The assistant: what a viewer is told

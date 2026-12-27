@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, STUDIO_STORE_LIMITS, type StudioStoreEntry, type StudioStoreVersion } from '@nexgile/platform-client'
+import { memberAllows, STUDIO_STORE_LIMITS, type StudioStoreEntry, type StudioStoreVersion } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -29,12 +29,13 @@ type Asked = 'refuse' | 'takeBack' | 'withdraw' | 'delete'
 
 export function Decide({ client, entry, version, onChanged }: { client: StudioClient; entry: StudioStoreEntry; version: StudioStoreVersion; onChanged(): void }) {
   const { t } = useTranslation()
-  const { orgId, slug, role } = useCurrentOrg()
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
   const me = useKnownSession().session?.user.id
   const { busy, error, run } = useStep(undefined, storeProblem)
   const [asked, setAsked] = useState<Asked | null>(null)
   const press = usePress(storeProblem)
-  const mayApprove = roleAllows(role, 'studio.store.approve')
+  const mayApprove = memberAllows(org, 'studio.store.approve')
   const isMine = version.putInBy !== null && version.putInBy.id === me
   const params = { orgId, entryId: entry.id }
   const ofVersion = { ...params, number: version.number }

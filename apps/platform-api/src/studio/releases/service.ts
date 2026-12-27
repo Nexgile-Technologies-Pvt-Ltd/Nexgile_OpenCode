@@ -19,7 +19,7 @@ import {
 } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
-import { POLICY, roleAllows } from '../../authz/policy.ts'
+import { memberAllows, roleAllows, type Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { approvedHere } from '../ontology/catch-up.ts'
 import { callerOf, nameInPackage } from '../ontology/view.ts'
@@ -34,7 +34,7 @@ import { signWith } from './keys.ts'
 import { missingFor, needsFor, type ReleaseFacts } from './needs.ts'
 import { tellDecided, tellOthers } from './notices.ts'
 import {
-  activeKey, cameBack, changedBy, digestOf, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, membersWith, namesOf, newestReport, nextReportId, numbersOf, openReleases, othersOf, publishedOf, readArchive, releaseJson, reportDays, setPublished,
+  activeKey, approversByName, cameBack, changedBy, digestOf, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, nextReportId, numbersOf, openReleases, othersOf, publishedOf, readArchive, releaseJson, reportDays, setPublished,
   setReviewed, setTakenBack, setWithdrawn, statementOf, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
@@ -42,9 +42,8 @@ import { lastRun, placesOf, workPlacesOf } from './test-runs-view.ts'
 import { runRelease } from './run.ts'
 
 /** Somebody who is signed in, with their role in the organisation. */
-export type ReleaseActor = StudioActor & { userId: string; role: OrgRole }
+export type ReleaseActor = StudioActor & Standing & { userId: string }
 
-const APPROVERS = POLICY['studio.release.approve'] as readonly string[]
 const DAY_MS = 86_400_000
 /** The clocks of two machines differ. */
 const CLOCK_MS = 10 * 60_000
@@ -90,8 +89,8 @@ async function editorsOf(tx: OrgTx, projectId: string, upTo: number): Promise<Ed
 }
 
 /** Whether this person may approve the release of this version, as `approve` decides it, apart from what is missing for it. For their list of what waits. */
-export async function mayApproveVersion(tx: OrgTx, actor: { userId: string; role: OrgRole }, projectId: string, release: Pick<ReleaseRow, 'projectVersion' | 'askedBy'>): Promise<boolean> {
-  if (!mayApprove(actor.role)) return false
+export async function mayApproveVersion(tx: OrgTx, actor: Standing & { userId: string }, projectId: string, release: Pick<ReleaseRow, 'projectVersion' | 'askedBy'>): Promise<boolean> {
+  if (!mayApprove(actor)) return false
   const editors = await editorsOf(tx, projectId, release.projectVersion)
   return !editors.ids.includes(actor.userId) && (editors.json.unknown.length === 0 || release.askedBy !== actor.userId)
 }
@@ -140,7 +139,7 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
   const reasons = looks.flatMap((one, index) => reasonsWith(one, days).map((reason, nth) => (approvedReport !== null && index + nth === 0 ? { ...reason, message: `${reason.message} ${ASK_AGAIN}` } : reason)))
   const editors = await editorsOf(tx, project.id, project.version)
   const { personal } = await releaseApprovalOf(tx)
-  const others = personal ? [] : await othersOf(tx, APPROVERS, editors.ids)
+  const others = personal ? [] : await othersOf(tx, editors.ids)
   const named = looked.package
   return {
     project, digest, files, looked, editors, others,
@@ -156,14 +155,14 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
 // ── the page ─────────────────────────────────────────────────────────────────
 
 const mayEdit = (role: OrgRole): boolean => roleAllows(role, 'studio.package.edit')
-const mayApprove = (role: OrgRole): boolean => roleAllows(role, 'studio.release.approve')
+const mayApprove = (member: Standing): boolean => memberAllows(member, 'studio.release.approve')
 const mayManage = (role: OrgRole): boolean => roleAllows(role, 'studio.runtime.manage')
 const beforeJson = (before: Published | null) => before && { id: before.id, version: before.version, digest: before.digest, projectVersion: before.projectVersion }
 
 /** Everybody with the right to release, and whose own versions are in the way of some. */
 async function approversOf(tx: OrgTx, { ids, json: { people } }: Editors): Promise<StudioReleaseApprover[]> {
   const versions = new Map(people.map((one) => [one.person.id, one.versions]))
-  return (await membersWith(tx, APPROVERS, ids, L.approvers)).map(({ id, name, role }) => ({ person: person(id, name)!, role, versions: versions.get(id) ?? (ids.includes(id) ? 1 : 0) }))
+  return (await approversByName(tx, ids, L.approvers)).map(({ id, name, role }) => ({ person: person(id, name)!, role, versions: versions.get(id) ?? (ids.includes(id) ? 1 : 0) }))
 }
 
 export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string): Promise<StudioReleasePage> {
@@ -186,7 +185,7 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     open: open.toSorted((a, b) => Number(a.forTests) - Number(b.forTests)).map((row) => releaseJson(row, digest)),
     may: {
       ask: mayEdit(actor.role), askForTests: mayManage(actor.role), addReport: mayEdit(actor.role),
-      allow: mayApprove(actor.role) && !facts.isPersonal && !editors.ids.includes(actor.userId),
+      allow: mayApprove(actor) && !facts.isPersonal && !editors.ids.includes(actor.userId),
     },
   }
 }
@@ -237,7 +236,7 @@ async function shownReport(env: ReleaseEnv, tx: OrgTx, projectId: string, id: st
 function reviewRefusal(actor: ReleaseActor, row: ReleaseRow, isLive: boolean, editors: Editors, isPersonal: boolean): StudioReviewRefusal | null {
   if (!isLive || row.state !== 'asked') return 'not_open'
   if (isPersonal) return 'personal_space'
-  if (!mayApprove(actor.role)) return 'role'
+  if (!mayApprove(actor)) return 'role'
   if (editors.ids.includes(actor.userId)) return 'edited_by_you'
   return editors.json.unknown.length > 0 && row.askedBy === actor.userId ? 'asked_by_you' : null
 }
@@ -273,7 +272,7 @@ export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
   const [id, now] = [Bun.randomUUIDv7(), env.now()]
   let statement: Uint8Array | null = null
   if (body.forTests) {
-    const made = await runRelease({ task: 'prepare', files: at.files, report: null, releasedBy: nameInPackage(await callerOf(tx, actor.userId, actor.role)), now })
+    const made = await runRelease({ task: 'prepare', files: at.files, report: null, releasedBy: nameInPackage(await callerOf(tx, actor.userId, actor)), now })
     if (!made.ok) throw cannot(made.message)
     statement = made.envelope
   }
@@ -326,7 +325,7 @@ export async function approve(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, p
   const report = at.report!.row
   if (report.id !== body.report) throw refuseStep('report_changed', 'There is a newer test report than the one that you saw. Look at it first.')
   const now = env.now()
-  const made = await runRelease({ task: 'prepare', files: at.files, report: report.report, releasedBy: nameInPackage(await callerOf(tx, actor.userId, actor.role)), now })
+  const made = await runRelease({ task: 'prepare', files: at.files, report: report.report, releasedBy: nameInPackage(await callerOf(tx, actor.userId, actor)), now })
   if (!made.ok) throw cannot(made.message)
   await setReviewed(tx, id, { state: 'approved', userId: actor.userId, at: new Date(now), words: body.words, reportId: report.id, statement: made.envelope })
   await record(env, tx, actor, 'studio.release.approved', projectId, { releaseId: id, version: row.version, digest, reportId: report.id, unknownWriters: at.editors.json.unknown.length })
@@ -463,7 +462,7 @@ export async function allow(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pro
   const today = new Date(env.now()).toISOString().slice(0, 10)
   const last = new Date(env.now() + L.exceptionDays * DAY_MS).toISOString().slice(0, 10)
   if (body.until < today || body.until > last) throw new ApiError('validation_failed', `An exception ends on a day from ${today} to ${last}.`, { details: { field: 'until' } })
-  const made = await runRelease({ task: 'allow', report: found.report, rule: body.rule, person: nameInPackage(await callerOf(tx, actor.userId, actor.role)), reason: body.words, until: body.until })
+  const made = await runRelease({ task: 'allow', report: found.report, rule: body.rule, person: nameInPackage(await callerOf(tx, actor.userId, actor)), reason: body.words, until: body.until })
   if (!made.ok) throw new ApiError('validation_failed', made.message, { details: { field: 'rule' } })
   const id = await nextReportId(tx, projectId)
   await insertReport(tx, projectId, { ...found, id, report: made.report })

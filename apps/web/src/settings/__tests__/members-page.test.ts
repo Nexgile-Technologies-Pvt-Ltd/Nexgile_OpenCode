@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { ORG_ROLES, PlatformApiError, type InvitationSummary, type OrgRole } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer, type RecordedRequest } from '../../shell/__tests__/fake-fetch'
-import { canInvite, checkInviteEmail, InviteForm, inviterName, lastDayFault, matchingMembers, mayEndMembership, mayPassOnThings, memberRowControls, membershipDays, membersProblem, removeProblem, sortInvitations } from '../pages/members-model'
+import { approvesByRole, canInvite, checkInviteEmail, InviteForm, inviterName, lastDayFault, matchingMembers, mayChooseApprover, mayEndMembership, mayPassOnThings, memberRowControls, membershipDays, membersProblem, removeProblem, sortInvitations } from '../pages/members-model'
 import { allMembers } from '../all-members'
 import { settingsProblem } from '../settings-errors'
 
@@ -62,6 +62,11 @@ describe('row controls per role', () => {
     // the one thing to get wrong when a member is removed with passing on is whom the things go to
     expect(removeProblem(apiError(400, 'validation_failed')).key).toBe('specs.handover.errors.person')
     expect(removeProblem(apiError(409, 'conflict', { reason: 'last_owner' })).key).toBe('web.settings.members.lastOwner')
+  })
+
+  test('owners and admins choose a Studio approver, among those whose role does not approve', () => {
+    expect(ORG_ROLES.filter(role => approvesByRole({ role }))).toEqual(['owner', 'admin'])
+    for (const viewer of ORG_ROLES) for (const role of ORG_ROLES) expect([viewer, role, mayChooseApprover(viewer, { role })]).toEqual([viewer, role, ['owner', 'admin'].includes(viewer) && ['editor', 'viewer'].includes(role)])
   })
 
   test('only owners and admins invite', () => {

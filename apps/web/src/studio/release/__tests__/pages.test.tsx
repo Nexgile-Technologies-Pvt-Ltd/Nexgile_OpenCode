@@ -228,7 +228,7 @@ describe('a proposed fix (#1767)', () => {
   test('of locked cases alone there is none, and the page says who can look at them', () => {
     const only = report({ ...BROKEN, notPassed: [locked] })
     expect(show(only)).not.toContain('data-propose-fix')
-    contains(show(only), ['Only locked cases did not pass.', 'An Owner or Admin can look at them'])
+    contains(show(only), ['Only locked cases did not pass.', 'An Owner, Admin or Studio approver can look at them'])
     contains(show(only, true, { isPersonal: true }), ['You can look at them on the page Tests.'])
   })
 })
@@ -342,7 +342,7 @@ describe('one release', () => {
     expect(shown).not.toMatch(/disabled=""[^>]*data-refuse=""/)
   })
   test('whoever may not decide reads why', () => {
-    const why = { role: 'An Owner or Admin decides', edited_by_you: 'You wrote, changed or put in something that is new', asked_by_you: 'You asked for this release', personal_space: 'you are alone' }
+    const why = { role: 'An Owner, Admin or Studio approver decides', edited_by_you: 'You wrote, changed or put in something that is new', asked_by_you: 'You asked for this release', personal_space: 'you are alone' }
     for (const [mayNotReview, sentence] of Object.entries(why)) {
       const shown = show({}, { mayNotReview: mayNotReview as keyof typeof why, may: { sign: false, takeBack: false, withdraw: false } })
       expect(shown).not.toMatch(/data-review-form|data-withdraw|data-allow-exception/)

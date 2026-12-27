@@ -300,6 +300,7 @@ audit rows until retention or OPS-07 removes them.
 | `member.left` | `user` | `role` | `member.left` (org) | A member left the organisation. |
 | `member.domain_joined` | `user` | `role` | `member.joined` (org) | A person joined by themselves, because their confirmed address is at a domain of the organisation that lets its people join. |
 | `member.end_changed` | `user` | `from`, `to` |  | The last day of a membership was set, moved or taken away (null: none), by the actor (SGN-10). |
+| `member.studio_approver_changed` | `user` | `from`, `to` |  | An owner or admin let a member approve in Studio whatever their role, or took this away: entries of the business map, test cases, releases and apps for the store. |
 | `member.removed` | `user` | `role`, `reason` | `member.removed` (org) | A member was removed by an owner or admin, by the system because the last day of the membership was over (`last_day`, SGN-10), or because the company's directory switched them off (`directory`). |
 | `member.work_passed_on` | `organization` | `from_user_id`, `removed`, `projects`, `groups` |  | An owner or admin passed on what a member looks after, or looked after before they left (SGN-9): how many things of each kind and to whom, and whether the member was removed with it. |
 | `member.deputy_set` | `user` | `deputy_user_id`, `from`, `until`, `projects` |  | Somebody was made the deputy of the member (SGN-8): who, the first and the last day, and in how many projects (null: in all). The member did it, or an owner or admin for them. |

@@ -151,6 +151,21 @@ describe('before others see it', () => {
     expect(files.files.map(({ path, content }) => [path, content]).sort()).toEqual((await filesWith()).map(({ path, content }) => [path, content]).sort())
   })
 
+  test('a member whom an administrator lets approve sees it as they do, and approves it', async () => {
+    const let_ = async (studioApprover: boolean) => expect((await w.call(c.members.A.admin, 'PATCH', `/api/v1/orgs/${c.orgA.id}/members/${c.members.A.viewer.userId}`, { studioApprover })).status).toBe(200)
+    const entry = await there(await project(await filesWith()))
+    await let_(true)
+    try {
+      expect((await list(c.members.A.viewer)).map(({ id }) => id)).toContain(entry.id)
+      expect(StudioStoreEntry.parse((await decide(entry, 1, { decision: 'approve' }, c.members.A.viewer)).body)).toMatchObject({ newest: { state: 'approved', decided: { by: { id: c.members.A.viewer.userId } } } })
+    } finally {
+      await let_(false)
+    }
+    expect((await w.call(c.members.A.viewer, 'POST', store(`/${entry.id}/withdraw`))).status).toBe(403)
+    expect((await w.call(c.members.A.admin, 'POST', store(`/${entry.id}/withdraw`))).status).toBe(200)
+    expect((await w.call(c.members.A.admin, 'DELETE', store(`/${entry.id}`))).status).toBe(204)
+  })
+
   test('a refusal needs a reason, which only who put it in and the approvers read; the next version takes its place', async () => {
     const projectId = await project(await filesWith())
     const entry = await there(projectId)

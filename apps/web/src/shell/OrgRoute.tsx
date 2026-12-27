@@ -37,6 +37,8 @@ export interface CurrentOrg {
   slug: string
   name: string
   role: OrgRole
+  /** An administrator lets them approve in Studio, whatever their role: ask `memberAllows(org, …)` for what is approved there. */
+  studioApprover?: boolean
   /** The person's personal space (ADR 0014): theirs alone. Pages show `spaceName()` for it, not `name`. */
   personal: boolean
   /** SGN-10: they are no member but a guest with a role on some of its projects, whose pages are all of it that is theirs. */
@@ -157,9 +159,9 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
   }, [orgId, current, suspended, round, store])
 
   // One value per organisation and role (the session's array is new after every refresh)
-  const orgKey = org ? `${org.orgId}\n${org.slug}\n${org.role}\n${org.name}\n${org.personal === true}` : ''
+  const orgKey = org ? `${org.orgId}\n${org.slug}\n${org.role}\n${org.name}\n${org.personal === true}\n${org.studioApprover === true}` : ''
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the membership's fields above
-  const value = useMemo<CurrentOrg | null>(() => (org ? { orgId: org.orgId, slug: org.slug, name: org.name, role: org.role, personal: org.personal === true } : null), [orgKey])
+  const value = useMemo<CurrentOrg | null>(() => (org ? { orgId: org.orgId, slug: org.slug, name: org.name, role: org.role, studioApprover: org.studioApprover === true, personal: org.personal === true } : null), [orgKey])
 
   if (!org || !value) {
     return <NotMine slug={slug}>{children}</NotMine>

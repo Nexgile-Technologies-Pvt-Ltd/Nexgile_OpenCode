@@ -190,7 +190,7 @@ describe('an entry', () => {
     expect(textOf(markup)).toContain('The table that decides, rows: There is no row.')
     const reader = view(entry({ blocks: ['no_right', 'no_owner'], owner: null }), { mayDecide: false })
     expect(reader).not.toContain('data-entry-blocks')
-    expect(textOf(reader)).toContain('Only owners and admins can approve entries.')
+    expect(textOf(reader)).toContain('Only owners, admins and Studio approvers can approve entries.')
     expect(reader).not.toMatch(/data-(decide|open)=/)
   })
 

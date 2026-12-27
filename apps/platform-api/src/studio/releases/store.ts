@@ -6,9 +6,9 @@ import type { OrgTx } from '@nexgile/db'
 import { digestOfSums } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_LIMITS, type StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
-import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidList } from '../lists.ts'
 import { filesOf, person, type ProjectRow } from '../projects/store.ts'
+import { approves } from '../rights.ts'
 import type { CameBack, ChangedBy } from './editors.ts'
 
 // ── releases ─────────────────────────────────────────────────────────────────
@@ -246,18 +246,18 @@ export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<st
   return new Map(rows.map(({ id, name }) => [id, name]))
 }
 
-/** The members with one of these roles who are none of `without`. */
-export async function othersOf(tx: OrgTx, roles: readonly string[], without: readonly string[]): Promise<string[]> {
+/** Who may approve a release and is none of `without`. */
+export async function othersOf(tx: OrgTx, without: readonly string[]): Promise<string[]> {
   const rows = await tx.named('studio.releases.others')<{ id: string }>`
-    select user_id as id from memberships where org_id = ${tx.orgId} and role = any(${textArray(roles)}::text[])
-      and user_id <> all(${uuidList(tx, without)})`
+    select m.user_id as id from memberships m where m.org_id = ${tx.orgId} and ${approves(tx, 'studio.release.approve')}
+      and m.user_id <> all(${uuidList(tx, without)})`
   return rows.map(({ id }) => id)
 }
 
-/** The members with one of these roles by name. Those of `last` come behind all others. */
-export function membersWith(tx: OrgTx, roles: readonly string[], last: readonly string[], limit: number): Promise<Array<{ id: string; name: string | null; role: OrgRole }>> {
+/** Who may approve a release, by name. Those of `last` come behind all others. */
+export function approversByName(tx: OrgTx, last: readonly string[], limit: number): Promise<Array<{ id: string; name: string | null; role: OrgRole }>> {
   return tx.named('studio.releases.approvers')<{ id: string; name: string | null; role: OrgRole }>`
-    select m.user_id as id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.role = any(${textArray(roles)}::text[])
+    select m.user_id as id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and ${approves(tx, 'studio.release.approve')}
     order by m.user_id = any(${uuidList(tx, last)}), lower(u.display_name), m.user_id limit ${limit}`
 }
 

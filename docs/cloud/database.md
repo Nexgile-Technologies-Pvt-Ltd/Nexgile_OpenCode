@@ -104,8 +104,9 @@ The base tables:
 - `memberships`, `invitations` and `org_slugs` (PLT-04) follow the tenant convention. `memberships` also has a
   read-only `member_self` policy on `user_id = app.user_id`, so `withUser` reads a person's own memberships, and
   `users` has a read-only `org_members_read` policy for the members of `app.org_id`, so a member list shows names
-  inside `withOrg`. Finding an invitation by its token, before the person is a member, is the system task
-  `invitations.lookup`. `org_slugs` holds every slug in use and those given up by a rename (reserved for 30 days):
+  inside `withOrg`. `memberships.studio_approver` says that an administrator lets the member approve in Studio whatever
+  their role ([Studio approvers](organisations-and-roles.md#studio-approvers)). Finding an invitation by its token,
+  before the person is a member, is the system task `invitations.lookup`. `org_slugs` holds every slug in use and those given up by a rename (reserved for 30 days):
   its primary key keeps a slug unique across organisations whatever row-level security shows. See
   [organisations-and-roles.md](organisations-and-roles.md).
 - `join_requests`: somebody with an address at a confirmed domain asks to be let in

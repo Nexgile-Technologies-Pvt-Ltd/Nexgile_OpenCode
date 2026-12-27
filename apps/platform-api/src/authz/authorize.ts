@@ -39,6 +39,9 @@
  * Somebody who has one step of the organisation's setup (docs/cloud/setup.md) is let in on the routes of that step only
  * (`handover-routes.ts`), a member without the role for it as well as somebody who is no member (`decideHandover`).
  *
+ * A member whom an administrator lets approve in Studio (`memberships.studio_approver`) has the actions of
+ * `STUDIO_APPROVER_ACTIONS` with any role (`memberAllows`, policy.ts).
+ *
  * A role on a part of a project (SGN-7, docs/adr/0027-project-areas.md) counts only on the routes of `area-routes.ts`:
  * the resolver of a project's object gives it there (`OrgTx.areasOf`) and answers 404 anywhere else.
  */
@@ -50,7 +53,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 import type { Action } from './actions.ts'
 import { guestProjects, guestStay, type GuestStay } from './guest.ts'
 import { heldStep, type HeldStep } from './handover.ts'
-import { POLICY, roleAllows } from './policy.ts'
+import { memberAllows, POLICY } from './policy.ts'
 import { scopesCover } from './scopes.ts'
 
 export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource' | 'suspended' | 'sso_required' | 'personal_space'
@@ -60,6 +63,8 @@ export type Decision = Allowed | Denied
 export interface Allowed {
   allow: true
   role: OrgRole
+  /** The member approves in Studio, whatever their role (`memberAllows`). */
+  studioApprover?: true
   /** An owner let in without the organisation's enforced identity provider (PLT-18 break-glass). */
   breakGlass?: BreakGlass
 }
@@ -263,6 +268,7 @@ export async function decide(
   let role: OrgRole | undefined
   let suspended = false
   let personal = false
+  let studioApprover = false
   // OPS-07: `org.restore` is the one action on a deleted organisation (its handler checks hardDeleteAfter); for every
   // other action a deleted organisation is not found.
   const deletedToo = action === 'org.restore'
@@ -277,14 +283,15 @@ export async function decide(
   } else {
     // A person, or a personal token: the owner's current role, so a demoted or removed person's token loses rights at once.
     // `sso_provider_id`: the organisation's active provider when it is enforced (PLT-18; at most one is active).
-    const rows = await tx.named('authz.membership')<{ role: OrgRole; suspended: boolean; personal: boolean; slug: string; sso_provider_id: string | null }>`
-      select m.role, o.suspended_at is not null as suspended, o.personal, o.slug,
+    const rows = await tx.named('authz.membership')<{ role: OrgRole; studio_approver: boolean; suspended: boolean; personal: boolean; slug: string; sso_provider_id: string | null }>`
+      select m.role, m.studio_approver, o.suspended_at is not null as suspended, o.personal, o.slug,
         (select p.id from org_identity_providers p where p.org_id = o.id and p.state = 'active' and p.enforced) as sso_provider_id
       from memberships m join organizations o on o.id = m.org_id
       where m.org_id = ${target.orgId} and m.user_id = ${userId} and (m.ends_at is null or m.ends_at > now()) and (o.deleted_at is null or ${deletedToo})`
     role = rows[0]?.role
     suspended = rows[0]?.suspended === true
     personal = rows[0]?.personal === true
+    studioApprover = rows[0]?.studio_approver === true
     const providerId = rows[0]?.sso_provider_id
     const subject = ssoSubject(principal)
     if (role && !suspended && providerId && subject && subject.identityProviderId !== providerId && !options.ssoEnforcementOff) {
@@ -299,11 +306,11 @@ export async function decide(
   if (suspended) return SUSPENDED
   // ADR 0014: a personal space has one member and goes with their account, so these are refused to its owner too.
   if (personal && PERSONAL_SPACE_BLOCKED.has(action)) return PERSONAL_SPACE
-  const allowed = (r: OrgRole): Allowed => (breakGlass ? { allow: true, role: r, breakGlass } : { allow: true, role: r })
+  const allowed = (r: OrgRole): Allowed => ({ allow: true, role: r, ...(studioApprover && { studioApprover }), ...(breakGlass && { breakGlass }) })
   const scopes = scopesOf(principal)
   // Rights are the intersection: the role must allow the action and a scope must cover it.
   if (scopes && !scopesCover(scopes, action)) return denied('scope', 403)
-  if (roleAllows(role, action)) return allowed(role)
+  if (memberAllows({ role, studioApprover }, action)) return allowed(role)
   const resource = target.resource
   if (!resource) return denied(POLICY[action] === 'resource' ? 'resource' : 'role', 403)
   if (resource.orgId !== target.orgId) return denied('resource', 404)
@@ -320,6 +327,8 @@ export interface OrgScope {
   orgId: string
   /** The caller's organisation role; `viewer`, the lowest, for a guest, who has none (see `guest`). */
   role: OrgRole
+  /** The member approves in Studio, whatever their role (`memberAllows`). */
+  studioApprover?: true
   /** Set for a guest of the organisation (SGN-2): only on a route whose `authz` says `guests: true`. */
   guest?: GuestStay
   /** Set for a guest with a role on a whole project (SGN-10): only on a route of `GUEST_PROJECT_ROUTES`, and then without `guest`. */
@@ -496,7 +505,7 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
             refusal = decision
             return undefined
           }
-          return run(tx, { orgId: target.orgId, role: decision.role, tx, ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
+          return run(tx, { orgId: target.orgId, role: decision.role, tx, ...(decision.studioApprover && { studioApprover: true }), ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
         },
         { userId, files: fileReaderOf(principal), name: opts?.name ?? `authz.${action}`, isServiceToken: isServiceToken(principal), areas: opts?.areas === true },
       )

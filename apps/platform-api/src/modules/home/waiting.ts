@@ -4,8 +4,8 @@
  * project's home, for the projects that can have one of them only; releases as Studio decides who may approve them.
  */
 import type { OrgTx } from '@nexgile/db'
-import { ORG_HOME_LIMITS, workItemKey, type OrgHomeWaitingEntry, type OrgRole, type WORK_ITEM_PR_CHECKS, type WORK_ITEM_PR_REVIEWS } from '@nexgile/platform-client'
-import { roleAllows } from '../../authz/policy.ts'
+import { ORG_HOME_LIMITS, workItemKey, type OrgHomeWaitingEntry, type WORK_ITEM_PR_CHECKS, type WORK_ITEM_PR_REVIEWS } from '@nexgile/platform-client'
+import { memberAllows, roleAllows, type Standing } from '../../authz/policy.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { effectiveRole, findLiveProject, viewableProjectCondition } from '../../specs/authz.ts'
 import { deputiesNow } from '../../specs/deputies/store.ts'
@@ -15,9 +15,8 @@ import { uuidArray } from '../../specs/work-items/rules.ts'
 import { mayApproveVersion } from '../../studio/releases/service.ts'
 import { openRequests } from '../join-requests/store.ts'
 
-export interface HomePerson {
+export interface HomePerson extends Standing {
   userId: string
-  role: OrgRole
 }
 export type HomeDeps = Pick<AppDeps, 'now' | 'flags'>
 type Entry = OrgHomeWaitingEntry
@@ -221,7 +220,7 @@ interface ReleaseWaits {
 /** Studio releases: those the person may approve as the second person, and approved ones that they may sign. */
 async function releases(tx: OrgTx, person: HomePerson) {
   const maySign = roleAllows(person.role, 'studio.runtime.manage')
-  if (!roleAllows(person.role, 'studio.release.approve') && !maySign) return { total: 0, items: [] as Entry[] }
+  if (!memberAllows(person, 'studio.release.approve') && !maySign) return { total: 0, items: [] as Entry[] }
   const rows = await tx.named('home.releases')<ReleaseWaits>`
     select r.id, r.project_id as "projectId", r.project_version as "projectVersion", r.asked_by as "askedBy", r.state, left(p.title, 200) as name, r.version,
       left(u.display_name, 200) as "askedByName", coalesce(r.reviewed_at, r.asked_at) as at

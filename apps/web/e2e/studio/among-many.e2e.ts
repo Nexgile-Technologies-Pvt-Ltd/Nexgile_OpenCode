@@ -276,7 +276,7 @@ test('one case among many: in every list at once, and a locked one only for thos
   await signInAs(editor, 'editor@acme.test', testsPath(org, project, { set: set.id, cases: 'ready', search: '117.00' }))
   await expect(editor.locator('[data-cases="ready"][data-ready]')).toContainText(en('studio.tests.search.none'))
   await expect(editor.locator('[data-case-list]')).toHaveText(['Questions (0)', 'Ready (0)', 'Left out (0)'])
-  await expect(editor.getByText('The locked case is not searched, because only Owners and Admins can read it.')).toBeVisible()
+  await expect(editor.getByText('The locked case is not searched, because only Owners, Admins and Studio approvers can read it.')).toBeVisible()
   const nowhere = editor.getByRole('searchbox', { name: en('studio.tests.search.label') })
   await nowhere.fill('999.99')
   await expect.poll(() => answers.length).toBe(2)

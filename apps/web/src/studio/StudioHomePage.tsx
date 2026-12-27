@@ -91,9 +91,9 @@ function ApprovalNote({ home, orgSlug, mayInvite }: { home: StudioHome; orgSlug:
       <p className="min-w-0 flex-1 basis-64">
         {home.releaseApproval === 'personal_space' ? t('studio.home.approval.personalSpace') : t('studio.home.approval.oneApprover')}
       </p>
-      {home.releaseApproval === 'one_approver' && mayInvite && (
-        <ShellLink href={settingsPath(orgSlug, 'members', '#invite')} className="rounded-lg border border-border bg-raised px-3 py-2 font-medium text-accent hover:bg-accent-tint">{t('studio.home.approval.invite')}</ShellLink>
-      )}
+      {home.releaseApproval === 'one_approver' && mayInvite && ([['studio.home.approval.let', ''], ['studio.home.approval.invite', '#invite']] as const).map(([key, hash]) => (
+        <ShellLink key={key} href={settingsPath(orgSlug, 'members', hash)} className="rounded-lg border border-border bg-raised px-3 py-2 font-medium text-accent hover:bg-accent-tint">{t(key)}</ShellLink>
+      ))}
     </div>
   )
 }

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { EmptyState } from '../EmptyState'
 import { Map as MapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { roleAllows, type StudioMapDecide, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
+import { memberAllows, type StudioMapDecide, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -43,7 +43,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
   const place = useMemo(() => placeOf(search), [search])
   const { filters, entry: openKey, page } = place
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
-  const mayDecide = roleAllows(org.role, 'studio.entry.approve')
+  const mayDecide = memberAllows(org, 'studio.entry.approve')
 
   const list = useMemo(() => new MapStore(client, params.orgId, params.projectId, keptCount('map')), [client, params])
   const one = useMemo(() => new EntryStore(client, params.orgId, params.projectId), [client, params])

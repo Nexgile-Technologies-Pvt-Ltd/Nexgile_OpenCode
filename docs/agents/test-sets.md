@@ -15,11 +15,11 @@ What a file is read like, and how personal data is replaced, is in [make-tests.m
 | --- | --- | --- | --- |
 | See the page and the cases that are not locked | yes | yes | yes |
 | Make a set, add a file, make the tests of the rules again | no | yes | yes |
-| Say who was right, change or delete a set, lock cases | no | no | yes |
-| Read the locked cases | no | no | yes |
+| Say who was right, change or delete a set, lock cases | only a [Studio approver](../cloud/organisations-and-roles.md#studio-approvers) | the same | yes |
+| Read the locked cases | the same | the same | yes |
 
-Each set has an owner, who answers its questions. This has to be somebody who may decide. While the person that a set names has left, or is no
-Owner or Admin any more, it has none, and the page says so until an Admin names another one. When somebody leaves, their sets are in the list
+Each set has an owner, who answers its questions. This has to be somebody who may decide. While the person that a set names has left, or may
+not decide any more, it has none, and the page says so until an Admin names another one. When somebody leaves, their sets are in the list
 of [what they looked after](../specs/handover.md), so all of them can go to somebody else in one step.
 
 ## A file becomes cases
@@ -61,7 +61,7 @@ case cannot be seen there either.
 Two things can be found out, and nothing can be done about them. Who changes a rule again and again and looks at the number each time learns
 something about the cases. And who sends a file with a case that is there already hears that it is known, but they had the case before.
 
-Owners and Admins read the locked cases. When they take them all as tests (`GET …/files?part=locked`), the audit log says so. The assistant
+Only who may decide reads the locked cases. When they take them all as tests (`GET …/files?part=locked`), the audit log says so. The assistant
 works with the files of the package, and they are in none.
 
 ## What runs where

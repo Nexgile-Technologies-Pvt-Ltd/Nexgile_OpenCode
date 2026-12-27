@@ -33,15 +33,17 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `directory.sync` (the people and groups of the company's directory; only its own service token, never a person, [directory.md](directory.md)) | ✓ | ✓ | | |
 | `studio.project.view` (see Studio, its projects, results, runs and releases; STU-1, [ADR 0033](../adr/0033-studio-runtime-and-adk.md)) | ✓ | ✓ | ✓ | ✓ |
 | `studio.project.create`, `studio.package.edit` (make a Studio project, write business agents and their tests, run the tests and a trial; STU-1) | ✓ | ✓ | ✓ | |
-| `studio.entry.approve` (approve an entry of the ontology for use in agents; STU-1) | ✓ | ✓ | | |
-| `studio.release.approve` (approve a release, never one of a version the person edited; STU-1) | ✓ | ✓ | | |
+| `studio.entry.approve` (approve an entry of the ontology for use in agents; STU-1) | ✓ | ✓ | approver | approver |
+| `studio.release.approve` (approve a release, never one of a version the person edited; STU-1) | ✓ | ✓ | approver | approver |
 | `studio.runtime.manage` (work in the area Runtime, enter service accounts, place an agent; STU-1) | ✓ | ✓ | | |
 | `studio.git.manage` (connect a Studio project with a repository, disconnect it; STU-11, [Studio and Git](../agents/git.md)) | ✓ | ✓ | | |
-| `studio.store.approve` (approve what is put in the app store, take it out again; #1775, [App store](../agents/app-store.md)) | ✓ | ✓ | | |
+| `studio.store.approve` (approve what is put in the app store, take it out again; #1775, [App store](../agents/app-store.md)) | ✓ | ✓ | approver | approver |
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
 | `automations.read`, `automations.manage` (a project's automations: every project role reads them, Editor and above manage them; SAG-04) | resource grant only | | | |
+
+"approver": only when an administrator made the member a [Studio approver](#studio-approvers).
 
 Who gets the two workspace grants, and why, is in [workspaces-and-runners.md](workspaces-and-runners.md#who-may-connect-and-why).
 
@@ -49,6 +51,26 @@ The server's copy is `POLICY` in `apps/platform-api/src/authz/policy.ts`; `src/a
 cell. Clients cannot import the server, so `ROLE_ACTIONS` in `packages/platform-client/src/schemas/roles.ts` holds the
 ✓ cells for them (the web app hides what a role cannot use); `src/authz/__tests__/role-actions.test.ts` fails when the
 two differ. Only `authorize()` decides; the client table only hides buttons.
+
+### Studio approvers
+
+Whoever answers for a decision is often nobody who should invite people, read the audit log or connect Git: a head of
+finance, a quality manager, a risk officer. So an owner or admin can make any member a Studio approver: on the page
+**Members**, **Make Studio approver** below the member's role, and **Take back** later. The page has it only while Studio
+is on for the organisation. The route is `PATCH /api/v1/orgs/:orgId/members/:userId` with `studioApprover`, the column
+`memberships.studio_approver`.
+
+- With it, an editor or a viewer has the three actions of `STUDIO_APPROVER_ACTIONS`: they decide about entries of the
+  business map and test cases, approve or refuse a release, and approve apps for the store. They read the locked test
+  cases, can own a map entry or a set of cases, are told of a release that waits, and find it on their page Home.
+- It gives nothing else. A release is still signed by an owner or admin, and whoever edited a version still cannot
+  approve its release.
+- Everybody sees it in the list of members and among the approvers of a release. The change is in the audit log
+  (`member.studio_approver_changed`), holds from the next request on, stays when the role changes, and goes with the
+  membership. What the person approved before stays approved.
+
+`memberAllows()` in `apps/platform-api/src/authz/policy.ts` decides it for `authorize()` and for Studio, and
+`memberAllows()` of the client hides the buttons.
 
 Rules that depend on the person acted on are checked by the handlers after `authorize()` allowed the action:
 
@@ -59,7 +81,7 @@ Rules that depend on the person acted on are checked by the handlers after `auth
 - a release in Studio needs a second person: whoever edited the version cannot approve its release, whatever their role
   (403 `forbidden`, `details.reason: 'edited_by_you'`; `requireSecondPerson` in `apps/platform-api/src/studio/rights.ts`).
   `GET /api/v1/orgs/:orgId/studio` says in `releaseApproval` whether anybody could: `possible`, `one_approver` (only
-  one owner or admin in the organisation) or `personal_space`;
+  one person here may approve) or `personal_space`;
 - the last owner stays: demoting or removing them, or the last owner leaving, is 409 `conflict` with `details.reason:
   'last_owner'`. Every role change and removal first locks the organisation's owner rows
   (`select … where role = 'owner' for update`), so two owners demoting each other at the same moment end with one

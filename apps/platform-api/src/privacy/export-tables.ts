@@ -396,7 +396,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // org.json
     organizations: ['id', 'slug', 'name', 'created_at', 'created_by', 'settings', 'personal'],
     // members.json (a member's email address and name with their membership)
-    memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by', 'ends_at'],
+    memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by', 'ends_at', 'studio_approver'],
     users: ['id', 'primary_email', 'display_name'],
     // invitations.json
     invitations: ['id', 'org_id', 'email', 'role', 'invited_by', 'created_at', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at', 'start_kind', 'start_id'],
@@ -467,7 +467,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
       'sign_in_method',
     ],
     // memberships.json
-    memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by', 'ends_at'],
+    memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by', 'ends_at', 'studio_approver'],
     // notification-preferences.json, notifications.json
     notification_preferences: ['user_id', 'org_id', 'type', 'channel', 'enabled', 'updated_at'],
     notifications: ['id', 'org_id', 'user_id', 'type', 'payload', 'resource_type', 'resource_id', 'dedupe_key', 'created_at', 'read_at', 'archived_at', 'actor_id', 'actor_name'],

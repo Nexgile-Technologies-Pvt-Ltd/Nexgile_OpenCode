@@ -48,8 +48,8 @@ signed before all of it is there, and the server looks again at every step.
 
 The same answer has two lists for whoever asks:
 
-- `approvers`: every Owner and Admin, each with the number of `versions` since the last release that they changed. Whoever has 0 can approve
-  it. The page lists the others too, with a lock and the reason, so that nobody waits for somebody who may not decide. It is empty in a
+- `approvers`: every Owner and Admin and every [Studio approver](../cloud/organisations-and-roles.md#studio-approvers), each with the
+  number of `versions` since the last release that they changed. Whoever has 0 can approve it. The page lists the others too, with a lock and the reason, so that nobody waits for somebody who may not decide. It is empty in a
   personal space, where nobody approves.
 - `places`: the areas of the connected Runtimes that can take the release for the real work. Without one, somebody can still ask, and the
   page says that a release would wait.
@@ -68,7 +68,7 @@ a program made. When a case failed, the report below says which.
 page says so, nobody can sign it, and the next request takes the place of the old one. When somebody restores exactly the approved files,
 the approval counts again, because it is about what the second person saw.
 
-**An approval stays when the person who gave it leaves** or is no Owner or Admin any more, for the same reason: they had the right when they
+**An approval stays when the person who gave it leaves** or may not approve any more, for the same reason: they had the right when they
 approved. Whoever signs can still refuse the release. As everywhere, the pages show no name of somebody who is not in the organisation any
 more. The audit log keeps who it was.
 
@@ -130,7 +130,7 @@ Everybody hears in the app and by email, and can switch each of the two off in t
 
 | What happened | Who hears it | Notice |
 | --- | --- | --- |
-| Somebody asked for a release | every Owner and Admin who can approve exactly this one, because they changed nothing in it. When the request names one of them, only that person | `studio.release.waits`. The email goes out at once |
+| Somebody asked for a release | everybody who can approve exactly this one: they have the right and changed nothing in it. When the request names one of them, only that person | `studio.release.waits`. The email goes out at once |
 | It was approved, or signed | whoever asked for it | `studio.release.decided`. The email waits ten minutes, so that the approval and the signature are often one email |
 | It was refused | whoever asked for it, and whoever had approved it | the same |
 | It was taken back | whoever asked for it, approved it and signed it | the same |
@@ -142,7 +142,7 @@ Everybody hears in the app and by email, and can switch each of the two off in t
   version.
 - The link leads to the page of the release, which shows how it stands by now.
 - The settings of an account list these notices only where an organisation of the person has Studio.
-- There is no reminder. Somebody who becomes an Admin while a request waits sees it on the page of the project.
+- There is no reminder. Somebody who gets the right while a request waits sees it on their page Home and on the page of the project.
 
 The code is `apps/platform-api/src/studio/releases/notices.ts`. Each notice is written in the transaction of its step.
 
@@ -232,8 +232,8 @@ The organisation can say for how many days a report counts, because a vendor can
 | --- | --- | --- | --- |
 | See releases and reports, how the tests are, and load a signed file | yes | yes | yes |
 | Ask for a release, withdraw a request, start and stop the tests, add a report | no | yes | yes |
-| Approve, refuse, sign, take back, allow an exception | no | no | yes |
-| Release for tests, make a key, say how old a report may be | no | no | yes |
+| Approve, refuse, allow an exception | only a [Studio approver](../cloud/organisations-and-roles.md#studio-approvers) | the same | yes |
+| Sign, take back, release for tests, make a key, say how old a report may be | no | no | yes |
 
 Each step is in the [audit log](../cloud/audit-log.md) (`studio.release.…`, `studio.test_report.…`, `studio.signing.…`) with the digest and the
 number. What people write about a release is not in it.

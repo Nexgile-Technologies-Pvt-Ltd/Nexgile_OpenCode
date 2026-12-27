@@ -3,9 +3,11 @@
  * app to hide what a role cannot use) must be the server's POLICY. Change both in one commit.
  */
 import { describe, expect, test } from 'bun:test'
-import { ORG_ROLES, PERSONAL_SPACE_BLOCKED_ACTIONS, personalSpaceAllows, ROLE_ACTIONS, roleAllows as clientRoleAllows } from '@nexgile/platform-client'
+import {
+  memberAllows as clientMemberAllows, ORG_ROLES, PERSONAL_SPACE_BLOCKED_ACTIONS, personalSpaceAllows, ROLE_ACTIONS, roleAllows as clientRoleAllows, STUDIO_APPROVER_ACTIONS,
+} from '@nexgile/platform-client'
 import { ACTIONS } from '../actions.ts'
-import { actionsOfRole, roleAllows } from '../policy.ts'
+import { actionsOfRole, memberAllows, roleAllows } from '../policy.ts'
 
 describe('ROLE_ACTIONS (client) and POLICY (server)', () => {
   for (const role of ORG_ROLES) {
@@ -22,6 +24,27 @@ describe('ROLE_ACTIONS (client) and POLICY (server)', () => {
   test('the client names no action the server does not have', () => {
     const known = new Set<string>(ACTIONS)
     for (const role of ORG_ROLES) for (const a of ROLE_ACTIONS[role]) expect(known.has(a)).toBe(true)
+  })
+})
+
+describe('STUDIO_APPROVER_ACTIONS', () => {
+  test('a member whom an administrator lets approve gets these actions on top of the role, and nothing else', () => {
+    expect([...STUDIO_APPROVER_ACTIONS]).toEqual(['studio.entry.approve', 'studio.release.approve', 'studio.store.approve'])
+    for (const role of ORG_ROLES) {
+      for (const action of ACTIONS) {
+        const expected = roleAllows(role, action) || STUDIO_APPROVER_ACTIONS.includes(action)
+        expect([role, action, memberAllows({ role, studioApprover: true }, action)]).toEqual([role, action, expected])
+        expect([role, action, clientMemberAllows({ role, studioApprover: true }, action)]).toEqual([role, action, expected])
+        for (const member of [{ role }, { role, studioApprover: false }]) {
+          expect(memberAllows(member, action)).toBe(roleAllows(role, action))
+          expect(clientMemberAllows(member, action)).toBe(roleAllows(role, action))
+        }
+      }
+    }
+  })
+
+  test('Owners and Admins have them by their role; Editors and Viewers do not', () => {
+    for (const action of ACTIONS.filter(a => STUDIO_APPROVER_ACTIONS.includes(a))) expect(ORG_ROLES.filter(role => roleAllows(role, action))).toEqual(ORG_ROLES.filter(role => role === 'owner' || role === 'admin'))
   })
 })
 

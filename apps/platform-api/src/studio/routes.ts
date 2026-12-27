@@ -15,9 +15,9 @@ export function studioHandlers(_deps: AppDeps): Handlers<typeof STUDIO_ROUTES> {
       rateLimit: { key: 'user', limit: 600, windowSeconds: 60 },
       audit: null,
       async handle(ctx) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, ...member } = orgScope(ctx)
         const { personal, releaseApproval } = await releaseApprovalOf(tx)
-        return { actions: studioActionsOf(role, personal), releaseApproval }
+        return { actions: studioActionsOf(member, personal), releaseApproval }
       },
     },
   }

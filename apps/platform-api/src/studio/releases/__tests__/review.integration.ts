@@ -1,7 +1,7 @@
 /** The second person of a release (STU-8): who may approve, what makes an approval invalid, and two people at once. Run by `bun run test:platform studio/releases/__tests__/review`. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { StudioProject, StudioSaved } from '@nexgile/platform-client'
-import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, uniqueEmail, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { DRAFTS, REFUND } from '../../ontology/__tests__/map-world.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import { DAY, HEAD, releasesWorld, textOf, type ReleasesWorld } from './releases-world.ts'
@@ -120,6 +120,38 @@ describe('the author does not approve', () => {
     for (const who of [A.owner, A.admin]) expect(await r.refused(say(id, release, 'approve', who))).toMatchObject({ status: 403, details: { reason: 'edited_by_you' } })
     expect((await r.approve(id, release, third)).state).toBe('approved')
     await r.m.w.t.admin`delete from memberships where user_id = ${third.userId}`
+  })
+
+  test('a member whom an administrator lets approve: a Viewer approves and does not sign, and an author stays refused', async () => {
+    const { orgA } = r.m.c
+    const lead = await r.m.w.signIn(uniqueEmail('finance-lead'))
+    await addMember(r.m.w, orgA.id, lead, 'viewer')
+    const let_ = (who: Person, studioApprover: boolean) => r.m.w.call(A.admin, 'PATCH', `/api/v1/orgs/${orgA.id}/members/${who.userId}`, { studioApprover })
+    const id = await r.ready(named())
+    await r.haveKey()
+    const { id: release } = await r.ask(id)
+    expect(await r.get(id, release, lead)).toMatchObject({ mayNotReview: 'role' })
+    expect((await r.page(id, A.owner)).approvers.map(({ person }) => person.id)).not.toContain(lead.userId)
+    for (const who of [lead, A.editor]) expect((await let_(who, true)).status).toBe(200)
+
+    // the page names them with their role, those who may approve this one first, and the author still does not approve
+    const { approvers } = await r.page(id, lead)
+    expect(approvers.find(({ person }) => person.id === lead.userId)).toEqual({ person: { id: lead.userId, name: expect.anything() }, role: 'viewer', versions: 0 })
+    expect(approvers.at(-1)).toMatchObject({ person: { id: A.editor.userId }, role: 'editor', versions: 1 })
+    expect(await r.get(id, release, A.editor)).toMatchObject({ mayNotReview: 'edited_by_you' })
+    expect(await r.refused(say(id, release, 'approve', A.editor))).toMatchObject({ status: 403, details: { reason: 'edited_by_you' } })
+    // it waits on their page Home, and they are told of the next request
+    const waits = await r.m.w.call(lead, 'GET', `/api/v1/orgs/${orgA.id}/home`)
+    expect(waits.body.waiting).toContainEqual(expect.objectContaining({ kind: 'release', step: 'approve', releaseId: release }))
+
+    expect(await r.get(id, release, lead)).toMatchObject({ mayNotReview: null, may: { sign: false, takeBack: false, withdraw: false } })
+    expect((await r.approve(id, release, lead)).reviewed!.by!.id).toBe(lead.userId)
+    expect(await r.refused(r.call(lead, 'POST', id, `/releases/${release}/sign`, { keyId: Bun.randomUUIDv7() }))).toMatchObject({ status: 403 })
+    // an approval stays when the right goes, as it does when an Admin leaves
+    for (const who of [lead, A.editor]) expect((await let_(who, false)).status).toBe(200)
+    expect((await r.get(id, release, lead)).release.state).toBe('approved')
+    expect((await r.sign(id, release, A.admin)).state).toBe('published')
+    await r.m.w.t.admin`delete from memberships where user_id = ${lead.userId}`
   })
 
   test('versions from Git whose author nobody knows: the reviewer says that they wrote none, and is not the one who asked', async () => {
@@ -382,7 +414,7 @@ describe('without a second person', () => {
     const org = (await r.m.w.call(solo, 'POST', '/api/v1/orgs', { name: 'Solo', slug: `solo-${Date.now().toString(36)}` })).body.org.id as string
     const { id } = StudioProject.parse((await r.m.w.call(solo, 'POST', `/api/v1/orgs/${org}/studio/projects`, { title: 'Mine', files: REFUND })).body)
     const page = (await r.m.w.call(solo, 'GET', `/api/v1/orgs/${org}/studio/projects/${id}/release`)).body
-    expect(page.needs.find((need: { code: string }) => need.code === 'second_person')).toMatchObject({ ok: false, people: 0, message: expect.stringContaining('Invite another Owner or Admin, or release it for tests only') })
+    expect(page.needs.find((need: { code: string }) => need.code === 'second_person')).toMatchObject({ ok: false, people: 0, message: expect.stringContaining('Invite another Owner or Admin, make a member a Studio approver (Settings, Members), or release it for tests only') })
   })
 })
 

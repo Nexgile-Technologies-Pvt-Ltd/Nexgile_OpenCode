@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Store } from 'lucide-react'
 import { summariesOfReady } from '@nexgile/agent-spec/app-store'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, STUDIO_STORE_AREAS, type StudioStoreEntry } from '@nexgile/platform-client'
+import { memberAllows, roleAllows, STUDIO_STORE_AREAS, type StudioStoreEntry } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -179,7 +179,7 @@ function OpenStore({ client }: { client: StudioClient }) {
   return (
     <StoreView
       entries={own.value?.entries ?? null} error={own.error} onRetry={own.again} ready={ready} wanted={wanted} orgSlug={org.slug} isPersonal={org.personal === true}
-      onWanted={(next) => navigateShell(wantedPath(org.slug, { ...wanted, ...next }), { replace: true })} mayPutIn={roleAllows(org.role, 'studio.project.create')} mayApprove={roleAllows(org.role, 'studio.store.approve')}
+      onWanted={(next) => navigateShell(wantedPath(org.slug, { ...wanted, ...next }), { replace: true })} mayPutIn={roleAllows(org.role, 'studio.project.create')} mayApprove={memberAllows(org, 'studio.store.approve')}
     />
   )
 }

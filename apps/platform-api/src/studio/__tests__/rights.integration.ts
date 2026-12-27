@@ -4,7 +4,7 @@
  * every route of Studio. Run by `bun run test:platform studio` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { ORG_ROLES, ROUTES, STUDIO_ACTIONS, StudioHome, type OrgRole, type StudioAction } from '@nexgile/platform-client'
+import { ORG_ROLES, ROUTES, STUDIO_ACTIONS, STUDIO_APPROVER_ACTIONS, StudioHome, type OrgRole, type StudioAction } from '@nexgile/platform-client'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
 import { AuthzRefusal, decide } from '../../authz/authorize.ts'
@@ -112,6 +112,66 @@ describe('studio.home.get', () => {
     const made = await w.call(owner, 'POST', '/api/v1/orgs', { name: 'Studio', slug: 'studio' })
     expect(made.status).toBe(201)
     expect((await home(owner, made.body.org.id)).status).toBe(200)
+  })
+})
+
+describe('somebody who approves without being an administrator', () => {
+  const change = (by: Person, orgId: string, who: Person, body: object) => w.call(by, 'PATCH', `/api/v1/orgs/${orgId}/members/${who.userId}`, body)
+
+  test('an administrator lets an Editor and a Viewer approve: three rights more, none of the others, and it can be taken away', async () => {
+    const owner = await w.signIn(uniqueEmail('approver-owner'))
+    const org = (await w.call(owner, 'POST', '/api/v1/orgs', { name: 'Approvers', slug: `approvers-${Date.now().toString(36)}` })).body.org.id as string
+    const people = Object.fromEntries(await Promise.all((['admin', 'editor', 'viewer'] as const).map(async (role) => {
+      const who = await w.signIn(uniqueEmail(`approver-${role}`))
+      await addMember(w, org, who, role)
+      return [role, who]
+    }))) as Record<'admin' | 'editor' | 'viewer', Person>
+    const seen = async (who: Person) => (await home(who, org)).body
+    const membership = async (who: Person) => (await w.call(who, 'GET', '/api/v1/me')).body.memberships.find((one: { orgId: string }) => one.orgId === org)
+
+    // nobody gives it to themselves, and it is not for everybody to give
+    for (const who of [people.editor, people.viewer]) expect((await change(who, org, who, { studioApprover: true })).status).toBe(403)
+    expect(await membership(people.viewer)).not.toHaveProperty('studioApprover')
+
+    for (const role of ['editor', 'viewer'] as const) {
+      const given = await change(people.admin, org, people[role], { studioApprover: true })
+      expect([given.status, given.body]).toEqual([200, expect.objectContaining({ userId: people[role].userId, role, studioApprover: true })])
+      expect(await seen(people[role])).toEqual({ actions: STUDIO_ACTIONS.filter((action) => TABLE[action][role] || STUDIO_APPROVER_ACTIONS.includes(action)), releaseApproval: 'possible' })
+      expect(await membership(people[role])).toMatchObject({ role, studioApprover: true })
+      for (const action of ['studio.runtime.manage', 'studio.git.manage', 'member.invite', 'audit.read'] as const) {
+        expect([action, await w.t.db.withOrg(org, (tx) => decide(tx, principalOf(people[role]), action, { orgId: org }))]).toEqual([action, { allow: false, reason: 'role', status: 403 }])
+      }
+    }
+    // everybody sees who approves, as they see the roles
+    const listed = (await w.call(people.editor, 'GET', `/api/v1/orgs/${org}/members`)).body.items as Array<{ userId: string; studioApprover?: true }>
+    expect(listed.filter((one) => one.studioApprover).map((one) => one.userId).sort()).toEqual([people.editor.userId, people.viewer.userId].sort())
+
+    // the same again changes nothing, another role keeps it, and the next request after it is taken away is refused
+    expect((await change(owner, org, people.viewer, { studioApprover: true })).status).toBe(200)
+    expect((await change(owner, org, people.viewer, { role: 'editor' })).body).toMatchObject({ role: 'editor', studioApprover: true })
+    const taken = await change(owner, org, people.viewer, { role: 'viewer', studioApprover: false })
+    expect([taken.status, 'studioApprover' in taken.body]).toEqual([200, false])
+    expect((await seen(people.viewer)).actions).toEqual(['studio.project.view'])
+    const rows = await w.t.admin`select actor_id, target_id, details from audit_events where org_id = ${org} and action = 'member.studio_approver_changed' order by occurred_at, id`
+    expect(rows.map((row: { actor_id: string; target_id: string; details: unknown }) => [row.actor_id, row.target_id, row.details])).toEqual([
+      [people.admin.userId, people.editor.userId, { from: false, to: true }],
+      [people.admin.userId, people.viewer.userId, { from: false, to: true }],
+      [owner.userId, people.viewer.userId, { from: true, to: false }],
+    ])
+  })
+
+  test('an organisation with one administrator: an approver makes a release possible', async () => {
+    const owner = await w.signIn(uniqueEmail('approver-solo'))
+    const org = (await w.call(owner, 'POST', '/api/v1/orgs', { name: 'One admin', slug: `one-admin-${Date.now().toString(36)}` })).body.org.id as string
+    const lead = await w.signIn(uniqueEmail('approver-lead'))
+    await addMember(w, org, lead, 'viewer')
+    expect((await home(owner, org)).body.releaseApproval).toBe('one_approver')
+    expect((await change(owner, org, lead, { studioApprover: true })).status).toBe(200)
+    expect((await home(owner, org)).body.releaseApproval).toBe('possible')
+    // it goes with the membership
+    expect((await w.call(owner, 'DELETE', `/api/v1/orgs/${org}/members/${lead.userId}`)).status).toBe(204)
+    await addMember(w, org, lead, 'viewer')
+    expect([(await home(owner, org)).body.releaseApproval, (await home(lead, org)).body.actions]).toEqual(['one_approver', ['studio.project.view']])
   })
 })
 

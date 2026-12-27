@@ -32,8 +32,8 @@ export function homeHandlers(deps: AppDeps): { 'orgs.home.get': HandlerDef<Route
       rateLimit: READS,
       audit: null,
       async handle(ctx) {
-        const { tx, role } = orgScope(ctx)
-        const person = { userId: userOf(ctx), role }
+        const { tx, role, studioApprover } = orgScope(ctx)
+        const person = { userId: userOf(ctx), role, studioApprover }
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const { items, total } = await waitingFor(tx, deps, person)
         const recent = await recentFor(tx, deps, person)

@@ -83,6 +83,26 @@ describe('who may do what', () => {
   }
 })
 
+describe('a member whom an administrator lets approve', () => {
+  test('answers for a set as a Viewer and reads the locked cases; without the right nobody answers for it', async () => {
+    const { id, set } = await s.project()
+    await s.keep(id, set.id)
+    const lead = await s.m.w.signIn(uniqueEmail('quality-lead'))
+    const { orgA } = s.m.c
+    await addMember(s.m.w, orgA.id, lead, 'viewer')
+    const let_ = async (studioApprover: boolean) => expect((await s.m.w.call(A().admin, 'PATCH', `/api/v1/orgs/${orgA.id}/members/${lead.userId}`, { studioApprover })).status).toBe(200)
+    const give = () => s.call(A().admin, 'PATCH', id, `/sets/${set.id}`, { ownerId: lead.userId })
+    expect((await give()).status).toBe(400)
+    await let_(true)
+    expect((await give()).body).toMatchObject({ owner: { id: lead.userId } })
+    expect(await s.page(id, lead)).toMatchObject({ mayDecide: true })
+    expect((await s.call(lead, 'GET', id, '/files?part=locked')).status).toBe(200)
+    await let_(false)
+    expect((await s.call(lead, 'GET', id, '/files?part=locked')).status).toBe(403)
+    expect((await s.page(id, A().admin)).sets.find((one) => one.id === set.id)!.owner).toBeNull()
+  })
+})
+
 describe('a file of settled cases', () => {
   test('is read without storing anything, and says what it found', async () => {
     const { id, set } = await s.project()

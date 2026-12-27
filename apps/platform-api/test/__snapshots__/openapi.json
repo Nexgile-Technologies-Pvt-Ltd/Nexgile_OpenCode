@@ -16559,6 +16559,10 @@
                           "roleGroup": {
                             "type": "string",
                             "maxLength": 256
+                          },
+                          "studioApprover": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -16774,6 +16778,10 @@
                     "roleGroup": {
                       "type": "string",
                       "maxLength": 256
+                    },
+                    "studioApprover": {
+                      "type": "boolean",
+                      "const": true
                     }
                   },
                   "required": [
@@ -16835,6 +16843,9 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "studioApprover": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false

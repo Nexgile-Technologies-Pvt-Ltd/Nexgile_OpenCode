@@ -103,13 +103,14 @@ describe('the start page', () => {
     expect(found('lyon', projects.slice(-2))).toEqual({ rows: 1, says: '1 of 2 projects has these words', value: 'lyon', none: false })
     expect([studioSearchPath('a b', ' rechnung & co '), studioSearchPath('a b', '  ')]).toEqual(['/o/a%20b/studio?search=rechnung+%26+co', '/o/a%20b/studio'])
   })
-  test('one owner or admin only: says that nobody could approve, with the way to invite one for who may', () => {
+  test('one person who may approve: says that nobody could approve, with the ways to a second one for who may', () => {
     const one = homeOf('owner', { releaseApproval: 'one_approver' })
     const owner = render({ snapshot: ready(one), orgSlug: 'a b' })
     expect(owner).toContain('data-studio-approval="one_approver"')
+    expect(owner).toContain('href="/o/a%20b/settings/members"')
     expect(owner).toContain('href="/o/a%20b/settings/members#invite"')
     const editor = render({ snapshot: ready(homeOf('editor', { releaseApproval: 'one_approver' })), mayInvite: false })
-    expect(textOf(editor)).toContain('This organisation has only one owner or admin')
+    expect(textOf(editor)).toContain('Only one person here may approve')
     expect(editor).not.toContain('settings/members')
   })
   test('a personal space: no second person, no invitation, and no word of a team or an organisation of its own', () => {
