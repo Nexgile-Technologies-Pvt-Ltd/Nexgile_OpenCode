@@ -380,6 +380,7 @@ describe('the run panel', () => {
     const waiting = panel([run({ status: 'queued', threadState: null, story, itemKeys: ['NEX-12', 'NEX-13'], waitsFor: ['NEX-11'] })])
     expect(waiting).toMatch(/data-run-status-text="">Waits for other work<\/span>/)
     expect(textOf(waiting)).toContain('It starts by itself when NEX-11 is done')
+    expect(textOf(panel([run({ status: 'queued', threadState: null, story, itemKeys: ['NEX-12'], waitsFor: ['NEX-10', 'NEX-11'] })]))).toContain('It starts by itself when NEX-10 and NEX-11 are done')
     expect(textOf(waiting)).toContain('The basket follows the customer')
     expect(waiting).toContain('href="/o/acme-dev/specs/NEX/items/NEX-13"')
     expect(waiting).toContain('data-run-stop')

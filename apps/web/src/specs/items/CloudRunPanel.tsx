@@ -147,7 +147,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
           <AnswerMarkdown text={run.errorMessage} citations={[]} place={null} />
         </div>
       )}
-      {waitsForWork(run) && <p className="text-label-sm" data-run-waits-for-work="">{t('specs.cloudRun.panel.waitsForWork', { keys: formatList(run.waitsFor.slice(0, 5)) })}</p>}
+      {waitsForWork(run) && <p className="text-label-sm" data-run-waits-for-work="">{t('specs.cloudRun.panel.waitsForWork', { keys: formatList(run.waitsFor.slice(0, 5)), count: run.waitsFor.length })}</p>}
       {waitsForTurn(run) && <p className="text-label-sm" data-run-waits="">{t('specs.cloudRun.panel.waitsForTurn')}</p>}
       {goesOn === 'works' && <p className="text-label-sm" data-run-works-again="">{t('specs.cloudRun.panel.worksAgain')}</p>}
       {asks && <p className="text-label-sm" data-run-asks="">{t('specs.cloudRun.panel.needsYou')}</p>}

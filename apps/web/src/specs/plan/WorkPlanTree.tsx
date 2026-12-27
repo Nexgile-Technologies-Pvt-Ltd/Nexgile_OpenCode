@@ -88,7 +88,7 @@ function StoryNow({ story, run, place }: { story: WorkPlanStory; run: WorkPlanRu
   if (!run && !waitsForReview(story)) return null
   const word = run ? runWord(run) : 'review'
   const key = run ? run.itemKeys[0] : leftOf(story)[0]?.key
-  const words = run ? t(RUN_WORDS[runWord(run)], { keys: formatList(run.waitsFor.slice(0, 5)) }) : t('specs.plan.run.review')
+  const words = run ? t(RUN_WORDS[runWord(run)], { keys: formatList(run.waitsFor.slice(0, 5)), count: run.waitsFor.length }) : t('specs.plan.run.review')
   const Icon = run ? Bot : GitPullRequest
   return (
     <p className="plan-run" data-plan-run={word}>

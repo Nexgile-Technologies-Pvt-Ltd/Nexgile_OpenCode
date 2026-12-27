@@ -62,6 +62,9 @@ describe('which stories', () => {
     const page = html(<WorkPlanTree place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} plan={planOf([begun, next], [run({ itemKeys: ['NEX-2'] }), run({ id: 'run2', storyId: '2', itemKeys: ['NEX-3'], status: 'queued', waitsFor: ['NEX-2'] })])} />)
     expect(page).toContain('An agent works on it')
     expect(page).toContain('An agent starts when NEX-2 is done')
+    // several keys read as several
+    const two = html(<WorkPlanTree place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} plan={planOf([begun, next], [run({ id: 'run2', storyId: '2', itemKeys: ['NEX-3'], status: 'queued', waitsFor: ['NEX-2', 'NEX-9'] })])} />)
+    expect(two).toContain('An agent starts when NEX-2 and NEX-9 are done')
     expect(page).toContain('href="/o/acme-dev/specs/NEX/items/NEX-3"')
   })
 })
