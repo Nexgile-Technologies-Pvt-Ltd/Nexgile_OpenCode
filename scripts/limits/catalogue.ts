@@ -103,6 +103,7 @@ import {
   RULE_CHECK_LIMITS,
   RULE_SAMPLE_LIMITS,
   WORD_CHANGE_LIMITS,
+  OLD_SYSTEM_FILE_LIMITS,
   RULE_TEST_LIMITS,
   REQUIREMENT_SOURCE_LIMITS,
   SOURCE_QUESTION_LIMITS,
@@ -205,6 +206,7 @@ import {
   STUDIO_ACCESS_LIMITS, STUDIO_LOCK_LIMITS, STUDIO_UNIT_LIMITS, STUDIO_UNIT_RULE_LIMITS,
   STUDIO_STORE_LIMITS,
   STUDIO_CONTENT_RULES_LIMITS,
+  STUDIO_CASE_TEST_LIMITS,
   STUDIO_JUDGE_LIMITS,
   STUDIO_TABLES_LIMITS,
   STUDIO_TEXT_LIMITS,
@@ -322,6 +324,7 @@ import { MAX_REACHED_BYTES, MAX_REACHED_FILES } from '../../apps/platform-api/sr
 import { DIAGRAM_LIMITS } from '../../apps/platform-api/src/doc-files/diagrams.ts'
 import { PICTURE_LIMITS } from '../../apps/platform-api/src/doc-files/pictures.ts'
 import { MAKER_LIMITS } from '../../apps/platform-api/src/doc-files/run-maker.ts'
+import { RULES as OLD_SYSTEM_PDF_RULES } from '../../apps/platform-api/src/specs/old-system-files/pdf.ts'
 import { TEMPLATE_LIMITS } from '../../apps/platform-api/src/doc-files/word-template.ts'
 import { ASSET_LIMITS } from '../../apps/platform-api/src/specs/repo-sync/assets.ts'
 import { RUNNING_CHECKS_MAX } from '../../apps/platform-api/src/standards/checks.ts'
@@ -563,6 +566,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.git.*', 'STU-11'],
   ['studio.home.get', 'STU-1'],
   ['studio.contentRules.*', 'SAF-1'],
+  ['studio.caseTests.*', 'QUA-3'],
   ['studio.judges.*', 'QUA-1'],
   ['studio.tables.*', 'DAT-4'],
   ['studio.map.*', 'ONT-6'],
@@ -653,6 +657,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.ruleVerdicts.*', 'OLD-3'],
   ['specs.ruleSamples.*', 'OLD-5'],
   ['specs.wordChanges.*', 'OLD-6'],
+  ['specs.oldSystemFiles.*', 'OLD-7'],
   ['specs.productMerges.*', 'RPL-8'],
   ['specs.comparisons.*', 'RPO-16'],
   ['specs.forks.*', 'RPO-15'],
@@ -1223,6 +1228,9 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Decisions of a meeting that are suggested at once', key: 'request', limit: num(MEETING_LIMITS.suggest), window: '—', over: '400 `validation_failed`', owner: 'KNW-4' },
       { what: 'Words changed at once; what a person says about how rules are written', key: 'request', limit: `${num(WORD_CHANGE_LIMITS.words)}; ${num(WORD_CHANGE_LIMITS.writingChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'OLD-6' },
       { what: 'Changes of words under way; changes of a project that are kept', key: 'project', limit: `1; ${num(WORD_CHANGE_LIMITS.changes)}`, window: '—', over: '409 `conflict` (`details.reason`: `other_change`); the oldest that are over go', owner: 'OLD-6' },
+      { what: 'Rules in one publishing of an old system; areas that it names', key: 'request', limit: `${num(OLD_SYSTEM_FILE_LIMITS.rules)}; ${num(OLD_SYSTEM_FILE_LIMITS.areas)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `old_system_file_rules`); 400 `validation_failed`', owner: 'OLD-7' },
+      { what: 'Publishings of an old system that are kept; their files', key: 'system', limit: `${num(OLD_SYSTEM_FILE_LIMITS.publications)}; ${num(OLD_SYSTEM_FILE_LIMITS.keptDays)} days`, window: '—', over: 'the oldest goes; the files are deleted (`specs.old_system_files.sweep`)', owner: 'OLD-7' },
+      { what: 'Making the files of an old system', key: 'publishing', limit: `${duration(MAKER_LIMITS.old_system.timeoutMs / 1000)} and ${num(MAKER_LIMITS.old_system.maxRssMb)} MB of memory, and for each ${num(OLD_SYSTEM_PDF_RULES)} rules of its PDF as for any PDF, in processes of their own, one publishing at a time`, window: '—', over: 'it fails with `too_large`', owner: 'OLD-7' },
       { what: 'The trial of a change of words, before anybody names an amount', key: 'change', limit: `${num(WORD_CHANGE_LIMITS.trial)} texts, US$${num(WORD_CHANGE_LIMITS.trialUsd)}`, window: '—', over: 'the change makes a break (`budget`)', owner: 'OLD-6' },
       { what: 'Questions an interview is sent with', key: 'interview', limit: `${num(EXPERT_INTERVIEW_LIMITS.questions)} and the last one, “What did we not ask?”`, window: '—', over: '400 `validation_failed`; the agent asks no more', owner: 'RUL-5' },
       { what: 'Further questions about an answer', key: 'answer', limit: num(1), window: '—', over: 'none is asked', owner: 'RUL-5' },
@@ -2029,6 +2037,8 @@ function studioArea(): LimitArea {
       { what: 'Versions of these content rules that somebody writes at the same time', key: 'organisation', limit: '1', window: '—', over: '409 `conflict` (`details.reason`: `has_draft`)', owner: 'SAF-1' },
       { what: 'Characters of why a version of them is as it is, and of what the reviewer says', key: 'request', limit: num(STUDIO_CONTENT_RULES_LIMITS.words), window: '—', over: '400 `validation_failed`', owner: 'SAF-1' },
       { what: 'Lines of a difference between two versions of them', key: 'answer', limit: num(STUDIO_CONTENT_RULES_LIMITS.changes), window: '—', over: 'the answer says how many more there are', owner: 'SAF-1' },
+      { what: 'Tests of real cases that wait for a person, and the size of one', key: 'project; test', limit: `${num(STUDIO_CASE_TEST_LIMITS.open)}; ${bytes(STUDIO_CASE_TEST_LIMITS.testBytes)}`, window: '—', over: 'Studio does not take it: the Runtime keeps it, says why, and sends it again', owner: 'QUA-3' },
+      { what: 'Such tests that were taken over or declined, and are kept', key: 'project', limit: num(STUDIO_CASE_TEST_LIMITS.decided), window: '—', over: 'the oldest one goes. What was taken over stays in the project', owner: 'QUA-3' },
       { what: 'Judges that an organisation writes', key: 'organisation', limit: num(STUDIO_JUDGE_LIMITS.judges), window: '—', over: reached('studio_judges'), owner: 'QUA-1' },
       { what: 'Versions of a judge that are kept', key: 'judge', limit: num(STUDIO_JUDGE_LIMITS.versions), window: '—', over: 'the oldest one goes, but none that a project has', owner: 'QUA-1' },
       { what: 'Answers that people mark for a judge, and what they have together', key: 'judge', limit: `${num(STUDIO_JUDGE_LIMITS.answers)} and ${bytes(STUDIO_JUDGE_LIMITS.answerBytes)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`)', owner: 'QUA-1' },

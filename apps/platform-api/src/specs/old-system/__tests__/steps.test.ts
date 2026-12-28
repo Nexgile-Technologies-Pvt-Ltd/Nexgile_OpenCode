@@ -266,8 +266,13 @@ describe('check, compare, experts, publish', () => {
     expect(experts({ state: 'ended', graded: 30, figure: { share: 0.5, from: 0.3, to: 0.7 } }, 30)).toBe('done')
   })
 
-  test('publish comes later, and has no number', () => {
-    expect(publishStep()).toEqual({ step: 'publish', state: 'coming', reason: null, numbers: null })
+  test('publish: not yet, being made, and what was published last', () => {
+    const newest = { number: 2, at: '2026-12-28T10:00:00.000Z', rules: 8_420, confirmed: 148 }
+    expect(publishStep({ isOn: true, isMaking: false, newest: null })).toEqual({ step: 'publish', state: 'not_begun', reason: null, numbers: { newest: null } })
+    expect(publishStep({ isOn: false, isMaking: false, newest: null })).toEqual({ step: 'publish', state: 'not_begun', reason: 'switched_off', numbers: { newest: null } })
+    expect(publishStep({ isOn: true, isMaking: true, newest })).toEqual({ step: 'publish', state: 'going', reason: null, numbers: { newest } })
+    // what is published stays, also while the switch is off
+    expect(publishStep({ isOn: false, isMaking: false, newest })).toEqual({ step: 'publish', state: 'done', reason: null, numbers: { newest } })
   })
 })
 
@@ -282,7 +287,7 @@ const steps = (more: Partial<Steps> = {}): Steps => ({
   check: checkOf({ withCode: 5, agree: 5 }),
   compare: compareStep({ isOn: true, plan: null }),
   experts: expertsStep({ isOn: true, asked: 0, confirmed: 0, waiting: 0, toRead: 0, sample: null }),
-  publish: publishStep(),
+  publish: publishStep({ isOn: true, isMaking: false, newest: null }),
   ...more,
 })
 const next = (more: Partial<Steps> = {}, on = ON) => {

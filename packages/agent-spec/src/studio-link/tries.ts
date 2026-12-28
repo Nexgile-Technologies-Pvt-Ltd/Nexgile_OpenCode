@@ -61,8 +61,8 @@ const Problem = z.object({ code: z.string().max(100), message: Text })
 const Printed = z.object({ text: z.string().max(L.toolValueBytes), bytes: z.int().min(0) })
 const Milliseconds = z.int().min(0)
 
-/** `taken_over`: not done in this try, but in the one before it. */
-export const TRY_STEP_STATES = ['running', 'waiting', 'done', 'failed', 'skipped', 'canceled', 'taken_over'] as const
+/** `taken_over`: not done in this try, but in the one before it. `pinned`: not done, because its answer is pinned (`pins.ts`). */
+export const TRY_STEP_STATES = ['running', 'waiting', 'done', 'failed', 'skipped', 'canceled', 'taken_over', 'pinned'] as const
 export type TryStepState = (typeof TRY_STEP_STATES)[number]
 
 const tool = z.object({
@@ -75,6 +75,8 @@ const tool = z.object({
   state: z.enum(['asked', 'done', 'refused', 'failed', 'unknown']),
   output: TryValue.nullable(),
   problem: Problem.nullable(),
+  /** The system was not asked: the answer of this read is pinned. Not there: it was asked. */
+  pinned: z.literal(true).optional(),
   /** How long it worked, without the time for which it waited for a person. Only in a chat, and only when it is over. */
   ms: Milliseconds.optional(),
 })

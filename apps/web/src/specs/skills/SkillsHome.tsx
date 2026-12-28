@@ -7,7 +7,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, CheckSquare, Check, ClipboardList, Code, ExternalLink, FlaskConical, GitMerge, History, Library, MessageSquareText, Palette, Pencil, Plus, Puzzle, RefreshCw, Share2, Sparkles, ThumbsDown, ThumbsUp, Trash2, Upload, type LucideIcon } from 'lucide-react'
+import { Check, ExternalLink, GitMerge, Library, Pencil, Plus, Puzzle, RefreshCw, Share2, ThumbsDown, ThumbsUp, Trash2, Upload } from 'lucide-react'
 import { MAX_SKILLS_PER_PROJECT, type SkillSummary, type SkillUseList, type SkillUseRow, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatList, formatNumber } from '../../format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -27,21 +27,11 @@ import { PlaceEmpty } from '../help/PlaceEmpty'
 import { librarySkillPath, skillPath, skillsLibraryPath, skillsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { isLibraryCopy, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS } from './skills-model'
+import { AREA_ICONS } from './area-icons'
 import { isLeft, SKILL_AREA_KEYS, SKILL_FILTERS, SKILL_ORDERS, areaOf, shownSkills, skillsQuery, skillsShownOf, usedInYear, usedMost, usedNow, usesBySkill, type SkillArea, type SkillFilter, type SkillOrder, type SkillsShown } from './skill-list'
 import { UsedMost } from './UsedMost'
 import type { SkillUsesState } from './use-skill-uses'
 
-export const AREA_ICONS: Record<SkillArea, LucideIcon> = {
-  requirements: ClipboardList,
-  design: Palette,
-  work_items: CheckSquare,
-  tests: FlaskConical,
-  feedback: MessageSquareText,
-  knowledge: BookOpen,
-  old_systems: History,
-  coding_agents: Code,
-  general: Sparkles,
-}
 const ORDER_KEYS: Record<SkillOrder, string> = {
   area: 'specs.skills.home.order.area',
   used: 'specs.skills.home.order.used',

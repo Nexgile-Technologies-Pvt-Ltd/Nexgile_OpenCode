@@ -63,13 +63,16 @@ export async function keepNewWords(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   return saved
 }
 
-/** Brings the list back to what it was, in a transaction of its own. A term that somebody saved or deleted since stays as it is. */
-export async function bringTermsBack(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, saved: readonly SavedTerm[]): Promise<void> {
+/**
+ * Brings the list back to what it was, in a transaction of its own. A term that somebody saved since stays as it is, and one that somebody
+ * deleted stays deleted. Answers whether none stayed.
+ */
+export async function bringTermsBack(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, saved: readonly SavedTerm[]): Promise<boolean> {
   const now = new Map((await listTerms(tx, projectId)).map((t) => [t.id, t]))
-  // the last one first: a word that one of them gave up is free again for the one before
-  for (const { id, revision, before } of saved.toReversed()) {
+  for (const { id, revision, before } of saved) {
     if (now.get(id)?.revision !== revision) continue
     if (before === null) await deleteTerm(tx, ctx, actor, projectId, id)
     else await updateTerm(tx, ctx, actor, projectId, id, { ...(before as ReturnType<typeof bodyOf>), revision })
   }
+  return saved.every(({ id, revision }) => (now.get(id)?.revision ?? revision) === revision)
 }

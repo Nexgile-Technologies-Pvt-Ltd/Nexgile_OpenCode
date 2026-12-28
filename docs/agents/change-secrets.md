@@ -154,7 +154,7 @@ It is the `secret` of a [connection](secrets.md#where-a-secret-can-lie), also th
 2. Change the key at the system and here. With a key service, wait a minute.
 3. Take the stop away. The runs go on by themselves.
 
-**When nobody thought of it in time**, the operators of the area have the entry `connection.refused` with the name of the connection. Steps are tried again as their `retry` says and then fail. Give the connection the right key, and let the failed steps [go on](console.md#trying-a-failed-step-again): what was done is not done a second time. A step tried again by itself needs nothing.
+**When nobody thought of it in time**, the operators of the area have the entry `connection.refused` with the name of the connection. With the part `connections` in the area, the runs [wait, and go on by themselves](connections.md#runs-wait-until-it-is-repaired) when the connection has the right key. Without it, steps are tried again as their `retry` says and then fail. Give the connection the right key, and let the failed steps [go on](console.md#trying-a-failed-step-again): what was done is not done a second time. A step tried again by itself needs nothing.
 
 **When it has leaked:** stop the area, take the key away at the system, and go on as above. The Runtime did not write it into a log, an answer or the record, so look for the leak elsewhere. What was done with it stands in the system's own log, and what the Runtime did in the [record](record.md): the difference is what somebody else did.
 

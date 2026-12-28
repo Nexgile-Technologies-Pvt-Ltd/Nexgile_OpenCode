@@ -3,6 +3,9 @@
  * something else, and why it is them. Whoever may edit the page chooses somebody, or nobody in particular; then it is the last person who
  * agreed to the page, else who made it (docs/specs/drift-checks.md, "Who is asked"). It follows approvals and changes of others by itself.
  *
+ * On a feature and on a design it is one of the facts of the page (`features/FeatureFacts.tsx`), which read it once with
+ * `useLookedAfter` for their line and for what opens below it (PGE-5).
+ *
  * Nothing stands there for a guest and for somebody of a part of the project, who are not told of the others, in a personal space, where
  * nobody else is, nor while differences are switched off.
  */
@@ -17,7 +20,7 @@ import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK_ACTION } from '../components/specs-styles'
-import { useQuietRead } from '../feature-rules/useQuietRead'
+import { useQuietRead, type ReadState } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -47,17 +50,35 @@ export function whyWords({ person, why, at, by }: Pick<LookedAfter, 'person' | '
   return by.userId !== null && by.userId === me ? t('specs.differences.lookedAfter.chosenByYou', { date }) : t('specs.differences.lookedAfter.chosenBy', { date, by: by.name ?? t('specs.members.unnamed') })
 }
 
+export interface LookedAfterRead {
+  /** Null: nobody is told here. */
+  state: ReadState<LookedAfter | null>
+  reload(quiet: boolean): Promise<void>
+}
+
+/** Who looks after the page; `documentId` null: it is not asked. */
+export function useLookedAfter({ client, orgId, project, documentId }: Omit<LooksAfterThisProps, 'documentId' | 'className'> & { documentId: string | null }): LookedAfterRead {
+  const isOn = useFlag('specs.drift_differences', orgId)
+  const isAlone = useOptionalCurrentOrg()?.personal === true
+  const isTold = isOn && !isAlone && !seesLess(project) && documentId !== null
+  const read = useCallback(async () => (isTold ? client.call('specs.differences.lookedAfter', { params: { orgId, documentId } }) : null), [client, documentId, isTold, orgId])
+  return useQuietRead<LookedAfter | null>(read, orgId, isTold ? project.id : null)
+}
+
 export function LooksAfterThis(props: LooksAfterThisProps) {
   const isOn = useFlag('specs.drift_differences', props.orgId)
   const isAlone = useOptionalCurrentOrg()?.personal === true
   return isOn && !isAlone && !seesLess(props.project) ? <Line key={props.documentId} {...props} /> : null
 }
 
-function Line({ client, orgId, project, documentId, className = '' }: LooksAfterThisProps) {
+function Line(props: LooksAfterThisProps) {
+  return <LookedAfterLine {...props} read={useLookedAfter(props)} />
+}
+
+/** `isFact`: what it is about stands before it already. */
+export function LookedAfterLine({ client, orgId, project, documentId, className = '', read: { state, reload }, isFact = false }: LooksAfterThisProps & { read: LookedAfterRead; isFact?: boolean }) {
   const { t } = useTranslation()
   const me = useSession().session?.user.id ?? null
-  const read = useCallback(() => client.call('specs.differences.lookedAfter', { params: { orgId, documentId } }), [client, documentId, orgId])
-  const { state, reload } = useQuietRead<LookedAfter>(read, orgId, project.id)
   const [isOpen, setOpen] = useState(false)
   const [isBusy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -71,6 +92,7 @@ function Line({ client, orgId, project, documentId, className = '' }: LooksAfter
 
   // beside a page a line that cannot be read just now is no news
   if (state.status !== 'ready') return <div className={`min-h-6 ${className}`} data-looks-after={state.status} />
+  if (state.value === null) return null
   const { person, why, of, mayChange } = state.value
   if (!person && !mayChange) return null
   const isMe = me !== null && person?.userId === me
@@ -99,9 +121,9 @@ function Line({ client, orgId, project, documentId, className = '' }: LooksAfter
     <div className={`flex min-w-0 flex-col gap-3 text-label-sm ${className}`} data-looks-after={person?.userId ?? 'nobody'} data-looks-after-why={why ?? ''}>
       <p className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
         <span className="flex min-w-0 items-start gap-1.5">
-          <User aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground/70" />
+          {!isFact && <User aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground/70" />}
           <span className="min-w-0 wrap-anywhere">
-            <span className="text-foreground/70">{t('specs.differences.lookedAfter.label')}</span>{' '}
+            {!isFact && <><span className="text-foreground/70">{t('specs.differences.lookedAfter.label')}</span>{' '}</>}
             <span className="font-medium">{!person ? t('specs.differences.lookedAfter.nobody') : isMe ? t('specs.differences.lookedAfter.you') : (person.name ?? t('specs.members.unnamed'))}</span>
             {reason && <span className="text-foreground/70">, {reason}</span>}
           </span>

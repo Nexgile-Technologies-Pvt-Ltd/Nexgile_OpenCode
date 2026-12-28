@@ -1,0 +1,95 @@
+# Publish what an old system does
+
+The rules of an old system leave Nexgile here: to the team that builds the new system, to a supplier, or to an auditor. They get a
+document to read, a table to filter, or data for a program, and every rule brings its proof along (OLD-7).
+
+It is the last step, **Publish**, of [What the old system does](old-systems.md), and the button **Publish** at the top of that page.
+
+## Choosing
+
+| | |
+| --- | --- |
+| **Which rules** | All of them, **only confirmed ones**, or **only what differs**: rules that the handbook says in another way, or not at all |
+| **Areas** | All, or the ones you tick |
+| **As** | **Pages**, **Excel**, **PDF** and **JSON**, each on its own or together |
+
+Beside the choice stands what the files will hold: how many rules in how many areas, how many of them are confirmed, how many differ from the
+handbook, and [how sure the experts are](rule-checks.md#how-sure-can-we-be). You can publish before anybody has confirmed a rule. The files then say "0 of 8,420 are confirmed" at
+the beginning.
+
+Everybody who can read the project's documents can publish. The files are made in the background, for 10,000 rules in about half a minute, and you get
+a message when they are ready. When two people ask for the same choice at the same moment, both get the same files.
+
+## The four forms
+
+All four hold the same rules, word for word.
+
+| Form | For whom | What it is |
+| --- | --- | --- |
+| **Pages** | Reading in a browser | A ZIP file: one page for each area, a page of the differences, one of the sample, and one that leads to them. Unpack it and open `index.html`, or put the folder on any web server. The pages load nothing from elsewhere |
+| **Excel** | Filtering and sorting | One row for each rule. Further sheets hold the areas, the differences, the sample with its grades, and every place in the code |
+| **PDF** | Reading and printing | The figure of the experts with its range comes first, then the rules area by area. More than 4,000 rules come as several volumes in a ZIP file |
+| **JSON** | A program | [One described form](#the-json-file) with a version number |
+
+**What each file begins with:** when it was made, the versions of the documents and the commits of the code it rests on, how many rules are in which state,
+the share of right rules with its range and how the sample was drawn, and the check number.
+
+**What stands with each rule:** its id, area and text, what its code is about, how sure it is, the lines of code with their file and commit, the
+passage of the handbook, the kind of difference, who confirmed it and when, and its test cases.
+
+In Excel a text never becomes a formula: one that begins with a sign such as `=` gets an apostrophe before it. A text that is longer than a cell can hold
+(32,767 signs) ends with a sentence that says so, and is whole in the other forms.
+
+## Who stands in the files
+
+- **People.** Files do not name people. They say "Expert 1", and the same expert has the same number in the whole file. Who manages the project
+  can switch on **Name people in files**.
+- **What you may not open.** Passages of a handbook that you have no right to open are left out, and the files say how many. Somebody who may open less than you did
+  sees that you published, and cannot download your files.
+- **Restricted sources.** When the documents rest on [restricted sources](confidentiality-labels.md), you are asked before anything leaves.
+- **Passwords and keys.** When a text looks like one, nothing is published. The page leads to the rule, so that you can take it out.
+
+## What is new since the last time
+
+The list under the form shows what was published: when, by whom, and which rules. When the same choice was published before, it also says what is different: "Since 12
+December: 14 new and 3 with other words." **Show them** lists those rules.
+
+- **New**: the rule was not in the files before.
+- **Other words**: its text has changed.
+- **Another state**: the text is the same, but somebody confirmed it since, or its lines of code, its passage of the handbook or a difference changed.
+- **Gone**: it is not in the text any more, or no longer part of this choice.
+
+**The files are kept for 30 days.** After that the list still says what was published, and a new publishing gives the files again. The list holds the newest 100.
+
+## Is this file still the one we published?
+
+**The check number** stands in every file. It follows from the content alone, so the same rules in the same state give the same number, whenever and by whomever they are published.
+A file that is made twice from the same state is the same, byte for byte.
+
+**Check a file**, under the list, compares a file with the ones that were published here in the last 30 days. Your browser reads the file. It is not uploaded.
+
+## The JSON file
+
+Its form is described in [publish-old-system.schema.json](publish-old-system.schema.json) (JSON Schema, draft 2020-12), and
+[publish-old-system.example.json](publish-old-system.example.json) is a small one.
+
+- `version` is 1. It changes when a member goes away or means something else. A member that is only added does not change it.
+- `rules[].id` stays the same when the words of a rule change. Use it to find a rule again in the next file. `ref` is the id that people see.
+- `rules[].area` is an `areas[].id`, `rules[].differences` holds numbers of `differences[]`, and `differences[].rule` is a `rules[].id`.
+- `check` is the SHA-256 of the object without `check` and `madeAt`, with the names in order and without spaces. For example with
+  [jq](https://jqlang.org):
+
+  ```sh
+  jq -cjS 'del(.check, .madeAt)' rules.json | sha256sum
+  ```
+
+## Limits
+
+A publishing holds at most 100,000 rules, and a person can ask for 30 in an hour. [All limits](../cloud/limits.md).
+
+Approved specifications are published to Confluence and other places in [another way](publishing.md). This page is about the rules of an old system.
+
+## For administrators
+
+`specs.old_system_files` switches the making of new files off for one organisation or for all
+([kill switches](../runbooks/kill-switches.md)). What was published can still be downloaded.

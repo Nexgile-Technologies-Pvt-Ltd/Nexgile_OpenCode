@@ -53,7 +53,9 @@ function from(source: Source, entry: Json, run: Run): Json | undefined {
   }
   if (!('each' in source)) return fieldsOf(source.fields, entry, run)
   const list = valueAt(entry, source.each, run)
-  return Array.isArray(list) ? list.map((one) => fieldsOf(source.fields, one, run)) : undefined
+  if (!Array.isArray(list)) return undefined
+  const all = list.map((one) => fieldsOf(source.fields, one, run))
+  return source.once ? [...new Map(all.map((one) => [JSON.stringify(one), one])).values()] : all
 }
 
 const fieldsOf = (fields: Fields, entry: Json, run: Run): JsonObject =>

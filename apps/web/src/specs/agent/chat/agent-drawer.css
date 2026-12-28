@@ -105,11 +105,14 @@
 }
 
 [data-agent-drawer] [data-chat-skill-suggestions] {
-  order: -1;
   display: grid;
   align-items: stretch;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .5rem;
+}
+
+[data-agent-drawer] [data-chat-form] > [data-chat-skill-suggestions] {
+  order: -1;
   border-bottom: 1px solid var(--border);
   padding-bottom: .875rem;
   margin-bottom: .125rem;
@@ -161,6 +164,93 @@
 [data-agent-drawer] [data-chat-question]:focus:not([aria-invalid=true]) {
   border-color: var(--accent-solid);
   box-shadow: 0 0 0 3px var(--accent-tint);
+}
+
+/* #1854: in a chat that is under way the box keeps its place at the lower end, over what is read there. The chat fills the panel, so that
+   the box stands there from the second question on, however short the chat is. In a low window (a phone on its side, a large zoom) it
+   would leave no room for the chat: there it follows the text. */
+[data-agent-drawer-body]:has(.chat-dock) {
+  display: flex;
+  flex-direction: column;
+  /* whether what sticks to the end stands on this space or over it differs between browsers */
+  padding-block-end: 0;
+
+  & > [data-agent-chat],
+  & > [data-agent-chat] > [data-chat-column] {
+    flex: 1 0 auto;
+  }
+}
+
+[data-agent-drawer] [data-chat-dock] {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .5rem;
+  margin: auto -.875rem 0;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+  padding: .625rem .875rem .875rem;
+
+  & > [data-chat-form] {
+    gap: .5rem;
+    padding: .625rem;
+  }
+
+  & [data-chat-question] {
+    min-height: 3.5rem;
+    padding: .5rem .625rem;
+  }
+
+  /* what comes while somebody types comes above the box: the box and its buttons stay under the finger */
+  & :is([data-chat-queue-hint], [data-chat-hint], [data-chat-plan-first-hint]) {
+    order: -1;
+  }
+
+  & [data-chat-actions] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem .375rem;
+  }
+
+  & :is([data-chat-mention], [data-chat-attach]) {
+    min-width: 2.125rem;
+    padding: 0;
+  }
+
+  & :is([data-chat-send], [data-chat-queue]) {
+    order: 1;
+    width: auto;
+    margin-inline-start: auto;
+  }
+
+  & [data-chat-steer] {
+    order: 2;
+  }
+
+  & [data-chat-model-wrap] {
+    order: 3;
+    width: 100%;
+  }
+
+  @media (pointer: coarse) {
+    & :is([data-chat-streaming], [data-chat-actions]) :is(button, label) {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+  }
+}
+
+@media (height >= 36rem) {
+  [data-agent-drawer] [data-chat-dock] {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 5;
+  }
+
+  /* what gets the focus is not left under the box */
+  [data-chat-column]:has(.chat-dock) > :not([data-chat-dock]) :is(a, button, summary, input, textarea, select, [tabindex]) {
+    scroll-margin-block-end: 18rem;
+  }
 }
 
 [data-agent-drawer] [data-chat-hint] {

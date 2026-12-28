@@ -85,6 +85,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/tree/store.ts': 'which folders of a place hold something and what stands in one, to see where a page fits (KNW-2); a level is read as the person',
   'knowledge/version-texts.ts': 'keeps the text of a version before it is replaced, for the job of the changes',
   'specs/agent-chat/proposals.ts': 'whether the name of a proposed note is taken',
+  'specs/old-system-files/collect.ts': 'what is published of an old system: where the handbook says the same as a rule, and whether the publisher reads all of it; words and names only of the files that they may open',
   'specs/publishing/store.ts': 'how many sources of a spec not everybody reads, before it is published: the same number for everyone',
   'specs/requirement-sources.ts': 'locks the files of sources, so that none is deleted meanwhile',
   'specs/source-changes/rows.ts': 'which places have a source that changed, and how many: the same for everyone, so nobody approves past one; `sourcesFor` leaves the words and names out',

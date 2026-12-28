@@ -60,7 +60,7 @@ What a program has worked out is marked **calculated by code of the agent**, whe
 
 When only a program of an agent gives it, a person is asked for approval, whatever the package says about approvals, and reads why. An amount that a [rule](package-format.md#rules) works out needs no such question: let the agent calculate what it needs to understand a case, and let a rule say what is paid. The check of a package warns about an agent that calculates and has an action with an amount, and says how a rule gets between them.
 
-What is compared is the number, not the way in which it is written: `1,234.50`, `1.234,50` and `1234.5` are the same. A number in the middle of a name, such as `INV-1234`, says no amount.
+What is compared is the number, not the way in which it is written: `1,234.50`, `1.234,50` and `1234.5` are the same. A number in the middle of a name, such as `INV-1234`, says no amount. What an agent has written into a system itself, and reads there again, counts as said by the system: an agent that calculates needs no tool that writes a number into a field from which money is paid later.
 
 ## Run it again
 

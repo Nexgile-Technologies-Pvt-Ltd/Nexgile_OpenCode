@@ -13,6 +13,8 @@ export interface Fact {
   more?: string
   /** Pages of the Console about them, by their addresses below that of the Runtime. */
   pages?: Array<{ name: string; to: string }>
+  /** The whole text, for what is only understood line by line, such as a program. */
+  written?: string
 }
 
 const MAX_VALUES = 8

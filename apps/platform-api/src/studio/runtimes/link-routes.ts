@@ -6,7 +6,7 @@
  *
  * How often one may call is counted for its address before the signature is looked at, and for the Runtime after it.
  */
-import { StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkNumbers, StudioLinkPair, TryProgress } from '@nexgile/agent-spec/studio-link'
+import { StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkCase, StudioLinkNumbers, StudioLinkPair, TryProgress } from '@nexgile/agent-spec/studio-link'
 import type { STUDIO_LINK_ROUTES } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -25,6 +25,7 @@ export const LINK_REQUESTS_PER_MINUTE = 600
 
 const OWN_ROWS = 'studio/runtimes writes studio.runtime.paired in the transaction of the change'
 const NOTHING = 'the Runtime tells how it is and gets its orders; who ordered something has an audit row of their own (studio.runtime.ordered)'
+const CASES = 'studio/case-tests writes studio.case_test.came in the transaction of the change'
 const PATH = '/api/v1/studio-link'
 const FILE = 'application/octet-stream'
 
@@ -73,6 +74,14 @@ export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_R
       async handle(ctx, { bodyStream }) {
         const me = await signedIn(ctx, 'POST', '/agents')
         return { ...(await link.agents(me, await bodyOf(me, bodyStream, StudioLinkAgents))) }
+      },
+    },
+    'studioLink.cases': {
+      ...signed,
+      audit: { none: CASES },
+      async handle(ctx, { bodyStream }) {
+        const me = await signedIn(ctx, 'POST', '/cases')
+        return { ...(await link.cases(me, await bodyOf(me, bodyStream, StudioLinkCase))) }
       },
     },
     'studioLink.release': {

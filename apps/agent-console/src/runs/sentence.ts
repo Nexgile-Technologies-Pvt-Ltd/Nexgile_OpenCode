@@ -164,6 +164,10 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const steps = more > 1 ? words.list([...names.slice(0, MOST_TAKEN), words.t('runs.story.taken.more', { count: more })]) : words.list(names)
       return say('plain', sentence('runs.story.taken', { count: names.length, steps }))
     }
+    case 'answers.pinned': {
+      const names = [...event.steps.map((step) => words.step(step.split('>').at(-1)!)), ...event.reads.map((id) => words.tool({ kind: 'read', id }))]
+      return say('plain', sentence('runs.story.pinned', { count: names.length, answers: words.list(names) }))
+    }
     case 'rule.decided': {
       const rule = words.rule(event.rule)
       const values = [fact('runs.fact.input', event.input), fact('runs.fact.output', event.output), words.version()]
@@ -195,10 +199,10 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
     case 'code.asked': {
       const agent = 'id' in actor ? words.agent(actor.id) : ''
       const text = event.writtenBy === 'agent' ? sentence('runs.story.codeAskedByAgent', { agent }) : sentence('runs.story.codeAsked', { step: words.step(event.step) })
-      return say('waiting', text, fact('runs.fact.program', event.program), filesFact('runs.fact.files', event.files, words), fact('runs.fact.sites', event.sites.length > 0 ? event.sites : null))
+      return say('waiting', text, written(fact('runs.fact.program', event.program), event.program), filesFact('runs.fact.files', event.files, words), fact('runs.fact.sites', event.sites.length > 0 ? event.sites : null))
     }
     case 'code.ended': {
-      const said = [fact('runs.fact.output', event.output), fact('runs.fact.errors', event.errors), filesFact('runs.fact.newFiles', event.files, words), fact('runs.fact.took', event.times === null ? null : words.t('runs.code.seconds', { seconds: Math.round(event.times.tookMs / 100) / 10 }))]
+      const said = [written(fact('runs.fact.output', event.output), event.output), written(fact('runs.fact.errors', event.errors), event.errors), filesFact('runs.fact.newFiles', event.files, words), fact('runs.fact.took', event.times === null ? null : words.t('runs.code.seconds', { seconds: Math.round(event.times.tookMs / 100) / 10 }))]
       switch (event.result) {
         case 'done': return say('good', sentence('runs.story.codeDone'), ...said)
         case 'failed': return say('bad', sentence('runs.story.codeFailed'), ...said)
@@ -348,6 +352,9 @@ function missing(event: never): never {
 
 const filesFact = (label: TextKey, files: ReadonlyArray<{ name: string }>, words: Words): Fact | null => words.fact(label, files.length === 0 ? null : files.map(({ name }) => name))
 
+/** A fact whose text is shown line by line, as somebody wrote it. */
+const written = (fact: Fact | null, text: string | null): Fact | null => (fact && text ? { ...fact, written: text } : fact)
+
 const bound = (words: Words) => ({ fact: words.fact.bind(words), facts: words.facts.bind(words), sentence: words.sentence.bind(words) })
 
 /** Titles with what belongs to each: facts whose values have names. */
@@ -387,7 +394,7 @@ function usedFact({ statedBytes, readBytes, ms }: NonNullable<Extract<EventOf<'a
   return named(words, 'runs.fact.used', [
     { name: words.t('runs.used.stated'), value: bytes(statedBytes) },
     { name: words.t('runs.used.read'), value: bytes(readBytes) },
-    { name: words.t('runs.used.time'), value: words.t('runs.code.seconds', { seconds: new Intl.NumberFormat(words.texts.language, { maximumFractionDigits: 1 }).format(ms / 1000) }) },
+    { name: words.t('runs.used.time'), value: words.t('runs.code.seconds', { seconds: new Intl.NumberFormat(words.texts.language, ms < 1000 ? { maximumSignificantDigits: 1 } : { maximumFractionDigits: 1 }).format(ms / 1000) }) },
   ])
 }
 
@@ -432,7 +439,7 @@ function answeredSentence(event: EventOf<'other_agent.answered'>, words: Words):
       ...(marks.includes('speaks_of_approval') ? [sentence('runs.story.otherAgentSpeaksOfApproval')] : []),
     ].join(' '),
     tone: marks.length > 0 ? 'bad' : tone,
-    facts: words.facts(words.fact('runs.fact.said', text || null), words.fact('runs.fact.data', data.length > 0 ? data : null), filesFact('runs.fact.files', files.map((name) => ({ name })), words), cutFact(event, words)),
+    facts: words.facts(words.fact('runs.fact.said', text || null), words.fact('runs.fact.data', data.length > 1 ? data : (data[0] ?? null)), filesFact('runs.fact.files', files.map((name) => ({ name })), words), cutFact(event, words)),
   }
 }
 

@@ -22,7 +22,7 @@ let mia: Talker
 let lena: Talker
 
 /** What a test asks: the agent alone, or a talk about the rules, a note, and the refund that it is about. */
-const asksInATest: Script = ({ asked, answers }) => {
+const asksInATest: Script = ({ asked, answers }): ReturnType<Script> => {
   const wish = asked.at(-1)!
   if (!wish.includes('Sent on')) return { says: { answer: 'Good morning. What can I do for you?' } }
   if (wish.includes('rules')) return answers.length === 0 ? { tool: 'find-rules', input: { question: 'returns' } } : { words: 'Within 30 days [source 1].' }

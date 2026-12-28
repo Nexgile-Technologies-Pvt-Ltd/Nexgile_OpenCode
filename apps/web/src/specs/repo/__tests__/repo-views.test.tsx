@@ -289,11 +289,11 @@ describe('refusals', () => {
     expect(repoProblem(err('conflict', { reason: 'repository_removed', provider: 'github' })).key).toBe('specs.repo.errors.repositoryRemoved')
     expect(repoProblem(err('conflict', { reason: 'repository_removed' })).key).toBe('specs.repo.errors.repositoryRemoved')
     // a failed export read back says the same
-    expect(exportOutcome({ id: 'x', projectId: 'p', repositoryId: 'r', repository: 'acme/specs', specIds: [], includeProjectDocuments: false, baseBranch: 'main', branch: null, commitSha: null, step: 'queued', files: [], findings: [], createdBy: null, createdAt: '', updatedAt: '', finishedAt: null, status: 'failed', pullRequest: null, error: 'conflict', errorDetails: { reason: 'api_scope_missing', step: 'queued' } })).toEqual({ kind: 'failed', problem: { key: 'specs.repo.errors.apiScopeMissing' } })
+    expect(exportOutcome({ id: 'x', projectId: 'p', repositoryId: 'r', repository: 'acme/specs', specIds: [], includeProjectDocuments: false, includeKnowledge: false, baseBranch: 'main', branch: null, commitSha: null, step: 'queued', files: [], findings: [], createdBy: null, createdAt: '', updatedAt: '', finishedAt: null, status: 'failed', pullRequest: null, error: 'conflict', errorDetails: { reason: 'api_scope_missing', step: 'queued' } })).toEqual({ kind: 'failed', problem: { key: 'specs.repo.errors.apiScopeMissing' } })
   })
 
   test('an export read back: running, its pull request, or why it failed', () => {
-    const base = { id: 'x', projectId: 'p', repositoryId: 'r', repository: 'acme-dev/specs-demo', specIds: [], includeProjectDocuments: false, baseBranch: 'main', branch: 'b', commitSha: null, step: 'pull_request' as const, files: [], findings: [], createdBy: null, createdAt: '', updatedAt: '', finishedAt: null }
+    const base = { id: 'x', projectId: 'p', repositoryId: 'r', repository: 'acme-dev/specs-demo', specIds: [], includeProjectDocuments: false, includeKnowledge: false, baseBranch: 'main', branch: 'b', commitSha: null, step: 'pull_request' as const, files: [], findings: [], createdBy: null, createdAt: '', updatedAt: '', finishedAt: null }
     expect(exportOutcome({ ...base, status: 'running', pullRequest: null, error: null, errorDetails: null })).toEqual({ kind: 'running' })
     expect(exportOutcome({ ...base, status: 'updated', pullRequest: { number: 3, url: 'u' }, error: null, errorDetails: null })).toEqual({ kind: 'pullRequest', number: 3, url: 'u', updated: true })
     const failed = exportOutcome({ ...base, status: 'failed', pullRequest: null, error: 'conflict', errorDetails: { reason: 'github_refused', githubStatus: 422 } })

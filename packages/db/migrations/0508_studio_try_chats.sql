@@ -6,7 +6,7 @@
 -- try. chat_title_encrypted: the first words of the message, for the list, encrypted with the organisation's key. Only the first try of a
 -- message has them.
 --
--- Expand only: three columns that may be empty. Their index is in 0507.
+-- Expand only: three columns that may be empty. Their index is in 0509.
 
 alter table studio_tries add column chat_id uuid;
 alter table studio_tries add column chat_turn integer;

@@ -337,6 +337,14 @@ export const SpecsStandardExceptionPayload = z.strictObject({
   until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 })
 /** SGN-3: a file made from a page's documents (ids and the project's key; never a title). */
+/** OLD-7: what an old system does was published; the page of it lists each with its number. */
+export const OldSystemFilesPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  systemId: Id,
+  publicationId: Id,
+  number: z.int().min(1),
+})
 export const SpecsDocumentFilePayload = z.strictObject({
   projectId: Id,
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
@@ -1273,6 +1281,21 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'SGN-3',
     payload: SpecsDocumentFilePayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.document.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // OLD-7: the files of an old system that the recipient published are made, or could not be. No email by default, since they started it themselves.
+  'specs.old_system_files.ready': {
+    category: 'specs',
+    owner: 'OLD-7',
+    payload: OldSystemFilesPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.document.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.old_system_files.failed': {
+    category: 'specs',
+    owner: 'OLD-7',
+    payload: OldSystemFilesPayload,
     defaults: { inApp: true, email: false },
     resource: { action: 'specs.document.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

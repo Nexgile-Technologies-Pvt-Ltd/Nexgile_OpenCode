@@ -159,6 +159,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.work_item.raised': { ...WORK_ITEM, actorName: 'Dana Owner', themeKey: 'THM-3', reason: 'Six people lost their basket this week.' },
   'specs.test_case.assigned': { ...TEST_CASE, actorName: 'Dana Owner' },
   'specs.test_case.mentioned': { ...TEST_CASE, actorName: 'Ben Editor' },
+  'specs.old_system_files.ready': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', systemId: '0195d8a4-6c1e-7a00-8000-0000000000e2', publicationId: '0195d8a4-6c1e-7a00-8000-0000000000e3', number: 2 },
+  'specs.old_system_files.failed': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', systemId: '0195d8a4-6c1e-7a00-8000-0000000000e2', publicationId: '0195d8a4-6c1e-7a00-8000-0000000000e3', number: 2 },
   'specs.document_file.ready': { projectId: TEST_CASE.projectId, projectKey: 'NEX', fileId: '0195d8a4-6c1e-7a00-8000-0000000000f2' },
   'specs.document_file.failed': { projectId: TEST_CASE.projectId, projectKey: 'NEX', fileId: '0195d8a4-6c1e-7a00-8000-0000000000f2' },
   'specs.security_finding.reported': { projectId: TEST_CASE.projectId, projectKey: 'NEX', findingId: '0195d8a4-6c1e-7a00-8000-0000000000f1' },

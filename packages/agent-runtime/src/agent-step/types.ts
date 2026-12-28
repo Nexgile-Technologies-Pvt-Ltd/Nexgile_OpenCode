@@ -179,6 +179,8 @@ export interface AgentStepRequest {
   observationIds: readonly string[]
   /** Who has seen which of them before the agent, as in `ActionRequest`. */
   seenBy?: SeenBy
+  /** The same. */
+  pinned?: Readonly<Record<string, Json>>
   /** The package has a read for a decision, so what this agent hears from others may have been decided by documents. */
   hasDecisions: boolean
   /** When the time of the run is over. From then on the step waits for nobody and starts nothing, and ends with `overdue`. */

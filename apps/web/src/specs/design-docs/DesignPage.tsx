@@ -333,7 +333,8 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
 
   return (
     <>
-      {hasDocuments && drift.store && <DriftOfferLine state={drift.state} store={drift.store} orgSlug={org.slug} projectKey={project.key} />}
+      {/* on the new screens the home and the list Code and documents ask, for both checks at once (DFT-6) */}
+      {!newScreens && hasDocuments && drift.store && <DriftOfferLine state={drift.state} store={drift.store} orgSlug={org.slug} projectKey={project.key} />}
       {isBare ? (
         <PlaceAfterRequirement
           place="design"

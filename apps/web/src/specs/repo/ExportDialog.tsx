@@ -1,7 +1,7 @@
 /**
  * **Export to repository** (SPC-13 step 6): the connected repository, which specs (this spec or all of them), whether
- * to include the product and steering documents, the base branch and the pull request's title. The export runs as a
- * job: the dialog reads it every 1.5 s until it opened or updated a pull request (its number and link), or failed.
+ * to include the product and steering documents and the pages of Knowledge (KNW-2), the base branch and the pull
+ * request's title. The export runs as a job: the dialog reads it every 1.5 s until it opened or updated a pull request (its number and link), or failed.
  *
  * A refusal for files someone changed in the repository since the last sync (`repository_changed`) names the files
  * and offers **Import first** (the import dialog for this repository) or **Export and overwrite them**.
@@ -41,6 +41,7 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
   const chosen = repositories.find((r) => r.id === repo) ?? null
   const [scope, setScope] = useState<'spec' | 'all'>(spec ? 'spec' : 'all')
   const [projectDocs, setProjectDocs] = useState(spec === null)
+  const [knowledge, setKnowledge] = useState(false)
   const [baseBranch, setBaseBranch] = useState(chosen?.defaultBranch ?? 'main')
   const [title, setTitle] = useState('')
   const [phase, setPhase] = useState<Phase>({ kind: 'form' })
@@ -76,6 +77,7 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
         repositoryId: chosen.id,
         ...(scope === 'spec' && spec ? { specIds: [spec.id] } : {}),
         includeProjectDocuments: projectDocs,
+        ...(knowledge ? { includeKnowledge: true } : {}),
         ...(baseBranch.trim() ? { baseBranch: baseBranch.trim() } : {}),
         ...(title.trim() ? { title: title.trim() } : {}),
         ...(overwrite ? { overwriteRepositoryChanges: true } : {}),
@@ -162,6 +164,13 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
           <input type="checkbox" checked={projectDocs} onChange={(event) => { setProjectDocs(event.target.checked); askAnew() }} data-export-project-docs="" />
           {t('specs.repo.export.projectDocuments')}
         </label>
+        <div className="flex flex-col gap-1 text-label-sm">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={knowledge} onChange={(event) => { setKnowledge(event.target.checked); askAnew() }} aria-describedby={`${id}-knowledge`} data-export-knowledge="" />
+            {t('specs.repo.export.knowledge')}
+          </label>
+          <p id={`${id}-knowledge`} className="ps-6 text-foreground/70">{t('specs.repo.export.knowledgeHint')}</p>
+        </div>
         <label className="flex flex-col gap-1 text-label-sm">
           <span className="font-medium">{t('specs.repo.export.baseBranch')}</span>
           <input value={baseBranch} onChange={(event) => { setBaseBranch(event.target.value); askAnew() }} maxLength={255} className={`${field} font-mono`} data-export-base="" />

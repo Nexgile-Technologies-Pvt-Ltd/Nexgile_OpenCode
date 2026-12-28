@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { rightsOf } from '@nexgile/agent-connectors/schema'
+import { attemptOf } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type FakeApps, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
 import type { ServiceName } from '../../../../../../../infra/dev/fake-apps/core.ts'
@@ -64,9 +65,10 @@ export function deskTests(system: DeskSystem): void {
   let secret: string
   let connector: AppConnector
   const state = () => apps.state(service)
+  const attempt = (index: number) => attemptOf(index, time)
   const callOf = ([action, input]: Asked, more: Partial<ToolCall> = {}): ToolCall => ({
     areaId: 'office', connection: 'mine', operation: { app: id, action, version: app.actions[action]!.version }, input, outputSchema: null, forPerson: null,
-    attemptId: app.actions[action]!.changes ? 'attempt-1' : null, key: app.actions[action]!.repeat === 'key' ? 'run-1/one' : null, expectVersion: null, timeoutMs: 20_000, ...more,
+    attemptId: app.actions[action]!.changes ? attempt(1) : null, key: app.actions[action]!.repeat === 'key' ? 'run-1/one' : null, expectVersion: null, timeoutMs: 20_000, ...more,
   })
   const ask = (asked: Asked, more: Partial<ToolCall> = {}): Promise<ToolOutcome> => (app.actions[asked[0]]!.changes ? connector.write(callOf(asked, more)) : connector.read(callOf(asked, more)))
   const good = async (asked: Asked, more: Partial<ToolCall> = {}) => {
@@ -113,7 +115,7 @@ export function deskTests(system: DeskSystem): void {
       expect(system.count(state(), 'One case')).toBe(1)
     })
     test('another attempt is another case, and is not taken for this one', async () => {
-      await good(system.make('One case'), { attemptId: 'attempt-0', key: 'run-1/zero' })
+      await good(system.make('One case'), { attemptId: attempt(0), key: 'run-1/zero' })
       if (app.actions[system.make('x')[0]]!.repeat === 'look') expect(await connector.findWrite!(callOf(system.make('One case')))).toMatchObject({ kind: 'not_found' })
       await good(system.make('One case'))
       expect(system.count(state(), 'One case')).toBe(2)
@@ -134,8 +136,9 @@ export function deskTests(system: DeskSystem): void {
     })
     test('when nobody knows whether it went out, it is looked for and not sent again', async () => {
       for (const [index, asked] of [system.answer(state(), 'Only once'), system.note(state(), 'Only once inside')].entries()) {
-        const wants = callOf(asked, { attemptId: `attempt-${index}` })
-        const { method } = app.actions[asked[0]]!.request!
+        const wants = callOf(asked, { attemptId: attempt(index) })
+        // a function that asks first changes something with a POST
+        const { method } = app.actions[asked[0]]!.request ?? { method: 'POST' }
         apps.fault({ fault: 'lost_answer', service, method })
         expect((await connector.write(wants)).kind).toBe('not_known')
         expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'found', times: 1 })
@@ -148,10 +151,15 @@ export function deskTests(system: DeskSystem): void {
   describe('a value stays a value', () => {
     test('what somebody writes into a search finds only what has it in it', async () => {
       const titles = ["O'Neill \"late\" order", '100% sure_thing', 'Größe 数量', 'back\\slash here']
-      for (const [index, title] of titles.entries()) await good(system.make(title), { attemptId: `a-${index}`, key: `run/${index}` })
+      for (const [index, title] of titles.entries()) await good(system.make(title), { attemptId: attempt(index), key: `run/${index}` })
       time = new Date(time.getTime() + system.searchKnowsMs)
-      for (const title of titles) expect({ title, found: ((await good(system.find(title))).output as JsonObject[]).map(system.named) }).toEqual({ title, found: [title] })
-      for (const words of system.tricky ?? []) expect({ words, found: ((await good(system.find(words))).output as JsonObject[]).map(system.named) }).toEqual({ words, found: [] })
+      const found = async (words: string) => {
+        // some take few searches in a second
+        time = new Date(time.getTime() + 1_000)
+        return { words, found: ((await good(system.find(words))).output as JsonObject[]).map(system.named) }
+      }
+      for (const title of titles) expect(await found(title)).toEqual({ words: title, found: [title] })
+      for (const words of system.tricky ?? []) expect(await found(words)).toEqual({ words, found: [] })
     }, 20_000)
   })
 

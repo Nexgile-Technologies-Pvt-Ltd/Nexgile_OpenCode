@@ -36,7 +36,7 @@ import { databaseCopySql } from '../code-imports/kinds.ts'
 import { deciderName } from '../decider-names.ts'
 import { checkDocumentsOfRelease } from '../design-docs/document-release.ts'
 import type { SpecsChangeActor } from '../store.ts'
-import { cleanScope, releasePolicyOf, requireKnownScope } from './scope.ts'
+import { cleanScope, releasePolicyOf, requireKnownScope, scopesOfDocument } from './scope.ts'
 
 export interface ReleasesEnv extends SpecsEventContext {
   audit: AuditSink
@@ -111,23 +111,37 @@ const CURSOR = /^r\.(\d{1,16})\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}
 /** The list's order: planned ones first (by when they were made), then the frozen ones by when they were frozen, newest first. */
 const ORDER_KEY = (tx: OrgTx) => tx.fragment`(case when r.state = 'planned' then 4102444800000 else 0 end + floor(extract(epoch from coalesce(r.frozen_at, r.created_at)) * 1000))::bigint`
 
-export async function listReleases(tx: OrgTx, projectId: string, query: Required<Pick<ReleaseListQuery, never>> & { limit: number; cursor?: string; state?: ReleaseState }): Promise<{ items: Release[]; nextCursor: string | null; deleted: DeletedRelease[] }> {
+export async function listReleases(tx: OrgTx, projectId: string, query: Required<Pick<ReleaseListQuery, never>> & { limit: number; cursor?: string; state?: ReleaseState; documentId?: string }): Promise<{ items: Release[]; nextCursor: string | null; deleted: DeletedRelease[] }> {
   let after: { key: string; id: string } | null = null
   if (query.cursor !== undefined) {
     const m = /^[A-Za-z0-9_-]{1,200}$/.test(query.cursor) ? CURSOR.exec(Buffer.from(query.cursor, 'base64url').toString('utf8')) : null
     if (!m) throw badCursor()
     after = { key: m[1]!, id: m[2]! }
   }
+  const { documentId } = query
+  const taken = documentId === undefined ? null : await scopesOfDocument(tx, projectId, documentId)
+  const ofDocument =
+    documentId === undefined || taken === null
+      ? tx.fragment``
+      : tx.fragment`and case r.state
+          when 'frozen' then exists (select 1 from spec_release_documents d where d.org_id = r.org_id and d.release_id = r.id and d.document_id = ${documentId})
+          else case r.scope->>'type'
+            when 'features' then jsonb_exists_any(r.scope->'featureIds', ${`{${taken.featureIds.join(',')}}`}::text[])
+            when 'specs' then jsonb_exists_any(r.scope->'specIds', ${`{${taken.specIds.join(',')}}`}::text[])
+            else ${taken.byProject}::boolean
+          end
+        end`
   const rows = await tx.named('specs.releases.list')<ReleaseRow & { orderKey: string }>`
     select ${COLUMNS(tx)}, ${ORDER_KEY(tx)}::text as "orderKey" from ${FROM(tx)}
     where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.deleted_at is null
       and (${query.state ?? null}::text is null or r.state = ${query.state ?? null}::text)
       and (${after?.key ?? null}::bigint is null or (${ORDER_KEY(tx)}, r.id) < (${after?.key ?? null}::bigint, ${after?.id ?? null}::uuid))
+      ${ofDocument}
     order by ${ORDER_KEY(tx)} desc, r.id desc
     limit ${query.limit + 1}`
   const items = rows.slice(0, query.limit)
   const last = items[items.length - 1]
-  const deleted = after
+  const deleted = after || documentId !== undefined
     ? []
     : await tx.named('specs.releases.list_deleted')<Omit<DeletedRelease, 'frozenAt' | 'deletedAt'> & { frozenAt: Date | null; deletedAt: Date }>`
         select r.id, r.name, r.kind, r.state, r.frozen_at as "frozenAt", r.deleted_at as "deletedAt", ${deciderName(tx, tx.fragment`u.display_name`, tx.fragment`r.deleted_by`)} as "deletedByName", r.delete_reason as reason

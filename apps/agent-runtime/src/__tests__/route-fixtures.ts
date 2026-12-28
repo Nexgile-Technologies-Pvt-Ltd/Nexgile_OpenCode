@@ -386,6 +386,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.save': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/connections/made-${crypto.randomUUID().slice(0, 8)}`, body: LEDGER }) },
   // nobody listens there, which is an answer too
   'connections.test': { who: ['operator', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program, { url: 'http://127.0.0.1:1' })}/test` }) },
+  // a door that nobody answers: the test says so, and that is an answer
+  'connections.try': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/connections/tried-${crypto.randomUUID().slice(0, 8)}/try`, body: { kind: 'sql', settings: { system: 'postgresql', host: '127.0.0.1', port: 1, database: 'orders', user: 'reads', tls: 'off' }, secret: { password: 'made-up' }, test: false, replaces: null } }) },
   'connections.uses': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/uses` }) },
   'connections.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/changes` }) },
   'connections.put_secret': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret`, body: { value: 'made-up' } }) },
@@ -619,6 +621,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.changes': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/changes` }) },
   'knowledge_bases.get_change': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/changes/1` }) },
   'knowledge_bases.unreadable': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/unreadable` }) },
+  'knowledge_bases.forget_unreadable': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/unreadable?name=limits` }) },
   'knowledge_bases.versions': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: `${(await sameBase(program)).path}/versions` }) },
   'knowledge_bases.compare': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await changedBase(program)}/compare?from=1&to=2` }) },
   'knowledge_bases.settings': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: `${(await sameBase(program)).path}/settings` }) },

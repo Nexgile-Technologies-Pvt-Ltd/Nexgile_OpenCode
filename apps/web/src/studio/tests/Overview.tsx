@@ -7,6 +7,7 @@ import { PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
+import { Waiting } from '../proposed/Waiting'
 import { LINK, SaidHere } from '../changes/parts'
 import { Refused, resultWords, Section, SUMMARY } from './parts'
 import { testsProblem } from './problems'
@@ -21,14 +22,14 @@ interface OverviewProps {
   heading: RefObject<HTMLHeadingElement>
   tests: StudioTests
   mayEdit: boolean
-  /** The part is switched on (QUA-1). */
-  hasJudges: boolean
+  /** The part of the judges and of the tests from real cases is switched on (QUA-1, QUA-3). */
+  hasQuality: boolean
   onChanged(): void
   /** Reads the newest version of the project. */
   onReload(): Promise<void>
 }
 
-export function Overview({ client, params, hrefOf, onMove, heading, tests, mayEdit, hasJudges, onChanged, onReload }: OverviewProps) {
+export function Overview({ client, params, hrefOf, onMove, heading, tests, mayEdit, hasQuality, onChanged, onReload }: OverviewProps) {
   const { t } = useTranslation()
   return (
     <>
@@ -43,11 +44,14 @@ export function Overview({ client, params, hrefOf, onMove, heading, tests, mayEd
         )}
         {mayEdit && <ShellLink href={hrefOf({ page: 'new' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-new-set="">{t('studio.tests.sets.new')}</ShellLink>}
       </Section>
-      {hasJudges && (
-        <Section title={t('studio.judges.title')} name="judges">
-          <p className="text-secondary">{t('studio.judges.overview')}</p>
-          <ShellLink href={hrefOf({ page: 'judges' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-judges="">{t('studio.judges.toJudges')}</ShellLink>
-        </Section>
+      {hasQuality && (
+        <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+          <Waiting client={client} params={params} hrefOf={hrefOf} onMove={onMove} />
+          <Section title={t('studio.judges.title')} name="judges">
+            <p className="text-secondary">{t('studio.judges.overview')}</p>
+            <ShellLink href={hrefOf({ page: 'judges' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-judges="">{t('studio.judges.toJudges')}</ShellLink>
+          </Section>
+        </div>
       )}
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">
         <OfPackage client={client} params={params} tests={tests} mayEdit={mayEdit} onChanged={onChanged} onReload={onReload} />

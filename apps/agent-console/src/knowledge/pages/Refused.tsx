@@ -1,0 +1,25 @@
+/** Why the Runtime did not do something with a knowledge base, or that nobody knows it yet. */
+import type { ReactNode } from 'react'
+import type { TextKey } from '../../i18n/index.ts'
+import { useTexts } from '../../state/console.tsx'
+import { ErrorWords } from '../../ui/ErrorNotice.tsx'
+import { Notice } from '../../ui/Notice.tsx'
+import type { Failure } from '../../ui/ReasonDialog.tsx'
+
+/** `reason` of the answer (docs/agents/knowledge-bases.md). */
+const WORDS: Readonly<Record<string, TextKey>> = {
+  exists: 'bases.refused.exists', too_many: 'bases.refused.tooMany', too_many_files: 'bases.refused.tooManyFiles', in_use: 'bases.refused.inUse', not_waiting: 'bases.refused.notWaiting', is_gone: 'bases.refused.isGone', no_difference: 'bases.refused.noDifference',
+  bad_day: 'bases.refused.badDay', changed: 'bases.refused.changed', not_there: 'bases.refused.notThere', not_allowed: 'shell.error.forbidden', bad_file: 'bases.refused.badFile',
+}
+
+export function Refused({ failure: { error, isHeard }, children }: { failure: Pick<Failure, 'error' | 'isHeard'>; children?: ReactNode }) {
+  const { t } = useTexts()
+  if (error === null) return <Notice kind="bad">{t(isHeard ? 'shell.notDone' : 'bases.unsure')}</Notice>
+  const words = error.reason !== null && Object.hasOwn(WORDS, error.reason) ? WORDS[error.reason] : undefined
+  if (!words) return <ErrorWords error={error} />
+  return (
+    <Notice kind="bad" title={t(words)}>
+      {children}
+    </Notice>
+  )
+}

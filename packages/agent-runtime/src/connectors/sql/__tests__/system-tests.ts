@@ -643,7 +643,7 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
         expect(await attempt(nobody)).toBe('refused no_login')
         expect(await attempt({}, shop.wrongSecret)).toBe('refused no_login')
         expect(await attempt({ port: 1 })).toBe('not_sent not_reachable')
-        expect(await attempt({ host: 'nothing.invalid' })).toBe('not_sent not_reachable')
+        expect(await attempt({ host: 'nothing.invalid' }, shop.secretAt?.('https://nothing.invalid'))).toBe('not_sent not_reachable')
         expect(await attempt({ system: system === 'mysql' ? 'mariadb' : 'mysql' })).toMatch(/^(refused|not_sent) /)
         expect(await attempt({})).toBe('done')
       }, 30_000)

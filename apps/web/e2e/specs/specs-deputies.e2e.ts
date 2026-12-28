@@ -16,7 +16,7 @@ import { pressStep, stepAction, stepsOffered } from './support/document-actions.
 import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { waitsAtHome } from './support/waits.ts'
-import { openPanel } from './support/side-panel.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -161,6 +161,7 @@ test('SGN-8: Mia sets a deputy, who approves for her; both are asked and both ar
   await expect(mine.locator('[data-deputies-notice]')).toHaveText(en('specs.deputies.ended', { deputy: 'Eddie Editor', name: 'Mia Member' }))
   await expect(rows(mine)).toHaveCount(0)
   await openSpec(eddie, team, 'BIL', invoices.slug, 'requirements')
+  await showTab(eddie, 'history')
   await expect(phase(eddie)).toBeVisible()
   await expect.poll(() => stepsOffered(eddie, 'requirements')).not.toContain('approve')
   await openSpec(eddie, team, 'BIL', refunds.slug, 'requirements')

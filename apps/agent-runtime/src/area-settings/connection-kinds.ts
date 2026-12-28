@@ -6,6 +6,7 @@ import { isIP } from 'node:net'
 import { openApp } from '@nexgile/agent-runtime/connectors/app'
 import { signInAddresses } from '@nexgile/agent-runtime/connectors/mcp'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { wayOfDatabase } from '@nexgile/agent-connectors/secrets'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import type { AreaFeature } from '../features.ts'
 
@@ -24,6 +25,8 @@ export interface KindOfPages {
   addresses(settings: JsonObject): NamedAddress[]
   /** Where a secret and the texts of runs go, and how that is protected: without the number of a client, which is no secret and leads nowhere. */
   way(settings: JsonObject): Way
+  /** The host at which the Runtime signs in as its own machine. Null: it does not. */
+  machineAt?(settings: JsonObject): string | null
   /** What else a second administrator has to agree to, although it leads to the same place: it lets more happen there, or tells the other side more. */
   allowsMore?(from: JsonObject, to: JsonObject): Problem[]
 }
@@ -57,13 +60,18 @@ const service = (own: KindOfPages['switch']): KindOfPages => ({
 
 /** What may be the name of one machine. A driver reads more into other signs, such as a second machine behind a comma. */
 const MACHINE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/i
+const ofWay = (settings: JsonObject, name: string): string => String(wayOfDatabase(settings).find(([field]) => field === name)![1])
 /** Of a database: `https:` stands for an encrypted line, because the rules for addresses speak of that. */
-function databaseAddress({ host, port, tls }: JsonObject): string | null {
-  const name = String(host)
+function databaseAddress(settings: JsonObject): string | null {
+  const { port, tls } = settings
+  const name = ofWay(settings, 'host')
   if (isIP(name) === 0 && !MACHINE.test(name)) return null
   const address = `${tls === 'off' ? 'http' : 'https'}://${isIP(name) === 6 ? `[${name}]` : name}${port === undefined ? '' : `:${String(port)}`}`
   return URL.canParse(address) ? address : null
 }
+
+/** Beside the host: where a warehouse in the cloud asks for its token or its password. */
+const SIGN_IN_OF_DATABASE = ['token_url', 'credentials_url', 'sts_url']
 
 /** More skills are none of it: each one has its rules in the package that uses it. */
 function agentAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
@@ -111,12 +119,12 @@ const KINDS = {
   sharepoint: http,
   sql: {
     switch: 'connections',
-    addresses: (settings) => [{ path: ['settings', 'host'], address: databaseAddress(settings), encryptedBy: ['settings', 'tls'] }],
-    // under `person_setting` the database hears for whom it reads, and it may show each person other rows
-    way: ({ system, host, port, database, user, sign_in: signIn, tls, ca, person_setting: person }) => [
-      [['settings', 'system'], system], [['settings', 'host'], host], [['settings', 'port'], port ?? null], [['settings', 'database'], database], [['settings', 'user'], user],
-      [['settings', 'sign_in'], signIn ?? 'password'], [['settings', 'tls'], tls ?? 'verify'], [['settings', 'ca'], ca ?? null], [['settings', 'person_setting'], person ?? null],
+    addresses: (settings) => [
+      { path: ['settings', 'host'], address: databaseAddress(settings), encryptedBy: ['settings', 'tls'] },
+      ...SIGN_IN_OF_DATABASE.flatMap((field) => (typeof settings[field] === 'string' ? [{ path: ['settings', field], address: settings[field] }] : [])),
     ],
+    way: (settings) => wayOfDatabase(settings).map(([field, value]) => [['settings', field], value]),
+    machineAt: (settings) => (ofWay(settings, 'sign_in') === 'machine' ? ofWay(settings, 'host') : null),
   },
   // it comes to the Runtime itself, with an access key
   worker: { switch: 'connections', addresses: () => [], way: () => [] },

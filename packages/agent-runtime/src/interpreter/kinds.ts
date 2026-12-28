@@ -27,7 +27,7 @@ import { stopThatCounts } from './next.ts'
 import { notReadable, placeOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
 import { tooLarge } from './size.ts'
-import { eventSignal, goOnSignal, runSignal, type TrySupport } from './services.ts'
+import { eventSignal, goOnSignal, runSignal, type RunStart, type TrySupport } from './services.ts'
 import {
   type Back, broughtBy, type Done, type Failed, type Frame, hasActed, InsideFailed, ITEM, leftOut, type ListEnd, newStretch, OVERDUE, passedIn, type Read, together, type Tries,
   type Work,
@@ -94,6 +94,9 @@ async function remember(run: WorkflowRun, work: Work<RememberStep>): Promise<Don
 
 const triesOf = (retry: Retry | undefined, timeoutMs: number): Tries => ({ attempts: retry?.attempts ?? 1, timeoutMs: timeoutMs + GRACE_MS, ...(retry && { waitMs: lengthOf(retry.wait) }) })
 
+/** For the gateway: what the systems of a try say without being asked. */
+const pinnedReads = ({ trial }: RunStart): Pick<ActionRequest, 'pinned'> => (trial?.pins && { pinned: trial.pins.reads }) ?? {}
+
 /** A read or an action, through the gateway. While a person has to approve it, or to connect their account, the run waits in the engine. */
 async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): Promise<Done> {
   const { step, name, frame } = work
@@ -113,7 +116,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     const act = async (signal: AbortSignal, nth: number): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true | string } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
-        scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }),
+        scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
@@ -365,7 +368,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   let { retries } = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
-    const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, ...run.seen(rests), startedAt: start.startedAt, ...(start.repeats && { origin: start.repeats.origin }), ...(start.trial?.model !== undefined && { model: start.trial.model }) })
+    const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, ...run.seen(rests), startedAt: start.startedAt, ...(start.repeats && { origin: start.repeats.origin }), ...(start.trial?.model !== undefined && { model: start.trial.model }), ...pinnedReads(start) })
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
     const result = await runAgentStep({ ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), ...(onAsked && { onAsked }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })

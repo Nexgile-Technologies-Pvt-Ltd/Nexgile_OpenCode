@@ -72,3 +72,13 @@ test('A way to sign in that a kit writes in its own form is read when nobody has
   expect(read(card)!.signIns).toEqual([{ way: 'other', name: 'key' }, { way: 'other', name: 'program' }])
   expect(read({ ...card, signatures: [] })!.signIns).toEqual([{ way: 'header', header: 'X-Freight-Key' }, { way: 'program', tokenUrl: 'https://sign-in.partner.test/token', scopes: ['odd', 'agents.ask'] }])
 })
+
+test('A way to sign in of version 0.3 that has another type than the one that was signed makes the signature wrong', async () => {
+  const { card, keys } = CARDS.find(({ kit }) => kit === 'Python 0.3.26')!
+  const schemes = card.securitySchemes as Record<string, JsonObject>
+  for (const [name, scheme] of Object.entries(schemes)) {
+    for (const type of ['apiKey', 'http', 'oauth2', 'openIdConnect', 'mutualTLS'].filter((one) => one !== scheme.type)) {
+      expect([name, type, await stateOf(read({ ...card, securitySchemes: { ...schemes, [name]: { ...scheme, type } } })!, keys)]).toEqual([name, type, 'wrong'])
+    }
+  }
+})

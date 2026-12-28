@@ -1,6 +1,7 @@
 /** A program that an agent has written, and what came out of it (SBX-3), for whoever decides something that rests on it, and for the person of a conversation. */
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Written } from '../../ui/Written.tsx'
 
 const isWords = (value: unknown): value is string => typeof value === 'string' && value !== ''
 const partOf = (value: unknown, name: string): unknown => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[name] : undefined)
@@ -36,9 +37,7 @@ export function Lines({ title, text }: { title: string; text: string }) {
   return (
     <div>
       <p className="font-medium">{title}</p>
-      <pre tabIndex={0} role="region" aria-label={title} className="mt-1 max-h-80 overflow-auto rounded-md bg-sunken p-3 font-mono text-mono-ui whitespace-pre-wrap wrap-anywhere">
-        {visible(text)}
-      </pre>
+      <Written title={title} text={text} />
     </div>
   )
 }

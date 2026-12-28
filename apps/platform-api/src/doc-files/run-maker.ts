@@ -21,6 +21,7 @@ export const MAKER_LIMITS: Record<MakerOperation, { timeoutMs: number; maxRssMb:
   edits: { timeoutMs: 60_000, maxRssMb: 768 },
   template: { timeoutMs: 20_000, maxRssMb: 512 },
   returned: { timeoutMs: 60_000, maxRssMb: 768 },
+  old_system: { timeoutMs: 5 * 60_000, maxRssMb: 1536 },
 }
 
 export type MakerFailure = 'timeout' | 'too_large' | 'no_font' | 'failed'

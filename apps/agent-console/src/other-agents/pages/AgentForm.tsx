@@ -213,7 +213,7 @@ export function AgentForm({ hosts, children, ...props }: AgentFormProps) {
             </Field>
           </div>
           <p className="max-w-prose text-label text-secondary">
-            {t('a2a.limits.more')} {told === 'names' && t('a2a.told.more')}
+            {t('a2a.limits.more')} {told === 'names' && `${t('a2a.told.kinds')} ${t('a2a.told.more')}`}
           </p>
           {told === 'chosen' && (
             <Choices field="hide" label={t('a2a.told.which')} hint={t('a2a.told.more')} error={null}>

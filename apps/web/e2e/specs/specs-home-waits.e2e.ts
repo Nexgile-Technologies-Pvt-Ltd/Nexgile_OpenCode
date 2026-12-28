@@ -639,6 +639,9 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
     await page.keyboard.press('Tab')
     if (i < 4) await expect(rows(page).nth(i + 1).locator('[data-wait-put]')).toBeFocused()
   }
+  // the way to the list of differences (DFT-6), then the agent
+  await expect(card(page).locator('[data-differences-link]')).toBeFocused()
+  await page.keyboard.press('Tab')
   const walk = page.locator('[data-waits-walk="5"]')
   await expect(walk).toBeFocused()
   const chats = async () => (await clientOf(team, page).call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).items

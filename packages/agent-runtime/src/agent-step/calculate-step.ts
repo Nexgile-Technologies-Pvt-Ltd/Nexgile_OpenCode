@@ -197,4 +197,4 @@ const PRINT_LESS = 'Print less, or write it into a file.'
 const lineOf = ({ name, bytes, from, note }: Written): string =>
   `${name} (${sizeOf(bytes)}): ${[from?.kind === 'case' ? `people get it with the case, and a tool that asks for a file takes it as ${from.id}` : from ? 'for your next programs' : 'not kept', ...(note ? [`it ${note}`] : [])].join('; ')}`
 
-const sizeOf = (bytes: number): string => (bytes < 1024 ? `${bytes} bytes` : bytes < MB ? `${Math.round(bytes / 1024)} KB` : `${(bytes / MB).toFixed(1)} MB`)
+const sizeOf = (bytes: number): string => (bytes < 1024 ? `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}` : bytes < MB ? `${Math.round(bytes / 1024)} KB` : `${(bytes / MB).toFixed(1)} MB`)

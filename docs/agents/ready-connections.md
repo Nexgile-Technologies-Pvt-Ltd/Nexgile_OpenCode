@@ -68,7 +68,7 @@ With `sign_in: { area: … }` everything that the area does over there happens w
 | What happens | Then |
 | --- | --- |
 | A token is near its end, or the system does not take it any more | It is renewed by itself. Several programs on one database renew it once |
-| The access is over: somebody ended it over there, or the service does not renew it | The steps fail with `sign_in_needed`, and the operators get the entry `connection.account` until an administrator connects it again |
+| The access is over: somebody ended it over there, or the service does not renew it | The runs that need it [wait](connections.md#runs-wait-until-it-is-repaired), and the operators get the entry `connection.account` until an administrator connects it again. Then the runs go on by themselves |
 | An administrator takes it back: `DELETE …/connections/<connection>/account` | The tokens are deleted here, and the next call is refused with `no_secret`. On its own page, the system usually lists the programs that may use the account. There you end it too |
 | The administrator who agreed leaves | Nothing: the account is the one of the area |
 | The system or the `client_id` in the settings is another one | Somebody agreed to something else, so the account has to be connected again |
@@ -239,7 +239,7 @@ finish-task:
 | Value | Means | What follows |
 | --- | --- | --- |
 | `key` | The system knows our key, and does the work once | The request sends `${run.key}` or `${run.uuid}` |
-| `look` | The system takes a mark of ours, and we can look for it | The request sends `${run.attempt}`, and `look` says how it is found again. When the answer also has entries of others, `mark` names the place in an entry where our mark stands. A system that takes the number of a new record from us gets `${run.uuid}`, and `look` asks for the record with this number |
+| `look` | The system takes a mark of ours, and we can look for it | The request sends `${run.attempt}`, and `look` says how it is found again. When the answer also has entries of others, `mark` names the place in an entry where our mark stands. A system that takes the number of a new record from us gets `${run.uuid}`, and `look` asks for the record with this number. When one request cannot say whether it was done, such as for an answer in a conversation, `look` names a function in `code`, which only reads and gives what it found as a list |
 | `never` | Nobody can tell | After a lost answer a person looks. It is never sent again by itself |
 
 **The body** goes as JSON. `as: form` writes a form with `name[inner]=…`, `as: form_with_json` a form with JSON in its fields, `as: text` a text.
@@ -257,7 +257,9 @@ finish-task:
 There are two ways, and both name a function in `packages/agent-connectors/src/run/<system>.ts`. It gets the input and a way to ask the system, never the secret.
 
 - **`prepare: <function>`** stands beside `request`. The function makes values from the input, and the request takes them with `${made.x}`. Use it to write a question in the language of the system, so that a quote or a wildcard in a value stays a part of the value. What it finds wrong with the input it says with `BadInput`, and nothing is sent. It may read something first. When that fails, the change was not sent, so the step may be tried again.
-- **`code: <function>`** in place of `request` does everything itself. Use it for one action that needs two calls, such as a file that is made first and filled afterwards.
+- **`code: <function>`** in place of `request` does everything itself. Use it for one action that needs two calls, such as a file that is made first and filled afterwards. A list that a function puts together from several answers comes whole, so its `answer` has no `next`.
+
+An action with `code` that changes something may read first. When that goes wrong, nothing was changed, and the step may be tried again.
 
 ### Fields that a company has added
 
@@ -276,6 +278,7 @@ actions:
       output: more                 # the field of the output that gives them, or of each entry of a list
       at: custom_fields            # where they stand in the answer. Without it, beside the other fields
       named: { name: id, value: value }     # when they stand there as a list of names and values
+      texts: { between: ";" }     # when the system writes every value as a text, and what it writes between two choices
     output: { type: object, properties: { …, more: { type: object, title: More fields, properties: {} } } }
 ```
 
@@ -334,7 +337,7 @@ task-finished:
 
 **`account`** says whose an event is. One program at the system often has one address for the events of everybody who agreed to it. So the Runtime looks which of its connections has this account. Leave it out only when the system has an address for each account.
 
-**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused.
+**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused. **`{address}`** in what is signed is the address that the event was sent to. **`list: true`**: the system sends several events at once, and each one counts by itself.
 
 **What the format cannot say yet**, because no system of the catalogue needed it: the answer that some systems want when somebody gives them the address, one header that holds the time and the signature together, and an event that comes as a form. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone.
 

@@ -102,8 +102,9 @@ export async function aDifference(sql: Admin, o: WaitsFor, documents: { requirem
   const difference = id()
   const at = of.at ?? new Date(o.now - MINUTE)
   const sides = documents.design ? ['requirement', 'design'] : ['requirement', 'code']
-  await sql`insert into drift_differences (id, org_id, project_id, number, question, sides, since, responsible_user_id, created_at, updated_at)
-    values (${difference}, ${o.orgId}, ${o.projectId}, (select coalesce(max(number), 0) + 1 from drift_differences where org_id = ${o.orgId} and project_id = ${o.projectId}), ${of.question ?? 'How long is a basket kept?'}, ${`{${sides.join(',')}}`}::text[], ${at}, ${o.person}, ${at}, ${at})`
+  // its days have begun: one without them is of the release before, and the next reminders ask again who looks after it (DFT-5)
+  await sql`insert into drift_differences (id, org_id, project_id, number, question, sides, since, waits_since, responsible_user_id, created_at, updated_at)
+    values (${difference}, ${o.orgId}, ${o.projectId}, (select coalesce(max(number), 0) + 1 from drift_differences where org_id = ${o.orgId} and project_id = ${o.projectId}), ${of.question ?? 'How long is a basket kept?'}, ${`{${sides.join(',')}}`}::text[], ${at}, ${at}, ${o.person}, ${at}, ${at})`
   await sql`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, document_id, anchor, anchor_text, says, value)
     values (${o.orgId}, ${o.projectId}, ${difference}, 1, 'requirement', ${documents.requirement}, '1.1', 'THE shop SHALL keep the basket for 30 days', 'The basket is kept for 30 days.', '30 days')`
   if (documents.design) {

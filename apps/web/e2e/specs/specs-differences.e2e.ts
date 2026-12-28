@@ -22,7 +22,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { startThreadsWithoutAsking } from '../support/scripted.ts'
 import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { shareConnection } from './support/chat-turns.ts'
-import { BASKET_JOB, basketDifference, basketJob, basketShop, decideDifference, DESIGN, differenceOf, found, marksOn, QUESTION, reopenDifference, REQUIREMENT, type BasketShop, type NewDifference } from './support/differences.ts'
+import { BASKET_JOB, basketDifference, basketJob, basketShop, decideDifference, DESIGN, differenceOf, found, marksOn, QUESTION, reopenDifference, REQUIREMENT, sideways, wellMade, type BasketShop, type NewDifference } from './support/differences.ts'
 import { bar, cards, chipsInText } from './support/findings.ts'
 import { editorContent, openDocument } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
@@ -199,7 +199,6 @@ const next = (page: Page) => page.locator('[data-difference-next="after"]')
 const states = async (shop: BasketShop, ...numbers: number[]) => Promise.all(numbers.map(async (n) => (await differenceOf(shop, n)).state))
 /** How much of the page's own scroller stands below its fold. */
 const belowTheFold = (page: Page) => page.locator('main').evaluate((main) => main.scrollHeight - main.clientHeight)
-const sideways = (page: Page) => page.evaluate(() => Math.max(document.documentElement.scrollWidth - window.innerWidth, ...[...document.querySelectorAll('main, main *')].filter((e) => getComputedStyle(e).overflowX !== 'visible' && !e.matches('pre')).map((e) => (e.scrollWidth - e.clientWidth > 1 && e.clientWidth > 0 && getComputedStyle(e).overflowX !== 'clip' && getComputedStyle(e).overflowX !== 'hidden' ? e.scrollWidth - e.clientWidth : 0))))
 
 /** The shop with the new screens, and its differences, each found by the check of pull request 214 or by the nightly one. */
 async function shopWith(browser: Browser, build: SpecsTeamBuilder, fakeGithub: FakeGithubHelpers, what: (shop: BasketShop) => readonly NewDifference[]) {
@@ -554,14 +553,6 @@ const cowork = (page: Page) => page.locator('[data-difference-cowork]')
 const changes = (page: Page) => page.locator('[data-difference-changes]')
 const itemOf = (shop: BasketShop, key: string) => clientOf(shop.team).call('specs.workItems.get', { params: { orgId: shop.team.orgId, key }, query: { include: 'brief' } })
 const itemsOf = async (shop: BasketShop) => (await clientOf(shop.team).call('specs.workItems.list', { params: { orgId: shop.team.orgId, projectId: shop.project.id }, query: {} })).items
-/** On its light and its dark theme, without anything that scrolls sideways or that a screen reader cannot use. */
-async function wellMade(page: Page): Promise<void> {
-  for (const colorScheme of ['dark', 'light'] as const) {
-    await page.emulateMedia({ colorScheme })
-    await expectNoSeriousViolations(page)
-  }
-  expect(await sideways(page)).toBeLessThanOrEqual(0)
-}
 
 test('DFT-4: Fix the code makes a bug with everything in it; it is taken back, done again, closed without a fix, and ended by the push', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)

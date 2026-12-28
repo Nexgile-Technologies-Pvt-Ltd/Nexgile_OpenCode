@@ -12,7 +12,8 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease } from 'lucide-react'
-import { KNOWLEDGE_FOLDER_MAX_DEPTH, KNOWLEDGE_NAME_MAX_CHARS, type Drawing, type KnowledgeFileNeed, type KnowledgePlaceState } from '@nexgile/platform-client'
+import { KNOWLEDGE_NAME_MAX_CHARS, type Drawing, type KnowledgeFileNeed, type KnowledgePlaceState } from '@nexgile/platform-client'
+import { KNOWLEDGE_TREE_LEVELS } from '@nexgile/spec-model/knowledge-tree'
 import type { RowAction } from '../components/ListRow'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { TreeArrow } from '../contents/spec-tree'
@@ -21,9 +22,10 @@ import { openRow, TreeRows, type TreeDrop } from '../contents/TreeRows'
 import { InFrame } from '../editor/DocumentFrame'
 import { knowledgeProblem } from './model'
 import { openAtStart, useOpenRows } from './open-rows'
+import { treeProblem, wouldOpen } from './pages-model'
 import { connectedSources } from './sources-model'
 import { knowledgeLook, NEEDS } from './tree-look'
-import { arrowMove, canMove, dropMove, flatRows, folderAt, fileKey, folderKey, folderOf, knowledgeRows, levelKey, OURS, type KnowledgeRow, type MovePlan, type MoveRefusal, type OpenRow, type TreeSource } from './tree-model'
+import { arrowMove, canMove, dropMove, flatRows, folderAt, fileKey, folderKey, folderOf, knowledgeRows, levelKey, openedToAll, OURS, type KnowledgeRow, type MovePlan, type MoveRefusal, type OpenRow, type TreeSource } from './tree-model'
 import type { KnowledgeTreeData, KnowledgeTreeStore } from './tree-store'
 import type { FoundFiles, KnowledgeOnly } from './use-found-files'
 
@@ -54,6 +56,8 @@ export interface KnowledgeTreeProps {
   /** The files that the filter leaves, or all of a flat list. */
   found: FoundFiles
   onMoreFound(): void
+  /** Others could open something where it was moved to: `go` moves it there once the person says so. */
+  onWouldOpen(name: string, go: () => Promise<void>): void
   onAgain(): void
   /** KNW-5: the clickable designs and slides; null: none that this person has to do with. */
   drawings: readonly Drawing[] | null
@@ -71,8 +75,8 @@ const REFUSED: Record<MoveRefusal, string> = {
   connected: 'specs.knowledge.tree.stays.connected',
   edge: 'specs.knowledge.tree.stays.edge',
   noPlace: 'specs.knowledge.tree.stays.noPlace',
-  cycle: 'specs.knowledge.folders.errors.cycle',
-  tooDeep: 'specs.knowledge.folders.errors.tooDeep',
+  cycle: 'specs.knowledge.tree.stays.cycle',
+  too_deep: 'specs.knowledge.tree.stays.tooDeep',
 }
 const NEEDS_ORDER: readonly KnowledgeFileNeed[] = ['secret', 'unread', 'personal_data', 'old']
 
@@ -116,16 +120,21 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
   const [said, setSaid] = useState({ text: '', isRefused: false })
   // the same sentence twice is said again: a screen reader passes over a text that did not change
   const say = useCallback((text: string, isRefused = false) => setSaid((prev) => ({ text: prev.text === text ? `${text}\u00a0` : text, isRefused })), [])
-  const refusedWords = ({ reason, item }: Extract<MovePlan, { ok: false }>) => t(REFUSED[reason], { name: item.name, max: KNOWLEDGE_FOLDER_MAX_DEPTH })
-  const move = async (plan: MovePlan) => {
+  const refusedWords = ({ reason, item }: Extract<MovePlan, { ok: false }>) => t(REFUSED[reason], { name: item.name, max: KNOWLEDGE_TREE_LEVELS })
+  const move = async (plan: MovePlan): Promise<void> => {
     if (!plan.ok) return say(refusedWords(plan), true)
     const { item, into, after, from, to } = plan
     say(from !== to ? t(into ? 'specs.knowledge.tree.moved.into' : 'specs.knowledge.tree.moved.top', { name: item.name, folder: into?.title }) : after ? t('specs.knowledge.tree.moved.after', { name: item.name, other: after.title }) : t('specs.knowledge.tree.moved.first', { name: item.name }))
     // what goes into a closed folder is not lost from sight
     if (into?.item.folderId) toggle(folderKey(OURS, into.item.folderId), true)
-    const refused = await store.move(plan)
-    if (refused === null) return
-    const { key, values } = knowledgeProblem(refused)
+    const answer = await store.move(plan)
+    if ('refused' in answer && wouldOpen(answer.refused) && !plan.body.openToAll) {
+      say('')
+      return p.onWouldOpen(item.name, () => move(openedToAll(plan)))
+    }
+    // a page that had nothing below it has a folder now
+    if (!('refused' in answer)) return into?.item.folderId === null && answer.folderId !== null ? toggle(folderKey(OURS, answer.folderId), true) : undefined
+    const { key, values } = treeProblem(answer.refused)
     say(t('specs.knowledge.tree.moved.refused', { name: item.name, reason: t(key, values) }), true)
   }
   const mayMove = (row: KnowledgeRow) => p.canManage && !isList && canMove(row)

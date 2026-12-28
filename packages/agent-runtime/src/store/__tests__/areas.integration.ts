@@ -22,6 +22,8 @@ const NO_QUERY = ['cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
+  listRefusedConnections: 'one program tests the refused connections of all areas again',
+  listConnectionsWaitedFor: 'as listRefusedConnections, and wakes the runs that waited',
   takeDueTalks: 'one program looks after the tasks of other agents for all areas',
   putArea: 'the settings of the installation make the areas',
   listKnownKeys: 'the keys of the settings are those of all areas; names of keys and no key',
@@ -143,6 +145,8 @@ const GONE = 'person-who-left'
 const ACCESS = { connection: 'service-desk', personId: PERSON }
 const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
 const LOOK = { connection: ACCESS.connection, of: 'a'.repeat(64), problem: null, account: { id: '1', name: 'Agents' }, granted: 'read', at }
+const TESTED = { connection: 'service-desk', of: 'theirs', test: { ok: false, version: null, steps: [], warnings: [], code: 'no_secret', message: 'Theirs.' }, by: null, at, isRefused: true, lookAt: at, looks: 0 }
+const WANTED = { connection: 'service-desk', kind: 'http', isMissing: false }
 const THERE = { kind: 'teams', place: 'dm', channelPersonId: 'sam-there' }
 const HOOK = { id: 'hook-of-sales', kind: 'address', address: 'https://erp.acme.test/agents', events: ['run.done'], workflows: null, withOutput: false, by: PERSON, at } satisfies Parameters<typeof store.addWebhook>[1]
 const HOST = { ...HOOK, id: 'host-of-sales', kind: 'host', address: 'erp.acme.test', events: [] } satisfies Parameters<typeof store.addWebhook>[1]
@@ -571,6 +575,16 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countPersonAccess: { call: (tx) => store.countPersonAccess(tx), answer: new Map() },
   noteConnectionUse: { call: (tx) => store.noteConnectionUse(tx, LOOK.connection, at), answer: undefined },
   listConnectionUses: { call: (tx) => store.listConnectionUses(tx), answer: new Map() },
+  // connection-tests.ts
+  putConnectionTest: { call: (tx) => store.putConnectionTest(tx, { ...TESTED, at: new Date('2029-01-01'), isRefused: false }), answer: null },
+  getConnectionTest: { call: (tx) => store.getConnectionTest(tx, TESTED.connection), answer: null },
+  listConnectionTests: { call: (tx) => store.listConnectionTests(tx), answer: [] },
+  takeConnectionLook: { call: (tx) => store.takeConnectionLook(tx, TESTED, { until: at, of: 'mine', isOver: true }), answer: false },
+  waitForConnection: { call: (tx, ids) => store.waitForConnection(tx, WANTED, { runId: ids.runId, requestKey: 'read/1' }, 'mine', at), answer: null },
+  takeConnectionWaits: { call: (tx) => store.takeConnectionWaits(tx, WANTED, { at, tellAgain: new Date('2029-01-01'), limit: 10 }), answer: [] },
+  endConnectionWaits: { call: (tx) => store.endConnectionWaits(tx, ['connection-there']), answer: undefined },
+  countConnectionWaits: { call: (tx) => store.countConnectionWaits(tx), answer: new Map() },
+  forgetConnectionWaits: { call: (tx, ids) => store.forgetConnectionWaits(tx, [ids.runId]), answer: undefined },
   listPersonAccess: { call: (tx) => store.listPersonAccess(tx, PERSON), answer: [] },
   deleteAccessOfGone: { call: (tx) => store.deleteAccessOfGone(tx), answer: [] },
   // asked-back.ts
@@ -790,6 +804,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addBase: { call: (tx) => store.addBase(tx, BASE, at), answer: true },
   getBase: { call: (tx) => store.getBase(tx, 'rules', { holds: true }), answer: null },
   listBases: { call: async (tx) => [await store.listBases(tx), await store.listBases(tx, ['rules'])], answer: [[], []] },
+  hasBaseFor: { call: (tx) => store.hasBaseFor(tx, [BASE.owner, 'support', 'builder']), answer: false },
   setBase: { call: (tx) => store.setBase(tx, 'rules', { ...BASE, title: 'Mine' }, at), answer: undefined },
   deleteBase: { call: (tx) => store.deleteBase(tx, BASE), answer: undefined },
   getVersion: { call: (tx) => store.getVersion(tx, 'rules', 1), answer: null },
@@ -815,7 +830,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   itemUnreadable: { call: (tx, ids) => store.itemUnreadable(tx, BASE, { id: ids.itemId, name: 'next', file: FILE.next }, 'scan'), answer: undefined },
   listBasesToFinish: { call: (tx) => store.listBasesToFinish(tx), answer: [] },
   finishChange: { call: (tx) => store.finishChange(tx, BASE, at), answer: null },
-  listUnreadable: { call: (tx) => store.listUnreadable(tx, 'rules'), answer: [] },
+  listUnreadable: { call: (tx) => store.listUnreadable(tx, { ...BASE, latest: 1 }), answer: [] },
+  forgetUnreadable: { call: (tx) => store.forgetUnreadable(tx, 'rules', null), answer: undefined },
   getBaseDocument: { call: (tx) => store.getBaseDocument(tx, BASE_SHELF, { name: 'rule', edition: 1 }), answer: null },
   beginChange: { call: (tx) => store.beginChange(tx, 'rules', BY_PERSON, at), answer: null },
   // knowledge-lists.ts
@@ -1452,6 +1468,8 @@ beforeAll(async () => {
     await store.putAreaAccess(tx, { connection: ACCESS.connection, agreedBy: PERSON, sealed: SEALED, at })
     await store.putConnectionLook(tx, LOOK)
     await store.noteConnectionUse(tx, LOOK.connection, at)
+    await store.putConnectionTest(tx, TESTED)
+    await store.waitForConnection(tx, WANTED, { runId, requestKey: 'read/1' }, 'connection-there', at)
     await store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' })
     await store.addAskedRound(tx, { ...ASKS, runId }, { round: 1, asks: ROUND, at })
     await store.noteAskedRead(tx, { ...ASKS, runId }, 'asked-read')
@@ -1746,6 +1764,8 @@ describe('no function reaches a row of another area', () => {
       expect((await store.getAreaAccess(tx, ACCESS.connection))?.sealed).toEqual(SEALED)
       expect(await store.listConnectionLooks(tx)).toEqual([LOOK])
       expect(await store.listConnectionUses(tx)).toEqual(new Map([[LOOK.connection, at]]))
+      expect(await store.listConnectionTests(tx)).toEqual([{ connection: TESTED.connection, of: 'theirs', test: TESTED.test, by: null, at, goodAt: null, refusedSince: at }])
+      expect(await store.countConnectionWaits(tx)).toEqual(new Map([[WANTED.connection, 1]]))
       expect(await store.countPersonAccess(tx)).toEqual(new Map([['service-desk', 2]]))
       expect([await store.listAskedRounds(tx, { ...ASKS, runId: ids.runId }), await store.getAskedWork(tx, 'asked-read')]).toEqual([[{ round: 1, asks: ROUND }], { ...ASKS, runId: ids.runId }])
       expect(await store.listAccessQuestionsOfGone(tx)).toEqual([])

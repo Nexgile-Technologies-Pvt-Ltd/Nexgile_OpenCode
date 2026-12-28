@@ -27,16 +27,19 @@ import { useKept } from './use-kept'
 import { fieldsOf } from './values'
 
 const JudgesPage = lazy(() => import('../judges/JudgesPage').then((module) => ({ default: module.JudgesPage })))
+const ProposedPage = lazy(() => import('../proposed/ProposedPage').then((module) => ({ default: module.ProposedPage })))
+/** They stand behind the switch `studio.gaps.qua`, read something else than the page with all tests, and say themselves when they are there. */
+const OF_QUALITY: ReadonlySet<string | null> = new Set(['judges', 'proposed'])
 
 export default function TestsView({ project, version, read, mayEdit, onReload, client = platform }: ProjectViewProps & { client?: StudioClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const search = useShellSearch()
-  const hasJudges = useGap('qua', org.orgId)
+  const hasQuality = useGap('qua', org.orgId)
   const place = useMemo(() => {
     const asked = placeOf(search)
-    return asked.page === 'judges' && !hasJudges ? placeOf('') : asked
-  }, [search, hasJudges])
+    return OF_QUALITY.has(asked.page) && !hasQuality ? placeOf('') : asked
+  }, [search, hasQuality])
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new version of the project is a reason to ask again: another rule gives other results
   const ask = useCallback((signal: AbortSignal) => client.call('studio.tests.get', { params }, { signal }), [client, params, version])
@@ -49,7 +52,7 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
   const heading = useRef<HTMLHeadingElement>(null)
   const moving = useRef<TakeFocus | null>(null)
   // The person may have gone on by the time of the answer, and its words are not about what they see now
-  const isStillThere = useStillAt(`${place.set} ${place.page} ${place.list}`)
+  const isStillThere = useStillAt(`${place.set} ${place.page} ${place.list} ${place.proposal}`)
   const go = (to: Partial<TestsPlace>, words: string, focus: TakeFocus) => {
     if (!isStillThere()) return
     moving.current = focus
@@ -66,8 +69,8 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
     moving.current?.(heading.current)
     moving.current = null
   }, [])
-  // the page of the judges reads something else, and says itself when it is there
-  const isThere = tests !== null && place.page !== 'judges'
+  const isOfQuality = OF_QUALITY.has(place.page)
+  const isThere = tests !== null && !isOfQuality
   useEffect(() => {
     if (isThere) settle()
   }, [where, isThere, settle])
@@ -76,19 +79,26 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
   const fields = useMemo(() => (set ? fieldsOf(read.package.model, set.tests) : { input: [], decision: [] }), [read, set])
   const testedTitle = set && (tests!.tested.find(({ kind, id }) => kind === set.tests.kind && id === set.tests.id)?.title ?? set.tests.id)
   const shared = { client, params, hrefOf, onMove, heading }
+  const back: { to: Partial<TestsPlace>; words: string } = place.set !== null && place.page !== null ? { to: { set: place.set }, words: 'studio.tests.backToSet' }
+    : place.proposal !== null ? { to: { page: 'proposed' }, words: 'studio.proposed.all' } : { to: {}, words: 'studio.tests.back' }
   return (
     <div className={SCROLLS} data-keeps-place="page" data-tests-view={place.page ?? (place.set ? 'set' : 'all')} data-ready={tests ? '' : undefined}>
       <div className={PAGE_STACK}>
         {(place.set !== null || place.page !== null) && (
-          <p><ShellLink href={place.set !== null && place.page !== null ? hrefOf({ set: place.set }) : hrefOf({})} onClick={onMove} className={`${LINK} inline-flex items-center gap-1.5 rounded-lg py-1`} data-tests-back=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{place.set !== null && place.page !== null ? t('studio.tests.backToSet') : t('studio.tests.back')}</ShellLink></p>
+          <p><ShellLink href={hrefOf(back.to)} onClick={onMove} className={`${LINK} inline-flex items-center gap-1.5 rounded-lg py-1`} data-tests-back=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t(back.words)}</ShellLink></p>
         )}
         <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:sr-only" data-tests-done="">{done}</p>
-        {error !== null && place.page !== 'judges' && <Problem error={error} onRetry={again} />}
-        {!tests && error === null && place.page !== 'judges' && <LoadingRows label={t('studio.tests.reading')} />}
-        {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} hasJudges={hasJudges} onChanged={again} onReload={onReload} />}
+        {error !== null && !isOfQuality && <Problem error={error} onRetry={again} />}
+        {!tests && error === null && !isOfQuality && <LoadingRows label={t('studio.tests.reading')} />}
+        {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} hasQuality={hasQuality} onChanged={again} onReload={onReload} />}
         {place.page === 'judges' && (
           <Suspense fallback={<LoadingRows label={t('studio.judges.reading')} />}>
             <JudgesPage {...shared} onShown={settle} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />
+          </Suspense>
+        )}
+        {place.page === 'proposed' && (
+          <Suspense fallback={<LoadingRows label={t('studio.proposed.reading')} />}>
+            <ProposedPage {...shared} onShown={settle} onSay={onSay} place={place} version={version} mayEdit={mayEdit} onReload={onReload} />
           </Suspense>
         )}
         {tests && place.page === 'new' && (mayEdit

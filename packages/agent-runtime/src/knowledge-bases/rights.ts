@@ -38,6 +38,8 @@ export interface BaseRights {
 
 export const NO_RIGHTS: BaseRights = { see: false, search: false, change: false, set: false, give: false, approve: false }
 
+/** They see every base that there is. */
+export const seesAll = (roles: ReadonlySet<string>): boolean => SEE_ALL.some((role) => roles.has(role))
 export const mayMake = ({ roles }: Pick<Asker, 'roles'>): boolean => MAKE.some((role) => roles.has(role))
 
 export function rightsOf({ owner, editors, searchers }: Whose, { kind, roles }: Pick<Asker, 'kind' | 'roles'>): BaseRights {
@@ -46,7 +48,7 @@ export function rightsOf({ owner, editors, searchers }: Whose, { kind, roles }: 
   const change = isOwner || isAdministrator || editors.some((role) => roles.has(role))
   const search = isOwner || [...editors, ...searchers].some((role) => roles.has(role))
   return {
-    see: change || search || SEE_ALL.some((role) => roles.has(role)), search, change, set: isOwner || isAdministrator, give: isAdministrator,
+    see: change || search || seesAll(roles), search, change, set: isOwner || isAdministrator, give: isAdministrator,
     // a program cannot stand up for what a text says
     approve: isOwner && kind === 'person',
   }

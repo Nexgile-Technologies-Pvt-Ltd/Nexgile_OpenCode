@@ -156,12 +156,23 @@ describe('the list', () => {
     expect([numbers(await overview(s, `show=all&foundIn=${month}`)), numbers(await overview(s, `show=all&foundIn=${before}`))]).toEqual([[1, 2], []])
     await w.t.admin`update drift_differences set created_at = ${new Date(`${before}-15T10:00:00Z`)} where project_id = ${s.projectId} and number = 1`
     expect([numbers(await overview(s, `show=all&foundIn=${month}`)), numbers(await overview(s, `show=all&foundIn=${before}`))]).toEqual([[2], [1]])
+    // a link of years ago is still one; what is no month is refused
+    expect([numbers(await overview(s, 'show=all&foundIn=2020-01')), numbers(await overview(s, 'show=all&foundIn=2099-12'))]).toEqual([[], []])
+    for (const none of ['2026-13', '2026-1', 'soon']) expect(failure(await app.call(P.owner, 'GET', `${path(s, '/overview')}?foundIn=${none}`))).toEqual([400, 'validation_failed'])
     for (const wrong of ['2026-13', '26-01', 'x']) expect(failure(await app.call(P.owner, 'GET', path(s, `/overview?foundIn=${wrong}`)))).toEqual([400, 'validation_failed'])
   })
 
   test('says when a check looked at the code last, and at which commit', async () => {
+    expect((await overview(await scene())).checked).toBeNull()
+    // what a check found says that it looked, whether or not its run is there
     const s = await outOfStep(1)
+    const found = (await overview(s)).checked
+    expect(found).toEqual({ at: expect.any(String), commit: s.codeAt, commitUrl: `${gh.webUrl}/octo-org/shop/commit/${s.codeAt}`, repository: 'octo-org/shop', pullRequest: 208 })
+    // what a person reported does not
+    await w.t.admin`update drift_difference_findings set found_by = 'person', user_id = ${P.owner.userId} where project_id = ${s.projectId}`
     expect((await overview(s)).checked).toBeNull()
+    await w.t.admin`update drift_difference_findings set found_by = 'pull_request', user_id = null, found_at = found_at - interval '3 hours' where project_id = ${s.projectId}`
+    expect((await overview(s)).checked).toEqual({ ...found!, at: new Date(Date.parse(found!.at) - 3 * 3_600_000).toISOString() })
     const automation = await app.call(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/recommended-automations/detect-code-drift/add`, { repositoryId: git.github })
     expect(failure(automation)).toEqual([201])
     const ran = async (status: string, minutes: number, o: { commit?: string; skipped?: string; type?: string } = {}) => {

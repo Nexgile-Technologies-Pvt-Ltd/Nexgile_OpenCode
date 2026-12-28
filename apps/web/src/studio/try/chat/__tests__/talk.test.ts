@@ -15,16 +15,16 @@ const INVOICE = tool({ key: 'invoice' })
 describe('an answer', () => {
   test('is what stands in the try, without the entry that says what the model was told', () => {
     const { seen } = answer(talk('It is paid. [source 1]', { sources: [source()] }), { more: { tools: [INVOICE], asks: [approval()], files: { 'file-1': 'note.pdf' }, leftOut: 2 } })
-    seen!.steps.push(step({ key: TRY_TOLD, kind: 'told', tools: [tool({ key: 'no' })], leftOut: 5 }))
-    expect(answerIn(seen!)).toMatchObject({ text: 'It is paid. [source 1]', by: 'agent', sources: [{ number: 1 }], firstWordMs: 800, waitedMs: 0, tools: [{ key: 'invoice' }], asks: [{ id: 'ask-1' }], files: { 'file-1': 'note.pdf' }, leftOut: 2 })
+    const more = [...seen!.steps, step({ key: TRY_TOLD, kind: 'told', tools: [tool({ key: 'no' })], leftOut: 5 })]
+    expect(answerIn({ ...seen!, steps: more })).toMatchObject({ text: 'It is paid. [source 1]', by: 'agent', sources: [{ number: 1 }], firstWordMs: 800, waitedMs: 0, tools: [{ key: 'invoice' }], asks: [{ id: 'ask-1' }], files: { 'file-1': 'note.pdf' }, leftOut: 2 })
   })
   test('of a try that nobody has taken yet is empty', () => {
     expect(answerIn(answer(null).seen!)).toEqual({ text: '', by: 'agent', sources: [], firstWordMs: null, waitedMs: 0, tools: [], asks: [], files: {}, leftOut: 0 })
   })
   test('has the tools of its helpers too, and of a stopped one no question is open any more', () => {
     const { seen } = answer(talk('Let me'), { one: asked(1, 1, { state: 'stopped' }), more: { state: 'running', endedAt: null, tools: [INVOICE], asks: [question({ type: 'object', properties: {} })] } })
-    seen!.steps.push(step({ key: 'answer/helper', kind: 'agent', tools: [RULES] }))
-    const { tools, asks } = answerIn(seen!)
+    const more = [...seen!.steps, step({ key: 'answer/helper', kind: 'agent', tools: [RULES] })]
+    const { tools, asks } = answerIn({ ...seen!, steps: more })
     expect([tools.map(({ key }) => key), asks.map(({ state }) => state)]).toEqual([['invoice', 'rules'], ['withdrawn']])
   })
 })

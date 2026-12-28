@@ -14,11 +14,14 @@ import { formatList } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useShellPath } from '../../shell/router'
 import { CodeReadList, CodeReadLoading } from '../code/CodeReadState'
 import { useCodeReads } from '../code/use-code-reads'
 import { ShellLink } from '../components/parts'
 import { useProjectPlaces } from '../components/use-project-places'
+import { NewChecksOffer } from '../differences/ChecksOffer'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { projectPath, projectSettingsPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { doneOf, FIRST_STEP_GROUPS, FIRST_STEP_WORDS, isAllDone, newlyDone, nextOf, waysOn } from './first-steps'
 import { FIRST_STEPS_ID, type FirstSteps } from './use-first-steps'
@@ -33,6 +36,8 @@ export interface FirstStepsDrawerProps {
 
 export function FirstStepsDrawer({ org, project, steps, client = platform }: FirstStepsDrawerProps) {
   const { places } = useProjectPlaces(project)
+  // the home and the page that connects it ask themselves (DFT-6)
+  const hasOffer = [projectPath(org.slug, project.key), projectSettingsPath(org.slug, project.key, 'repositories')].includes(useShellPath())
   const isCodeThere = steps.now?.steps.some((one) => one.step === 'code' && one.done) ?? false
   const code = useCodeReads(isCodeThere ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null)
   return (
@@ -41,7 +46,12 @@ export function FirstStepsDrawer({ org, project, steps, client = platform }: Fir
       mayConnect={projectAllows(project, 'repositories.manage')}
       ways={waysOn({ orgSlug: org.slug, projectKey: project.key, mayAddPeople: !org.personal && projectAllows(project, 'members.manage') })}
       oldSystemHref={places.find((place) => place.id === 'recovery')?.path(org.slug, project) ?? null}
-      code={code.reads && (code.state.code ? <CodeReadList repositories={code.state.code.repositories} reads={code.reads} /> : code.state.status !== 'failed' && <CodeReadLoading />)}
+      code={
+        <>
+          {code.reads && (code.state.code ? <CodeReadList repositories={code.state.code.repositories} reads={code.reads} /> : code.state.status !== 'failed' && <CodeReadLoading />)}
+          {isCodeThere && !hasOffer && <div className="mt-3 text-foreground"><NewChecksOffer client={client} org={org} project={project} at="start" level={3} /></div>}
+        </>
+      }
     />
   )
 }

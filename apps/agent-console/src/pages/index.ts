@@ -14,7 +14,7 @@ export interface AreaOfMe {
   name: string
   roles: readonly string[]
   /** Whether there are starts and runs that they see: whoever has only a role that a package names may have none. */
-  sees: { starts: boolean; runs: boolean }
+  sees: { starts: boolean; runs: boolean; /** Whether there is a knowledge base for them, or they may make one. Left out where the area has none of it. */ bases?: boolean | undefined }
   /** The new parts that are on in this area. */
   features?: readonly Feature[] | undefined
 }
@@ -45,19 +45,19 @@ export interface ConsolePage {
 
 export const PAGES: readonly ConsolePage[] = [
   { path: 'overview', title: 'overview.title', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'content.change', 'content.checks', 'content.clouds', 'part')).Overview },
-  { path: 'inbox', title: 'inbox.title', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'documents', 'inbox.unknown')).Inbox },
+  { path: 'inbox', title: 'inbox.title', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'documents', 'inbox.now', 'inbox.unknown')).Inbox },
   { path: 'runs', title: 'runs.title', needs: 'runs.list', sees: 'runs', load: async () => (await import('./Runs.tsx')).Runs },
   { path: 'quality', title: 'quality.title', needs: 'quality.list', feature: 'quality', load: async () => (await withLateTexts(import('./Quality.tsx'), 'caseTests', 'changes', 'quality', 'setting')).Quality },
   { path: 'agents', title: 'agents.title', needs: 'agents.list', load: async () => (await withLateTexts(import('./Agents.tsx'), 'agents.release')).Agents },
   { path: 'releases', title: 'agents.releases', needs: 'releases.changes', load: async () => (await withLateTexts(import('./Releases.tsx'), 'agents.change', 'agents.changes', 'agents.release')).Releases },
-  { path: 'cost', title: 'agents.cost', needs: 'costs.list', load: async () => (await withLateTexts(import('./Cost.tsx'), 'budgets', 'changes', 'setting')).Cost },
+  { path: 'cost', title: 'agents.cost', needs: 'costs.list', load: async () => (await withLateTexts(import('./Cost.tsx'), 'agents.cost', 'budgets', 'changes', 'setting')).Cost },
   { path: 'problems', title: 'problems.title', needs: 'troubles.list', load: async () => (await withLateTexts(import('./Problems.tsx'), 'access', 'problems.about', 'problems.together')).Problems },
   { path: 'starts', title: 'starts.title', needs: 'starts.list', sees: 'starts', load: async () => (await withLateTexts(import('./Starts.tsx'), 'starts.app')).Starts },
-  { path: 'tools', title: 'tools.title', needs: 'tools.list_changes', load: async () => (await withLateTexts(import('./Tools.tsx'), 'access')).Tools },
+  { path: 'tools', title: 'tools.title', needs: 'tools.list_changes', load: async () => (await withLateTexts(import('./Tools.tsx'), 'access', 'tools')).Tools },
   { path: 'sources', title: 'sources.title', needs: 'sources.list_changes', load: async () => (await withLateTexts(import('./Sources.tsx'), 'access')).Sources },
   { path: 'connections', title: 'connections.title', needs: 'connections.list', feature: ['a2a', 'connections', 'mcp'], load: async () => (await withLateTexts(import('./Connections.tsx'), 'a2a', 'changes', 'connect', 'connections', 'documents', 'keys', 'mcp', 'setting')).Connections },
+  { path: 'knowledge-bases', title: 'bases.title', needs: 'knowledge_bases.list', sees: 'bases', feature: 'knowledge', load: async () => (await withLateTexts(import('./KnowledgeBases.tsx'), 'bases', 'documents')).KnowledgeBases },
   { path: 'pages', title: 'documents.title', needs: 'pages.list', load: async () => (await withLateTexts(import('./Documents.tsx'), 'documents')).Documents },
-  { path: 'knowledge-bases', title: 'bases.title', needs: 'knowledge_bases.document', feature: 'knowledge', isByLink: true, load: async () => (await withLateTexts(import('./KnowledgeBases.tsx'), 'bases', 'documents')).KnowledgeBases },
   { path: 'conversations', title: 'chat.title', needs: 'conversations.agents', feature: 'chat', isByLink: true, load: async () => (await withLateTexts(import('./Conversation.tsx'), 'chat')).Conversation },
   { path: 'memory', title: 'memory.title', needs: 'memory.list', load: async () => (await withLateTexts(import('./Memory.tsx'), 'documents', 'keeps')).Memory },
   { path: 'models', title: 'models.title', needs: 'models.list', feature: 'models', load: async () => (await withLateTexts(import('./Models.tsx'), 'changes', 'connect', 'models')).Models },
@@ -77,7 +77,7 @@ export function maySee(page: Pick<ConsolePage, 'needs'>, roles: readonly string[
 
 export const isHere = ({ feature }: Pick<ConsolePage, 'feature'>, { features }: Pick<AreaOfMe, 'features'>): boolean => feature === undefined || [feature].flat().some((one) => features?.includes(one))
 
-export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees' | 'feature' | 'isByLink'>, area: Pick<AreaOfMe, 'roles' | 'sees' | 'features'>): boolean => page.isByLink !== true && maySee(page, area.roles) && isHere(page, area) && (page.sees === undefined || area.sees[page.sees])
+export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees' | 'feature' | 'isByLink'>, area: Pick<AreaOfMe, 'roles' | 'sees' | 'features'>): boolean => page.isByLink !== true && maySee(page, area.roles) && isHere(page, area) && (page.sees === undefined || area.sees[page.sees] === true)
 
 /** Whoever has a role of the Runtime sees all runs of the area and everything that starts them. A role that only a package names shows the runs in the name of its person. */
 export const seesAllRuns = (roles: readonly string[]): boolean => maySee({ needs: 'area.get' }, roles)

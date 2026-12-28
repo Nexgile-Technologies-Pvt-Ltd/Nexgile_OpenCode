@@ -180,6 +180,9 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       type: z.literal('steps.taken'), v: v1, run: name, steps: z.array(z.strictObject({ step: name, kind: name, result: z.enum(['done', 'failed', 'skipped']), observationIds: z.array(name).max(MOST_OBSERVATIONS) })).max(1_000_000),
     }),
   },
+  'answers.pinned': {
+    1: z.strictObject({ type: z.literal('answers.pinned'), v: v1, steps: z.array(name).max(1_000), reads: z.array(name).max(1_000) }),
+  },
   'rule.decided': {
     1: z.strictObject({
       type: z.literal('rule.decided'),

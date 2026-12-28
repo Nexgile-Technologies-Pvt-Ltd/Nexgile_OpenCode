@@ -352,6 +352,14 @@ The page of a document shows what is approved now, and the text as an agent gets
 
 On the page of a run, a read of documents names each document with its owner and its date, and what was found and not used, with the reason.
 
+## Knowledge bases
+
+The page **Knowledge bases** (`areas/<area>/knowledge-bases`) is there where the area has the part `knowledge`, for whoever sees at least one of them or may make one. [Knowledge bases of an area](knowledge-bases.md#on-the-page) says what each part of it does. How it is built (`src/knowledge`):
+
+- `adding.ts` holds the files on their way. It belongs to the Console and not to a page, so it goes on while the person is elsewhere. Up to 200 files are one change of the base. What has arrived is written down in the tab, for the case that the page is loaded anew.
+- What this person may do comes with the base (`may`). `e2e/knowledge-bases.e2e.ts` compares for nine roles what the pages offer with what the routes let them do.
+- What a person does there can take the page itself away, such as the base that they delete. Its dialog stays until it is known how it went, also when the answer got lost (`kept.ts`).
+
 ## Memory
 
 The page **Memory** (`areas/<area>/memory`) shows operators and auditors [what agents remember](memory.md) from one case for the next one. They search by the subject, such as the number of a customer, or by words of an entry. An operator corrects an entry, deletes it, or deletes everything that an agent remembers about a subject, each with a reason. Somebody who was slower than another person or than an agent hears so, and nothing is written over.
@@ -376,7 +384,7 @@ The page **Connections** (`areas/<area>/connections`) is there when the area has
 
 With `connections`, administrators, operators, builders and auditors find the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), by their name or by a task such as "send a mail", and see for each of them what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back, and test it, which operators do too.
 
-Below it stand the connections of this area, those of the settings file included. **Connect a service** (`connections/new-http`) is for a system with an HTTP service, with the part `settings` too: where it is, how the Runtime signs in, and the secret, which is held to the settings before anything is saved. `connections/http/<name>` is the page of such a connection ([sign-ins.md](sign-ins.md#connect-a-service-on-a-page)).
+Below it stand the connections of this area, those of the settings file included. **Connect a service** (`connections/new-http`) is for a system with an HTTP service, with the part `settings` too: where it is, how the Runtime signs in, and the secret, which is held to the settings before anything is saved. `connections/http/<name>` is the page of such a connection ([sign-ins.md](sign-ins.md#connect-a-service-on-a-page)). **Add a database** (`connections/new-database`, and `connections/database/<name>` for one that is there) has a card for each database that the Runtime can read. It is kept only after a test found that the account can read and that a change is refused ([databases.md](databases.md#connect-a-database-on-a-page)).
 
 With `a2a`, the same people see the agents of other platforms that agents of the area may ask (`connections?list=agents`), how ours sign in there, and how much of it may be used. With the part `settings` too, administrators add one (`connections/new-a2a`) and change it (`connections/a2a/<name>`): the page reads the card of the other agent and shows whether its signature is right ([other-agents.md](other-agents.md#add-an-agent-on-the-page)).
 

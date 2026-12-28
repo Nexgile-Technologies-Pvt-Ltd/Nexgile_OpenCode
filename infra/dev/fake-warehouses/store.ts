@@ -72,11 +72,43 @@ export interface Store {
   close(): Promise<void>
 }
 
+/** A line to the server that comes back by itself when the server was away for a while. */
+async function steadyLine(url: string, name: string): Promise<{ query: (text: string, values?: unknown[]) => Promise<unknown>; end(): Promise<void> }> {
+  let isClosed = false
+  const open = async (): Promise<pg.Client> => {
+    const client = new pg.Client({ connectionString: url, application_name: name })
+    client.on('error', () => void again(client))
+    await client.connect()
+    return client
+  }
+  const isLost = new Set<pg.Client>()
+  const again = async (lost: pg.Client): Promise<void> => {
+    // it says twice that it is gone
+    if (lost !== line || isLost.has(lost)) return
+    isLost.add(lost)
+    while (!isClosed) {
+      await Bun.sleep(300)
+      const next = await open().catch(() => null)
+      if (next === null) continue
+      line = next
+      return
+    }
+  }
+  let line = await open()
+  return {
+    query: (text, values) => line.query(text, values),
+    async end() {
+      isClosed = true
+      await line.end()
+    },
+  }
+}
+
 export async function openStore({ url, vendor, more = '' }: { url: string; vendor: Vendor; more?: string }): Promise<Store> {
   const id = randomBytes(4).toString('hex')
   const name = `fake_warehouse_${id}`
-  const server = new pg.Client({ connectionString: url })
-  await server.connect()
+  // this line stays open as long as the store does, and says whose database it is
+  const server = await steadyLine(url, name)
   await server.query(`create database ${name} encoding 'UTF8' locale 'C.UTF-8' template template0`)
   const address = new URL(url)
   address.pathname = `/${name}`
@@ -86,6 +118,8 @@ export async function openStore({ url, vendor, more = '' }: { url: string; vendo
     options: '-c jit=off',
   })
   pool.on('error', () => {})
+  // also of one that somebody asks something in this moment: the question itself fails
+  pool.on('connect', (client) => client.on('error', () => {}))
   const roles = new Set<string>()
   const roleOf = (role: string) => `fake_${id}_${role}`
   await pool.query(`
@@ -191,6 +225,22 @@ export async function openStore({ url, vendor, more = '' }: { url: string; vendo
       for (const role of roles) await server.query(`drop role if exists ${quotedName(roleOf(role))}`)
       await server.end()
     },
+  }
+}
+
+/** Takes away what a program that was killed has left on this server: each database whose store has no line any more, with its accounts. */
+export async function dropLeftStores(url: string): Promise<void> {
+  const server = new pg.Client({ connectionString: url })
+  await server.connect()
+  try {
+    const { rows: databases } = await server.query<{ name: string }>("select datname as name from pg_database d where datname ~ '^fake_warehouse_[0-9a-f]{8}$' and not exists (select 1 from pg_stat_activity a where a.application_name = d.datname)")
+    for (const { name } of databases) {
+      await server.query(`drop database if exists ${quotedName(name)} with (force)`)
+      const { rows: roles } = await server.query<{ name: string }>('select rolname as name from pg_roles where starts_with(rolname, $1)', [`fake_${name.slice('fake_warehouse_'.length)}_`])
+      for (const { name: role } of roles) await server.query(`drop role if exists ${quotedName(role)}`)
+    }
+  } finally {
+    await server.end()
   }
 }
 

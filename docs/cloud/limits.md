@@ -970,6 +970,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.oldSystem.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/old-system/:systemId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-1 |
 | `specs.oldSystem.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-system) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-1 |
 | `specs.oldSystem.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/old-system/:systemId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-1 |
+| `specs.oldSystemFiles.changes` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications/:publicationId/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.download` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications/:publicationId/files/:form) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications/:publicationId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.names` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications/names) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.now` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications/now) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.publish` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.publish` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | OLD-7 |
 | `specs.openPoints.changes` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/changes) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.comment` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
@@ -1668,6 +1676,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.assistant.send` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/messages) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.caseTests.decline` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId/decline) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
+| `studio.caseTests.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
+| `studio.caseTests.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
+| `studio.caseTests.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.contentRules.approve` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/approve) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.ask` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.discard` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/discard) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
@@ -1861,6 +1873,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.agents` (POST /api/v1/studio-link/agents) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.answer` (POST /api/v1/studio-link/orders/:orderId/answer) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.ask` (POST /api/v1/studio-link/ask) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.cases` (POST /api/v1/studio-link/cases) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.contentRules` (GET /api/v1/studio-link/content-rules/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.file` (GET /api/v1/studio-link/orders/:orderId/files/:fileId) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.numbers` (POST /api/v1/studio-link/numbers) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -2140,6 +2153,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studioLink.agents` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.answer` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.ask` | request | 1 MiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `studioLink.cases` | request | 3 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.numbers` | request | 1 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.pair` | request | 4 KiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.progress` | request | 9 MiB | — | 413 `payload_too_large` | STU-12 |
@@ -2256,6 +2270,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `agent_chat_attachment` | object | 25 MiB, kept until deleted | — | 413 `payload_too_large` | AGT-4.2 |
 | One object of class `spec_document_file` | object | 500 MiB, kept 7 days | — | 413 `payload_too_large` | SGN-3 |
 | One object of class `word_template` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | SGN-3 |
+| One object of class `old_system_file` | object | 500 MiB, kept 30 days | — | 413 `payload_too_large` | OLD-7 |
 | One object of class `code_import_upload` | object | 128 MiB, kept 1 day | — | 413 `payload_too_large` | DBR-1.2 |
 | One object of class `code_upload` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `code_import_pack` | object | 116 MiB, kept until deleted | — | 413 `payload_too_large` | RPO-17 |
@@ -2317,6 +2332,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Decisions of a meeting that are suggested at once | request | 100 | — | 400 `validation_failed` | KNW-4 |
 | Words changed at once; what a person says about how rules are written | request | 20; 2,000 characters | — | 400 `validation_failed` | OLD-6 |
 | Changes of words under way; changes of a project that are kept | project | 1; 50 | — | 409 `conflict` (`details.reason`: `other_change`); the oldest that are over go | OLD-6 |
+| Rules in one publishing of an old system; areas that it names | request | 100,000; 5,000 | — | 422 `limit_reached` (`details.limit`: `old_system_file_rules`); 400 `validation_failed` | OLD-7 |
+| Publishings of an old system that are kept; their files | system | 100; 30 days | — | the oldest goes; the files are deleted (`specs.old_system_files.sweep`) | OLD-7 |
+| Making the files of an old system | publishing | 5 min and 1,536 MB of memory, and for each 4,000 rules of its PDF as for any PDF, in processes of their own, one publishing at a time | — | it fails with `too_large` | OLD-7 |
 | The trial of a change of words, before anybody names an amount | change | 10 texts, US$1 | — | the change makes a break (`budget`) | OLD-6 |
 | Questions an interview is sent with | interview | 14 and the last one, “What did we not ask?” | — | 400 `validation_failed`; the agent asks no more | RUL-5 |
 | Further questions about an answer | answer | 1 | — | none is asked | RUL-5 |
@@ -3096,6 +3114,8 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Versions of these content rules that somebody writes at the same time | organisation | 1 | — | 409 `conflict` (`details.reason`: `has_draft`) | SAF-1 |
 | Characters of why a version of them is as it is, and of what the reviewer says | request | 2,000 | — | 400 `validation_failed` | SAF-1 |
 | Lines of a difference between two versions of them | answer | 500 | — | the answer says how many more there are | SAF-1 |
+| Tests of real cases that wait for a person, and the size of one | project; test | 200; 1 MiB | — | Studio does not take it: the Runtime keeps it, says why, and sends it again | QUA-3 |
+| Such tests that were taken over or declined, and are kept | project | 500 | — | the oldest one goes. What was taken over stays in the project | QUA-3 |
 | Judges that an organisation writes | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_judges`) | QUA-1 |
 | Versions of a judge that are kept | judge | 50 | — | the oldest one goes, but none that a project has | QUA-1 |
 | Answers that people mark for a judge, and what they have together | judge | 200 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`) | QUA-1 |

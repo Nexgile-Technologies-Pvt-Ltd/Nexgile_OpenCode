@@ -19,9 +19,9 @@ const reads: ScriptedAnswer = { calls: [{ name: 'get-invoice', input: { invoiceI
 const decides = (amount: string): ScriptedAnswer => ({ calls: [{ name: 'refund-allowed', input: { amount, status: 'paid' } }] })
 
 /** Runs until it is over, or until a person is asked. */
-async function acts(script: ReadonlyArray<ScriptedAnswer | Reply>, input: JsonObject = { invoiceId: 'R-1' }) {
+async function acts(script: ReadonlyArray<ScriptedAnswer | Reply>, input: JsonObject = { invoiceId: 'R-1' }, pkg = ACTS) {
   c.says(script)
-  const runId = await c.start(ACTS, input)
+  const runId = await c.start(pkg, input)
   let open: Array<{ id: string }> = []
   await c.w.until(async () => {
     open = await c.w.sql`select id from approvals where run_id = ${runId} and state = 'open'`
@@ -52,9 +52,53 @@ test('an amount that a system, a person or a rule says too is paid at once', asy
   expect(c.refunds.map(({ amount }) => amount)).toEqual(['40.00', '123.50', '77.00'])
 })
 
+test('it is never approved together with others, also where the package lets people do that with small amounts', async () => {
+  const refund = ACTS.actions['book-refund']!
+  const together = { max_amount: { amount: '100.00', currency: 'EUR' }, reason: 'They are small.' }
+  const small: typeof ACTS = { ...ACTS, actions: { ...ACTS.actions, 'book-refund': { ...refund, approval: { ...refund.approval, when: 'always', together } as typeof refund.approval } } }
+  const askedFor = async (script: ReadonlyArray<ScriptedAnswer | Reply>) => (await c.w.approvals.get('finance', (await acts(script, undefined, small)).approval!.id))!.request
+  expect(await askedFor([reads, pays('12.00'), over('paid')])).toMatchObject({ askedBy: 'action:book-refund', together: 'They are small.' })
+  const asked = await askedFor([reads, code('print(12)'), pays('12.00'), over('paid')])
+  expect(asked).toMatchObject({ askedBy: 'action:book-refund', isCalculated: true, together: null })
+})
+
+test('whoever was asked decides, also when somebody has said the amount meanwhile', async () => {
+  const both = analystPackage({
+    mode: 'act', tools: ['action:book-refund'],
+    steps: (figures) =>
+      `- { id: both, title: Both, kind: parallel, branches: [{ id: pays, title: Pays, steps: [${figures.slice(2)}] }, { id: asks, title: Asks, steps: [{ id: how, title: How much, kind: ask, to: role:finance-lead, question: How much?, form: [{ id: note, label: Note, kind: text }], deadline: 1d }] }] }`,
+  })
+  c.says([code('print(12)'), pays('12.00'), over('not paid')])
+  const runId = await c.start(both)
+  let approvals: Array<{ id: string }> = []
+  await c.w.until(async () => (approvals = await c.w.sql`select id from approvals where run_id = ${runId}`).length === 1, 'the approval')
+  await c.w.questions.answer({ areaId: 'finance', questionId: (await c.w.question(runId)).questionId, person: 'lea', answer: { note: '12.00' } })
+  await c.w.approvals.decide({ areaId: 'finance', approvalId: approvals[0]!.id, person: 'lea', answer: 'no', reason: 'Not this one.' })
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(c.refunds).toEqual([])
+})
+
 test('a rule that only gets the amount from the agent does not say it', async () => {
   expect((await acts([code('print(12)'), decides('12.00'), pays('12.00'), over('paid')])).approval).not.toBeNull()
   expect(c.refunds).toEqual([])
+})
+
+test('a file that a program of the agent has written does not say it either', async () => {
+  const writes = code('print(12)\nopen("refund.csv", "w").write("invoice;amount\\nR-1;12.00\\n")')
+  expect((await acts([writes, pays('12.00'), over('paid')])).approval).not.toBeNull()
+  expect(c.refunds).toEqual([])
+})
+
+test('an amount that a person has written into a question of the workflow is paid at once', async () => {
+  const asks = analystPackage({
+    mode: 'act', tools: ['action:book-refund'],
+    steps: (figures) => `- { id: how, title: How much, kind: ask, to: role:finance-lead, question: How much?, form: [{ id: note, label: Note, kind: text }], deadline: 1d }\n${figures}`,
+  })
+  c.says([code('print(12.5)'), pays('12.50'), over('paid')])
+  const runId = await c.start(asks)
+  expect(await c.w.questions.answer({ areaId: 'finance', questionId: (await c.w.question(runId)).questionId, person: 'lea', answer: { note: 'Please give back 12,50 €' } })).toMatchObject({ kind: 'taken' })
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(c.refunds).toEqual([{ invoiceId: 'R-1', amount: '12.50' }])
 })
 
 test('without a program behind it, everything is as before', async () => {

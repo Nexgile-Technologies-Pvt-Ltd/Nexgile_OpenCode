@@ -1,5 +1,5 @@
 /** KNW-1: how a row of the tree of the knowledge files looks: the symbol of its kind, and one sign when it needs somebody, with its words. */
-import { AudioLines, Clock, Cloud, CloudAlert, Ellipsis, FileText, Folder, FolderOpen, Image, KeyRound, LoaderCircle, Mail, MousePointerClick, PencilLine, Presentation, RotateCw, Sheet, TriangleAlert, UserSearch, type LucideIcon } from 'lucide-react'
+import { AudioLines, Clock, Cloud, CloudAlert, Ellipsis, FileText, Folder, FolderOpen, Image, KeyRound, LoaderCircle, Lock, Mail, MousePointerClick, PencilLine, Presentation, RotateCw, Sheet, TriangleAlert, UserSearch, type LucideIcon } from 'lucide-react'
 import { isKnowledgeImageType, isKnowledgeRecordingType, KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES, type KnowledgeFileNeed, type KnowledgeTreeItem } from '@nexgile/platform-client'
 import type { TreeLook } from '../contents/TreeRows'
 import { serverNow } from '../../server-clock'
@@ -72,6 +72,8 @@ function iconOf(node: KnowledgeNode, expanded: boolean): LucideIcon | null {
       return RotateCw
     case 'waiting':
       return LoaderCircle
+    case 'hidden':
+      return Lock
   }
 }
 
@@ -92,6 +94,8 @@ export function knowledgeLook(t: Translate, { node, expanded }: KnowledgeRow): T
       return { icon, title: t('specs.knowledge.tree.failed') }
     case 'waiting':
       return { icon, title: t('specs.knowledge.loading') }
+    case 'hidden':
+      return { icon, title: t('specs.knowledge.tree.hidden', { count: node.left ?? 0 }) }
     case 'source': {
       const { words, waits } = sourceSaid(t, node.from)
       return { icon, words, mark: waits ? <Sign icon={CloudAlert} words={words} tone="wait" /> : null }

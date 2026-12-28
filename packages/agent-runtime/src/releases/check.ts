@@ -82,6 +82,8 @@ export const codeOf = ({ python, javascript, agents }: Pick<AgentPackage, 'pytho
  * Such a release can be installed, and is not activated before they are on. A new part adds its line here.
  */
 const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = {
+  // it asks agents of other platforms
+  a2a: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'a2a'),
   // its reads compare what the question means, and not only its words, or search in a knowledge base of the area
   knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
   // a ready connection, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)

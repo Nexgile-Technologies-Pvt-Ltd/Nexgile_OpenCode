@@ -1,8 +1,9 @@
 /** OLD-5: the words and numbers of a sample, and the answer that waits for a connection. */
 import { describe, expect, test } from 'bun:test'
 import type { RuleCheckAreas } from '@nexgile/platform-client'
+import { wholePercent } from '@nexgile/spec-model/rule-samples'
 import { en } from '../../__tests__/fixtures'
-import { effectKey, figureWords, firstWords, gradedPercent, gradeOfKey, handbookSays, isOffline, myAnswerNow, peopleToOffer, readKept, readSampleQuery, sampleProblem, sampleSearch, sharePointsOf, sureWords, wholePercent, writeKept, type KeptAnswer } from '../model'
+import { effectKey, figureWords, firstWords, gradedPercent, gradeOfKey, handbookSays, isOffline, myAnswerNow, peopleToOffer, readKept, readSampleQuery, sampleProblem, sampleSearch, sharePointsOf, sureWords, writeKept, type KeptAnswer } from '../model'
 import { ANNA, BEN, graded, rule, SAMPLE, said, sample, uid } from './world'
 
 const memory = (items: Record<string, string> = {}) => ({

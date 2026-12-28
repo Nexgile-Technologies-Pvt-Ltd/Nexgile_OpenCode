@@ -9,6 +9,7 @@ import type { Times } from '../times.ts'
 import type { ValueState } from '../types.ts'
 import type { Fact } from '../words.ts'
 import { sizeOf } from '../../ui/FormField.tsx'
+import { Written } from '../../ui/Written.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { LongList } from './LongList.tsx'
 import { Dot } from './StateMark.tsx'
@@ -103,7 +104,16 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
     <>
       {facts.length > 0 && (
         <dl className="mt-1 ml-4 space-y-0.5 text-label">
-          {facts.map(({ label, values, more, pages = [] }, index) => {
+          {facts.map(({ label, values, more, pages = [], written }, index) => {
+            if (written !== undefined)
+              return (
+                <div key={index}>
+                  <dt className="text-secondary">{label}</dt>
+                  <dd>
+                    <Written title={label} text={written} role="group" />
+                  </dd>
+                </div>
+              )
             const text = values.map(({ name, value }) => (name === '' ? value : `${name}: ${value}`)).join(' · ')
             return (
               <div key={index} className="flex flex-wrap gap-x-2">

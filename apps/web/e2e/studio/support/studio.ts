@@ -30,7 +30,7 @@ export async function closeStudio(request: APIRequestContext, org: StudioOrg): P
 }
 
 /** A group of new parts of Studio (plan #1959, `studio.gaps.<group>`), off by default like Studio. Close what a test opened. */
-export async function setGaps(request: APIRequestContext, org: StudioOrg, group: 'org' | 'lib' | 'kbs' | 'qua' | 'fil' | 'flw' | 'sbx' | 'opn' | 'dat' | 'mem', on: boolean): Promise<void> {
+export async function setGaps(request: APIRequestContext, org: StudioOrg, group: 'org' | 'lib' | 'kbs' | 'qua' | 'fil' | 'flw' | 'sbx' | 'opn' | 'dat' | 'mem' | 'saf' | 'cht', on: boolean): Promise<void> {
   const key = `studio.gaps.${group}` as const
   await setFlag(key, on ? '--allow-org' : '--remove-allow-org', org.slug)
   await expect.poll(async () => (await platformClient(request).call('flags.org', { params: { orgId: org.id } })).flags[key], { timeout: 30_000 }).toBe(on)

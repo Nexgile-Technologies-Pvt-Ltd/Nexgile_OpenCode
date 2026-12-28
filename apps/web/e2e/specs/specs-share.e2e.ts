@@ -200,7 +200,7 @@ test('as Viewer the shared document is read only; the project Editor has no Shar
   // The project's Editor: the document, no Share
   const editor = team.people[EDITOR]!.page
   await openDocument(editor, team, target, 'requirements')
-  await expect(editor.locator('[data-document-toolbar]')).toBeVisible()
+  await expect(editor.locator('[data-document-toolbar], .frame-page-bar')).toBeVisible()
   await expectNoDocumentAction(editor, 'shares.share')
 
   // The organisation's view-only member: the dialog says Commenter means view only for them

@@ -5,7 +5,7 @@
 import type { AgentPackage, ObjectData, ScriptLanguage, Step } from '@nexgile/agent-spec/schema'
 import { walkSteps } from '@nexgile/agent-spec/schema'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
-import { TRY_LIMITS as L, TRY_TOLD, type TryAsk, type TryCode, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAsk, type TryCode, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
 import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
 import type { Approval, ApprovalState, Decimal, Json, KeptEvent, Question } from '../contracts/index.ts'
@@ -78,8 +78,8 @@ export class TrySteps {
   constructor(
     private readonly options: StepsOptions,
     private readonly pkg: AgentPackage,
-    /** `talksIn`: the case of a chat. */
-    private readonly of: { areaId: string; runId: string; workflow: string; prefix?: string; talksIn?: string },
+    /** `pins`: the places of the steps whose answer is pinned, as in `TryStep.key`, and the reads. `talksIn`: the case of a chat. */
+    private readonly of: { areaId: string; runId: string; workflow: string; prefix?: string; pins?: { steps: ReadonlySet<string>; reads: ReadonlySet<string> }; talksIn?: string },
   ) {
     const { areaId, runId, talksIn: caseId } = of
     this.answer = caseId === undefined ? null : new AnswerOfTry(options, { areaId, runId, caseId })
@@ -91,7 +91,7 @@ export class TrySteps {
   /** The run, what it cost with all runs that its steps have started, and the steps that are not any more as they were given last, in the order in which they began. */
   async news(): Promise<{ run: RunRow; costUsd: Decimal; steps: TryStep[] }> {
     const { store, record } = this.options
-    const { areaId, runId, prefix = '' } = this.of
+    const { areaId, runId, prefix = '', pins } = this.of
     // the rows first: what the record says after them comes again with the next look
     const { run, rows } = await store.inArea(areaId, async (tx: AreaTx) => ({ run: (await getRun(tx, runId))!, rows: await listSteps(tx, runId) }), 'tries.steps')
     const touched = new Set<string>()
@@ -127,7 +127,7 @@ export class TrySteps {
       const innerId = innerRunId(runId, row.key)
       if (step?.kind !== 'workflow' || (!this.inner.has(row.key) && !(await store.inArea(areaId, (tx) => getRun(tx, innerId), 'tries.inner')))) continue
       let one = this.inner.get(row.key)
-      if (!one) this.inner.set(row.key, (one = new TrySteps(this.options, this.pkg, { areaId, runId: innerId, workflow: step.workflow, prefix: `${prefix}${row.key}${INSIDE}` })))
+      if (!one) this.inner.set(row.key, (one = new TrySteps(this.options, this.pkg, { areaId, runId: innerId, workflow: step.workflow, prefix: `${prefix}${row.key}${INSIDE}`, ...(pins && { pins }) })))
       const inside = await one.news()
       steps.push(...inside.steps)
       costs.push(inside.costUsd)
@@ -235,7 +235,8 @@ export class TrySteps {
       }
       case 'action.done': {
         const found = toolOf(event.requestKey)
-        if (found) Object.assign(found.tool, { state: 'done', output: shown(event.output, L.toolValueBytes), problem: null } satisfies Partial<TryTool>)
+        const isPinned = found?.tool.kind === 'read' && this.of.pins?.reads.has(found.tool.id)
+        if (found) Object.assign(found.tool, { state: 'done', output: shown(event.output, L.toolValueBytes), problem: null, ...(isPinned && { pinned: true as const }) } satisfies Partial<TryTool>)
         return
       }
       case 'action.refused':
@@ -296,15 +297,15 @@ export class TrySteps {
   private async view(row: StepRow, key: string, answer: AnswerLook | null | undefined): Promise<TryStep> {
     const told = this.told.get(row.key)
     const step = this.defined.get(row.step)
-    // what is done and has never begun was taken over: only a step that is skipped has no begin in a run of its own
-    const state = row.state === 'done' && !told?.hasBegun ? 'taken_over' : row.state
+    // what is done and has never begun is pinned, or was taken over: only a step that is skipped has no begin in a run of its own
+    const state = row.state !== 'done' || told?.hasBegun ? row.state : this.of.pins?.steps.has(placeOfKey(key)) ? 'pinned' : 'taken_over'
     // in a chat the words stand in the conversation, and what the step hands on says only where
     const input = answer ? null : await this.value(row.input)
     const output = !answer && (row.state === 'done' || row.state === 'failed') ? await this.value(row.output) : null
     const heard = toldOf(told)
     const files = await this.namesIn([input, output, ...(told ? [...told.tools.values()].flatMap((tool) => [tool.input, tool.output]) : [])])
     return {
-      key, id: row.step, kind: row.kind, state, startedAt: state === 'taken_over' || state === 'skipped' ? null : row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString() ?? null,
+      key, id: row.step, kind: row.kind, state, startedAt: state === 'taken_over' || state === 'pinned' || state === 'skipped' ? null : row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString() ?? null,
       input, output, ...(files && { files }),
       problem: row.error && said(row.error), costUsd: row.costUsd, ...heard,
       ...(answer && { talk: answer.talk, tools: heard.tools.map((tool) => ({ ...tool, ...(answer.ms.has(tool.key) && { ms: answer.ms.get(tool.key)! }) })) }),

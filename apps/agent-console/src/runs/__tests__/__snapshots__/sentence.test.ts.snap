@@ -58,7 +58,7 @@ exports[`every event has a sentence in every language en 1`] = `
 "other_agent.answered: “Freight agent” answered.
     (plain)
     What it said: Ada Example has it.
-    Data: 1.status delivered
+    Data: status delivered
     Files: Ada Example.pdf"
 ,
   
@@ -291,6 +291,14 @@ exports[`every event has a sentence in every language en 1`] = `
 ,
   
 "steps.taken: The results of 12 steps are taken over from the run before: “Read the letter”, “step-1”, “step-2”, “step-3”, “step-4”, “step-5”, “step-6”, “step-7”, and 4 more.
+    (plain)"
+,
+  
+"answers.pinned: Somebody tries a draft here, with a pinned answer: “Read the letter”. Nobody was asked for it.
+    (plain)"
+,
+  
+"answers.pinned: Somebody tries a draft here, with 2 pinned answers: “Book the refund” and “Invoice”. Nobody was asked for them.
     (plain)"
 ,
   
@@ -707,7 +715,7 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example · amount 300.00
     Result: Ada Example
-    What it used: Said before unknown · Read unknown · Time 0.1 s"
+    What it used: Said before unknown · Read unknown · Time 0.08 s"
 ,
   
 "action.done: “Refund to the customer” had been done already and was not done a second time. Receipt: R-1.
@@ -1328,7 +1336,7 @@ exports[`every event has a sentence in every language de 1`] = `
 "other_agent.answered: „Freight agent“ hat geantwortet.
     (plain)
     Was er gesagt hat: Ada Example has it.
-    Daten: 1.status delivered
+    Daten: status delivered
     Dateien: Ada Example.pdf"
 ,
   
@@ -1561,6 +1569,14 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "steps.taken: Die Ergebnisse von 12 Schritten sind aus dem Lauf davor übernommen: „Read the letter“, „step-1“, „step-2“, „step-3“, „step-4“, „step-5“, „step-6“, „step-7“ und 4 weitere.
+    (plain)"
+,
+  
+"answers.pinned: Hier probiert jemand einen Entwurf aus, mit einer festen Antwort: „Read the letter“. Niemand wurde danach gefragt.
+    (plain)"
+,
+  
+"answers.pinned: Hier probiert jemand einen Entwurf aus, mit 2 festen Antworten: „Book the refund“ und „Invoice“. Niemand wurde danach gefragt.
     (plain)"
 ,
   
@@ -1977,7 +1993,7 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example · amount 300.00
     Ergebnis: Ada Example
-    Was es verbraucht hat: Vorher angegeben unbekannt · Gelesen unbekannt · Zeit 0,1 s"
+    Was es verbraucht hat: Vorher angegeben unbekannt · Gelesen unbekannt · Zeit 0,08 s"
 ,
   
 "action.done: „Refund to the customer“ war schon ausgeführt worden und geschah kein zweites Mal. Beleg: R-1.

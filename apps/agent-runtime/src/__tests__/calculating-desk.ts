@@ -38,7 +38,7 @@ instructions: Answer the question.
 model: main
 mode: read
 tools: []
-calculate: { seconds: 20 }
+calculate: { seconds: 20, memory_mb: 300 }
 input: { type: object, properties: { question: { type: string, maxLength: 1000 }, file: { type: string, format: file } }, required: [question] }
 output: { type: object, properties: { answer: { type: string, maxLength: 5000 } }, required: [answer] }
 budget: { money: { amount: "1.00", currency: EUR } }

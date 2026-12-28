@@ -1,16 +1,14 @@
-/** KNW-1: the windows of the Knowledge page: a name for a folder, a note or a file, another place for one, and the question before something is deleted. */
-import { useId, useMemo, useState } from 'react'
+/** KNW-1: the windows of the Knowledge page that ask for a name, and the question before the copy of a source's file is deleted. The others are in `PageWindows.tsx`. */
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Folder } from 'lucide-react'
-import { KNOWLEDGE_FOLDER_NAME_MAX_CHARS, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFolder, type KnowledgeTreeItem, type PlatformClient } from '@nexgile/platform-client'
+import { KNOWLEDGE_FOLDER_NAME_MAX_CHARS, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFolder } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf } from '../../shell/errors'
-import { ListSearch } from '../components/ListSearch'
 import { SpecsProblemNotice } from '../components/parts'
 import { useSending } from '../contents/useSending'
 import type { SpecsProblem } from '../specs-errors'
-import { folderNameKey, folderPath, placesFor } from './folders-model'
+import { folderNameKey, folderPath } from './folders-model'
 import { knowledgeProblem } from './model'
 import { nameOf, nameParts } from './name-model'
 
@@ -99,18 +97,18 @@ export function KnowledgeFolderDialog({ folders, folder, parentId, save, onClose
   )
 }
 
-export function NoteDialog({ folders, folderId, save, onClose }: { folders: readonly KnowledgeFolder[]; folderId: string | null; save(name: string): Promise<void>; onClose(): void }) {
+/** The name of a new page. `path`: what it goes below, from the top. */
+export function PageDialog({ path, save, onClose }: { path: readonly string[]; save(name: string): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
-  const path = folderPath(folders, folderId).join(' / ')
   return (
     <NameDialog
       name="knowledge-note"
-      title={t('specs.knowledge.notes.new')}
+      title={t('specs.knowledge.tree.add.page')}
       label={t('specs.knowledge.notes.name')}
-      hint={path === '' ? undefined : t('specs.knowledge.tree.goesIn', { folder: path })}
+      hint={path.length === 0 ? undefined : t('specs.knowledge.tree.goesIn', { folder: path.join(' / ') })}
       saveLabel={t('specs.knowledge.tree.writeNote')}
       check={(typed) => (knowledgeNameProblem(typed.trim()) === null ? typed.trim() : null)}
-      invalid={() => t('specs.knowledge.notes.nameInvalid')}
+      invalid={() => t('specs.knowledge.pages.nameInvalid')}
       save={save}
       onClose={onClose}
     />
@@ -138,66 +136,14 @@ export function FileNameDialog({ file, save, onClose }: { file: Pick<KnowledgeFi
   )
 }
 
-/** Another folder for a file or a folder. */
-export function MoveKnowledgeDialog({ folders, item, from, move, onClose }: { folders: readonly KnowledgeFolder[]; item: KnowledgeTreeItem; from: string | null; move(to: string | null): Promise<unknown>; onClose(): void }) {
-  const { t } = useTranslation()
-  const id = useId()
-  const [to, setTo] = useState<string | null | undefined>(undefined)
-  const [filter, setFilter] = useState('')
-  const { busy, problem, run } = useSending(knowledgeProblem)
-  const places = useMemo(() => placesFor(folders, item.folderId), [folders, item.folderId])
-  const words = filter.trim().toLowerCase()
-  const shown = words === '' ? places : places.filter(({ folder }) => folderPath(folders, folder.id).join(' ').toLowerCase().includes(words))
-  const option = (value: string | null, label: string, level: number, note: string | null) => (
-    <label key={value ?? 'top'} className={`flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-label-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${note ? 'opacity-60' : 'hover:bg-hover'}`} style={{ paddingInlineStart: `${level * 0.75}rem` }}>
-      <input type="radio" name={`${id}-to`} checked={to === value} disabled={note !== null || busy} onChange={() => setTo(value)} data-knowledge-move-to={value ?? 'top'} />
-      {value !== null && <Folder aria-hidden="true" className="size-4 shrink-0 text-accent" />}
-      <span className="min-w-0 wrap-anywhere">{label}</span>
-      {note && <span className="shrink-0 text-muted-foreground">{note}</span>}
-    </label>
-  )
-  const here = t('specs.knowledge.tree.isHere')
-  return (
-    <SettingsDialog
-      name="knowledge-move"
-      title={t('specs.knowledge.folders.fileMoveOf', { name: item.name })}
-      busy={busy}
-      wide
-      scrollBody
-      onClose={onClose}
-      onSubmit={() => {
-        if (to === undefined) return
-        void run(async () => {
-          const refused = await move(to)
-          if (refused) throw refused
-        }, onClose)
-      }}
-      actions={
-        <>
-          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.knowledge.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy || to === undefined} data-knowledge-move-save="">{t(busy ? 'specs.knowledge.folders.moving' : 'specs.knowledge.folders.moveButton')}</PrimaryButton>
-        </>
-      }
-    >
-      {places.length > 8 && <ListSearch aria-label={t('specs.knowledge.tree.findFolder')} placeholder={t('specs.knowledge.tree.findFolder')} value={filter} maxLength={120} onChange={(event) => setFilter(event.target.value)} />}
-      <fieldset className="flex min-w-0 flex-col gap-0.5" data-knowledge-move-places={shown.length}>
-        <legend className="sr-only">{t('specs.knowledge.folders.chooseWhere')}</legend>
-        {words === '' && option(null, t('specs.knowledge.folders.top'), 1, from === null ? here : null)}
-        {shown.map(({ folder, level, isDeep }) => option(folder.id, words === '' ? folder.name : folderPath(folders, folder.id).join(' / '), words === '' ? level : 1, folder.id === from ? here : isDeep ? t('specs.knowledge.tree.isTooDeep') : null))}
-        {words !== '' && shown.length === 0 && <p className="text-label-sm text-muted-foreground">{t('specs.knowledge.tree.nothingFound')}</p>}
-      </fieldset>
-      <SpecsProblemNotice problem={problem} />
-    </SettingsDialog>
-  )
-}
-
-export function DeleteKnowledgeDialog({ name, what, remove, onErase, onClose }: { name: string; what: 'file' | 'folder'; remove(): Promise<void>; onErase?: (() => void) | undefined; onClose(): void }) {
+/** Before something is gone at once: what a source brought, which stays there, or what was deleted before. */
+export function DeleteForGoodDialog({ title, text, remove, onErase, onClose }: { title: string; text?: string; remove(): Promise<void>; onErase?: (() => void) | undefined; onClose(): void }) {
   const { t } = useTranslation()
   const { busy, problem, run } = useSending(knowledgeProblem)
   return (
     <SettingsDialog
       name="knowledge-delete"
-      title={t(what === 'file' ? 'specs.knowledge.deleteConfirm' : 'specs.knowledge.folders.deleteConfirm', { name })}
+      title={title}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void run(remove, onClose)}
@@ -208,15 +154,23 @@ export function DeleteKnowledgeDialog({ name, what, remove, onErase, onClose }: 
         </>
       }
     >
-      {onErase && (
-        <p className="text-label-sm" data-knowledge-erase-offer="">
-          <span className="text-foreground/70">{t('specs.knowledge.removal.legal.offer')}</span>{' '}
-          <button type="button" disabled={busy} className="inline-flex min-h-6 items-center rounded font-medium text-destructive underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={onErase} data-knowledge-erase="">
-            {t('specs.knowledge.removal.legal.open')}
-          </button>
-        </p>
-      )}
+      {text && <p className="text-label-sm">{text}</p>}
+      <EraseOffer busy={busy} onErase={onErase} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
+  )
+}
+
+/** The way to a deletion that somebody has a right to. */
+export function EraseOffer({ busy, onErase }: { busy: boolean; onErase: (() => void) | undefined }) {
+  const { t } = useTranslation()
+  if (!onErase) return null
+  return (
+    <p className="text-label-sm" data-knowledge-erase-offer="">
+      <span className="text-foreground/70">{t('specs.knowledge.removal.legal.offer')}</span>{' '}
+      <button type="button" disabled={busy} className="inline-flex min-h-6 items-center rounded font-medium text-destructive underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={onErase} data-knowledge-erase="">
+        {t('specs.knowledge.removal.legal.open')}
+      </button>
+    </p>
   )
 }

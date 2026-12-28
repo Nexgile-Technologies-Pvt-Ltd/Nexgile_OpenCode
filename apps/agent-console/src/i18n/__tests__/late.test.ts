@@ -53,8 +53,10 @@ test('each page brings along the late texts that it names, and no others', () =>
 })
 
 test('a part of a page that brings late texts itself brings those that it names', () => {
-  const parts = [...new Bun.Glob('**/*.tsx').scanSync(SRC)].flatMap((name) => [...codeOf(join(SRC, name)).matchAll(/withLateTexts\(import\('([^']+)'\)(,[^)]*)\)/g)].map(([, file, names]) => ({ file: join(SRC, dirname(name), file!), brings: listed(names) })))
+  const parts = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(SRC)].filter((name) => name !== 'pages/index.ts' && !name.includes('__tests__/')).flatMap((name) => [...codeOf(join(SRC, name)).matchAll(/withLateTexts\(import\('([^']+)'\)(,[^)]*)\)/g)].map(([, file, names]) => ({ file: join(SRC, dirname(name), file!), brings: listed(names) })))
   expect(parts.length).toBeGreaterThan(1)
+  // the pages of the front for employees, which stand in a file of their own
+  expect(parts.map(({ file }) => relative(SRC, file))).toContain('work/pages/Cases.tsx')
   for (const { file, brings } of parts) expect([file, brings.toSorted()]).toEqual([file, beginningsOf(file)])
 })
 

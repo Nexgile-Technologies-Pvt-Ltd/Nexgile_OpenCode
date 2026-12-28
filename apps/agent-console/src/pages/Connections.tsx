@@ -1,6 +1,7 @@
 /**
  * `areas/<area>/connections`: the systems outside this Runtime with which agents work, in up to three lists.
  * - The catalogue of ready connections, and `connections/ready/<system>`: all that one of them can do (docs/agents/ready-connections.md).
+ * - A database, `connections/database/<name>`, and `connections/new-database`: a further one (docs/agents/databases.md).
  * - A service with an HTTP interface, `connections/http/<name>`, and `connections/new-http`: a further one (docs/agents/sign-ins.md).
  * - The agents of other platforms, in `connections?list=agents`, `connections/new-a2a`: add one, and `connections/a2a/<name>`: one of them
  *   (docs/agents/other-agents.md).
@@ -8,6 +9,7 @@
  */
 import { serversPath } from '../mcp/address.ts'
 import { agentsPath } from '../other-agents/address.ts'
+import { withLateTexts } from '../i18n/index.ts'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import { useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { cataloguePath } from '../systems/address.ts'
@@ -20,6 +22,7 @@ import { type ConsolePageProps, isHere } from './index.ts'
 const AGENTS = { path: 'connections/a2a', load: async () => (await import('../other-agents/pages/OtherAgents.tsx')).OtherAgents }
 const SERVERS = { path: 'connections/mcp', load: async () => (await import('../mcp/pages/Servers.tsx')).Servers }
 const HTTP = { path: 'connections/http', load: async () => (await import('../http-services/pages/HttpConnection.tsx')).HttpConnection }
+const DATABASE = { path: 'connections/database', load: async () => (await withLateTexts(import('../databases/pages/Database.tsx'), 'changes', 'connect', 'connections', 'database', 'setting')).Database }
 
 export function Connections(props: ConsolePageProps) {
   const { area, rest } = props
@@ -29,6 +32,7 @@ export function Connections(props: ConsolePageProps) {
   const [part, app, tab = ''] = rest
   if (hasReady && part === 'ready' && app !== undefined) return <SystemPage key={app} area={area} app={app} tab={tab} />
   if (hasReady && (part === 'new-http' || (part === 'http' && app !== undefined))) return <OpenPage key={rest.join('/')} page={HTTP} {...props} />
+  if (hasReady && (part === 'new-database' || (part === 'database' && app !== undefined))) return <OpenPage key={rest.join('/')} page={DATABASE} {...props} />
   if (hasAgents && (part === 'new-a2a' || (part === 'a2a' && app !== undefined))) return <OpenPage key={rest.join('/')} page={AGENTS} {...props} />
   const has = { ready: hasReady, agents: hasAgents, mcp: hasServers }
   const asked = address.query().get('list')

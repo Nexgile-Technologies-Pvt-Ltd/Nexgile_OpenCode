@@ -1,6 +1,6 @@
 /**
  * Studio's tables in an organisation's export: every project with all its versions and files (STU-2), its business map with every
- * decision about it (ONT-6), its sets of settled cases (EVL-4), the connected Runtimes with their numbers (STU-12), and a project's folder
+ * decision about it (ONT-6), its sets of settled cases (EVL-4), the tests that Runtimes proposed for it (QUA-3), the connected Runtimes with their numbers (STU-12), and a project's folder
  * in a repository with the commits of its versions (STU-11), its releases with the reports of their tests and the public keys (STU-8), and the
  * app store of the organisation with what each project was made from (#1775), its shared texts (#1771), its judges (QUA-1), and what it noted about its agents
  * (LIB-1), as `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make.
@@ -201,6 +201,15 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       from studio_test_cases where org_id = ${tx.orgId}
         and (${id(after, 'set_id')}::uuid is null or (set_id, case_id) > (${id(after, 'set_id')}::uuid, ${id(after, 'case_id')}::text collate "C"))
       order by set_id, case_id limit ${limit}`,
+  },
+  // QUA-3: the file as it came. Whoever sees the project reads it there
+  studio_case_tests: {
+    columns: ['org_id', 'id', 'project_id', 'runtime_id', 'runtime', 'package', 'version', 'digest', 'title', 'test', 'came_at', 'state', 'decided_by', 'decided_at', 'path', 'project_version'],
+    exact: ['test'],
+    pageRows: 20,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_case_tests')<Row>`
+      select org_id, id, project_id, runtime_id, runtime, package, version, digest, title, test, came_at, state, decided_by, decided_at, path, project_version from studio_case_tests
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_runtime_numbers: {
     columns: ['org_id', 'runtime_id', 'day', 'area', 'package', 'started', 'done', 'failed', 'canceled', 'overdue', 'cost_usd', 'told_at'],

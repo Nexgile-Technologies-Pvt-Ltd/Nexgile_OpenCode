@@ -20,7 +20,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeValidityBody, RequirementSource } from '@nexgile/platform-client'
-import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import { KNOWLEDGE_OWNERS_FLAG } from '../knowledge/owner-model'
 import { KNOWLEDGE_VALIDITY_FLAG } from '../knowledge/validity-model'
@@ -176,9 +176,8 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
     // the place has nothing to look at, and only that is listed: every source again, and then its place
     if (!group && onlyToCheck) return setOnlyToCheck(false)
     seen.current = shown.seq
-    const at = group ?? area.current?.querySelector<HTMLElement>('#spec-sources-heading')
-    at?.focus()
-    at?.scrollIntoView({ block: 'nearest' })
+    // soon: the tab that the panel stands in may be about to open, and nothing in a closed one takes the focus
+    focusSoon(() => group ?? area.current?.querySelector<HTMLElement>('#spec-sources-heading'))
   }, [onlyToCheck, shown])
 
   // TRC-2: the address asks for a place (a link of the page "Sources to check"): once, when there is a list to show it in

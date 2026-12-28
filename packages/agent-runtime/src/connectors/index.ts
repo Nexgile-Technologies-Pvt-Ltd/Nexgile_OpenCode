@@ -68,6 +68,8 @@ export interface Connectors {
    * Null when there is no such connection, or nobody can speak with its kind.
    */
   test(asked: TestAsked): Promise<ConnectionTest | null>
+  /** The same of a database with settings and a secret that nobody has saved yet. Nothing of them stays. */
+  tryDatabase: SqlConnector['tryOut']
   /** The same of a ready connection, with what the system said about its account. */
   testAccount: AppConnector['tested']
   /** For the page of a ready connection: whose account it has, and which rights are missing. It changes nothing. */
@@ -194,6 +196,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
       const row = await rowOf(asked.areaId, asked.connection)
       return (await (row && byKind.get(row.kind))?.test?.(asked)) ?? null
     },
+    tryDatabase: sql.tryOut,
     testAccount: app.tested,
     accountOf: app.account,
     happened: app.happened,

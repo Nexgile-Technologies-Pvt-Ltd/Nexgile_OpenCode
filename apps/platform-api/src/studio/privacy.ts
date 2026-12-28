@@ -2,7 +2,7 @@
  * What a person's own export has of Studio (OPS-07; docs/privacy/data-inventory.md): the list of the versions that they made,
  * `studio-versions.json`: when, in which project, and the sentence they wrote; and what they decided about the entries of business maps,
  * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
- * cases; what they did with releases, `studio-releases.json` (STU-8); and what they put in the app store or decided about it,
+ * cases; which tests of real cases they took over or declined, `studio-case-tests.json` (QUA-3); what they did with releases, `studio-releases.json` (STU-8); and what they put in the app store or decided about it,
  * `studio-store.json` (#1775); and the versions of shared texts that they wrote, `studio-texts.json` (#1771), each with their words about it; and
  * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); what they did with the content rules of the
  * organisation, `studio-content-rules.json` (SAF-1), without the rules; the agents that they answer for
@@ -61,6 +61,18 @@ interface TestDecisionRow {
   who_was_right: string | null
   decided_at: Date
   note: string
+}
+
+interface CaseTestRow {
+  org_id: string
+  id: string
+  project_id: string
+  /** Of the test. Null, as that of the project: the project is shut to the person. */
+  test: string | null
+  title: string | null
+  state: string
+  decided_at: Date
+  project_version: number | null
 }
 
 interface ReleaseStepRow {
@@ -154,6 +166,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const versions: VersionRow[] = []
   const decisions: DecisionRow[] = []
   const tests: TestDecisionRow[] = []
+  const caseTests: CaseTestRow[] = []
   const releases: ReleaseStepRow[] = []
   const store: StoreStepRow[] = []
   const texts: TextRow[] = []
@@ -190,6 +203,17 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
           select c.org_id, c.project_id, ${titleFor(tx, ctx.userId)} as title, s.title as tests, c.case_id, c.who_was_right, c.decided_at, c.note
           from studio_test_cases c join studio_test_sets s on s.org_id = c.org_id and s.id = c.set_id join studio_projects p on p.org_id = c.org_id and p.id = c.project_id
           where c.org_id = ${tx.orgId} and c.decided_by = ${ctx.userId} order by c.decided_at, c.set_id, c.case_id`,
+        { name: 'studio.export' },
+      )),
+    )
+    caseTests.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_case_tests')<CaseTestRow>`
+          select c.org_id, c.id, c.project_id, ${titleFor(tx, ctx.userId)} as title, case when studio_project_shut_to(p.org_id, p.id::text, ${ctx.userId}) then null else c.title end as test,
+            c.state, c.decided_at, c.project_version
+          from studio_case_tests c join studio_projects p on p.org_id = c.org_id and p.id = c.project_id
+          where c.org_id = ${tx.orgId} and c.decided_by = ${ctx.userId} order by c.decided_at, c.id`,
         { name: 'studio.export' },
       )),
     )
@@ -290,6 +314,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     tests.map((d) => ({ orgId: d.org_id, projectId: d.project_id, project: d.title, set: d.tests, case: d.case_id, whoWasRight: d.who_was_right, decidedAt: new Date(d.decided_at).toISOString(), note: d.note })),
   )
   ctx.count('studioTestDecisions', tests.length)
+  ctx.archive.addRedactedJson(
+    'studio-case-tests.json',
+    caseTests.map((d) => ({ orgId: d.org_id, projectId: d.project_id, project: d.title, id: d.id, test: d.test, decision: d.state, decidedAt: new Date(d.decided_at).toISOString(), version: d.project_version })),
+  )
+  ctx.count('studioCaseTests', caseTests.length)
   ctx.archive.addRedactedJson(
     'studio-releases.json',
     releases.map((r) => ({ orgId: r.org_id, projectId: r.project_id, package: r.package, version: r.version, forTests: r.for_tests, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),

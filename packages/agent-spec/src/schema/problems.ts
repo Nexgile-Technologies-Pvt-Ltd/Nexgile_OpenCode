@@ -23,6 +23,8 @@ export const MOST_PROBLEMS = 100
 
 export type PartResult<T> = { ok: true; value: T } | { ok: false; problems: Problem[] }
 
+const NO_PIN = 'An answer is pinned in a try in Studio, and never in a package: a release always asks.'
+
 /** Words that people bring from other formats, and what to write here. */
 const UNKNOWN_FIELD_HINTS: Record<string, string> = {
   $ref: 'Write the shape out here.',
@@ -43,6 +45,10 @@ const UNKNOWN_FIELD_HINTS: Record<string, string> = {
   depends_on: 'Write "after" for the steps before this one.',
   otherwise: 'It stands beside the "branches" of a step, or beside the "rows" of a table, and not inside one of them.',
   then: 'It stands beside the "steps" of "on_failure", or beside the "when" of a row in a table.',
+  pin: NO_PIN,
+  pins: NO_PIN,
+  pinned: NO_PIN,
+  pinData: NO_PIN,
 }
 
 const quoted = (values: readonly unknown[]) => values.map((value) => `"${String(value)}"`).join(', ')

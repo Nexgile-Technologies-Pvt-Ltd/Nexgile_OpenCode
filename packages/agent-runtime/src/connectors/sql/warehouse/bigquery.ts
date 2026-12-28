@@ -6,6 +6,7 @@
  * its time, and before it reads more than it may.
  */
 import { randomUUID } from 'node:crypto'
+import { HOST_OF_BIGQUERY } from '@nexgile/agent-connectors/secrets'
 import { bigQueryType, CHANGING_IN_BIGQUERY, MOST_SETS, type BigQueryField } from '@nexgile/agent-ontology/from-sql'
 import { googleAccess, GoogleAccessProblem, type GoogleAccess } from '../../../models/google-access.ts'
 import { type CallFailure, networkFailure } from '../../failure.ts'
@@ -180,7 +181,6 @@ export function openBigQuery(settings: Settings, secret: DatabaseSecret, signal:
   return bigQuery.account(signal).then(() => new WarehouseSession(bigQuery, own), (error: unknown) => { throw beforeAsking(error) })
 }
 
-export const HOST_OF_BIGQUERY = 'bigquery.googleapis.com'
 
 export class BigQuery implements Warehouse {
   readonly title = TITLE

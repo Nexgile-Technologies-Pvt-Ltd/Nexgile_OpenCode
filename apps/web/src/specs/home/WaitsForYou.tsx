@@ -3,7 +3,7 @@
  * **Show all** opens the whole list (`WaitsPage.tsx`); the agent goes through the lines one after the other when it is asked. When
  * nothing waits it says so in one line, with the last two things the person worked on.
  */
-import { useId, useRef } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
 import type { ProjectWaits } from '@nexgile/platform-client'
@@ -38,11 +38,13 @@ export interface WaitsForYouProps {
   now: number
   locale: string
   onOpen: WaitRowsProps['onOpen']
+  /** DFT-6: in how many places code and documents say different things, whomever they wait for, with the way to their list. */
+  inDocuments?: ReactNode
   /** Opens the agent with the question ready; null for who may not ask it. */
   onWalk: ((shown: number, from: Element | null) => void) | null
 }
 
-export function WaitsForYou({ waits, problem, onRetry, place, recents, puts, now, locale, onOpen, onWalk }: WaitsForYouProps) {
+export function WaitsForYou({ waits, problem, onRetry, place, recents, puts, now, locale, onOpen, onWalk, inDocuments }: WaitsForYouProps) {
   const { t } = useTranslation()
   const id = useId()
   const box = useRef<HTMLElement>(null)
@@ -116,6 +118,7 @@ export function WaitsForYou({ waits, problem, onRetry, place, recents, puts, now
       </div>
       {puts.problem && <div className="py-2"><SpecsProblemNotice problem={puts.problem} /></div>}
       {isRead && problem && <div className="py-2"><SpecsProblemNotice problem={problem} onRetry={onRetry} /></div>}
+      {isRead && inDocuments}
       {shown.length > 0 && onWalk && (
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3">
           <span className="text-label-sm text-foreground/70">{t('specs.project.waits.notSure')}</span>

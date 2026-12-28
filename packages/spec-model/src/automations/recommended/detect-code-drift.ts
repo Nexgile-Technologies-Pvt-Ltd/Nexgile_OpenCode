@@ -16,7 +16,7 @@ export const DETECT_CODE_DRIFT_ENTRY: RecommendedAutomationEntry = {
   version: 2,
   name: 'Detect code drift',
   description:
-    'On each push to the default branch that changes a file your documents link, the agent compares the change with those documents and writes down every place where the two now say different things. Each one waits for a person, who says which side is right. When you add it, a first run checks every design document with code links.',
+    'On each push to the default branch that changes a file your documents link, the agent compares the change with those documents and writes down every place where the two now say different things. Each one waits for a person, who says which side is right. It works together with the check of pull requests in the project\'s settings: that one looks before the code is merged, this one after it, and nothing is asked twice. When you add it, a first run checks every design document with code links.',
   skill: 'detect-code-drift',
   trigger: { type: 'code_push', branches: [], linkedFilesOnly: true },
   instructions: [

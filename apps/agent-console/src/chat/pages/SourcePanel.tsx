@@ -136,6 +136,8 @@ function OfBase({ area, base, name, version, places, changedAt, times }: { area:
   const { data, error } = useAnswer('knowledge_bases.document', { params: { area, base }, query: { name, ...(version !== null && { version }) } })
   if (error) return <Scrolls>{error instanceof ApiError && (error.code === 'not_found' || error.status === 403) ? <Notice>{t('chat.source.gone')}</Notice> : <ErrorNotice error={error} />}</Scrolls>
   if (!data) return <Scrolls><Waiting /></Scrolls>
+  // whoever changes documents of the base sees that it is there, and not what it says
+  if (data.texts === null) return <Scrolls><Notice>{t('chat.source.gone')}</Notice></Scrolls>
   const web = data.address === null ? null : onWeb(data.address)
   return (
     <Scrolls>

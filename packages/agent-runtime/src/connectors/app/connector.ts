@@ -256,6 +256,32 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }
   }
 
+  /** A list that a function puts together from more than one answer. */
+  async function listedByFunction(system: System, call: Asker, action: ActionDescription, given: Given, own: ObjectData['properties'], reading: Reading, most: number): ReturnType<typeof listed> {
+    const { value, at, notes } = await byFunction(system, call, action, given, own, 'read', false)
+    const { entries } = entriesIn(value, action.answer ?? {}, reading, given.run, system.name)
+    return { entries: entries.slice(0, most), at, notes, more: entries.length > most }
+  }
+
+  /** What the system says when it is asked for work of ours. */
+  async function lookedFor(system: System, call: Asker, { look }: ActionDescription, given: Given, own: ObjectData['properties']): Promise<Pick<Answered, 'value' | 'at' | 'notes'>> {
+    const { request, code, answer } = look!
+    if (request !== undefined) return asked(system, request, given, answer, { isRead: true })
+    const { app } = system.settings
+    const named = Object.hasOwn(functions, app.id) && Object.hasOwn(functions[app.id]!, code!) ? functions[app.id]![code!]! : null
+    if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${code}" for ${app.name}.`)
+    const notes = new Set<string>()
+    const at = now()
+    try {
+      const value = await named({ ...partsFor(system, call, given, own, notes), ask: readsOnly(system, given) })
+      return { value, at, notes: [...notes] }
+    } catch (error) {
+      // nobody knows, and that is no "it is not there"
+      if (error instanceof BadInput) throw badOf('read')(error.message)
+      throw error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${code}" of the catalogue expects.`) : error
+    }
+  }
+
   async function run(kind: 'read' | 'write', call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
     const operation = operationOf(kind, call.operation)
     const wanted = outputSchemaOf(call.outputSchema)
@@ -268,7 +294,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const early = new Set<string>()
         const given = await preparedFor(system, call, action.prepare, { input, run: values }, own, kind, early)
         if (isList(action)) {
-          const { entries, at, notes, more } = await listed(system, { ...reading, request: action.request, answer: action.answer }, given, ('limit' in operation && operation.limit) || PACKAGE_LIMITS.readRows)
+          const most = ('limit' in operation && operation.limit) || PACKAGE_LIMITS.readRows
+          const { entries, at, notes, more } = await (action.code === undefined ? listed(system, { ...reading, request: action.request, answer: action.answer }, given, most) : listedByFunction(system, call, action, given, own, reading, most))
           const whole = await withOwnFields(system, call, action, input, own, entries)
           const { output, notes: ofNumbers } = outputFrom(shape, whole.entries, system.name)
           return { kind: 'done', output, at: at.toISOString(), version: null, more, notes: [...early, ...notes, ...whole.notes, ...ofNumbers] }
@@ -364,9 +391,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         if (!action?.look || call.attemptId === null) return nothing
         const input = withCodes(action.codes, valuesOf(operation, action, call.input, badOf('read')))
         const values = runOf(call)
-        const { request, answer, mark } = action.look
+        const { answer, mark } = action.look
         const { own, reading, shape } = openedFor(action, wanted)
-        const { value, notes, at } = await asked(system, request, { input, run: values }, answer, { isRead: true })
+        const { value, notes, at } = await lookedFor(system, call, action, { input, run: values }, own)
         const { entries } = answer.list === undefined && !Array.isArray(value) ? { entries: valueAt(value, answer.value ?? [], values) === undefined ? [] : [entryIn(value, answer, reading, values)] } : entriesIn(value, answer, reading, values, system.name, (one) => mark === undefined || isOurs(one, mark, values))
         found = { times: entries.length }
         if (entries.length === 0) return nothing

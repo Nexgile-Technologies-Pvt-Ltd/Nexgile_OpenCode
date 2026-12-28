@@ -13,8 +13,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Cloud, FilePlus2, FileUp, FolderPlus, MousePointerClick, Pencil, RotateCw, Trash2, FolderInput } from 'lucide-react'
-import { KNOWLEDGE_FOLDER_MAX_DEPTH, type KnowledgeFile, type KnowledgeFileNeed, type KnowledgeSourceList, type KnowledgeTreeItem, type SpecProjectDetail } from '@nexgile/platform-client'
+import { Cloud, Copy, FilePlus2, FileUp, FolderInput, FolderPlus, MousePointerClick, Pencil, RotateCw, Trash2 } from 'lucide-react'
+import type { KnowledgeDeletion, KnowledgeFile, KnowledgeFileNeed, KnowledgeSourceList, KnowledgeTreeItem, SpecProjectDetail } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -30,26 +31,29 @@ import { DocumentFrame, InFrame } from '../editor/DocumentFrame'
 import { uncoverText } from '../editor/document-frame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, type KnowledgeAddress } from '../paths'
+import { asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
 import { seesLess } from '../permissions'
+import { saveDownload } from '../restricted/DownloadLink'
 import type { SpecsProblem } from '../specs-errors'
 import { useAnnouncement } from './announcements'
 import { isWithoutText } from './AddedFiles'
 import { canConnectPlaces } from './choose-model'
-import { folderDepth } from './folders-model'
+import { DeletedPages } from './DeletedPages'
+import { ancestorsOf, folderPath } from './folders-model'
 import { KnowledgeFileView, NoFile } from './KnowledgeFileView'
 import { AboutKnowledge, KnowledgeConnectPage, KnowledgeFolderPage, KnowledgeHome, KnowledgeSearchPage, KnowledgeSourcePage, type KnowledgeAdds, type KnowledgeWhere } from './KnowledgeMiddle'
 import type { KnowledgePreviewClient } from './KnowledgePreview'
-import { KnowledgeStrip } from './KnowledgeStrip'
+import { KnowledgeStrip, type StripNews } from './KnowledgeStrip'
 import { isFiltering, KnowledgeTree } from './KnowledgeTree'
 import { KnowledgeWindows, type KnowledgeWindow } from './KnowledgeWindows'
 import { canManageKnowledge, knowledgeProblem, stillWorking } from './model'
 import { KNOWLEDGE_OWNERS_FLAG } from './owner-model'
+import { PagesBelow } from './PagesBelow'
+import { countOf, countsWords, downloadProblem, standsIn, takesPage, treeProblem, withoutItself, wouldOpen } from './pages-model'
 import { canEraseKnowledge } from './removal-model'
-import type { TextHref } from './SearchHits'
 import { useCopies } from './SimilarFiles'
 import { canDecideKnowledge } from './sources-model'
-import { folderHere, itemOf, levelKey, openAt, placeInTree, type KnowledgeRow } from './tree-model'
+import { folderHere, itemOf, levelKey, openAt, placeInTree, refOf, rulesOf, type KnowledgeRow } from './tree-model'
 import { useAddedFiles, useArrivals } from './use-added-files'
 import { useCanAskForSources, useCanConnectPlaces } from './use-can-connect'
 import { useFileActions } from './useFileActions'
@@ -95,7 +99,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const hasOldSpecs = useFlag('specs.old_specs', orgId) && !isPart && !isGuest
   const withOwners = useFlag(KNOWLEDGE_OWNERS_FLAG, orgId)
   const mayErase = useFlag('specs.knowledge_removals', orgId) && canErase
-  const { headingRef, focusNext } = useMiddleHeading()
+  const { headingRef, focusNext, focusHere } = useMiddleHeading()
   const where: KnowledgeWhere = {
     client, orgId, orgSlug, projectId, projectKey, canManage, canConnect, canAsk, isGuest,
     canDecide: canDecideKnowledge({ projectRole: project.myRole }),
@@ -110,12 +114,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const place = useMemo(() => (fileId === null ? {} : knowledgePlaceOf(search)), [fileId, search])
   const isStart = fileId === null && !isDrawings && address.is === 'start'
   const start = knowledgePath(orgSlug, projectKey)
-  const hrefOf = useCallback<TextHref>((id, at) => knowledgeFilePath(orgSlug, projectKey, id, at), [orgSlug, projectKey])
-  // DOC-4: an address of a file from before it had a page
-  const movedTo = address.is === 'file' ? hrefOf(address.id) : null
-  useEffect(() => {
-    if (movedTo !== null) navigateShell(movedTo, { replace: true })
-  }, [movedTo])
+  const hrefOf = useCallback((id: string, at?: KnowledgePlace) => knowledgeFilePath(orgSlug, projectKey, id, at), [orgSlug, projectKey])
   const opened = isDrawings ? `drawings:${drawingId ?? ''}` : fileId ?? `${address.is}:${'id' in address ? address.id : 'text' in address ? address.text : ''}`
 
   // ── the files ───────────────────────────────────────────────────────────────
@@ -136,10 +135,19 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const drawnHere = drawn.status === 'ready' && (drawn.value.items.length > 0 || (drawn.value.enabled && drawn.value.mayEdit)) ? drawn.value : null
 
   const folderId = address.is === 'folder' ? address.id : null
+  // DOC-4: an address of a file from before it had a page. KNW-2: one of a folder that is a page by now
+  const pageId = address.is === 'file' ? address.id : folderId === null ? undefined : data.folders.find((f) => f.id === folderId)?.pageId
+  const movedTo = pageId === undefined ? null : hrefOf(pageId)
   useEffect(() => {
-    store.need('page', folderId === null ? [] : [levelKey('', folderId)])
+    if (movedTo !== null) navigateShell(movedTo, { replace: true })
+  }, [movedTo])
+  /** The folder that holds what is below the open page; undefined: it has none. */
+  const ownFolder = fileId === null ? undefined : data.folders.find((f) => f.pageId === fileId)?.id
+  const levelShown = folderId ?? ownFolder ?? null
+  useEffect(() => {
+    store.need('page', levelShown === null ? [] : [levelKey('', levelShown)])
     return () => store.need('page', [])
-  }, [store, folderId])
+  }, [store, levelShown])
   const openRow = useMemo(
     () => openAt(data, isDrawings ? { is: drawingId === null ? 'drawings' : 'drawing', id: drawingId ?? '' } : fileId === null ? address : { is: 'file', id: fileId }, detail?.file ?? null, projectId),
     [data, address, fileId, isDrawings, drawingId, detail, projectId],
@@ -152,6 +160,9 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const { announcement, setAnnouncement, announceNews } = useAnnouncement()
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [erased, setErased] = useState<string | null>(null)
+  const [news, setNews] = useState<StripNews | null>(null)
+  /** What is being done that takes a moment. */
+  const [working, setWorking] = useState<{ words: string; id: string } | null>(null)
   const [open, setOpen] = useState<KnowledgeWindow | null>(null)
   const followed = useMemo(() => (detail && !added.files.some((f) => f.id === detail.file.id) ? [...added.files, detail.file] : added.files), [added.files, detail])
   useArrivals(followed, announceNews)
@@ -172,16 +183,20 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     void reloadCopies()
   }, [followedKey, reloadCopies])
   const takeSources = useCallback((sources: KnowledgeSourceList) => store.takeSources(sources), [store])
-  // a window gives the focus back when it closes, so the page that it led to opens after it
+  // a window gives the focus back when it closes, so what it led to comes after it: another page, or a link in the text
   const after = useRef<(() => void) | null>(null)
-  const goAfterWindow = (path: string, options: { replace: boolean }) => {
-    const go = () => {
-      focusNext()
-      navigateShell(path, options)
-    }
-    if (open) after.current = go
+  // the message "deleted" was made while its window was open, and its button is pressed later
+  const isWindowOpen = useRef(false)
+  isWindowOpen.current = open !== null
+  const afterWindow = (go: () => void) => {
+    if (isWindowOpen.current) after.current = go
     else go()
   }
+  const goAfterWindow = (path: string, options: { replace: boolean }) =>
+    afterWindow(() => {
+      focusNext()
+      navigateShell(path, options)
+    })
   useEffect(() => {
     if (open) return
     after.current?.()
@@ -190,7 +205,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const leave = (from: string | null) => goAfterWindow(from === null ? start : knowledgeFolderPath(orgSlug, projectKey, from), { replace: true })
   const dropFiles = (fileIds: readonly string[]) => {
     added.drop(fileIds)
-    if (fileId !== null && fileIds.includes(fileId)) leave(here)
+    if (fileId !== null && fileIds.includes(fileId)) leave(detail ? standsIn(data.folders, detail.file) : null)
     refresh()
   }
   const putFile = (now: KnowledgeFile) => {
@@ -215,14 +230,14 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   })
   const { progress, leftOut, pick, choose } = uploads
   // on a phone the tree lies over the middle, where all of this is said
-  const isSaying = progress !== null || problem !== null || leftOut.problems.length > 0
+  const isSaying = progress !== null || problem !== null || leftOut.problems.length > 0 || news !== null || working !== null
   useEffect(() => {
     // after this drawing: the frame folds the tree in one of its own
     if (isSaying) queueMicrotask(uncoverText)
   }, [isSaying])
   const addsIn = (into: string | null): KnowledgeAdds => ({
     onAddFiles: () => choose(into),
-    onNewNote: () => setOpen({ is: 'newNote', folderId: into }),
+    onNewPage: () => setOpen({ is: 'newPage', under: into === null ? null : { folderId: into }, path: folderPath(data.folders, into) }),
     onNewFolder: () => setOpen({ is: 'newFolder', parentId: into }),
   })
   const adds = addsIn(here)
@@ -272,40 +287,130 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
       refresh()
     }
   }
-  const askDelete = (one: { id: string; name: string; documentId: string | null }) => {
+  // ── something with everything below it ──────────────────────────────────────
+  const isWorking = useRef(false)
+  /** One at a time: a second press while the first is on its way does nothing. */
+  const work = async (now: { words: string; id: string }, act: () => Promise<void>, said: (error: unknown) => SpecsProblem = treeProblem) => {
+    if (isWorking.current) return
+    isWorking.current = true
+    setWorking(now)
+    setProblem(null)
+    setNews(null)
+    try {
+      await act()
+    } catch (error) {
+      setProblem(said(error))
+      refresh()
+      // the button for it stood in the message that is gone
+      if (isFocusLost()) focusHere()
+    } finally {
+      isWorking.current = false
+      setWorking(null)
+    }
+  }
+  const tell = (now: StripNews) => {
+    setNews(now)
+    setAnnouncement(now.words)
+  }
+  const pathOf = (item: Pick<KnowledgeTreeItem, 'fileId' | 'folderId'>) => (item.fileId ? hrefOf(item.fileId) : knowledgeFolderPath(orgSlug, projectKey, item.folderId!))
+  const treePlace = { orgId, placeId: projectId }
+  const copy = (item: KnowledgeTreeItem, from: string | null) =>
+    work({ words: t('specs.knowledge.pages.copying', { name: item.name }), id: item.fileId ?? item.folderId! }, async () => {
+      const made = await client.call('specs.knowledge.tree.copy', { params: treePlace, body: { item: refOf(item), under: from === null ? null : { folderId: from }, after: refOf(item) } })
+      const below = withoutItself(made.item, made.counts)
+      const left = made.hidden + made.leftOut
+      tell({
+        words: [
+          countOf(below) === 0 ? t('specs.knowledge.pages.copied', { name: made.item.name }) : t('specs.knowledge.pages.copiedWith', { name: made.item.name, what: countsWords(t, below) }),
+          ...(left > 0 ? [t('specs.knowledge.pages.leftOut', { count: left })] : []),
+        ].join(' '),
+      })
+      refresh()
+      navigateShell(pathOf(made.item))
+    })
+  const download = () =>
+    void work(
+      { words: t('specs.knowledge.pages.downloading'), id: projectId },
+      () => saveDownload((tab) => tab.download('specs.archives.project', { params: { orgId, projectId }, query: { knowledge: 'true' } }), 'project.zip', client),
+      downloadProblem,
+    )
+  const write = (folder: string) =>
+    work({ words: t('specs.knowledge.folders.saving'), id: folder }, async () => {
+      const { file: page } = await client.call('specs.knowledge.tree.write', { params: { ...treePlace, folderId: folder }, body: {} })
+      focusNext()
+      refresh()
+      navigateShell(hrefOf(page.id), { replace: true })
+    })
+  const bringBack = async (deletion: KnowledgeDeletion, openToAll: boolean) => {
+    const { item, movedToTop, renamed } = await client.call('specs.knowledge.tree.restore', { params: { ...treePlace, deletionId: deletion.id }, body: { openToAll } })
+    tell({ words: [t('specs.knowledge.pages.restored', { name: item.name }), ...(movedToTop ? [t('specs.knowledge.pages.restoredToTop')] : []), ...(renamed > 0 ? [t('specs.knowledge.pages.restoredNames', { count: renamed })] : [])].join(' ') })
+    refresh()
+    goAfterWindow(pathOf(item), { replace: false })
+  }
+  const restore = (deletion: KnowledgeDeletion) =>
+    work({ words: t('specs.knowledge.pages.bringingBack', { name: deletion.name }), id: deletion.id }, async () => {
+      try {
+        await bringBack(deletion, false)
+      } catch (error) {
+        if (!wouldOpen(error)) throw error
+        setOpen({ is: 'openToAll', name: deletion.name, isBack: true, go: () => bringBack(deletion, true) })
+      }
+    })
+  /** Whether what is open goes with `item`. */
+  const isOpenIn = (item: KnowledgeTreeItem): boolean => {
+    const at = folderId ?? detail?.file.folderId ?? null
+    return (fileId !== null && item.fileId === fileId) || (item.folderId !== null && at !== null && (at === item.folderId || ancestorsOf(data.folders, at).includes(item.folderId)))
+  }
+  const onDeleted = (item: KnowledgeTreeItem, from: string | null, deletion: KnowledgeDeletion) => {
+    const below = withoutItself(item, deletion.counts)
+    tell({
+      words: countOf(below) === 0 ? t('specs.knowledge.pages.deletedAlone', { name: item.name }) : t('specs.knowledge.pages.deletedWith', { name: item.name, what: countsWords(t, below) }),
+      action: { label: t('specs.knowledge.pages.restore'), run: () => void restore(deletion) },
+    })
+    if (item.fileId) added.drop([item.fileId])
+    if (isOpenIn(item)) {
+      if (levelShown !== null) store.forget(levelShown)
+      leave(from)
+    }
+    refresh()
+  }
+  const askDelete = (item: KnowledgeTreeItem, from: string | null) => {
+    const { fileId: id, name } = item
     const erase = () => {
       setOpen(null)
-      void withFile(one.id, (whole) => actions.of(whole).onEraseAsk?.())
+      if (id !== null) void withFile(id, (whole) => actions.of(whole).onEraseAsk?.())
     }
-    setOpen({ is: 'deleteFile', file: one, ...(mayErase && one.documentId === null ? { onErase: erase } : {}) })
+    const onErase = mayErase && id !== null && item.kind === 'file' ? erase : undefined
+    // what a source brought is deleted here, and changed there
+    if (item.connected) setOpen({ is: 'deleteCopy', file: { id: id!, name }, onErase })
+    else setOpen({ is: 'delete', item, from, onErase })
   }
+  const newBelow = (item: Pick<KnowledgeTreeItem, 'fileId' | 'folderId' | 'name'>, from: string | null, onMade?: (page: Pick<KnowledgeFile, 'id' | 'name'>) => void) =>
+    setOpen({ is: 'newPage', under: refOf(item), path: [...folderPath(data.folders, from), item.name], ...(onMade ? { onMade } : {}) })
   const itemActions = (item: KnowledgeTreeItem, from: string | null): RowAction[] => {
     if (!canManage) return []
     const { fileId: id, folderId: into, name } = item
-    const remove = (run: () => void): RowAction => ({ id: 'delete', label: t('specs.knowledge.delete'), icon: Trash2, danger: true, apart: true, run })
-    // what a source brought is deleted here, and changed there
-    if (item.connected) return id === null ? [] : [remove(() => askDelete({ id, name, documentId: item.documentId }))]
+    const remove: RowAction = { id: 'delete', label: t('specs.knowledge.delete'), icon: Trash2, danger: true, apart: true, run: () => askDelete(item, from) }
+    if (item.connected) return id === null ? [] : [remove]
     const toAdd = into === null ? null : addsIn(into)
-    const isDeep = into !== null && folderDepth(data.folders, into) >= KNOWLEDGE_FOLDER_MAX_DEPTH
+    const rules = rulesOf(data.folders)
+    const canHold = (into !== null || item.kind === 'page') && takesPage(data.folders, { own: into, folderId: from })
     return [
-      ...(toAdd
-        ? [
-            { id: 'add-files', label: t('specs.knowledge.tree.add.files'), icon: FileUp, run: toAdd.onAddFiles },
-            { id: 'add-note', label: t('specs.knowledge.tree.add.note'), icon: FilePlus2, run: toAdd.onNewNote },
-            ...(isDeep ? [] : [{ id: 'add-folder', label: t('specs.knowledge.tree.add.folder'), icon: FolderPlus, run: toAdd.onNewFolder }]),
-          ]
-        : []),
+      ...(toAdd ? [{ id: 'add-files', label: t('specs.knowledge.tree.add.files'), icon: FileUp, run: toAdd.onAddFiles }] : []),
+      ...(canHold ? [{ id: 'add-page', label: t('specs.knowledge.tree.add.page'), icon: FilePlus2, run: () => newBelow(item, from) }] : []),
+      ...(toAdd && rules.refusesNewFolder(into) === null ? [{ id: 'add-folder', label: t('specs.knowledge.tree.add.folder'), icon: FolderPlus, run: toAdd.onNewFolder }] : []),
       ...(id !== null && item.needs === 'unread' ? [{ id: 'retry', label: t('specs.knowledge.page.retry'), icon: RotateCw, run: () => withFile(id, (whole) => actions.of(whole).onRetry()) }] : []),
-      { id: 'rename', label: t('specs.knowledge.folders.rename'), icon: Pencil, apart: toAdd !== null, run: () => setOpen(id === null ? { is: 'renameFolder', folder: { id: into!, name } } : { is: 'renameFile', file: { id, name, kind: item.kind === 'page' ? 'note' : 'file' } }) },
+      { id: 'rename', label: t('specs.knowledge.folders.rename'), icon: Pencil, apart: toAdd !== null || canHold, run: () => setOpen(id === null ? { is: 'renameFolder', folder: { id: into!, name } } : { is: 'renameFile', file: { id, name, kind: item.kind === 'page' ? 'note' : 'file' } }) },
       { id: 'move', label: t('specs.knowledge.folders.move'), icon: FolderInput, run: () => setOpen({ is: 'move', item, from }) },
-      remove(() => (id === null ? setOpen({ is: 'deleteFolder', folder: { id: into!, name } }) : askDelete({ id, name, documentId: item.documentId }))),
+      { id: 'copy', label: t('specs.knowledge.pages.copy'), icon: Copy, run: () => void copy(item, from) },
+      remove,
     ]
   }
   const rowActions = (row: KnowledgeRow, inFolder: string | null | undefined): RowAction[] => {
     if (row.node.kind !== 'item' && row.node.kind !== 'folder') return []
     const { item } = row.node
     const listed = list.found.state === 'ready' ? list.found.files.find((f) => f.id === item.fileId) : undefined
-    return itemActions(item, inFolder === undefined ? (listed?.folderId ?? null) : inFolder)
+    return itemActions(item, inFolder !== undefined ? inFolder : listed ? standsIn(data.folders, listed) : null)
   }
 
   // ── files dropped anywhere on the page ──────────────────────────────────────
@@ -369,6 +474,9 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
       if (file.open.state !== 'ready') return <NoFile open={file.open} name={itself?.item.name ?? null} orgSlug={orgSlug} projectKey={projectKey} headingRef={where.headingRef} onRetry={() => void file.reread()} />
       const { file: shown } = file.open.detail
       const own = actions.of(shown)
+      const item = itself?.item ?? itemOf(shown)
+      const from = standsIn(data.folders, shown)
+      const canHold = canManage && shown.projectId === projectId && takesPage(data.folders, { own: ownFolder ?? null, folderId: from })
       return (
         <KnowledgeFileView
           orgSlug={orgSlug}
@@ -379,13 +487,25 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           // one of the organisation is changed in its settings
           actions={shown.projectId === projectId ? own : { ...own, canManage: false }}
           place={place}
+          isPart={isPart}
           isMeetingAsked={asksForMeeting(search)}
           folders={data.folders}
           connections={connections}
           headingRef={where.headingRef}
           onRename={() => setOpen({ is: 'renameFile', file: shown })}
-          onMove={() => setOpen({ is: 'move', item: itself?.item ?? itemOf(shown), from: itself ? itself.inFolder : shown.folderId })}
-          onDelete={() => askDelete(shown)}
+          onMove={() => setOpen({ is: 'move', item, from })}
+          onCopy={() => void copy(item, from)}
+          onDelete={() => askDelete(item, from)}
+          onNewBelow={canHold ? (onMade) => newBelow(item, from, onMade) : null}
+          below={
+            <PagesBelow
+              where={where}
+              level={ownFolder === undefined ? undefined : data.levels.get(levelKey('', ownFolder))}
+              onMore={() => void store.more(levelKey('', ownFolder!))}
+              onNewPage={canHold ? () => newBelow(item, from) : null}
+              actionsOf={(one) => itemActions(one, ownFolder ?? null)}
+            />
+          }
         />
       )
     }
@@ -402,11 +522,14 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             folders={data.folders}
             isRead={data.state === 'ready'}
             level={data.levels.get(levelKey('', address.id))}
+            isWriting={working?.id === address.id}
             onMore={() => void store.more(levelKey('', address.id))}
             adds={adds}
+            onWrite={() => void write(address.id)}
             onRename={() => setOpen({ is: 'renameFolder', folder: { id: address.id, name: item.name } })}
             onMove={() => setOpen({ is: 'move', item, from: folder?.parentId ?? null })}
-            onDelete={() => setOpen({ is: 'deleteFolder', folder: { id: address.id, name: item.name } })}
+            onCopy={() => void copy(item, folder?.parentId ?? null)}
+            onDelete={() => askDelete(item, folder?.parentId ?? null)}
             actionsOf={(one) => itemActions(one, address.id)}
           />
         )
@@ -417,6 +540,8 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
         return <KnowledgeConnectPage where={where} sources={data.sources} onRead={takeSources} onFilesChanged={refresh} />
       case 'search':
         return <KnowledgeSearchPage where={where} text={address.text} search={passages.search} hrefOf={hrefOf} onAgain={passages.again} onClear={() => treeSearch.setOpen(false)} />
+      case 'deleted':
+        return <DeletedPages where={where} round={round} restoring={working?.id ?? null} onRestore={(deletion) => void restore(deletion)} onPurge={(deletion) => setOpen({ is: 'purge', deletion })} />
       default:
         return (
           <KnowledgeHome
@@ -433,6 +558,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             }}
             onAsk={takeSources}
             onAgain={() => void store.refresh()}
+            onDownload={download}
             adds={adds}
           />
         )
@@ -455,6 +581,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
       passagesHref={address.is === 'search' ? knowledgeSearchPath(orgSlug, projectKey, address.text) : null}
       found={list.found}
       onMoreFound={list.more}
+      onWouldOpen={(name, go) => setOpen({ is: 'openToAll', name, isBack: false, go })}
       onAgain={() => (isPart || isFiltering(treeSearch.filter) ? list.again() : void store.refresh())}
       // while there is none, "+" leads to the first one: no line for nothing
       drawings={drawnHere && (drawnHere.items.length > 0 || isDrawings) ? drawnHere.items : null}
@@ -463,7 +590,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
         canManage
           ? [
               { id: 'files', icon: FileUp, label: t('specs.knowledge.tree.add.files'), run: adds.onAddFiles },
-              { id: 'note', icon: FilePlus2, label: t('specs.knowledge.tree.add.note'), run: adds.onNewNote },
+              { id: 'page', icon: FilePlus2, label: t('specs.knowledge.tree.add.page'), run: adds.onNewPage },
               { id: 'folder', icon: FolderPlus, label: t('specs.knowledge.tree.add.folder'), run: adds.onNewFolder },
               ...(drawnHere?.enabled && drawnHere.mayEdit ? [{ id: 'drawing', icon: MousePointerClick, label: t('specs.drawings.title'), run: () => navigateShell(drawingsPath(orgSlug, projectKey)) }] : []),
               ...(canConnect ? [{ id: 'connect', icon: Cloud, label: t('specs.knowledge.tree.add.connect'), run: () => navigateShell(knowledgeConnectPath(orgSlug, projectKey)) }] : []),
@@ -501,7 +628,16 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
               erased={erased}
               hrefOf={({ id }) => knowledgeFilePath(orgSlug, projectKey, id)}
               onShow={({ id }) => navigateShell(knowledgeFilePath(orgSlug, projectKey, id))}
-              onSeen={() => added.set(NO_FILES)}
+              onSeen={() => {
+                added.set(NO_FILES)
+                focusHere()
+              }}
+              working={working?.words ?? null}
+              news={news}
+              onNewsSeen={() => {
+                setNews(null)
+                focusHere()
+              }}
             />
             {movedTo === null && middle()}
           </DocumentFrame>
@@ -522,13 +658,10 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             refresh()
             void file.reread()
           }}
-          onMade={(path) => goAfterWindow(path, { replace: false })}
-          onFileGone={({ id }) => dropFiles([id])}
-          onFolderGone={(id) => {
-            store.forget(id)
-            if (folderId === id) leave(data.folders.find((f) => f.id === id)?.parentId ?? null)
-            refresh()
-          }}
+          onMade={(path, take) => (take ? afterWindow(take) : goAfterWindow(path, { replace: false }))}
+          onCopyGone={({ id }) => dropFiles([id])}
+          onDeleted={onDeleted}
+          onNext={setOpen}
           onClose={() => setOpen(null)}
         />
       )}

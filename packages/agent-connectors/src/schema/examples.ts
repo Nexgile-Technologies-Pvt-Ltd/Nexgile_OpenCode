@@ -38,8 +38,8 @@ const ActionExampleSchema = z.strictObject({
   output: JsonSchema,
   /** For a function in `code`, which asks more than once: what it sends after the first request, and what comes back. */
   then: z.array(AskedSchema).min(1).optional(),
-  /** For `repeat: look`: what the system answers when it is asked for our mark. */
-  look: z.strictObject({ request: SentSchema, answer: wire, output: JsonSchema }).optional(),
+  /** For `repeat: look`: what the system answers when it is asked for our mark. A function in `code` can ask more than once: `then`. */
+  look: z.strictObject({ request: SentSchema, answer: wire, then: z.array(AskedSchema).min(1).optional(), output: JsonSchema }).optional(),
 })
 export type ActionExample = z.infer<typeof ActionExampleSchema>
 

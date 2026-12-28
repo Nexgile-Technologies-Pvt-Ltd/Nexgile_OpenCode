@@ -266,6 +266,7 @@ describe('the heading a text begins with', () => {
       doc: { content: 'block+' },
       heading: { group: 'block', content: 'text*', attrs: { level: { default: 1 } } },
       paragraph: { group: 'block', content: 'text*' },
+      frontMatter: { group: 'block', content: 'text*' },
       text: {},
     },
   })
@@ -285,6 +286,17 @@ describe('the heading a text begins with', () => {
     expect(place(false, heading('Requirements Document'), paragraph('Text'))).toBe(0)
     // somebody took the heading away, or made another one of it, while they wrote
     expect([place(true, paragraph('Text')), place(true, heading('Saved basket', 2)), place(true, paragraph())]).toEqual([0, 0, 0])
+  })
+
+  test('front matter is no part of the text: the name is what comes after it, and what belongs to the name stands below that', () => {
+    const front = schema.node('frontMatter', null, [schema.text('inclusion: always')])
+    expect(first(front, heading('How we test'), paragraph('Text'))).toBe('How we test')
+    expect(first(front, paragraph('Text'), heading('How we test'))).toBeNull()
+    expect(first(front)).toBeNull()
+    const place = (isInText: boolean, ...blocks: ReturnType<typeof heading>[]) => placeUnderTitle(schema.node('doc', null, blocks), isInText)
+    expect(place(true, front, heading('How we test'), paragraph('Text'))).toBe(front.nodeSize + 'How we test'.length + 2)
+    // where the page writes the name, it stands above the front matter too
+    expect([place(false, front, paragraph('Text')), place(true, front, paragraph('Text')), place(true, front)]).toEqual([0, 0, 0])
   })
 
   test('is not known while there is no text', () => {

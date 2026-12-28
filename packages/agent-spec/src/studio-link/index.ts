@@ -39,17 +39,19 @@
  */
 import { z } from 'zod'
 import { ID_PATTERN } from '../schema/text.ts'
+import { TryPins } from './pins.ts'
 import { StudioLinkRules } from './rules.ts'
 import { TablesWork } from './tables.ts'
 import { StudioLinkFile, TryChat, TRY_LIMITS } from './tries.ts'
 
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from './files.ts'
 export * from './rules.ts'
+export * from './pins.ts'
 export * from './tables.ts'
 export * from './tries.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: a chat with an agent. */
-export const STUDIO_LINK_VERSION = 5
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: a chat with an agent. */
+export const STUDIO_LINK_VERSION = 6
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -323,7 +325,7 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
     do: z.literal('try'), ...order, input: z.unknown(),
     /** `step`: one step alone, with `input` in place of what it gets in its workflow. Only a step with code of the package. From the number 4 on. */
     start: z.union([z.object({ workflow: Id }), z.object({ agent: Id }), z.object({ step: z.object({ workflow: Id, step: Id }) })]),
-    /** A message to the agent of `start`, which has to have `chat` in its file. `input` is empty then, and there is no `from`. From the number 5 on. */
+    /** A message to the agent of `start`, which has to have `chat` in its file. `input` is empty then, and there is no `from` and no `pins`. From the number 6 on. */
     chat: TryChat.optional(),
     /** The files of `input`, whose places are empty in it. A Runtime from before #2022 does not see them, and refuses the input. */
     files: z.array(StudioLinkFile).max(TRY_LIMITS.files).optional(),
@@ -331,6 +333,8 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
     model: Id.optional(),
     /** Begins at a step: what an earlier try of the same draft did before it is taken over. `input`: what this step gets in place of its own, and `files` are those of it. */
     from: z.object({ order: Uuid, step: Id, input: z.record(z.string(), z.unknown()).optional(), files: z.array(StudioLinkFile).max(TRY_LIMITS.files).optional() }).optional(),
+    /** Answers that stand there in place of a step or a system (`pins.ts`). From the number 5 on. */
+    pins: TryPins.optional(),
   }),
   /**
    * The tests of a draft (EVL-1), for the report that a release needs. `tests` null: all of them. `times`: how often each one runs. `locked`:

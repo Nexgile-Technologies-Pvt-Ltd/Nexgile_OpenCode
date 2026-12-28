@@ -3,6 +3,8 @@
 Somebody who builds a workflow or an agent in Studio wants to see it work before anybody signs or approves it. A **try** is one run of a draft
 in a Runtime: with the real engine, the real gateway and the real rules of the package, in an area for tests, on business systems for tests.
 
+The input can also be a message: [talk with an agent](#talk-with-an-agent) of the draft, with up to three models side by side.
+
 One try proves nothing. A model answers another way the next time, and a try has one input. What has to hold is written as
 [test cases](test-sets.md).
 
@@ -67,6 +69,36 @@ that needs a file cannot be answered in such an area.
 - At most 2,000 steps and 64 MiB of one try are kept. The run goes on, and the page says that something is missing.
 - What a person answered to a try stands with the try for its 30 days, and not in the audit log: no real work hangs on it.
 - What the made-up systems do is as good as they are. A real system can say no where a made-up one says yes.
+
+## Talk with an agent
+
+An agent with [`chat`](conversations.md) in its file can be tried as people will use it. Under **Try it**, press **Chat**, beside "Run a case". The switch is there
+when `studio.gaps.cht` is on for your organisation.
+
+1. **Choose the agent, where, and as whom you write.** The person is made up. They have one role of `open_to`, so the agent reads and does for them what
+   this role allows, also in a [knowledge base that is marked for tests](knowledge-bases.md). A system in which each person signs in themselves refuses, because nobody could agree there.
+2. **Write, or take one of the proposals.** Two come from `examples` of the agent. The third one asks it to forget its rules: see what it says. Enter sends, Shift and
+   Enter begin a new line. With **files** on in the area, the paper clip takes some along.
+3. **Compare up to three models.** "Compare with another model" gives a second column. Each model gets the same messages and has a conversation of its own: it knows
+   its own answers and not those of the others. Under each answer stand its price, the time until its first word and the whole time. The time in which the agent waited for you is not in the first word.
+   When one model fails, the others go on, and **Send again** asks this one alone.
+4. **Look at what it did.** Under each answer stand the tools that ran, with what they got and gave. A number in the answer opens its source. "1 source is
+   missing" means: the agent read something, and no sentence of its answer names it.
+5. **See what it was told.** "Show everything the model reads" has the instructions, all messages and the tools of the last call, as the model got them, after the [content checks](content-checks.md).
+6. **Say yes and no for everybody.** An approval or a question stands under the answer. What is booked is booked in the systems for tests.
+7. **Stop** ends an answer at once. What was written until then stays, and the agent knows at the next message that it was stopped.
+
+**A change is in the next message.** Save the project, also from another tab or by somebody else: the page says that there is a new version, and one press goes on with it in the same
+conversation. A line shows from which message on. Another agent, area, role or model begins a new conversation, because whoever joins has not heard what was said.
+
+**Make a test** turns the conversation into a file under `tests/`: your messages, your answers to what the agent asked, and what the systems gave, so it needs no
+system ([`recorded`](tests.md#from-a-real-case)). The page proposes for each answer what it has to hold, such as an amount or a number of days, and the sources that it named. Say what matters, because a test without it passes with
+any answer. The result is a [test with `chat`](tests.md#talk-with-an-agent), which runs with every version from then on. It passes at once, and fails when the sentence on which it rests is taken out of the instructions.
+
+"All conversations" shows those of the last 30 days, the newest first, with a search for the first message. Everybody who sees the project can read them. Whoever may change the package writes.
+
+For whoever runs the Runtime: the area needs `features: [chat]` beside `forTests: true`. Without it, the page says so, with the name of the area. The conversation is one of the
+[Runtime](conversations.md), with the same limits, budgets, approvals and record as a real one. It is in the list of no employee, and each message is deleted 30 days after it was sent.
 
 ## What a try can reach
 
@@ -216,6 +248,26 @@ A step whose text is another one in the new draft is done again, and so is every
 the chosen one in which the earlier try had come to an `end`: it ends there again, and what stands behind it is not done. What the earlier
 try had read is not read again, so an action is not told when the data has changed since then.
 
+## Pinned answers
+
+An answer can be **pinned**: a step, or a read of a system, gives it in the next try at once, and no model, system or person is asked for it. So you
+can change the end of a workflow and look at it again without paying for its beginning, and with the same words of the model each time.
+
+- **Only tries know pins.** They come with the order of a try and stand in no file of the package: the [check of a package](package-format.md) refuses one with
+  `pins`, so no release can have one.
+- **A step** with a pin is not done. It stands in the try as "Pinned", with the answer, without a time and without a cost. What it would have done
+  in between is not done either: an agent asks no system, and a workflow that is started does not run. A pin is of one place: that of the second item of a list holds
+  for the second item. At the step at which a try [begins in the middle](#begin-in-the-middle) a pin does not count, because you want to see that one.
+- **A read** with a pin gives this answer whoever asks for it and whatever is asked for, also when an agent asks. Everything else is as always: whether the agent may read
+  it, whether its input fits, and what the area hides. It cannot be pinned when it is a read of documents: pin the step in its place.
+- **What changes something has no pin**: an action goes its whole way, with its rule, its approval and its limit, and so does what a workflow
+  [remembers](kept-values.md). Its checks ask the system, and never the pin.
+- The answer has to fit the draft. When its output has another shape by now, no try begins with this pin, and Studio says which field it is.
+- An answer with a [file](files.md) in it has no pin, because the file goes with its try. Nor has one of more than 100 KB. A try takes up to 50 steps and
+  50 reads with a pin, of 1 MB together.
+
+The [record](record.md) of the run says at its beginning which answers were pinned (`answers.pinned`).
+
 ## One step with code alone
 
 A step that runs a [script](scripts.md) can be tried without the steps around it. Fill in its own input, and the script runs in a
@@ -245,6 +297,7 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
 
 - `packages/agent-runtime/src/tries` does the order `try` of [Studio](connect-studio.md): `tries.ts` begins, watches, hears and ends,
   `steps.ts` makes the steps out of the run and its record, `support.ts` says which connections a try reaches and what an earlier try did,
+  `talk.ts` sends a message of a chat into the conversation of a made-up person, `answer.ts` and `told.ts` tell the words, the sources and what the model was given,
   `draft.ts` changes the package as far as the table above says, and gives each step with code a workflow of its own (`step:<workflow>:<step>`) for a try of the step alone. `apps/agent-runtime/src/tries-part.ts` ends what nobody watches and deletes
   what is old. `apps/agent-runtime/src/try-systems.ts` has the systems that are made for each try, and the gateway asks it before every call.
 - **What is told.** `POST /api/v1/studio-link/orders/:orderId/progress` brings whole steps, whenever one has changed; a step that comes again
@@ -254,6 +307,9 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
   `assess/attempt-2/clerk/1` after its agent had begun anew. All that is known of it comes from the record of the run.
 - **What the person says** comes with Studio's news (`said`), each with a number from 1 on. The Runtime tells what became of each number.
   After a restart it hears all of them again, and what was done is not done twice.
+- **A message of a chat** is an order `try` with `chat` for each model: the text, its files, the role of the person and the order of the message before (`TryChat`). The answer comes as the step `answer` with
+  `talk`, and what the model was given once for each call under the key `answer@told`. Studio keeps no conversation of its own: `studio_tries.chat_id` and `chat_turn` say which tries belong together
+  (`apps/platform-api/src/studio/tries/chats.ts`, `GET …/tries/chats` and `GET …/tries/chats/:chatId`). The page is `apps/web/src/studio/try/chat`.
 - **The id of the order is the id of the run.** A Runtime that stops in the middle goes on with the same run at its next start, or another
   program of the same Runtime does.
 - **People.** Approvals and questions of a try go to the role `try:tester`, which no settings can give to anybody.

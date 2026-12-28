@@ -111,6 +111,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'step.retried':
     case 'steps.taken':
     case 'code.kept':
+    case 'answers.pinned':
     case 'model.called':
     case 'action.looked_for':
     case 'approval.asked':

@@ -65,6 +65,8 @@ export interface AgentRequestInput {
   model?: string
   /** For a helper: the labels that the models of the agent that asks it need. What it reads goes to its helper too. */
   modelLabels?: readonly string[]
+  /** `ActionRequest.pinned`, for the agent and its helpers. */
+  pinned?: Readonly<Record<string, Json>>
 }
 
 export interface AgentRequestOptions {
@@ -105,6 +107,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     about,
     observationIds: input.observationIds,
     ...(input.seenBy && { seenBy: input.seenBy }),
+    ...(input.pinned && { pinned: input.pinned }),
     hasDecisions: Object.values(pkg.reads).some((read) => useOf(read) === 'decide'),
     documents: [],
     files: filesOf(agent.input, input.input),

@@ -1072,6 +1072,8 @@ export const KnowledgeListQuery = PageQuery.extend({
   owner: z.literal('none').optional(),
   /** KNW-1: only the files that need somebody for this reason. */
   needs: KnowledgeFileNeed.optional(),
+  /** KNW-2: only pages (`note`), or only files. */
+  kind: z.enum(['note', 'file']).optional(),
   /** SRC-8: only the files of this source: one of the place's own, or in a project one that is shared with it. */
   sourceId: Id.optional(),
 })

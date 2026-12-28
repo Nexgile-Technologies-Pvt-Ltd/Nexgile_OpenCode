@@ -27,8 +27,10 @@ itself, and beside it the outline (one entry per heading; choosing one puts the 
 
 ### The page on the new screens
 
-With the new screens (the switch `specs.new_screens`, plan #1848) a spec, its contracts, its plan and what it touches are shown in a
-page of three parts beside the project's menu. The page itself does not scroll, each part does (`editor/DocumentFrame.tsx`):
+With the new screens (the switch `specs.new_screens`, plan #1848) every document is shown in a page of three parts beside the project's
+menu: a spec with its contracts, its plan and what it touches, a feature, a design, a component of the design, a product or steering
+document, a skill, and a page of the knowledge. The bar, the tree, the tabs and the first line of the text stand at the same place for
+all of them. The page itself does not scroll, each part does (`editor/DocumentFrame.tsx`):
 
 - **The tree**: everything written in the project, down to each requirement, with the document that is open marked, and the search above it
   ([The tree beside a document](spec-folders.md#the-tree-beside-a-document)).
@@ -47,6 +49,24 @@ tree folds by itself, under 860 the panel too: both then open over the text, and
 
 F6 goes from the tree to the text to the panel and round, Shift+F6 back. Alt+J opens and closes the agent, and Escape closes what lies
 over the text. Paper gets the text and nothing else.
+
+### What there is to know of a document, in one line
+
+A feature, a design, a product document and a skill have one line under their name, such as "2 open specs change it · In Release 3 ·
+Olivia looks after it" (`editor/FactsLine.tsx`). A press opens it: every fact with its links and its buttons, such as **Change** for who
+looks after it. A second press closes it. What there is nothing to say about is not in the line, and a document of which nothing is known
+has none. Whoever may only read sees the same line without the buttons.
+
+| Document | What the line says |
+|---|---|
+| **Feature** | its state while it is retired, where it is live, the open specs that change it, the releases it is in, [how it works inside](features.md#how-a-feature-works-inside), who looks after it, its places in the code, what is not decided, its rules |
+| **Design** | the feature it belongs to, or how it works inside; [what must not be touched](oddities.md#do-not-touch) in its code; who looks after it, its places in the code, what is not decided |
+| **Product or steering document** | when the agent reads it, what is not decided |
+| **Skill** | what it is for, and that a newer version of the organisation's skill waits |
+
+The fields themselves, such as the front matter of a product document or the category of a skill, are under **Connections**, and what was
+written in the front matter by hand can be read there as text. The places in the code are there too, in the section **Code**: those that are gone
+first, ten at a time. A check that is running, or that failed, is a line in that section.
 
 ### The four tabs beside the text
 

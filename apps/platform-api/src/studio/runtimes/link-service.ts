@@ -11,6 +11,8 @@
  *   try, another list of releases, other rules of the units, or a new version of the organisation's content rules. Each look reads the key again, so a key that is taken back ends a question that is open.
  * - **Numbers** take the place of those of the same day, so a Runtime that was away for days sends all of them, as often as it likes. Those of
  *   each agent too, and the list of an area's agents takes the place of the one before (agents.ts).
+ * - **A test out of a real case** (`cases`, QUA-3) becomes a proposal for the project of its package, where a person takes it over
+ *   (../case-tests). The same one can come again.
  *
  * - **The test Runtime of ours** (ours.ts, STU-10) hears in the same way of the drafts that other organisations try in it, and answers them.
  *
@@ -20,7 +22,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, studioLinkSignedText, takesOrder,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type TryProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type TryProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -32,6 +34,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { hashOfCode } from '../../signed-link/pairing.ts'
 import { isPublicKey, problemOf, signedBy } from '../../signed-link/signatures.ts'
 import { LinkSignals } from '../../signed-link/signals.ts'
+import { keepCase, titleOf } from '../case-tests/service.ts'
 import { readFiles } from '../projects/store.ts'
 import type { ContentRulesForRuntimes } from '../content-rules/for-runtimes.ts'
 import { packageReading } from '../reading/index.ts'
@@ -84,6 +87,8 @@ export interface StudioLinkDeps {
   rules?: RulesForRuntimes
   /** The versions of the organisation's content rules. Left out: there are none. */
   contentRules?: ContentRulesForRuntimes
+  /** Whether the organisation takes tests out of real cases (`studio.gaps.qua`). Left out: none does. */
+  takesCases?(orgId: string): boolean
   /** What becomes of the answers to each kind of order. Those of a kind that is left out are stored as they came. */
   keepers: OrderKeepers
   metrics?: { asked(result: 'news' | 'nothing'): void; refused(reason: string): void; answered(kind: string, result: string): void }
@@ -425,6 +430,23 @@ export class StudioLinkService {
     )
     if (leftOut > 0) this.deps.logger.warn('A Runtime told of more agents than Studio keeps', { event: 'studio.link.agents_left_out', org_id: me.orgId, runtime_id: me.runtimeId, lines: leftOut })
     return leftOut > 0 ? { leftOut } : {}
+  }
+
+  /** A test out of a real case, as a proposal for the project of its package. */
+  async cases(me: SignedIn, sent: StudioLinkCase): Promise<StudioLinkCaseTaken> {
+    const { auditSink: audit, db, logger, now, places, takesCases } = this.deps
+    if (!takesCases?.(me.orgId)) throw new ApiError('feature_disabled', 'Studio takes no tests out of real cases for now.', { details: { flag: 'studio.gaps.qua' } })
+    const title = await places.hold({ orgId: me.orgId, userId: null }, () => titleOf(sent))
+    const problem = await db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return keepCase({ audit, now }, tx, me.runtimeId, sent, title)
+      },
+      { name: 'studio.link.cases' },
+    )
+    logger.info('A Runtime sent a test out of a real case', { event: 'studio.link.case', org_id: me.orgId, runtime_id: me.runtimeId, result: problem ?? 'kept' })
+    return { problem }
   }
 
   // ── orders and releases ────────────────────────────────────────────────────

@@ -28,11 +28,11 @@ let n = 0
 const tries = (rest = '', project = projectId, orgId = A) => `/api/v1/orgs/${orgId}/studio/projects/${project}/tries${rest}`
 const refusal = (sent: { status: number; body: any }) => [sent.status, sent.body?.error?.code, sent.body?.error?.details?.reason ?? sent.body?.error?.details?.limit ?? sent.body?.error?.details?.flag ?? sent.body?.error?.details?.[0]?.path ?? null]
 
-async function connected(link = 5, orgId = A, who: Person = c.members.A.admin): Promise<MadeUpRuntime> {
+async function connected(link = 6, orgId = A, who: Person = c.members.A.admin): Promise<MadeUpRuntime> {
   const { pairing } = StudioRuntimeMade.parse((await w.call(who, 'POST', `/api/v1/orgs/${orgId}/studio/runtimes`, { name: `Plant ${++n}` })).body)
   const made = new MadeUpRuntime(w, w.clock)
   made.link = link
-  made.areas = link < 5 ? [REAL_AREA, TEST_AREA] : [REAL_AREA, CHAT_AREA, { ...CHAT_AREA, id: 'without', chat: false }, { ...CHAT_AREA, id: 'second' }]
+  made.areas = link < 6 ? [REAL_AREA, TEST_AREA] : [REAL_AREA, CHAT_AREA, { ...CHAT_AREA, id: 'without', chat: false }, { ...CHAT_AREA, id: 'second' }]
   expect((await made.pair(pairing.code, {}, `10.9.0.${n}`)).status).toBe(200)
   await made.news()
   return made
@@ -150,7 +150,7 @@ describe('a message', () => {
     const first = await said({ text: 'Can I send it back?', as: AS }, { models: ['main', 'small'] })
     expect(first.map(({ model, group, chat }) => [model, group === first[0]!.id, chat])).toEqual([['main', true, { id: first[0]!.id, turn: 1 }], ['small', true, { id: first[0]!.id, turn: 1 }]])
     const [toMain, toSmall] = await orders()
-    expect(toMain).toMatchObject({ id: first[0]!.id, link: 5, start: { agent: 'desk' }, input: {}, model: 'main' })
+    expect(toMain).toMatchObject({ id: first[0]!.id, link: 6, start: { agent: 'desk' }, input: {}, model: 'main' })
     expect(toMain!.chat).toEqual({ text: 'Can I send it back?', as: AS })
     expect(toSmall!.chat).toEqual(toMain!.chat)
     await answered(...first)

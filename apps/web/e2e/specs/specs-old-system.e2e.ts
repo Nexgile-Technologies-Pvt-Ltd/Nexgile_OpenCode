@@ -182,7 +182,11 @@ test('OLD-1: from the first visit to the question what sorting costs, by keyboar
   await openShown(viewer, team, url, card(viewer, 'read'))
   await expect(next(viewer, 'sort start')).toContainText(w('next.reader'))
   await expect(next(viewer).getByRole('button')).toHaveCount(0)
-  await expect(viewer.locator('[data-page-bar-menu]')).toHaveCount(0)
+  // the menu has the agent for everybody, and nothing of the system for a reader
+  await viewer.locator('[data-page-bar-menu]').click()
+  await expect(viewer.locator('[data-bar-entry="agent"]')).toBeVisible()
+  for (const entry of ['auto', 'edit', 'new', 'delete']) await expect(viewer.locator(`[data-bar-entry="${entry}"]`)).toHaveCount(0)
+  await viewer.keyboard.press('Escape')
   await card(viewer, 'sort').click()
   await expect(work(viewer, 'sort')).toContainText('159')
   for (const button of ['[data-code-sort-start]', '[data-code-sort-stop]', '[data-piece-decide]']) await expect(viewer.locator(button)).toHaveCount(0)

@@ -35,6 +35,19 @@ describe('wordExchange', () => {
     }
   });
 
+  test('two words of which one is bold become one; what stands between them is never lost', () => {
+    const cover = wordExchange([pair('insurance policy', 'cover')]);
+    for (const [before, after] of [
+      ['The **insurance** policy ends.', 'The **cover** ends.'],
+      ['An insurance *policy* ends.', 'A *cover* ends.'],
+      ['The **insurance policy** ends.', 'The **cover** ends.'],
+      ['The ***insurance* policy** ends.', 'The ***cover*** ends.'],
+      ['The [insurance *policy*](https://example.test/policy) ends.', 'The [*cover*](https://example.test/policy) ends.'],
+    ] as const) expect(cover(before)).toMatchObject({ text: after, left: 0 });
+    // code between them: these are not the two words. A tag, and one word that begins what the other one ends: they stay
+    for (const [text, left] of [['The insurance `old` policy ends.', 0], ['The insurance <b>policy</b> ends.', 1], ['The *insurance* **policy** ends.', 1]] as const) expect(cover(text)).toMatchObject({ text, places: [], left });
+  });
+
   test('what stands in a quotation, in code, in an id, in the name of a value or in a name stays, and is counted', () => {
     for (const text of ['The letter says "the policy ends today".', 'The letter says “your policy”.', 'Der Brief sagt „the policy“.', 'The field `policy` is empty.', 'REQ-POLICY-001', 'After {Policy limit} days it ends.', 'The Policy Act 2009 holds.']) {
       expect(policy(text)).toMatchObject({ text, places: [] });
@@ -116,9 +129,9 @@ describe('pairProblem', () => {
     expect(pairProblem([pair('...', 'contract')])).toEqual({ index: 0, problem: 'no_words' });
     expect(pairProblem([pair('policy', '—')])).toEqual({ index: 0, problem: 'no_words' });
     expect(pairProblem([pair('policy', ' policy')])).toEqual({ index: 0, problem: 'same' });
+    // a rule with other capitals is the same rule everywhere: nothing would change
+    expect(pairProblem([pair('iban', 'IBAN')])).toEqual({ index: 0, problem: 'same' });
     expect(pairProblem([pair('policy', 'contract'), pair('Policy', 'agreement')])).toEqual({ index: 1, problem: 'twice' });
-    // other capitals are another word to write
-    expect(pairProblem([pair('Policy', 'policy')])).toBeNull();
   });
 });
 

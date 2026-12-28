@@ -33,8 +33,12 @@ interface ReadLevel {
   items: KnowledgeTreeItem[]
   nextCursor: string | null
   place: KnowledgePlaceState | null
+  hidden: number
   noPages: TreeLevel['noPages']
 }
+
+/** What came of a move: why the server refused it, or the folder that it went into (null: the top). */
+export type MoveAnswer = { refused: unknown } | { folderId: string | null }
 
 const TOP = levelKey(OURS, null)
 const NOTHING: KnowledgeTreeData = { state: 'loading', error: null, levels: new Map(), place: null, folders: [], sources: null }
@@ -103,6 +107,7 @@ export class KnowledgeTreeStore {
     const items: KnowledgeTreeItem[] = []
     let cursor = from
     let place: KnowledgePlaceState | null = null
+    let hidden = 0
     let noPages: TreeLevel['noPages'] = null
     do {
       const page = await this.client.call('specs.knowledge.tree.level', {
@@ -111,10 +116,10 @@ export class KnowledgeTreeStore {
       })
       items.push(...notThere(items, page.items))
       place ??= page.place
-      noPages = page.noPages
+      ;({ hidden, noPages } = page)
       cursor = page.nextCursor
     } while (cursor !== null && items.length < atLeast)
-    return { items, nextCursor: cursor, place, noPages }
+    return { items, nextCursor: cursor, place, hidden, noPages }
   }
 
   /** A level that was opened now. The first of all comes with the refresh that a page begins with. */
@@ -123,8 +128,8 @@ export class KnowledgeTreeStore {
     this.asked.add(key)
     const { turn } = this
     try {
-      const { items, nextCursor, noPages } = await this.read(key, 0)
-      if (this.isStill(turn)) this.setLevel(key, { items, nextCursor, noPages, state: 'ready' })
+      const level = await this.read(key, 0)
+      if (this.isStill(turn)) this.setLevel(key, levelOf(level))
     } catch (error) {
       if (!this.isStill(turn)) return
       this.setLevel(key, levelWithout(error))
@@ -144,7 +149,7 @@ export class KnowledgeTreeStore {
     try {
       const next = await this.read(key, 0, level.nextCursor)
       if (!this.isStill(turn)) return
-      this.setLevel(key, { items: [...level.items, ...notThere(level.items, next.items)], nextCursor: next.nextCursor, noPages: next.noPages, state: 'ready' })
+      this.setLevel(key, levelOf({ ...next, items: [...level.items, ...notThere(level.items, next.items)] }))
     } catch {
       if (this.isStill(turn)) this.setLevel(key, { ...level, state: 'failed' })
     }
@@ -225,7 +230,7 @@ export class KnowledgeTreeStore {
     const shown = new Set(this.shown())
     const levels = new Map([...this.data.levels].filter(([key]) => !isAll || shown.has(key)))
     for (const [key, level] of read) {
-      if ('items' in level) levels.set(key, { items: level.items, nextCursor: level.nextCursor, noPages: level.noPages, state: 'ready' })
+      if ('items' in level) levels.set(key, levelOf(level))
       else if (codeOf(level.error) === 'not_found' || !levels.has(key)) levels.set(key, levelWithout(level.error))
     }
     const top = read.get(TOP)
@@ -240,26 +245,26 @@ export class KnowledgeTreeStore {
     this.set({ sources })
   }
 
-  /** Moves a file or folder. Answers why the server refused, or null. */
-  async move(move: PlannedMove): Promise<unknown> {
+  /** Moves something with everything below it. */
+  async move(move: PlannedMove): Promise<MoveAnswer> {
     this.turn += 1
     this.moving += 1
     this.set({ levels: applyMove(this.data.levels, move) })
-    const send = async (): Promise<unknown> => {
+    const send = async (): Promise<MoveAnswer> => {
       try {
-        await this.client.call('specs.knowledge.tree.move', { params: { orgId: this.orgId, placeId: this.projectId }, body: move.body })
-        return null
-      } catch (error) {
-        return error
+        const { folderId } = await this.client.call('specs.knowledge.tree.move', { params: { orgId: this.orgId, placeId: this.projectId }, body: move.body })
+        return { folderId }
+      } catch (refused) {
+        return { refused }
       }
     }
     const sent = this.lastMove.then(send)
     this.lastMove = sent
-    const refused = await sent
+    const answer = await sent
     this.turn += 1
     this.moving -= 1
     if (this.moving === 0) await this.refresh()
-    return refused
+    return answer
   }
 }
 
@@ -269,8 +274,10 @@ function notThere(items: readonly KnowledgeTreeItem[], more: readonly KnowledgeT
   return more.filter((item) => !had.has(item.fileId ?? item.folderId))
 }
 
+const levelOf = ({ items, nextCursor, hidden, noPages }: Omit<ReadLevel, 'place'>): TreeLevel => ({ items, nextCursor, hidden, noPages, state: 'ready' })
+
 /** What stands for a level that could not be read: its folder is gone, or it is asked for again. */
-const levelWithout = (error: unknown): TreeLevel => ({ items: [], nextCursor: null, noPages: null, state: codeOf(error) === 'not_found' ? 'gone' : 'failed' })
+const levelWithout = (error: unknown): TreeLevel => ({ items: [], nextCursor: null, hidden: 0, noPages: null, state: codeOf(error) === 'not_found' ? 'gone' : 'failed' })
 
 const stores = new Map<string, KnowledgeTreeStore>()
 // what one person saw is not shown to the next one

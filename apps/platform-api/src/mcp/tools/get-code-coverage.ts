@@ -196,7 +196,8 @@ export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (d
   const on = !coverage.paused && deps.app.flags.isEnabled(NEW_CODE_FLAG, { orgId: found.org.id, userId: ctx.principal.userId })
   const readable = new Set(coverage.repositories.map((r) => r.repositoryId))
   const newCode = on ? newCodeOut(await inOrg(deps, ctx, found.org, 'get_code_coverage', (tx) => newCodeView(tx, found.hit.id, true)), readable) : undefined
-  const url = `${projectUrl(deps, found.org.slug, found.hit.key)}/design`
+  // MAP-2: as documents, not as a map: the coverage stands there
+  const url = `${projectUrl(deps, found.org.slug, found.hit.key)}/design?view=text`
   const rules = deps.app.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: found.org.id, userId: ctx.principal.userId })
     ? await inOrg(deps, ctx, found.org, 'get_code_coverage', (tx) => markedRules(tx, found.hit.id, new Date(deps.app.now())))
     : null

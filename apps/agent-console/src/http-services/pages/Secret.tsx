@@ -9,16 +9,16 @@ import { Field } from '../../ui/PageField.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { momentIn } from '../../ui/time.ts'
 import type { SecretPart } from '../form.ts'
-import { partWords } from '../words.ts'
+import { type FormWords, OF_SERVICE } from '../words.ts'
 import { LongText, WHOLE_ROW } from './Fields.tsx'
 
 /** Cells of the rows of a form. */
-export function SecretFields({ parts, given, change, wrong }: { parts: readonly SecretPart[]; given: Readonly<Record<string, string>>; change(name: string, value: string): void; wrong: ReadonlyMap<string, ReactNode> }) {
+export function SecretFields({ parts, given, change, wrong, words = OF_SERVICE }: { parts: readonly SecretPart[]; words?: FormWords; given: Readonly<Record<string, string>>; change(name: string, value: string): void; wrong: ReadonlyMap<string, ReactNode> }) {
   const { t } = useTexts()
   return (
     <>
       {parts.map((part, index) => {
-        const { label, hint } = partWords(part)
+        const { label, hint } = words.part(part)
         const name = label ? t(label) : visible(part.name)
         const error = wrong.get(`secret.${part.name}`) ?? (index === 0 ? wrong.get('secret') : undefined) ?? null
         const value = given[part.name] ?? ''
@@ -41,9 +41,9 @@ export function SecretFields({ parts, given, change, wrong }: { parts: readonly 
 }
 
 /** It is there. The dots are as many for every secret. */
-export function Kept({ parts, replace }: { parts: readonly SecretPart[] | null; replace: (() => void) | null }) {
+export function Kept({ parts, replace, words = OF_SERVICE }: { parts: readonly SecretPart[] | null; replace: (() => void) | null; words?: FormWords }) {
   const { t, language } = useTexts()
-  const names = (parts ?? []).filter(({ isRequired }) => isRequired).map((part) => partWords(part).label).filter((label) => label !== null).map((label) => t(label))
+  const names = (parts ?? []).filter(({ isRequired }) => isRequired).map((part) => words.part(part).label).filter((label) => label !== null).map((label) => t(label))
   return (
     <div>
       <p className="mb-1 text-label font-medium">{t('connect.part.label', { part: names.length === 0 ? t('connect.secret') : new Intl.ListFormat(language).format(names) })}</p>

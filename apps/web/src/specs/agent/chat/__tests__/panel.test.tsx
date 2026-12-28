@@ -837,6 +837,33 @@ describe('AGT-3.2: skills', () => {
     for (const bit of ['data-chat-skill-suggestions', 'aria-autocomplete', 'data-chat-skill-hint']) expect(offChosen).not.toContain(bit)
   })
 
+  test('#1854: in a chat that is under way the box and Cancel have a place of their own; a new chat, the Agent page and the screens of before keep theirs', () => {
+    const progress = { steps: {}, onRead: () => {}, onGoOn: () => {}, connectingAgain: false } as unknown as NonNullable<AskAgentViewProps['progress']>
+    const written = { ...offer(), progress }
+    const messages = [question, answer({ status: 'streaming', finishedAt: null })]
+    const docked = view({ messages }, written)
+    const [before, dock] = docked.split('data-chat-dock=""')
+    expect(dock).toBeDefined()
+    // Cancel, what the question is about and the box, in this order
+    const parts = ['data-chat-streaming=""', 'data-chat-cancel=""', 'data-chat-form=""', 'data-chat-question=""']
+    expect(parts.map((part) => dock!.indexOf(part))).toEqual(parts.map((part) => dock!.indexOf(part)).sort((a, b) => a - b))
+    for (const part of parts) expect([before!.includes(part), dock!.includes(part)]).toEqual([false, true])
+    // while it answers nothing is suggested; after it the skills stand in the chat, over the box
+    expect(docked).not.toContain('data-chat-skill-suggestions')
+    const done = view({ messages: messages.map((m) => ({ ...m, status: 'done' as const })) }, written)
+    expect(done.indexOf('data-chat-skill-suggestions=""')).toBeGreaterThan(0)
+    expect(done.indexOf('data-chat-skill-suggestions=""')).toBeLessThan(done.indexOf('data-chat-dock=""'))
+    // what everybody read before the first question is there for a screen reader, and what is wrong for everybody
+    expect(done).toMatch(/class="sr-only" data-chat-hint=""/)
+    expect(done).toMatch(/<label for="[^"]+" class="sr-only"/)
+    expect(view({ messages, draft: 'x'.repeat(3200) }, written)).not.toMatch(/class="sr-only" data-chat-hint=""/)
+    expect(view({ messages, draft: 'x'.repeat(3199) }, written)).toMatch(/class="sr-only" data-chat-hint=""/)
+    // the words of the buttons that are pictures only
+    for (const words of ['@ Add item', 'Attach files']) expect(view({ messages }, { ...written, onOpenPicker: () => {}, onAddFiles: () => {} })).toContain(`title="${words}"`)
+    const elsewhere: Parameters<typeof view>[] = [[{ messages: [] }, written], [{ messages }, offer()], [{ messages }, { ...written, layout: 'split' }], [{ messages }, { ...written, setup: 'Connect a model' }]]
+    for (const [state, over] of elsewhere) expect(view(state, over)).not.toContain('data-chat-dock')
+  })
+
   test('a question names the skill it chose; an ended answer the skills it used, a deleted one marked; a streaming one none yet', () => {
     const skills = [
       { id: review.id, name: review.name, title: review.title, deleted: false },

@@ -118,6 +118,13 @@ export class Systems {
     return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [], ...(used && { used }) }
   }
 
+  /** What stands in a try in place of the answer of a system: nothing is called. It comes from outside like every answer, so it is looked at like one. */
+  async pinned(asking: Asking, tool: PreparedRead, output: Json): Promise<Seen> {
+    const fits = fitData(tool.output, output)
+    if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The pinned answer has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
+    return { kind: 'done', output: fits.value, shown: await this.shown(asking, fits.value), version: null, at: this.parts.clock.now().toISOString(), notes: [], documents: [] }
+  }
+
   /**
    * One document as it is now, without its text: null when it is not there, or this person may not read it. It is a call as any other one, so
    * what stands around the calls sees it as a read of this one document.

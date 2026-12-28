@@ -7,7 +7,7 @@ import type { OldSystem, OldSystemNext, OldSystemStepName } from '@nexgile/platf
 import { AlertCard } from '../components/AlertCard'
 import { SENTENCE_LIMIT } from '../components/piece-text'
 import { usd } from '../recovery/model'
-import { AUTO_ERROR_KEYS, reasonWords, STEP_KEYS, stepOf } from './model'
+import { AUTO_ERROR_KEYS, isToPublish, reasonWords, STEP_KEYS, stepOf } from './model'
 
 const NEXT_KEYS = {
   sort: {
@@ -103,6 +103,14 @@ export function NextStep({ system, mayStart, mayBudget, acceptHref, onGo, onShow
     )
   }
   const going = steps.find((s) => s.state === 'going')
+  if (!waits && !going && steps.every((s) => s.state !== 'unavailable') && isToPublish(system)) {
+    return (
+      <div className="flex min-w-0 flex-col gap-1.5" data-old-next="publish">
+        <AlertCard kind="question" title={t('specs.oldSystem.next.publish.title')} text={t('specs.oldSystem.next.publish.text')} main={{ label: t('specs.oldSystem.next.show'), onPress: () => onShow('publish') }} />
+        {autoLine}
+      </div>
+    )
+  }
   return (
     <div className="flex min-w-0 flex-col gap-1" data-old-next={waits ? `${waits.step} waits` : going ? `${going.step} going` : 'nothing'}>
       <p role="status" className="text-label-sm">{waits ? t('specs.oldSystem.next.waitsReader', { step: t(STEP_KEYS[waits.step]) }) : going ? t('specs.oldSystem.next.going', { step: t(STEP_KEYS[going.step]) }) : t(steps.some((s) => s.state === 'unavailable') ? 'specs.oldSystem.next.unknown' : 'specs.oldSystem.next.nothing')}</p>

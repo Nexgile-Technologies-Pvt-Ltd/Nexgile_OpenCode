@@ -26,8 +26,8 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { openPanel } from './support/side-panel.ts'
+import { clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 
 const FLAG = 'cloud.bitbucket'
 const VIEWER = 'viewer@bitbucket-code.test'
@@ -130,7 +130,7 @@ test('a Bitbucket repository in Specs: the path search, link checks, coverage, a
 
   // the coverage; a Viewer reads the same
   const own = card(page, repo.fullName)
-  await openShown(page, team, design, own.locator('[data-coverage-summary]'))
+  await openShown(page, team, `${design}?view=text`, own.locator('[data-coverage-summary]'))
   const summary = await own.locator('[data-coverage-summary]').getAttribute('data-coverage-summary')
   expect(summary).toMatch(/^2\/\d+\/1$/)
   await expect(own).not.toContainText(OTHER_HOSTS)
@@ -140,7 +140,7 @@ test('a Bitbucket repository in Specs: the path search, link checks, coverage, a
   await page.locator('[data-code-coverage]').screenshot({ path: test.info().outputPath('bitbucket-coverage-320.png') })
   await page.setViewportSize({ width: 1280, height: 800 })
   const viewer = team.people[VIEWER]!.page
-  await openShown(viewer, team, design, card(viewer, repo.fullName).locator('[data-coverage-summary]'))
+  await openShown(viewer, team, `${design}?view=text`, card(viewer, repo.fullName).locator('[data-coverage-summary]'))
   await expect(card(viewer, repo.fullName).locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', summary!)
 
   // a commit moves the file and changes a line of it: the next check finds it gone, and the new path is suggested
@@ -161,7 +161,7 @@ test('a Bitbucket repository in Specs: the path search, link checks, coverage, a
   const untilCard = (what: string) =>
     expect
       .poll(async () => {
-        await openShown(page, team, design, counted)
+        await openShown(page, team, `${design}?view=text`, counted)
         return await own.locator(what).count()
       }, { timeout: 60_000, intervals: [2_000] })
       .toBe(1)
@@ -199,7 +199,9 @@ test('a spec goes to Bitbucket and back: one pull request, a second export updat
   const row = page.locator(`[data-repo-row="${repo.fullName}"]`)
   const exporting = dialog(page, 'spec-export')
   const done = exporting.locator('[data-export-done]')
-  await openShown(page, team, `${path}/requirements`, row)
+  await openShown(page, team, `${path}/requirements`, ready(page))
+  await showTab(page, 'history')
+  await expect(row).toBeVisible()
   await expect(row.locator('[data-repo-status="neverSynced"]')).toHaveText(en('specs.repo.status.neverSynced'))
 
   // a token that only reads: no commit, no pull request, and which scope is missing
@@ -245,7 +247,9 @@ test('a spec goes to Bitbucket and back: one pull request, a second export updat
 
   // a Viewer has no Export
   const viewer = team.people[VIEWER]!.page
-  await openShown(viewer, team, `${path}/requirements`, viewer.locator(`[data-repo-row="${repo.fullName}"]`))
+  await openShown(viewer, team, `${path}/requirements`, ready(viewer))
+  await showTab(viewer, 'history')
+  await expect(viewer.locator(`[data-repo-row="${repo.fullName}"]`)).toBeVisible()
   expect(await isInDocumentMenu(viewer, '[data-repo-export], [data-repo-import]')).toBe(false)
 
   // the merge, and a tick on main that comes back
@@ -308,8 +312,12 @@ test('the webhook: a pull request that names a work item gets its drift check as
   await page.setViewportSize({ width: 1280, height: 800 })
 
   // the same pull request as an urgent fix, by its address
-  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BBE')}/items`, page.locator('[data-urgent-fix-open]'))
-  await page.locator('[data-urgent-fix-open]').click()
+  // on the new screens it stands behind the three dots of the page's bar
+  const record = page.locator('[data-urgent-fix-open]')
+  const dots = page.locator('[data-page-bar-menu]')
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BBE')}/items`, HAS_NEW_SCREENS ? dots : record)
+  if (HAS_NEW_SCREENS) await dots.click()
+  await record.click()
   await page.locator('[data-urgent-text]').fill('Card payments over 100 euros failed')
   await page.locator('[data-urgent-pr]').fill(`https://bitbucket.org/${repo.fullName}/pull-requests/${opened!.id}/diff`)
   await page.keyboard.press('Enter')
@@ -375,7 +383,9 @@ test('a repository of a Bitbucket Data Center server: a link to code, the covera
   const exporting = dialog(page, 'spec-export')
   const problem = exporting.locator('[data-repo-problem="export"]')
   const done = exporting.locator('[data-export-done]')
-  await openShown(page, team, `${specsPaths.spec(team.orgSlug, 'BBS', 'demo')}/tasks`, row)
+  await openShown(page, team, `${specsPaths.spec(team.orgSlug, 'BBS', 'demo')}/tasks`, ready(page))
+  await showTab(page, 'history')
+  await expect(row).toBeVisible()
   await (await inDocumentMenu(page, `[data-repo-export="${repository.fullName}"]`)).click()
   await exporting.locator('[data-export-start]').click()
   await expect(problem).toHaveAttribute('data-problem-key', 'specs.repo.errors.bitbucketScopeMissing', { timeout: 60_000 })

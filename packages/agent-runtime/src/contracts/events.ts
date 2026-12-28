@@ -30,6 +30,7 @@ export type RunEvent =
   | StepRetried
   | RunRepeated
   | StepsTaken
+  | AnswersPinned
   | HelperAsked
   | RuleDecided
   | MemoryUsed
@@ -302,6 +303,19 @@ interface StepsTaken {
   v: 1
   run: string
   steps: Array<{ step: string; kind: string; result: 'done' | 'failed' | 'skipped'; observationIds: string[] }>
+}
+
+/**
+ * Somebody tries a draft with pinned answers (FLW-10): these steps of the run are not done, and these systems are not asked. What they give stands
+ * where it always does, in `step.finished` and `action.done`.
+ */
+interface AnswersPinned {
+  type: 'answers.pinned'
+  v: 1
+  /** The places of the steps, such as `check/2`, or `pay>check` in the run that the step `pay` starts. */
+  steps: string[]
+  /** The reads of the package. */
+  reads: string[]
 }
 
 /**
@@ -934,6 +948,7 @@ export const RUN_EVENTS = {
   'step.retried': [1],
   'run.repeated': [1],
   'steps.taken': [1],
+  'answers.pinned': [1],
   'helper.asked': [1],
   'rule.decided': [1],
   'memory.used': [1],

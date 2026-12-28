@@ -42,7 +42,7 @@ export function useDecidedHere(ctx: OpenDocument, filters: ReviewFilters, t: Tra
       if (ids.length === 0) return
       const name = changedDocumentName({ specName: ctx.specTitle ?? null, title: ctx.title ?? '', kind: ctx.kind }, t)
       const part = { documentId: ctx.documentId, name, href: `${pathname}${withReviewFilters('', filters)}`, id: ids[0]!, count: ids.length }
-      stack.add({ orgId: ctx.orgId, projectId: ctx.projectId, chatId: filters.chat, decision, parts: [part] }, at)
+      stack.add({ orgId: ctx.orgId, projectId: ctx.projectId, chatId: filters.chat ?? filters.job, decision, parts: [part] }, at)
     },
   }
 }

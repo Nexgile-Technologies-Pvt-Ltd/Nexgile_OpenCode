@@ -29,7 +29,7 @@ import { buildDesignTemplate } from '@nexgile/spec-model/flows'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openSpec, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { expectPanelOpen, openPanel, SIDE_PANEL } from './support/side-panel.ts'
 
@@ -140,8 +140,10 @@ async function pick(page: Page, query: string, choice: string): Promise<void> {
   await expect(picker(page)).toHaveCount(0)
 }
 
+// the toolbar, the outline and the panels of the screens of before; `specs-one-page` does the same on a phone with the new ones
 test('system design controls keep the link picker and document panels reachable on narrow screens', async ({ page, browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
   const project = await createProject(team, { name: 'Leave', key: 'LV' })
   const doc = await clientOf(team).call('specs.projectDocs.create', {
     params: { orgId: team.orgId, projectId: project.id },

@@ -49,6 +49,36 @@ export function scopeTables(tx: OrgTx, projectId: string, scope: ReleaseScope) {
     )`
 }
 
+/** What the scope of a planned release has to say for a freeze to take a document. */
+export interface TakenBy {
+  /** A release of the whole project takes it. */
+  byProject: boolean
+  /** The features of which one is enough: the document itself or one above it; for a document of a spec, those that the spec changes, and all above them. */
+  featureIds: string[]
+  specIds: string[]
+}
+
+/** The scopes that hold the document now: `scopeTables`, asked from the document. */
+export async function scopesOfDocument(tx: OrgTx, projectId: string, documentId: string): Promise<TakenBy> {
+  const [row] = await tx.named('specs.releases.scopes_of_document')<TakenBy>`
+    with recursive asked as (
+      select d.id, d.kind, d.spec_id from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.id = ${documentId} and d.deleted_at is null and d.retired_at is null and s.deleted_at is null
+    ),
+    above as (
+      select f.id, f.parent_id from spec_documents f
+      where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.kind = 'feature' and f.spec_id is null and f.deleted_at is null and f.retired_at is null
+        and (f.id in (select id from asked) or f.id in (select l.document_id from spec_feature_links l join asked a on l.spec_id = a.spec_id where l.org_id = ${tx.orgId}))
+      union
+      select f.id, f.parent_id from spec_documents f join above a on f.id = a.parent_id
+      where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.kind = 'feature' and f.spec_id is null and f.deleted_at is null and f.retired_at is null
+    )
+    select exists (select 1 from asked where spec_id is not null or kind = any(${`{${RELEASE_PROJECT_KINDS.join(',')}}`}::text[])) as "byProject",
+           coalesce((select array_agg(id::text) from above), '{}') as "featureIds",
+           coalesce((select array_agg(spec_id::text) from asked where spec_id is not null), '{}') as "specIds"`
+  return row ?? { byProject: false, featureIds: [], specIds: [] }
+}
+
 /** The ids a scope names that are not a live spec or feature of the project. */
 export async function unknownInScope(tx: OrgTx, projectId: string, scope: ReleaseScope): Promise<string[]> {
   if (scope.type === 'project') return []

@@ -1,7 +1,7 @@
 /**
  * What a person has changed of a connection and not saved yet: its settings, its secret, what is wrong with them, and the button that saves them. The form
- * for a service over HTTP and the one for an agent of another platform (`../../other-agents`) both work with it. What nobody has saved yet stays while the
- * person looks at another page, except a secret.
+ * for a service over HTTP, the one for an agent of another platform (`../../other-agents`) and the one for a database (`../../databases`) work with it.
+ * What nobody has saved yet stays while the person looks at another page, except a secret.
  */
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Answer, CallInput } from '../../api/client.ts'
@@ -20,7 +20,7 @@ import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { CERTIFICATE, type Draft, draftOf, emptyDraft, type Form, inOrder, isShown, leadsElsewhere, NAME, partsIn, placeOf, type Problem, problemsOf, type SecretPart, settingsOf, SHOWS_CERTIFICATE } from '../form.ts'
-import { fieldWords, partWords } from '../words.ts'
+import { type FormWords, OF_SERVICE } from '../words.ts'
 import type { FieldsProps } from './Fields.tsx'
 import { Kept, SecretFields } from './Secret.tsx'
 
@@ -43,8 +43,11 @@ export interface EditProps {
   refresh(): void
   onSaved(name: string, saved: Saved): void
 }
+/** What would be saved now, as the Runtime takes it. */
+export type ToTry = Pick<ToSave, 'settings' | 'secret' | 'test' | 'replaces'> & { name: string }
 interface EditOptions {
-  kind: 'http' | 'a2a'
+  /** For a kind with several forms, which of them it is, too. */
+  kind: 'http' | 'a2a' | `sql ${string}`
   /** Another kind has another route, and other rules. */
   save(params: { area: string; connection: string }, body: ToSave): Promise<Saved>
   /** On the button for a new one. */
@@ -55,6 +58,9 @@ interface EditOptions {
   lacks?(draft: Draft): ReadonlyMap<string, ReactNode>
   /** Why a second administrator has to agree, beside another address or another way to sign in. Null: for nothing else. */
   looser?(before: Draft, now: Draft): TextKey | null
+  words?: FormWords
+  /** Why it cannot be saved as it is now: the id of the text that says so. Null: it can. */
+  heldBack?(now: ToTry): string | null
 }
 
 interface Edit {
@@ -68,7 +74,7 @@ const kept = new Map<string, Edit>()
 const NOTHING: ReadonlyMap<string, ReactNode> = new Map()
 const OF_CERTIFICATE = /^certificate/
 
-export function useEdit({ area, me, form, held, name: ofPage, settings, proposals, at, refresh, onSaved }: EditProps, { kind, save, create, proposed = '', lacks, looser }: EditOptions) {
+export function useEdit({ area, me, form, held, name: ofPage, settings, proposals, at, refresh, onSaved }: EditProps, { kind, save, create, proposed = '', lacks, looser, heldBack, words = OF_SERVICE }: EditOptions) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
@@ -80,7 +86,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
   const [isReplacing, setReplacing] = useState(false)
   const [wrong, setWrong] = useState(NOTHING)
 
-  const saved = useMemo(() => (held ? draftOf(form, held.settings, held.test) : emptyDraft()), [form, held])
+  const saved = useMemo(() => (held ? draftOf(form, held.settings, held.test) : emptyDraft(form)), [form, held])
   const draft = edit?.draft ?? saved
   const name = ofPage ?? edit?.name ?? proposed
   const number = held?.change ?? null
@@ -168,6 +174,8 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
   const done = useRef<Saved | null>(null)
   const sent = useRef<number | null>(null)
   const own = Object.fromEntries(parts.map((part) => [part.name, given[part.name] ?? '']).filter(([, value]) => value!.trim() !== '')) as Record<string, string>
+  const toSave = { settings: now, secret: hasSecret ? own : null, test: draft.test, replaces: number }
+  const toTry: ToTry = { ...toSave, name }
   const send = async (reason: string): Promise<void> => {
     done.current = null
     sent.current = number
@@ -176,7 +184,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
       if (isOnlySecret) {
         await client('connections.put_secret', { params, body: { parts: own } })
         done.current = { state: 'changed', number: null, proposal: null, secret: 'kept' }
-      } else done.current = await save(params, { settings: now, secret: hasSecret ? own : null, test: draft.test, replaces: number, reason })
+      } else done.current = await save(params, { ...toSave, reason })
     } catch (error) {
       if (error instanceof Error && 'fields' in error) sayAt(error as NonNullable<Failure['error']>)
       throw error
@@ -197,6 +205,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
   const secretFields = (some: readonly SecretPart[]) => (
     <SecretFields
       parts={some}
+      words={words}
       given={given}
       wrong={wrong}
       change={(part, value) => {
@@ -209,7 +218,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
   return {
     /** Around everything that can be wrong. */
     box,
-    draft, saved, wrong, change, setDraft, heal, show, missing, sayAt, isElsewhere, isChanged, asksSecret,
+    draft, saved, wrong, change, setDraft, heal, show, missing, sayAt, isElsewhere, isChanged, asksSecret, isReady, toTry,
     chooseWay(way: string): void {
       setWrong(NOTHING)
       setDraft({ ...draft, way })
@@ -242,6 +251,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
       held !== null && parts.length > 0 && !isElsewhere && (
         <Kept
           parts={parts}
+          words={words}
           replace={() => {
             setReplacing(true)
             focusOn(() => box.current?.querySelector<HTMLElement>('[data-field^="secret."] :is(input, textarea)'))
@@ -276,7 +286,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
           <ReasonDialog
             label={t(isOnlySecret ? 'connect.secret.save' : held === null ? create : 'connect.save')}
             look="main"
-            offBecause={waits && !isOnlySecret ? waitsId(`connections.${name}`) : null}
+            offBecause={waits && !isOnlySecret ? waitsId(`connections.${name}`) : (heldBack?.(toTry) ?? null)}
             title={t(isOnlySecret ? 'connect.secret.save.title' : held === null ? 'connect.create.title' : 'connect.save.title', { name: visible(name) })}
             confirm={t(isOnlySecret ? 'connect.secret.save.now' : 'connect.save.now')}
             reasonLabel={isOnlySecret ? null : t('changes.reason')}
@@ -285,7 +295,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
             send={send}
             failed={(failure) => (
               <div className="space-y-3">
-                <WhyNot form={form} way={draft.way} failure={failure} isOnlySecret={isOnlySecret} />
+                <WhyNot form={form} words={words} way={draft.way} failure={failure} isOnlySecret={isOnlySecret} />
                 {other}
               </div>
             )}
@@ -322,9 +332,9 @@ function problemWords(t: Texts['t'], problem: Problem): string {
 }
 
 /** `reason` of the answer. */
-const REASONS = { behind: 'changes.refused.behind', waits_already: 'changes.refused.waits', locked: 'changes.refused.locked', only_in_file: 'changes.refused.locked', not_usable: 'connect.refused.notUsable', wrong_secret: 'connect.refused.secret', too_large: 'changes.refused.tooLarge', unchanged: 'changes.refused.unchanged' } as const
+const REASONS = { behind: 'changes.refused.behind', waits_already: 'changes.refused.waits', locked: 'changes.refused.locked', only_in_file: 'changes.refused.locked', not_usable: 'connect.refused.notUsable', wrong_secret: 'connect.refused.secret', too_large: 'changes.refused.tooLarge', unchanged: 'changes.refused.unchanged', test_failed: 'connect.refused.test', too_many_rights: 'connect.refused.test' } as const
 
-function WhyNot({ form, way, failure: { error, isHeard }, isOnlySecret }: { form: Form; way: string; failure: Failure; isOnlySecret: boolean }) {
+export function WhyNot({ form, words: ofForm, way, failure: { error, isHeard }, isOnlySecret }: { form: Form; words: FormWords; way: string; failure: Pick<Failure, 'error' | 'isHeard'>; isOnlySecret: boolean }) {
   const { t } = useTexts()
   if (error === null) return <Notice kind="bad">{t(isOnlySecret && isHeard ? 'connect.secret.unsure' : isHeard ? 'shell.notDone' : 'changes.unsure')}</Notice>
   const words = REASONS[(error.reason ?? '') as keyof typeof REASONS]
@@ -334,7 +344,7 @@ function WhyNot({ form, way, failure: { error, isHeard }, isOnlySecret }: { form
       {error.fields.length > 0 && (
         <ul className="mt-1 list-disc space-y-1 ps-5">
           {error.fields.map(({ field, message }, index) => {
-            const label = labelOf(form, way, field)
+            const label = labelOf(form, ofForm, way, field)
             return (
               <li key={index} className="wrap-anywhere">
                 {label && `${t(label)}: `}
@@ -349,11 +359,11 @@ function WhyNot({ form, way, failure: { error, isHeard }, isOnlySecret }: { form
   )
 }
 
-function labelOf(form: Form, way: string, field: string) {
+function labelOf(form: Form, words: FormWords, way: string, field: string) {
   if (field.startsWith('secret.') || field.startsWith('parts.')) {
     const name = field.slice(field.indexOf('.') + 1)
-    return partWords({ name, isLong: name === 'key' && way !== 'signed_body' && way !== 'header' }).label
+    return words.part({ name, isLong: name === 'key' && way !== 'signed_body' && way !== 'header' }).label
   }
   const at = placeOf(form, way, field)
-  return at === null ? null : at === 'way' ? 'connect.signIn' as const : fieldWords(at).label
+  return at === null ? null : at === 'way' ? 'connect.signIn' as const : words.field(at).label
 }

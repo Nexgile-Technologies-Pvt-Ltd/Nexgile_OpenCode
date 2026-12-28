@@ -261,6 +261,15 @@ describe('activate', () => {
     expect((await releases.missing(area, both.release.digest))?.features).toEqual([])
   })
 
+  test('one that asks an agent of another platform is not activated where those are switched off (OPN-3)', async () => {
+    const withParts = (features: string[]) => releasesWith([key.trust], { features: () => features })
+    const { release, missing } = await installed(await testRelease(key, { files: exampleFiles('parcels') }), withParts(['connections', 'mcp']))
+    expect(missing.features).toEqual(['a2a'])
+    await inArea((tx) => putConnection(tx, { name: 'freight', kind: 'a2a', settings: {}, by: 'mia', at: NOW }))
+    expect(await withParts(['connections', 'mcp']).activate({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ kind: 'refused', reason: 'missing_features', names: ['a2a'], message: expect.stringContaining('writes "features: [a2a]" to the area in its settings') })
+    expect((await withParts(['a2a']).missing(area, release.digest))!.features).toEqual([])
+  })
+
   test('of the releases whose documents are searched, the newest three, the active one and those with open runs are kept ready', async () => {
     const versions: string[] = []
     for (let n = 1; n <= 6; n++) versions.push((await installed(await testRelease(key, { files: handbookFiles(), version: `1.0.${n}` }))).release.id)

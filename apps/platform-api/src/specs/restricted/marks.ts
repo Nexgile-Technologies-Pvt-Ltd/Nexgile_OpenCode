@@ -81,11 +81,13 @@ export async function restrictedUnder(tx: OrgTx, documentIds: readonly string[],
   return [...files.values()].sort((a, b) => (a.id < b.id ? -1 : 1))
 }
 
-/** One mark for several documents that go out together; null when none of them has one. */
-export async function markOfAll(tx: OrgTx, documentIds: readonly string[], options: MarkOptions = {}): Promise<DocumentMark | null> {
+/** One mark for several documents that go out together, and for `quoted` files whose words go with them; null when none of them has one. */
+export async function markOfAll(tx: OrgTx, documentIds: readonly string[], options: MarkOptions = {}, quoted: { projectId: string; fileIds: readonly string[] } | null = null): Promise<DocumentMark | null> {
   const all = [...(await restingOn(tx, documentIds, options.reach ?? 'project')).values()]
-  if (all.length === 0) return null
-  return markOf(tx, { people: all[0]!.people, comments: all.reduce((n, one) => n + one.comments, 0), files: new Map(all.flatMap((one) => [...one.files])) })
+  const people = all[0]?.people ?? (options.reach === 'organisation' ? await peopleOfOrg(tx) : quoted ? await peopleOf(tx, quoted.projectId) : [])
+  const others = quoted ? await restrictedAmong(tx, quoted.projectId, people, quoted.fileIds) : []
+  if (all.length === 0 && others.length === 0) return null
+  return markOf(tx, { people, comments: all.reduce((n, one) => n + one.comments, 0), files: new Map([...all.flatMap((one) => [...one.files]), ...others.map((f) => [f.id, f] as const)]) })
 }
 
 interface Resting {

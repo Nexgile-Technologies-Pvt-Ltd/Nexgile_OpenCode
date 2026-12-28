@@ -102,7 +102,7 @@ export class SaidAmounts {
     for (const row of events) {
       const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
       if (event.type === 'rule.decided') yield wordsOf(event.output)
-      if (event.type === 'question.answered' && event.person !== null) yield wordsOf(event.answer)
+      if (event.type === 'question.answered') yield wordsOf(event.answer)
     }
     for (const input of first) yield wordsOf(await store.load(areaId, input))
     for (const { runId: of, said } of turns) yield (await this.texts.openSaid({ areaId, runId: of }, key, said))?.text ?? ''

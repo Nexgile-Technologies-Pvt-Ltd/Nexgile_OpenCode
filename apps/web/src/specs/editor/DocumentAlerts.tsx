@@ -52,43 +52,46 @@ export function DocumentAlertsView({ list, isWorking }: { list: PageList<Documen
   const given = [...usePageList(list)].sort((a, b) => b.weight - a.weight)
   const all = given.filter((alert) => !alert.isLine)
   const section = useKeptFocus(given.map(({ id }) => id).join(' '))
-  const isNew = useSaidOnce(all)
-  if (given.length === 0) return null
   const stays = isWorking ? all.filter(({ weight }) => weight >= STOPS_THE_PERSON) : []
   const isFolded = isWorking && !isUnfolded && all.length > stays.length
   const shown = isFolded ? stays : all.slice(0, isOpen ? undefined : ALERTS_SHOWN)
   const more = all.length - ALERTS_SHOWN
+  const said = useSaidOnce(given, shown)
   return (
-    <section ref={section} aria-label={t('specs.frame.alerts')} className="frame-alerts" data-document-alerts={all.length}>
-      {shown.map((alert) => (
-        <div key={alert.id} data-document-alert={alert.id}>
-          <DocumentAlertCard list={list} alert={alert} isNew={isNew(alert)} />
-        </div>
-      ))}
-      {isFolded && (
-        <button type="button" className="frame-alerts-more" aria-expanded={false} onClick={() => setUnfolded(true)} data-document-alerts-folded={all.length - stays.length}>
-          <ChevronRight aria-hidden="true" className="size-3.5" />
-          {t('specs.frame.foldedAlerts', { count: all.length - stays.length })}
-        </button>
+    <>
+      {/* always there: a place that comes with its words already in it is not read out everywhere */}
+      <p role="status" className="sr-only" data-alerts-said="">{said}</p>
+      {given.length > 0 && (
+        <section ref={section} aria-label={t('specs.frame.alerts')} className="frame-alerts" data-document-alerts={all.length}>
+          {shown.map((alert) => (
+            <div key={alert.id} data-document-alert={alert.id}>
+              <DocumentAlertCard list={list} alert={alert} />
+            </div>
+          ))}
+          {isFolded && (
+            <button type="button" className="frame-alerts-more" aria-expanded={false} onClick={() => setUnfolded(true)} data-document-alerts-folded={all.length - stays.length}>
+              <ChevronRight aria-hidden="true" className="size-3.5" />
+              {t('specs.frame.foldedAlerts', { count: all.length - stays.length })}
+            </button>
+          )}
+          {!isFolded && more > 0 && (
+            <button type="button" className="frame-alerts-more" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)} data-document-alerts-more={more}>
+              {isOpen ? t('specs.frame.fewerAlerts') : t('specs.frame.moreAlerts', { count: more })}
+            </button>
+          )}
+          {given.filter((alert) => alert.isLine).map(({ id, text, main }) => (
+            <p key={id} className="frame-alerts-line" data-document-alert={id}>
+              {text}{' '}
+              <button type="button" className="frame-alerts-more" onClick={() => list.now(id)?.main.onPress?.()}>{main.label}</button>
+            </p>
+          ))}
+        </section>
       )}
-      {!isFolded && more > 0 && (
-        <button type="button" className="frame-alerts-more" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)} data-document-alerts-more={more}>
-          {isOpen ? t('specs.frame.fewerAlerts') : t('specs.frame.moreAlerts', { count: more })}
-        </button>
-      )}
-      {given.filter((alert) => alert.isLine).map(({ id, text, main }) => (
-        <p key={id} role="status" className="frame-alerts-line" data-document-alert={id}>
-          {text}{' '}
-          <button type="button" className="frame-alerts-more" onClick={() => list.now(id)?.main.onPress?.()}>{main.label}</button>
-        </p>
-      ))}
-    </section>
+    </>
   )
 }
 
-function DocumentAlertCard({ list, alert, isNew }: { list: PageList<DocumentAlert>; alert: DocumentAlert; isNew: boolean }) {
-  // for as long as the card is there: its words would be read out again when the mark of a new one came or went
-  const [appeared] = useState(isNew)
+function DocumentAlertCard({ list, alert }: { list: PageList<DocumentAlert>; alert: DocumentAlert }) {
   const { id, weight: _weight, isLine: _isLine, main, quiet, ...card } = alert
   // what a press does is what the component drew last
   const now = (action: PieceAction, find: (alert: DocumentAlert) => PieceAction | undefined): PieceAction =>
@@ -96,7 +99,6 @@ function DocumentAlertCard({ list, alert, isNew }: { list: PageList<DocumentAler
   return (
     <AlertCard
       {...card}
-      appeared={appeared}
       main={now(main, (last) => last.main)}
       quiet={quiet && ('choices' in quiet
         ? { ...quiet, choices: quiet.choices.map((choice) => ({ ...now(choice, ({ quiet: last }) => (last && 'choices' in last ? last.choices.find((one) => one.id === choice.id) : undefined)), id: choice.id, ...(choice.hint ? { hint: choice.hint } : {}) })) }
@@ -105,15 +107,33 @@ function DocumentAlertCard({ list, alert, isNew }: { list: PageList<DocumentAler
   )
 }
 
-/** Whether a card says something that was not said on this page before: a card that is unfolded again is not read out again. */
-function useSaidOnce(alerts: readonly DocumentAlert[]): (alert: DocumentAlert) => boolean {
-  const said = useRef(new Set<string>())
-  const wordsOf = ({ id, title }: DocumentAlert) => `${id}\n${title}`
-  useEffect(() => {
-    for (const alert of alerts) said.current.add(wordsOf(alert))
-  })
-  return (alert) => !said.current.has(wordsOf(alert))
+type Said = [id: string, words: string, isDrawn: boolean]
+
+/**
+ * What a screen reader is told of these cards and lines: the words of those that are drawn and were not said yet; null: nothing new.
+ * One that is unfolded again is not read out again, and one that went and is back is. `known` is what was said, and is kept up to date.
+ */
+export function newWords(known: Map<string, string>, all: readonly Said[]): string | null {
+  for (const id of [...known.keys()]) if (!all.some(([other]) => other === id)) known.delete(id)
+  const fresh = all.filter(([id, words, isDrawn]) => isDrawn && known.get(id) !== words)
+  for (const [id, words] of fresh) known.set(id, words)
+  if (fresh.length > 0) return fresh.map(([, words]) => words).join('. ')
+  return all.length === 0 ? '' : null
 }
+
+function useSaidOnce(given: readonly DocumentAlert[], shown: readonly DocumentAlert[]): string {
+  const known = useRef(new Map<string, string>())
+  const [said, setSaid] = useState('')
+  const now = JSON.stringify(given.map((alert): Said => [alert.id, alert.isLine ? alert.text : alert.title, alert.isLine === true || shown.includes(alert)]))
+  useEffect(() => {
+    const words = newWords(known.current, JSON.parse(now) as Said[])
+    if (words !== null) setSaid(words)
+  }, [now])
+  return said
+}
+
+/** The tab that is open below the cards: where the focus goes when there is nothing left of what had it. */
+export const openTab = () => document.querySelector<HTMLElement>('[data-frame-part="panel"] [data-frame-tab][aria-selected="true"]')
 
 /** The card that has the focus goes with its press: the focus goes on to the next card, or to the open tab below them. */
 function useKeptFocus(shown: string) {
@@ -135,7 +155,7 @@ function useKeptFocus(shown: string) {
   }, [])
   useEffect(() => {
     if (!wasInside.current || !isFocusLost()) return
-    const next = section.current?.querySelector<HTMLElement>('button:not(:disabled), a[href]') ?? document.querySelector<HTMLElement>('[data-frame-part="panel"] [data-frame-tab][aria-selected="true"]')
+    const next = section.current?.querySelector<HTMLElement>('button:not(:disabled), a[href]') ?? openTab()
     next?.focus({ preventScroll: true })
   }, [shown])
   return section

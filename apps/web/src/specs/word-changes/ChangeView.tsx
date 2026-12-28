@@ -198,7 +198,7 @@ export function ChangeView({ client, params, change, at, seq, onChange, onStale,
         <ConfirmDialog
           name="words-back"
           title={t('specs.wordChanges.back.title')}
-          description={t('specs.wordChanges.back.text', n(change.rules.changed + change.names.changed + change.tests.changed))}
+          description={t('specs.wordChanges.back.text')}
           confirmLabel={t('specs.wordChanges.back.button')}
           busyLabel={t('specs.wordChanges.back.busy')}
           describe={wordsProblem}

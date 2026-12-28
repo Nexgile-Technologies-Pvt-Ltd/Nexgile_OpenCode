@@ -96,7 +96,7 @@ const HOLDS_NONE: Record<string, string> = {
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_unit_people org_unit_rules studio_project_people studio_access_settings`,
   'settings and names that people choose': `knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_work_item_statuses work_item_labels spec_saved_views parity_records
-    tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files
+    tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files old_system_publications old_system_publication_files
     spec_folders spec_folder_items spec_put_offs spec_alert_answers spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events spec_skill_uses abuse_signals subprocessor_notices`,
@@ -116,6 +116,7 @@ const HOLDS_NONE: Record<string, string> = {
   'answers that a person writes or takes over to compare a judge with people, encrypted, and no knowledge file': `studio_judge_answers studio_judge_measurements`,
   'what no agent of the organisation may take in or give out: rules and lists of words that a person writes, encrypted, and no knowledge file': `studio_content_rules`,
   'settled cases that a person takes out of a business system to test an agent with, without personal data, and no knowledge file': `studio_test_sets studio_test_cases`,
+  'tests that a Runtime makes out of its own cases, with made-up data, and no knowledge file': `studio_case_tests`,
   'the releases of agent packages, with the reports of their tests, what people wrote when they approved them, and the keys that sign them': `studio_releases studio_release_files studio_signing_keys studio_test_reports`,
   'code that is probably never used, by the names in the repositories, and names of what production called, from a file that a person sends to the project': `usage_lists unused_code_looks unused_code_kept`,
   'test data that a person makes, or that an owner brings into the tests as files of their own': `test_data_sets test_data_files test_data_tables`,
@@ -373,13 +374,13 @@ describe('what the report reads', () => {
     spec_agent_chat_helpers: 'state reason',
     spec_agent_chat_attachments: 'name content_type sha256 status reason reading_report',
     automation_pending_calls: 'tool status',
-    agent_jobs: 'kind target source status base_versions runner_session_id model error_code base_commit',
-    work_items: 'status priority type requirement_ids blocked_source canceled_from task_ref order_key',
+    agent_jobs: 'kind target source status base_versions runner_session_id model model_word error_code base_commit',
+    work_items: 'status priority type requirement_ids blocked_source canceled_from task_ref order_key model_word',
     work_item_comments: 'source source_ref',
     spec_work_item_shared_chats: '',
     work_item_events: 'source field source_ref',
-    work_item_runs: 'base_branch source mode forced_waits story_id waits_for held_by status status_sync thread_id runner_project_id branch pr_url thread_state sync_key error_code error_message enabled_source_slugs',
-    work_item_run_steps: 'step state reason numbers told_key',
+    work_item_runs: 'base_branch source mode forced_waits story_id waits_for held_by status status_sync thread_id runner_project_id branch pr_url thread_state sync_key error_code error_message enabled_source_slugs model_word models',
+    work_item_run_steps: 'step state reason numbers told_key models',
     work_item_run_tries: 'state kind refused told_key',
     work_item_run_films: 'video_sha256 picture_token upload_id',
     work_item_run_changes: '',

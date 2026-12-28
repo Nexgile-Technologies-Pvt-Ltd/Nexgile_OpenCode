@@ -202,6 +202,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.differences.answers.mayNotCode': 'team',
   'specs.differences.answers.mayNotText': 'team',
   'specs.differences.whoCan.roles': 'team',
+  // the person who reads it is no Owner or Admin of the project
+  'specs.differences.offer.adminsCan': 'team',
   // DFT-5: nobody else to ask when the only member does not answer, so neither the settings nor these lines are shown
   'specs.differences.askedNext.admins_one': 'team',
   'specs.differences.askedNext.admins_other': 'team',
@@ -595,4 +597,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.role_request.accepted.subject': 'team',
   'web.notifications.email.role_request.made.subject': 'team',
   'web.notifications.email.role_request.made.subject_anonymous': 'team',
+  // The content rules of an organisation: a personal space has nobody who could approve one, and its page says so in place of them
+  'studio.contentRules.lacks.approver': 'team',
+  'studio.contentRules.note.nothing': 'team',
+  'studio.contentRules.own.makeSecretMore': 'team',
+  'studio.contentRules.refused.nobodyElse': 'team',
+  'studio.contentRules.review.not.role': 'team',
+  'studio.contentRules.sign.others': 'team',
 }

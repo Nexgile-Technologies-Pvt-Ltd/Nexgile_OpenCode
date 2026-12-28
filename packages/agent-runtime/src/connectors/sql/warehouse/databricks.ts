@@ -117,7 +117,8 @@ interface Statement {
 }
 interface Asked { query_id: string; query_tags?: Array<{ key: string; value?: string }>; is_final?: boolean; metrics?: { read_bytes?: number } }
 
-const AWAKE_FOR_MS = 30_000
+/** So soon after a question nobody looks whether it is awake. Somebody could have put it to sleep, and the time of a question counts from when it is sent. */
+const AWAKE_FOR_MS = 5_000
 const ACCOUNT_FOR_MS = 10 * 60_000
 const TABLE_FOR_MS = 5 * 60_000
 /** For a statement that asks the catalogue alone. */
@@ -159,6 +160,8 @@ export class Databricks implements Warehouse {
     await this.wake(sending, signal).catch((error: unknown) => { throw beforeAsking(error) })
     // what is left when the warehouse had to wake up first
     const leftMs = Math.min(sending.timeoutMs, sending.withinMs - (performance.now() - begin) - 500)
+    // after a question that failed nobody believes that it is still awake
+    this.around.kept.delete('awake')
     const { id, ...answer } = await this.run(made, { ...sending, timeoutMs: Math.max(1_000, leftMs) }, signal)
     this.around.kept.set('awake', this.now)
     const ms = Math.round(performance.now() - begin + this.wokenMs)

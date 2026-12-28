@@ -15,9 +15,9 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 ## The page on the new screens
 
 With the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`, KNW-1) a project's **Knowledge** tab is a tree of the files beside
-the one that is open. The rest of this guide holds there too; only the places of the buttons are others.
+the one that is open. The rest of this guide holds there too; only the places of the buttons are others, and a note is called a page there.
 
-- **The tree** has the group **Ours** with the folders, the files and the notes of the project, and the group **Connected** with the places
+- **The tree** has the group **Ours** with the folders, the files and the pages of the project, and the group **Connected** with the places
   that files are copied from, those that the organisation shares among them. A project with up to 10 folders and 80 rows opens with its
   folders open. What you open and close is kept in your browser.
 - **One sign on a row** says that somebody has to do something, and what: **Holds a secret**, **Could not be read**, **Personal data to decide
@@ -25,14 +25,19 @@ the one that is open. The rest of this guide holds there too; only the places of
 - **What a row can do** stands in its menu (**…**, or a press with the right button). Drag a row to move it: onto a folder to put it in, between two rows to put it there. With the
   keyboard: Alt with the up and down arrows moves it among its neighbours, Alt with the right arrow into the folder above it, Alt with the left
   arrow out of its folder. **Move…** in the menu does it without either. The order that you make is everybody's.
-- **＋** above the tree adds files, a note, a folder, or connects a system. Files can be dropped anywhere on the page: they go into the folder
+- **＋** above the tree adds files, a page, a folder, or connects a system. Files can be dropped anywhere on the page: they go into the folder
   that is open, or onto the folder that they are dropped on. What was added, what is still being read and what was left out stands in one box above the
   middle, until every file was read or you close it.
 - **The filter** above the tree finds files by their name, and lists those that wait for the same thing or that nobody owns. With a sentence, press
   Enter: the middle shows the passages that say something about it.
-- **The middle** shows the file: its name, its state in words, one fact, and then its text, its pages or its recording. A note is written
+- **The middle** shows the file: its name, its state in words, one fact, and then its text, its pages or its recording. A page is written
   there. For a folder it lists what is in it, for a connected place its state and its settings, and with nothing open what needs somebody,
   the places, and the address that takes emails.
+- **Pages below a page** (KNW-2) are listed at its end. **New page** there, or in the menu of the page's row, makes one below it, and so
+  does `/page` in its text, which also puts a link to it where you write. **Write something here** on a folder makes a page of it.
+  [What that means](#pages-inside-pages) for links, readers and the order stands below.
+- **Make a copy** and **Delete** in the same menus take everything below along. Before a deletion you read how many pages, files and folders
+  go; **Bring back** stands in the box above the middle afterwards, and for 30 days under **…**, **Deleted** on the start page.
 - **About this file**, beside it (on a small page in the menu **…**), has everything that is said about the file: its folder, label, owner, language,
   how much it counts, when it holds, who can read it, its versions, similar files and what is based on it.
 - **What somebody else changes** shows at once, without loading the page again: a file that is added, renamed, moved or deleted, and what
@@ -703,7 +708,9 @@ A page, a folder or a file is deleted in the tree with everything below it, and 
 The pages leave the app as the folders they are in the tree (KNW-2): a page with others below it is the `index.md` of its folder, any other page is a file
 with its name and `.md`, and a folder is a folder. A link from one page to another leads to its file, and a picture lies in `assets/` beside its page.
 
-- **The download of a project and the pull request to a repository** have the pages when you ask for them, below `.nexgile/knowledge/`. Everybody who reads the
+- **The download of a project and the pull request to a repository** have the pages when you ask for them, below `.nexgile/knowledge/`: with
+  **Include the pages of Knowledge** in the window of [Export to repository](repository.md), and with **…**, **Download specs and pages (.zip)** on the
+  start page of Knowledge ([new screens](#the-page-on-the-new-screens)). Everybody who reads the
   repository reads them then, so only what everybody in the project may read goes there. A page for [named people](#files-for-named-people) and what is
   below it stays here, and so does a page with a [label](#confidentiality-labels) that keeps words from a model or from being copied, one that is
   [withdrawn](#withdrawn-files) or was refused, and one with personal data that nobody has decided about. The pull request says how many pages stayed here,

@@ -112,6 +112,7 @@ const AgentAtWork = () => <WorkingAgentIcon className="size-4.5" />
 
 const TREE_WORDS = {
   requirements: { name: 'specs.frame.tree', open: 'specs.frame.openTree', close: 'specs.frame.closeTree', width: 'specs.frame.treeWidth' },
+  skills: { name: 'specs.project.tabs.skills', open: 'specs.frame.openTree', close: 'specs.frame.closeTree', width: 'specs.frame.treeWidth' },
   files: { name: 'specs.project.tabs.knowledge', open: 'specs.frame.openFiles', close: 'specs.frame.closeFiles', width: 'specs.frame.filesWidth' },
 } as const
 

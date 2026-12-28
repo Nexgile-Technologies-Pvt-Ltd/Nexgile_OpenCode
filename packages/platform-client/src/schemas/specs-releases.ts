@@ -258,6 +258,8 @@ export const ReleaseListQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(RELEASE_LIMITS.pageMax).default(25),
   cursor: z.string().min(1).max(512).optional(),
   state: z.enum(RELEASE_STATES).optional(),
+  /** PGE-5: only the releases of this document: the frozen ones that hold it, and the planned ones that would take it as they are now. */
+  documentId: Id.optional(),
 })
 export type ReleaseListQuery = z.input<typeof ReleaseListQuery>
 

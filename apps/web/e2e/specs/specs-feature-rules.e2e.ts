@@ -138,6 +138,10 @@ test('IMP-3: a live, a changing and a retired rule; What is live today; linking 
   await changing.locator('[data-rule-show]').press('Enter')
   await expect(marks(viewer)).toBeFocused()
   await expect(marks(viewer)).toBeInViewport()
+  // the same while another tab is open: the rule gets the focus once its own is
+  await openPanel(viewer, 'comments')
+  await marks(viewer).press('Enter')
+  await expect(changing).toBeFocused()
   // the mark is no text of the document: what is stored does not have it
   await expect(editorContent(viewer)).toContainText('100 euros')
   expect(await storedMarkdown(team, checkout.id)).not.toContain('Will change')

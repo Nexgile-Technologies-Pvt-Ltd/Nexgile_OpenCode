@@ -1,9 +1,9 @@
 /**
  * EDT-2: the review bar without React. It steps through the document's pending suggestions one at a time ("2 / 9"),
  * under the Suggestions panel's filters (author and source) and the address's (an agent chat's `?chat=`, EDT-1; a drift
- * check's `?drift=`, SAG-06), accepts or rejects the one shown and moves on, and opens the next document with pending
+ * check's `?drift=`, SAG-06; one answer for several differences, `?job=`, DFT-6), accepts or rejects the one shown and moves on, and opens the next document with pending
  * suggestions under the same filter (`specs.suggestions.pendingDocuments`), whose address carries the filter
- * (`?author=`, `?source=`, `?chat=`, `?drift=`).
+ * (`?author=`, `?source=`, `?chat=`, `?drift=`, `?job=`).
  *
  * The bar steps through suggestions whose marks are in the document now (one whose marks have not arrived cannot be
  * shown), in document order, leaving out the ones this page decided and is waiting to see go.
@@ -14,21 +14,29 @@ import { shownText } from '../editor/shown-text'
 import { documentPath } from '../agent/chat/answer-changes'
 import type { ChatPlace } from '../agent/chat/answer'
 import { driftFilterOf } from '../drift/model'
-import { authorOf, chatFilterOf, driftCheckName, matches, ofAgentChat, ofDriftCheck, shortChange, sourceBadge, type FilterOptions, type PanelFilter } from './panel-model'
+import { authorOf, chatFilterOf, driftCheckName, jobFilterOf, matches, ofAgentChat, ofAgentJob, ofDriftCheck, shortChange, sourceBadge, type FilterOptions, type PanelFilter } from './panel-model'
 
-/** The filters the panel and the bar share, per document: the panel's two and the address's two. */
+/** The filters the panel and the bar share, per document: the panel's two and the address's three. */
 export interface ReviewFilters extends PanelFilter {
   /** An Ask the agent chat (EDT-1), from `?chat=`. */
   chat: string | null
   /** A drift check (SAG-06), from `?drift=`. */
   drift: string | null
+  /** The agent job that wrote them (DFT-6: the changes of one answer for several differences), from `?job=`. */
+  job: string | null
 }
 
-export const NO_REVIEW_FILTERS: ReviewFilters = { author: null, source: null, chat: null, drift: null }
+export const NO_REVIEW_FILTERS: ReviewFilters = { author: null, source: null, chat: null, drift: null, job: null }
+
+const REVIEW_FILTERS = ['author', 'source', 'chat', 'drift', 'job'] as const
+
+/** The filters as one word, by which an answer is told to be of these and not of others. */
+export const filtersKeyOf = (filters: ReviewFilters): string => REVIEW_FILTERS.map((name) => filters[name] ?? '').join('|')
+export const isFiltered = (filters: ReviewFilters): boolean => REVIEW_FILTERS.some((name) => filters[name] !== null)
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** The filters an address names (`?author=<user id>&source=agent&chat=<id>&drift=<id>`); anything else is no filter. */
+/** The filters an address names (`?author=<user id>&source=agent&chat=<id>&drift=<id>&job=<id>`); anything else is no filter. */
 export function reviewFiltersOf(search: string): ReviewFilters {
   const params = new URLSearchParams(search)
   const author = params.get('author')
@@ -38,13 +46,14 @@ export function reviewFiltersOf(search: string): ReviewFilters {
     source: source && (SUGGESTION_SOURCES as readonly string[]).includes(source) ? (source as SuggestionSource) : null,
     chat: chatFilterOf(search),
     drift: driftFilterOf(search),
+    job: jobFilterOf(search),
   }
 }
 
 /** `search` with the filters' parameters set (or removed when a filter is off); the other parameters stay. */
 export function withReviewFilters(search: string, filters: ReviewFilters): string {
   const params = new URLSearchParams(search)
-  for (const name of ['author', 'source', 'chat', 'drift'] as const) {
+  for (const name of REVIEW_FILTERS) {
     const value = filters[name]
     if (value === null) params.delete(name)
     else params.set(name, value)
@@ -55,7 +64,7 @@ export function withReviewFilters(search: string, filters: ReviewFilters): strin
 
 /** Whether a suggestion is one the filters let through. */
 export function passes(record: Suggestion, filters: ReviewFilters): boolean {
-  return matches(record, filters) && ofAgentChat(record, filters.chat) && ofDriftCheck(record, filters.drift)
+  return matches(record, filters) && ofAgentChat(record, filters.chat) && ofDriftCheck(record, filters.drift) && ofAgentJob(record, filters.job)
 }
 
 /**
@@ -125,6 +134,7 @@ export function pendingDocumentsQuery(filters: ReviewFilters, documentId: string
     ...(filters.author !== null ? { author: filters.author } : {}),
     ...(filters.chat !== null ? { chat: filters.chat } : {}),
     ...(filters.drift !== null ? { drift: filters.drift } : {}),
+    ...(filters.job !== null ? { job: filters.job } : {}),
     after: documentId,
     limit: 1,
   }

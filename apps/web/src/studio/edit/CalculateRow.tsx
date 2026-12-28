@@ -27,16 +27,21 @@ const secondsOf = (value: Json | undefined): number | null => {
 export function CalculateRow({ value, disabled, problem, onSet, children }: CalculateRowProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [isAsked, setIsAsked] = useState(false)
   const isOn = value !== undefined
   const seconds = secondsOf(value)
+  // whoever fills them in goes on from one to the next, so they stay when the time is there
+  const [isAsked, setIsAsked] = useState(isOn && seconds === null)
+  const turn = (): void => {
+    setIsAsked(!isOn)
+    onSet(isOn ? undefined : {})
+  }
   const isOpen = isOn && (isAsked || seconds === null)
   return (
     <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-2" data-calculate={isOn ? 'on' : 'off'}>
       <div className="flex min-w-0 items-center gap-2.5">
         {/* The second click of a double click would take it back */}
         <button
-          type="button" role="switch" aria-checked={isOn} aria-labelledby={`${id}-name`} aria-describedby={`${id}-about`} disabled={disabled} onClick={({ detail }) => { if (detail < 2) onSet(isOn ? undefined : {}) }}
+          type="button" role="switch" aria-checked={isOn} aria-labelledby={`${id}-name`} aria-describedby={`${id}-about`} disabled={disabled} onClick={({ detail }) => { if (detail < 2) turn() }}
           className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors disabled:opacity-50 ${FOCUS} ${isOn ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)] bg-foreground/10'}`}
         >
           <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${isOn ? 'translate-x-4 rtl:-translate-x-4' : 'translate-x-0.5 rtl:-translate-x-0.5'}`} />

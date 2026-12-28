@@ -54,6 +54,7 @@ test('files that need somebody: one sign, the reason on their page, what to do, 
     await expect(stripOf(page)).toContainText('5 files added.')
     await page.locator('[data-knowledge-added-close]').click()
     await expect(page.locator('[data-knowledge-added]')).toHaveCount(0)
+    await expect(barTitle(page)).toBeFocused()
   })
 
   await test.step('it could not be read: why, and once more', async () => {
@@ -66,7 +67,7 @@ test('files that need somebody: one sign, the reason on their page, what to do, 
     await expect(signOf(page, 'broken.pdf')).toHaveAttribute('title', 'Could not be read')
     await openRowMenu(page, 'broken.pdf')
     // while it is read once more there is nothing to try again: the line comes back with the answer
-    await expect.poll(() => menuOf(page), { timeout: READ_MS }).toEqual(['Read it again', 'Rename', 'Move…', 'Move up', 'Move down', 'Move under the one before', 'Move one level up', 'Delete', 'Open in a new tab'])
+    await expect.poll(() => menuOf(page), { timeout: READ_MS }).toEqual(['Read it again', 'Rename', 'Move…', 'Make a copy', 'Move up', 'Move down', 'Move under the one before', 'Move one level up', 'Delete', 'Open in a new tab'])
     await page.keyboard.press('Escape')
   })
 
@@ -191,7 +192,7 @@ test('who may only read, a file for one person, and the same people on a phone',
     await viewer.keyboard.press('Alt+ArrowDown')
     await rowOf(viewer, 'For all.md').getByRole('link').click()
     await viewer.locator('[data-bar-part="menu"]').click()
-    expect(await menuOf(viewer)).toEqual(['About this file'])
+    expect(await menuOf(viewer)).toEqual(['Find what was decided', 'About this file'])
     await viewer.keyboard.press('Escape')
     await expect(aboutOf(viewer).getByRole('button')).toHaveCount(0)
     await expectNoSeriousViolations(viewer)
@@ -334,7 +335,7 @@ test('slow answers: a press counts once, a waiting state is shown, and a reload 
     await barAction(page, 'Delete')
     await page.locator('[data-knowledge-delete-confirm]').dblclick()
     await expect(homeOf(page)).toBeVisible()
-    expect(sent.filter((one) => one.startsWith('DELETE'))).toHaveLength(1)
+    expect(sent).toEqual(['POST deletions'])
   })
 })
 

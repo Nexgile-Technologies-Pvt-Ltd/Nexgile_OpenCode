@@ -85,7 +85,7 @@ beforeEach(() => {
 type Order = Parameters<MadeUpStudio['order']>[0] & { do: 'try' }
 /** Sends a message, and gives the number of its order. */
 const say = (text: string, chat: Partial<TryChat> = {}, more: Partial<Order> = {}, archive = DRAFT): string =>
-  studio.order({ do: 'try', id: Bun.randomUUIDv7(), link: 5, area: 'finance', start: { agent: 'refunds' }, input: {}, chat: { text, as: { roles: ['employee'] }, ...chat }, ...more } as Order, archive)
+  studio.order({ do: 'try', id: Bun.randomUUIDv7(), link: 6, area: 'finance', start: { agent: 'refunds' }, input: {}, chat: { text, as: { roles: ['employee'] }, ...chat }, ...more } as Order, archive)
 const step = (id: string, key = 'answer'): TryStep | undefined => (studio.progress.get(id) ?? []).flatMap((one) => TryProgress.parse(one).steps).findLast((one) => one.key === key)
 const words = (id: string): string => step(id)?.talk?.text ?? ''
 const told = (id: string): TryToldInput | null => {
@@ -191,11 +191,16 @@ describe('a message to the agent of a draft', () => {
     const inbox = await program.runtime.store.inArea('finance', (tx) => listInbox(tx, { personId: olga.id, who: ['operator', 'employee', 'finance-lead', 'administrator'] }))
     expect(inbox).toEqual([])
     expect(world.refunds).toEqual([])
+    // the time in which the person thinks about it says nothing about the model
+    await Bun.sleep(1_200)
     expect(await tell(id, { do: 'decide', ask: openAsk(id)!.id, answer: 'yes', reason: null })).toBeNull()
     expect(await resultOf(id)).toMatchObject({ state: 'done' })
     expect(world.refunds).toMatchObject([{ invoiceId: 'INV-1', amount: '120.00' }])
     expect(words(id)).toBe('It is booked.')
-    const { tools, models } = step(id)!
+    const { tools, models, talk } = step(id)!
+    expect(talk!.waitedMs).toBeGreaterThanOrEqual(1_000)
+    expect(talk!.firstWordMs! + talk!.waitedMs).toBeLessThanOrEqual(Date.parse(step(id)!.endedAt!) - Date.parse(step(id)!.startedAt!) + 1_000)
+    expect(tools[1]!.ms).toBeLessThan(1_000)
     expect(tools).toMatchObject([{ id: 'get-invoice', state: 'done', ms: expect.any(Number), output: { value: { status: 'paid' } } }, { id: 'book-refund', state: 'done', ms: expect.any(Number) }])
     expect(models).toHaveLength(3)
     expect(told(id)).toMatchObject({ call: 3, messages: [{ by: 'person' }, { by: 'agent', tools: [{ name: 'get-invoice', input: { invoiceId: 'INV-1' } }] }, { by: 'tool' }, { by: 'agent' }, { by: 'tool' }] })

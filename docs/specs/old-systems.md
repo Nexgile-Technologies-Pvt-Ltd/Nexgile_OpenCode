@@ -17,7 +17,7 @@ switch `specs.new_screens`). Without them the same address shows [the recovery r
 | **Check** | An agent that did not write a rule reads it beside its code. What is wrong is written again | Rules that agree with the code, and how many of them were written again or wait for a person | [Each rule checked](rule-verdicts.md), [Second look](second-look.md) |
 | **Compare** | The old handbook is compared with the rules, and the rules are looked for in it | The differences that wait for a decision | [Where code and handbook differ](old-specs.md#where-code-and-handbook-differ) |
 | **Experts** | People who know the business grade rules that chance picked | How much of the sample is graded, then the share of right rules with its range. Without a sample: rules that they confirmed | [How sure can we be](rule-checks.md#how-sure-can-we-be) |
-| **Publish** | The result is handed on | | is still to come |
+| **Publish** | The rules leave as pages, Excel, PDF and data, each with its proof | The rules of the last publishing, and its day | [Publish what an old system does](publish-old-system.md) |
 
 Each step says where it stands:
 

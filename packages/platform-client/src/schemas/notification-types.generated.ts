@@ -123,6 +123,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('specs.standards.exception_ending', 'specs', true, true, false),
   entry('specs.document_file.ready', 'specs', true, false, false),
   entry('specs.document_file.failed', 'specs', true, false, false),
+  entry('specs.old_system_files.ready', 'specs', true, false, false),
+  entry('specs.old_system_files.failed', 'specs', true, false, false),
   entry('specs.urgent_fix.assigned', 'specs', true, true, false),
   entry('specs.urgent_fix.draft_ready', 'specs', true, true, false),
   entry('specs.urgent_fix.due', 'specs', true, true, false),

@@ -116,6 +116,13 @@ describe('when it is enough', () => {
       return place(i + 1, i >= 149 ? [] : [grade('ann', isUnknown ? 'unknown' : ++nth % 32 === 0 ? 'wrong' : 'right')], { layer })
     })
     expect(lookAgain({ goal, first: 140, size: 149 }, places, [2_000, 2_000], ann)).toEqual({ size: 169, ended: null })
+    // twenty of one area: the 80 grades would do if they were of both, and are as many as the goal asks for
+    let of = 0
+    const uneven = Array.from({ length: 600 }, (_, i) => {
+      const layer = i % 2 === 0 ? 1 : 0
+      return place(i + 1, i >= 100 ? [] : [grade('ann', layer === 1 && i < 40 ? 'unknown' : ++of % 2 === 0 ? 'wrong' : 'right')], { layer })
+    })
+    expect(lookAgain({ goal: { share: 0.9, within: 0.1 }, first: 20, size: 100 }, uneven, [300, 300], ann)).toEqual({ size: 120, ended: null })
   })
 
   test('never before the number that the goal asked for in the beginning', () => {

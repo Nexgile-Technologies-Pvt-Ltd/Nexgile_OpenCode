@@ -12,6 +12,8 @@
  *   folder that it prints the names of (`PagesMade`);
  * - `edits` (SRC-18): compares the page of Confluence in `published` with the one in `now`, both in storage format, and writes
  *   what somebody changed to `out` (`PageEdits`, `page-edits.ts`);
+ * - `old_system` (OLD-7): writes what an old system does, `data.json`, as Excel and as pages, and the jobs of `make` for its PDF
+ *   (`specs/old-system-files/writer.ts`);
  * - `template`: makes a clean `out` from the uploaded `in` (`word-template.ts`), and prints what it found or why the
  *   file is refused.
  *
@@ -27,7 +29,7 @@ import { pictureOf, type Picture } from './pictures.ts'
 import { WordRefused, type WordRefusal } from './word-package.ts'
 import type { TemplateFound } from './word-template.ts'
 
-export type MakerOperation = 'make' | 'pages' | 'edits' | 'template' | 'returned'
+export type MakerOperation = 'make' | 'pages' | 'edits' | 'template' | 'returned' | 'old_system'
 
 /** A comment's words where they are once the suggestions' insertions are left out. */
 export function acceptedComments(blocks: readonly TreeBlock[], comments: readonly DocFileComment[]): DocFileComment[] {
@@ -164,7 +166,9 @@ async function template(folder: string): Promise<{ ok: TemplateFound } | { refus
   }
 }
 
-const OPERATIONS: Record<MakerOperation, (folder: string) => Promise<{ ok: unknown } | { refused: string }>> = { make, pages, edits, template, returned }
+const old_system = async (folder: string) => (await import('../specs/old-system-files/writer.ts')).writeOldSystem(folder)
+
+const OPERATIONS: Record<MakerOperation, (folder: string) => Promise<{ ok: unknown } | { refused: string }>> = { make, pages, edits, template, returned, old_system }
 
 if (import.meta.main) {
   const [folder, operation] = process.argv.slice(2)

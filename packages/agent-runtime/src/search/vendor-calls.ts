@@ -115,7 +115,7 @@ export function toBedrock(name: string, connection: Extract<VendorConnection, { 
 async function textOf(response: Response): Promise<string> {
   const pieces: Uint8Array[] = []
   let bytes = 0
-  for await (const piece of (response.body ?? []) as AsyncIterable<Uint8Array>) {
+  for await (const piece of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
     bytes += piece.byteLength
     if (bytes > MOST_ANSWER_BYTES) throw new VectorProblem('bad_answer', 'The answer is far longer than it should be.')
     pieces.push(piece)

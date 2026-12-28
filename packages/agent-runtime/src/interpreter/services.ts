@@ -99,7 +99,16 @@ export interface RepeatSupport {
   keptBefore(start: RunStart): Promise<{ names: string[]; found: string[]; values: JsonObject } | null>
 }
 
-/** What whoever tries a draft wants to be otherwise. The runs that it starts have it too, without `from`. */
+/**
+ * Answers that stand in a try in place of a step or a system (FLW-10). By the place of the step in its run, such as `check/2`, or `pay>check` for one
+ * in the run that the step `pay` starts; and by the read of the package.
+ */
+export interface Pins {
+  steps: Readonly<Record<string, Json>>
+  reads: Readonly<Record<string, Json>>
+}
+
+/** What whoever tries a draft wants to be otherwise. The runs that it starts have it too, without `from`, and with the pins of their own steps. */
 export interface Trial {
   /** The role of the model that every agent gets in place of its own. */
   model?: string
@@ -111,6 +120,7 @@ export interface Trial {
     /** What this step gets in place of what its file says. */
     input?: JsonObject
   }
+  pins?: Pins
 }
 
 /** The name of the signal that tells a run how the run that one of its steps started has ended. */
@@ -286,6 +296,8 @@ export interface Journal {
   stepEnds(scope: RunScope, ending: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>>
   /** The run has these from the one that it repeats (`from`): their rows, all with their end, and one event for all of them. */
   takesOver(scope: RunScope, from: string, steps: readonly TakenStep[]): Promise<void>
+  /** Says in the record of a try which answers are pinned, before its first step. */
+  hasPins(scope: RunScope, pins: { steps: string[]; reads: string[] }): Promise<void>
 }
 
 export interface InterpreterServices {

@@ -103,6 +103,14 @@ describe('a conversation', () => {
     expect(model.requests.at(-1)!.messages).toHaveLength(3)
   })
 
+  test('an agent that a workflow gives an input can be talked with too, and asks for what it needs', async () => {
+    await t.activate((agent) => agent.replace(/^output:$/m, 'input:\n  type: object\n  properties:\n    invoiceId: { type: string, title: The invoice }\n  required: [invoiceId]\noutput:'))
+    const model = t.says(['Which invoice is it?'])
+    const first = await t.begin('Is it paid?')
+    expect(textOf(await t.answer(first))).toBe('Which invoice is it?')
+    expect(heard(model.requests[0]!.messages as never)).toEqual(['user: Is it paid?'])
+  })
+
   test('an answer in a workflow and an answer in a conversation are two things: the package still runs its tests and its workflows', async () => {
     const { digest } = await t.activate()
     const { pkg } = t.w.packages.get(digest)!

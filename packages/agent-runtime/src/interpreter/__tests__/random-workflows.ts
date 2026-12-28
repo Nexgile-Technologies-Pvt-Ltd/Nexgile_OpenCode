@@ -190,7 +190,7 @@ export const reactOf = ({ seed }: MadeUp, of: FateOf = name => fateOf(seed, name
 }
 
 export const RUN = 'run-flow'
-export const start = (workflows: MemoryWorkflows): Promise<string> => workflows.start('flow', INPUT as unknown as JsonObject)
+export const start = (workflows: MemoryWorkflows, more: Parameters<MemoryWorkflows['start']>[2] = {}): Promise<string> => workflows.start('flow', INPUT as unknown as JsonObject, more)
 
 /** How often steps that came to this end have counted: so much more stands there afterwards. */
 export function countedIn({ workflow }: Pick<MadeUp, 'workflow'>, steps: Record<string, string>): number {

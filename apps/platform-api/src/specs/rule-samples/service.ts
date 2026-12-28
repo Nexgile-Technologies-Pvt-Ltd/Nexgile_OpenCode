@@ -161,10 +161,7 @@ async function standAgain(tx: OrgTx, env: RuleSamplesEnv, actor: SpecsChangeActo
 
 /** Gives the person their next rule, and keeps it from everybody else for a while. The caller holds the sample's row. */
 async function giveNext(tx: OrgTx, now: SampleNow, userId: string, at: Date): Promise<{ id: string | null; waits: RuleSampleNext['waits'] }> {
-  if (now.sample.endedBecause !== null) {
-    await hold(tx, now.sample.id, userId, null)
-    return { id: null, waits: 'none' }
-  }
+  if (now.sample.endedBecause !== null) return { id: null, waits: 'none' }
   const { place, waits } = nextPlace(now.places, now.sample.size, userId, now.graders, at)
   await hold(tx, now.sample.id, userId, place ? { ruleId: place.id, until: new Date(at.getTime() + L.heldMinutes * 60_000) } : null)
   return { id: place?.id ?? null, waits }

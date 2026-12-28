@@ -1,5 +1,6 @@
 /** An agent that calculates with code (SBX-3), in a run with the real store, record and engine. Its programs run as processes of this machine. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import type { ScriptedAnswer } from '../../testing/index.ts'
 import { analystPackage } from './analyst.ts'
 import { CalculatingWorld, code, over } from './world.ts'
 
@@ -27,20 +28,20 @@ describe('an agent with "calculate"', () => {
     c.says([
       { calls: [{ name: 'get-invoice', input: { invoiceId: 'R-1' } }] },
       code(
-        'import json, os\nopen("tmp/half.txt", "w").write("20") if os.path.isdir("tmp") else (os.mkdir("tmp"), open("tmp/half.txt", "w").write("20"))\nprint(json.load(open("input.json"))["question"], json.load(open("answers/1-get-invoice.json"))["amount"])',
-        'print("twice:", int(open("tmp/half.txt").read()) * 2)',
+        'import json, os\nos.makedirs("tmp", exist_ok=True)\nopen("tmp/half.csv", "w").write("20")\nprint(json.load(open("input.json"))["question"], json.load(open("answers/1-get-invoice.json"))["amount"])',
+        'print("twice:", int(open("tmp/half.csv").read()) * 2)',
       ),
-      code('print("again:", open("tmp/half.txt").read())'),
+      code('print("again:", open("tmp/half.csv").read())'),
       over('40'),
     ])
     const { runId, end } = await c.run(analystPackage({ tools: ['read:get-invoice'] }))
     expect(end.output).toEqual({ answer: '40' })
     const [read, first, second, third] = c.heard()
     expect(read).toEndWith('The whole answer is also in the file "answers/1-get-invoice.json" for your programs.')
-    expect(first).toMatch(/R-1 40\.00[^]*tmp\/half\.txt \(2 bytes\): for your next programs/)
+    expect(first).toMatch(/R-1 40\.00[^]*tmp\/half\.csv \(2 bytes\): for your next programs/)
     expect(second).toContain('twice: 40')
     expect(third).toContain('again: 20')
-    // what is only for its programs is no file of the case
+    // what is only for its programs is no file of the case, also when a person could open it
     expect(await c.files(runId)).toEqual([])
     expect((await c.w.events(runId)).some(({ type }) => type === 'file.made')).toBe(false)
     expect(c.model.requests[0]!.messages[0]).toMatchObject({ role: 'user', text: expect.stringContaining('input.json: the input') })
@@ -67,9 +68,32 @@ describe('an agent with "calculate"', () => {
     const { end, runId } = await c.run()
     expect(end.output).toEqual({ answer: '0.5' })
     const [bad, good] = c.heard()
-    expect(bad).toMatch(/^The program ended with an error \(1\)\.[^]*ZeroDivisionError/)
+    expect(bad).toMatch(/^The program ended with an error \(1\)\.\nIts errors:\n<(data-[\da-f]{16}) source="errors of your program">[^]*ZeroDivisionError[^]*<\/\1>$/)
     expect(good).toContain('half: 0.5')
+    expect(c.model.requests.at(-1)!.messages.flatMap((one) => (one.role === 'tool' ? [one.isError] : []))).toEqual([true, false])
     expect((await c.w.events(runId, 'code.ended')).map(({ result }) => result)).toEqual(['failed', 'done'])
+  })
+
+  test('hears the beginning and the end of what is much, and that it should print less', async () => {
+    c.says([code('print("first"); print("x" * 200_000); print("last")'), over('much')])
+    await c.run()
+    const [said] = c.heard()
+    expect(said!.length).toBeLessThan(45_000)
+    expect(said).toMatch(/first\nx+[^]*Print less, or write it into a file\./)
+  })
+
+  test('that begins its step anew writes its files in the place of those of the attempt before', async () => {
+    const again = analystPackage({ steps: (figures) => figures.replace(/ \}$/, ', retry: { attempts: 2, wait: 1s, errors: any_error } }') })
+    let isFirst = true
+    c.says((_, place): ScriptedAnswer => {
+      if (place === 0) return code(`open("sum.csv", "w").write("sum;${isFirst ? 1 : 2}\\n")`)
+      if (!isFirst) return over('2')
+      isFirst = false
+      return { fails: 'bad_request' }
+    })
+    const { runId, end } = await c.run(again)
+    expect(end).toMatchObject({ result: 'done', output: { answer: '2' } })
+    expect((await c.files(runId)).map(({ name, step, newer }) => [name, step, newer === null])).toEqual([['sum.csv', 'figures', false], ['sum.csv', 'figures', true]])
   })
 
   test('hears which limit a program broke', async () => {

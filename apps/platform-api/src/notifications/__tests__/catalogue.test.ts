@@ -181,6 +181,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type.startsWith('specs.old_system_files.')) {
+        // OLD-7: the project of the old system
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', systemId: Bun.randomUUIDv7(), publicationId: Bun.randomUUIDv7(), number: 2 } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.document_file.')) {
         // SGN-3: the project of the file
         const projectId = Bun.randomUUIDv7()

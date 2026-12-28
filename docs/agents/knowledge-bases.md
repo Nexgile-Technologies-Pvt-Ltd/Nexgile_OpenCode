@@ -14,6 +14,27 @@ It is a new part of the Runtime. An area has it when its settings say `features:
 | In a knowledge base of the area (this page) | Several packages share them, the departments change them themselves, and agents may decide by them when their owner says so |
 | In SharePoint, connected directly ([sharepoint.md](sharepoint.md)) | They stay there, and Microsoft searches in them with the rights of the person |
 
+## On the page
+
+The page **Knowledge bases** of the [Console](console.md) does all of this without a command (`areas/<area>/knowledge-bases`). Four presses lead from the menu to the first document: the page, **New knowledge base**, **Make it** and **Add files**.
+
+| Part of the page | What it does |
+| --- | --- |
+| The list | All bases that you may see, with the owner, how many documents there are, which agents search in them, the last change and the state. A search, the owner and the state narrow it, and the address keeps that |
+| **Documents** | Adds files or a whole folder, by a button or dropped anywhere on the page. Finds, chooses and takes out documents, one, a page of them, or all that a search finds |
+| **How it searches** | The [settings](#how-it-is-searched). What is wrong is said beside its field before anything is sent, and the question before saving names each change with what holds now |
+| **Who may** | Who sees, reads and changes the base, in words, and the form for the people whom it needs |
+| **Versions** | Each version with what changed, who did it and what the owner said, two of them side by side, and the way back to one. The owner gives an approval again here, or withdraws it |
+| One document | The text as an agent reads it, and what the reading left out. Its title, address and fields, who may read it, another file for it, and what is different to an older version |
+
+- **A folder** keeps its structure in the names: `Travel rules/hotels.md` and `Travel rules/2026/hotels.md` are two documents. Files that the computer keeps for itself, such as `.DS_Store`, are left out and counted.
+- **Each file says how far it is**, and a file that is not taken or that nobody can read says why and what helps. The others come all the same. When the folder is added again, nothing is there twice.
+- **You can go to other pages of the Console** while files are sent, and find them again when you come back. Only the tab has to stay open. When the line breaks, it goes on by itself. After the page was loaded anew it offers what had arrived, and the rest of the folder has to be chosen again.
+- **A page shows only what its person may do.** Somebody who may not do a thing gets no button for it, and somebody for whom the base is not hears that there is none.
+- **When somebody else was faster**, the page says what they have changed. Then only what you have changed yourself is sent.
+
+The rest of this page does the same with commands, for programs and for whoever wants to know exactly what happens.
+
 ## Make one and bring documents
 
 An administrator or a builder makes it. The access key stands in `$KEY`:
@@ -46,7 +67,7 @@ curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/document
     "remove": ["rules-of-2025"] }'
   ```
 
-- A file that nobody can read holds up nothing: it is listed under `…/unreadable` with the reason in plain words (a password, an empty file, only pictures, damaged, too large, a virus), and all the others come. It leaves the list when it comes again, or when a change takes it out.
+- A file that nobody can read holds up nothing: it is listed under `…/unreadable` with the reason in plain words (a password, an empty file, only pictures, damaged, too large, a virus), and all the others come. `isThere` says whether an older version of the document is still found. A file leaves the list when it comes again, when a change takes it out, or when somebody has seen it: `DELETE …/unreadable?name=…`, and without a name all of them.
 - One person or key can have 2,000 files on their way into bases at one moment, which is ten changes of 200. Whoever sends more gets 429 with `retry-after` and sends the same again.
 - A long file can come in parts: `POST …/files` begins it, `PATCH …/files/<number>` goes on where the last bytes ended, and `DELETE …/files/<number>` throws it away while no change has named it.
 - **Look for documents** with `GET …/documents`: `search` finds a part of the title or of the name, `kind` the files of one kind (`pdf`, `word`, `text`), and `only` those of which something could not be read (`in_part`) or that not everybody may read (`own_readers`). `count` says how many fit, on this page and on all others.
@@ -171,7 +192,7 @@ Each change makes the next version of the base, `1`, `2`, `3` and so on. The ans
 - With `needsApproval`, a new version waits. What answered before goes on answering, and the owner gets an email with a link. It never says a title or a text.
 - **`POST …/approve`** lets it answer, until a last day (`until`, at most a year on when nothing is said). Until then agents may decide by it (`use: decide`). A week before that day the owner gets another email. After it agents still explain with the base, and decide nothing.
 - **`POST …/refuse`** needs a reason. Nothing of what waited ever answers, and the next change builds on what answers now.
-- **`POST …/withdraw`** takes the approval back at once. A decision that is under way is not carried out.
+- **`POST …/withdraw`** takes the approval back at once. A decision that is under way is not carried out. The same version can be approved again, also to give it a later last day.
 - Without `needsApproval` each version answers as soon as it is read, and agents explain with it only.
 
 Only a person can approve, never an access key. When nobody has the role of the owner, it stands under Problems.
@@ -183,13 +204,17 @@ Only a person can approve, never an access key. When nobody has the role of the 
 | `owner` | yes | yes | yes | yes, but gives it no other owner | yes |
 | `editors` | yes | yes | yes | | |
 | `searchers` | yes | yes | | | |
-| `administrator` | yes | only when a role of theirs is named | yes | yes | |
+| `administrator` | yes | only when a role of theirs is named | yes, without reading them | yes | |
 | `builder`, `operator`, `auditor` | yes | only when a role of theirs is named | | | |
 | Everybody else | It is not there, as if it had never been made | | | | |
 
 **A document can be for some only** (`readers`: `role:finance-team`, `person:<id>`). Whoever is not one of them does not find it, and nothing says that there is more: not the search, not the list, not a number. With `access: person` an agent searches with the rights of the person for whom it works. With `access: itself`, or when a run works for nobody, it finds only documents that everybody in the base may read. A right that somebody loses is lost for the old versions too.
 
 The record of the area names every change of a base and of a right with who did it, and holds no title of a document. The record of a run holds what the agent read, as for each tool.
+
+**Whoever brings documents and may not read one of them** still opens its page: `GET …/document` answers with everything but the text (`texts: null`) and gives no file. So they can say who may read it, also after they have shut themselves out, and take it out.
+
+**Two people change the settings of a base at once:** send `seen` of the base that you have looked at along with `PATCH …/knowledge-bases/<base>`. When somebody else was faster, nothing is changed and you hear it (409).
 
 **What must not be kept**, such as the data of a person, goes out of every version for ever, with its files: `DELETE …/document?name=…`. To take a document out of the next version only, name it under `remove` of a change.
 

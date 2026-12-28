@@ -9,9 +9,9 @@ import { needOf } from './tree-model'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
-/** "PDF, 2.4 MB", "Recording, 31 minutes", "Note". */
+/** "PDF, 2.4 MB", "Recording, 31 minutes", "Page". */
 export function kindWords(t: Translate, file: Pick<KnowledgeFile, 'kind' | 'name' | 'contentType' | 'sizeBytes' | 'recording'>, locale: string): string {
-  if (file.kind === 'note') return t('specs.knowledge.note')
+  if (file.kind === 'note') return t('specs.knowledge.pages.page')
   if (file.recording || isKnowledgeRecordingType(file.contentType)) {
     const seconds = file.recording?.seconds ?? null
     return seconds === null ? t('specs.knowledge.page.recording') : t('specs.knowledge.page.recordingLong', { count: minutesOf(seconds) })

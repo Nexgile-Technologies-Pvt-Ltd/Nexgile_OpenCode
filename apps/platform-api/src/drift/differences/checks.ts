@@ -26,6 +26,7 @@ import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsEventContext } from '../../specs/activity.ts'
+import { ResultCache } from '../../specs/checks/runner.ts'
 import { linksCovering } from '../../specs/design-docs/linking.ts'
 import type { SpecsChangeActor } from '../../specs/store.ts'
 import type { HostRepository } from '../../specs/urgent-fixes/host.ts'
@@ -123,6 +124,29 @@ export function mergedInWindow(merged: readonly Pick<MergedRequest, 'mergedAt'>[
   if (merged.length < most) return merged.length
   const oldest = Math.min(...merged.map((m) => m.mergedAt))
   return Math.round((merged.length * WINDOW_MS) / Math.max(now - oldest, DAY_MS / 24))
+}
+
+const HOSTS_KEPT_MS = 600_000
+/** Nobody may read it, or not now: asked again the next time. */
+const NO_ANSWER = new Error('no answer')
+
+/** The hosts, each answer kept for ten minutes. Everything else is read anew each time: a document that just got its first link counts at once. */
+export function keptHosts(hosts: MergeHosts, clock: () => number): MergeHosts {
+  const merged = new ResultCache<MergedRequest[]>(500)
+  const files = new ResultCache<string[]>(1000)
+  const kept = async <T>(cache: ResultCache<T>, key: string, read: () => Promise<T | null>): Promise<T | null> => {
+    try {
+      return await cache.once(`${key}:${Math.floor(clock() / HOSTS_KEPT_MS)}`, async () => (await read()) ?? Promise.reject(NO_ANSWER))
+    } catch (err) {
+      if (err === NO_ANSWER) return null
+      throw err
+    }
+  }
+  return {
+    isOn: (orgId, provider) => hosts.isOn(orgId, provider),
+    merged: (orgId, repo, since) => kept(merged, `${orgId}:${repo.id}`, () => hosts.merged(orgId, repo, since)),
+    files: (orgId, repo, number) => kept(files, `${orgId}:${repo.id}:${number}`, () => hosts.files(orgId, repo, number)),
+  }
 }
 
 export async function checksCost(env: { db: Db; hosts: MergeHosts; automations: AutomationsEnv; catalogue: RecommendedCatalogue; logger: Logger }, by: { userId: string }, orgId: string, projectId: string): Promise<z.input<typeof DifferenceChecksCost>> {

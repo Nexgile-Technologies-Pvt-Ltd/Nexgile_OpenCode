@@ -52,7 +52,7 @@ export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, pr
   const runtime = await usableRuntime(tx, runtimeId)
   const said = runtime && 'areas' in runtime.said ? runtime.said.areas.find(({ id }) => id === area) : undefined
   // an older Runtime does not say it, and is refused for its age
-  if (said?.isTest && !said.chat && runtime!.link! >= 5) refuse('chat_not_taken', `In the area "${area}" nobody can talk with an agent. Whoever runs the Runtime can add "chat" to "features" of the area in its settings.`)
+  if (said?.isTest && !said.chat && runtime!.link! >= 6) refuse('chat_not_taken', `In the area "${area}" nobody can talk with an agent. Whoever runs the Runtime can add "chat" to "features" of the area in its settings.`)
   const missing = said?.isTest ? models.find((role) => role !== null && !said.models?.some((model) => model.role === role)) : undefined
   if (missing) refuse('model_unknown', `This area has no model "${missing}". Its administrator names the models in the settings of the Runtime.`)
 

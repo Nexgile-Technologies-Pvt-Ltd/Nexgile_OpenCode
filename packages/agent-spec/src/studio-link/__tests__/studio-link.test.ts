@@ -1,12 +1,13 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, takesOrder,
+  readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
 } from '@nexgile/agent-spec/studio-link'
 import first from './messages-1.json'
 import second from './messages-2.json'
 import third from './messages-3.json'
 import fourth from './messages-4.json'
+import sixth from './messages-6.json'
 
 describe('the messages of the first programs', () => {
   test('are read as they were sent', () => {
@@ -219,6 +220,28 @@ describe('a try of one step alone (SBX-2), the messages of the number 4', () => 
     const [workflow, agent] = StudioLinkOrder.options[0].shape.start.options
     for (const one of [workflow, agent]) expect(one.safeParse(order.start).success).toBe(false)
     for (const start of [{ step: { workflow: 'late-delivery' } }, { step: { step: 'days-late' } }, { step: 'days-late' }, {}]) expect([start, readOrder({ ...order, start }).order]).toEqual([start, null])
+  })
+})
+
+describe('a chat with an agent of a draft (CHT-6), the messages of the number 6', () => {
+  const { area, order, progress } = sixth
+  test('are read as they were sent', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(6)
+    expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
+    expect(StudioLinkAsk.parse({ ...first.ask, link: 6, areas: [area] }).areas).toEqual([area] as never)
+    expect(TryProgress.parse(progress)).toEqual(progress as never)
+    expect(progress.steps[0]!.key).toBe(TRY_TOLD)
+    const told = progress.steps[0]!.input!.value
+    expect(TryToldInput.parse(told)).toEqual(told as never)
+    // an older Runtime does not say whether somebody can talk there
+    expect(StudioLinkAsk.parse(first.ask).areas[0]).not.toHaveProperty('chat')
+  })
+
+  test('are refused without somebody who writes, and with more than a message may have', () => {
+    const { chat } = order
+    for (const wrong of [{ ...chat, as: undefined }, { ...chat, as: { roles: [] } }, { ...chat, text: 'x'.repeat(100_001) }, { ...chat, after: 'the last one' }, { ...chat, files: Array.from({ length: 100 }, () => chat.files[0]) }]) {
+      expect([Object.keys(wrong), readOrder({ ...order, chat: wrong }).order]).toEqual([Object.keys(wrong), null])
+    }
   })
 })
 

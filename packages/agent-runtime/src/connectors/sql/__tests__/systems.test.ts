@@ -248,14 +248,14 @@ test('a value fits its column or is refused, and none becomes another one', () =
 
 describe('the test of a connection', () => {
   /** A server that takes a connection, and an account of which the rights say nothing. */
-  async function tested(session: Partial<Session>): Promise<ConnectionTest> {
+  async function tested(session: Partial<Session>, mayWrite?: boolean): Promise<ConnectionTest> {
     using server = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
     const settings = SqlSettingsSchema.parse({ system: 'mysql', host: '127.0.0.1', port: server.port, database: 'sales', user: 'reads', tls: 'off' })
     const report: AccountReport = { version: 'MySQL 8.4.0', refusal: null, canChange: null, warnings: [] }
     const opened = spyOn(SYSTEMS.mysql, 'open').mockResolvedValue({ inspect: async () => report, tryToWrite: async () => false, destroy() {}, ...session } as unknown as Session)
     const reader = spyOn(SYSTEMS.mysql, 'reader').mockReturnValue({ list: async () => [{ readable: true }] } as unknown as ReturnType<typeof SYSTEMS.mysql.reader>)
     try {
-      return await testConnection(settings, { password: 'made-up' }, AROUND)
+      return await testConnection(settings, { password: 'made-up' }, AROUND, { mayWrite })
     } finally {
       opened.mockRestore()
       reader.mockRestore()
@@ -272,8 +272,33 @@ describe('the test of a connection', () => {
     expect(could.message).toContain(names[0]!)
   })
 
+  test('of the Runtime itself, that comes again and again, does not try to write, and says so', async () => {
+    let tries = 0
+    const result = await tested({ tryToWrite: async () => (tries++, false) }, false)
+    expect(result.steps.map(({ question, state }) => `${question} ${state}`)).toEqual(['reached yes', 'certificate not_tested', 'sign_in yes', 'can_read yes', 'no_write not_tested'])
+    expect([result.ok, tries]).toEqual([true, 0])
+  })
+
   test('does not say yes when nobody knows whether it could write', async () => {
     const lost = last(await tested({ tryToWrite: async () => { throw new SqlFailure('not_known', 'connection_lost', 'The connection to the database ended before the answer came.', true) } }))
     expect(lost).toMatchObject({ ok: false, question: 'no_write', state: 'no', code: 'connection_lost' })
   })
+})
+
+test('the key file of a service account leads to Google or to the machine of the settings, and nowhere else', () => {
+  const settings = (more: object = {}) => SqlSettingsSchema.parse({ system: 'bigquery', project: 'acme-sales', location: 'EU', sign_in: 'key', ...more })
+  const file = (token_uri?: string) => JSON.stringify({ client_email: 'reader@acme-sales.iam.gserviceaccount.com', private_key: '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n', ...(token_uri && { token_uri }) })
+  const takes = (token_uri?: string, more?: object): boolean => {
+    try {
+      return secretOf(settings(more), file(token_uri)).key !== undefined
+    } catch (error) {
+      expect([token_uri, error]).toEqual([token_uri, expect.objectContaining({ kind: 'not_sent', code: 'bad_connection' })])
+      return false
+    }
+  }
+  expect(['https://oauth2.googleapis.com/token', 'https://accounts.google.com/o/oauth2/token', undefined].map((one) => takes(one))).toEqual([true, true, false])
+  // the machine that hands out the keys of a cloud, a machine inside, names that look like Google's, and a line that others read
+  for (const other of ['http://169.254.169.254/token', 'https://10.0.0.5/token', 'https://googleapis.com.acme.example/token', 'https://oauth2-googleapis.com/token', 'https://oauth2.googleapis.com@acme.example/token', 'http://oauth2.googleapis.com/token']) expect([other, takes(other)]).toEqual([other, false])
+  expect(takes('https://bigquery.house.example/token', { host: 'bigquery.house.example' })).toBe(true)
+  expect(takes('https://other.house.example/token', { host: 'bigquery.house.example' })).toBe(false)
 })

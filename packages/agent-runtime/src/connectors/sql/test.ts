@@ -20,8 +20,8 @@ const REACH_MS = 5_000
 /** Which question a failure while connecting answers with no. */
 const FAILED_AT: Record<string, TestQuestion> = { not_trusted: 'certificate', not_encrypted: 'certificate', no_login: 'sign_in' }
 
-/** `old`: how the secret does that goes on beside this one. It is asked only when the database refuses this one. */
-export async function testConnection(settings: SqlSettings, secret: DatabaseSecret, around: Around, old: (() => Promise<OldOne>) | null = null): Promise<ConnectionTest> {
+/** `old`: how the secret does that goes on beside this one. It is asked only when the database refuses this one. `mayWrite`: it tries to make a table. */
+export async function testConnection(settings: SqlSettings, secret: DatabaseSecret, around: Around, { old = null, mayWrite = true }: { old?: (() => Promise<OldOne>) | null; mayWrite?: boolean } = {}): Promise<ConnectionTest> {
   const system = systemOf(settings)
   const sheet = new TestSheet()
   const set = (question: TestQuestion, state: Said['state'], message: string, code?: string, facts: Pick<Said, 'ms' | 'count'> = {}) => sheet.set(question, { state, message, ...(code !== undefined && { code }), ...facts })
@@ -65,6 +65,7 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
     }
     const count = await tablesIn(session, system, settings, signal)
     set('can_read', 'yes', `It can read ${count === 1 ? 'one table' : `${count.toLocaleString('en-US')} tables and views`}.`, undefined, { count })
+    if (!mayWrite) return result()
     // the name says whose table it is, should the connection break before it is taken away again
     const table = `nexgile_write_test_${randomBytes(4).toString('hex')}`
     const canWrite = await session.tryToWrite(table, signal)

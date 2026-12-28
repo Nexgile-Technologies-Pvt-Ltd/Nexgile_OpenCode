@@ -22,7 +22,7 @@ import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
-import { openPanel } from './support/side-panel.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@gitlab-pushes.test'
 const KEY = 'GLP'
@@ -192,6 +192,9 @@ test('pushes to a GitLab repository: what the page says without and with the web
   const home = specsPaths.project(team.orgSlug, KEY)
   const main = page.locator('main')
   const named = main.getByText(FAKE_GITLAB_PROJECT).first()
+  // the line of a repository stands under History on the new screens
+  await openSpec(page, team, KEY, slug, 'requirements')
+  await showTab(page, 'history')
   const pages = [
     [home, main.getByText(`Pay ${run}`).first()],
     [`${home}/design?view=text`, card(page).locator('[data-coverage-summary]')],

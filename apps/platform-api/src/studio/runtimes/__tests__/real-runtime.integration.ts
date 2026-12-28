@@ -4,8 +4,8 @@
  *
  * It works a day with Studio, and a day without, on releases that people of Studio asked for, approved and signed (STU-8). Its settings have
  * nothing of Studio but the public half of the key that signs there. Everything that arrives here from it is kept and searched for what must
- * not leave the company. It also runs the tests of a draft that somebody starts in Studio (#1470), and holds the rules of a unit (ORG-3) and the content rules of
- * the organisation (SAF-1).
+ * not leave the company. It also runs the tests of a draft that somebody starts in Studio (#1470), holds the rules of a unit (ORG-3) and the content rules of
+ * the organisation (SAF-1), and gives a case of the company as a test (QUA-3).
  *
  * Run by `bun run test:platform studio/runtimes/__tests__/real` with TEST_DATABASE_URL; it needs openssl.
  */
@@ -15,7 +15,7 @@ import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
-import { StudioContentRulesPage, StudioRelease, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
+import { StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
@@ -29,7 +29,7 @@ import type { OrgsWorld, Person, TwoOrgContext, WorldApp } from '../../../../tes
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { contentRulesForRuntimes } from '../../content-rules/for-runtimes.ts'
 import { orgRulesHold, studioEnv } from '../../env.ts'
-import { releasesWorld, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
+import { releasesWorld, textOf, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
 import { RELEASES } from '../../releases/list.ts'
 import { measurementKeeper } from '../../judges/measure.ts'
 import { reportKeeper } from '../../releases/test-runs.ts'
@@ -319,6 +319,14 @@ async function makeRuntime(name: string) {
 const pairWith = (code: string) => command('studio', 'pair', '--code', code, '--by', 'Ottilie Verwalterin')
 
 let settings = ''
+/** The server for the databases of the tests of drafts, and the area `try-out` for them. */
+function letTestsRun(): void {
+  const beside = (url: string) => Object.assign(new URL(url), { pathname: '/postgres' }).href
+  Object.assign(t.env, { TESTS_URL: beside(t.env.DB_URL!), TESTS_OWNER_URL: beside(t.env.DB_OWNER_URL!) })
+  Object.assign(environment, t.env)
+  settings = withTests(settings.replace(modelsText(model.url, ['finance', 'sandbox']), modelsText(model.url, ['finance', 'sandbox', 'try-out'])), business.url)
+  writeFileSync(settingsFile, settings)
+}
 beforeAll(async () => {
   if (!hasOpenssl) return
   company = (await openCompany({ names: [HOST], login: LOGIN }))!
@@ -332,7 +340,7 @@ beforeAll(async () => {
   }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }) }, ...keys,
+    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }) }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -603,11 +611,7 @@ test.skipIf(!hasOpenssl)('a clock that is ten minutes wrong, a key that was take
 
 test.skipIf(!hasOpenssl)('the tests of a draft run in it beside the work, also when the program is killed, and their report lets the release be asked for', async () => {
   await command('studio', 'leave')
-  const [before, beside] = [settings, (url: string) => Object.assign(new URL(url), { pathname: '/postgres' }).href]
-  Object.assign(t.env, { TESTS_URL: beside(t.env.DB_URL!), TESTS_OWNER_URL: beside(t.env.DB_OWNER_URL!) })
-  Object.assign(environment, t.env)
-  settings = withTests(before.replace(modelsText(model.url, ['finance', 'sandbox']), modelsText(model.url, ['finance', 'sandbox', 'try-out'])), business.url)
-  writeFileSync(settingsFile, settings)
+  letTestsRun()
   const databases = async () => [...(await w.t.admin`select datname from pg_database where datname like 'nexgile_tests_%'`)] as unknown[]
   const work = new SQL(t.env.DB_OWNER_URL!, { max: 1 })
   const runs = async () => [...(await work`select id from runs order by id`)]
@@ -865,6 +869,98 @@ test.skipIf(!hasOpenssl)('content rules of the organisation: approved in Studio,
   // ── taking the rules away is a version too: the areas are as they were
   await signed('let_through')
   await until('the areas decide again', async () => JSON.stringify(await inEach()) === JSON.stringify(plain), 60_000)
+  expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+  expect(await there.stop()).toBe(0)
+})
+
+test.skipIf(!hasOpenssl)('a case of the company becomes a test of the project: two people agree, no word of the customer leaves, it comes once after Studio was away, and it fails with the version that made the mistake', async () => {
+  // alone, or after the tests before it
+  if (!settings.includes('testDatabase:')) letTestsRun()
+  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n').replace(/features: \[[^\]]*\]/, 'features: [quality, signs]')
+  writeFileSync(settingsFile, settings)
+  await command('studio', 'leave')
+  model.script = () => ({ says: { text: 'All of them.' } })
+  const { id, code, shown } = await makeRuntime('Nordstern II')
+  const there = await startRuntime()
+  expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+  await untilShown('Studio hears of the areas', async () => (await shown()).areas.length === 3)
+
+  // ── a run that went wrong: 100 euros were paid back, and 90 would have been right
+  const week = { endsAt: new Date(w.clock.now + 8 * DAY) }
+  const olga = await addPerson(there.program, 'Olga Personenname', { finance: ['operator', 'auditor'] }, week)
+  const omar = await addPerson(there.program, 'Omar Personenname', { finance: ['operator'] }, week)
+  const lead = await addPerson(there.program, 'Lena Personenname', { finance: ['finance-lead'] }, week)
+  const administrator = await addPerson(there.program, 'Adele Personenname', { finance: ['administrator'] }, week)
+  const ask = async (who: TestCaller, method: string, path: string, body?: unknown) => {
+    const answer = await call(there.program, who, method, `/api/v1/areas/finance${path}`, body)
+    expect([path, answer.status < 300, answer.status < 300 || answer.body?.error]).toEqual([path, true, true])
+    return answer.body
+  }
+  const { digest } = await release('4.0.0')
+  await until('the Runtime has the list', async () => (await ask(olga, 'GET', '/studio/releases')).releases.some((one: { digest: string }) => one.digest === digest))
+  const { release: installed } = await ask(olga, 'POST', `/studio/releases/${digest}/install`)
+  await ask(administrator, 'PUT', '/identities/workflow/refund/refund', { sponsor: lead.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })
+  await ask(olga, 'POST', `/releases/${installed.id}/activate`, { reason: 'Geprüft von Olga' })
+  // the letter is the key of its case, and an account number would not get through there
+  const letter = 'Guten Tag, mein Name ist Hans Kundenname. Die Lampe kam kaputt an. Mit freundlichen Grüßen, Hans Kundenname'
+  const { runId } = await ask(olga, 'POST', '/workflows/refund/runs', { input: { invoiceId: 'inv-1010', amount: '100.00', letter } })
+  let question: string | undefined
+  await until('the run asks a person', async () => {
+    question = (await ask(lead, 'GET', '/inbox?kind=question')).entries.find((entry: { run: string }) => entry.run === runId)?.id
+    return question !== undefined
+  })
+  await ask(lead, 'POST', `/questions/${question}/answer`, { answer: { note: 'Ja. Hans Kundenname rief an, 0170 5551234, hans.kundenname@kundenname.example, auf DE89 3704 0044 0532 0130 00' } })
+  await until('the run is done', async () => (await ask(olga, 'GET', `/runs/${runId}`)).state === 'done')
+
+  // ── one person says what would have been right, and nothing leaves before another one agrees. Then Studio is away
+  arrived.length = 0
+  const test = await ask(olga, 'POST', `/runs/${runId}/case-test`, {})
+  const right = { text: 'Hans Kundenname gets 90 euros, because he keeps the lamp.', result: 'booked', actions: [{ action: 'book-refund', times: 1, at: 0, with: { amount: '90.00' } }] }
+  const { revision, left } = await ask(olga, 'POST', `/case-tests/${test.id}/ask`, { revision: test.revision, right })
+  expect(left).toEqual([])
+  await closeStudio()
+  await ask(omar, 'POST', `/case-tests/${test.id}/agree`, { revision })
+  await until('it waits', async () => (await ask(omar, 'GET', `/case-tests/${test.id}`)).waits !== null)
+  expect(arrived.filter(({ path }) => path.endsWith('/cases'))).toEqual([])
+  const proposals = async (): Promise<StudioCaseTests> => {
+    const { status, body } = await r.call(c.members.A.viewer, 'GET', project, '/tests/proposals')
+    expect([status, body.error]).toEqual([200, undefined])
+    return StudioCaseTests.parse(body)
+  }
+  expect((await proposals()).open).toEqual([])
+
+  // ── the line is back
+  openStudio()
+  await pass(3 * MINUTE)
+  await untilShown('the test is there', async () => (await proposals()).open.length === 1, 60_000)
+  await until('the Runtime knows it', async () => (await ask(omar, 'GET', `/case-tests/${test.id}`)).state === 'sent')
+  expect((await proposals()).open).toMatchObject([{ id: test.id, runtime: { id, name: 'Nordstern II' }, package: 'refund', release: '4.0.0', state: 'open' }])
+  expect(arrived.filter(({ path }) => path.endsWith('/cases'))).toHaveLength(1)
+  const all = arrived.map(({ text }) => text).join('\n')
+  for (const word of ['Hans', 'Kundenname', 'kundenname', '5551234', 'DE89 3704', 'inv-1010', 'Lena', 'Olga', 'Omar', 'Personenname', 'nordstern.test']) expect([word, all.includes(word)]).toEqual([word, false])
+
+  // ── an editor takes it over, and the tests of the project run in the same Runtime
+  const editor = await r.fresh(c.members.A.editor)
+  const seen = StudioCaseTest.parse((await r.call(editor, 'GET', project, `/tests/proposals/${test.id}`)).body)
+  expect(seen.problems).toEqual({ all: 0, first: [] })
+  const taken = await r.call(editor, 'POST', project, `/tests/proposals/${test.id}/take`)
+  expect([taken.status, taken.body.taken?.path]).toEqual([200, seen.file.path])
+  const run = async () => {
+    const answer = await r.call(editor, 'POST', project, '/test-runs', { version: (await r.files(project)).version, runtimeId: id, area: 'try-out' })
+    expect([answer.status, answer.body.error]).toEqual([201, undefined])
+    await untilShown('the report came', async () => ['done', 'failed'].includes((await r.page(project)).tests.last!.state), 90_000)
+    expect((await r.page(project)).tests.last).toMatchObject({ id: answer.body.id, state: 'done', message: null })
+    return (await r.page(project)).report!
+  }
+  const name = seen.file.path.slice('tests/'.length, -'.yaml'.length)
+  const before = await run()
+  expect([before.result, before.notPassed.map(({ id: one }) => one)]).toEqual(['failed', [name]])
+
+  // ── and with a version without the mistake it passes
+  const workflow = textOf((await r.files(project)).files, 'workflows/refund.yaml')
+  await r.m.save(project, [{ path: 'workflows/refund.yaml', content: workflow.replace('amount: "${input.amount}"', 'amount: "90.00"') }], [], editor)
+  const after = await run()
+  expect([after.notPassed, after.result]).toEqual([[], 'passed'])
   expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
   expect(await there.stop()).toBe(0)
 })

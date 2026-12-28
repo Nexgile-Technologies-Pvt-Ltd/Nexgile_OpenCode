@@ -153,10 +153,11 @@ export const memory: Phrase = (value, say) => {
   return say.t(has(about) ? 'studio.changes.value.memoryAbout' : 'studio.changes.value.memory', { what: raw(what), about: raw(about), keep: duration(keep, say) })
 }
 /** What an agent remembers when a test begins. */
-export const remembered: Phrase = (value, say) => {
-  const { agent, about, text } = fieldsOf(value)
-  return say.t(has(about) ? 'studio.changes.value.rememberedAbout' : 'studio.changes.value.remembered', { agent: raw(agent), about: raw(about), text: raw(text) })
-}
+export const remembered: Phrase = (value, say) =>
+  itemsOf(value).map((one) => {
+    const { agent, about, text } = fieldsOf(one)
+    return say.t(has(about) ? 'studio.changes.value.rememberedAbout' : 'studio.changes.value.remembered', { agent: raw(agent), about: raw(about), text: raw(text) })
+  }).join('; ') || MISSING
 /** What the systems answered in a real case: thousands can stand in one test, so only their number is said. */
 export const recorded: Phrase = (value, say) => count('answers')(itemsOf(value).length, say)
 export const team: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).helpers).map((one) => helper(one, say))) || MISSING
@@ -433,6 +434,22 @@ export const testPerson: Phrase = (value, say) => {
   const { account, roles } = fieldsOf(value)
   const named = itemsOf(roles).map((role) => who(role, say))
   return named.length === 0 ? raw(account) : say.t('studio.changes.value.personWithRoles', { name: raw(account), roles: named.join(', ') })
+}
+/** The messages of a test in which a person talks with an agent, each with what its answer has to hold. */
+export const saidInTest: Phrase = (value, say) => itemsOf(value).map((one) => message(one, say)).join('; ') || MISSING
+const message: Phrase = (value, say) => {
+  const { says, files, answer } = fieldsOf(value)
+  const { has: holds, has_not: lacks, sources, judge } = fieldsOf(answer)
+  const names = formatList(itemsOf(files).map((one) => raw(fieldsOf(one).name)))
+  const text = say.t('studio.changes.value.said', { text: raw(says) })
+  const whole = names === '' ? text : says === '' ? say.t('studio.changes.value.saidOnlyFiles', { files: names }) : say.t('studio.changes.value.saidFiles', { message: text, files: names })
+  const held = [
+    has(holds) ? say.t('studio.changes.value.saidHas', { words: quoted(itemsOf(holds), say) }) : '',
+    has(lacks) ? say.t('studio.changes.value.saidHasNot', { words: quoted(itemsOf(lacks), say) }) : '',
+    has(sources) ? say.t('studio.changes.value.saidSources', { sources: formatList(itemsOf(sources).map((one) => raw(one).replace(/^read:/, ''))) }) : '',
+    has(judge) ? say.t('studio.changes.value.saidJudged', { questions: quoted(itemsOf(judge), say) }) : '',
+  ].filter((one) => one !== '')
+  return held.length === 0 ? whole : say.t('studio.changes.value.saidAnswer', { message: whole, held: formatList(held) })
 }
 export const fault: Phrase = (value, say) => {
   const { connection, fault, tool, times, delay } = fieldsOf(value)

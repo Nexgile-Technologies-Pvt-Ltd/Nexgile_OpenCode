@@ -6,6 +6,7 @@ import { useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
+import { databasePath } from '../../databases/address.ts'
 import { httpPath } from '../address.ts'
 
 type Listed = Answer<'connections.list'>['connections'][number]
@@ -21,16 +22,17 @@ export function OwnConnections({ area, connections, find }: { area: AreaOfMe; co
   const some = own.filter(({ name }) => name.includes(wanted))
   if (some.length === 0) return null
   const mayOpen = maySee({ needs: 'connections.get' }, area.roles)
+  const pageOf = (kind: string, name: string): string | null => (!mayOpen ? null : kind === 'http' ? httpPath(area.id, name) : kind === 'sql' ? databasePath(area.id, name) : null)
   return (
     <section aria-labelledby="own-connections" className="mb-6">
       <h2 id="own-connections" className="mb-2 text-title">
         {t('connect.own')}
       </h2>
       <ul className="max-w-4xl divide-y divide-subtle rounded-lg border bg-paper">
-        {some.map(({ name, kind, secret, pausedAt }) => (
+        {some.map(({ name, kind, secret, pausedAt }) => ({ name, kind, secret, pausedAt, page: pageOf(kind, name) })).map(({ name, kind, secret, pausedAt, page }) => (
           <li key={name} className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5 text-label [contain-intrinsic-size:auto_2.75rem] [content-visibility:auto]">
-            {kind === 'http' && mayOpen ? (
-              <Link to={httpPath(area.id, name)} className="inline-flex min-h-8 min-w-0 items-center font-semibold wrap-anywhere underline underline-offset-2 pointer-coarse:min-h-11">
+            {page !== null ? (
+              <Link to={page} className="inline-flex min-h-8 min-w-0 items-center font-semibold wrap-anywhere underline underline-offset-2 pointer-coarse:min-h-11">
                 {visible(name)}
               </Link>
             ) : (
