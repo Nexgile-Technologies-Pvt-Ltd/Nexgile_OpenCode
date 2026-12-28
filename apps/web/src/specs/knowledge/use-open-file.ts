@@ -61,7 +61,8 @@ export function useOpenFile(client: Pick<PlatformClient, 'call'>, orgId: string,
   latest.current = { fileId, read }
   const reread = useCallback(() => latest.current.read(false), [])
   const known = file.state === 'ready' ? file.detail.file : null
-  useProjectEvents(orgId, known ? projectId : null, useCallback(() => void reread(), [reread]))
+  // what somebody keeps for themselves changes in their own place, and nobody hears of it in the project
+  useProjectEvents(orgId, known ? (known.private?.projectId ?? projectId) : null, useCallback(() => void reread(), [reread]))
   usePeriodicRefresh(() => known && void reread(), RECHECK_MS)
   const wait = !known ? null : stillWorking([known]) ? (isBeingWrittenDown(known) ? KNOWLEDGE_SCANS_POLL_MS : KNOWLEDGE_POLL_MS) : stillReading(known) ? KNOWLEDGE_SCANS_POLL_MS : null
   useEffect(() => {
