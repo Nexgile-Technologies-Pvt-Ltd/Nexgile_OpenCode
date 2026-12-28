@@ -163,7 +163,7 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
   const due = wait.dueOn === null ? [] : [{ text: t(isLate ? 'specs.project.attention.clauseOverdue' : 'specs.project.attention.clauseDue', { date }), late: isLate }]
   switch (wait.kind) {
     case 'urgent_fix':
-      return [{ text: name ? t('specs.project.attention.specOwedBy', { name, date }) : t('specs.project.attention.specOwed', { date }), late: true }]
+      return [{ text: name ? t('specs.project.waits.urgent.owedBy', { name, date }) : t('specs.project.waits.urgent.owed', { date }), late: true }]
     case 'approval': {
       const { open, settled } = wait.comments
       return [
@@ -194,6 +194,7 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
     case 'question_set':
       return [asked, { text: t('specs.project.waits.questions', { count: wait.waiting }) }, ...due]
     case 'rule_check':
+      return [asked, { text: t('specs.project.waits.rules', { count: wait.waiting }) }]
     case 'expert_question':
       return [asked]
     case 'restricted_text':

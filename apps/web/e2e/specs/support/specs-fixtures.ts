@@ -153,7 +153,7 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
         if (me.id !== userId) throw new Error(`specsTeam: ${member.email} signed in as ${me.id}, accepted the invitation as ${userId}`)
         team.people[member.email] = person
       }
-      if (process.env.NEXGILE_E2E_NEW_SCREENS === '1') await setNewScreens(team, true)
+      if (HAS_NEW_SCREENS) await setNewScreens(team, true)
       return team
     })
     for (const person of opened) await person.context.close().catch(() => {})
@@ -228,6 +228,9 @@ export async function apiTokenOf(team: Pick<SpecsTeam, 'orgId'>, email: string, 
     await request.dispose()
   }
 }
+
+/** Whether this run has the new screens on for every team. */
+export const HAS_NEW_SCREENS = process.env.NEXGILE_E2E_NEW_SCREENS === '1'
 
 /** Switches the new screens on or off for the team's organisation, and waits until its people are told so. An open page follows within a minute, a loaded one at once. */
 export async function setNewScreens(team: SpecsTeam, isOn: boolean): Promise<void> {

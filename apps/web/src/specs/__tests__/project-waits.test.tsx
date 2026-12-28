@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PROJECT_WAIT_KINDS, type ProjectWait, type ProjectWaitKind, type ProjectWaits } from '@nexgile/platform-client'
 import type { RecentEntry } from '../home/recent'
-import { fasterWords, type PutOffs } from '../home/use-waits'
+import { fasterWords, movedOut, stillToGo, type PutOffChanges, type PutOffs } from '../home/use-waits'
 import { ACTION_KEYS, CHIP_KEYS, chipOf, faceOf, KIND_KEYS, waitDetails, waitHref, waitTitle, walkKey } from '../home/waits'
 import { WaitRows } from '../home/WaitRows'
 import { WaitsForYou, type WaitsForYouProps } from '../home/WaitsForYou'
@@ -42,13 +42,13 @@ const said = (wait: ProjectWait) => waitDetails(wait, en, NOW, 'en').map((p) => 
 
 describe('the words of a line', () => {
   const LINES: Record<ProjectWaitKind, [chip: string, title: string, why: string, verb: string]> = {
-    urgent_fix: ['Spec is late', 'NEX-7 The server was down', 'Eddie Editor owed the spec by Dec 17, 2026', 'Settle'],
+    urgent_fix: ['Spec is late', 'NEX-7 The server was down', 'Fixed without its spec, which Eddie Editor owed by Dec 17, 2026', 'Settle'],
     approval: ['Approve', 'Design: Gift cards', 'Eddie Editor asked 3 hours ago · 2 comments are settled', 'Review'],
     comment: ['Comment', 'How long is it kept?', 'Eddie Editor wrote in Saved baskets › Requirements 3 hours ago · about “the basket”', 'Answer'],
     blocked_item: ['Blocked', 'NEX-12 Send the receipt', 'The bank has not answered. · Eddie Editor blocked it 3 hours ago', 'Unblock'],
     automation_call: ['Automation', 'Read what people say', 'Triage feedback items', 'Decide'],
     question_set: ['Questions', 'Before we build the basket', 'Eddie Editor asked 3 hours ago · 4 questions · Due Dec 24, 2026', 'Answer'],
-    rule_check: ['Rules', '3 rules', 'Eddie Editor asked 3 hours ago', 'Answer'],
+    rule_check: ['Rules', '3 rules', 'Eddie Editor asked 3 hours ago · Are they right?', 'Answer'],
     expert_question: ['Question', '2 questions', 'Eddie Editor asked 3 hours ago', 'Answer'],
     restricted_text: ['Restricted', '1 text', 'Written for you 3 hours ago, from files that not everybody may read', 'Decide'],
     contract_clause: ['Contract', '2.4 The shop hands over its data.', 'Due Dec 31, 2026 · Not started · Contract with Acme', 'Read'],
@@ -254,5 +254,35 @@ describe('somebody was faster', () => {
     expect(fasterWords(done({ byMe: true }), en, NOW, 'en')).toBe('You did this already, 3 minutes ago.')
     expect(fasterWords({ waits: true, done: null }, en, NOW, 'en')).toBeNull()
     expect(fasterWords({ waits: false, done: null }, en, NOW, 'en')).toBeNull()
+  })
+})
+
+describe('lines that were put off and are still in an older answer', () => {
+  const changes: PutOffChanges = new Map([['a', 'off'], ['b', 'back'], ['c', 'off']])
+  test('are away from the list they were taken from, and only from that one', () => {
+    expect([...movedOut(changes, 'waiting')]).toEqual(['a', 'c'])
+    expect([...movedOut(changes, 'put_off')]).toEqual(['b'])
+    expect(movedOut(new Map(), 'waiting').size).toBe(0)
+  })
+
+  test('stay away as long as the answers have them, whichever answer comes first', () => {
+    // asked for before both, then between the two, then after both
+    const both = stillToGo(changes, 'waiting', new Set(['a', 'c', 'x']))
+    expect(both).toBe(changes)
+    const one = stillToGo(both, 'waiting', new Set(['c', 'x']))
+    expect([...movedOut(one, 'waiting')]).toEqual(['c'])
+    const none = stillToGo(one, 'waiting', new Set(['x']))
+    expect(movedOut(none, 'waiting').size).toBe(0)
+    // the other list has a say about its own only
+    expect(none.get('b')).toBe('back')
+    expect(stillToGo(none, 'put_off', new Set()).size).toBe(0)
+  })
+
+  test('are shown again once they came back, on the next day or by hand', () => {
+    const gone = stillToGo(new Map([['a', 'off']]), 'waiting', new Set())
+    expect(movedOut(gone, 'waiting').has('a')).toBe(false)
+    const back: PutOffChanges = new Map<string, 'off' | 'back'>([['a', 'off']]).set('a', 'back')
+    expect(movedOut(back, 'waiting').has('a')).toBe(false)
+    expect(movedOut(back, 'put_off').has('a')).toBe(true)
   })
 })

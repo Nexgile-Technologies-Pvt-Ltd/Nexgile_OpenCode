@@ -107,7 +107,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const { view: getStarted, refresh: refreshGetStarted } = useWorkflowView(client, org.orgId, project.id, !part)
   // SHL-3: what waits for the person, as one list; the answer has it only while the new screens are on
   const waits = newScreens ? (home.status === 'ready' ? (home.home.waits ?? null) : null) : undefined
-  const puts = usePutOffs({ client, orgId: org.orgId, projectId: project.id }, refreshHome)
+  const puts = usePutOffs({ client, orgId: org.orgId, projectId: project.id }, 'waiting', waits?.items ?? null, refreshHome)
   const homeError = home.status === 'loading' ? null : home.error
   const showsWaits = waits !== undefined && (waits !== null || home.status !== 'ready')
   const userId = session?.user.id ?? null

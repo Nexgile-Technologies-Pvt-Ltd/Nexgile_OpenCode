@@ -19,6 +19,7 @@ import { en } from '../support/session-checks.ts'
 import { holds, steady } from '../support/waits.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { waitsAtHome, wayFromHome } from './support/waits.ts'
 
 const EDITOR = 'editor@acme.test'
 const EXPERT = 'member@acme.test'
@@ -68,8 +69,9 @@ test('RUL-3: thirty rules by keyboard without a reload; an answer counts once it
   await clientOf(team).call('specs.ruleChecks.send', { params: { orgId, projectId: project.id }, body: { areas: [{ documentId, personIds: [expertId] }] } })
 
   // the project's home leads to the queue, also by keyboard
-  await openShown(expert, team, specsPaths.project(team.orgSlug, KEY), expert.locator('[data-attention="ruleChecks"]'))
-  const entry = expert.locator('[data-attention="ruleChecks"]').getByRole('link', { name: en('specs.project.attention.rulesWaiting_other', { count: 30 }) })
+  await openShown(expert, team, specsPaths.project(team.orgSlug, KEY), waitsAtHome(expert, 'rule_check'))
+  await expect(waitsAtHome(expert, 'rule_check')).toContainText(en('specs.project.attention.rulesWaiting_other', { count: 30 }))
+  const entry = wayFromHome(expert, 'rule_check')
   await entry.focus()
   await expert.keyboard.press('Enter')
   await expect(counts(expert, 30, 0)).toBeVisible()

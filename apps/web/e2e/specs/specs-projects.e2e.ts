@@ -62,7 +62,8 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { pressStep } from './support/document-actions.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openInbox, openShown, openSpec, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openInbox, openShown, openSpec, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { homeSays, waitsAtHome, wayFromHome } from './support/waits.ts'
 
 const hex = () => randomBytes(3).toString('hex')
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -117,7 +118,7 @@ async function focusDocumentStart(page: Page): Promise<void> {
 /**
  * Presses Tab (Shift+Tab with `back`) until `target` has the focus; fails after `max` presses. Returns where the focus
  * was on the way: `skip` (WEB-12's "Skip to main content", the first stop of every shell page), `header` (the shell's),
- * `tabs` (the project's), `action` (New project, New spec), `list` (a project or spec link), `nav` (another navigation:
+ * `tabs` (the project's, or the places of the menu), `action` (New project, New spec), `list` (a project or spec link), `nav` (another navigation:
  * the breadcrumb), `other`.
  */
 async function tabTo(page: Page, target: string, options: { back?: boolean; max?: number } = {}): Promise<string[]> {
@@ -130,7 +131,7 @@ async function tabTo(page: Page, target: string, options: { back?: boolean; max?
       if (!active || active === document.body) return { hit: false, what: 'body' }
       // The project's tabs sit in the page's own <header>; `header` is the shell's, outside <main>
       const what = active.matches('[data-skip-link]') ? 'skip'
-        : active.matches('[data-project-tab]') ? 'tabs'
+        : active.matches('[data-project-tab], [data-place]') ? 'tabs'
         : active.matches('[data-new-spec], [data-new-project]') ? 'action'
           : active.matches('[data-spec-link], [data-project-link]') ? 'list'
             : active.closest('header') && !active.closest('main') ? 'header'
@@ -156,6 +157,35 @@ async function acmeDevProjects(): Promise<string> {
   } finally {
     await request.dispose()
   }
+}
+
+/**
+ * The new screens (SHL-1) have a menu at the side with the project's name, the features on a page of their own, and the
+ * person's role on the list of projects alone. The page itself says which it is: an open one follows the switch later.
+ */
+const projectName = (page: Page) => page.locator('h1[data-project-name], [data-project-switcher] .project-menu-name')
+const featuresPlace = (page: Page) => page.locator('nav[data-project-menu] [data-place="specs"]')
+
+/** From the project's home to its features, which are on it without the new screens. */
+async function showFeatures(page: Page): Promise<void> {
+  const features = page.locator('[data-spec-list-section]')
+  await expect(features.or(featuresPlace(page)).first()).toBeVisible()
+  if (!(await features.isVisible())) await featuresPlace(page).click()
+  await expect(features).toBeVisible()
+}
+
+async function expectRole(page: Page, key: string, role: SpecsRole): Promise<void> {
+  await expect(page.locator(`[data-project-page="${key}"]`)).toBeVisible()
+  if (await featuresPlace(page).isVisible()) await expect(page.locator(`[data-project-page="${key}"] [data-role]`)).toHaveCount(0)
+  else await expect(page.locator(`[data-project-page="${key}"] [data-role]`).first()).toHaveAttribute('data-role', role)
+}
+
+/** Back to every project. */
+async function leaveProject(page: Page): Promise<void> {
+  if (await featuresPlace(page).isVisible()) {
+    await page.locator('[data-project-switcher]').click()
+    await page.locator('[data-all-projects]').click()
+  } else await page.getByRole('navigation', { name: en('specs.project.breadcrumb') }).getByRole('link', { name: en('specs.project.home.listLabel') }).click()
 }
 
 let acmeBefore: string | null = null
@@ -203,15 +233,16 @@ test('New project: "Nexgile Checkout" suggests NC, a taken key is named before C
   await expect(page.getByText(en('specs.project.errors.keyTaken'))).toHaveCount(0)
   await page.getByRole('button', { name: en('specs.project.new.create') }).click()
   await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'NC')}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'Nexgile Checkout' })).toBeVisible()
-  await expect(page.locator('[data-project-page="NC"] [data-role]').first()).toHaveAttribute('data-role', 'owner')
+  await expect(projectName(page)).toHaveText('Nexgile Checkout')
+  await expectRole(page, 'NC', 'owner')
+  await showFeatures(page)
   await expect(page.locator('[data-specs-empty="specs"]')).toContainText(en('specs.project.specs.emptyCreate'))
   expect(posts).toHaveLength(1)
   expect(posts[0], 'Create sends an Idempotency-Key').toMatch(/^[0-9a-f-]{36}$/)
 
   const created = (await projectsOf(page, team.orgId)).find(p => p.key === 'NC')
   expect(created).toMatchObject({ name: 'Nexgile Checkout', myRole: 'owner', visibility: 'private', specsCount: 0 })
-  await page.getByRole('navigation', { name: en('specs.project.breadcrumb') }).getByRole('link', { name: en('specs.project.home.listLabel') }).click()
+  await leaveProject(page)
   await expect(projectRow(page, 'NC')).toBeVisible()
   expect(await listedKeys(page)).toEqual(['NC', 'TK'])
   await expect(projectRow(page, 'NC').locator('[data-role]')).toHaveAttribute('data-role', 'owner')
@@ -222,8 +253,8 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   const team = await specsTeam(browser, [{ email: 'editor@acme.test', orgRole: 'editor' }, { email: 'member@acme.test', orgRole: 'editor' }])
   const editor = team.people['editor@acme.test']!
   const commenter = team.people['member@acme.test']!
-  const projectName = `Team specs ${hex()}`
-  const project = await createProject(team, { name: projectName, key: 'TS' })
+  const teamSpecs = `Team specs ${hex()}`
+  const project = await createProject(team, { name: teamSpecs, key: 'TS' })
 
   // The colleague's Specs home is open (specsTeam signed them in there) and has nothing yet
   await expect(editor.page.locator('[data-specs-empty="projects"]')).toBeVisible()
@@ -247,11 +278,12 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   await editor.page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(projectRow(editor.page, 'TS')).toBeVisible({ timeout: 10_000 })
   await expect(projectRow(editor.page, 'TS').locator('[data-role]')).toHaveAttribute('data-role', 'editor')
-  await expect(editor.page.getByText(projectName)).toBeVisible()
+  await expect(editor.page.getByText(teamSpecs)).toBeVisible()
   await expectSamePage(editor.page)
 
   // They create a feature spec, Requirements-First
-  await projectRow(editor.page, 'TS').getByRole('link', { name: projectName }).click()
+  await projectRow(editor.page, 'TS').getByRole('link', { name: teamSpecs }).click()
+  await showFeatures(editor.page)
   await expect(editor.page.locator('[data-specs-empty="specs"]')).toContainText(en('specs.project.specs.emptyCreate'))
   await editor.page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
   const dialog = newSpecDialog(editor.page)
@@ -279,8 +311,9 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   // A Commenter: the list, no New spec, and the API refuses them
   await addProjectMember(team, project.id, commenter.email, 'commenter')
   await commenter.page.goto(specsPaths.project(team.orgSlug, 'TS'))
+  await expectRole(commenter.page, 'TS', 'commenter')
+  await showFeatures(commenter.page)
   await expect(commenter.page.locator('[data-spec-row="dark-mode-toggle"]')).toBeVisible()
-  await expect(commenter.page.locator('[data-project-page="TS"] [data-role]').first()).toHaveAttribute('data-role', 'commenter')
   await expect(commenter.page.getByRole('button', { name: en('specs.project.specs.newSpec') })).toHaveCount(0)
   await expect(clientOf(team, commenter).call('specs.specs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'Not allowed', type: 'feature' } }))
     .rejects.toMatchObject({ status: 403 })
@@ -450,11 +483,13 @@ test('SPJ-2: an owner archives "Gap check" after confirming, it leaves the home 
   await expectNoSeriousViolations(page)
   // with its specs, members and settings
   await projectRow(page, 'GC').getByRole('link', { name: 'Gap check' }).click()
+  await showFeatures(page)
   await expect(page.locator('[data-spec-row="login-flow"]')).toBeVisible()
   const members = (await clientOf(team).call('specs.members.list', { params: { orgId: team.orgId, projectId: project.id }, query: { limit: 100 } })).items
   expect(Object.fromEntries(members.map(m => [m.userId, m.role]))).toEqual({ [team.owner.userId]: 'owner', [editor.userId]: 'editor', [projectAdmin.userId]: 'admin' })
   expect(await clientOf(team).call('specs.projects.get', { params: { orgId: team.orgId, projectId: project.id } })).toMatchObject({ name: 'Gap check', description: 'Checked by the gap analysis', key: 'GC', visibility: 'private' })
   await editor.page.goto(specsPaths.project(team.orgSlug, 'GC'))
+  await showFeatures(editor.page)
   await expect(editor.page.locator('[data-spec-row="login-flow"]')).toBeVisible()
 })
 
@@ -532,8 +567,8 @@ test('the last owner cannot step down: the sentence shows and nothing changes; w
   // Stepping down: their project role is Editor, but as the organisation's owner they act as Admin (docs/specs/roles.md),
   // so the page reads the project again and shows Admin, without the Owner role and without a control on the new owner
   await mine.selectOption('editor')
-  await expect(page.locator('[data-project-page="OW"] [data-role]').first()).toHaveAttribute('data-role', 'admin')
   await expect(memberRow(page, team.people['editor@acme.test']!.userId).locator('select[data-member-role]')).toHaveCount(0)
+  await expectRole(page, 'OW', 'admin')
   await expect(mine).toHaveValue('editor')
   expect(await mine.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
   await expectSettingsTabs(page, 'admin')
@@ -577,6 +612,7 @@ test('Repositories: before a GitHub installation the empty state links to Git se
 
   // New spec offers the connected repository
   await page.goto(specsPaths.project(team.orgSlug, 'RP'))
+  await showFeatures(page)
   await page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
   const repository = newSpecDialog(page).getByLabel(en('specs.project.newSpec.repository'), { exact: true })
   await expect(repository.locator('option')).toHaveText([en('specs.project.newSpec.noRepository'), helloWorld.fullName])
@@ -639,7 +675,9 @@ test('signed out, a project\'s address goes to sign-in and back to it', async ({
   await atProvider(page)
   await pressOnProvider(page, page.getByRole('button', { name: /owner@acme\.test/ }))
   await expect(page).toHaveURL(`${stack.web}/o/acme-dev/specs/NEX`)
-  await expect(page.getByRole('heading', { level: 1, name: 'Specs demo' })).toBeVisible()
+  // Acme Dev may have the new screens on, whatever this run says of its own teams
+  await expect(projectName(page)).toHaveText('Specs demo')
+  await showFeatures(page)
   await expect(page.locator('[data-spec-row="demo"]')).toBeVisible()
   await expectNoSeriousViolations(page)
 })
@@ -721,7 +759,8 @@ test('specs inbox items: a comment opens its document with the thread, a work it
   await expect(page.locator('[data-document-tab="design"]')).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-spec-document="design"]')).toBeVisible()
   // SPC-05: a thread the document does not have opens nothing (its own journey is specs-comments.e2e.ts)
-  await expect(page.locator('[data-side-panel-tab="comments"]')).toBeVisible()
+  // the new screens keep the panel folded until something is to be shown in it
+  await expect(page.locator('[data-side-panel-tab="comments"]')).toBeVisible({ visible: !HAS_NEW_SCREENS })
   await expect(page.locator('[data-comment-thread-view]')).toHaveCount(0)
 
   await openNotices()
@@ -732,6 +771,7 @@ test('specs inbox items: a comment opens its document with the thread, a work it
   await openNotices()
   await link('Bad slug').click()
   await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'IN')}`)
+  await showFeatures(page)
   await expect(page.locator('[data-spec-row="inbox-target"]')).toBeVisible()
 })
 
@@ -836,15 +876,16 @@ test('names and descriptions that are HTML show as text, and no dialog opens', a
   await expect(projectRow(page, 'XS').locator('[data-project-link]')).toHaveText(name)
   await expect(projectRow(page, 'XS')).toContainText(description)
   await page.goto(specsPaths.project(team.orgSlug, 'XS'))
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+  await expect(projectName(page)).toHaveText(name)
   await expect(page.locator('[data-project-description]')).toHaveText(description)
+  await showFeatures(page)
   await expect(page.locator(`[data-spec-row="${spec.slug}"] [data-spec-link]`)).toHaveText(spec.title)
   await page.goto(specsPaths.settings(team.orgSlug, 'XS', 'general'))
   await expect(page.getByLabel(en('specs.project.form.name'), { exact: true })).toHaveValue(name)
   await openSpec(page, team, 'XS', spec.slug)
   // the page's title (the document's own "# Bugfix Document: …" is a heading of the editor below it)
   await expect(page.getByRole('heading', { level: 1, name: spec.title, exact: true })).toHaveText(spec.title)
-  await expect(page.locator('[data-breadcrumb-project]')).toHaveText(name)
+  await expect(page.locator('[data-breadcrumb-project]').or(projectName(page))).toHaveText(name)
   // the document the spec started with holds the title too, as text (SPC-03's editor)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('[data-spec-editor-content] h1')).toHaveText(`Bugfix Document: ${spec.title}`)
@@ -918,6 +959,7 @@ test('the empty states: no projects with and without the right to create, no spe
   // An organisation-wide project: the owner may add specs, the organisation's viewer reads
   await createProject(team, { name: `Empty ${hex()}`, key: 'EM', visibility: 'organisation' })
   await page.goto(specsPaths.project(team.orgSlug, 'EM'))
+  await showFeatures(page)
   const ownerSpecs = page.locator('[data-specs-empty="specs"]')
   await expect(ownerSpecs).toContainText(en('specs.project.specs.emptyCreate'))
   await expect(ownerSpecs.getByRole('button', { name: en('specs.project.specs.newSpec') })).toBeVisible()
@@ -925,9 +967,10 @@ test('the empty states: no projects with and without the right to create, no spe
   await expectNoSeriousViolations(page)
 
   await viewer.page.goto(specsPaths.project(team.orgSlug, 'EM'))
+  await expectRole(viewer.page, 'EM', 'viewer')
+  await showFeatures(viewer.page)
   await expect(viewer.page.locator('[data-specs-empty="specs"]')).toContainText(en('specs.project.specs.emptyReadOnly'))
   await expect(viewer.page.getByRole('button', { name: en('specs.project.specs.newSpec') })).toHaveCount(0)
-  await expect(viewer.page.locator('[data-project-page="EM"] [data-role]').first()).toHaveAttribute('data-role', 'viewer')
   await shot(viewer.page, 'empty-specs-read-only')
   await expectNoSeriousViolations(viewer.page)
 })
@@ -958,6 +1001,7 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   const project = (await projectsOf(page, team.orgId)).find(p => p.key === 'KW')!
   await createSpec(team, project.id, { name: 'First by API', type: 'feature' })
   await createSpec(team, project.id, { name: 'Second by API', type: 'bugfix' })
+  await showFeatures(page)
   await page.reload()
   await expect(page.locator('[data-spec-list][data-ready]')).toBeVisible()
   await focusDocumentStart(page)
@@ -1001,6 +1045,13 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys')}`)
 
   // The spec's steps, after the project's own tabs, which are many (until the page is there, Tab goes round the header)
+  if (HAS_NEW_SCREENS) {
+    // the other documents stand beside the text, under **This page** (PGE-1)
+    await expect(page.locator('[data-frame-tab="agent"]')).toBeVisible()
+    await tabTo(page, '[data-frame-tab="agent"]', { max: 60 })
+    await page.keyboard.press('ArrowRight')
+    await expect(page.locator('[data-frame-tab="page"]')).toBeFocused()
+  }
   await expect(page.locator('[data-document-tab="design"]')).toBeVisible()
   const toDesign = await tabTo(page, '[data-document-tab="design"]', { max: 60 })
   expect(toDesign.lastIndexOf('tabs'), `focus order ${toDesign.join(', ')}`).toBeLessThan(toDesign.length - 1)
@@ -1032,7 +1083,7 @@ async function shareConnection(team: SpecsTeam, model: { baseUrl: string; model:
 }
 
 /** ACC-3: the home once its answer is in (what `openShown` and `reloadShown` wait for). */
-const homeAnswered = (page: Page) => page.locator('[data-home-attention][data-attention-total]')
+const homeAnswered = (page: Page) => homeSays(page)
 
 /** ACC-3: the home's prompt chips, once its answer is in. */
 async function homeChips(page: Page): Promise<string[]> {
@@ -1081,7 +1132,7 @@ test('ACC-3: a new project\'s chips follow each role; a chip fills the agent dra
   await expect(homeDrawer(page)).toHaveCount(0)
   await expect(chip).toBeFocused()
 
-  // Shift+Enter is a new line; Enter sends the question to a new chat, with the Specs page as its context
+  // Shift+Enter is a new line; Enter sends the question to a new chat, with the Specs page as its context (the new home is the project itself, and names no page)
   const box = page.locator('[data-home-question]')
   await box.click()
   await page.keyboard.type('What should we build first?')
@@ -1099,7 +1150,7 @@ test('ACC-3: a new project\'s chips follow each role; a chip fills the agent dra
   const [chat] = await chats()
   // the chat is made first, then the question is sent to it
   const asked = async () => (await clientOf(team).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chat!.id } })).messages.filter(m => m.role === 'person').map(m => ({ text: m.text, context: m.context }))
-  await expect.poll(asked).toEqual([{ text: 'What should we build first?\nWe sell tickets.', context: { kind: 'page', page: 'specs' } }])
+  await expect.poll(asked).toEqual([{ text: 'What should we build first?\nWe sell tickets.', context: HAS_NEW_SCREENS ? null : { kind: 'page', page: 'specs' } }])
   await expect(homeDrawer(page).locator('[data-chat-question]')).toHaveValue('')
   await expect(box).toHaveValue('')
   // Enter in an empty box sends nothing
@@ -1138,19 +1189,23 @@ test('ACC-3: Needs attention: an approval asked of Mia is in her home, not Victo
   // Mia's home lists it, with a link to the document; Victor's does not
   const mia = team.people[MIA]!.page
   await mia.goto(home)
-  const approvals = mia.locator('[data-attention="approvals"]')
-  await expect(approvals).toHaveAttribute('data-attention-count', '1')
-  await expect(approvals.locator('[data-attention-link]')).toHaveText(`Sign-in links › ${en('specs.project.attention.phase.requirements')}`)
-  await expect(approvals.locator('[data-attention-link]')).toHaveAttribute('href', docHref)
+  const approvals = waitsAtHome(mia, 'approval')
+  const way = wayFromHome(mia, 'approval')
+  await expect(approvals).toHaveCount(1)
+  const [name, wayHref] = HAS_NEW_SCREENS
+    ? [en('specs.project.waits.title.approval', { document: en('specs.project.attention.phase.requirements'), title: 'Sign-in links' }), `${docHref}?panel=approvals`]
+    : [`Sign-in links › ${en('specs.project.attention.phase.requirements')}`, docHref]
+  await expect(approvals.locator('[data-attention-link], [data-wait-title]')).toHaveText(name)
+  await expect(way).toHaveAttribute('href', wayHref)
   await expect(approvals).toContainText('Eddie Editor')
   const victor = team.people[VICTOR]!.page
   await victor.goto(home)
-  await expect(victor.locator('[data-home-attention]')).toHaveAttribute('data-attention-total', '0')
-  await expect(victor.locator('[data-home-attention-empty]')).toBeVisible()
+  await expect(homeSays(victor, 0)).toBeVisible()
+  await expect(victor.locator('[data-home-attention-empty], [data-waits-none]')).toBeVisible()
 
   // she follows the link and approves: back home, the approval is gone and the document is the first to continue with
-  await approvals.locator('[data-attention-link]').click()
-  await expect(mia).toHaveURL(new RegExp(`${escape(docHref)}$`))
+  await way.click()
+  await expect(mia).toHaveURL(new RegExp(`${escape(wayHref)}$`))
   await expect(mia.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await pressStep(mia, 'requirements', 'approve')
   const dialog = mia.locator('[data-settings-dialog="approve-phase"]')
@@ -1158,27 +1213,27 @@ test('ACC-3: Needs attention: an approval asked of Mia is in her home, not Victo
   await expect(dialog).toBeHidden()
   await expect(mia.locator('[data-workflow-phase="requirements"]')).toHaveAttribute('data-state', 'approved')
   await mia.goto(home)
-  await expect(mia.locator('[data-home-attention]')).toHaveAttribute('data-attention-total', '0')
-  await expect(mia.locator('[data-attention="approvals"]')).toHaveCount(0)
+  await expect(homeSays(mia, 0)).toBeVisible()
+  await expect(approvals).toHaveCount(0)
   await expect(mia.locator('[data-home-recent-link]').first()).toHaveAttribute('href', docHref)
 
   // a suggestion by the editor on the design: the owner and Mia may decide on it; its author and Victor see nothing
   const design = spec.documents.find(d => d.kind === 'design')!.id
   await seedDocument(team, design, '# Design Document\n\n## Overview\n\nThe link service signs each link with a key kept in the secret store.\n')
-  await clientOf(team, team.people[EDITOR]!).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: design }, body: { kind: 'replace', anchor: { quote: { exact: 'secret store' } }, text: 'key vault' } })
+  const { id: suggestionId } = await clientOf(team, team.people[EDITOR]!).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: design }, body: { kind: 'replace', anchor: { quote: { exact: 'secret store' } }, text: 'key vault' } })
   for (const [who, p, shown] of [['owner', page, true], ['Mia', mia, true], ['the author', team.people[EDITOR]!.page, false], ['Victor', victor, false]] as const) {
     await p.goto(home)
-    await expect(p.locator('[data-home-attention][data-attention-total]'), who).toBeVisible()
-    const list = p.locator('[data-attention="suggestions"]')
+    await expect(homeSays(p), who).toBeVisible()
+    const list = waitsAtHome(p, 'suggestion')
     if (!shown) {
       await expect(list, who).toHaveCount(0)
       continue
     }
-    await expect(list, who).toHaveAttribute('data-attention-count', '1')
-    await expect(list.locator('[data-attention-link]'), who).toHaveAttribute('href', specsPaths.spec(team.orgSlug, 'AT', spec.slug, 'design'))
+    await expect(list, who).toHaveCount(1)
+    await expect(wayFromHome(p, 'suggestion'), who).toHaveAttribute('href', `${specsPaths.spec(team.orgSlug, 'AT', spec.slug, 'design')}${HAS_NEW_SCREENS ? `?suggestion=${suggestionId}` : ''}`)
   }
   await mia.setViewportSize({ width: 360, height: 800 })
-  await expectNoHorizontalScroll(mia, 'the home at 360 px with Needs attention')
+  await expectNoHorizontalScroll(mia, 'the home at 360 px with what waits')
   await expectNoSeriousViolations(mia)
 })
 
@@ -1293,7 +1348,7 @@ test('ACC-4: a new project shows five open steps to people who may create specs 
   await expect(editor.locator('[data-checklist-no-action="repository"]')).toHaveText(en('specs.project.checklist.repositoryAdmin'))
   const viewer = team.people[VIEWER]!.page
   await viewer.goto(home)
-  await expect(viewer.locator('[data-home-attention][data-attention-total]')).toBeVisible()
+  await expect(homeSays(viewer)).toBeVisible()
   await expect(checklist(viewer)).toHaveCount(0)
   await expect(viewer.locator('[data-checklist-show]')).toHaveCount(0)
 
@@ -1345,10 +1400,10 @@ test('ACC-4: a new project shows five open steps to people who may create specs 
   const homeRoute = (url: URL) => url.pathname.endsWith(`/spec-projects/${project.id}/home`)
   await page.route(homeRoute, route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Try again later.' } }) }))
   await page.reload()
-  await expect(page.locator('[data-home-attention] [data-specs-problem]')).toBeVisible()
+  await expect(page.locator(':is([data-home-attention], section[data-waits]) [data-specs-problem]')).toBeVisible()
   await expect(checklist(page)).toHaveCount(0)
   await page.unroute(homeRoute)
-  await page.locator('[data-home-attention] [data-specs-problem]').getByRole('button', { name: en('specs.project.retry') }).click()
+  await page.locator(':is([data-home-attention], section[data-waits]) [data-specs-problem]').getByRole('button', { name: en('specs.project.retry') }).click()
   await expect(checklist(page)).toBeVisible()
 })
 
@@ -1388,7 +1443,7 @@ test('ACC-4: collapsed stays collapsed; Hide checklist hides it for that person 
   await expect(checklist(second)).toHaveCount(0)
   await expect(second.locator('[data-checklist-show]')).toBeVisible()
   await page.reload()
-  await expect(page.locator('[data-home-attention][data-attention-total]')).toBeVisible()
+  await expect(homeSays(page)).toBeVisible()
   await expect(checklist(page)).toHaveCount(0)
   await expect(show).toBeVisible()
   await shot(page, 'acc4-checklist-hidden')
@@ -1557,7 +1612,8 @@ test('every Specs page passes axe at 1280 and 360 px and has no horizontal scrol
   const pages: Array<{ name: string; path: string; ready: string }> = [
     { name: 'home', path: specsPaths.home(team.orgSlug), ready: '[data-projects-list][data-ready]' },
     { name: 'new-project', path: specsPaths.newProject(team.orgSlug), ready: '[data-new-project-page]' },
-    { name: 'project', path: specsPaths.project(team.orgSlug, 'LONG'), ready: '[data-spec-list][data-ready]' },
+    { name: 'project', path: specsPaths.project(team.orgSlug, 'LONG'), ready: HAS_NEW_SCREENS ? 'section[data-waits]:not([data-waits=""])' : '[data-spec-list][data-ready]' },
+    ...(HAS_NEW_SCREENS ? [{ name: 'features', path: `${specsPaths.project(team.orgSlug, 'LONG')}/requirements`, ready: '[data-spec-list][data-ready]' }] : []),
     // the spec page once its editor (SPC-03) has drawn the document
     { name: 'spec', path: specsPaths.spec(team.orgSlug, 'LONG', 'fix-the-login-loop'), ready: '[data-editor-ready="true"]' },
     { name: 'settings-general', path: specsPaths.settings(team.orgSlug, 'LONG', 'general'), ready: '[data-general-settings]' },
@@ -1607,6 +1663,13 @@ async function fiveHundredSpecs({ page, browser, browserName, specsTeam }: { pag
   // From the Specs home, the project's link: the time from the click to `data-ready` on the list
   await page.goto(specsPaths.home(team.orgSlug))
   await expect(projectRow(page, 'FH').locator('[data-specs-count]')).toHaveAttribute('data-specs-count', '500')
+  // with the new screens the list is one press further, on the page of the features
+  let way = projectRow(page, 'FH').locator('[data-project-link]')
+  if (HAS_NEW_SCREENS) {
+    await way.click()
+    way = featuresPlace(page)
+    await expect(homeSays(page)).toBeVisible()
+  }
   await page.evaluate(() => {
     const w = window as unknown as { __clickAt: number | null; __readyAt: number | null }
     w.__clickAt = null
@@ -1619,7 +1682,7 @@ async function fiveHundredSpecs({ page, browser, browserName, specsTeam }: { pag
       }
     }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-ready'] })
   })
-  await projectRow(page, 'FH').locator('[data-project-link]').click()
+  await way.click()
   await expect(page.locator('[data-spec-list][data-ready]')).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('[data-spec-row]')).toHaveCount(500)
   const { clickAt, readyAt } = await page.evaluate(() => {
@@ -1637,7 +1700,7 @@ async function fiveHundredSpecs({ page, browser, browserName, specsTeam }: { pag
       }
     }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-ready'] })
   })
-  await page.goto(specsPaths.project(team.orgSlug, 'FH'))
+  await page.goto(`${specsPaths.project(team.orgSlug, 'FH')}${HAS_NEW_SCREENS ? '/requirements' : ''}`)
   await expect(page.locator('[data-spec-list][data-ready]')).toBeVisible({ timeout: 30_000 })
   const loadMs = Math.round(await page.evaluate(() => (window as unknown as { __loadReadyAt: number }).__loadReadyAt))
   console.log(`[spc-16] ${browserName}: 500 specs ready ${ms} ms after the click on the project (full load of the address: ${loadMs} ms)`)

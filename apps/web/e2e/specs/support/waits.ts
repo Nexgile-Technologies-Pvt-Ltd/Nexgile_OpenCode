@@ -4,6 +4,7 @@
  * that passes. A step names a maker and what it is given after the database and the person. What a maker takes is said again
  * here: its own types would bring all of platform-api into the type check of the web app.
  */
+import type { Page } from '@playwright/test'
 import type { ProjectWaitKind } from '@nexgile/platform-client'
 import { platformScript } from '../../support/admin.ts'
 
@@ -40,3 +41,23 @@ export async function makeWaits(o: WaitsFor, steps: readonly MakeWait[]): Promis
   ].join('\n')])
   return JSON.parse(out.trim().split('\n').at(-1)!) as MadeWait[]
 }
+
+/** The kinds as the blocks of **Needs attention** call them, which the home has without the new screens. */
+const BLOCKS = {
+  approval: 'approvals',
+  suggestion: 'suggestions',
+  contract_clause: 'contractClauses',
+  expert_question: 'expertQuestions',
+  rule_check: 'ruleChecks',
+  question_set: 'questionSets',
+} as const satisfies Partial<Record<ProjectWaitKind, string>>
+
+/** The home says what waits for the person, with the new screens or without (`count`: how much). */
+export const homeSays = (page: Page, count?: number) =>
+  page.locator(count === undefined ? '[data-home-attention][data-attention-total], section[data-waits]:not([data-waits=""])' : `[data-home-attention][data-attention-total="${count}"], section[data-waits="${count}"]`)
+
+/** Each thing of a kind that waits, on either home. */
+export const waitsAtHome = (page: Page, kind: keyof typeof BLOCKS) => page.locator(`[data-attention="${BLOCKS[kind]}"] [data-attention-entry], [data-wait-kind="${kind}"]`)
+
+/** What leads to it. */
+export const wayFromHome = (page: Page, kind: keyof typeof BLOCKS) => waitsAtHome(page, kind).locator('[data-attention-link], [data-wait-go]')

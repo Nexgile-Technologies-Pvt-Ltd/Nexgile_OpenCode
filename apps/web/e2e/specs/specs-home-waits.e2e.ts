@@ -3,7 +3,7 @@
  *
  * - One of each of the 14 kinds: the button of the first line is pressed again and again. Each opens the place where the thing is
  *   done with one press, the thing is done there, and coming back its line is gone, without a reload, until nothing waits.
- * - In real documents: the open comment, the passage of a difference, the suggestion and the approval stand in view, two of them in
+ * - In real documents: the open comment, the two sides of a difference, the suggestion and the approval stand in view, two of them in
  *   the same document.
  * - Somebody was faster: the place opens and a line says who and when. Not today: with its way back, in a second tab too.
  * - 0, 1, 5, 6 and 300 lines; one kind of them; a list, a part of it and a press that fail or take 3 seconds.
@@ -18,7 +18,7 @@ import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
-import { basketDifference, basketShop, found, marksOn, REQUIREMENT } from './support/differences.ts'
+import { basketDifference, basketShop, found, marksOn, QUESTION, REQUIREMENT } from './support/differences.ts'
 import { seedDocuments } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { makeWaits, type MakeWait } from './support/waits.ts'
@@ -154,9 +154,11 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     },
   },
   difference: {
-    opens: (page) => page.locator('[data-difference-page] [data-difference-question]'),
-    // what each answer does there is for `specs-differences.e2e.ts`; here the person's client gives one
-    does: async () => {},
+    opens: (page) => page.locator('[data-difference-page] [data-difference-press="code_wrong"]'),
+    async does(page) {
+      await page.locator('[data-difference-press="code_wrong"]').first().click()
+      await expect(page.locator('[data-difference-result]')).toBeVisible()
+    },
   },
   status_proposal: {
     opens: (page) => page.locator('[data-proposal-reject]'),
@@ -206,10 +208,6 @@ test('one of each kind: the first button of the home opens the exact place, the 
       await rows(page).first().locator('[data-wait-go]').click()
       await expect(PLACES[kind].opens(page).first()).toBeInViewport({ timeout: 20_000 })
       await PLACES[kind].does(page)
-      if (kind === 'difference') {
-        const { items: open } = await clientOf(team, page).call('specs.differences.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })
-        await clientOf(team, page).call('specs.differences.decide', { params: { orgId: team.orgId, projectId: project.id, number: open[0]!.number }, body: { answer: 'code_wrong', reason: 'We promised 90 days.' } })
-      }
       await page.goBack()
       await expect(read(page, IN_ORDER.length - at - 1)).toBeVisible(soon)
       await expect(row(page, kind)).toHaveCount(0)
@@ -263,7 +261,7 @@ test('in real documents the open comment, the passage that differs, the suggesti
   await press('approval', 'Saved basket')
   await expect(page.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]')).toBeInViewport({ timeout: 20_000 })
 
-  await test.step('a difference with the code: the mark is open at its passage', async () => {
+  await test.step('a difference with the code: its question, with what each side says', async () => {
     const shop = await basketShop(team, fakeGithub, { [EDITOR]: 'editor' })
     await found(shop, [basketDifference(shop)])
     await expect.poll(async () => (await marksOn(shop, shop.requirements)).length, soon).toBe(1)
@@ -272,9 +270,9 @@ test('in real documents the open comment, the passage that differs, the suggesti
     await openShown(who, team, home(team, shop.project.key), read(who))
     await expect(row(who, 'difference')).toContainText(w('chip.codeDiffers'))
     await row(who, 'difference').locator('[data-wait-go]').click()
-    await expect(who.locator('[data-comment-thread-view] [data-difference-state="open"]')).toBeInViewport({ timeout: 20_000 })
-    await expect(who.locator('[data-comment-thread-view] [data-open-difference="1"]')).toBeVisible()
-    await expect(who.locator('[data-spec-editor-content]').getByText(REQUIREMENT)).toBeInViewport(soon)
+    await expect(who.locator('[data-difference-page]').getByText(QUESTION).first()).toBeInViewport({ timeout: 20_000 })
+    await expect(who.locator('[data-difference-side="requirement"]')).toContainText('90 days')
+    await expect(who.locator('[data-difference-side="code"]')).toContainText('60')
   })
 })
 
@@ -366,11 +364,20 @@ test('Not today: the line goes, in a second tab too, and comes back with Undo, f
   await page.goBack()
   await expect(read(page, 3)).toBeVisible(soon)
 
-  // everything put off: it says so, and not that nothing waits
-  for (const left of [2, 1, 0]) {
-    await rows(page).first().locator('[data-wait-put]').click()
+  // everything put off, one after the other, while each answer takes its time: none of them shows up again
+  const answers = `**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/home**`
+  await page.route(answers, async (route) => {
+    await new Promise((done) => setTimeout(done, 700))
+    await route.continue().catch(() => {})
+  })
+  for (const [title, left] of [['Send the receipt', 2], ['Print the label', 1]] as const) {
+    await put(page, title).click()
     await expect(read(page, left)).toBeVisible()
   }
+  await holds(() => rows(page).count(), 1, 2_000, 'the lines that wait')
+  await rows(page).locator('[data-wait-put]').click()
+  await expect(read(page, 0)).toBeVisible()
+  await page.unroute(answers)
   await expect(page.locator('[data-waits-none]')).toContainText(w('noneToday'))
   await second.close()
 })

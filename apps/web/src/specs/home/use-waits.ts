@@ -2,7 +2,7 @@
  * What the lines of "Waits for you" do (SHL-3), on the home and on the page of the whole list: **Not today** with its way back, and
  * the question whether somebody was faster, asked when a button is pressed.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import type { ProjectWait, ProjectWaitState } from '@nexgile/platform-client'
 import { toast } from '@/lib/host-toast'
@@ -42,10 +42,24 @@ export async function sayWhoWasFaster({ client, orgId, projectId }: WaitsPlace, 
   }
 }
 
+/** What the person did last with a line: put it off, or brought it back. */
+export type PutOffChanges = ReadonlyMap<string, 'off' | 'back'>
+
+/** The lines that the person moved out of the list they stand in; an answer that was asked for before that still has them. */
+export const movedOut = (changes: PutOffChanges, list: 'waiting' | 'put_off'): ReadonlySet<string> =>
+  new Set([...changes].filter(([, change]) => change === (list === 'waiting' ? 'off' : 'back')).map(([id]) => id))
+
+/** Without the lines that the list itself no longer has: a line that comes back tomorrow is shown then. */
+export function stillToGo(changes: PutOffChanges, list: 'waiting' | 'put_off', shown: ReadonlySet<string>): PutOffChanges {
+  const out = movedOut(changes, list)
+  const kept = [...changes].filter(([id]) => !out.has(id) || shown.has(id))
+  return kept.length === changes.size ? changes : new Map(kept)
+}
+
 export interface PutOffs {
   /** The ids whose answer is on its way. */
   busy: ReadonlySet<string>
-  /** Put off or taken back here: not shown while the list is read again. */
+  /** Not shown, though the list as it was read last has them. */
   gone: ReadonlySet<string>
   /** The last one that was put off, for its way back. */
   last: ProjectWait | null
@@ -54,10 +68,10 @@ export interface PutOffs {
   takeBack(wait: ProjectWait): void
 }
 
-/** `refresh` reads the list again. */
-export function usePutOffs({ client, orgId, projectId }: WaitsPlace, refresh: () => Promise<unknown>): PutOffs {
+/** `items`: the list as it was read last, null before the first answer. `refresh` reads it again. */
+export function usePutOffs({ client, orgId, projectId }: WaitsPlace, list: 'waiting' | 'put_off', items: readonly ProjectWait[] | null, refresh: () => Promise<unknown>): PutOffs {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
-  const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
+  const [changes, setChanges] = useState<PutOffChanges>(new Map())
   const [last, setLast] = useState<ProjectWait | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const running = useRef(new Set<string>())
@@ -70,6 +84,9 @@ export function usePutOffs({ client, orgId, projectId }: WaitsPlace, refresh: ()
       here.current = false
     }
   }, [])
+  useEffect(() => {
+    if (items) setChanges((before) => stillToGo(before, list, new Set(items.map((wait) => wait.id))))
+  }, [items, list])
 
   const change = useCallback(
     async (wait: ProjectWait, isOff: boolean) => {
@@ -81,19 +98,19 @@ export function usePutOffs({ client, orgId, projectId }: WaitsPlace, refresh: ()
       try {
         await client.call('specs.projects.putOff', { params: { orgId, projectId, ...pathOf(wait) }, body: { putOff: isOff, timeZone: browserTimeZone() ?? 'UTC' } })
         if (!here.current) return
-        setGone((before) => new Set(before).add(wait.id))
+        setChanges((before) => new Map(before).set(wait.id, isOff ? 'off' : 'back'))
         setLast(isOff ? wait : null)
         await latest.current()
       } catch (error) {
         if (here.current) setProblem(specsProblem(error))
       } finally {
         running.current.delete(wait.id)
-        if (here.current) setGone((before) => new Set([...before].filter((id) => id !== wait.id)))
         show()
       }
     },
     [client, orgId, projectId],
   )
+  const gone = useMemo(() => movedOut(changes, list), [changes, list])
   return { busy, gone, last, problem, putOff: (wait) => void change(wait, true), takeBack: (wait) => void change(wait, false) }
 }
 
