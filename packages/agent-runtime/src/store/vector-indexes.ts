@@ -1,0 +1,49 @@
+/**
+ * The indexes that find the nearest vectors (`search_vectors`, #1994). No migration can make them: they need pgvector, which may come to a
+ * database long after its migrations, and go with it. So `migrateStore` looks after them at its end, with the login of the owner. Without them,
+ * the search compares the question with each vector of its shelf.
+ */
+import { SQL } from 'bun'
+import { ensureVectorIndexes, readVectorSupport, type VectorSupport } from '@nexgile/db/src/vector.ts'
+import { sqlState } from '@nexgile/db/src/errors.ts'
+
+/** Of vectors that are not as long as one of these, the rest is filled with zeros, which changes no likeness. pgvector has no index above 4,000 numbers. */
+export const VECTOR_SIZES = [384, 768, 1024, 1536, 3072] as const
+export type VectorSize = (typeof VECTOR_SIZES)[number]
+export const MOST_NUMBERS = VECTOR_SIZES.at(-1)!
+
+export const vectorSizeOf = (numbers: number): VectorSize => {
+  const size = VECTOR_SIZES.find((one) => numbers <= one)
+  if (size === undefined) throw new RangeError(`A vector has at most ${MOST_NUMBERS} numbers here, and this one has ${numbers}.`)
+  return size
+}
+
+/** Two programs that migrate at the same moment do this one after the other. */
+const LOCK = 7_241_994
+const LOCK_TIMEOUT = '10s'
+const STATEMENT_TIMEOUT = '30min'
+
+export type IndexesMade = { support: VectorSupport; made: string[]; problem: string | null }
+
+/** Rejects only when the database is away. An index that cannot be made is a `problem`, and the next run tries again. */
+export async function makeSearchIndexes(ownerUrl: string): Promise<IndexesMade> {
+  const pool = new SQL(ownerUrl, { max: 1, connectionTimeout: 10 })
+  try {
+    const conn = await pool.reserve()
+    try {
+      const support = await readVectorSupport(conn)
+      if (support.state !== 'ready') return { support, made: [], problem: null }
+      try {
+        await conn`select set_config('lock_timeout', ${LOCK_TIMEOUT}, false), set_config('statement_timeout', ${STATEMENT_TIMEOUT}, false)`
+        await conn`select pg_advisory_lock(${LOCK})`
+        return { support, made: await ensureVectorIndexes(conn, { name: 'search_vectors', lengths: VECTOR_SIZES }), problem: null }
+      } catch (err) {
+        return { support, made: [], problem: `SQLSTATE ${sqlState(err) ?? 'unknown'}` }
+      }
+    } finally {
+      conn.release()
+    }
+  } finally {
+    await pool.close().catch(() => {})
+  }
+}

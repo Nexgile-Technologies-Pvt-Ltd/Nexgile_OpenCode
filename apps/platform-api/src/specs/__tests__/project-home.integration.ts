@@ -356,6 +356,23 @@ describe('needs attention', () => {
       values (${proposalId}, ${A}, ${jobId}, ${item.body.id}, ${item.body.version}, 'done', 'partial', 'Half of it', ${'a'.repeat(40)})`
     expect(await countsOf(p.id, 'statusProposals')).toEqual({ owner: 1, admin: 1, editor: 1, mia: 1, commenter: 0, victor: 0 })
     expect((await homeOf(P.mia, p.id)).needsAttention.statusProposals.items[0]).toMatchObject({ proposalId, jobId, workItemId: item.body.id, key: item.body.key, title: 'Checked item <b>bold</b>', verdict: 'partial' })
+    // the same item in the next check: one line, which leads to the newer check
+    const [nextJob, nextProposal] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await w.t.admin`
+      insert into agent_jobs (id, org_id, project_id, spec_id, kind, source, requested_by, status, base_versions, max_cost_usd, base_commit, finished_at)
+      values (${nextJob}, ${A}, ${p.id}, ${spec.id}, 'check_against_code', 'person', ${P.owner.userId}, 'succeeded', '[]'::jsonb, 1, ${'b'.repeat(40)}, now())`
+    await w.t.admin`
+      insert into work_item_status_proposals (id, org_id, job_id, work_item_id, item_version, proposed_status, verdict, evidence, base_commit)
+      values (${nextProposal}, ${A}, ${nextJob}, ${item.body.id}, ${item.body.version}, 'done', 'done', 'All of it', ${'b'.repeat(40)})`
+    expect(await countsOf(p.id, 'statusProposals')).toEqual({ owner: 1, admin: 1, editor: 1, mia: 1, commenter: 0, victor: 0 })
+    expect((await homeOf(P.mia, p.id)).needsAttention.statusProposals.items).toMatchObject([{ proposalId: nextProposal, jobId: nextJob, verdict: 'done' }])
+    // decided, and the older one still asks; then the item changes, and nobody can accept or reject what was found before
+    await w.t.admin`update work_item_status_proposals set state = 'rejected', decided_at = now(), decided_by = ${P.mia.userId} where id = ${nextProposal}`
+    expect((await homeOf(P.mia, p.id)).needsAttention.statusProposals.items).toMatchObject([{ proposalId }])
+    expect((await w.call(P.editor, 'PATCH', `${org()}/work-items/${item.body.key}`, { version: item.body.version, title: 'Checked item, with a new name' })).status).toBe(200)
+    expect(await countsOf(p.id, 'statusProposals')).toEqual({ owner: 0, admin: 0, editor: 0, mia: 0, commenter: 0, victor: 0 })
+    await w.t.admin`update work_item_status_proposals set item_version = item_version + 1 where id = ${proposalId}`
+    expect(await countsOf(p.id, 'statusProposals')).toEqual({ owner: 1, admin: 1, editor: 1, mia: 1, commenter: 0, victor: 0 })
     await w.t.admin`update work_item_status_proposals set state = 'rejected', decided_at = now(), decided_by = ${P.mia.userId} where id = ${proposalId}`
     expect(await countsOf(p.id, 'statusProposals')).toEqual({ owner: 0, admin: 0, editor: 0, mia: 0, commenter: 0, victor: 0 })
   })

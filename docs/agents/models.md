@@ -63,8 +63,11 @@ models:
 | `azure-openai` | The address of the resource, a key, and the name of the deployment as `model` | Not yet: a managed identity cannot be used |
 | `amazon-bedrock` | The region, and as `model` an id, a profile or an ARN. `address` only for a private endpoint | `access: machine` takes the role of the machine or the container |
 | `google-vertex` | The project and the location. Models with Google's own API only (Gemini) | `access: machine` takes the service account of the machine |
+| `on-this-machine` | The folder with the files of the model for the [search by meaning](search.md#the-model-on-this-machine). It writes no texts, so it has only the role `embedding` | It needs none, and no network |
 
 More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `maxOutputTokens`, and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each.
+
+The role `embedding` is for the [search by meaning](search.md#switch-it-on) and no package names it. Its model makes vectors, and `dimensions` says how long they are, when the model lets one choose.
 
 A model that thinks does so before it answers. The limit of tokens of an agent (`max_answer_tokens`) is for the answer alone: the Runtime adds 2,048 tokens for `thinking: low`, 8,192 for `medium` and 16,384 for `high` to what it asks the vendor for, up to the most that the model can write. Thinking is paid like an answer, so a call can cost more than the answer looks like, and the budget counts it.
 
@@ -78,7 +81,7 @@ When `AWS_BEARER_TOKEN_BEDROCK` is set in the environment of the program, the AW
 bun run apps/agent-runtime/src/main.ts try-models --settings runtime.yaml
 ```
 
-It asks each model on each connection one short question, with the keys, the proxy and the certificates of the settings, and says for each whether it answers, whether it calls a tool when it is asked to, the exact version, the time, the tokens and the cost. A reserve is asked like every other model. It needs no database, writes nothing, and ends with 1 when one of them does not answer. Each question costs what a few hundred tokens cost.
+It asks each model on each connection one short question, with the keys, the proxy and the certificates of the settings, and says for each whether it answers, whether it calls a tool when it is asked to, the exact version, the time, the tokens and the cost. A reserve is asked like every other model. One for the search by meaning makes the vectors of two short texts. It needs no database, writes nothing, and ends with 1 when one of them does not answer. Each question costs what a few hundred tokens cost.
 
 ## How much a model should think
 

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useTranslation } from 'react-i18next'
 import { emptyAtOnce } from '@nexgile/ui/after-sending'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { COMMENT_LIMITS } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
@@ -103,6 +104,12 @@ export function CommentComposer(props: CommentComposerProps) {
     },
     [draftKey, drafts, props.initial],
   )
+
+  // it may be drawn in a tab that is not shown yet, where nothing takes the focus
+  const wantsFocus = props.autoFocus === true
+  useEffect(() => {
+    if (wantsFocus && document.activeElement !== box.current) focusSoon(() => box.current)
+  }, [wantsFocus])
 
   // after a pick the caret goes behind the name, with the render that shows it: a key pressed next finds it there
   const caretTo = useRef<number | null>(null)

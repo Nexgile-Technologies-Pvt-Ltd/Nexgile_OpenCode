@@ -122,6 +122,7 @@ export {
   type SuggestionPartKind,
   type SuggestionTargetReason,
 } from './suggestions.ts'
+export { applyUndo, findUndo, storedUndo, undoPlaces, type StoredUndoPlace, type UndoPlace } from './decision-undo.ts'
 export {
   findQuoteInDoc,
   SPEC_COLLAB_FIELD,

@@ -55,6 +55,8 @@ export interface SpecDocumentContext {
   guest?: boolean
   /** SGN-7: the person has a role on a part of the project only: what is about all of it is not theirs. */
   part?: boolean
+  /** PGE-2: there is no agent for this person here, because the organisation keeps it from its guests. */
+  withoutAgent?: boolean
   /**
    * KB-3: whom a comment may @-mention on a document opened as `shared` that is not shared with the person (a knowledge
    * note): its project's members, or the organisation's members for one of the organisation's own notes. Without it,
@@ -128,6 +130,8 @@ export interface SpecDocumentAction {
   order?: number
   /** At selected text: behind More, because the small bar has room for a few. */
   isMore?: boolean
+  /** PGE-2: it asks the agent, so it is not there on a page without one (`ctx.withoutAgent`). */
+  needsAgent?: boolean
   /** The keys that do the same, as the person reads them. The one who registers it listens for them. */
   keys?(mac: boolean): string
   /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
@@ -144,6 +148,8 @@ export interface SpecDocumentAction {
 export interface SpecDocumentBar {
   id: string
   component: (props: { ctx: SpecDocumentContext }) => unknown
+  /** PGE-2: as at an action. */
+  needsAgent?: boolean
   visible(ctx: SpecDocumentContext): boolean
   /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
   shared?: boolean
@@ -310,10 +316,11 @@ export function useSuggestModeController(): SuggestModeController | null {
  * blank page). On a shared document (EDT-7) only those registered with `shared: true`, for a guest (SGN-2.2) only those
  * registered with `guest: true`, with a role on a part of the project (SGN-7) only those with `part: true`.
  */
-export function isShown(item: { id: string; shared?: boolean; guest?: boolean; part?: boolean; visible(ctx: SpecDocumentContext): boolean }, ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): boolean {
+export function isShown(item: { id: string; shared?: boolean; guest?: boolean; part?: boolean; visible(ctx: SpecDocumentContext): boolean; needsAgent?: boolean }, ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): boolean {
   if (ctx.shared === true && item.shared !== true) return false
   if (ctx.guest === true && item.guest !== true) return false
   if (ctx.part === true && item.part !== true) return false
+  if (ctx.withoutAgent === true && item.needsAgent === true) return false
   try {
     return item.visible(ctx) === true
   } catch (error) {

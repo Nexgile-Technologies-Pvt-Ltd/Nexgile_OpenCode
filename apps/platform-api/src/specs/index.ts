@@ -28,6 +28,7 @@ import type {
   SPECS_RETIREMENT_ROUTES,
   SPECS_FINDING_ROUTES,
   SPECS_NEW_CODE_ROUTES,
+  SPECS_OFFER_ROUTES,
   SPECS_RELEASE_FIXES_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
   SPECS_DEPUTY_ROUTES,
@@ -123,6 +124,7 @@ import { documentHandlers } from './documents.ts'
 import { connectionHandlers } from './connections/service.ts'
 import { designMapHandlers } from './design-map/routes.ts'
 import { featureHandlers } from './features.ts'
+import { offerHandlers } from './finding-offers.ts'
 import { findingHandlers } from './findings.ts'
 import { apiCallerHandlers } from './api-callers/routes.ts'
 import { impactHandlers } from './impact/routes.ts'
@@ -212,6 +214,7 @@ export function specsHandlers(
     typeof SPECS_WORKFLOW_ROUTES &
     typeof SPECS_COLLAB_ROUTES &
     typeof SPECS_SUGGESTIONS_ROUTES &
+    typeof SPECS_OFFER_ROUTES &
     typeof SPECS_SOURCES_ROUTES &
     typeof SPECS_SOURCE_QUESTIONS_ROUTES &
     typeof SPECS_OPEN_POINT_ROUTES &
@@ -311,6 +314,7 @@ export function specsHandlers(
     ...activityHandlers(),
     ...collabHandlers(deps),
     ...suggestionHandlers(deps),
+    ...offerHandlers(deps),
     ...requirementSourceHandlers(deps),
     ...sourcesToCheckHandlers(deps),
     ...sourceQuestionHandlers(deps),

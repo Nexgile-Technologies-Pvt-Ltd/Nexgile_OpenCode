@@ -1,6 +1,6 @@
 /** Find personal data, secrets and hidden orders in texts (SHP-3). See `docs/agents/content-checks.md`. */
 export { createContentChecks, type ContentChecksOptions } from './checks.ts'
-export { MemoryHiddenValues, type CaseRef, type HiddenValues, type ValueToHide } from './hidden-values.ts'
+export { forgottenValues, MemoryHiddenValues, type CaseRef, type HiddenValues, type ValueToHide } from './hidden-values.ts'
 export { MeaningsAway, processMeaningFinder, type MeaningFinder, type MeaningFinderOptions, type WhyAway } from './meaning/finder.ts'
 export { hidesInNames, type HidesInName } from './names.ts'
 export { joinPolicies, looserPlaces, type LooserPlace, writeContentPolicy } from './join.ts'

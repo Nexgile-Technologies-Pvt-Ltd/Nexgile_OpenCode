@@ -7,7 +7,7 @@ import { createElement } from 'react'
 import { CODE_RELEASE_ERRORS, CODE_REPOSITORY_NOT_READ_REASONS, CODE_REPOSITORY_VIEW_STATES, PlatformApiError, type AgentChatCodeRead, type AgentChatMessage, type CodeRepositories, type CodeRepositoryView } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AnswerCode, CodeRepositoriesLine } from '../CodeRepositories'
-import { answerCodeLines, codeCounts, codeErrorKey, codeLine, codeMoves, codeReadKey, codeRepositoriesSourceFor, codeSections, createCodeRepositoriesSource, namesInSentence, openingLiveWords, repositoryStateWords, resetCodeRepositories, type CodeRepositoriesClient } from '../code-repositories'
+import { ASKED_MS, answerCodeLines, codeCounts, codeErrorKey, codeLine, codeMoves, codeReadKey, codeRepositoriesSourceFor, codeSections, createCodeRepositoriesSource, namesInSentence, openingLiveWords, repositoryStateWords, resetCodeRepositories, type CodeRepositoriesClient } from '../code-repositories'
 
 const ID = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const repo = (n: number, over: Partial<CodeRepositoryView> = {}): CodeRepositoryView => ({ repositoryId: ID(n), fullName: `acme/service-${n}`, place: 'on_demand', state: 'on_demand', reason: null, step: null, percent: null, error: null, files: null, total: null, partly: false, leftOut: null, submodules: [], waits: null, branch: 'main', commit: null, readAt: null, triedAt: null, bytes: null, openMs: null, ...over })
@@ -245,6 +245,45 @@ describe('the source', () => {
     expect(key({ codeRead: read('opening', 10) })).toBe(key({ codeRead: read('opening', 90) }))
     expect(key({ codeRead: read('opening', 90) })).not.toBe(key({ codeRead: read('open', null) }))
     expect([codeMoves(null), codeMoves(code('open')), codeMoves(code('opening')), codeMoves(code('indexing'))]).toEqual([false, false, true, true])
+  })
+
+  test('HLP-4: a press is remembered until something comes of it, or until it was waited for long enough', async () => {
+    let time = 0
+    let repositories = [main(1, { state: 'not_indexed', files: null, waits: 'question' }), main(2, { state: 'not_indexed', files: null, waits: 'question' }), main(3)]
+    let refused: Error | null = null
+    const sent: unknown[] = []
+    const client = {
+      call: (route: string, request: { body?: unknown }) => {
+        if (!route.endsWith('.read')) return Promise.resolve({ repositories, cached: false, mayRead: true })
+        sent.push(request.body)
+        return refused ? Promise.reject(refused) : Promise.resolve({ state: 'starting' })
+      },
+    } as unknown as CodeRepositoriesClient
+    const source = createCodeRepositoriesSource(client, 'o', 'p', () => time)
+    const asked = () => [...(source.snapshot().asked ?? [])]
+    await source.refresh()
+
+    // without a repository: all that wait for a question, not the one that is read
+    await source.read()
+    expect([sent, asked()]).toEqual([[{}], [ID(1), ID(2)]])
+    // something comes of it at one of them
+    repositories = [main(1, { state: 'indexing', files: 0, total: 40 }), ...repositories.slice(1)]
+    await source.refresh()
+    expect(asked()).toEqual([ID(2)])
+    // nothing comes of the other: its button is there again
+    time = ASKED_MS - 1
+    await source.refresh()
+    expect(asked()).toEqual([ID(2)])
+    time = ASKED_MS
+    await source.refresh()
+    expect(source.snapshot().asked).toBeUndefined()
+
+    // one alone; and a press that is refused is not waited for
+    await source.read(ID(2))
+    expect([sent.at(-1), asked()]).toEqual([{ repositoryId: ID(2) }, [ID(2)]])
+    refused = refusal(429)
+    expect(await source.read(ID(1)).catch((error: unknown) => error)).toBe(refused)
+    expect(asked()).toEqual([ID(2)])
   })
 
   test('one that is not indexed yet moves only while an answer is written: the workspace the answer wakes indexes it', () => {

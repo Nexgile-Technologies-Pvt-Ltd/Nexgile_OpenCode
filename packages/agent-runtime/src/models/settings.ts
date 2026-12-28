@@ -4,6 +4,7 @@
  *
  * `readModelSettings` gives all problems at once, each with the name of its field.
  */
+import { EMBEDDING_MODEL } from '@nexgile/text-vectors/model'
 import { z } from 'zod'
 import { isDecimal } from './decimal.ts'
 import type { ModelPrices } from './prices.ts'
@@ -79,11 +80,24 @@ const connection = z.discriminatedUnion(
       }),
       ...common,
     }),
+    /** The model for the search by meaning that comes with the Runtime (docs/agents/search.md). It writes no texts, and nothing leaves the machine. */
+    z.strictObject({
+      kind: z.literal('on-this-machine'),
+      /** Where its files are. In the image that is built with them: /app/models/granite. */
+      folder: z.string().min(1).max(4096),
+      /** Processes that read documents side by side, each on one processor. Without it, as many as there is room for, at most 4. */
+      processes: z.number().int().min(1).max(64).optional(),
+    }),
   ],
-  { error: 'use one of the kinds openai-compatible, anthropic, azure-openai, amazon-bedrock and google-vertex' },
+  { error: 'use one of the kinds openai-compatible, anthropic, azure-openai, amazon-bedrock, google-vertex and on-this-machine' },
 )
 export type ConnectionSettings = z.output<typeof connection>
 export type ConnectionKind = ConnectionSettings['kind']
+/** A connection to models that write texts. */
+export type WritingConnection = Exclude<ConnectionSettings, { kind: 'on-this-machine' }>
+
+/** The role of the model that makes vectors for the search by meaning. */
+export const EMBEDDING_ROLE = 'embedding'
 
 const price = z.string({ error: 'write a price as text, such as "2.50"' }).refine(isDecimal, 'write a price such as "2.50"')
 const rates = { input: price, output: price, cacheRead: price.optional(), cacheWrite: price.optional() }
@@ -105,6 +119,8 @@ export const modelChoice = z.strictObject({
   contextTokens: tokens.optional(),
   maxOutputTokens: tokens.optional(),
   thinking: z.enum(['off', 'low', 'medium', 'high']).default('off'),
+  /** For the role `embedding`: how many numbers a vector has. Without it, as many as the model gives by itself. */
+  dimensions: z.number().int().min(64).max(3072).optional(),
 })
 export type ModelChoice = z.output<typeof modelChoice>
 
@@ -134,12 +150,30 @@ export const modelSettings = z
             path: ['areas', area, role, 'connection'],
             message: `there is no connection "${chosen.connection}"`,
           })
+          continue
         }
+        const problem = roleProblem(role, settings.connections[chosen.connection]!.kind, chosen)
+        if (problem) context.addIssue({ code: 'custom', path: ['areas', area, role, problem.at], message: problem.message })
       }
       if (isSameReserve(byRole)) context.addIssue({ code: 'custom', path: ['areas', area, 'reserve'], message: SAME_RESERVE })
     }
   })
 export type ModelSettings = z.output<typeof modelSettings>
+
+/** Why this model cannot have this role: one that makes vectors writes no texts, and the other way round. */
+export const roleProblem = (role: string, kind: ConnectionKind, chosen: ModelChoice): { at: string; message: string } | null => (role === EMBEDDING_ROLE ? embeddingProblem(kind, chosen) : writingProblem(kind, chosen))
+
+function embeddingProblem(kind: ConnectionKind, { model, dimensions }: ModelChoice): { at: string; message: string } | null {
+  if (kind === 'anthropic') return { at: 'connection', message: 'Anthropic has no model that makes vectors. Take the one on this machine (kind: on-this-machine), or a model of another connection' }
+  if (kind !== 'on-this-machine') return null
+  if (model !== EMBEDDING_MODEL.name) return { at: 'model', message: `the model that runs on this machine is "${EMBEDDING_MODEL.name}"` }
+  return dimensions === undefined ? null : { at: 'dimensions', message: 'the model on this machine has vectors of one length' }
+}
+
+function writingProblem(kind: ConnectionKind, { dimensions }: ModelChoice): { at: string; message: string } | null {
+  if (kind === 'on-this-machine') return { at: 'connection', message: `the model on this machine makes vectors and writes no texts: it is for the role "${EMBEDDING_ROLE}"` }
+  return dimensions === undefined ? null : { at: 'dimensions', message: `is for the role "${EMBEDDING_ROLE}" alone` }
+}
 
 export interface SettingsProblem {
   /** Such as `models.areas.finance.main.model`. */

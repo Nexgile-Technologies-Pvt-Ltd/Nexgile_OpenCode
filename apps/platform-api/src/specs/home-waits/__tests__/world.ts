@@ -156,13 +156,15 @@ export async function oneOfEach(sql: Admin, o: WaitsFor): Promise<Record<Project
   return out
 }
 
+const MAY = { projectRole: 'editor', mayRunAgentJob: true, mayStartCloudTask: false, maySendWebhook: false, mayChangeWorkItemStatus: false, mayOpenPullRequests: false, cloudTaskPermissionMode: 'safe', maxCostUsd: 1, webhookAllowedHosts: [], allowedSourceSlugs: [], mayRunAgentPrompt: true }
+
 /** A call of an automation that runs for the person, and waits until they decide. */
 export async function aCall(sql: Admin, o: WaitsFor, of: { at?: Date; expiresAt?: Date } = {}): Promise<string> {
   const [automation, run, call] = [id(), id(), id()]
   const at = of.at ?? new Date(o.now - MINUTE)
   await sql`insert into automations (id, org_id, project_id, name, run_as_user_id, run_as_accepted_at, trigger, action, restrictions, accepted_restrictions, created_by)
-    values (${automation}, ${o.orgId}, ${o.projectId}, ${`Read what people say ${++n}`}, ${o.person}, ${at}, '{"type": "schedule"}'::jsonb, '{"type": "agent_prompt"}'::jsonb, '{}'::jsonb, '{}'::jsonb, ${o.other})`
-  await sql`insert into automation_runs (id, org_id, automation_id, trigger_summary, effective_permissions, status, created_at) values (${run}, ${o.orgId}, ${automation}, '{}'::jsonb, ${{ runAsUserId: o.person }}::jsonb, 'waiting', ${at})`
+    values (${automation}, ${o.orgId}, ${o.projectId}, ${`Read what people say ${++n}`}, ${o.person}, ${at}, '{"type": "schedule", "cron": "0 6 * * *", "timezone": "UTC"}'::jsonb, '{"type": "agent_prompt", "instructions": "Sort what came in."}'::jsonb, '{}'::jsonb, '{}'::jsonb, ${o.other})`
+  await sql`insert into automation_runs (id, org_id, automation_id, trigger_summary, effective_permissions, status, created_at) values (${run}, ${o.orgId}, ${automation}, '{}'::jsonb, ${{ ...MAY, runAsUserId: o.person, agentTools: { triage_feedback: 'ask' } }}::jsonb, 'waiting', ${at})`
   await sql`insert into automation_pending_calls (id, org_id, run_id, chat_id, message_id, tool, arguments, status, created_at, expires_at)
     values (${call}, ${o.orgId}, ${run}, ${id()}, ${id()}, 'triage_feedback', '{}'::jsonb, 'pending', ${at}, ${of.expiresAt ?? new Date(o.now + 6 * DAY)})`
   return call

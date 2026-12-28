@@ -5,6 +5,8 @@ import type { Clock, ContentChecks, Decimal, ToolRef } from '../contracts/index.
 import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
 import type { AreaActor, ConversationRow, Store, TurnApproval, TurnTool } from '../store/index.ts'
+import type { FilesOfPeople } from './handed.ts'
+import type { SaidFile } from './texts.ts'
 
 /** A message has at most so many characters. */
 export const MOST_CHARACTERS = 100_000
@@ -26,6 +28,10 @@ export type TalkRefusal =
   | 'empty'
   | 'too_long'
   | 'content_refused'
+  /** A file cannot come with this message. `fields` says which one, and why. */
+  | 'files_wrong'
+  /** The program that looks for viruses is away, or not done yet. */
+  | 'files_wait'
   /** The same key came with another message before. */
   | 'other_message'
   /** There is nothing to try again: the last answer came, or is on its way. */
@@ -40,6 +46,8 @@ export interface TalkRefused {
   reason: TalkRefusal
   /** One sentence for the person. */
   message: string
+  /** Of files: `files.0` for the first one, with the same codes as a start with a file (../files/in-input.ts). */
+  fields?: Array<{ field: string; code: string; message: string }>
 }
 
 /** A person, with the roles that they have in the area at this moment. */
@@ -51,7 +59,10 @@ export interface Talker {
 export interface TalkRequest {
   areaId: string
   person: Talker
+  /** Empty when there are files. */
   text: string
+  /** The numbers of files that this person has handed in, at most 10. */
+  files?: readonly string[]
   /** The name that the sender gives to this message. The same name again is the same message, however often it comes. */
   key?: string
   /**
@@ -114,6 +125,8 @@ export interface ConversationView {
 
 export type MessagePart =
   | { kind: 'text'; text: string }
+  /** What the person has sent with the message. */
+  | ({ kind: 'file' } & SaidFile)
   /** What the sign `[source 2]` in the text stands for. */
   | ({ kind: 'source' } & AnswerSource)
   /** What the agent has read, and what it has changed or tried to change. */
@@ -187,6 +200,8 @@ export interface ConversationsOptions {
   content: ContentChecks
   keys: RuntimeKeys
   clock: Clock
+  /** Without it, no message brings a file. */
+  files?: FilesOfPeople
   settingsOf(areaId: string): AreaOfTalks
   /** Gets a run whose rows are written and that may begin now. */
   onReady(start: RunStart): void

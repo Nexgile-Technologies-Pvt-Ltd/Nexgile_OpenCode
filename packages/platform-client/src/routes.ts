@@ -137,6 +137,7 @@ import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
 import { CODE_REPOSITORIES_ROUTES } from './schemas/specs-code-repositories.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
+import { SPECS_OFFER_ROUTES } from './schemas/specs-offers.ts'
 import { SPECS_APPROVAL_TEMPLATE_ROUTES } from './schemas/specs-approval-templates.ts'
 import { SPECS_CODE_IMPORT_ROUTES } from './schemas/specs-code-imports.ts'
 import { SPECS_CODE_OWNER_ROUTES } from './schemas/specs-code-owners.ts'
@@ -311,6 +312,7 @@ export const ROUTES = {
   ...SPECS_DEPUTY_ROUTES,
   ...SPECS_CHECKS_ROUTES,
   ...SPECS_COMMENTS_ROUTES,
+  ...SPECS_OFFER_ROUTES,
   ...SPECS_APPROVAL_ROUTES,
   ...SPECS_SIGNATURE_ROUTES,
   ...SPECS_APPROVAL_TEMPLATE_ROUTES,

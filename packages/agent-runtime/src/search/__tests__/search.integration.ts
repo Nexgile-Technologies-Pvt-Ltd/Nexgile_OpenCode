@@ -1,0 +1,306 @@
+/**
+ * The search in documents against PostgreSQL (#1994), with pgvector and without it: what it finds by words, by meaning and by both, that the index
+ * gives the same parts as the search in memory, and that nobody finds what stands on another shelf or in another area.
+ */
+import { SQL } from 'bun'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { searchDocuments, wordsOf } from '@nexgile/agent-spec/documents'
+import { serverHasVector } from '@nexgile/db/src/testing.ts'
+import { systemClock } from '../../clock/index.ts'
+import { makeSearchIndexes } from '../../store/vector-indexes.ts'
+import { addShelfModel, addVectors, endSearchWork, nearestParts, partsWithoutVector, sizeOfEdition, takeSearchWork, takeShelf } from '../../store/index.ts'
+import { createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { madeUpMeaning, madeUpModels, madeUpVectorModel, randomFrom } from '../../testing/index.ts'
+import { DocumentSearch, findByWords, ofLengthOne, type SearchQuestion, Shelves, type ShelvedDocument, VectorProblem } from '../index.ts'
+
+const hasVector = await serverHasVector()
+const at = new Date('2026-12-28T10:00:00Z')
+const HOLDER = 'a test'
+
+let t: TestStore
+let owner: SQL
+const model = madeUpVectorModel()
+const models = madeUpModels(model)
+
+const document = (name: string, title: string, ...parts: Array<string | [place: string, text: string]>): ShelvedDocument => ({
+  name, title, about: { address: `https://files.acme.test/${name}` }, parts: parts.map((one) => (typeof one === 'string' ? { place: '', text: one } : { place: one[0], text: one[1] })),
+})
+
+/** Puts the documents on a shelf of its own and gives each part its vector, as the program does it. */
+async function shelve(ownerName: string, documents: readonly ShelvedDocument[], { area = 'finance', withVectors = true, meaning = madeUpMeaning as (text: string) => Float32Array } = {}): Promise<SearchQuestion['shelf']> {
+  const id = (await new Shelves({ store: t.store, clock: systemClock }).fill(area, 'release', ownerName, documents))!
+  if (withVectors) {
+    await t.store.inArea(area, async (tx) => {
+      await addShelfModel(tx, id, { model: model.name, uses: {} }, at)
+      for (;;) {
+        const work = await takeSearchWork(tx, model.name, HOLDER, at, new Date(at.getTime() + 1000))
+        if (!work) break
+        const parts = await partsWithoutVector(tx, work, 0, 100_000)
+        await addVectors(tx, work, parts.map(({ number, place, text }) => ({ number, vector: meaning([work.title, place, text].filter(Boolean).join('\n')) })))
+        await endSearchWork(tx, work, HOLDER, at)
+      }
+    })
+  }
+  return { kind: 'release', owner: ownerName }
+}
+
+const searchWith = (more: Partial<ConstructorParameters<typeof DocumentSearch>[0]> = {}) => new DocumentSearch({ store: t.store, clock: systemClock, models, forVendor: async (_area, text) => text, ...more })
+const titles = (answer: Awaited<ReturnType<DocumentSearch['ask']>>) => answer!.parts.map(({ of, number }) => `${of.title}#${number}`)
+
+const HANDBOOK = [
+  document('refund', 'Refund rules', ['Limits', 'We reimburse at most 80 euros a night.'], ['Time', 'The money is there after 14 days.']),
+  document('kunden', 'Kundenhandbuch', ['Frist', 'Die Erstattung erfolgt binnen 14 Tagen.'], ['Versand', 'Die Lieferung dauert drei Tage.']),
+  document('absence', 'Absence', ['Days', 'Everyone has 25 days of annual leave.']),
+  document('parts', 'Spare parts', ['P-20', 'The pump P-20 has a warranty of two years.'], ['P-200', 'The pump P-200 has a warranty of five years.'], ['P-21', 'The pump P-21 has a warranty of one year.']),
+]
+
+beforeAll(async () => {
+  t = await createTestStore()
+  owner = new SQL(t.ownerUrl, { max: 1 })
+})
+afterAll(async () => {
+  await owner?.close()
+  await t?.drop()
+})
+
+describe('the words', () => {
+  const inMemory = async (question: string, documents: readonly ShelvedDocument[], most: number) => {
+    const { chosen, more } = await searchDocuments(question, documents.map((of) => ({ ...of, parts: of.parts.map((part, i) => ({ ...part, number: i + 1 })) })), most)
+    return { more, parts: chosen.map(({ of, text, place }) => ({ name: of.name, place, text })) }
+  }
+
+  test('of the index give the same parts in the same order as in memory', async () => {
+    const random = randomFrom(1994)
+    const vocabulary = ['refund', 'refunds', 'refunded', 'customer', 'customers', 'invoice', 'invoices', 'warranty', 'warranties', 'Erstattung', 'Erstattungen', 'Kunde', 'Kunden', 'Rechnung', 'Rechnungen', 'P-20', 'P-21', '4711', 'the', 'and', 'night', 'nightly', 'pay', 'payment', 'payments', '東京', 'Größe', 'Größen', 'x', 'it']
+    const some = (many: number) => Array.from({ length: many }, () => random.pick(vocabulary))
+    const documents = Array.from({ length: 60 }, (_, i) => document(`doc-${String(i).padStart(3, '0')}`, `${some(2).join(' ')} ${i}`, ...Array.from({ length: 1 + random.below(6) }, (_, n): [string, string] => [n % 2 === 0 ? some(1).join(' ') : '', `${some(3 + random.below(40)).join(' ')} number ${i} ${n}`])))
+    const shelf = await shelve('random', documents, { withVectors: false })
+    const { id } = (await t.store.inArea('finance', (tx) => takeShelf(tx, shelf.kind, shelf.owner)))!
+    let asked = 0
+    for (let i = 0; i < 80; i++) {
+      const question = some(1 + random.below(5)).join(' ')
+      const found = await t.store.inArea('finance', async (tx) => findByWords(tx, { shelf: id, edition: 1, question, most: 50, size: await sizeOfEdition(tx, id, 1) }))
+      const got = { more: found.more, parts: found.parts.map(({ of, place, text }) => ({ name: of.name, place, text })) }
+      expect({ question, got }).toEqual({ question, got: await inMemory(question, documents, 50) })
+      if (got.parts.length > 0) asked++
+    }
+    expect(asked).toBeGreaterThan(60)
+  })
+
+  test('that nothing has give nothing, and so does a question without a word', async () => {
+    const shelf = await shelve('words-nothing', HANDBOOK)
+    for (const question of ['zebra', '???', '', '   ', "' & | ! :* \\ ' ( ) <->"]) {
+      const answer = await searchWith().ask({ areaId: 'finance', shelf, question, by: 'words', limit: 10 })
+      expect({ question, parts: titles(answer), more: answer!.more }).toEqual({ question, parts: [], more: false })
+    }
+  })
+
+  test('are found with signs that mean something to PostgreSQL', async () => {
+    const shelf = await shelve('words-signs', [document('a', "O'Brien & Sons", "The contract of O'Brien: 100% | a:b*c \\ d, C++ and C#, a_b, <b>bold</b>")])
+    for (const question of ["O'Brien", "contract' & 'x", 'a:b*', 'C++', '100%', 'bold</b>']) expect({ question, found: titles(await searchWith().ask({ areaId: 'finance', shelf, question, by: 'words', limit: 10 })).length }).toEqual({ question, found: 1 })
+  })
+})
+
+describe.each([['with pgvector', false], ['without pgvector', true]] as const)('%s', (_name, neverPgvector) => {
+  const skips = !neverPgvector && !hasVector
+  const search = () => searchWith({ neverPgvector })
+  const ask = (shelf: SearchQuestion['shelf'], question: string, by: SearchQuestion['by'], limit = 10, areaId = 'finance') => search().ask({ areaId, shelf, question, by, limit })
+  const own = (name: string) => `${name} ${neverPgvector ? 'one by one' : 'pgvector'}`
+
+  beforeAll(async () => {
+    if (skips) return
+    if (!neverPgvector) {
+      await owner`create extension if not exists vector`
+      expect((await makeSearchIndexes(t.ownerUrl)).problem).toBeNull()
+    }
+  })
+
+  test.skipIf(skips)('the meaning finds what the words do not, in another language, too', async () => {
+    const shelf = await shelve(own('meaning'), HANDBOOK)
+    expect(await search().hasPgvector('finance')).toBe(!neverPgvector)
+    expect(titles(await ask(shelf, 'vacation', 'words'))).toEqual([])
+    const answer = await ask(shelf, 'How much vacation do I get?', 'both')
+    expect(titles(answer)).toEqual(['Absence#1'])
+    expect(answer).toMatchObject({ more: false, without: null, model: model.name, counts: { words: 0, meaning: 1, both: 0 } })
+    expect(answer!.parts[0]).toMatchObject({ by: 'meaning', inWords: null, inMeaning: 1, place: 'Days', text: 'Everyone has 25 days of annual leave.', of: { name: 'absence', about: { address: 'https://files.acme.test/absence' } } })
+    expect(answer!.parts[0]!.likeness).toBeGreaterThan(0.5)
+    // asked in German, found in English: its title says "refund", and the text of each part something like it
+    expect(titles(await ask(shelf, 'Erstattung', 'meaning')).sort()).toEqual(['Kundenhandbuch#1', 'Refund rules#1', 'Refund rules#2'])
+  })
+
+  test.skipIf(skips)('both lists come together: what is in both stands above what is in one', async () => {
+    const shelf = await shelve(own('both'), HANDBOOK)
+    const answer = (await ask(shelf, 'Erstattung in 14 Tagen', 'both'))!
+    expect(answer.parts[0]).toMatchObject({ of: { title: 'Kundenhandbuch' }, number: 1, by: 'both', inWords: 1 })
+    expect(answer.counts.both).toBeGreaterThanOrEqual(1)
+    expect(answer.counts.meaning).toBeGreaterThanOrEqual(1)
+    expect(answer.parts.map(({ score }) => score)).toEqual([...answer.parts.map(({ score }) => score)].sort((a, b) => b - a))
+    // the meaning alone gives the order of the likeness, and no part that only shares a word
+    const meaning = (await ask(shelf, 'Erstattung in 14 Tagen', 'meaning'))!
+    expect(meaning.parts.map(({ likeness }) => likeness)).toEqual([...meaning.parts.map(({ likeness }) => likeness!)].sort((a, b) => b - a))
+    expect(meaning.parts.every(({ by, inWords }) => by === 'meaning' && inWords === null)).toBe(true)
+  })
+
+  test.skipIf(skips)('a code comes first when a text has exactly this one', async () => {
+    const shelf = await shelve(own('codes'), HANDBOOK)
+    for (const [question, first] of [['P-20', 'Spare parts#1'], ['p-21 warranty', 'Spare parts#3'], ['What is the warranty of P-200?', 'Spare parts#2'], ['P‑20', 'Spare parts#1']] as const) {
+      expect({ question, first: titles(await ask(shelf, question, 'both'))[0] }).toEqual({ question, first })
+    }
+    model.questions.length = 0
+    expect((await ask(shelf, 'P-20', 'both'))!.without).toBe('only_codes')
+    expect(model.questions).toEqual([])
+  })
+
+  test.skipIf(skips)('one source under two names is one answer, which names the other one', async () => {
+    const text = ['Rules', 'We reimburse travel within 30 days.'] as [string, string]
+    const shelf = await shelve(own('doubles'), [document('b-copy', 'Travel (copy)', text), document('a-travel', 'Travel', text), document('c', 'Something else', 'Nothing about it')])
+    for (const [question, by] of [['travel', 'words'], ['Erstattung', 'meaning'], ['travel reimburse', 'both']] as const) {
+      const { parts } = (await ask(shelf, question, by))!
+      expect({ by, parts: parts.map(({ of, alsoIn }) => [of.name, alsoIn.map(({ name }) => name)]) }).toEqual({ by, parts: [['a-travel', ['b-copy']]] })
+    }
+  })
+
+  test.skipIf(skips)('the answer has at most `limit` parts and says that there are more', async () => {
+    const shelf = await shelve(own('limit'), Array.from({ length: 30 }, (_, i) => document(`d${i}`, `Note ${i}`, `The refund number ${i} was paid.`)))
+    for (const by of ['words', 'meaning', 'both'] as const) {
+      const answer = (await ask(shelf, 'refund', by, 3))!
+      expect({ by, parts: answer.parts.length, more: answer.more }).toEqual({ by, parts: 3, more: true })
+      expect(new Set(titles(answer)).size).toBe(3)
+    }
+    expect((await ask(shelf, 'refund', 'both', 30))!.more).toBe(false)
+  })
+
+  test.skipIf(skips)('nobody finds what stands on another shelf, in another area, or in another edition', async () => {
+    const [mine, other] = [await shelve(own('mine'), [document('a', 'Mine', 'We refund within 7 days.')]), await shelve(own('other'), [document('a', 'Other', 'We refund within 9 days.')])]
+    await shelve(own('mine'), [document('a', 'Sales', 'We refund within 11 days.')], { area: 'sales' })
+    for (const by of ['words', 'meaning', 'both'] as const) {
+      expect(titles(await ask(mine, 'refund', by))).toEqual(['Mine#1'])
+      expect(titles(await ask(other, 'refund', by))).toEqual(['Other#1'])
+      expect(titles(await ask(mine, 'refund', by, 10, 'sales'))).toEqual(['Sales#1'])
+      expect(await ask(other, 'refund', by, 10, 'sales')).toBeNull()
+      expect(titles(await search().ask({ areaId: 'finance', shelf: mine, question: 'refund', by, limit: 10, edition: 1 }))).toEqual(['Mine#1'])
+    }
+    await owner`update search_documents set editions = '{[2,)}' where title = 'Mine'`
+    for (const by of ['words', 'meaning', 'both'] as const) {
+      expect(titles(await ask(mine, 'refund', by))).toEqual([])
+      expect(titles(await search().ask({ areaId: 'finance', shelf: mine, question: 'refund', by, limit: 10, edition: 2 }))).toEqual(['Mine#1'])
+    }
+  })
+
+  test.skipIf(skips)('both ways of comparing give the same parts', async () => {
+    const random = randomFrom(50)
+    const others = ['apple', 'river', 'stone', 'cloud', 'paper', 'glass', 'metal', 'wood', 'sand', 'wind', 'grass', 'snow', 'rain', 'fire', 'salt', 'milk', 'bread', 'lamp', 'door', 'roof']
+    const vocabulary = ['refund', 'urlaub', 'outage', 'cancel', 'delivery', 'price', ...others]
+    const shelf = await shelve(own('same'), Array.from({ length: 40 }, (_, i) => document(`d${i}`, `Text ${i}`, ...Array.from({ length: 10 }, (_, n) => `${Array.from({ length: 8 }, () => random.pick(vocabulary)).join(' ')} ${i} ${n}`))))
+    for (const question of ['urlaub apple', 'price of delivery', 'refund stone cloud paper']) {
+      const [a, b] = [await searchWith({ neverPgvector: true }).ask({ areaId: 'finance', shelf, question, by: 'meaning', limit: 20 }), await ask(shelf, question, 'meaning', 20)]
+      expect(b!.parts.map(({ likeness }) => likeness!.toFixed(3))).toEqual(a!.parts.map(({ likeness }) => likeness!.toFixed(3)))
+    }
+  })
+})
+
+describe('the indexes of PostgreSQL', () => {
+  const scans = async (index: string): Promise<number> => Number((await owner`select idx_scan::int as n from pg_stat_user_indexes where indexrelname = ${index}`)[0]?.n ?? 0)
+  const usedBy = async (index: string, work: () => Promise<unknown>): Promise<boolean> => {
+    const before = await scans(index)
+    await work()
+    // a connection hands in what it has counted within a second or so
+    for (let i = 0; i < 40; i++) {
+      if ((await scans(index)) > before) return true
+      await t.store.inArea('finance', (tx) => takeShelf(tx, 'release', 'nothing'))
+      await Bun.sleep(100)
+    }
+    return false
+  }
+
+  test('find the words, although row-level security holds every table to its area', async () => {
+    const shelf = await shelve('index of words', Array.from({ length: 300 }, (_, i) => document(`d${i}`, `Text ${i}`, ...Array.from({ length: 10 }, (_, n) => `This part ${n} says something about topic${i}.`))), { withVectors: false })
+    expect(await usedBy('search_parts_words_idx', async () => expect(titles(await searchWith().ask({ areaId: 'finance', shelf, question: 'topic77', by: 'words', limit: 3 }))).toHaveLength(3))).toBe(true)
+  }, 20_000)
+
+  test.skipIf(!hasVector)('give the nearest vectors of a large shelf, and still as many as were asked for on a small one beside it', async () => {
+    // as a real model does it: every number says something, and what shares a word is nearer than what shares none
+    const ofWord = new Map<string, Float32Array>()
+    const meaning = (text: string): Float32Array => {
+      const sum = new Float32Array(384)
+      for (const word of wordsOf(text)) {
+        if (!ofWord.has(word)) {
+          const random = randomFrom(Bun.hash.crc32(word))
+          ofWord.set(word, Float32Array.from({ length: 384 }, () => random.below(2000) / 1000 - 1))
+        }
+        ofWord.get(word)!.forEach((n, i) => (sum[i]! += n))
+      }
+      return ofLengthOne(sum)!
+    }
+    const names = Array.from({ length: 200 }, (_, i) => `word${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`)
+    const large = await shelve('index of vectors', Array.from({ length: 200 }, (_, i) => document(`d${i}`, names[i]!, ...Array.from({ length: 10 }, (_, n) => `${names[(i + n) % 200]} and ${names[(i * n) % 200]}`))), { meaning })
+    const small = await shelve('small beside it', [document('a', 'Holiday', 'Everyone has 25 days.'), document('b', 'Leave', 'Ask your manager.')], { meaning })
+    const near = async (shelf: SearchQuestion['shelf'], question: string, parts: number) =>
+      t.store.inArea('finance', async (tx) => nearestParts(tx, { shelf: (await takeShelf(tx, shelf.kind, shelf.owner))!.id, edition: 1, model: model.name, vector: meaning(question), most: 10, parts }))
+    // the index is quick because it does not look at everything: now and then it takes the next one for the nearest
+    let found = 0
+    for (let i = 0; i < 20; i++) {
+      const question = `${names[i * 7]} ${names[i * 3 + 50]}`
+      const [quick, exact] = [await near(large, question, 100_000), await near(large, question, 1)]
+      expect([quick.length, exact.length]).toEqual([10, 10])
+      found += quick.filter(({ likeness }) => likeness >= exact.at(-1)!.likeness - 1e-6).length
+    }
+    expect(found).toBeGreaterThanOrEqual(180)
+    expect(await near(small, 'holiday', 100_000)).toHaveLength(2)
+  }, 20_000)
+})
+
+describe('without the meaning, the words answer', () => {
+  let shelf: SearchQuestion['shelf']
+  beforeAll(async () => {
+    shelf = await shelve('fallback', HANDBOOK)
+  })
+  const asked = async (search: DocumentSearch, by: SearchQuestion['by'] = 'both') => {
+    const answer = (await search.ask({ areaId: 'finance', shelf, question: 'annual leave', by, limit: 5 }))!
+    return { first: titles(answer)[0], without: answer.without, by: answer.parts[0]?.by, model: answer.model }
+  }
+
+  test('when nobody named a model', async () => {
+    for (const by of ['both', 'meaning'] as const) expect(await asked(searchWith({ models: madeUpModels(null) }), by)).toEqual({ first: 'Absence#1', without: 'no_model', by: 'words', model: null })
+  })
+  test('while the vectors are being made', async () => {
+    const fresh = await shelve('fallback without vectors', HANDBOOK, { withVectors: false })
+    const answer = await searchWith().ask({ areaId: 'finance', shelf: fresh, question: 'annual leave', by: 'both', limit: 5 })
+    expect({ first: titles(answer)[0], without: answer!.without }).toEqual({ first: 'Absence#1', without: 'not_ready' })
+  })
+  test('when the model does not answer, or refuses', async () => {
+    const heard: string[] = []
+    const away = madeUpVectorModel({ before: () => { throw new VectorProblem('away', 'There is no connection.') } })
+    expect(await asked(searchWith({ models: madeUpModels(away), onWithout: (area, why, details) => heard.push(`${area} ${why} ${details}`) }))).toEqual({ first: 'Absence#1', without: 'away', by: 'words', model: null })
+    expect(heard).toEqual(['finance away There is no connection.'])
+  })
+  test('when the vector of the question comes too late, and the next time it is there', async () => {
+    let let_go = () => {}
+    const slow = madeUpVectorModel({ before: (kind) => (kind === 'question' ? new Promise((resolve) => (let_go = resolve)) : undefined) })
+    const search = searchWith({ models: madeUpModels(slow) })
+    const begun = performance.now()
+    expect(await asked(search)).toMatchObject({ first: 'Absence#1', without: 'late' })
+    expect(performance.now() - begun).toBeLessThan(6_500)
+    let_go()
+    await Bun.sleep(5)
+    expect(await asked(search)).toMatchObject({ first: 'Absence#1', without: null, by: 'both' })
+    expect(slow.questions).toHaveLength(1)
+  }, 15_000)
+  test('a question that the area keeps from vendors is not sent, and one with a hidden value goes without it', async () => {
+    const vendor = madeUpVectorModel({ isHere: false })
+    const models = madeUpModels(vendor)
+    expect(await asked(searchWith({ models, forVendor: async () => null }))).toMatchObject({ first: 'Absence#1', without: 'away' })
+    expect(vendor.questions).toEqual([])
+    expect(await asked(searchWith({ models, forVendor: async (_area, text) => text.replace('annual', '[own]') }))).toMatchObject({ without: null })
+    expect(vendor.questions).toEqual(['[own] leave'])
+  })
+  test('a model that is not ready yet leaves the questions to the one before', async () => {
+    const next = madeUpModels(model)
+    next.now = madeUpVectorModel({ name: 'made-up@2:384' })
+    expect(await asked(searchWith({ models: next }))).toMatchObject({ without: null, model: model.name })
+  })
+  test('whoever stops gets no answer', async () => {
+    const stopped = AbortSignal.abort(new Error('stopped'))
+    await expect(searchWith().ask({ areaId: 'finance', shelf, question: 'leave', by: 'both', limit: 5, signal: stopped })).rejects.toThrow('stopped')
+  })
+})

@@ -141,6 +141,7 @@ export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: 
                   collisionPadding={12}
                   loop
                   className="page-bar-menu"
+                  data-selection-more-entries=""
                   onCloseAutoFocus={(event) => {
                     if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()
                   }}

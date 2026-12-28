@@ -21,7 +21,7 @@ import {
   type RunScope,
 } from '../contracts/index.ts'
 import type { ContentNote } from '../content-checks/note.ts'
-import type { InputFile } from './input-files.ts'
+import { type InputFile, placeOf } from './input-files.ts'
 import { RECORD_OPTIONS } from './steps.ts'
 
 export interface CheckedRequest {
@@ -140,10 +140,10 @@ export function whyHeld(note: ContentNote): string {
 }
 
 /** Why the text of a file does not get into the step. */
-export function whyFileHeld({ field }: InputFile, note: ContentNote): string {
-  if (note.refusedBy) return `The check "${note.refusedBy.name}" does not let the file in "${field}" in: ${note.refusedBy.reason}`
+export function whyFileHeld(file: InputFile, note: ContentNote): string {
+  if (note.refusedBy) return `The check "${note.refusedBy.name}" does not let the file ${placeOf(file)} in: ${note.refusedBy.reason}`
   const what = counted(note, 'refuse')
-  return `The rules of the area do not let the file in "${field}" in${what === '' ? '' : `: ${what}`}.`
+  return `The rules of the area do not let the file ${placeOf(file)} in${what === '' ? '' : `: ${what}`}.`
 }
 
 /** Why an answer of the agent does not get out, for its model, which may write it again, and for the person who looks at the run. Null: it does. */

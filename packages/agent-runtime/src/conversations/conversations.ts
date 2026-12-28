@@ -9,7 +9,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import type { Json } from '../contracts/index.ts'
-import { CannotRun, inputOfTurn } from '../interpreter/index.ts'
+import { CannotRun, type ChatTurn, inputOfTurn } from '../interpreter/index.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import { newCaseKey, wrapCaseKey } from '../record/case-keys.ts'
@@ -18,13 +18,14 @@ import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, emptyConversation, endConversation, findBegun, forgetHiddenValues, getConversation, getTurn,
-  holdConversation, holdRelease, isAnswering, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, type ListedConversation, listOpenRunsOfCase, listTurnApprovals, listTurns, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  giveFilesToRun,   holdConversation, holdRelease, isAnswering, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, type ListedConversation, listOpenRunsOfCase, listTurnApprovals, listTurns, listTurnTools, type ReadyChatAgent, releaseForNewRun,
   renameConversation, setCaseKey, sha256, takeCase, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
 import { runStart } from '../triggers/starts.ts'
+import { digestOf, type Handed, handedIn, placesOf, saidFiles } from './handed.ts'
 import { problemOfAnswer } from './sentences.ts'
-import { TalkTexts } from './texts.ts'
+import { type SaidFile, type SaidText, TalkTexts } from './texts.ts'
 import { titleOf } from './title.ts'
 import {
   type AnswerState, type BeginRequest, type ConversationsOptions, type ConversationView, LONGEST_TITLE, type MessagePart, type MessagesPage, type MessagesView, type MessageTaken, type MessageView, MOST_CHARACTERS, type SendRequest,
@@ -52,6 +53,7 @@ interface Answering {
 /** A message that may go in, with the signs of what the area hides. */
 interface Checked {
   text: string
+  files: SaidFile[]
   note: ContentNote | null
   hides: boolean
 }
@@ -92,22 +94,23 @@ export class Conversations {
   private async tryBegin(request: BeginRequest, names: readonly string[]): Promise<MessageTaken | TalkRefused> {
     const { store, clock, keys, releases } = this.options
     const { areaId, person, package: name, agent, text } = request
+    const handed = await handedIn(this.options.files, request)
     const [begun, active] = await store.inArea(areaId, async (tx) => {
       const id = await findBegun(tx, person.id, names)
       return [id && { row: (await getConversation(tx, id))!, turn: await getTurn(tx, id, { number: 1 }) }, (await listChatAgents(tx, { package: name, agent }))[0]] as const
     }, 'conversations.look')
     // the same request again gets the first answer, whatever has become of the agent since then
-    if (begun) return !begun.turn ? NO_SUCH_CONVERSATION : begun.row.package === name && begun.row.agent === agent ? this.sameAgain(begun.row.id, begun.turn, text) : OTHER_MESSAGE
+    if (begun) return !begun.turn ? NO_SUCH_CONVERSATION : begun.row.package === name && begun.row.agent === agent ? this.sameAgain(begun.row.id, begun.turn, text, handed) : OTHER_MESSAGE
     if (!active || !isOpenTo(active, person)) return NO_SUCH_AGENT
     if (active.releaseState !== 'installed') return RELEASE_REVOKED
-    const wrong = wrongText(text)
+    const wrong = wrongText(text, handed)
     if (wrong) return wrong
     const answering = read(await releases.load(areaId, active.releaseDigest), agent, active.releaseId, active.releaseDigest)
     if (!answering) return RELEASE_UNUSABLE
 
     const at = clock.now()
     const [conversation, caseId, runId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-    const checked = await this.check(areaId, caseId, text)
+    const checked = await this.check(areaId, caseId, text, saidFiles(handed))
     // of a conversation that did not come into being, nothing stays
     const forget = async (...parts: Uint8Array[]): Promise<void> => {
       if ('hides' in checked ? checked.hides : checked.found) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'conversations.forget')
@@ -119,10 +122,10 @@ export class Conversations {
     }
     const caseKey = newCaseKey()
     const place = { areaId, runId }
-    const said = await this.texts.closeSaid(place, caseKey, { text: checked.text })
-    const title = await this.texts.closeTitle(place, caseKey, titleOf(checked.text))
+    const said = await this.texts.closeSaid(place, caseKey, saidOf(checked))
+    const title = await this.texts.closeTitle(place, caseKey, titleOf(checked.text) || titleOf(checked.files.map((file) => file.name).join(', ')))
     const workflow = chatWorkflowId(agent)
-    const input = inputOfTurn({ conversation, turn: 1, first: runId, said: sha256(said) })
+    const input = inputOfTurn({ conversation, turn: 1, first: runId, said: sha256(said), ...filesOf(handed) })
     const forPerson = request.seenBy === 'everyone' ? null : person.id
     const kept = await store.keep(areaId, `runs/${runId}`, input)
     await store.inArea(areaId, async (tx) => {
@@ -131,8 +134,9 @@ export class Conversations {
       await takeCase(tx, { package: name, workflow, key: conversation, caseId, runId, until: at, at })
       await setCaseKey(tx, caseId, wrapCaseKey(keys, { areaId, caseId }, caseKey))
       await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: kept, note: checked.note, at, waits: false })
+      if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
       if (!(await addConversation(tx, { id: conversation, personId: person.id, package: name, agent, caseId, firstRunId: runId, releaseId: answering.releaseId, title, beginKey: names[0]!, keepMs: answering.keepMs, at }))) throw new Again()
-      await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text), said, at, isNewer: false })
+      await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false })
     }, 'conversations.begin').catch(async (error: unknown) => {
       await forget(said, title)
       throw error
@@ -144,6 +148,7 @@ export class Conversations {
   private async trySend(request: SendRequest, names: readonly string[]): Promise<MessageTaken | TalkRefused> {
     const { store, clock, keys } = this.options
     const { areaId, person, conversation, text } = request
+    const handed = await handedIn(this.options.files, request)
     const found = await store.inArea(areaId, async (tx) => {
       const row = await getConversation(tx, conversation)
       if (!row || !isOf(row, person.id)) return null
@@ -151,10 +156,10 @@ export class Conversations {
     }, 'conversations.look')
     if (!found) return NO_SUCH_CONVERSATION
     const { row, same, active, caseKey } = found
-    if (same) return this.sameAgain(conversation, same, text)
+    if (same) return this.sameAgain(conversation, same, text, handed)
     if (row.state === 'ended') return ENDED
     if (!active || !isOpenTo(active, person)) return NO_MORE_TALKS
-    const wrong = wrongText(text)
+    const wrong = wrongText(text, handed)
     if (wrong) return wrong
     // its data is deleted, or nobody has the key any more
     if (caseKey === null) return UNREADABLE
@@ -165,10 +170,10 @@ export class Conversations {
     if (row.turns >= most) return tooMany(most)
 
     const { caseId } = row
-    const checked = await this.check(areaId, caseId, text)
+    const checked = await this.check(areaId, caseId, text, saidFiles(handed))
     if ('refusal' in checked) return checked.refusal
     const runId = Bun.randomUUIDv7()
-    const said = await this.texts.closeSaid({ areaId, runId }, caseKey, { text: checked.text })
+    const said = await this.texts.closeSaid({ areaId, runId }, caseKey, saidOf(checked))
     const workflow = chatWorkflowId(row.agent)
     const forPerson = request.seenBy === 'everyone' ? null : person.id
     const isNewer = answering.releaseId !== row.releaseId
@@ -179,10 +184,11 @@ export class Conversations {
       if ((await holdRelease(tx, answering.releaseId))?.state !== 'installed') throw new Again()
       if (held.turns >= most) return null
       const turn = held.turns + 1
-      const input = inputOfTurn({ conversation, turn, first: row.firstRunId, said: sha256(said) })
+      const input = inputOfTurn({ conversation, turn, first: row.firstRunId, said: sha256(said), ...filesOf(handed) })
       const waits = await isAnswering(tx, conversation)
       await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: await store.keep(areaId, `runs/${runId}`, input), note: checked.note, at, waits })
-      await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text), said, at, isNewer }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
+      if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
+      await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
       return { turn, input, waits }
     }, 'conversations.send').catch(async (error: unknown) => {
       if (isElsewhere(said)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
@@ -215,13 +221,15 @@ export class Conversations {
     return read(await releases.load(areaId, active.releaseDigest), row.agent, active.releaseId, active.releaseDigest) ?? RELEASE_UNUSABLE
   }
 
-  private async check(areaId: string, caseId: string, value: string): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
-    const { value: text, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value })
+  /** The names of files are words of the person too. What stands in a file is checked when the agent reads it. */
+  private async check(areaId: string, caseId: string, said: string, files: readonly SaidFile[] = []): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
+    const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: files.length === 0 ? said : { text: said, files: files.map(({ name }) => name) } })
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
       return { found: hides, refusal: refused('content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this message in: ${note.refusedBy.reason}` : 'The rules of this area do not let this message in. It holds something that must not be written here.') }
     }
-    return { text, hides, note: saysSomething(note) ? note : null }
+    const { text, files: names } = typeof value === 'string' ? { text: value, files: [] } : (value as { text: string; files: string[] })
+    return { text, files: files.map((file, index) => ({ ...file, name: names[index]! })), hides, note: saysSomething(note) ? note : null }
   }
 
   /** The names under which this message can stand in the database, that of the current key first. Without a name, it is another message each time. */
@@ -231,12 +239,14 @@ export class Conversations {
   }
 
   /** Its plain digest would tell a short message to whoever tries all of them. */
-  private bodyOf = (text: string): string => this.same.write(sha256(text), true)
+  private bodyOf = (text: string, handed: Handed): string => this.same.write(digestOf(text, handed)!, true)
 
-  private sameAgain(conversation: string, turn: TurnRow, text: string): MessageTaken | TalkRefused {
+  private sameAgain(conversation: string, turn: TurnRow, text: string, handed: Handed): MessageTaken | TalkRefused {
     // of a conversation that is being deleted, nothing is left that could be compared
     if (turn.body === '') return NO_SUCH_CONVERSATION
-    if (!this.same.is(turn.body, sha256(text))) return OTHER_MESSAGE
+    const digest = digestOf(text, handed)
+    // when a file is not here any more, the name of the message counts alone
+    if (digest !== null && !this.same.is(turn.body, digest)) return OTHER_MESSAGE
     return { kind: 'taken', conversation, turn: turn.number, runId: turn.runId, isNew: false }
   }
 
@@ -361,8 +371,10 @@ export class Conversations {
     for (const turn of turns) {
       const place = { areaId, runId: turn.runId }
       const [said, answer, pkg] = [await this.texts.openSaid(place, key, turn.said), turn.answered && (await this.texts.openAnswer(place, key, turn.answered)), await releases.load(areaId, turn.releaseDigest)]
-      const textOf = async (text: string): Promise<MessagePart> => ({ kind: 'text', text: isOwn ? await this.revealed(areaId, caseId, text) : text })
-      messages.push({ number: turn.number * 2 - 1, turn: turn.number, role: 'person', at: turn.saidAt, isReadable: said !== null, parts: said ? [await textOf(said.text)] : [] })
+      const shown = async (text: string): Promise<string> => (isOwn ? this.revealed(areaId, caseId, text) : text)
+      const textOf = async (text: string): Promise<MessagePart> => ({ kind: 'text', text: await shown(text) })
+      const partsOf = async ({ text, files = [] }: SaidText): Promise<MessagePart[]> => [...(text === '' && files.length > 0 ? [] : [await textOf(text)]), ...(await Promise.all(files.map(async (file): Promise<MessagePart> => ({ kind: 'file', ...file, name: await shown(file.name) }))))]
+      messages.push({ number: turn.number * 2 - 1, turn: turn.number, role: 'person', at: turn.saidAt, isReadable: said !== null, parts: said ? await partsOf(said) : [] })
       const state = stateOf(turn)
       messages.push({
         number: turn.number * 2, turn: turn.number, role: 'agent', at: turn.answeredAt ?? turn.endedAt ?? turn.saidAt, isReadable: turn.answered === null || answer !== null, state,
@@ -494,13 +506,16 @@ const OTHER_MESSAGE = refused('other_message', 'This Idempotency-Key came with a
 const NOT_FAILED = refused('not_failed', 'There is nothing to try again: only the last message can be, when its answer has failed.')
 const tooMany = (most: number): TalkRefused => refused('too_many_messages', `A conversation with this agent has at most ${most === 1 ? 'one message' : `${most} messages`}. Begin a new one.`)
 
-function wrongText(text: string): TalkRefused | null {
+function wrongText(text: string, handed: Handed): TalkRefused | null {
   if (text.length > MOST_CHARACTERS) return refused('too_long', `A message has at most ${MOST_CHARACTERS.toLocaleString('en')} characters, and this one has ${text.length.toLocaleString('en')}.`)
+  if (handed.refusal) return handed.refusal
   // also characters that nobody sees
-  if (!/[^\s\p{Cf}\p{Cc}]/u.test(text)) return refused('empty', 'The message is empty.')
+  if (handed.ids.length === 0 && !/[^\s\p{Cf}\p{Cc}]/u.test(text)) return refused('empty', 'The message is empty.')
   return null
 }
 
+const saidOf = ({ text, files }: Checked): SaidText => (files.length === 0 ? { text } : { text, files })
+const filesOf = ({ ids }: Handed): Pick<ChatTurn, 'files'> => (ids.length === 0 ? {} : { files: ids })
 const isOpenTo = ({ openTo }: Pick<ReadyChatAgent, 'openTo'>, { roles }: Talker): boolean => [...roles].some((role) => openTo.includes(role))
 const isOf = ({ personId, state }: Pick<ConversationRow, 'personId' | 'state'>, person: string): boolean => personId === person && state !== 'deleting'
 /** Its bytes are too large for the row and lie in the object store. */

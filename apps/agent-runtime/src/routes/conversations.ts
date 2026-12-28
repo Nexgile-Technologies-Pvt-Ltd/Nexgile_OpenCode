@@ -27,14 +27,19 @@ const CODES: Record<TalkRefusal, HttpErrorCode> = {
   empty: 'bad_request',
   too_long: 'bad_request',
   content_refused: 'bad_request',
+  files_wrong: 'bad_request',
+  files_wait: 'unavailable',
   other_message: 'conflict',
   not_failed: 'conflict',
   result_unknown: 'conflict',
   busy: 'unavailable',
 }
 
-const refusedTalk = ({ reason, message }: TalkRefused, field: 'text' | 'title' = 'text'): HttpError =>
-  new HttpError(CODES[reason], message, { reason, ...(CODES[reason] === 'bad_request' && { fields: [{ field, message, code: reason }] }), ...(reason === 'busy' && { headers: { 'retry-after': '1' } }) })
+const WAIT: Partial<Record<TalkRefusal, string>> = { busy: '1', files_wait: '10' }
+const refusedTalk = ({ reason, message, fields }: TalkRefused, field: 'text' | 'title' = 'text'): HttpError =>
+  new HttpError(CODES[reason], message, {
+    reason, ...(CODES[reason] === 'bad_request' && { fields: fields ?? [{ field: reason === 'files_wrong' ? 'files' : field, message, code: reason }] }), ...(WAIT[reason] && { headers: { 'retry-after': WAIT[reason] } }),
+  })
 
 /** Whoever has no role here either is not told that there is such an area. */
 const noSuchConversation = (caller: Caller, area: string): HttpError => (rolesOf(caller, area).size === 0 ? noSuchArea() : new HttpError('not_found', 'There is no such conversation.', { reason: 'no_such_conversation' }))
@@ -43,7 +48,12 @@ const FEATURE = { feature: 'chat' } as const
 const OWN = { kind: 'own' } as const
 const PEOPLE = { kind: 'any_role', people: true } as const
 
-const Text = z.string()
+const Said = {
+  /** At most 100,000 characters. It can be left out when there are files. */
+  text: z.string().default(''),
+  /** The numbers of files that the caller has handed in with `files.begin`, at most 10. Where the area takes files. */
+  files: z.array(Id).optional(),
+}
 const ConversationPath = z.object({ area: z.string(), conversation: Id })
 const Release = z.object({ version: z.string(), digest: z.string() })
 
@@ -80,6 +90,8 @@ const Titled = Conversation.extend({
 
 const Part = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string() }),
+  /** What the person has sent with the message. `files.content` gives it. `type`: what a look into it has found. */
+  z.object({ kind: z.literal('file'), id: Id, name: z.string(), type: z.string(), size: z.int() }),
   /**
    * What the sign `[source 2]` in the text stands for. `tool`: the read that has found it. `receipt`: its number in the record. `document`: a
    * page of a source of documents, in the version that was read, and when that was written, if the source says it.
@@ -226,7 +238,7 @@ export const conversationRoutes = [
     who: PEOPLE,
     ...FEATURE,
     summary: 'Begins a conversation with its first message, and answers before the agent does. With the header Idempotency-Key, the same request can be sent again and is one message.',
-    body: z.strictObject({ package: Id, agent: Id, /** At most 100,000 characters. */ text: Text }),
+    body: z.strictObject({ package: Id, agent: Id, ...Said }),
     example: { body: { package: 'helpdesk', agent: 'helper', text: 'Where is my new laptop?' }, answer: EXAMPLE_TAKEN },
     answer: TAKEN,
     errors: ['conflict', 'unavailable'],
@@ -337,12 +349,12 @@ export const conversationRoutes = [
     ...FEATURE,
     summary: 'Sends the next message, and answers before the agent does. While an earlier one is still being answered, it waits. With the header Idempotency-Key, the same request can be sent again and is one message.',
     params: ConversationPath,
-    body: z.strictObject({ /** At most 100,000 characters. */ text: Text }),
+    body: z.strictObject(Said),
     example: { body: { text: 'And the screen?' }, answer: { ...EXAMPLE_TAKEN, turn: 2 } },
     answer: TAKEN,
     errors: ['conflict', 'unavailable'],
     async handle({ runtime, request, area, caller, params, body }) {
-      const result = await runtime.conversations.send({ areaId: area, person: talkerOf(caller, area), conversation: params.conversation, text: body.text, key: idempotencyKey(request) })
+      const result = await runtime.conversations.send({ areaId: area, person: talkerOf(caller, area), conversation: params.conversation, ...body, key: idempotencyKey(request) })
       if (result.kind === 'refused') throw refusedNow(result, caller, area)
       return takenAs(result)
     },

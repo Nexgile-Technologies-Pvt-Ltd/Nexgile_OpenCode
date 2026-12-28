@@ -17,6 +17,8 @@ export interface ChatTurn {
   first: string
   /** SHA-256 of the encrypted message. So the record says which message it was, and nothing of it. */
   said: string
+  /** The numbers of the files that came with it. Left out: none did. The record tells of each of them, as of every file with which a run begins. */
+  files?: string[]
 }
 
 /** What the agent hears of before the message, chosen once at the beginning of the answer. */

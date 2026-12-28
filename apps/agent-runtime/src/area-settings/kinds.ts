@@ -1,7 +1,7 @@
 /** What this program knows of each setting that a page of the Console may change (BAS-2, #1981). The names stand in names.ts. */
 import { keyedKind, oneKind, type LiveSettings, type OneKind, type SettingKind } from '@nexgile/agent-runtime/area-settings'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
-import { isSameReserve, type ModelChoice, modelChoice, SAME_RESERVE } from '@nexgile/agent-runtime/models'
+import { isSameReserve, type ModelChoice, modelChoice, roleProblem, SAME_RESERVE } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, readValue, type Settings } from '../settings.ts'
@@ -61,9 +61,12 @@ export function areaSettingKinds({ areas, models }: Pick<Settings, 'areas' | 'mo
       second: 'never',
       forRuns: 'kept',
       ofFile: (id) => models.areas[id] ?? {},
-      read(_id, value) {
+      read(_id, value, key) {
         const reading = readValue(modelChoice, value)
-        return reading.ok && !Object.hasOwn(models.connections, reading.value.connection) ? { ok: false, problems: [{ path: ['connection'], message: 'is no connection of "models.connections" in the settings file' }] } : reading
+        if (!reading.ok) return reading
+        if (!Object.hasOwn(models.connections, reading.value.connection)) return { ok: false, problems: [{ path: ['connection'], message: 'is no connection of "models.connections" in the settings file' }] }
+        const problem = roleProblem(key!, models.connections[reading.value.connection]!.kind, reading.value)
+        return problem ? { ok: false, problems: [{ path: [problem.at], message: problem.message }] } : reading
       },
       write: (value) => withoutMissing(value),
       needs(_id, would, now, key) {

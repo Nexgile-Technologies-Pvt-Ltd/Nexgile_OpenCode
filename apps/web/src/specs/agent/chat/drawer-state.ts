@@ -173,6 +173,10 @@ export function useAgentDrawer(): AgentDrawerState {
   return useSyncExternalStore(subscribeAgentDrawer, agentDrawerSnapshot, agentDrawerSnapshot)
 }
 
+/** Whether the page has an agent for this person. */
+export const useHasAgent = (): boolean => useSyncExternalStore(subscribeAgentDrawer, hasAgentNow, hasAgentNow)
+const hasAgentNow = () => state.project !== null
+
 /** What the chip shows and the question carries: the page's target, else the frame's list page; null once removed. */
 export function chipOf(s: Pick<AgentDrawerState, 'frame' | 'target' | 'removed'>): AgentTarget | null {
   const shown = s.target ?? s.frame

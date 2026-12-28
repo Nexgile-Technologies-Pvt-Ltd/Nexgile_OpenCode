@@ -1,8 +1,9 @@
 /** Files (FIL-1): what people and programs hand in to begin a run with, and every file of a case, to be seen and saved. docs/agents/files.md is the page. */
 import { FileLost, type FileProblem, type FileRefused, MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
-import { type FileGiver, type FileRow, loadFile } from '@nexgile/agent-runtime/store'
+import { type FileGiver, type FileRow, listChatAgents, loadFile } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
+import { hasFeature } from '../features.ts'
 import type { Caller } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
@@ -29,13 +30,17 @@ const CODES: Record<FileProblem, HttpErrorCode> = {
 }
 export const refusedFile = ({ reason, message }: FileRefused): HttpError => new HttpError(CODES[reason], message, { reason })
 
+/** Whether a start is open to somebody with these roles, or an agent talks with them. */
+const opensToThem = ({ settings, store }: Runtime, area: string, roles: ReadonlySet<string>): Promise<boolean> =>
+  store.inArea(area, async (tx) => (await hasOpenStart(tx, roles)) || (hasFeature(settings, area, 'chat') && (await listChatAgents(tx)).some(({ openTo }) => openTo.some((role) => roles.has(role)))), 'files.giver')
+
 /** Who hands in a file, if they may start anything here at all. A file that nobody could begin a run with would only lie there. */
 export async function giverOf(runtime: Runtime, caller: Caller, area: string): Promise<FileGiver> {
   const roles = rolesOf(caller, area)
   if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
-  const may = MAY_START.some((role) => roles.has(role)) || (caller.kind === 'person' && (await runtime.store.inArea(area, (tx) => hasOpenStart(tx, roles), 'files.giver')))
+  const may = MAY_START.some((role) => roles.has(role)) || (caller.kind === 'person' && (await opensToThem(runtime, area, roles)))
   // somebody with a role of a package alone does not hear what else there is in the area
-  if (!may && !seesAllRuns(caller, area)) throw new HttpError('not_found', 'There is no start here that is open to you.')
+  if (!may && !seesAllRuns(caller, area)) throw new HttpError('not_found', 'There is no start and no agent here that is open to you.')
   if (!may) throw new HttpError('forbidden', `This needs the role ${MAY_START.join(' or ')} in this area.`)
   return { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }
 }
@@ -62,7 +67,7 @@ export const fileRoutes = [
     path: FILES,
     who: { kind: 'any_role' },
     feature: 'files',
-    summary: 'Takes in a file with which a run will begin, or its first bytes. The answer has its number, which the input of the start names, and says how much is here. Send no bytes at first to be able to go on after a break. For an operator, a builder, and who has a role that a start is open to.',
+    summary: 'Takes in a file with which a run will begin, or its first bytes. The answer has its number, which the input of the start names, and says how much is here. Send no bytes at first to be able to go on after a break. For an operator, a builder, and who has a role that a start is open to or with which an agent talks.',
     query: z.object({
       name: z.string().min(1).max(1000),
       /** Of the whole file, in bytes. Left out: the file is what comes with this request. */

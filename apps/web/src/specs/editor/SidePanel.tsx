@@ -41,7 +41,33 @@ export function outOfSight(box: { top: number; bottom: number }, windowHeight: n
 
 const isOutOfSight = (element: HTMLElement) => outOfSight(element.getBoundingClientRect(), window.innerHeight)
 
-function revealIfOutOfSight(panel: HTMLElement | null): void {
+/** What stands above the panel (the steps of the spec, the outline) is still being read when a link opens a page. */
+const SETTLES_MS = 5_000
+
+/**
+ * Brings the panel to the top of the part that scrolls beside a document in its frame (PGE-1), and keeps it there while what stands above
+ * grows, until the person does something themselves. Returns what stops it.
+ */
+function keepAtTop(panel: HTMLElement, part: HTMLElement): () => void {
+  const show = () => panel.scrollIntoView({ block: 'start' })
+  show()
+  if (typeof ResizeObserver === 'undefined') return () => {}
+  const observer = new ResizeObserver(show)
+  for (const above of part.children) observer.observe(above)
+  const stop = () => {
+    clearTimeout(timer)
+    observer.disconnect()
+    for (const event of OWN_MOVES) part.removeEventListener(event, stop)
+  }
+  const timer = setTimeout(stop, SETTLES_MS)
+  for (const event of OWN_MOVES) part.addEventListener(event, stop, { passive: true })
+  return stop
+}
+const OWN_MOVES = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+
+function revealIfOutOfSight(panel: HTMLElement | null): (() => void) | undefined {
+  const part = panel?.closest<HTMLElement>('[data-frame-page]')
+  if (panel && part) return keepAtTop(panel, part)
   if (panel && isOutOfSight(panel)) panel.scrollIntoView({ block: 'start' })
 }
 
@@ -78,8 +104,14 @@ export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onRevea
     setChosen(request.id)
     onReveal?.(request.isByLink ? 'link' : 'person')
     if (request.isQuiet) return
-    const frame = requestAnimationFrame(() => revealIfOutOfSight(aside.current))
-    return () => cancelAnimationFrame(frame)
+    let stop: (() => void) | undefined
+    const frame = requestAnimationFrame(() => {
+      stop = revealIfOutOfSight(aside.current)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      stop?.()
+    }
   }, [request, onReveal])
   // a link to this document with a query that asks for a tab (EDT-1.2's `?chat=` from the agent drawer) opens it too
   const search = useShellSearch()

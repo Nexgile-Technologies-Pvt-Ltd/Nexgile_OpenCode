@@ -2,7 +2,8 @@
  * The object stores that are asked over the network: a bucket that speaks S3, and a container of Azure Blob Storage. Each call goes through
  * the `fetch` of the program, which knows the company's proxy and certificate authorities, and is signed for itself alone.
  */
-import { createHash, createHmac } from 'node:crypto'
+import { createHash } from 'node:crypto'
+import { type AwsCredentials, encoded, encodedPath, encodedQuery, signedForAws } from '../http/aws.ts'
 import { StoreError } from './errors.ts'
 import { assertKey, assertPrefix, checkByWriting, type ObjectStore } from './objects.ts'
 
@@ -180,25 +181,10 @@ function codeOfFault(err: unknown): string {
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const plain = (xml: string): string => xml.replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => ENTITIES[name]!)
 
-/** As both services sign it: everything but letters, digits and `-._~`. */
-const encoded = (text: string): string => encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
-const encodedPath = (key: string): string => key.split('/').map(encoded).join('/')
-const encodedQuery = (query: Record<string, string>): string =>
-  Object.entries(query)
-    .map(([name, value]) => `${encoded(name)}=${encoded(value)}`)
-    .sort()
-    .join('&')
-
 /** A bucket or a container can ask for it, for example one that lets nobody change what was written. */
 const md5 = (bytes: Uint8Array): string => createHash('md5').update(bytes).digest('base64')
 
 // ---- S3
-
-export interface S3Credentials {
-  accessKeyId: string
-  secretAccessKey: string
-  sessionToken?: string
-}
 
 export interface S3ObjectsOptions extends BucketOptions {
   bucket: string
@@ -206,23 +192,10 @@ export interface S3ObjectsOptions extends BucketOptions {
   endpoint?: string
   region?: string
   /** Asked for each call. Rejects with `AccessProblem`. */
-  credentials: () => Promise<S3Credentials>
+  credentials: () => Promise<AwsCredentials>
   /** A folder in the bucket, when it is shared with something else. */
   prefix?: string
   now?: () => Date
-}
-
-/** The headers of a request to S3 with its signature. https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html */
-export function signedForS3(request: { method: string; host: string; path: string; query?: Record<string, string>; headers?: Record<string, string>; body?: Uint8Array }, { accessKeyId, secretAccessKey, sessionToken }: S3Credentials, region: string, now: Date): Record<string, string> {
-  const sha256 = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex')
-  const time = now.toISOString().replace(/[-:]|\.\d{3}/g, '')
-  const scope = `${time.slice(0, 8)}/${region}/s3/aws4_request`
-  const headers: Record<string, string> = { ...request.headers, host: request.host, 'x-amz-content-sha256': sha256(request.body ?? ''), 'x-amz-date': time, ...(sessionToken === undefined ? {} : { 'x-amz-security-token': sessionToken }) }
-  const names = Object.keys(headers).sort()
-  const canonical = [request.method, request.path, encodedQuery(request.query ?? {}), ...names.map((name) => `${name}:${headers[name]}`), '', names.join(';'), headers['x-amz-content-sha256']].join('\n')
-  const key = [time.slice(0, 8), region, 's3', 'aws4_request'].reduce<string | Buffer>((secret, part) => createHmac('sha256', secret).update(part).digest(), `AWS4${secretAccessKey}`)
-  const signature = createHmac('sha256', key).update(['AWS4-HMAC-SHA256', time, scope, sha256(canonical)].join('\n')).digest('hex')
-  return { ...headers, authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope},SignedHeaders=${names.join(';')},Signature=${signature}` }
 }
 
 /** A bucket of a service that speaks S3. */
@@ -242,7 +215,7 @@ export class S3Objects extends BucketObjects {
         async send({ method, key, query, body }, _again, signal) {
           const path = `${root}/${encodedPath(key)}`
           const headers: Record<string, string> = body ? { 'content-type': 'application/octet-stream', 'content-md5': md5(body) } : {}
-          const { host: _, ...signed } = signedForS3({ method, host: base.host, path, query, headers, body }, await credentials(), region, now())
+          const { host: _, ...signed } = signedForAws({ method, host: base.host, path, query, headers, body }, await credentials(), { service: 's3', region, now: now() })
           return send(`${base.origin}${path}${query ? `?${encodedQuery(query)}` : ''}`, { method, headers: signed, body, redirect: 'manual', signal })
         },
       },

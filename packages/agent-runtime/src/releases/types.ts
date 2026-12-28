@@ -32,6 +32,8 @@ export interface Missing {
   reserves: string[]
   /** Its agents and workflows that call a system and may not: without access each of these calls is refused. In an area for tests nobody needs it. */
   access: AccessNeed[]
+  /** Parts of the Runtime that it uses and that are switched off in the area (`areas.<id>.features`), by their names in the settings. */
+  features: string[]
 }
 
 export type InstallResult =
@@ -46,6 +48,7 @@ export type ChangeRefusal =
   | 'release_revoked'
   | 'missing_connections'
   | 'missing_models'
+  | 'missing_features'
   /** Its tests did not pass, or they are no proof in this area. `reasons` says why. */
   | 'tests_not_passed'
   /** Somebody else was faster. `active` says which release is active now. */
@@ -59,7 +62,7 @@ export type Refused = {
   kind: 'refused'
   reason: ChangeRefusal
   message: string
-  /** The connections or roles that are missing. */
+  /** The connections, roles or parts that are missing. */
   names?: string[]
   reasons?: TestsReason[]
   active?: ReleaseRow | null
@@ -84,6 +87,10 @@ export interface ReleasesOptions {
   models(areaId: string): AreaModels
   /** What one unit of a currency is worth, by the settings. Without it, nobody looks for the currencies of the budgets. */
   dollarsFor?(currency: string): string | null
+  /** The parts that are switched on in the area. Without it, nobody looks for those that a package needs. */
+  features?(areaId: string): readonly string[]
+  /** Hears that a release was installed, activated, retired or deleted here. */
+  onChange?(areaId: string): void
   /** In an area for tests, a release without a test report is installed and activated too, and nobody looks at one that is there. */
   isForTests(areaId: string): boolean
   /** Only for the tests of a package: what the runs of this area take instead of the package. All tests install the same release, and each adds its start. */

@@ -7,7 +7,7 @@
  *   </ProjectFrame>
  *
  * - What belongs beside the text is written where its data is, and drawn in its part: `<InFrame part="bar">` for the bar,
- *   `phases` for the line of the phases under it, `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and `steps`, `tools`,
+ *   `phases` for the line of the phases under it (on a phone below the text), `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and `steps`, `tools`,
  *   `panel` and `about`, from top to bottom, for the tab **This page**. `useDocumentFrame()` is null on the screens of before.
  * - The panel has two tabs. **Agent** shows the agent's drawer (`AgentDrawer.tsx`), which stays where it is in the page, so
  *   that a chat goes on from page to page; the frame only says where it lies (`setAgentSeat`). The tab is open exactly
@@ -344,11 +344,13 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
             <div ref={slotRefs.bar} className="frame-bar-slot" />
             {isPhone && <FrameButton icon={PanelRightOpen} words={t('specs.frame.openPanel')} onClick={(from) => openPanel(tab, from)} data={{ 'data-frame-open': tab, 'data-agent-drawer-toggle': '' }} />}
           </div>
-          <div ref={slotRefs.phases} className="frame-phases" />
+          {!isPhone && <div ref={slotRefs.phases} className="frame-phases" />}
           <div className="frame-scroll" role="region" aria-label={label} tabIndex={0} data-frame-scroll="">
             <div className="frame-column" data-wide={isWide ? '' : undefined}>{children}</div>
           </div>
           <div ref={slotRefs.foot} className="frame-foot" />
+          {/* A phone has three lines over the text already, and a thumb is below */}
+          {isPhone && <div ref={slotRefs.phases} className="frame-phases" />}
         </div>
 
         <aside

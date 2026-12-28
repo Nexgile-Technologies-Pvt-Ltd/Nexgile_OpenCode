@@ -1,0 +1,404 @@
+/**
+ * The index for the search in documents (#1994): shelves with documents that are searched together, their parts with their words, and the vectors
+ * of the parts, for each model its own. What decides which of the parts answer a question stands in `../search`.
+ */
+import type { VectorSupport } from '@nexgile/db/src/vector.ts'
+import { readVectorSupport } from '@nexgile/db/src/vector.ts'
+import type { JsonObject } from '../contracts/json.ts'
+import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
+import type { ReleaseRow } from './releases.ts'
+import { madeSaveable } from './saveable.ts'
+import { vectorSizeOf, type VectorSize } from './vector-indexes.ts'
+
+export type ShelfKind = 'release' | 'base'
+
+export interface ShelfRow {
+  id: string
+  kind: ShelfKind
+  owner: string
+  madeAt: Date
+}
+
+export interface NewSearchPart {
+  place: string
+  text: string
+  /** Its words, each as often as it comes. */
+  length: number
+  /** The words by which it is found, each once: with those of its place and of the title. */
+  words: readonly string[]
+}
+
+export interface NewSearchDocument {
+  id: string
+  name: string
+  title: string
+  digest: string
+  about: JsonObject
+  parts: readonly NewSearchPart[]
+  fromEdition?: number
+}
+
+/** One part, by the document and its number there. */
+export interface PartKey {
+  document: string
+  number: number
+}
+
+const keysJson = (keys: readonly PartKey[]): string => JSON.stringify(keys.map(({ document, number }) => ({ d: document, n: number })))
+/** The shelf as one of the words of its parts, so that the index of the words finds only those of one shelf. No word has a ":" in it. */
+export const shelfWord = (shelf: string): string => `:${shelf.replaceAll('-', '')}`
+
+/** The shelf of this owner. Without `id`, one that is not there is not made. */
+export async function takeShelf(tx: AreaTx, kind: ShelfKind, owner: string, make?: { id: string; at: Date }): Promise<(ShelfRow & { isNew: boolean }) | null> {
+  const sql = sqlOf(tx)
+  if (make) {
+    const made = await sql`
+      insert into search_shelves (area_id, id, kind, owner, made_at) values (${tx.area}, ${make.id}::uuid, ${kind}, ${owner}, ${make.at}) on conflict (area_id, kind, owner) do nothing returning id`
+    if (made.length > 0) return { id: make.id, kind, owner, madeAt: make.at, isNew: true }
+  }
+  const row = one(await sql<ShelfRow>`select id::text as id, kind, owner, made_at as "madeAt" from search_shelves where area_id = ${tx.area} and kind = ${kind} and owner = ${owner}`)
+  return row && { ...row, isNew: false }
+}
+
+export async function listShelves(tx: AreaTx, kind: ShelfKind): Promise<ShelfRow[]> {
+  return all(await sqlOf(tx)<ShelfRow>`select id::text as id, kind, owner, made_at as "madeAt" from search_shelves where area_id = ${tx.area} and kind = ${kind} order by made_at, id`)
+}
+
+/** With its documents, their parts and their vectors. */
+export async function deleteShelf(tx: AreaTx, id: string): Promise<boolean> {
+  return (await sqlOf(tx)`delete from search_shelves where area_id = ${tx.area} and id = ${id}::uuid returning id`).length > 0
+}
+
+export async function deleteShelfOf(tx: AreaTx, kind: ShelfKind, owner: string): Promise<boolean> {
+  return (await sqlOf(tx)`delete from search_shelves where area_id = ${tx.area} and kind = ${kind} and owner = ${owner} returning id`).length > 0
+}
+
+/** The newest releases of each package whose documents are kept ready, besides those in use: the one that comes next, and the ones to step back to. */
+const NEWEST = 3
+/** The releases whose documents are to be found: the active ones, those of open runs and tries, and the newest of each package, which may be active next. */
+export async function listReleasesToSearch(tx: AreaTx): Promise<Array<Pick<ReleaseRow, 'package' | 'version' | 'digest'>>> {
+  return all(await sqlOf(tx)<Pick<ReleaseRow, 'package' | 'version' | 'digest'>>`
+    select package, version, digest from (
+      select r.*, row_number() over (partition by r.package, r.is_draft, r.state order by r.installed_at desc, r.id desc) as place from releases r where r.area_id = ${tx.area}
+    ) r
+    where (r.place <= ${NEWEST} and r.state = 'installed' and not r.is_draft)
+      or exists (select 1 from active_releases a where a.area_id = r.area_id and a.release_id = r.id)
+      or exists (select 1 from runs x where x.area_id = r.area_id and x.release_id = r.id and x.ended_at is null)
+    order by r.installed_at desc, r.id desc`)
+}
+
+/** Large documents go in pieces: a statement with 10,000 parts would hold all of them in memory twice. */
+const PARTS_AT_ONCE = 200
+
+/** Puts a document on a shelf, with all its parts. Each model of the shelf has it to do from now on. */
+export async function addSearchDocument(tx: AreaTx, shelf: string, document: NewSearchDocument, at: Date): Promise<void> {
+  const sql = sqlOf(tx)
+  const { id, name, title, digest, about, parts, fromEdition = 1 } = document
+  await sql`
+    insert into search_documents (area_id, id, shelf_id, name, title, digest, about, parts, words, editions)
+    values (${tx.area}, ${id}::uuid, ${shelf}::uuid, ${name}, ${madeSaveable(title)}, ${digest}, ${JSON.stringify(about)}::text::jsonb, ${parts.length}, ${parts.reduce((sum, part) => sum + part.length, 0)}, int4multirange(int4range(${fromEdition}::int, null)))`
+  const word = shelfWord(shelf)
+  for (let from = 0; from < parts.length; from += PARTS_AT_ONCE) {
+    const rows = parts.slice(from, from + PARTS_AT_ONCE).map(({ place, text, length, words }, i) => ({ number: from + i + 1, place: madeSaveable(place), text: madeSaveable(text), length, words: [...words, word] }))
+    await sql`
+      insert into search_parts (area_id, document_id, number, shelf_id, length, place, text, words)
+      select ${tx.area}, ${id}::uuid, r.number, ${shelf}::uuid, r.length, r.place, r.text, array_to_tsvector(array(select distinct jsonb_array_elements_text(r.words)))
+      from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as r (number int, place text, text text, length int, words jsonb)`
+  }
+  if (parts.length > 0) {
+    await sql`
+      insert into search_work (area_id, document_id, model, shelf_id, since)
+      select area_id, ${id}::uuid, model, shelf_id, ${at} from search_models where area_id = ${tx.area} and shelf_id = ${shelf}::uuid`
+  }
+}
+
+export interface ShelfModelRow {
+  model: string
+  uses: JsonObject
+  madeAt: Date
+  /** Null: documents that were on the shelf at the beginning still wait for their vectors. */
+  readyAt: Date | null
+}
+
+/** Has the documents of the shelf read with this model, too. False: that was said before. */
+export async function addShelfModel(tx: AreaTx, shelf: string, model: { model: string; uses: JsonObject }, at: Date): Promise<boolean> {
+  const sql = sqlOf(tx)
+  const made = await sql`
+    insert into search_models (area_id, shelf_id, model, uses, made_at) values (${tx.area}, ${shelf}::uuid, ${model.model}, ${JSON.stringify(model.uses)}::text::jsonb, ${at})
+    on conflict (area_id, shelf_id, model) do nothing returning model`
+  if (made.length === 0) return false
+  await sql`
+    insert into search_work (area_id, document_id, model, shelf_id, since)
+    select area_id, id, ${model.model}, shelf_id, ${at} from search_documents where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and parts > 0`
+  await readyIfDone(tx, shelf, model.model, at)
+  return true
+}
+
+/** The connection can have another name now, or the model there: what the vectors are of stays the same. */
+export async function setModelUses(tx: AreaTx, model: string, uses: JsonObject): Promise<number> {
+  return (await sqlOf(tx)`update search_models set uses = ${JSON.stringify(uses)}::text::jsonb where area_id = ${tx.area} and model = ${model} and uses <> ${JSON.stringify(uses)}::text::jsonb returning model`).length
+}
+
+export async function listShelfModels(tx: AreaTx, shelf: string): Promise<ShelfModelRow[]> {
+  const rows = await sqlOf(tx)<Omit<ShelfModelRow, 'uses'> & { uses: string }>`
+    select model, uses::text as uses, made_at as "madeAt", ready_at as "readyAt" from search_models where area_id = ${tx.area} and shelf_id = ${shelf}::uuid order by made_at, model`
+  return all(rows).map((row) => ({ ...row, uses: JSON.parse(row.uses) as JsonObject }))
+}
+
+async function readyIfDone(tx: AreaTx, shelf: string, model: string, at: Date): Promise<void> {
+  await sqlOf(tx)`
+    update search_models m set ready_at = ${at} where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and model = ${model} and ready_at is null
+      and not exists (select 1 from search_work w where w.area_id = m.area_id and w.shelf_id = m.shelf_id and w.model = m.model and not w.gave_up)`
+}
+
+/** Models of shelves on which another one of `wanted` is ready: nobody asks for their vectors any more. At most `most` vectors go, and the last ones take the model with them. */
+export async function deleteOldVectors(tx: AreaTx, wanted: string, most: number): Promise<number> {
+  const sql = sqlOf(tx)
+  const old = one(await sql<{ shelf: string; model: string }>`
+    select o.shelf_id::text as shelf, o.model from search_models o join search_models n on n.area_id = o.area_id and n.shelf_id = o.shelf_id and n.model = ${wanted} and n.ready_at is not null
+    where o.area_id = ${tx.area} and o.model <> ${wanted} order by 1, 2 limit 1 for update of o skip locked`)
+  if (!old) return 0
+  const gone = await sql`
+    delete from search_vectors where area_id = ${tx.area} and (document_id, model, number) in (
+      select document_id, model, number from search_vectors where area_id = ${tx.area} and shelf_id = ${old.shelf}::uuid and model = ${old.model} limit ${most}) returning number`
+  if (gone.length < most) await sql`delete from search_models where area_id = ${tx.area} and shelf_id = ${old.shelf}::uuid and model = ${old.model}`
+  return Math.max(1, gone.length)
+}
+
+export interface SearchWork {
+  document: string
+  shelf: string
+  model: string
+  title: string
+  digest: string
+  parts: number
+}
+
+/**
+ * Takes the next document that needs vectors of this model, for `holder` until `until`: no other program works on it meanwhile. One whose program
+ * was stopped comes again after that. The newest shelf goes first, because somebody waits for the release that was just installed.
+ */
+export async function takeSearchWork(tx: AreaTx, model: string, holder: string, now: Date, until: Date): Promise<SearchWork | null> {
+  const sql = sqlOf(tx)
+  const next = one(await sql<{ document: string }>`
+    select w.document_id::text as document from search_work w join search_shelves s on s.area_id = w.area_id and s.id = w.shelf_id
+    where w.area_id = ${tx.area} and w.model = ${model} and not w.gave_up and (w.held_until is null or w.held_until <= ${now})
+    order by s.made_at desc, w.since, w.document_id limit 1 for update of w skip locked`)
+  if (!next) return null
+  return one(await sql<SearchWork>`
+    update search_work w set held_by = ${holder}, held_until = ${until} from search_documents d
+    where w.area_id = ${tx.area} and w.document_id = ${next.document}::uuid and w.model = ${model} and d.area_id = w.area_id and d.id = w.document_id
+    returning w.document_id::text as document, w.shelf_id::text as shelf, w.model, d.title, d.digest, d.parts`)
+}
+
+/** False: another program has it now, or the document is gone. Then nothing of what was made may be written. */
+export async function holdSearchWork(tx: AreaTx, { document, model }: Pick<SearchWork, 'document' | 'model'>, holder: string, until: Date): Promise<boolean> {
+  return (await sqlOf(tx)`
+    update search_work set held_until = ${until} where area_id = ${tx.area} and document_id = ${document}::uuid and model = ${model} and held_by = ${holder} returning model`).length > 0
+}
+
+/** Takes over the vectors of a document with the same title and the same parts, such as that of the release before. How many there were. */
+export async function copyVectors(tx: AreaTx, { document, model, title, digest, shelf }: Pick<SearchWork, 'document' | 'model' | 'title' | 'digest' | 'shelf'>): Promise<number> {
+  return (await sqlOf(tx)`
+    insert into search_vectors (area_id, document_id, model, number, shelf_id, embedding)
+    select v.area_id, ${document}::uuid, v.model, v.number, ${shelf}::uuid, v.embedding from search_vectors v
+    where v.area_id = ${tx.area} and v.model = ${model} and v.document_id = (
+      select d.id from search_documents d where d.area_id = ${tx.area} and d.digest = ${digest} and d.title = ${title} and d.id <> ${document}::uuid
+        and exists (select 1 from search_vectors o where o.area_id = d.area_id and o.document_id = d.id and o.model = ${model})
+        and not exists (select 1 from search_work w where w.area_id = d.area_id and w.document_id = d.id and w.model = ${model}) limit 1)
+    on conflict do nothing returning number`).length
+}
+
+/** Parts of this document that have no vector of the model yet, after `after`, in their order. */
+export async function partsWithoutVector(tx: AreaTx, { document, model }: Pick<SearchWork, 'document' | 'model'>, after: number, most: number): Promise<Array<{ number: number; place: string; text: string }>> {
+  return all(await sqlOf(tx)<{ number: number; place: string; text: string }>`
+    select p.number, p.place, p.text from search_parts p
+    where p.area_id = ${tx.area} and p.document_id = ${document}::uuid and p.number > ${after}
+      and not exists (select 1 from search_vectors v where v.area_id = p.area_id and v.document_id = p.document_id and v.model = ${model} and v.number = p.number)
+    order by p.number limit ${most}`)
+}
+
+/** One that is shorter than the next size gets zeros behind it, which changes no likeness: pgvector has an index for each size. */
+const sized = (vector: ArrayLike<number>): string => {
+  const size = vectorSizeOf(vector.length)
+  return Array.from({ length: size }, (_, i) => (i < vector.length ? vector[i]! : 0)).join(',')
+}
+
+export async function addVectors(tx: AreaTx, { document, model, shelf }: Pick<SearchWork, 'document' | 'model' | 'shelf'>, vectors: ReadonlyArray<{ number: number; vector: ArrayLike<number> }>): Promise<void> {
+  if (vectors.length === 0) return
+  const rows = vectors.map(({ number, vector }) => ({ number, embedding: `{${sized(vector)}}` }))
+  await sqlOf(tx)`
+    insert into search_vectors (area_id, document_id, model, number, shelf_id, embedding)
+    select ${tx.area}, ${document}::uuid, ${model}, r.number, ${shelf}::uuid, r.embedding::real[] from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as r (number int, embedding text)
+    on conflict do nothing`
+}
+
+/** The document has all its vectors. When it was the last one that the shelf waited for, the model is ready for questions. */
+export async function endSearchWork(tx: AreaTx, { document, model, shelf }: Pick<SearchWork, 'document' | 'model' | 'shelf'>, holder: string, at: Date): Promise<void> {
+  // two programs that end the last two documents at the same moment would each see the other one's work as open
+  await sqlOf(tx)`select 1 from search_models where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and model = ${model} for update`
+  await sqlOf(tx)`delete from search_work where area_id = ${tx.area} and document_id = ${document}::uuid and model = ${model} and held_by = ${holder}`
+  await readyIfDone(tx, shelf, model, at)
+}
+
+/** The model does not take some of its parts, and never will: the shelf does not wait for this document any longer. */
+export async function giveUpSearchWork(tx: AreaTx, { document, model, shelf }: Pick<SearchWork, 'document' | 'model' | 'shelf'>, holder: string, at: Date): Promise<void> {
+  await sqlOf(tx)`select 1 from search_models where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and model = ${model} for update`
+  await sqlOf(tx)`update search_work set gave_up = true, held_by = null, held_until = null where area_id = ${tx.area} and document_id = ${document}::uuid and model = ${model} and held_by = ${holder}`
+  await readyIfDone(tx, shelf, model, at)
+}
+
+/** Gives back what this program holds, so that another one need not wait until its time is over. */
+export async function letGoSearchWork(tx: AreaTx, holder: string): Promise<number> {
+  return (await sqlOf(tx)`update search_work set held_by = null, held_until = null where area_id = ${tx.area} and held_by = ${holder} returning model`).length
+}
+
+export interface ShelfState {
+  shelf: string
+  kind: ShelfKind
+  owner: string
+  model: string
+  documents: number
+  parts: number
+  /** Documents that wait for their vectors, and those with parts that the model does not take. */
+  waiting: number
+  gaveUp: number
+  readyAt: Date | null
+}
+
+/** How far the index is, for each shelf and each of its models. */
+export async function listShelfStates(tx: AreaTx): Promise<ShelfState[]> {
+  return all(await sqlOf(tx)<ShelfState>`
+    select s.id::text as shelf, s.kind, s.owner, m.model, m.ready_at as "readyAt", coalesce(d.documents, 0)::int as documents, coalesce(d.parts, 0)::int as parts, coalesce(w.waiting, 0)::int as waiting, coalesce(w.gave_up, 0)::int as "gaveUp"
+    from search_models m join search_shelves s on s.area_id = m.area_id and s.id = m.shelf_id
+      left join lateral (select count(*) as documents, sum(parts) as parts from search_documents where area_id = m.area_id and shelf_id = m.shelf_id) d on true
+      left join lateral (select count(*) filter (where not gave_up) as waiting, count(*) filter (where gave_up) as gave_up from search_work where area_id = m.area_id and shelf_id = m.shelf_id and model = m.model) w on true
+    where m.area_id = ${tx.area} order by s.made_at, s.id, m.made_at, m.model`)
+}
+
+/** How much stands in an edition of a shelf. It never changes for an edition that is there. */
+export async function sizeOfEdition(tx: AreaTx, shelf: string, edition: number): Promise<{ documents: number; parts: number; words: number }> {
+  return one(await sqlOf(tx)<{ documents: number; parts: number; words: number }>`
+    select count(*)::int as documents, coalesce(sum(parts), 0)::int as parts, coalesce(sum(words), 0)::float8 as words from search_documents where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and editions @> ${edition}::int`)!
+}
+
+export interface WordHit extends PartKey {
+  /** The number of the search in `asked`, from 1. */
+  asked: number
+}
+
+/** `asked`: searches for the index of PostgreSQL, each for one word or for several together. At most `most` parts for each. */
+export async function partsWithWords(tx: AreaTx, shelf: string, edition: number, asked: readonly string[], most: number): Promise<WordHit[]> {
+  const word = `'${shelfWord(shelf)}'`
+  return all(await sqlOf(tx)<WordHit>`
+    select asked, document_id::text as document, number from parts_with_words(${shelf}::uuid, ${edition}::int, array(select jsonb_array_elements_text(${JSON.stringify(asked.map((one) => `${word} & (${one})`))}::text::jsonb)), ${most}::int)`)
+}
+
+export interface FoundPartRow extends PartKey {
+  place: string
+  text: string
+}
+export interface FoundDocumentRow {
+  id: string
+  name: string
+  title: string
+  digest: string
+  about: JsonObject
+  parts: number
+  words: number
+}
+
+/** The texts of these parts, in no order. */
+export async function readParts(tx: AreaTx, keys: readonly PartKey[]): Promise<FoundPartRow[]> {
+  if (keys.length === 0) return []
+  return all(await sqlOf(tx)<FoundPartRow>`
+    select p.document_id::text as document, p.number, p.place, p.text from jsonb_to_recordset(${keysJson(keys)}::text::jsonb) as k (d uuid, n int)
+    join search_parts p on p.area_id = ${tx.area} and p.document_id = k.d and p.number = k.n`)
+}
+
+/** All parts of one document, in their order. */
+export async function readDocumentParts(tx: AreaTx, document: string): Promise<FoundPartRow[]> {
+  return all(await sqlOf(tx)<FoundPartRow>`select document_id::text as document, number, place, text from search_parts where area_id = ${tx.area} and document_id = ${document}::uuid order by number`)
+}
+
+export async function readSearchDocuments(tx: AreaTx, ids: readonly string[]): Promise<FoundDocumentRow[]> {
+  if (ids.length === 0) return []
+  const rows = await sqlOf(tx)<Omit<FoundDocumentRow, 'about'> & { about: string }>`
+    select id::text as id, name, title, digest, about::text as about, parts, words from search_documents where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify([...new Set(ids)])}::text::jsonb)::uuid)`
+  return all(rows).map((row) => ({ ...row, about: JSON.parse(row.about) as JsonObject }))
+}
+
+export interface NearPart extends PartKey {
+  /** The cosine: 1 is the same direction. */
+  likeness: number
+}
+
+/** Up to so many parts, PostgreSQL compares each of them: that is exact, and takes less than 40 ms. */
+const COMPARED_ONE_BY_ONE = 5_000
+
+/** The parts nearest to the vector of a question, the nearest first. Only with pgvector; without it, `readVectors` gives them all. */
+export async function nearestParts(tx: AreaTx, { shelf, edition, model, vector, most, parts }: { shelf: string; edition: number; model: string; vector: ArrayLike<number>; most: number; parts: number }): Promise<NearPart[]> {
+  const [sql, part] = [sqlOf(tx), partOf(tx)]
+  const size = vectorSizeOf(vector.length)
+  const asked = `[${sized(vector)}]`
+  // each size stands here as it does in its index: otherwise PostgreSQL does not take the index. The question in a select of its own is read once, and not for each part
+  const { distance, isOfSize } = {
+    384: { distance: part`v.embedding::halfvec(384) <=> (select ${asked}::text::halfvec(384))`, isOfSize: part`cardinality(v.embedding) = 384` },
+    768: { distance: part`v.embedding::halfvec(768) <=> (select ${asked}::text::halfvec(768))`, isOfSize: part`cardinality(v.embedding) = 768` },
+    1024: { distance: part`v.embedding::halfvec(1024) <=> (select ${asked}::text::halfvec(1024))`, isOfSize: part`cardinality(v.embedding) = 1024` },
+    1536: { distance: part`v.embedding::halfvec(1536) <=> (select ${asked}::text::halfvec(1536))`, isOfSize: part`cardinality(v.embedding) = 1536` },
+    3072: { distance: part`v.embedding::halfvec(3072) <=> (select ${asked}::text::halfvec(3072))`, isOfSize: part`cardinality(v.embedding) = 3072` },
+  }[size satisfies VectorSize]
+  const from = part`
+    from search_vectors v join search_documents d on d.area_id = v.area_id and d.id = v.document_id
+    where v.area_id = ${tx.area} and v.shelf_id = ${shelf}::uuid and v.model = ${model} and d.editions @> ${edition}::int and ${isOfSize}`
+  const exactly = async () =>
+    all(await sql<NearPart>`
+      with near as materialized (select v.document_id, v.number, ${distance} as distance ${from})
+      select document_id::text as document, number, (1 - distance)::float8 as likeness from near order by distance, document_id, number limit ${most}`)
+  if (parts <= COMPARED_ONE_BY_ONE) return exactly()
+  // PostgreSQL cannot know how many rows row-level security leaves, takes them for very few, and would sort all of them
+  await sql`
+    select set_config('enable_sort', 'off', true), set_config('enable_seqscan', 'off', true), set_config('enable_material', 'off', true),
+      set_config('hnsw.iterative_scan', 'strict_order', true), set_config('hnsw.ef_search', '100', true)`
+  const near = all(await sql<NearPart>`select v.document_id::text as document, v.number, (1 - (${distance}))::float8 as likeness ${from} order by ${distance} limit ${most}`)
+  // the index stops looking after some time, and most of what it saw can stand on other shelves
+  return near.length < Math.min(most, parts) ? exactly() : near
+}
+
+/** The vectors of these documents, for a program that compares them itself. In the order of the documents, `most` after `after`. */
+export async function readVectors(tx: AreaTx, documents: readonly string[], model: string, after: PartKey | null, most: number): Promise<Array<PartKey & { embedding: Float32Array }>> {
+  const rows = await sqlOf(tx)<PartKey & { embedding: Uint8Array }>`
+    select document_id::text as document, number, array_send(embedding) as embedding from search_vectors
+    where area_id = ${tx.area} and document_id in (select jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb)::uuid) and model = ${model}
+      and (${after?.document ?? null}::uuid is null or (document_id, number) > (${after?.document ?? null}::uuid, ${after?.number ?? 0}::int))
+    order by document_id, number limit ${most}`
+  return all(rows).map(({ embedding, ...key }) => ({ ...key, embedding: numbersOf(embedding) }))
+}
+
+/** PostgreSQL sends a list of numbers as: dimensions, flags, type, then length and first number of the list, then each number with its length before it. */
+function numbersOf(sent: Uint8Array): Float32Array {
+  const view = new DataView(sent.buffer, sent.byteOffset, sent.byteLength)
+  const vector = new Float32Array(view.getInt32(12))
+  for (let i = 0; i < vector.length; i++) vector[i] = view.getFloat32(24 + 8 * i)
+  return vector
+}
+
+/** The documents of an edition that have the vectors of this model that they will ever have. */
+export async function documentsWithVectors(tx: AreaTx, shelf: string, edition: number, model: string): Promise<Array<{ id: string; parts: number }>> {
+  return all(await sqlOf(tx)<{ id: string; parts: number }>`
+    select d.id::text as id, d.parts from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.editions @> ${edition}::int
+      and not exists (select 1 from search_work w where w.area_id = d.area_id and w.document_id = d.id and w.model = ${model} and not w.gave_up)`)
+}
+
+/** The documents of an edition whose parts are the same as those of one of these digests. */
+export async function documentsWithDigest(tx: AreaTx, shelf: string, edition: number, digests: readonly string[]): Promise<FoundDocumentRow[]> {
+  if (digests.length === 0) return []
+  const rows = await sqlOf(tx)<Omit<FoundDocumentRow, 'about'> & { about: string }>`
+    select id::text as id, name, title, digest, about::text as about, parts, words from search_documents
+    where area_id = ${tx.area} and digest in (select jsonb_array_elements_text(${JSON.stringify([...new Set(digests)])}::text::jsonb)) and shelf_id = ${shelf}::uuid and editions @> ${edition}::int`
+  return all(rows).map((row) => ({ ...row, about: JSON.parse(row.about) as JsonObject }))
+}
+
+/** Whether pgvector is in this database, and new enough. */
+export const vectorSupport = (tx: AreaTx): Promise<VectorSupport> => readVectorSupport(sqlOf(tx) as never)

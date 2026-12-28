@@ -31,7 +31,7 @@ chat:
 
 ## Switch it on
 
-Conversations are off until the settings name `chat` in [`features`](runtime.md#new-parts-of-an-area) of an area. Where they are off, each of their routes answers 404 to the people of the area, and what was said before is still deleted after its time.
+Conversations are off until the settings name `chat` in [`features`](runtime.md#new-parts-of-an-area) of an area. Where they are off, each of their routes answers 404 to the people of the area, and what was said before is still deleted after its time. Switch them on when every program of this Runtime has this version: an older one that takes over an answer cannot give it, and the person reads that there is none.
 
 ```yaml
 # runtime.yaml
@@ -64,6 +64,14 @@ Each message of the person is one run of the agent, with one step. So stops, bud
 
 A person who sends the same request again, because the line was gone, uses the same `Idempotency-Key` and gets the same message back. So a message is there once, and has one answer.
 
+## Files in a message
+
+Where the area has [`files`](files.md) switched on beside `chat`, a message can bring up to 10 files of at most 25 MB, also without a word. The person [hands each one in first](files.md#hand-in-a-file) and names its number in `files`. Whoever may talk with an agent of the area may hand in files.
+
+- **The agent reads their text** with the message, and again with every later message of the conversation, the newest files first: 10 files and 100,000 characters at most, 40,000 of one. It hears when something is left out, and when a file holds no text, such as a photo. Each time it is read, it costs money.
+- **The file belongs to the conversation.** The person gets it back as `files/<file>/content`, and nobody else does, also not the roles in `textsFor`: they read its name. Whoever decides about an action that names the file can open it. It is deleted with the conversation.
+- **The same checks hold** as for [every file](files.md): what it is by its content, the look for viruses, and the content checks of the area when the agent reads it.
+
 ## Which version answers
 
 A conversation keeps the release with which it began, for `releaseDays` at most. After that, or when the release is retired, the next message is answered by the active one, and that answer has `isNewer: true`. When nobody can talk with the agent any more, the next message is refused in one sentence (`no_such_agent`), and what was said stays.
@@ -91,11 +99,11 @@ For people who are signed in, below `/api/v1/areas/<area>`. An access key cannot
 | Request | Does |
 | --- | --- |
 | `GET /chat-agents` | The agents with which I can talk |
-| `POST /conversations` `{ package, agent, text }` | Begins one with its first message |
+| `POST /conversations` `{ package, agent, text, files }` | Begins one with its first message |
 | `GET /conversations` | Mine, the newest first |
 | `GET /conversations/<id>` | One of mine, without its messages |
 | `PATCH /conversations/<id>` `{ title }` | Another title. The first one is made from the first message, by no model |
-| `POST /conversations/<id>/messages` `{ text }` | The next message, at most 100,000 characters |
+| `POST /conversations/<id>/messages` `{ text, files }` | The next message, at most 100,000 characters. `files` can be left out, and `text` when there are files |
 | `GET /conversations/<id>/messages` | The newest messages with their answers, or a page `after` or `before` one |
 | `POST /conversations/<id>/again` | The last answer has failed: try again |
 | `POST /conversations/<id>/end` | It takes no message any more, and can still be read |
@@ -108,8 +116,10 @@ A message that is refused is not written down. The error has a sentence for the 
 
 | `reason` | Means |
 | --- | --- |
-| `empty`, `too_long` | There is no letter in it, or it has more than 100,000 characters |
+| `empty`, `too_long` | There is no letter and no file in it, or it has more than 100,000 characters |
 | `content_refused` | The content checks of the area do not let it in |
+| `files_wrong` | A file cannot come with it. `fields` names each of them, such as `files.0`, with a sentence and one of [these codes](files.md#what-a-start-says-about-its-files) |
+| `files_wait` | 503: the program that looks for viruses is not done yet. Send it again after the seconds in `Retry-After` |
 | `ended` | The conversation has ended |
 | `too_many_messages` | It has had as many messages as `max_turns` says. A new one can begin |
 | `no_such_agent` | Nobody can talk with this agent any more, or this person cannot |
@@ -126,7 +136,7 @@ A message that is refused is not written down. The error has a sentence for the 
 - `apps/agent-runtime/src/__tests__/helpdesk.ts` is the example `helpdesk` for tests: a made-up model that follows a script, a made-up finance system, and `Talker`, a person who writes.
 - `conversations-killed.integration.ts` stops and kills the real program while people write. Run it after a change of what begins or ends an answer.
 
-What is not there yet: words that appear one by one ([#1984](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1984)), forms and questions of the agent ([#1985](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1985)), the page for employees ([#1986](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986)), a summary of long conversations ([#1987](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1987)), and files in a message ([#2022](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2022)).
+What is not there yet: words that appear one by one ([#1984](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1984)), forms and questions of the agent ([#1985](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1985)), the page for employees ([#1986](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986)), and a summary of long conversations ([#1987](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1987)).
 
 ## In code
 

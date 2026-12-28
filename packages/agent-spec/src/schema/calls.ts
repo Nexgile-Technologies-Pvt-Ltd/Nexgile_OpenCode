@@ -145,8 +145,16 @@ export const QueryReadCallSchema = z
     if (value.person !== 'in_query' && isUsed) ctx.addIssue({ code: 'custom', message: `":${PERSON_PARAMETER}" is the person in whose name it is read. Write "person: in_query" beside the query.`, path: ['person'] })
   })
 
+/** How the question is compared with the documents of the package (docs/agents/search.md). */
+export const SEARCH_WAYS = ['words', 'meaning', 'both'] as const
+export type SearchWay = (typeof SEARCH_WAYS)[number]
+
 export const SearchReadCallSchema = z.strictObject({
   search: TemplateSchema.describe('What is searched: "${input.question}".'),
+  by: z
+    .enum(SEARCH_WAYS)
+    .describe('What of the question is compared with the documents of the package. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first.')
+    .optional(),
   limit: z.int().min(1).max(100).describe('The most parts of documents.'),
 })
 

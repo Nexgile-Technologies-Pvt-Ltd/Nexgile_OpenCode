@@ -1233,6 +1233,7 @@ the system shows now, and compares.
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `search` | yes | text | What is searched: "${input.question}". |
+| `by` |  | `words`, `meaning`, `both` | What of the question is compared with the documents of the package. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. |
 | `limit` | yes | whole number | The most parts of documents. |
 
 <!-- end -->
@@ -1376,7 +1377,7 @@ characters.
 ## Documents
 
 A handbook, a price list, a policy as a text: what agents search and quote. A read searches in them
-([Documents of a package](knowledge.md#documents-of-a-package)).
+([Documents of a package](knowledge.md#documents-of-a-package)), by their words or [by what they mean](search.md).
 
 <!-- example: everything/documents/closing-orders.md -->
 

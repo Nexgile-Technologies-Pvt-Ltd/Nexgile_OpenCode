@@ -166,6 +166,7 @@ export interface MeRow {
   emailVerified: boolean
   displayName: string | null
   workArea: WorkArea | null
+  acceptsAtOnce: boolean
 }
 
 export interface SessionListRow {
@@ -578,12 +579,12 @@ export class IdentityStore {
   async me(userId: string): Promise<MeRow | null> {
     const rows = await this.db.withUser(
       userId,
-      (tx) => tx.sql<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: WorkArea | null }>`
-        select id, primary_email, email_verified, display_name, work_area from users where id = ${userId} and deleted_at is null`,
+      (tx) => tx.sql<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean }>`
+        select id, primary_email, email_verified, display_name, work_area, accepts_at_once from users where id = ${userId} and deleted_at is null`,
       { name: 'identity.me' },
     )
     const r = rows[0]
-    return r ? { id: r.id, email: r.primary_email, emailVerified: r.email_verified, displayName: r.display_name, workArea: r.work_area } : null
+    return r ? { id: r.id, email: r.primary_email, emailVerified: r.email_verified, displayName: r.display_name, workArea: r.work_area, acceptsAtOnce: r.accepts_at_once } : null
   }
 
   async listSessions(userId: string): Promise<SessionListRow[]> {
@@ -633,33 +634,34 @@ export class IdentityStore {
 
   /**
    * What the person says about themselves (`PATCH /api/v1/me`): their name, as the people of their organisations see it,
-   * and what they mostly do. What is left out stays. A name the account server gives at a later sign-in replaces it
-   * (finishSignIn); the sign-in by email gives none. Both as they are afterwards; null when the person no longer exists.
+   * what they mostly do, and whether they accept offered changes at once (RVW-4). What is left out stays. A name the account server gives at a later sign-in replaces it
+   * (finishSignIn); the sign-in by email gives none. All as they are afterwards; null when the person no longer exists.
    */
   async updateProfile(
     userId: string,
-    change: { displayName?: string | undefined; workArea?: WorkArea | null | undefined },
+    change: { displayName?: string | undefined; workArea?: WorkArea | null | undefined; acceptsAtOnce?: boolean | undefined },
     ctx: { ip: string; userAgent: string | null; requestId: string },
-  ): Promise<{ displayName: string | null; workArea: WorkArea | null } | null> {
+  ): Promise<{ displayName: string | null; workArea: WorkArea | null; acceptsAtOnce: boolean } | null> {
     return this.db.withUser(
       userId,
       async (tx) => {
-        const rows = await tx.named('identity.update_profile')<{ display_name: string | null; work_area: WorkArea | null }>`
+        const rows = await tx.named('identity.update_profile')<{ display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean }>`
           update users
           set display_name = coalesce(${change.displayName ?? null}, display_name),
-              work_area = case when ${change.workArea !== undefined} then ${change.workArea ?? null} else work_area end
+              work_area = case when ${change.workArea !== undefined} then ${change.workArea ?? null} else work_area end,
+              accepts_at_once = coalesce(${change.acceptsAtOnce ?? null}, accepts_at_once)
           where id = ${userId} and deleted_at is null
-          returning display_name, work_area`
+          returning display_name, work_area, accepts_at_once`
         const row = rows[0]
         if (!row) return null
-        // The work area gives no rights and is shown to nobody else, so only a name leaves an event.
+        // The others give no rights and are shown to nobody else, so only a name leaves an event.
         if (change.displayName !== undefined) {
           await this.audit.record(
             { orgId: null, actor: { type: 'user', id: userId }, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId, action: 'user.name_changed', outcome: 'success', target: { type: 'user', id: userId }, details: {} },
             tx,
           )
         }
-        return { displayName: row.display_name, workArea: row.work_area }
+        return { displayName: row.display_name, workArea: row.work_area, acceptsAtOnce: row.accepts_at_once }
       },
       { name: 'identity.update_profile' },
     )

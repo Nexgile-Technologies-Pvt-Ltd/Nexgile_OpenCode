@@ -213,7 +213,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
 | `flows` | Schedules and addresses for events on a page |
 | `hosted` | A Runtime of ours for trials |
-| `knowledge` | Knowledge bases |
+| `knowledge` | [Search by meaning](search.md) in the documents of a package. Knowledge bases that many agents share are being built |
 | `mcp` | More parts of the protocol for tools |
 | `outside_index` | An index for the search outside of this Runtime |
 | `quality` | Judging the answers of agents |

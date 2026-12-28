@@ -40,7 +40,7 @@ import { detailString } from '../../shell/errors'
 import { useConfirmDone } from '../items/DoneWaitsDialog'
 import { itemRights } from '../items/model'
 import { seesLess } from '../permissions'
-import { workItemsPath } from '../paths'
+import { checkOf, workItemsPath, withCheck } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { onProjectEvent } from '../versions/store'
 import { CheckAgainstCode } from '../agent/CheckPanel'
@@ -190,8 +190,13 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const sideSnap = useSyncExternalStore(side?.subscribe ?? noSubscribe, side?.getSnapshot ?? noSnapshot, side?.getSnapshot ?? noSnapshot)
   const canEdit = project ? itemRights(project.allowed).edit : true
   // SAG-08: Check against code, under the heading of a project's list
-  const [checking, setChecking] = useState(false)
+  const [askedCheck, setAskedCheck] = useState(() => (myWork ? null : checkOf(props.search ?? currentSearch())))
+  const [checking, setChecking] = useState(askedCheck !== null)
   const checkSpecs = useMemo(() => [...lookups.specs].map(([specId, s]) => ({ id: specId, name: s.name })).sort((a, b) => a.name.localeCompare(b.name)), [lookups.specs])
+  const closeCheck = () => {
+    setChecking(false)
+    setAskedCheck(null)
+  }
   const onProposalDecided = useCallback(() => void store.refresh(), [store])
   const fallbackColumns = myWork ? MY_WORK_COLUMNS : DEFAULT_COLUMNS
   const base = useCallback((view: string | null): ViewState => {
@@ -225,11 +230,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     if (typeof window === 'undefined' || pending) return
     // My work's default keeps the address bare (`/my-work`, as links to it read), so no filters at all there is `?view=all`
     const bare = myWork && !state.view && sameQuery(state, MY_WORK_DEFAULT) && state.group === MY_WORK_DEFAULT.group
-    const search = keepSheet(bare ? '' : viewSearch(state) || (myWork ? '?view=all' : ''))
+    const search = keepSheet(withCheck(bare ? '' : viewSearch(state) || (myWork ? '?view=all' : ''), askedCheck))
     const url = `${window.location.pathname}${search}${window.location.hash}`
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
     // Back and Forward, when they close or open a sheet, bring the filters of before into the address
-  }, [state, pending, myWork, sheet])
+  }, [state, pending, myWork, sheet, askedCheck])
 
   // ── saved views ─────────────────────────────────────────────────────────────
   const [views, setViews] = useState<SavedView[] | null>(null)
@@ -596,7 +601,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           <div className="flex flex-wrap items-center gap-2">
             {/* SGN-7: the code is not offered to somebody with a part of the project */}
             {!seesLess(project) && (
-              <SecondaryButton className="h-9 gap-2 !px-3 text-label-sm" aria-expanded={checking} onClick={() => setChecking((v) => !v)} data-check-against-code="">
+              <SecondaryButton className="h-9 gap-2 !px-3 text-label-sm" aria-expanded={checking} onClick={() => (checking ? closeCheck() : setChecking(true))} data-check-against-code="">
                 <ScanLine aria-hidden="true" className="size-4 shrink-0" />
                 {t('specs.agent.check.open')}
               </SecondaryButton>
@@ -617,9 +622,10 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           projectKey={project.key}
           specs={checkSpecs}
           initialSpecId={state.filters.specId?.length === 1 ? (state.filters.specId[0] ?? null) : null}
+          asked={askedCheck}
           canDecide={canEdit}
           onDecided={onProposalDecided}
-          onClose={() => setChecking(false)}
+          onClose={closeCheck}
         />
       )}
       {refused.length > 0 && <Notice tone="info">{t('specs.views.errors.linkRefused', { names: refused.join(', ') })}</Notice>}

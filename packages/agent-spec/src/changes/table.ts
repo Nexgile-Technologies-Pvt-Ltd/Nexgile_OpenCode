@@ -188,7 +188,7 @@ const READ_CALL: Shape = {
         },
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
-      search: { name: 'call', fields: { search: value(unclear), limit: rows.limit } },
+      search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), limit: rows.limit } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
       function: FUNCTION,
     },

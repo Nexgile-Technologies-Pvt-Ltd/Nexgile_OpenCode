@@ -93,6 +93,12 @@ export interface CollabDocAdapter {
   resolveAnchor(doc: CollabDoc, kind: SpecDocumentKind, anchor: SpecAnchor | { quote: SpecQuote }): { from: number; to: number } | null
   /** `resolveAnchor` of each anchor, reading the document once (SPC-05's orphan check of a document's threads). */
   resolveAnchors(doc: CollabDoc, kind: SpecDocumentKind, anchors: ReadonlyArray<SpecAnchor | { quote: SpecQuote }>): Array<{ from: number; to: number } | null>
+  /**
+   * RVW-4: where the words of each anchor still stand as they were quoted, for a change that was offered for these words.
+   * Null when they changed, went or became a part of longer words: `resolveAnchor` answers the place of a changed text
+   * too, and a repeated text that is only like it, which is right for a comment and wrong for a change.
+   */
+  unchangedPassages(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly SpecAnchor[]): Array<{ from: number; to: number } | null>
   findQuote(doc: CollabDoc, kind: SpecDocumentKind, quote: SpecQuote): { count: number; from?: number; to?: number }
   /**
    * Server-side check of an incoming update before it is applied (SPC-02 step 4). Its cost grows with
@@ -353,6 +359,26 @@ function findMovedQuote(t: DocText, quote: SpecQuote): { from: number; to: numbe
   const only = second === -1
   if (!(only && quote.exact.length >= MOVED_QUOTE_UNIQUE) && (best === second || best < Math.min(context, MOVED_QUOTE_CONTEXT))) return undefined
   return rangeAt(t, bestAt, quote.exact.length)
+}
+
+const NO_QUOTE: SpecQuote = { exact: '', prefix: '', suffix: '' }
+const isWordChar = (char: string | undefined): boolean => char !== undefined && /[\p{L}\p{M}\p{N}_]/u.test(char)
+const withoutEdges = (text: string): string => text.replace(/^\n+|\n+$/g, '')
+
+/** Whether the words of `quote` stand at `from`..`to`, in one of the readings of the text, on their own as they did. */
+function saysQuote(texts: DocTexts, { from, to }: { from: number; to: number }, quote: SpecQuote): boolean {
+  const wanted = withoutEdges(quote.exact)
+  return [texts.all, ...texts.others()].some((t) => {
+    let first = indexAt(t, from)
+    let after = indexAt(t, to)
+    while (after > first && t.text[after - 1] === '\n') after--
+    while (first < after && t.text[first] === '\n') first++
+    if (t.text.slice(first, after) !== wanted) return false
+    // `100` that became `1000` is no `100`
+    const joinsBefore = isWordChar(wanted[0]) && isWordChar(t.text[first - 1]) && !isWordChar(quote.prefix.at(-1))
+    const joinsAfter = isWordChar(wanted.at(-1)) && isWordChar(t.text[after]) && !isWordChar(quote.suffix[0])
+    return !joinsBefore && !joinsAfter
+  })
 }
 
 /**
@@ -682,6 +708,20 @@ function resolveAll(doc: CollabDoc, kind: SpecDocumentKind, anchors: ReadonlyArr
   })
 }
 
+/** `unchangedPassages`: by the relative positions; where these are gone (its text was cut and pasted), by the quote with all that stood around it. */
+function unchangedOf(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly SpecAnchor[]): Array<{ from: number; to: number } | null> {
+  if (anchors.length === 0) return []
+  const texts = textsOf(projectDoc(doc, kind))
+  const places = resolveAll(doc, kind, anchors.map((anchor) => ({ ...anchor, quote: NO_QUOTE })))
+  return anchors.map(({ quote }, i) => {
+    if (!quote.exact) return null
+    const own = places[i]
+    if (own && own.from < own.to) return saysQuote(texts, own, quote) ? own : null
+    const found = findQuoteIn(texts, quote)
+    return found.count === 1 ? { from: found.from!, to: found.to! } : null
+  })
+}
+
 /** `anchorAt` of each range, reading the document and its text once. */
 function anchorAll(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray<{ from: number; to: number }>): SpecAnchor[] {
   const fragment = fragmentOf(doc)
@@ -782,6 +822,10 @@ export const yjsAdapter: CollabDocAdapter = {
 
   resolveAnchors(doc, kind, anchors) {
     return resolveAll(doc, kind, anchors)
+  },
+
+  unchangedPassages(doc, kind, anchors) {
+    return unchangedOf(doc, kind, anchors)
   },
 
   findQuote(doc, kind, quote) {

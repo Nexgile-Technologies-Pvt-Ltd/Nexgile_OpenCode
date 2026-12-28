@@ -1,0 +1,134 @@
+/**
+ * The search by meaning in the program (#1994): the models that the settings name for the role "embedding", the index that they fill, and the
+ * search that the gateway asks for the documents of a release. An area that has the part `knowledge` switched off has nothing of it: no model
+ * runs for it, nothing is read, and its agents compare words as before. docs/agents/search.md is the page.
+ */
+import { type ContentPolicy, createContentChecks, forgottenValues, type MeaningFinder, MeaningsAway } from '@nexgile/agent-runtime/content-checks'
+import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
+import type { Clock, Stops } from '@nexgile/agent-runtime/contracts'
+import type { Network } from '@nexgile/agent-runtime/http'
+import { EMBEDDING_ROLE } from '@nexgile/agent-runtime/models'
+import { isByMeaning, type StoredReleases } from '@nexgile/agent-runtime/releases'
+import { createVectorModels, DocumentSearch, type ReleaseIndex, type SearchedRelease, SearchIndexer, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
+import { localSecrets } from '@nexgile/agent-runtime/secrets'
+import { addEventCounts, listReleasesToSearch, type Store } from '@nexgile/agent-runtime/store'
+import { AI, LABELS, NUMBERS } from '@nexgile/agent-runtime/telemetry'
+import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import { hasFeature } from './features.ts'
+import { errorWords, type Log } from './log.ts'
+import type { Environment } from './models-part.ts'
+import type { Part } from './parts.ts'
+import type { Settings } from './settings.ts'
+
+interface Base {
+  settings: Settings
+  areaSettings: AreaSettingsNow
+  env: Environment
+  network: Network
+  store: Store
+  releases: Pick<StoredReleases, 'load'>
+  stops: Stops
+  policyOf(area: string): ContentPolicy
+  /** Finds the names and addresses that an area hides. */
+  meanings: MeaningFinder
+  clock: Clock
+  /** For the signatures that a vendor checks. */
+  machineClock: Clock
+  log: Log
+}
+
+export interface SearchOptions {
+  /** Tests: other models in place of those of the settings. */
+  models?: VectorModels
+  /** Tests: another program in place of the model on this machine. */
+  here?: VectorModelsParts['here']
+  /** Tests: as if pgvector was not there. */
+  neverPgvector?: boolean
+}
+
+export interface SearchInProgram {
+  /** For the gateway. It has nothing for an area that has the part switched off. */
+  documents: ReleaseIndex
+  search: DocumentSearch
+  indexer: SearchIndexer
+  /** There is another release: look now, and not only at the next round. */
+  ring(): void
+  /** Null: no area has it switched on, and then nothing works in the background. */
+  part: Part | null
+}
+
+export function createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+  const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
+  const areas = settings.areas.map(({ id }) => id).filter(isOn)
+  const models = given ?? createVectorModels({ connections: settings.models.connections, choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], secrets: localSecrets(env, settings.folder), network, clock: machineClock, ...(here && { here }) })
+  const checks = createContentChecks({ values: forgottenValues, policyOf, meanings })
+
+  /** A text of the index belongs to no case. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */
+  const forVendor = async (areaId: string, text: string): Promise<string | null> => {
+    try {
+      const { verdict, value } = await checks.check({ areaId, caseId: 'search', place: 'to_model', value: text })
+      return verdict === 'refuse' ? null : value
+    } catch (err) {
+      // the index waits as for a model that is away, and a question is answered by its words
+      throw err instanceof MeaningsAway ? new VectorProblem('away', err.message) : err
+    }
+  }
+
+  const toSearch = async (areaId: string): Promise<SearchedRelease[]> => {
+    const all = await store.inArea(areaId, (tx) => listReleasesToSearch(tx), 'search.releases')
+    const found: SearchedRelease[] = []
+    for (const { package: name, version, digest } of all) {
+      const pkg = await releases.load(areaId, digest)
+      if (!pkg || !Object.values(pkg.reads).some(isByMeaning)) continue
+      found.push({ digest, name: `${name} ${version}`, documents: async () => shelvedDocuments(pkg.documents) })
+    }
+    return found
+  }
+
+  const search = new DocumentSearch({
+    store, clock, models, forVendor, neverPgvector,
+    onWithout: (area, why, details) => log.info('search_without_meaning', { area, why, details }),
+  })
+  const indexer = new SearchIndexer({
+    store, clock, models, forVendor, log,
+    areas: () => areas,
+    releases: toSearch,
+    isStopped: async (areaId) => (await stops.covering({ areaId })) !== null,
+    hasPgvector: (areaId) => search.hasPgvector(areaId),
+    ...(settings.telemetry.openTelemetry?.metrics && {
+      onTokens: (areaId: string, model: string, tokens: number) =>
+        void store
+          .inArea(areaId, (tx) => addEventCounts(tx, [{ name: NUMBERS.modelTokens, labels: { [AI.operation]: 'embeddings', [AI.requestModel]: model, [LABELS.tokenType]: 'input' }, value: tokens, times: 1, buckets: null }]), 'search.tokens')
+          .catch((err: unknown) => log.warn('search_tokens_not_counted', { area: areaId, ...errorWords(err) })),
+    }),
+  })
+
+  const over = new AbortController()
+  let working: Promise<void> = Promise.resolve()
+  let forgetChanges = (): void => {}
+  return {
+    search,
+    indexer,
+    documents: {
+      async ask({ release, ...question }) {
+        return isOn(question.areaId) ? search.ask({ ...question, shelf: { kind: 'release', owner: release } }) : null
+      },
+    },
+    ring: () => areas.length > 0 && indexer.ring(),
+    part: areas.length === 0 ? null : {
+      name: 'search',
+      async start() {
+        forgetChanges = areaSettings.onChange(({ names }) => names.includes(`models.${EMBEDDING_ROLE}`) && indexer.ring())
+        // the first question does not wait until the model is in the memory
+        for (const area of areas) models.of(area)?.model.warm?.()
+        working = indexer.run(over.signal)
+      },
+      async stop() {
+        forgetChanges()
+        over.abort()
+        await working
+        await models.close()
+      },
+    },
+  }
+}

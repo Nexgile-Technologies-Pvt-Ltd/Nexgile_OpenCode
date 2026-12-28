@@ -86,6 +86,7 @@ import { useRequirementSources } from '../sources/useRequirementSources'
 import { NO_RECORDS, suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
 import { followCitedHeading } from '../agent/chat/cited-heading'
+import { useHasAgent } from '../agent/chat/drawer-state'
 import { useEditorAgentContext } from '../agent/chat/editor-target'
 import { useRecordOpened } from '../home/recent'
 import { followSearchBlock } from '../search/jump'
@@ -175,6 +176,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, agentLabel, mentionPeople, projectEvents = false, bar, onFirstHeading, above, instead } = props
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
+  const isNew = useNewScreens()
+  const hasAgent = useHasAgent()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const denied = collab.status === 'denied'
   const allowed = denied ? NO_RIGHTS : projectAllowed
@@ -328,6 +331,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     ...(shared ? { shared: true } : {}),
     ...(guest ? { guest: true } : {}),
     ...(part ? { part: true } : {}),
+    ...(isNew && !hasAgent ? { withoutAgent: true } : {}),
     ...(mentionPeople ? { mentionPeople } : {}),
     ...(projectEvents ? { projectEvents: true } : {}),
   }
@@ -942,7 +946,9 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     }
     // the menu lies on the text: it goes while the person writes elsewhere, such as the comment on these words, and comes back with the caret
     const elsewhere = (event: FocusEvent) => {
-      if (event.target instanceof Node && !area.current?.contains(event.target)) hideMenu()
+      if (!(event.target instanceof Element) || area.current?.contains(event.target)) return
+      // what stands behind More is drawn at the end of the page
+      if (!event.target.closest('[data-selection-more-entries]')) hideMenu()
     }
     // what loads later (the marks behind the rules, a picture) moves the selected text, such as the suggestion that a
     // link opens: the menu goes with it, below the words and not on them

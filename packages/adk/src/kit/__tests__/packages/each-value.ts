@@ -58,6 +58,11 @@ export const findParts = read('find-parts', {
 
 export const readManual = read('read-manual', { connection: 'manuals', call: ({ input }) => ({ search: input.partId, limit: 3 }), use: 'explain', input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND })
 
+/** Each way to compare a question with the documents of the package. The third one stands in the package with every field. */
+export const [byItsWords, byItsMeaning] = (['words', 'meaning'] as const).map((by) =>
+  read(`by-its-${by}`, { connection: 'papers', call: ({ input }) => ({ search: input.partId, by, limit: 3 }), use: 'explain', input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND }),
+)
+
 export const findByQuery = read('find-by-query', { connection: 'warehouse', call: { query: 'select PART_NO as "partId" from store.parts where PART_NO = :partId', person: 'row_rules', limit: 1 }, input: PART_ID, output: { partId: 'text' }, state: 'approved', ...OWNED, source: FOUND })
 
 export const mayOrder = rule('may-order', {
@@ -168,7 +173,7 @@ export default agentPackage({
   title: 'Each value',
   description: 'Each fixed value and each form of a value that the format takes.',
   owner: LEAD,
-  connections: { stock: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' } },
+  connections: { stock: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, partShelf, shelfPart, partPart, readManual, waits, judged],
+  contents: [store, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, waits, judged],
 })

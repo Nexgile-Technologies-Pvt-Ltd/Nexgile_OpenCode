@@ -11,6 +11,8 @@ interface Installed {
   missingReserves: string[]
   /** Not there in a Runtime of an older version. */
   missingAccess?: MissingAccess[]
+  /** Only there when the release uses a part that is switched off in the area. */
+  missingFeatures?: string[]
 }
 
 /** A package that is signed and cannot run there: every place in it, and not only the first. */
@@ -42,12 +44,13 @@ export const install: Command = {
       if (err instanceof CommandError && err.more.reason === 'package_invalid') return mistakes(err)
       throw err
     }
-    const { release, missingConnections, missingModels, missingReserves, missingAccess } = installed
+    const { release, missingConnections, missingModels, missingReserves, missingAccess, missingFeatures = [] } = installed
     const { name } = runtime.area
     const is = `${release.package} ${release.version} is installed in ${name}`
     const lacks = [
       ...(missingConnections.length > 0 ? [`Before it can be activated, ${name} needs ${listed(missingConnections, 'connection')}.`] : []),
       ...(missingModels.length > 0 ? [`Before it can be activated, the settings of the Runtime have to name a model for ${listed(missingModels, 'role')} in ${name}.`] : []),
+      ...(missingFeatures.length > 0 ? [`Before it can be activated, the settings of the Runtime have to switch on ${listed(missingFeatures, 'part')} in ${name}: "features: [${missingFeatures.join(', ')}]".`] : []),
     ]
     return {
       exit: EXIT.ok,

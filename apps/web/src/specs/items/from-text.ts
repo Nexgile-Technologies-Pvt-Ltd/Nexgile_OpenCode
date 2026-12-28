@@ -7,7 +7,12 @@ import type { NewItemValues } from './NewWorkItem'
 export interface TextForItem {
   documentId: string
   text: string
+  /** Where the text is: it gets the focus back, after the form and after the sheet. */
+  editor: SpecDocumentContext['editor']
 }
+
+/** The text has the focus, with what is selected in it. (`focus()` of its element puts the caret at the start.) */
+export const toText = ({ editor }: TextForItem): void => void (editor && !editor.isDestroyed && editor.view.focus())
 
 let asked: TextForItem | null = null
 const listeners = new Set<() => void>()

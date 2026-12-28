@@ -7,7 +7,7 @@ import { edit, type Command } from '@nexgile/agent-spec/edit'
 import { readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { marked, Shelf } from '../asking'
-import { addCommands, cameFrom, askersOf, documentsOf, letAsk, readsOf, stopAsking, type NewDocument } from '../shelf'
+import { addCommands, cameFrom, askersOf, comparedBy, compareBy, documentsOf, letAsk, readsOf, stopAsking, type NewDocument } from '../shelf'
 
 setupI18n()
 const { t } = i18n
@@ -96,6 +96,34 @@ describe('an agent that searches', () => {
     const searching = after(taken, letAsk(t, taken, modelOf(taken), 'search', agent, DAY))
     expect(readsOf(modelOf(searching), 'search')[0]!.connection).toBe('documents-2')
     expect(errorsOf(searching)).toHaveLength(1)
+  })
+})
+
+describe('how a question is compared', () => {
+  const { files } = add(REFUND, doc('Returns'))
+  const agent = Object.values(modelOf(files).agents)[0]!
+  const searching = after(files, letAsk(t, files, modelOf(files), 'search', agent, DAY))
+  const by = (from: typeof files, way: 'words' | 'meaning' | 'both') => after(from, compareBy(t, modelOf(from), way))
+  const readOf = (from: typeof files) => readsOf(modelOf(from), 'search')[0]!
+
+  test('is a choice as soon as there is a search, and by words until somebody chooses', () => {
+    expect([comparedBy(modelOf(files)), comparedBy(modelOf(searching))]).toEqual([null, 'words'])
+    expect(compareBy(t, modelOf(searching), 'words')).toEqual([])
+    const both = by(searching, 'both')
+    expect([comparedBy(modelOf(both)), readOf(both).call]).toEqual(['both', { ...readOf(searching).call, by: 'both' } as never])
+    expect(errorsOf(both)).toEqual(errorsOf(searching))
+    // the model is told what the search does now, and back again the package is byte for byte as before
+    expect(readOf(both).description).toBe(t('studio.documents.made.aboutMeaning'))
+    expect(by(both, 'meaning')).not.toEqual(both)
+    expect(by(both, 'words')).toEqual(searching)
+  })
+  test('holds for all searches, and what a person has written about one of them stays', () => {
+    const own = after(searching, [{ do: 'setField', file: 'ontology/reads/search-documents.yaml', path: ['description'], value: 'Our own words.' }])
+    expect(readOf(by(own, 'both')).description).toBe('Our own words.')
+    const { id: _id, ...second } = readOf(searching)
+    const two = by(after(own, [{ do: 'addThing', part: 'reads', id: 'second-search', value: second as never }]), 'both')
+    const mixed = after(two, [{ do: 'setField', file: 'ontology/reads/second-search.yaml', path: ['call', 'by'], value: 'meaning' }])
+    expect([comparedBy(modelOf(two)), comparedBy(modelOf(mixed)), comparedBy(modelOf(by(mixed, 'both')))]).toEqual(['both', 'mixed', 'both'])
   })
 })
 

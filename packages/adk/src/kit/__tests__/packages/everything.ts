@@ -100,7 +100,7 @@ export const byQuery = read('by-query', {
 export const byOwnDocuments = read('by-own-documents', {
   title: 'By the documents of the package',
   connection: 'papers',
-  call: ({ input }) => ({ search: input.question, limit: 5 }),
+  call: ({ input }) => ({ search: input.question, by: 'both', limit: 5 }),
   input: { question: optional('text') },
   output: list('text'),
   ...TESTED,

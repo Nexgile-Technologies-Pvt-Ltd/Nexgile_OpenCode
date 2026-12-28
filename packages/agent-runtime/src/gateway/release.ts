@@ -9,7 +9,7 @@ import {
   type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, type Read, type SumLimit,
   type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
-import { createOwnDocuments, OWN_DOCUMENTS } from '../connectors/own-documents/index.ts'
+import { createOwnDocuments, OWN_DOCUMENTS, type OwnIndex } from '../connectors/own-documents/index.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
 import { whyNotToday } from './later-days.ts'
 import { limitNames } from './limit-names.ts'
@@ -90,9 +90,10 @@ export class PreparedRelease {
   /** The connections that lead to the package itself. */
   readonly ownConnections: readonly string[]
 
-  constructor(private readonly pkg: AgentPackage) {
+  /** `searched`: the index over its documents. Without it, their words are compared. */
+  constructor(private readonly pkg: AgentPackage, searched: OwnIndex | null = null) {
     this.name = pkg.manifest.name
-    this.ownDocuments = createOwnDocuments(pkg)
+    this.ownDocuments = createOwnDocuments(pkg, { searched })
     this.ownConnections = Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (kind === OWN_DOCUMENTS ? [name] : []))
   }
 

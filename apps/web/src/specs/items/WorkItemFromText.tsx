@@ -2,13 +2,13 @@
  * The work item that somebody makes of selected text (PGE-2): the form of a new item, with the text and the spec filled in. The
  * person stays where they read: the item that was made opens beside the text (`ItemSheet`), and the address keeps it.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { openSheet, useSheet } from '../components/sheet-address'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useProjectPeople } from '../project-people'
-import { askForWorkItem, itemFromText, useTextForItem } from './from-text'
+import { askForWorkItem, itemFromText, toText, useTextForItem, type TextForItem } from './from-text'
 import { useItemMemories } from './item-memory'
 import { itemSheet } from './ItemLink'
 import { ItemSheet } from './ItemSheet'
@@ -32,14 +32,18 @@ export function WorkItemFromText({ spec, documentId, ...place }: Place & { spec:
   useEffect(() => () => askForWorkItem(null), [documentId])
   return (
     <>
-      {asked && asked.documentId === documentId && <FormOfText {...place} spec={spec} text={asked.text} />}
+      {asked && asked.documentId === documentId && <FormOfText {...place} spec={spec} asked={asked} />}
       {wasItemOpen.current && <ItemOfAddress {...place} itemKey={isItemOpen ? open.id : null} />}
     </>
   )
 }
 
-function FormOfText({ org, project, client, spec, text }: Place & { spec: ItemFeature; text: string }) {
+function FormOfText({ org, project, client, spec, asked }: Place & { spec: ItemFeature; asked: TextForItem }) {
   const { assignees } = useProjectPeople(client, org.orgId, project)
+  // the dialog gives the focus back to the element, unless the item that was made has it by then
+  useLayoutEffect(() => () => queueMicrotask(() => {
+    if (document.activeElement?.matches('[data-spec-editor-content]')) toText(asked)
+  }), [asked])
   return (
     <NewWorkItemDialog
       org={org}
@@ -47,8 +51,8 @@ function FormOfText({ org, project, client, spec, text }: Place & { spec: ItemFe
       client={client}
       features={[spec]}
       assignees={assignees}
-      start={{ ...itemFromText(text), specId: spec.id }}
-      onMade={(item) => openSheet(itemSheet(item.key))}
+      start={{ ...itemFromText(asked.text), specId: spec.id }}
+      onMade={(item) => openSheet(itemSheet(item.key), { from: asked.editor?.isDestroyed === false ? asked.editor.view.dom : null })}
       onClose={() => askForWorkItem(null)}
     />
   )

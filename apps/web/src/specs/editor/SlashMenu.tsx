@@ -5,7 +5,7 @@
  *
  * In an empty acceptance criterion "/" is what it was before: the window that writes one (`insertEarsSlashPlugin`).
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { kindIsSource } from '@nexgile/spec-editor'
@@ -36,6 +36,13 @@ export function SlashMenu({ ctx, area, enabled }: { ctx: SpecDocumentContext; ar
   const registered = useSpecDocumentActions()
   const { said, clear, run } = useActionRuns()
   const [asked, setAsked] = useState<Asked | null>(null)
+  // Worked out before React has it: a function given to `setAsked` runs again with later drawings, over a text that went on
+  const now = useRef<Asked | null>(null)
+  const ask = useCallback((next: Asked | null) => {
+    if (next?.at === now.current?.at && next?.query === now.current?.query) return
+    now.current = next
+    setAsked(next)
+  }, [])
   const [chosen, setChosen] = useState(0)
   const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0, top: 0 })
   const list = useRef<HTMLUListElement>(null)
@@ -48,29 +55,27 @@ export function SlashMenu({ ctx, area, enabled }: { ctx: SpecDocumentContext; ar
     if (!isOn || editor.isDestroyed) return
     const follow = ({ transaction }: { transaction: Transaction }) => {
       const typed = slashTypedBy(transaction)
-      setAsked((was) => {
-        if (typed !== null) return { at: typed, query: '' }
-        if (!was) return was
-        const next = transaction.docChanged ? transaction.mapping.map(was.at) : was.at
-        const query = queryAt(editor.state, next)
-        if (query === null) return null
-        return next === was.at && query === was.query ? was : { at: next, query }
-      })
+      if (typed !== null) return ask({ at: typed, query: '' })
+      if (!now.current) return
+      const at = transaction.docChanged ? transaction.mapping.map(now.current.at) : now.current.at
+      const query = queryAt(editor.state, at)
+      ask(query === null ? null : { at, query })
     }
-    const leave = () => setAsked(null)
+    const leave = () => ask(null)
     editor.on('transaction', follow)
     editor.on('blur', leave)
     return () => {
       editor.off('transaction', follow)
       editor.off('blur', leave)
-      setAsked(null)
+      leave()
     }
-  }, [editor, isOn])
+  }, [editor, isOn, ask])
   useEffect(() => setChosen(0), [asked?.at, asked?.query])
 
   // Below the line, or over it where the page ends
   useLayoutEffect(() => {
-    if (!isOpen || !asked || !editor || editor.isDestroyed || !area.current) return
+    // a place that the text left already is drawn again at once
+    if (!isOpen || !asked || asked !== now.current || !editor || editor.isDestroyed || !area.current) return
     const box = area.current.getBoundingClientRect()
     const line = editor.view.coordsAtPos(asked.at)
     const page = (area.current.closest('[data-frame-scroll]') ?? document.documentElement).getBoundingClientRect()
@@ -80,16 +85,16 @@ export function SlashMenu({ ctx, area, enabled }: { ctx: SpecDocumentContext; ar
   }, [isOpen, asked, editor, area])
 
   const take = (action: SpecDocumentAction) => {
-    if (!editor || editor.isDestroyed || !asked) return
-    editor.chain().focus().deleteRange({ from: asked.at, to: editor.state.selection.from }).run()
-    setAsked(null)
+    if (!editor || editor.isDestroyed || !now.current) return
+    editor.chain().focus().deleteRange({ from: now.current.at, to: editor.state.selection.from }).run()
+    ask(null)
     void run(action.id, nameOf(action), () => action.run(ctx))
   }
   const press = useRef<(key: string) => boolean>(() => false)
   press.current = (key) => {
     const action = found[at]
     if (!action) return false
-    if (key === 'Escape') setAsked(null)
+    if (key === 'Escape') ask(null)
     else if (key === 'ArrowDown') setChosen((at + 1) % found.length)
     else if (key === 'ArrowUp') setChosen((at - 1 + found.length) % found.length)
     else if (key === 'Enter' || key === 'Tab') take(action)
@@ -132,15 +137,24 @@ export function SlashMenu({ ctx, area, enabled }: { ctx: SpecDocumentContext; ar
     <>
       <span role="status" className="sr-only">{isOpen && t('specs.frame.slash.found', { count: found.length })}</span>
       {isOpen && (
-        <ul ref={list} role="listbox" id={`${id}-list`} aria-label={t('specs.frame.slash.label')} className="slash-menu" style={place} data-slash-menu="">
+        <ul
+          ref={list}
+          role="listbox"
+          id={`${id}-list`}
+          aria-label={t('specs.frame.slash.label')}
+          // it scrolls, and what scrolls is in the reach of the keyboard; the text keeps the focus all the same
+          tabIndex={0}
+          onMouseDown={(event) => event.preventDefault()}
+          className="slash-menu"
+          style={place}
+          data-slash-menu=""
+        >
           {found.map((action, index) => (
             <li
               key={action.id}
               role="option"
               id={`${id}-${action.id}`}
               aria-selected={index === at}
-              // the text keeps the focus
-              onMouseDown={(event) => event.preventDefault()}
               onPointerMove={() => index !== at && setChosen(index)}
               onClick={() => take(action)}
               data-document-action={action.id}

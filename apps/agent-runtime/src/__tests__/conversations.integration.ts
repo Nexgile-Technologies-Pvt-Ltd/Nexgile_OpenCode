@@ -134,7 +134,7 @@ describe('a conversation', () => {
     const { conversation } = await mia.begin('Hello')
     const wrong: Array<[body: unknown, status: number, says: RegExp, reason?: string]> = [
       [{ text: '' }, 400, /The message is empty/, 'empty'], [{ text: ' \n\t\u200b ' }, 400, /The message is empty/, 'empty'], [{ text: 'x'.repeat(100_001) }, 400, /at most 100,000 characters, and this one has 100,001/, 'too_long'],
-      [{}, 400, /text/], [{ text: 5 }, 400, /text/], [{ text: 'Hello', more: 1 }, 400, /more/], [{ text: 'a\u0000b' }, 400, /text/], [[], 400, /body/], [{ text: 'x'.repeat(1_100_000) }, 413, /larger than/],
+      [{}, 400, /The message is empty/, 'empty'], [{ text: 5 }, 400, /text/], [{ text: 'Hello', more: 1 }, 400, /more/], [{ text: 'a\u0000b' }, 400, /text/], [[], 400, /body/], [{ text: 'x'.repeat(1_100_000) }, 413, /larger than/],
     ]
     for (const [body, status, says, reason] of wrong) {
       const answer = await mia.ask('POST', `/conversations/${conversation}/messages`, body)

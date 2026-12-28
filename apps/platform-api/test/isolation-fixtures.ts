@@ -582,7 +582,7 @@ function findingFixture(make: (f: { id: string; projectId: string }, ctx: TwoOrg
 }
 
 /** SPC-04: a suggestion A's owner registered on A's document (its id), with the project's ids. */
-async function aSuggestion(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; ids: string[] }> {
+async function aSuggestion(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; documentId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const noop = { inc() {} }
   const env: SuggestionsEnv = {
@@ -597,15 +597,15 @@ async function aSuggestion(ctx: TwoOrgContext): Promise<{ id: string; projectId:
     kind: 'insert',
     anchor: { quote: { exact: 'A secret suggestion' } },
   })
-  return { id: row.id, projectId: p.projectId, ids: [...p.ids, row.id, 'A secret suggestion'] }
+  return { id: row.id, projectId: p.projectId, documentId: p.documentIds[0] as string, ids: [...p.ids, row.id, 'A secret suggestion'] }
 }
 
 /** A fixture of a route that names A's suggestion in its path. */
-function suggestionFixture(make: (suggestionId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+function suggestionFixture(make: (suggestionId: string, ctx: TwoOrgContext, documentId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const s = await aSuggestion(ctx)
-      const input = make(s.id, ctx)
+      const input = make(s.id, ctx, s.documentId)
       return { input, ids: s.ids, mixed: underB(ctx, input) }
     },
   }
@@ -2861,7 +2861,7 @@ function cloudRunFixture(make: (r: { id: string; key: string; workspaceId: strin
 }
 
 /** SPC-05: a thread on A's document (on the whole document, so no live document is needed) with its first comment. */
-async function aCommentThread(ctx: TwoOrgContext): Promise<{ threadId: string; commentId: string; ids: string[] }> {
+async function aCommentThread(ctx: TwoOrgContext): Promise<{ documentId: string; threadId: string; commentId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const noop = { inc() {} }
   const env: CommentsEnv = {
@@ -2876,7 +2876,7 @@ async function aCommentThread(ctx: TwoOrgContext): Promise<{ threadId: string; c
     body: 'A secret comment',
   })
   const commentId = view.comments[0]!.id
-  return { threadId: view.id, commentId, ids: [...p.ids, view.id, commentId, 'A secret comment'] }
+  return { documentId: p.documentIds[0] as string, threadId: view.id, commentId, ids: [...p.ids, view.id, commentId, 'A secret comment'] }
 }
 
 /** SPC-17: a ready image of A's document (its row only; the file is not needed to be refused), with the project's ids. */
@@ -2932,7 +2932,7 @@ function wordTemplateFixture(input: { query?: Record<string, string> } = {}): Is
 }
 
 /** A fixture of a route that names A's comment thread, or one of its comments, in its path. */
-function commentFixture(make: (c: { threadId: string; commentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+function commentFixture(make: (c: { documentId: string; threadId: string; commentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const c = await aCommentThread(ctx)
@@ -5247,6 +5247,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.comments.setAudience': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId }, body: { membersOnly: true } })),
   'specs.comments.setKind': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId }, body: { kind: 'missing' } })),
   'specs.comments.counts': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.offers.take': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.documentId }, body: { threadIds: [c.threadId], accept: true } })),
+  'specs.offers.takeBack': suggestionFixture((s, ctx, documentId) => ({ params: { orgId: A(ctx), documentId }, body: { suggestionIds: [s] } })),
   'specs.comments.markRead': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
   'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // SPC-08: A's project and a steering document of it; B's owner gets 404 and nothing is made or changed in A

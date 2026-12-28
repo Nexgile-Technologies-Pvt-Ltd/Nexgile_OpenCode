@@ -55,7 +55,9 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 - A suggestion that answers a comment (SYNC-4: the [Fix design from drift](drift-checks.md#fix-design-from-drift)
   skill links each of its suggestions to the drift comment it fixes) says "Accepting it resolves the comment it
   answers." with **Open the comment**, which opens the thread in the Comments tab. Accepting it resolves that comment
-  with a note naming the change; rejecting it leaves the comment open.
+  with a note naming the change; rejecting it leaves the comment open, with a note that says who rejected it. The change that a
+  [finding](comments.md#take-the-offered-change) offers is such a suggestion too, and can be taken back after it was accepted: the text is as
+  before then, the comment is open again, and the suggestion is **withdrawn**.
 - Choosing a suggestion's text selects it in the document and scrolls to it.
 - **Accept** makes the change part of the document; **Reject** removes it. Both are for project Editors and above; on an
   approved document only for people who may [reopen it](approvals.md), and the panel says so to everybody else who could decide. When an

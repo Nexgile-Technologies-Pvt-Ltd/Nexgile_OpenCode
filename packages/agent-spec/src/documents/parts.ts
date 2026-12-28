@@ -93,22 +93,21 @@ function piecesOf(text: string): string[] {
   return eachStruck(rest === '' ? pieces : [...pieces, rest]).map(written)
 }
 
-export interface Chosen<T> extends Part {
-  of: T
-}
+/** With whatever else stands beside the text of a part, such as its number. */
+export type Chosen<T, P extends Part = Part> = P & { of: T }
 
 /** What a heading or a title counts, beside a word in the text. */
 const IN_PLACE = 0.6
 const IN_TITLE = 0.3
 
-export interface Choice<T> {
-  chosen: Chosen<T>[]
+export interface Choice<T, P extends Part = Part> {
+  chosen: Chosen<T, P>[]
   /** Whether others fit the question, too. */
   more: boolean
 }
 
-interface Scored {
-  part: Part
+interface Scored<P extends Part = Part> {
+  part: P
   /** The place of its document in the order of the search, and its own in the document. */
   rank: number
   at: number
@@ -122,18 +121,27 @@ interface Scored {
 const isBefore = (a: Scored, b: Scored): boolean => (b.score - a.score || a.rank - b.rank || a.at - b.at) < 0
 
 /** The best ones, the best first. A search can find a hundred thousand parts, and an answer has room for some of them. */
-class Best {
-  readonly all: Scored[] = []
+class Best<P extends Part> {
+  readonly all: Scored<P>[] = []
   private readonly most: number
   constructor(most: number) {
     this.most = most
   }
 
-  add(one: Scored): void {
+  add(one: Scored<P>): void {
     if (this.all.length === this.most && !isBefore(one, this.all.at(-1)!)) return
     this.all.splice(this.all.findLastIndex((other) => !isBefore(one, other)) + 1, 0, one)
     if (this.all.length > this.most) this.all.pop()
   }
+}
+
+/** What is known of all texts, when only some of their parts are there to choose from: an index has found them. */
+export interface Among {
+  /** How many parts there are, and how many words in all of them together. */
+  parts: number
+  words: number
+  /** In how many of them each word of the question is, by its place among its different words. A lower number than what is counted here is not taken. */
+  having?: readonly number[]
 }
 
 /**
@@ -142,12 +150,15 @@ class Best {
  *
  * `isFromEach`: each document gives its best part before one gives a second one. The documents can be large and the question long, so
  * whatever else the program does goes on meanwhile.
+ *
+ * `among`: these are only the parts in which an index found a word of the question. They get the order that they would have among all of them, and
+ * one without a word of the question is not there.
  */
-export async function chooseParts<T extends { title: string }>(question: string, documents: ReadonlyArray<{ of: T; parts: readonly Part[] }>, most: number, { isFromEach = false, signal }: { isFromEach?: boolean; signal?: AbortSignal } = {}): Promise<Choice<T>> {
+export async function chooseParts<T extends { title: string }, P extends Part = Part>(question: string, documents: ReadonlyArray<{ of: T; parts: readonly P[] }>, most: number, { isFromEach = false, among, signal }: { isFromEach?: boolean; among?: Among; signal?: AbortSignal } = {}): Promise<Choice<T, P>> {
   const turns = new Turns(signal)
   const finder = new Finder(wordsOf(question))
   const having = new Float64Array(finder.size)
-  const all: Scored[] = []
+  const all: Scored<P>[] = []
   let words = 0
   for (const [rank, { of, parts }] of documents.entries()) {
     const title = finder.countIn(wordsOf(of.title))
@@ -165,13 +176,14 @@ export async function chooseParts<T extends { title: string }>(question: string,
     }
   }
 
-  const usual = words / Math.max(1, all.length)
-  const weights = Array.from(having, (count) => Math.log(1 + (all.length - count + 0.5) / (count + 0.5)))
-  const best = new Best(most)
+  const total = Math.max(all.length, among?.parts ?? 0)
+  const usual = (among?.words ?? words) / Math.max(1, total)
+  const weights = Array.from(having, (count, word) => Math.max(count, Math.min(total, among?.having?.[word] ?? 0))).map((count) => Math.log(1 + (total - count + 0.5) / (count + 0.5)))
+  const best = new Best<P>(most)
   /** The best one of each document. */
-  const firsts = new Map<number, Scored>()
+  const firsts = new Map<number, Scored<P>>()
   let fitting = 0
-  const take = (one: Scored): void => {
+  const take = (one: Scored<P>): void => {
     fitting++
     best.add(one)
     const first = firsts.get(one.rank)
@@ -183,7 +195,7 @@ export async function chooseParts<T extends { title: string }>(question: string,
     one.score = one.found.reduce((sum, [word, count]) => sum + weights[word]! * ((count * 2.2) / (count + 1.2 * (0.25 + (0.75 * one.length) / Math.max(1, usual)))), 0)
     if (one.score > 0) take(one)
   }
-  for (const [rank, { parts }] of documents.entries()) if (!firsts.has(rank) && parts.length > 0) take({ part: parts[0]!, rank, at: 0, length: 0, found: [], score: 0 })
+  if (!among) for (const [rank, { parts }] of documents.entries()) if (!firsts.has(rank) && parts.length > 0) take({ part: parts[0]!, rank, at: 0, length: 0, found: [], score: 0 })
 
   const wanted = isFromEach ? [...new Set([...[...firsts.values()].sort((a, b) => (isBefore(a, b) ? -1 : 1)), ...best.all])].slice(0, most).sort((a, b) => (isBefore(a, b) ? -1 : 1)) : best.all
   return { chosen: wanted.map(({ part, rank }) => ({ of: documents[rank]!.of, ...part })), more: fitting > most }

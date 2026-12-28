@@ -29,7 +29,7 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   ask: 'ask', waitingTexts: 'ask', automations: 'automations', automation: 'automations', automationRun: 'automations', automationRuns: 'automations',
   securityFindings: 'security', securityFinding: 'security', openPoints: 'openPoints', openPoint: 'openPoints', oddities: 'openPoints',
   questionSets: 'questionSets', questionSet: 'questionSets', questionAnswers: 'questionSets', topics: 'topics',
-  sourcesToCheck: 'sourcesToCheck', sourceQuestions: 'sourcesToCheck', requirementsWithoutSource: null, stageList: 'specs', difference: 'specs',
+  sourcesToCheck: 'sourcesToCheck', sourceQuestions: 'sourcesToCheck', requirementsWithoutSource: null, stageList: 'specs', waits: 'specs', difference: 'specs',
   scope: 'scope', demands: 'demands', releases: 'releases', release: 'releases', releaseCompare: 'releases',
   changes: 'changes', change: 'changes', history: 'history', settings: 'settings',
 }
@@ -45,6 +45,7 @@ export function placeOf(route: SpecsRoute): PlaceId | null {
   if (!('key' in route)) return null
   switch (route.page) {
     case 'project':
+    case 'waits':
       return 'home'
     case 'tools':
     case 'recovery':

@@ -4,7 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_PROGRESS_LIMITS as L, STUDIO_STEPS, type StudioProgress, type StudioProgressList, type StudioStep } from '@nexgile/platform-client'
-import { activePlaces } from '../agents/service.ts'
+import { activePlaces, placeOf } from '../agents/service.ts'
 import { person } from '../projects/store.ts'
 import { digestOf, reportDays } from '../releases/store.ts'
 import * as db from './store.ts'
@@ -75,7 +75,7 @@ export async function progressOf(tx: OrgTx, { project, limit }: { project?: stri
     projects.push({
       project: { id: row.id, title: row.title, version: row.version, updatedAt: row.updatedAt.toISOString() },
       createdBy: person(row.createdBy, row.createdByName), updatedBy: person(row.updatedBy, row.updatedByName),
-      done: doneOf(facts), ...shown, places: places.toSorted((a, b) => Number(a.isTest) - Number(b.isTest)).slice(0, L.places),
+      done: doneOf(facts), ...shown, places: places.toSorted((a, b) => Number(a.isTest) - Number(b.isTest)).slice(0, L.places).map(placeOf),
     })
   }
   return { projects, total }

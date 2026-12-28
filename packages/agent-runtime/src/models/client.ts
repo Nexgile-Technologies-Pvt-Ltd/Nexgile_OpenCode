@@ -22,7 +22,7 @@ import { costOf, highestCostOf, type ModelPrices } from './prices.ts'
 import { withoutQuestion } from './repeated.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
 import { withoutMasked, withoutSecrets } from '../secrets/without.ts'
-import { ownPrices, type ConnectionSettings, type ModelChoice, type ModelSettings } from './settings.ts'
+import { type ConnectionSettings, ownPrices, type ModelChoice, type ModelSettings, type WritingConnection } from './settings.ts'
 
 /** Something that a person has to repair. The same one is told at most once an hour. */
 export interface ModelNotice {
@@ -72,7 +72,7 @@ const NOTHING_USED: ModelUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite
 /** A model that a role of an area means. */
 interface Chosen {
   connectionId: string
-  connection: ConnectionSettings
+  connection: WritingConnection
   choice: ModelChoice
   listed: ListedModel | null
   prices: ModelPrices | null
@@ -90,6 +90,8 @@ interface AboutCall {
 
 /** What a model costs: what the settings say, and else the list that comes with the program. */
 export async function pricesFor(connection: ConnectionSettings, choice: ModelChoice): Promise<{ listed: ListedModel | null; prices: ModelPrices | null }> {
+  // the model on this machine writes nothing, and nobody sends a bill for it
+  if (connection.kind === 'on-this-machine') return { listed: null, prices: null }
   const listed = await listedModel(connection, choice.knownAs ?? choice.model)
   return { listed, prices: ownPrices(choice) ?? listed?.prices ?? null }
 }
@@ -331,6 +333,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     if (!said) return null
     const choice = thinks === false ? { ...said, thinking: 'off' as const } : said
     const connection = settings.connections[choice.connection]!
+    // it makes vectors and writes nothing; the settings refuse it for any other role
+    if (connection.kind === 'on-this-machine') return null
     const { listed, prices } = await pricesFor(connection, choice)
     return { connectionId: choice.connection, connection, choice, listed, prices }
   }

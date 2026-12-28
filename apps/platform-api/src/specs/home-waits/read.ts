@@ -19,7 +19,7 @@ import type { SpecsAction, SpecsProjectRef, SpecsRole } from '../authz.ts'
 import { contractScopeOn } from '../demands/handlers.ts'
 import { deputiesNow, standsInFor, type DeputiesAt } from '../deputies/store.ts'
 import { expertInterviewsOn } from '../expert-interviews/env.ts'
-import { callsToDecide, clausesToDeliver, DOCUMENT_COLUMNS, expertQuestionsFor, iso, openApprovals } from '../home-lists.ts'
+import { callsToDecide, clausesToDeliver, DOCUMENT_COLUMNS, expertQuestionsFor, iso, openApprovals, proposalsToDecide } from '../home-lists.ts'
 import { pointDocuments } from '../open-points/store.ts'
 import { questionSetsOn } from '../question-sets/flag.ts'
 import { ruleChecksOn } from '../rule-checks/service.ts'
@@ -362,10 +362,16 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     if (rows.length === 0) return NOTHING
     const places = await placesOf(tx, rows.map((r) => r.id))
     const documents = await pointDocuments(tx, [...places.values()].flat().flatMap((p) => p.documentId ?? []))
+    const marks = await tx.named('specs.home.waits.difference_marks')<{ id: string; position: number; threadId: string }>`
+      select x.difference_id as id, x.position, x.thread_id as "threadId"
+      from drift_difference_places x join spec_comment_threads t on t.org_id = x.org_id and t.id = x.thread_id and t.status = 'open'
+      where x.org_id = ${tx.orgId} and x.difference_id = any(${uuidArray(rows.map((r) => r.id))}::uuid[])`
     const readsCode = !reader.isForParts && !(await orgGitSettings(tx)).agentReadsPersonAccess
     return found(rows, (r) => {
       const own = places.get(r.id) ?? []
-      const passage = own.find((p) => p.documentId && !p.goneAt && documents.has(p.documentId))
+      const markOf = (p: { position: number }) => marks.find((m) => m.id === r.id && m.position === p.position)?.threadId ?? null
+      const passages = own.filter((p) => p.documentId && !p.goneAt && documents.has(p.documentId))
+      const passage = passages.find(markOf) ?? passages[0]
       const d = passage?.documentId ? documents.get(passage.documentId) : undefined
       return {
         id: `difference:${r.id}`,
@@ -380,6 +386,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
         sides: [...own.map((p) => ({ kind: p.kind, value: p.kind === 'code' && !readsCode ? null : p.value })), ...sidesLeft(r.sides, own).map((kind) => ({ kind, value: null }))].slice(0, 5),
         document: d ? { documentId: d.id, specId: d.specId, specSlug: d.specSlug, specName: d.specTitle === null ? null : cut(d.specTitle, 200), kind: d.kind as DocumentRow['kind'], name: d.name, title: cut(d.title, 200) } : null,
         anchor: d ? (passage?.anchor ?? null) : null,
+        threadId: passage ? markOf(passage) : null,
         pullRequest: r.pullRequest,
       }
     })
@@ -419,13 +426,9 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
 
   async status_proposal(q) {
     const { tx, project } = q
-    const rows = await tx.named('specs.home.waits.status_proposals')<Counted & { id: string; key: string; title: string; verdict: 'done' | 'partial'; specId: string | null; since: Date }>`
-      select p.id, sp.key || '-' || w.number::text as key, left(w.title, 300) as title, p.verdict, w.spec_id as "specId", p.created_at as since, count(*) over ()::int as total
-      from work_item_status_proposals p
-      join agent_jobs j on j.org_id = p.org_id and j.id = p.job_id
-      join work_items w on w.org_id = p.org_id and w.id = p.work_item_id
-      join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
-      where p.org_id = ${tx.orgId} and j.project_id = ${project.id} and w.project_id = ${project.id} and p.state = 'open' and ${asked(q, tx.fragment`p.id`)}
+    const rows = await tx.named('specs.home.waits.status_proposals')<Counted & { id: string; key: string; title: string; verdict: 'done' | 'partial'; jobId: string; since: Date }>`
+      select p.id, sp.key || '-' || w.number::text as key, left(w.title, 300) as title, p.verdict, p.job_id as "jobId", p.created_at as since, count(*) over ()::int as total
+      from ${proposalsToDecide(tx, project.id)} and ${asked(q, tx.fragment`p.id`)}
       order by p.created_at, p.id
       limit ${q.limit}`
     return found(rows, (r) => ({
@@ -440,7 +443,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       proposalId: r.id,
       key: r.key,
       verdict: r.verdict,
-      specId: r.specId,
+      jobId: r.jobId,
     }))
   },
 }

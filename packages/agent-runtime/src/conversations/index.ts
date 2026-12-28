@@ -1,8 +1,10 @@
 /** People talk with agents (CHT-1): the conversations of an area, their messages and their end. docs/agents/conversations.md is the page. */
 export { Conversations } from './conversations.ts'
 export { conversationAsMarkdown, EXPORT_LANGUAGES, type ExportLanguage } from './markdown.ts'
+export type { FilesOfPeople } from './handed.ts'
 export { problemOfAnswer } from './sentences.ts'
-export { talksOf, type TalksOptions } from './talks.ts'
+export { type TakesFiles, talksOf, type TalksOptions } from './talks.ts'
+export type { SaidFile } from './texts.ts'
 export { titleOf } from './title.ts'
 export { StoredChatTurns, type StoredChatTurnsOptions } from './turns.ts'
 export {

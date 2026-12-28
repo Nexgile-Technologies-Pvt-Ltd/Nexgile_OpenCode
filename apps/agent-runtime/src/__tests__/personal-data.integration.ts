@@ -4,8 +4,10 @@
  * right name on it. The post office is made up, and the model follows a script.
  */
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
-import { putConnection } from '@nexgile/agent-runtime/store'
+import { getPersonInArea, putConnection } from '@nexgile/agent-runtime/store'
+import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { type Asked, type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
+import { caseForDecider } from '../inbox/true-values.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { LETTER_FILES, postOffice, writesBack } from './letter-out.ts'
@@ -48,10 +50,8 @@ beforeAll(async () => {
   areas:
     finance: { main: { connection: own, model: made-up, prices: { input: "3.00", output: "15.00" } } }
 `)
-  program = await t.start({ connectionsIn: 'database', fetch: (url, init) => (String(url).startsWith(model.url) ? fetch(url, init) : quietSignInService(url, init)) })
-  const { connectors, store, clock, identities } = program.runtime
-  const of = connectors.of.bind(connectors)
-  connectors.of = async (area, name) => (name === 'post' ? post.connector : of(area, name))
+  await start()
+  const { store, clock, identities } = program.runtime
   await store.inArea('finance', (tx) => putConnection(tx, { name: 'post', kind: 'http', settings: {}, by: 'test', at: clock.now() }))
   await activate(program, LETTER_FILES)
   otto = await addPerson(program, 'Otto', { finance: ['operator'] })
@@ -66,6 +66,13 @@ afterAll(async () => {
   await model?.stop()
 })
 
+/** The program, with the made-up post office. */
+async function start(settings?: Program['runtime']['settings']): Promise<void> {
+  program = await t.start({ connectionsIn: 'database', fetch: (url, init) => (String(url).startsWith(model.url) ? fetch(url, init) : quietSignInService(url, init)) }, settings)
+  const { connectors } = program.runtime
+  const of = connectors.of.bind(connectors)
+  connectors.of = async (area, name) => (name === 'post' ? post.connector : of(area, name))
+}
 const ask = (method: string, path: string, body?: unknown, who = otto) => call(program, who, method, `${AREA}${path}`, body)
 /** Starts an answer to this letter, and waits until a person has to decide. */
 async function written(number: string, letter: string) {
@@ -165,6 +172,20 @@ test('a sign that a customer writes brings back nothing, also with the letters o
   expect(JSON.stringify(post.sent.get('L-4'))).not.toContain('Hollerbach')
 })
 
+test('what has changed since then has true values for the role that decides, also afterwards, and signs for everybody else', async () => {
+  const { id } = await written('L-7', letterOf())
+  const { runtime } = program
+  const reads = async (who: TestCaller) => {
+    const person = await runtime.store.inArea('finance', (tx) => getPersonInArea(tx, who.id))
+    return (await caseForDecider(runtime, 'finance', id, person!)) !== null
+  }
+  const lars = await addPerson(program, 'Lars', { finance: ['finance-lead'] })
+  expect([await reads(lea), await reads(lars), await reads(otto), await reads(aida)]).toEqual([true, true, false, false])
+  await ask('POST', `/approvals/${id}/decide`, { answer: 'yes' }, lea)
+  // the same as on the page of the approval: Lars has the role, so he can look up what Lea has decided
+  expect([await reads(lea), await reads(lars), await reads(otto), await reads(aida)]).toEqual([true, true, false, false])
+})
+
 test('without its key the page works with the signs, and no letter goes out with a sign on it', async () => {
   const { run, id, look } = await written('L-5', letterOf())
   const keyIs = (key: string) => t.owner`update hidden_values set key_id = ${key} where case_id = (select case_id from runs where id = ${run}) returning key_id`
@@ -181,3 +202,84 @@ test('without its key the page works with the signs, and no letter goes out with
   await until('the run is over', async () => (await look()).state === 'done', 20_000)
   expect([(await look()).state, post.sent.get('L-5')?.to]).toEqual(['done', NAME])
 })
+
+test('Stop: the letter that waits for a yes is not sent, also when the yes comes in the same moment, and nothing of the person stays', async () => {
+  const { run, id, look } = await written('L-6', letterOf())
+  const stop = { covers: 'run', id: run, form: 'end', reason: 'This letter came twice.' }
+  expect((await ask('POST', '/stops', stop)).status).toBe(201)
+  await until('the run is over', async () => (await look()).state === 'canceled')
+  expect((await ask('POST', `/approvals/${id}/decide`, { answer: 'yes' }, lea)).body.outcome).not.toBe('taken')
+
+  // ten letters whose yes and whose stop come together: each is either sent once with the right name, or not at all
+  const both = await Promise.all(Array.from({ length: 10 }, (_, i) => written(`L-6${i}`, letterOf())))
+  await Promise.all(both.flatMap(({ run: one, id: approval }) => [ask('POST', `/approvals/${approval}/decide`, { answer: 'yes' }, lea), ask('POST', '/stops', { ...stop, id: one, reason: 'A mistake' })]))
+  for (const [i, one] of both.entries()) {
+    await until('the run is over', async () => ['canceled', 'done'].includes((await one.look()).state))
+    const sent = post.sent.get(`L-6${i}`)
+    if (sent) expect(sent.to).toBe(NAME)
+    else expect((await one.look()).state).toBe('canceled')
+  }
+  expect(post.sent.has('L-6')).toBe(false)
+  expect(await tablesWith(HIDDEN)).toEqual([])
+})
+
+/** So long the database is away in the next test. 30 seconds were tried by hand. */
+const AWAY_MS = Number(process.env.NEXGILE_TEST_AWAY_MS ?? 3000)
+// it starts the program anew, so it is the last
+test('the database is away in the middle of 20 letters: each goes out once with the right name, and whoever decides gets no signs in place of values', async () => {
+  const before = program.runtime.settings
+  await program.stop()
+  const target = new URL(t.env.DB_URL!)
+  const door = { host: target.hostname, port: Number(target.port) }
+  let proxy = startTcpProxy(door)
+  const url = Object.assign(new URL(t.env.DB_URL!), { host: `127.0.0.1:${proxy.port}` }).toString()
+  await start({ ...before, database: { url, ownerUrl: null, connections: 5 } })
+  const names = Array.from({ length: 20 }, (_, i) => `${['Magdalena', 'Oliver', 'Chiara', 'Tobias'][i % 4]} ${['Hollerbach', 'Whitcombe', 'Zimmermann', 'Kowalczyk', 'Steinbrück'][i % 5]}`)
+  const times = post.times
+  // four are ready for a yes, and the others are on their way when the line goes
+  const ready = await Promise.all(names.slice(0, 4).map((name, i) => written(`A-${i}`, letterOf(name))))
+  const started = Promise.all(
+    names.slice(4).map(async (name, i) => {
+      for (;;) {
+        const answer = await call(program, otto, 'POST', `${AREA}/workflows/reply/runs`, { input: { number: `A-${i + 4}`, letter: letterOf(name) } }, { 'idempotency-key': `away ${i}` }).catch(() => null)
+        if (answer && answer.status < 300) return answer.body.runId as string
+        if (answer) expect(answer.status).toBeGreaterThanOrEqual(500)
+        await Bun.sleep(100)
+      }
+    }),
+  )
+  await Bun.sleep(60)
+  const { port } = proxy
+  proxy.stop()
+  const seen = await Promise.all(ready.map(({ id }) => ask('GET', `/approvals/${id}`, undefined, lea)))
+  for (const { status } of seen) expect(status).toBeGreaterThanOrEqual(500)
+  await Bun.sleep(AWAY_MS)
+  proxy = startTcpProxy(door, port)
+  try {
+    const runs = [...ready.map(({ run }) => run), ...(await started)]
+    const open = new Set(runs)
+    await until(
+      'all letters are sent',
+      async () => {
+        const inbox = await ask('GET', '/inbox?limit=100', undefined, lea)
+        for (const { id } of (inbox.body.entries ?? []) as Array<{ id: string }>) {
+          const { status, body } = await ask('GET', `/approvals/${id}`, undefined, lea)
+          // letters of the tests above wait here too
+          if (status !== 200 || !String(body.input.number).startsWith('A-')) continue
+          expect(names).toContain(body.input.to)
+          await ask('POST', `/approvals/${id}/decide`, { answer: 'yes' }, lea)
+        }
+        for (const run of open) if ((await ask('GET', `/runs/${run}`)).body.state === 'done') open.delete(run)
+        return open.size === 0
+      },
+      60_000,
+    )
+    expect(names.map((_, i) => post.sent.get(`A-${i}`)?.to)).toEqual(names)
+    expect(post.times - times).toBe(names.length)
+    expect(await tablesWith(HIDDEN)).toEqual([])
+    await program.stop()
+  } finally {
+    proxy.stop()
+  }
+  await start(before)
+}, 150_000)

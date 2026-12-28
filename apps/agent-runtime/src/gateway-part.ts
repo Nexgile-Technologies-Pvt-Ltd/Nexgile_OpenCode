@@ -44,16 +44,17 @@ interface Base {
   aroundCalls?: GatewayParts['aroundCalls']
   personAccess: GatewayParts['personAccess']
   operators: GatewayParts['operators']
+  documents?: GatewayParts['documents']
   log: Log
   time: SharedTime
 }
 
-export async function createGateway({ settings, store, releases, record, approvals, content, stops, observations, connectors, trySystems, aroundCalls, personAccess, operators, log, time }: Base): Promise<GatewayInProgram> {
+export async function createGateway({ settings, store, releases, record, approvals, content, stops, observations, connectors, trySystems, aroundCalls, personAccess, operators, documents, log, time }: Base): Promise<GatewayInProgram> {
   const closing = new AbortController()
   const { clock } = time
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
-  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log }), personAccess, operators, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log }), personAccess, operators, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
   return { gateway, facts, ledger, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
 }
 

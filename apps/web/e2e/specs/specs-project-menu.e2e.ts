@@ -18,6 +18,7 @@ import { signedInRequestContext, signInAs, signInNew } from '../support/people.t
 import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
+import { holds, steady } from '../support/waits.ts'
 import { goToProjectTab, projectTabs } from './support/project-tabs.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -202,7 +203,7 @@ test('@speed another place stands within 200 ms when its data are there', async 
     }, id)
   // The code of each page comes with the first round
   for (const { id } of EIGHT) await change(id)
-  await page.waitForTimeout(500)
+  await steady(() => page.locator('[data-specs-skeleton]').count(), 500, { what: 'the parts that still load' })
   const took = []
   for (const { id } of [...EIGHT, ...EIGHT]) took.push(await change(id))
   console.log(`[shl-1] a place after its press: its name ${took.map(({ named }) => named).join(', ')} ms; all of it ${took.map(({ full }) => full).join(', ')} ms`)
@@ -565,7 +566,7 @@ test('the keys: only where nobody writes, within a moment, and off when the pers
   await page.keyboard.press('x')
   await page.keyboard.press('w')
   await page.keyboard.press('g')
-  await page.waitForTimeout(1_700)
+  await holds(() => page.url(), page.url(), 1_700, 'the address')
   await page.keyboard.press('w')
   await page.keyboard.press('Control+g')
   await page.keyboard.press('w')

@@ -5,6 +5,7 @@ import { Conversations, type ConversationsOptions, talksOf } from '@nexgile/agen
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { hasFeature } from './features.ts'
+import type { FileDesk } from './files-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { StartLine } from './starts-part.ts'
 import { type Going, letGoOn } from './runs/go-on.ts'
@@ -20,14 +21,15 @@ export interface ConversationsBase {
   workflows: Pick<Workflows, 'cancel'>
   line: StartLine
   clock: Clock
+  files: FileDesk
   /** There as soon as somebody asks for an answer once more. */
   runtime(): Runtime
 }
 
-export function createConversations({ settings, store, releases, content, engine, workflows, line, clock, runtime }: ConversationsBase): Conversations {
+export function createConversations({ settings, store, releases, content, engine, workflows, line, clock, files, runtime }: ConversationsBase): Conversations {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   return new Conversations({
-    store, releases, content, keys: settings.encryptionKeys, clock, engine, ...line,
+    store, releases, content, keys: settings.encryptionKeys, clock, engine, files, ...line,
     // an area that was closed keeps what it has until its time is over
     settingsOf: (id) => ({ releaseDays: areas.get(id)?.conversations.releaseDays ?? CONVERSATION_DAYS, recordDays: areas.get(id)?.recordDays ?? null }),
     cancel: (run) => workflows.cancel(run),
@@ -44,9 +46,9 @@ const WENT: Record<Going['kind'], Awaited<ReturnType<ConversationsOptions['goOn'
 }
 
 /** The same conversations for the chat programs of people. Where an area has none, nobody finds an agent there. */
-export function talksIn(settings: Pick<Settings, 'address' | 'areas'>, conversations: Conversations): Talks {
+export function talksIn(settings: Pick<Settings, 'address' | 'areas'>, conversations: Conversations, files: FileDesk): Talks {
   const { origin, path } = settings.address
-  const talks = talksOf({ conversations, linkTo: (area, id) => `${origin}${path}/areas/${encodeURIComponent(area)}/chat/${encodeURIComponent(id)}` })
+  const talks = talksOf({ conversations, files, linkTo: (area, id) => `${origin}${path}/areas/${encodeURIComponent(area)}/chat/${encodeURIComponent(id)}` })
   const isOn = (area: string): boolean => hasFeature(settings, area, 'chat')
   return {
     agents: (area, person) => (isOn(area) ? talks.agents(area, person) : Promise.resolve([])),

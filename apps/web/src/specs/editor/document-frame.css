@@ -388,7 +388,8 @@
   &[data-wide] { max-width: none; }
 }
 
-.document-frame[data-phone] .frame-column { padding-inline: 1.125rem; }
+.document-frame[data-phone] .frame-column { padding: .875rem 1.125rem 4rem; }
+.document-frame[data-phone] .frame-phases { border-block: 1px solid var(--border); border-block-end: 0; }
 
 /* Whoever types into it should know that it is only a suggestion, or why nothing happens */
 .frame-mode {

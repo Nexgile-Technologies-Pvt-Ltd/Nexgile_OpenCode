@@ -1,5 +1,5 @@
 /** The command `try-models`, against made-up vendors on this machine. */
-import { startVendors, type MadeUpVendors } from '@nexgile/agent-runtime/testing'
+import { startEmbeddingVendors, startVendors, type MadeUpVendors } from '@nexgile/agent-runtime/testing'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,13 +20,13 @@ afterAll(async () => {
 beforeEach(() => vendors.reset())
 
 const PRICES = 'prices: { input: "3.00", output: "15.00" }'
-async function tryModels(areas: string, env: Record<string, string> = { CLAUDE_KEY: 'MARKER-key' }): Promise<{ code: number; out: string[]; err: string[] }> {
+async function tryModels(areas: string, env: Record<string, string> = { CLAUDE_KEY: 'MARKER-key' }, connections = ''): Promise<{ code: number; out: string[]; err: string[] }> {
   const path = join(folder, 'runtime.yaml')
   const models = areas && `models:
   connections:
     claude: { kind: anthropic, address: '${vendors.address}', key: { env: CLAUDE_KEY } }
     own: { kind: openai-compatible, address: '${vendors.address}/v1', key: none }
-  areas:
+${connections}  areas:
 ${areas}`
   writeFileSync(path, SOUND + models)
   const [out, err]: [string[], string[]] = [[], []]
@@ -60,6 +60,25 @@ test('one that does not answer is told with its reason and without its key, and 
   expect(out[0]).toMatch(/^FAILED big on "claude" \(finance\.main\): .*\(not_allowed\)$/)
   expect(out[1]).toStartWith('ok     small on "own"')
   expect(out.join('\n')).not.toContain('MARKER')
+})
+
+test('a model for the search by meaning makes the vectors of two texts, and one without its files says which folder is empty', async () => {
+  const embeddings = startEmbeddingVendors()
+  try {
+    const { code, out } = await tryModels(`    finance:
+      embedding: { connection: vectors, model: text-embedding-3-small, dimensions: 512 }
+    sales:
+      embedding: { connection: here, model: granite-embedding-311m-multilingual-r2 }
+`, { CLAUDE_KEY: 'x', VECTORS_KEY: 'made-up-key' }, `    vectors: { kind: openai-compatible, address: '${embeddings.address}/v1', key: { env: VECTORS_KEY } }\n    here: { kind: on-this-machine, folder: ./no-files }\n`)
+    expect(code).toBe(1)
+    expect(out).toEqual([
+      expect.stringMatching(/^ok {5}text-embedding-3-small on "vectors" \(finance\.embedding\): makes vectors of 512 numbers\. A question and its answer in another language have the likeness 0\.\d\d\. \d+\.\d seconds, 7 tokens for one text$/),
+      'FAILED granite-embedding-311m-multilingual-r2 on "here" (sales.embedding): The files of the model "granite-embedding-311m-multilingual-r2" are not in the folder that the settings name. (not_there)',
+    ])
+    expect(embeddings.refused).toEqual([])
+  } finally {
+    await embeddings.close()
+  }
 })
 
 test('a key that is not there, and settings without a model', async () => {

@@ -55,6 +55,7 @@ const SourcesToCheckPage = lazy(() => import('./sources-to-check/SourcesToCheckP
 const ChangeRequestPage = lazy(() => import('./change-requests/ChangeRequestPage'))
 const ChangeRequestsPage = lazy(() => import('./change-requests/ChangeRequestsPage'))
 const StageListPage = lazy(() => import('./home/StageListPage'))
+const WaitsPage = lazy(() => import('./home/WaitsPage'))
 const RequirementsWithoutSourcePage = lazy(() => import('./without-source/RequirementsWithoutSourcePage'))
 const DemandsPage = lazy(() => import('./demands/DemandsPage'))
 const ReleaseComparePage = lazy(() => import('./releases/ReleaseComparePage'))
@@ -333,6 +334,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <RequirementsWithoutSourcePage key={`${route.key}/requirements-without-source`} projectKey={route.key} />
     case 'stageList':
       return <StageListPage key={`${route.key}/progress/${route.stage}`} projectKey={route.key} stage={route.stage} />
+    case 'waits':
+      return <WaitsPage key={`${route.key}/waits`} projectKey={route.key} />
     case 'openPoints':
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
     case 'oddities':

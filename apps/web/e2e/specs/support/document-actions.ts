@@ -165,4 +165,4 @@ export async function modesOffered(page: Page): Promise<string[]> {
 }
 
 /** What says that the document is approved and cannot be edited: a card in the panel on the new screens, a banner before. */
-export const approvedNotice = (page: Page): Locator => page.locator('[data-approved-banner], [data-document-alert="locked"] [data-alert-card] p')
+export const approvedNotice = (page: Page): Locator => page.locator('[data-approved-banner], [data-document-alert="locked"] [data-alert-card] p + p')

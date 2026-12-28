@@ -442,10 +442,12 @@ export const ProjectWait = z.discriminatedUnion('kind', [
     /** The first passage of it that is still there, for the way to it. */
     document: WaitDocument.nullable(),
     anchor: z.string().max(200).nullable(),
+    /** The comment that marks it there (DFT-2), while that is open. */
+    threadId: Id.nullable(),
     pullRequest: z.number().int().min(1).nullable(),
   }),
   z.strictObject({ ...WaitFields, kind: z.literal('suggestion'), document: WaitDocument, suggestionId: Id, pending: z.number().int().min(1) }),
-  z.strictObject({ ...WaitFields, kind: z.literal('status_proposal'), proposalId: Id, key: z.string().max(40), verdict: z.enum(['done', 'partial']), specId: Id.nullable() }),
+  z.strictObject({ ...WaitFields, kind: z.literal('status_proposal'), proposalId: Id, jobId: Id, key: z.string().max(40), verdict: z.enum(['done', 'partial']) }),
 ])
 export type ProjectWait = z.infer<typeof ProjectWait>
 

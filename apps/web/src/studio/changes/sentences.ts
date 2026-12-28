@@ -85,6 +85,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // words of the format
   ...all('action.effect', { as: v.word('effect') }),
   ...all('agent.mode', { as: v.word('mode') }),
+  ...all('call.by', { as: v.word('searchBy') }),
   ...all('call.change', { as: v.word('change') }),
   ...all('connection.access', { as: v.word('access') }),
   ...all('connection.kind', { as: v.word('connection') }),

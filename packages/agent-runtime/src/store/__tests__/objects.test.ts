@@ -11,7 +11,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { signedForS3 } from '../buckets.ts'
+import { signedForAws } from '../../http/aws.ts'
 import { AccessProblem, AzureObjects, FolderObjects, S3Objects, sha256, StoreError, type ObjectStore } from '../index.ts'
 import { fitsJsonb, keepValue, loadValue } from '../values.ts'
 
@@ -336,7 +336,7 @@ test('where a bucket is: Amazon by its region, a name with a dot in the path, an
 test("the signature is the one of Amazon's own examples", () => {
   // https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html, with the key that the page itself shows
   const sign = (path: string, more: { query?: Record<string, string>; headers?: Record<string, string> }) =>
-    signedForS3({ method: 'GET', host: 'examplebucket.s3.amazonaws.com', path, ...more }, { accessKeyId: 'AKIAIOSFODNN7EXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY' }, 'us-east-1', new Date('2013-05-24T00:00:00Z')).authorization!.split('Signature=')[1]
+    signedForAws({ method: 'GET', host: 'examplebucket.s3.amazonaws.com', path, ...more }, { accessKeyId: 'AKIAIOSFODNN7EXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY' }, { service: 's3', region: 'us-east-1', now: new Date('2013-05-24T00:00:00Z') }).authorization!.split('Signature=')[1]
   expect(sign('/test.txt', { headers: { range: 'bytes=0-9' } })).toBe('f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41')
   expect(sign('/', { query: { lifecycle: '' } })).toBe('fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543')
   expect(sign('/', { query: { prefix: 'J', 'max-keys': '2' } })).toBe('34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7')

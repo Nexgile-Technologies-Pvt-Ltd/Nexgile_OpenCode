@@ -7,6 +7,7 @@ import type { ActionRequest, Approvals, Clock, ContentChecks, JsonObject, Observ
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
+import type { ReleaseIndex } from '../search/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 
@@ -158,6 +159,8 @@ export interface GatewayParts {
   personAccess?: PeopleAccess
   /** Without them, no document is approved, so a search for a decision finds nothing that may be used. */
   pages?: ApprovedPages
+  /** The index over the documents of releases, for a search by meaning. Without it, their words are compared. */
+  documents?: ReleaseIndex
   /** Without them, what cannot be told after a restore is refused. */
   operators?: Operators
   /** Every run is a test, and somebody waits for its result: a connection that the settings lack is a failure at once. */

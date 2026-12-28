@@ -35,7 +35,7 @@ import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.t
 import { ATTACHMENT_LIMITS, AttachmentSummary } from './specs-attachments.ts'
 import { DIFFERENCE_STATES } from './specs-differences.ts'
 import { ThreadQuestion } from './specs-source-question.ts'
-import { SuggestionQuote, SuggestionRelativePosition, SuggestionSourceRef, SUGGESTION_KINDS, SUGGESTION_SOURCES } from './specs-suggestions.ts'
+import { OFFER_SIDES, SuggestionQuote, SuggestionRelativePosition, SuggestionSourceRef, SUGGESTION_KINDS, SUGGESTION_SOURCES } from './specs-suggestions.ts'
 
 export const COMMENT_SOURCES = SUGGESTION_SOURCES
 export type CommentSource = (typeof COMMENT_SOURCES)[number]
@@ -189,6 +189,23 @@ export const CommentPlace = z.discriminatedUnion('readable', [
 ])
 export type CommentPlace = z.infer<typeof CommentPlace>
 
+/**
+ * RVW-4: the suggestion that would settle a finding: it waits (`pending`), or it was accepted and settled it. Its ids are null when it is
+ * in a document that the reader may not open.
+ */
+export const CommentSuggestion = z.strictObject({
+  id: Id.nullable(),
+  documentId: Id.nullable(),
+  status: z.enum(['pending', 'accepted']),
+  /** Which of the two changes of the finding it is; null for one that an agent or a person wrote otherwise. */
+  side: z.enum(OFFER_SIDES).nullable(),
+  authorUserId: Id.nullable(),
+  authorName: z.string().max(200).nullable(),
+  /** It was accepted, and what it takes to undo it is known. */
+  canUndo: z.boolean(),
+})
+export type CommentSuggestion = z.infer<typeof CommentSuggestion>
+
 export const SpecComment = z.strictObject({
   id: Id,
   threadId: Id,
@@ -253,6 +270,8 @@ export const SpecCommentThread = z.strictObject({
   other: CommentPlace.nullable(),
   /** RVW-2: somebody resolved it as not a problem: the one of its comments that says why. */
   notAProblem: Id.nullable(),
+  /** RVW-4: the suggestion that waits for an open thread, or that settled a resolved one. */
+  suggestion: CommentSuggestion.nullable(),
   /** In the order they arrived. */
   comments: z.array(SpecComment).max(COMMENT_LIMITS.commentsPerThread),
 })

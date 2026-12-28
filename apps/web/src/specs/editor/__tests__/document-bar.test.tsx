@@ -43,6 +43,7 @@ const MODE_OF: Record<SpecsRole, SpecDocumentContext['mode']> = { owner: 'editin
 const CASES = SPEC_DOCUMENT_KINDS.flatMap((kind) => [
   ...SPECS_ROLES.map((role) => ({ who: role as string, ctx: ctx({ kind, specId: OF_A_SPEC.includes(kind) ? 's1' : null, name: kind === 'product' ? 'product' : null, allowed: ALLOWED[role], mode: MODE_OF[role] }) })),
   { who: 'reads', ctx: ctx({ kind, specId: OF_A_SPEC.includes(kind) ? 's1' : null, allowed: ALLOWED.owner, mode: 'viewing' }) },
+  { who: 'without agent', ctx: ctx({ kind, specId: OF_A_SPEC.includes(kind) ? 's1' : null, allowed: ALLOWED.owner, mode: 'editing', withoutAgent: true }) },
   { who: 'guest', ctx: ctx({ kind, specId: OF_A_SPEC.includes(kind) ? 's1' : null, allowed: ALLOWED.commenter, mode: 'suggesting', shared: true, guest: true }) },
 ])
 
@@ -87,6 +88,18 @@ describe('the actions of the app', () => {
 
   test('a guest may comment, and gets nothing of the project: no Share, no connections, no agent', () => {
     for (const shown of shownTo('guest')) expect({ ...shown, menu: shown.menu.filter((id) => id !== 'doc-files.download') }).toEqual({ kind: shown.kind, bar: [], menu: [], slash: [], selection: ['comments.new'], panel: [] })
+  })
+
+  test('where the organisation keeps the agent from its guests nothing asks it, and all else is there', () => {
+    const owner = shownTo('owner')
+    for (const [i, { kind, ...shown }] of shownTo('without agent').entries()) {
+      const { kind: same, ...all } = owner[i]!
+      expect(kind).toBe(same)
+      const lost = Object.fromEntries(Object.entries(all).map(([place, ids]) => [place, ids.filter((id) => !shown[place as DocumentActionPlace].includes(id))]))
+      expect(Object.values(lost).flat().filter((id) => !/^agent\.|^tests\.draft$/.test(id))).toEqual([])
+      expect(Object.values(shown).flat().filter((id) => id !== 'agent.chat' && /^agent\.|^tests\.draft$/.test(id))).toEqual([])
+      expect(lost.selection).toContain('agent.add-to-chat')
+    }
   })
 
   test('who writes the document may add to it, whoever may comment on it comments', () => {
@@ -155,7 +168,7 @@ describe('the menu', () => {
 
   test('in a group the lower number is first, the actions of the features come after, in the order they came', () => {
     const [work] = menuGroups([entry('feature', 'work'), entry('later', 'work', { order: 50 }), entry('first', 'work', { order: 10 }), entry('another', 'work')], String)
-    expect(work!.entries.map((one) => one.id)).toEqual(['first', 'later', 'feature', 'another'])
+    expect(work!.entries.map((one) => one && one.id)).toEqual(['first', 'later', 'feature', 'another'])
   })
 
   test('what a component gave is there until it goes; a press runs what it drew last', () => {

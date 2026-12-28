@@ -47,6 +47,7 @@ describe('matchSpecsRoute', () => {
     ['NEX/requirements-without-source/1', { page: 'notFound' }],
     // SHL-2: the lists that the numbers of the home count
     ['NEX/progress/requirements', { page: 'stageList', key: 'NEX', stage: 'requirements' }],
+    ['NEX/waits', { page: 'waits', key: 'NEX' }],
     ['NEX/progress/designs', { page: 'stageList', key: 'NEX', stage: 'designs' }],
     ['NEX/progress/tests', { page: 'stageList', key: 'NEX', stage: 'tests' }],
     ['NEX/progress', { page: 'notFound' }],

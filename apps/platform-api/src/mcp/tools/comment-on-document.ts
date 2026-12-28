@@ -17,7 +17,8 @@
  *
  * GRN-4.1: a finding that an open thread of the document already makes (`saysTheSame` of
  * `@nexgile/spec-model/skills/review`: the same kind, on the same passage) is not written again: the answer is that thread
- * with `existing: true`, and it does not count against the turn's comments. SYNC-2.2: nor is a disagreement of Requirements and design in step (a body that
+ * with `existing: true`, and it does not count against the turn's comments. RVW-4: where the change it offers does not fit
+ * the passage any more, it gets the one of this call. SYNC-2.2: nor is a disagreement of Requirements and design in step (a body that
  * starts with `Contradicts`, `Not designed` or `Goes beyond` and the requirement or criterion by number) that an open
  * thread on the passage raises with the same kind and number.
  */
@@ -95,6 +96,12 @@ export const commentOnDocumentTool = defineSpecsTool('comment_on_document', asyn
     return {
       result: { thread: { id: thread.id, url }, existing: true },
       text: `Nothing written: an open thread ${q ? 'on this passage' : 'on the whole document'} already makes this finding (the same kind): ${url}. Leave it to the people discussing it; do not write it again in other words.`,
+    }
+  }
+  if (thread.rewritten) {
+    return {
+      result: { thread: { id: thread.id, url } },
+      text: `An open thread on this passage already makes this finding, and the change it offered was for other words. It offers yours now, and nothing else of it is changed: ${url}.`,
     }
   }
   const kept = thread.membersOnly ? ' It is for members only: a guest may open this document and does not read it, until a member shows it to them.' : ''

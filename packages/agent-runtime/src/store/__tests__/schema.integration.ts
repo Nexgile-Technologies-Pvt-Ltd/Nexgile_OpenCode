@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { migrationStatus, readMigrationFiles, runMigrations } from '@nexgile/db/src/migrate.ts'
 import { checkExpandContract } from '@nexgile/db/src/migration-rules.ts'
-import { createTestDatabase, startTcpProxy, type TestDatabase } from '@nexgile/db/src/testing.ts'
+import { createTestDatabase, serverHasVector, startTcpProxy, type TestDatabase } from '@nexgile/db/src/testing.ts'
 import { withCredentials } from '@nexgile/db/src/url.ts'
 import upgrades from '../../../upgrades.json'
 import { FolderObjects, listAreas, migrateStore, needsOf, openStore, PROGRAM_ROLE, STORE_MIGRATIONS_DIR, StoreError, type StoreProblem } from '../index.ts'
@@ -29,6 +29,7 @@ async function problemOf(work: Promise<unknown>): Promise<StoreError> {
 }
 const codeOf = async (work: Promise<unknown>): Promise<StoreProblem> => (await problemOf(work)).code
 
+const hasVector = await serverHasVector()
 /** An empty database for one test. */
 async function withEmptyDatabase(work: (database: TestDatabase) => Promise<void>): Promise<void> {
   const database = await createTestDatabase({ migrate: false, report: false })
@@ -53,6 +54,24 @@ function newerMigrations(sql: string): string {
 }
 
 describe('the migration', () => {
+  test.skipIf(!hasVector)('makes the indexes over the vectors when pgvector is there, also when it came later, and once', () =>
+    withEmptyDatabase(async ({ url }) => {
+      const lines: string[] = []
+      const migrate = async (): Promise<string[]> => {
+        lines.length = 0
+        await migrateStore({ url, version: '1.0.0', report: (e) => lines.push(e.msg) })
+        return lines.filter((line) => line.includes('search_vectors') || line.includes('pgvector'))
+      }
+      expect(await migrate()).toHaveLength(1)
+      const sql = new SQL(url, { max: 1 })
+      await sql`create extension vector`
+      expect(await migrate()).toEqual(['made search_vectors_near_384, search_vectors_near_768, search_vectors_near_1024, search_vectors_near_1536, search_vectors_near_3072'])
+      expect(await migrate()).toEqual([])
+      await sql`drop index search_vectors_near_768`
+      expect(await migrate()).toEqual(['made search_vectors_near_768'])
+      await sql.close()
+    }))
+
   test('runs on an empty database, says so, and a second run changes nothing', () =>
     withEmptyDatabase(async ({ url }) => {
       const files = readMigrationFiles(STORE_MIGRATIONS_DIR).map((f) => f.file)
@@ -67,7 +86,7 @@ describe('the migration', () => {
       const before = await shape()
       lines.length = 0
       expect(await migrateStore({ url, version: '2.0.0', report: (e) => lines.push(e.msg) })).toEqual([])
-      expect(lines).toEqual(['nothing to apply'])
+      expect(lines).toEqual(['nothing to apply', expect.stringMatching(/^the Runtime searches by meaning without pgvector, .* \(docs\/agents\/search\.md\)$/)])
       expect(await shape()).toEqual(before)
       await sql.close()
 
@@ -332,8 +351,8 @@ describe('the rights of the program', () => {
       expect([table.name, table.first_key]).toEqual([table.name, table.name === 'areas' || table.name === 'stops' ? 'id' : 'area_id'])
     }
     // of a change of a setting only its seal, and of a proposal only what became of it: `no row is changed` in area-settings.integration.ts
-    expect(tables.filter((x) => !x.can_update).map((x) => x.name)).toEqual(['access_questions', 'agent_memory_entries', 'area_events', 'area_setting_proposals', 'area_settings', 'budget_calls', 'decisions', 'hidden_values', 'program_versions', 'question_files', 'record_list_runs', 'record_lists', 'recovery_questions', 'run_events', 'schema_migrations', 'unsent_events', 'worker_offers'])
-    expect(tables.filter((x) => x.can_delete).map((x) => x.name)).toEqual(['active_releases', 'agent_memories', 'agent_memory_entries', 'approved_pages', 'area_roles', 'budget_calls', 'budgets', 'channel_events', 'channel_messages', 'channel_offers', 'channel_people', 'channel_talks', 'chat_agents', 'connections', 'conversation_turns', 'conversations', 'encryption_keys', 'entry_facts', 'entry_findings', 'entry_states', 'event_waits', 'files', 'hidden_values', 'identities', 'identity_connections', 'notices', 'observations', 'person_access', 'question_files', 'receivers', 'releases', 'run_facts_left', 'run_tags', 'run_views', 'secrets', 'sign_ins', 'source_answers', 'source_looks', 'stopped_runs', 'studio_agent_days', 'studio_days', 'studio_link', 'tool_changes', 'trigger_events', 'troubles', 'unsent_events', 'worker_calls', 'worker_offers', 'workers', 'write_rights'])
+    expect(tables.filter((x) => !x.can_update).map((x) => x.name)).toEqual(['access_questions', 'agent_memory_entries', 'area_events', 'area_setting_proposals', 'area_settings', 'budget_calls', 'decisions', 'hidden_values', 'program_versions', 'question_files', 'record_list_runs', 'record_lists', 'recovery_questions', 'run_events', 'schema_migrations', 'search_parts', 'search_shelves', 'search_vectors', 'unsent_events', 'worker_offers'])
+    expect(tables.filter((x) => x.can_delete).map((x) => x.name)).toEqual(['active_releases', 'agent_memories', 'agent_memory_entries', 'approved_pages', 'area_roles', 'budget_calls', 'budgets', 'channel_events', 'channel_messages', 'channel_offers', 'channel_people', 'channel_talks', 'chat_agents', 'connections', 'conversation_turns', 'conversations', 'encryption_keys', 'entry_facts', 'entry_findings', 'entry_states', 'event_waits', 'files', 'hidden_values', 'identities', 'identity_connections', 'notices', 'observations', 'person_access', 'question_files', 'receivers', 'releases', 'run_facts_left', 'run_tags', 'run_views', 'search_documents', 'search_models', 'search_parts', 'search_shelves', 'search_vectors', 'search_work', 'secrets', 'sign_ins', 'source_answers', 'source_looks', 'stopped_runs', 'studio_agent_days', 'studio_days', 'studio_link', 'tool_changes', 'trigger_events', 'troubles', 'unsent_events', 'worker_calls', 'worker_offers', 'workers', 'write_rights'])
     expect(tables.filter((x) => x.can_truncate)).toEqual([])
     // a foreign key to a row of an area holds the area, so that it cannot point into another one
     const keys = (await owner`

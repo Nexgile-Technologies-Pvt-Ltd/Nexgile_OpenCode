@@ -50,6 +50,12 @@ So a case took 3.2 seconds, and nearly all of it was the model. Your cases have 
 
 After each run, a program put what the Runtime said about each case beside the books of the finance system. In all runs on this page, no payment was lost, none was made twice, and no case stayed open.
 
+## The search by meaning
+
+With the [model on this machine](search.md#the-model-on-this-machine), a container needs 3 GiB in place of 1 GiB. Its processes have the lowest priority of the system, so agents do not become slower, and one processor reads about 250 pages of documents in six minutes. With a model of a vendor, a container needs nothing more.
+
+In the database, a part of a document with 200 words takes about 8 kB, with its vector of 384 numbers and all indexes.
+
 ## A package or a document that needs much memory
 
 The Runtime reads the text of a [document](knowledge.md) and [checks and reads a package](releases.md#how-long-the-check-may-take) in a process of its own. Such a process lives in the same container and shares its memory. Most need less than 250 MB. A document may take up to 768 MB, and up to three are read at the same time. The check of a package may take up to 1 GB: one of 13 MB needs about 550 MB, and the largest that there can be 700 MB. The comparison of two releases for a page of the Console may take up to 1.5 GB, one at a time.

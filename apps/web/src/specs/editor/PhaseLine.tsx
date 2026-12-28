@@ -6,8 +6,10 @@
  * An API contract is approved with the design of its spec, so its page says Design / orders.yaml. The way to a contract, and to
  * Build, is an entry of the menu and a link in the panel: there is room for a few controls over the text, and no more.
  */
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { ShellLink } from '../components/parts'
 
 export interface Phase {
@@ -24,11 +26,22 @@ export interface Phase {
   data?: Readonly<Record<`data-${string}`, string>>
 }
 
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
 export function PhaseLine({ phases }: { phases: readonly Phase[] }) {
   const { t } = useTranslation()
+  const line = useRef<HTMLElement>(null)
+  const current = phases.find((phase) => phase.isCurrent)?.id
+  // What was pressed, a link here or an entry of the menu, may be gone when its document is open: the word gets the focus then
+  const before = useRef(current)
+  useBeforePaint(() => {
+    if (before.current === current) return
+    before.current = current
+    if (isFocusLost()) line.current?.querySelector<HTMLElement>('[aria-current]')?.focus({ preventScroll: true })
+  }, [current])
   if (phases.length === 0) return null
   return (
-    <nav aria-label={t('specs.approvals.stepsLabel')} data-phase-line="">
+    <nav ref={line} aria-label={t('specs.approvals.stepsLabel')} data-phase-line="">
       <ol>
         {phases.map(({ id, name, href, isCurrent, isDone, title, isPart, data }) => {
           const words = (
@@ -40,7 +53,7 @@ export function PhaseLine({ phases }: { phases: readonly Phase[] }) {
           )
           return (
             <li key={id} data-phase={id} data-done={isDone ? '' : undefined} data-part={isPart ? '' : undefined}>
-              {isCurrent ? <span aria-current="page" dir="auto" title={title} {...data}>{words}</span> : <ShellLink href={href} title={title} {...data}>{words}</ShellLink>}
+              {isCurrent ? <span aria-current="page" tabIndex={-1} dir="auto" title={title} {...data}>{words}</span> : <ShellLink href={href} title={title} {...data}>{words}</ShellLink>}
             </li>
           )
         })}

@@ -26,11 +26,12 @@ export interface SettingsColumn<T> {
   header: ReactNode
   cell(row: T): ReactNode
   /**
-   * The header and cells of this column hide below 768 px (`true`), 1024 px (`lg`) or 1280 px (`xl`). Hide a column
+   * The header and cells of this column hide below 768 px (`true`), 1024 px (`lg`) or 1280 px (`xl`) of the window, or
+   * where the table itself has less than 672 px (`table`): for a table beside a panel that opens and closes. Hide a column
    * with this, not with `className`: that is on the cells alone, and a screen reader would still read out the header
    * of a column without cells.
    */
-  wideOnly?: boolean | 'lg' | 'xl'
+  wideOnly?: boolean | 'lg' | 'xl' | 'table'
   /** On the cells, not on the header. */
   className?: string
 }
@@ -38,6 +39,7 @@ export interface SettingsColumn<T> {
 /** `!`: the pages that lay a row out as a grid on narrow screens set the cells' display too. */
 function hiddenBelow(wideOnly: SettingsColumn<unknown>['wideOnly']): string {
   if (!wideOnly) return ''
+  if (wideOnly === 'table') return '@max-2xl:!hidden'
   return wideOnly === 'xl' ? 'max-xl:!hidden' : wideOnly === 'lg' ? 'max-lg:!hidden' : 'max-md:!hidden'
 }
 
@@ -128,7 +130,7 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
   }, [])
 
   return (
-    <div className={`flex min-w-0 flex-col ${filter ? 'gap-3' : 'gap-2'} ${className}`} data-settings-table={name}>
+    <div className={`flex min-w-0 flex-col ${filter ? 'gap-3' : 'gap-2'} ${columns.some((c) => c.wideOnly === 'table') ? '@container' : ''} ${className}`} data-settings-table={name}>
       {filter && (isSearching || (snapshot.status === 'ready' && snapshot.items.length > 0)) && (
         <ListSearch label={filter.label} value={text} onChange={(next) => { setText(next); filter.onSearch?.(next) }} />
       )}

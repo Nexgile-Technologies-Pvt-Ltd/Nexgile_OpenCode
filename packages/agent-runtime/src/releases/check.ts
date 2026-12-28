@@ -5,7 +5,7 @@
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, Read } from '@nexgile/agent-spec/schema'
 import { agentProblem } from '../agent-step/index.ts'
 import { CannotRun, checkedWorkflow } from '../interpreter/index.ts'
 import type { ReleaseProblem } from './types.ts'
@@ -46,3 +46,16 @@ export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: strin
   const reserves = [...needed].flatMap((role) => pkg.models?.models[role]?.reserve ?? []).filter((role) => !needed.has(role))
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }
+
+/**
+ * The parts of the Runtime that a package uses and that an area can have switched off, by their names in the settings (`areas.<id>.features`).
+ * Such a release can be installed, and is not activated before they are on. A new part adds its line here.
+ */
+const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = {
+  // its reads compare what the question means, and not only its words
+  knowledge: ({ reads }) => Object.values(reads).some(isByMeaning),
+}
+export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))
+
+/** Whether this read asks the index of the documents (docs/agents/search.md). */
+export const isByMeaning = ({ call }: Pick<Read, 'call'>): boolean => 'search' in call && call.by !== undefined && call.by !== 'words'

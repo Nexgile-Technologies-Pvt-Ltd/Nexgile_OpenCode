@@ -16,7 +16,10 @@ export function checkDocuments(known: Known, add: Add): void {
       fix: `Write "access: itself" ${HERE}.`,
     })
   }
-  for (const read of Object.values(known.pkg.reads)) checkOwn(known, read, add)
+  for (const read of Object.values(known.pkg.reads)) {
+    checkOwn(known, read, add)
+    checkWay(known, read, add)
+  }
   for (const test of Object.values(known.pkg.tests)) checkTest(known, test, add)
   for (const workflow of Object.values(known.pkg.workflows)) checkSteps(known, filePath('workflows', workflow.id), known.stepsOf(workflow), add)
 }
@@ -57,6 +60,18 @@ function checkOwn(known: Known, read: Read, add: Add): void {
       fix: `Write "use: explain" ${HERE}, and put what decides into a rule of the business map. Or search in a document system in which each document has an owner.`,
     })
   }
+}
+
+/** The meaning is compared in the index of the Runtime, and only the documents of the package are in there. Another system searches in its own way. */
+function checkWay(known: Known, { id, connection, call }: Read, add: Add): void {
+  if (!('search' in call) || call.by === undefined) return
+  const connections = known.pkg.connections?.connections ?? {}
+  if (!Object.hasOwn(connections, connection) || leadsToOwn(known, connection)) return
+  add({
+    code: 'WRONG_CONNECTION', file: filePath('reads', id), path: ['call', 'by'],
+    message: `The read "${id}" says how the question is compared ("by: ${call.by}"), and the connection "${connection}" leads to a system that searches in its own way.`,
+    fix: `Take out "by" ${HERE}. Or put the documents into this package, under documents/.`,
+  })
 }
 
 function checkAgent(known: Known, agent: Agent, add: Add): void {

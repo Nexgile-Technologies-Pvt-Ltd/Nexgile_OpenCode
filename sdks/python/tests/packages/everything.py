@@ -160,7 +160,8 @@ by_query = read(
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 by_own_documents = read(
-    "by-own-documents", title="By the documents of the package", connection=papers, call=call.search(lambda c: c.input.question, limit=5),
+    "by-own-documents", title="By the documents of the package", connection=papers,
+    call=call.search(lambda c: c.input.question, by="both", limit=5),
     input={"question": data.text(optional=True)}, output=data.list(data.text()),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip

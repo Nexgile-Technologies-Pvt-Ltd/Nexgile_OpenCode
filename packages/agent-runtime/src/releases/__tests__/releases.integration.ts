@@ -4,8 +4,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { TrustedKey } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { activateRelease, deactivateRelease, sha256, getActiveRelease, getRelease, listAreaEvents, listOpenStops, listReleases, listTroubles, putConnection, releaseForNewRun, releaseSpace, StoreError, type AreaTx } from '../../store/index.ts'
+import { activateRelease, deactivateRelease, sha256, getActiveRelease, getRelease, listAreaEvents, listOpenStops, listReleases, listReleasesToSearch, listTroubles, moveRun, putConnection, releaseForNewRun, releaseSpace, StoreError, takeShelf, type AreaTx } from '../../store/index.ts'
 import { addTestRun, createTestStore, openConnections, type TestStore } from '../../store/testing/index.ts'
+import { handbookFiles } from '../../testing/handbook.ts'
 import { CannotRun } from '../../interpreter/index.ts'
 import { setStopIn } from '../../stops/index.ts'
 import { type InstallResult, StoredReleases, type ReleasesOptions } from '../index.ts'
@@ -64,7 +65,7 @@ describe('install', () => {
     expect(release).toMatchObject({ package: 'refund', version: '1.0.0', state: 'installed', signer: 'Finance', installedBy: 'mia', installedAt: NOW, needsConnections: ['ledgerly'], archive: { digest: sha256(archive), size: archive.length } })
     expect(release.keyIds).toHaveLength(1)
     expect(isNew).toBe(true)
-    expect(missing).toEqual({ connections: ['ledgerly'], models: [], reserves: [], access: NO_ACCESS })
+    expect(missing).toEqual({ connections: ['ledgerly'], models: [], reserves: [], access: NO_ACCESS, features: [] })
     expect(await activeId()).toBeNull()
     expect(await events()).toEqual([
       { type: 'release.installed', actor: MIA, details: { releaseId: release.id, package: 'refund', version: '1.0.0', digest: release.digest, signer: 'Finance', keyIds: [...release.keyIds], releasedBy: 'person:mia@acme.test', from: 'upload' } },
@@ -186,7 +187,7 @@ describe('activate', () => {
     await inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'sql', settings: {}, by: 'mia', at: NOW }))
     const without = releasesWith([key.trust], { models: () => ({}), dollarsFor: () => null })
     expect(await lacking(releasesWith([key.trust], { dollarsFor: () => '1.10' }))).toMatchObject([{ rates: [] }])
-    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], reserves: ['reserve'], access: NO_ACCESS, rates: ['EUR'] }])
+    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], reserves: ['reserve'], access: NO_ACCESS, features: [], rates: ['EUR'] }])
     // a case that is open holds its old version in use. The one that nobody has activated lacks nothing for anybody
     await addTestRun(t.store, area, { releaseId: old.id })
     expect((await lacking(without)).map(({ id }) => id)).toEqual([now.id, old.id])
@@ -195,6 +196,55 @@ describe('activate', () => {
     expect((await troubles()).sort((a, b) => (a.version! < b.version! ? -1 : 1))).toEqual([{ version: '1.0.0', message: says('1.0.0'), times: 2 }, { version: '1.1.0', message: says('1.1.0'), times: 4 }])
     await connect()
     expect(await lacking()).toEqual([])
+  })
+
+  test('names a part of the Runtime that it uses and that is switched off, and is not activated until it is on (#1994)', async () => {
+    const heard: string[] = []
+    const withParts = (features: string[]) => releasesWith([key.trust], { features: () => features, onChange: (areaId) => heard.push(areaId) })
+    const [off, on] = [withParts(['chat']), withParts(['chat', 'knowledge'])]
+    const versions = async (into: StoredReleases, version: string, by: 'words' | 'both') => installed(await testRelease(key, { files: handbookFiles({ by }), version }), into)
+    const words = await versions(off, '1.0.0', 'words')
+    expect(words.missing?.features).toEqual([])
+    expect((await off.activate({ areaId: area, releaseId: words.release.id, ...by })).kind).toBe('active')
+    const both = await versions(off, '1.1.0', 'both')
+    expect(both.missing?.features).toEqual(['knowledge'])
+    expect(await off.activate({ areaId: area, releaseId: both.release.id, ...by })).toEqual({
+      kind: 'refused', reason: 'missing_features', names: ['knowledge'],
+      message: 'This release uses the part "knowledge" of the Runtime, and it is switched off in this area. Whoever runs the Runtime writes "features: [knowledge]" to the area in its settings.',
+    })
+    const active = async () => (await inArea((tx) => getActiveRelease(tx, 'handbook')))?.releaseId
+    expect(await active()).toBe(words.release.id)
+    expect((await on.activate({ areaId: area, releaseId: both.release.id, ...by })).kind).toBe('active')
+    // whoever makes the index hears of each release that is new and of each that is active now
+    expect(heard).toEqual([area, area, area, area])
+
+    // switched off later, it goes on, and the operators hear of it
+    const troubles = async () => (await inArea((tx) => listTroubles(tx))).filter(({ code }) => code === 'release.lacks').map(({ message }) => message)
+    expect((await off.lookAtNeeds(area)).map(({ missing }) => missing.features)).toEqual([['knowledge']])
+    expect(await troubles()).toEqual([expect.stringContaining('handbook 1.1.0 uses what is switched off in this area: "knowledge".')])
+    expect(await on.lookAtNeeds(area)).toEqual([])
+    // a Runtime that knows of no switches, as in the kits, refuses nothing
+    expect((await releases.missing(area, both.release.digest))?.features).toEqual([])
+  })
+
+  test('of the releases whose documents are searched, the newest three, the active one and those with open runs are kept ready', async () => {
+    const versions: string[] = []
+    for (let n = 1; n <= 6; n++) versions.push((await installed(await testRelease(key, { files: handbookFiles(), version: `1.0.${n}` }))).release.id)
+    const toSearch = async () => (await inArea((tx) => listReleasesToSearch(tx))).map(({ version }) => version).sort()
+    expect(await toSearch()).toEqual(['1.0.4', '1.0.5', '1.0.6'])
+    expect((await releases.activate({ areaId: area, releaseId: versions[0]!, ...by })).kind).toBe('active')
+    const run = await addTestRun(t.store, area, { releaseId: versions[1]! })
+    expect(await toSearch()).toEqual(['1.0.1', '1.0.2', '1.0.4', '1.0.5', '1.0.6'])
+    await inArea((tx) => moveRun(tx, run, { from: ['running'], to: 'done', at: NOW }))
+    expect(await toSearch()).toEqual(['1.0.1', '1.0.4', '1.0.5', '1.0.6'])
+
+    // its index goes in the step that deletes the release, and that of another one stays
+    const digest = async (n: number) => (await inArea((tx) => getRelease(tx, versions[n]!)))!.digest
+    const [gone, stays] = [await digest(5), await digest(4)]
+    const has = async (owner: string) => (await inArea((tx) => takeShelf(tx, 'release', owner))) !== null
+    for (const owner of [gone, stays]) await inArea((tx) => takeShelf(tx, 'release', owner, { id: Bun.randomUUIDv7(), at: NOW }))
+    await releases.remove({ areaId: area, releaseId: versions[5]!, ...by })
+    expect([await has(gone), await has(stays)]).toEqual([false, true])
   })
 
   test('says who of it may not use a system yet, until an administrator gives the access. An area for tests needs none', async () => {

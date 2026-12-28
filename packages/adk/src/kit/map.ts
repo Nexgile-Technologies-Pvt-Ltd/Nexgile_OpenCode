@@ -31,7 +31,7 @@ export const MAP_FIELDS = {
   tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'behind'],
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
-  searchCall: ['search', 'limit'],
+  searchCall: ['search', 'by', 'limit'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
   recordCall: ['table', 'change', 'record', 'values'],
 } as const
@@ -182,6 +182,11 @@ interface QueryCall {
 interface SearchCall {
   /** What is searched: a text, or a field of the input. */
   search: string | AnyExpr
+  /**
+   * What of the question is compared with the documents of the package. 'words', when nothing is written: the words. 'meaning': what it says,
+   * also in other words and in another language. 'both': what stands high in one of the two comes first.
+   */
+  by?: 'words' | 'meaning' | 'both'
   /** The most parts of documents. */
   limit: number
 }
@@ -235,7 +240,7 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
     return said({ table: call.table, columns: call.columns, where, person: call.person, order: call.order, limit: call.limit, behind: call.behind })
   }
   if ('query' in call) return only(call, 'A call with "query"', MAP_FIELDS.queryCall) ?? said({ query: call.query, person: call.person, limit: call.limit, behind: call.behind })
-  if ('search' in call) return only(call, 'A call with "search"', MAP_FIELDS.searchCall) ?? { search: templateText(call.search, 'call.search'), limit: call.limit }
+  if ('search' in call) return only(call, 'A call with "search"', MAP_FIELDS.searchCall) ?? said({ search: templateText(call.search, 'call.search'), by: call.by, limit: call.limit })
   if ('facts' in call) {
     only(call, 'A call with "facts"', MAP_FIELDS.factsCall)
     return said({ facts: templateText(call.facts, 'call.facts'), to: call.to === undefined ? undefined : templateText(call.to, 'call.to'), steps: call.steps, limit: call.limit })
