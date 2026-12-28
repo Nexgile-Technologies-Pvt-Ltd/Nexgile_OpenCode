@@ -145,6 +145,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const seen = new Set<string>()
     const all: Json[] = []
     const notes = new Set<string>()
+    const pages = Math.min(MOST_PAGES, next && 'pages' in next && next.pages !== undefined ? next.pages : MOST_PAGES)
     let first: Date | null = null
     let at: PageAsk | { link: string } = {}
     for (let page = 1; ; page++) {
@@ -161,7 +162,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       const name = JSON.stringify(then)
       if (seen.has(name)) throw new CallFailure('unusable', 'bad_answer', `${system.name} gives the same page of the list again and again.`)
       seen.add(name)
-      if (page === MOST_PAGES) return { entries: all, at: first, notes: [...notes, `Only the first ${MOST_PAGES} pages of the list were read.`], more: true }
+      if (page === pages) return { entries: all, at: first, notes: [...notes, pages === MOST_PAGES ? `Only the first ${pages} pages of the list were read.` : `${system.name} gives no more than the first ${all.length} entries of a list. Look for less at once to see the others.`], more: true }
       at = then
     }
   }

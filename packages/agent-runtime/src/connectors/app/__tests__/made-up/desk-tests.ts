@@ -52,6 +52,8 @@ export interface DeskSystem {
   inside: (state: any) => string[]
   /** Fields of the company in what `read` gives: those that are there with their values, and one that this account cannot see. */
   own: { fields: OwnFields; values: JsonObject; group: string; hidden?: string }
+  /** Whether the system can look for this text at all. One that it cannot look for is refused, and nothing is asked. */
+  takesInSearch?: (words: string) => boolean
   /** Texts that a search could take for a command, and that stand in no record. */
   tricky?: readonly string[]
 }
@@ -158,7 +160,10 @@ export function deskTests(system: DeskSystem): void {
         time = new Date(time.getTime() + 1_000)
         return { words, found: ((await good(system.find(words))).output as JsonObject[]).map(system.named) }
       }
-      for (const title of titles) expect(await found(title)).toEqual({ words: title, found: [title] })
+      for (const title of titles) {
+        if (system.takesInSearch?.(title) ?? true) expect(await found(title)).toEqual({ words: title, found: [title] })
+        else expect(await ask(system.find(title))).toMatchObject({ kind: 'refused', code: 'bad_input' })
+      }
       for (const words of system.tricky ?? []) expect(await found(words)).toEqual({ words, found: [] })
     }, 20_000)
   })

@@ -39,7 +39,7 @@ const ActionExampleSchema = z.strictObject({
   /** For a function in `code`, which asks more than once: what it sends after the first request, and what comes back. */
   then: z.array(AskedSchema).min(1).optional(),
   /** For `repeat: look`: what the system answers when it is asked for our mark. A function in `code` can ask more than once: `then`. */
-  look: z.strictObject({ request: SentSchema, answer: wire, then: z.array(AskedSchema).min(1).optional(), output: JsonSchema }).optional(),
+  look: z.strictObject({ request: SentSchema, /** 404 for what a deletion took away. */ status: z.union([z.literal(200), z.literal(404)]).optional(), answer: wire.optional(), then: z.array(AskedSchema).min(1).optional(), output: JsonSchema }).optional(),
 })
 export type ActionExample = z.infer<typeof ActionExampleSchema>
 
@@ -60,6 +60,8 @@ export const ExamplesSchema = z.strictObject({
       kind: line,
       asks: z.array(AskedSchema).min(1),
       gives: z.array(z.record(z.string(), wire)).min(1),
+      /** The same questions for other kinds, for the actions that write or read their fields. */
+      others: z.array(AskedSchema).optional(),
     })
     .optional(),
   account: z.strictObject({ request: SentSchema, answer: wire, name: line, id: line }),

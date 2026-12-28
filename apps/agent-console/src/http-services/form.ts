@@ -39,7 +39,7 @@ export interface Draft {
 
 /** Every way that has a name of its own in the settings, except these two: Entra is OAuth where only the tenant is asked, and a certificate can say alone who asks. */
 export const [ENTRA, CERTIFICATE] = ['entra', 'certificate']
-const IN_ORDER = ['basic', ENTRA, CERTIFICATE, 'signed_token', 'aws', 'bearer', 'header', 'oauth', 'person', 'signed_body', 'soap_header', 'none']
+const IN_ORDER = ['basic', ENTRA, CERTIFICATE, 'signed_token', 'aws', 'bearer', 'header', 'key_as_user', 'oauth', 'person', 'signed_body', 'soap_header', 'none']
 /** Beside every way, and asked there. */
 export const SHOWS_CERTIFICATE = 'client_certificate'
 export const YES = 'yes'

@@ -609,6 +609,34 @@ It follows these documents, read on 2026-12-28: [developers.hubspot.com/docs/api
 | `POST /_dev/hubspot/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/hubspot/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### Freshdesk: tickets, answers, notes and customers
+
+`freshdesk`, at `/acme.freshdesk.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A key that is unknown or was taken back | 401 invalid_credentials | [developers.freshdesk.com](https://developers.freshdesk.com/api/#authentication) |
+| A change by somebody whose role lets them only read | 403 access_denied | [developers.freshdesk.com](https://developers.freshdesk.com/api/#error) |
+| A field that is missing or that nobody knows, a choice that it does not have, a text in a field for numbers | 400, with the field and a code | [developers.freshdesk.com](https://developers.freshdesk.com/api/#error) |
+| A second customer with the same mail address, or a second company with the same name | 409 duplicate_value | [developers.freshdesk.com](https://developers.freshdesk.com/api/#error) |
+| A record that is not there | 404, without a word | [developers.freshdesk.com](https://developers.freshdesk.com/api/#error) |
+| A question without its two double quotes, or page 11 of the search | 400 invalid_value | [developers.freshdesk.com](https://developers.freshdesk.com/api/#filter_tickets) |
+| A search for something that is less than three minutes old | 200, without it | [developers.freshdesk.com](https://developers.freshdesk.com/api/#filter_tickets) |
+| A list of tickets without "updated_since" | 200, only with those of the last 30 days | [developers.freshdesk.com](https://developers.freshdesk.com/api/#list_all_tickets) |
+| More than 400 calls in a minute. "include" counts as two more | 429 with Retry-After | [developers.freshdesk.com](https://developers.freshdesk.com/api/#ratelimit) |
+
+It does not play: the other hosts: only the site "acme" is there; files, products, watchers, forwarded and merged tickets, time entries, archived tickets and views; the ids of a customer beside mail, phone and mobile phone; what its automations send: they sign nothing; the mail that Freshdesk itself sends about a new ticket; the smaller limits for new tickets and for lists.
+
+It follows these documents, read on 2026-12-28: [developers.freshdesk.com/api](https://developers.freshdesk.com/api/), [developers.freshdesk.com/api/#authentication](https://developers.freshdesk.com/api/#authentication), [developers.freshdesk.com/api/#error](https://developers.freshdesk.com/api/#error), [developers.freshdesk.com/api/#ratelimit](https://developers.freshdesk.com/api/#ratelimit), [developers.freshdesk.com/api/#tickets](https://developers.freshdesk.com/api/#tickets), [developers.freshdesk.com/api/#filter_tickets](https://developers.freshdesk.com/api/#filter_tickets), [developers.freshdesk.com/api/#conversations](https://developers.freshdesk.com/api/#conversations), [developers.freshdesk.com/api/#ticket-fields](https://developers.freshdesk.com/api/#ticket-fields), [developers.freshdesk.com/api/#contacts](https://developers.freshdesk.com/api/#contacts), [developers.freshdesk.com/api/#companies](https://developers.freshdesk.com/api/#companies), [developers.freshdesk.com/api/#canned-responses](https://developers.freshdesk.com/api/#canned-responses), [developers.freshdesk.com/api/#solutions](https://developers.freshdesk.com/api/#solutions).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/freshdesk/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one |
+| `POST /_dev/freshdesk/change` | { "person": "mia", "ticket": "<number or subject>", "status"?: "Resolved", "priority"?: 1, "answer"?: "…", "note"?: "…" }: a colleague works in Freshdesk |
+| `POST /_dev/freshdesk/mark` | { "there": false }: whether an administrator has made the ticket field nexgile_attempt |
+| `POST /_dev/freshdesk/role` | { "person": "mia", "only_reads": true }: whether the role of this person lets them only read |
+| `POST /_dev/freshdesk/revoke` | { "person": "mia" }: the person takes their key back |
+
 <!-- end of services -->
 
 ## What this does not prove

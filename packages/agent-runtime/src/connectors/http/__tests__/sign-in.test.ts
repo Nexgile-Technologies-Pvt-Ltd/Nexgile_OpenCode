@@ -24,12 +24,16 @@ describe('the sign-in of a connection', () => {
       ['bearer', 'authorization', 'Bearer s3cret-key'],
       [{ header: 'X-Api-Key' }, 'x-api-key', 's3cret-key'],
       [{ basic: { user: 'clerk' } }, 'authorization', basic('clerk:s3cret-key')],
+      ['key_as_user', 'authorization', basic('s3cret-key:X')],
     ]
     for (const [sign_in, name, value] of cases) {
       const { connector } = connected({ url: server.url, sign_in }, 's3cret-key')
       expect(await connector.read(callOf({ ...GET, headers: { 'X-Api-Key': 'from the package' } }))).toMatchObject({ kind: 'done' })
       expect(server.seen.pop()!.headers[name]).toBe(value)
     }
+    // the end of the name is the first ":", so another secret would arrive
+    expect(await connected({ url: server.url, sign_in: 'key_as_user' }, 'a:b').connector.read(callOf(GET))).toMatchObject({ kind: 'not_sent', code: 'bad_secret' })
+    expect(server.seen).toEqual([])
     expect(await connected({ url: server.url }, 'not needed').connector.read(callOf(GET))).toMatchObject({ kind: 'done' })
     expect(JSON.stringify(server.seen)).not.toContain('not needed')
   })
@@ -92,12 +96,12 @@ describe('the sign-in of a connection', () => {
     const tokens = await wire(() => answer(200, '{"access_token":"made-up-token-1","token_type":"Bearer"}'))
     // the name before the password moves every sign of the coded text
     for (const user of ['clerk', 'clerks', 'the clerk']) {
-      for (const sign_in of ['bearer', { header: 'X-Api-Key' }, { basic: { user } }, SIGN_INS.oauth.sign_in(tokens.url)] as HttpSettings['sign_in'][]) {
+      for (const sign_in of ['bearer', { header: 'X-Api-Key' }, { basic: { user } }, 'key_as_user', SIGN_INS.oauth.sign_in(tokens.url)] as HttpSettings['sign_in'][]) {
         const outcome = await connected({ url: server.url, sign_in }, secret).connector.read(callOf(GET))
         expect(outcome.kind).toBe('done')
         const told = JSON.stringify(outcome)
         for (const [, coded = ''] of told.matchAll(/([A-Za-z0-9+/]{20,})/g)) expect(Buffer.from(coded, 'base64').toString('latin1')).not.toMatch(/word|token-1/)
-        for (const form of [secret, encodeURIComponent(secret), basic(`${user}:${secret}`).slice(6), 'made-up-token-1']) expect(told).not.toContain(form)
+        for (const form of [secret, encodeURIComponent(secret), basic(`${user}:${secret}`).slice(6), basic(`${secret}:X`).slice(6), 'made-up-token-1']) expect(told).not.toContain(form)
       }
     }
   })
@@ -277,6 +281,8 @@ test('the settings of a connection say what is wrong with them', () => {
     [{ url, sign_in: 'digest' }, '"sign_in": Say how the Runtime signs in'],
     [{ url, sign_in: { header: 'Content-Type' } }, '"sign_in.header": This header belongs to the call.'],
     [{ url, sign_in: { basic: { user: 'a:b' } } }, '"sign_in.basic.user": A name with ":" cannot be sent.'],
+    [{ url, sign_in: 'key_as_password' }, '"sign_in'],
+    [{ url, sign_in: { key_as_user: { user: 'a' } } }, '"sign_in'],
     [{ url, sign_in: { oauth: { token_url: 'http://login.example.com/token', client_id: 'x' } } }, '"sign_in.oauth.token_url": This address is not encrypted.'],
     [{ url, sign_in: 'none', at_once: 0 }, '"at_once": '],
     [{ url, sign_in: 'none', password: 'x' }, 'Unrecognized key'],

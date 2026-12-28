@@ -1,0 +1,278 @@
+# What Freshdesk gets and what it answers, in the form of its documents. People, companies and numbers are made up.
+settings: { site: acme }
+account:
+  request: { method: GET, path: /agents/me }
+  answer: { available: true, occasional: false, signature: null, group_ids: [], role_ids: [], id: 205977573, ticket_scope: 1, created_at: "2026-01-05T08:00:00Z", updated_at: "2026-01-05T08:00:00Z", available_since: null, type: support_agent, contact: { active: true, email: member@acme.test, job_title: null, language: en, last_login_at: null, mobile: null, name: Mia Member, phone: null, time_zone: Berlin, created_at: "2026-01-05T08:00:00Z", updated_at: "2026-01-05T08:00:00Z" } }
+  name: Mia Member
+  id: "205977573"
+fields_of:
+  kind: ticket
+  asks:
+    - request: { method: GET, path: /ticket_fields }
+      answer: &a1 [{ id: 312707025, name: requester, label: Search a requester, description: "", position: 1, type: default_requester, default: true, required_for_closure: false, required_for_agents: true, required_for_customers: true }, { id: 162198826, name: subject, label: Subject, description: "", position: 1, type: default_subject, default: true, required_for_closure: false, required_for_agents: true, required_for_customers: true }, { id: 359127600, name: status, label: Status, description: "", position: 1, type: default_status, default: true, required_for_closure: false, required_for_agents: true, required_for_customers: true, choices: { "2": [Open, Open], "3": [Pending, Pending], "4": [Resolved, Resolved], "5": [Closed, Closed], "6": [Waiting on Customer, Waiting on Customer] } }, { id: 260063909, name: priority, label: Priority, description: "", position: 1, type: default_priority, default: true, required_for_closure: false, required_for_agents: true, required_for_customers: true, choices: { Low: 1, Medium: 2, High: 3, Urgent: 4 } }, { id: 841456792, name: ticket_type, label: Type, description: "", position: 1, type: default_ticket_type, default: true, required_for_closure: false, required_for_agents: true, required_for_customers: true, choices: [Question, Incident, Problem, Feature Request] }, { id: 655246499, name: description, label: Description, description: "", position: 1, type: default_description, default: true, required_for_closure: false, required_for_agents: true, required_for_customers: true }, { id: 395757274, name: cf_nexgile_attempt, label: nexgile_attempt, description: "", position: 1, type: custom_text, default: false, required_for_closure: false, required_for_agents: false, required_for_customers: false, label_for_customers: nexgile_attempt, customers_can_edit: false, displayed_to_customers: false }, { id: 243244873, name: cf_contract, label: Contract, description: Which contract the customer has, position: 1, type: custom_dropdown, default: false, required_for_closure: false, required_for_agents: false, required_for_customers: false, label_for_customers: Contract, customers_can_edit: false, displayed_to_customers: false, choices: [Gold, Silver, Ohne Vertrag] }, { id: 496335783, name: cf_machine, label: Machine, description: "", position: 1, type: nested_field, default: false, required_for_closure: false, required_for_agents: false, required_for_customers: false, label_for_customers: Machine, customers_can_edit: false, displayed_to_customers: false, choices: { Printer: { Laser: [], Ink: [] }, Scanner: { Flat: [] } }, nested_ticket_fields: [{ description: "", id: 739646554, label: Model, label_in_portal: Model, level: 2, name: cf_model, ticket_field_id: 496335783, created_at: "2026-01-05T08:00:00Z", updated_at: "2026-01-05T08:00:00Z" }] }, { id: 415962426, name: cf_serial, label: Serial number, description: "", position: 1, type: custom_text, default: false, required_for_closure: false, required_for_agents: false, required_for_customers: false, label_for_customers: Serial number, customers_can_edit: false, displayed_to_customers: false }, { id: 887139857, name: cf_printers, label: Number of printers, description: "", position: 1, type: custom_number, default: false, required_for_closure: false, required_for_agents: false, required_for_customers: false, label_for_customers: Number of printers, customers_can_edit: false, displayed_to_customers: false }, { id: 241921045, name: cf_refund, label: Refund in euros, description: "", position: 1, type: custom_decimal, default: false, required_for_closure: false, required_for_agents: false, required_for_customers: false, label_for_customers: Refund in euros, customers_can_edit: false, displayed_to_customers: false }, { id: 252067261, name: cf_visit, label: Day of the visit, description: "", position: 1, type: custom_date, default: false, required_for_closure: false, required_for_agents: false, required_for_customers: false, label_for_customers: Day of the visit, customers_can_edit: false, displayed_to_customers: false }, { id: 242483319, name: cf_on_site, label: On site, description: "", position: 1, type: custom_checkbox, default: false, required_for_closure: false, required_for_agents: false, required_for_customers: false, label_for_customers: On site, customers_can_edit: false, displayed_to_customers: false }, { id: 283945688, name: cf_history, label: What happened before, description: "", position: 1, type: custom_paragraph, default: false, required_for_closure: false, required_for_agents: false, required_for_customers: false, label_for_customers: What happened before, customers_can_edit: false, displayed_to_customers: false }]
+  gives:
+    - { name: cf_nexgile_attempt, title: nexgile_attempt, type: text, most: 255, isFixed: true }
+    - { name: cf_contract, title: Contract, type: choice, choices: [{ value: Gold, title: Gold }, { value: Silver, title: Silver }, { value: Ohne Vertrag, title: Ohne Vertrag }], about: Which contract the customer has }
+    - { name: cf_machine, title: Machine, type: choice, choices: [{ value: Printer, title: Printer }, { value: Scanner, title: Scanner }] }
+    - { name: cf_model, title: Model, type: choice, choices: [{ value: Laser, title: Laser }, { value: Ink, title: Ink }, { value: Flat, title: Flat }] }
+    - { name: cf_serial, title: Serial number, type: text, most: 255 }
+    - { name: cf_printers, title: Number of printers, type: integer }
+    - { name: cf_refund, title: Refund in euros, type: decimal }
+    - { name: cf_visit, title: Day of the visit, type: date }
+    - { name: cf_on_site, title: On site, type: boolean }
+    - { name: cf_history, title: What happened before, type: text }
+  others:
+    - request: { method: GET, path: /contact_fields }
+      answer: &a2 [{ id: 419464714, name: name, label: Full name, description: "", position: 1, type: default_name, default: true, required_for_closure: false, required_for_agents: true, required_for_customers: true }, { id: 666858135, name: email, label: Email, description: "", position: 1, type: default_email, default: true, required_for_closure: false, required_for_agents: true, required_for_customers: true }, { id: 899881106, name: customer_number, label: Customer number, description: "", position: 1, type: custom_text, default: false, required_for_closure: false, required_for_agents: false, required_for_customers: false, label_for_customers: Customer number, customers_can_edit: false, displayed_to_customers: false }, { id: 354835354, name: salutation, label: Salutation, description: "", position: 1, type: custom_dropdown, default: false, required_for_closure: false, required_for_agents: false, required_for_customers: false, label_for_customers: Salutation, customers_can_edit: false, displayed_to_customers: false, choices: [{ id: 1, label: Frau, value: Frau }, { id: 2, label: Herr, value: Herr }] }]
+    - request: { method: GET, path: /company_fields }
+      answer: &a3 [{ id: 419464714, name: name, label: Company name, description: "", position: 1, type: default_name, default: true, required_for_closure: false, required_for_agents: true, required_for_customers: true }, { id: 278852566, name: region, label: Region, description: "", position: 1, type: custom_dropdown, default: false, required_for_closure: false, required_for_agents: true, required_for_customers: false, label_for_customers: Region, customers_can_edit: false, displayed_to_customers: false, choices: [{ id: 1, label: Nord, value: Nord }, { id: 2, label: "Süd", value: "Süd" }] }, { id: 755701369, name: machines, label: Machines, description: "", position: 1, type: custom_number, default: false, required_for_closure: false, required_for_agents: false, required_for_customers: false, label_for_customers: Machines, customers_can_edit: false, displayed_to_customers: false }]
+actions:
+  find-tickets:
+    - input: { status: [open, pending], priority: high, kind: Incident, tag: vip, changedSince: "2027-03-01" }
+      own: { cf_contract: { type: string }, cf_printers: { type: integer, nullable: true } }
+      request: { method: GET, path: /search/tickets, query: { query: "\"(status:2 OR status:3) AND priority:3 AND type:'Incident' AND tag:'vip' AND updated_at:>'2027-03-01'\"" } }
+      answer: { total: 1, results: [{ cc_emails: [], fwd_emails: [], reply_cc_emails: [], ticket_cc_emails: [], fr_escalated: false, spam: false, email_config_id: null, group_id: 617609426, priority: 3, requester_id: 302333671, responder_id: 205977573, source: 2, company_id: 320107846, status: 2, subject: "Hilfe, mein Drucker brennt! 🔥", association_type: null, support_email: null, to_emails: null, product_id: null, id: 35000030, type: Incident, due_by: "2027-03-30T10:00:00Z", fr_due_by: "2027-03-30T10:00:00Z", is_escalated: false, description: "<div>Die Farben sind sehr schön.<br>Was soll ich tun?</div>", description_text: "Die Farben sind sehr schön.\nWas soll ich tun?", custom_fields: { cf_nexgile_attempt: null, cf_contract: Gold, cf_machine: Printer, cf_model: Laser, cf_serial: DR-4711, cf_printers: 3, cf_refund: null, cf_visit: null, cf_on_site: true, cf_history: null }, created_at: "2027-03-27T10:00:00Z", updated_at: "2027-03-27T10:00:00Z", tags: [vip] }] }
+      output: [{ ticket: "35000030", subject: "Hilfe, mein Drucker brennt! 🔥", text: "Die Farben sind sehr schön.\nWas soll ich tun?", status: open, priority: high, kind: Incident, tags: [vip], customer: "302333671", company: "320107846", assignee: "205977573", group: "617609426", dueAt: "2027-03-30T10:00:00Z", madeAt: "2027-03-27T10:00:00Z", changedAt: "2027-03-27T10:00:00Z", more: { cf_contract: Gold, cf_printers: 3 }, link: "https://acme.freshdesk.com/a/tickets/35000030" }]
+    - title: With a status that the company has made
+      input: { status: ["6"] }
+      request: { method: GET, path: /search/tickets, query: { query: "\"status:6\"" } }
+      answer: { total: 0, results: [] }
+      output: []
+  find-tickets-of-customer:
+    - input: { mail: kim@kunde.test, changedSince: "2027-01-31T00:00:00+01:00" }
+      own: { cf_contract: { type: string }, cf_printers: { type: integer, nullable: true } }
+      request: { method: GET, path: /tickets, query: { email: kim@kunde.test, updated_since: "2027-01-30T23:00:00Z", order_by: updated_at, order_type: desc, include: description, per_page: "100" } }
+      answer: [{ cc_emails: [], fwd_emails: [], reply_cc_emails: [], ticket_cc_emails: [], fr_escalated: false, spam: false, email_config_id: null, group_id: 617609426, priority: 3, requester_id: 302333671, responder_id: 205977573, source: 2, company_id: 320107846, status: 2, subject: "Hilfe, mein Drucker brennt! 🔥", association_type: null, support_email: null, to_emails: null, product_id: null, id: 35000030, type: Incident, due_by: "2027-03-30T10:00:00Z", fr_due_by: "2027-03-30T10:00:00Z", is_escalated: false, description: "<div>Die Farben sind sehr schön.<br>Was soll ich tun?</div>", description_text: "Die Farben sind sehr schön.\nWas soll ich tun?", custom_fields: { cf_nexgile_attempt: null, cf_contract: Gold, cf_machine: Printer, cf_model: Laser, cf_serial: DR-4711, cf_printers: 3, cf_refund: null, cf_visit: null, cf_on_site: true, cf_history: null }, created_at: "2027-03-27T10:00:00Z", updated_at: "2027-03-27T10:00:00Z", tags: [vip] }]
+      output: [{ ticket: "35000030", subject: "Hilfe, mein Drucker brennt! 🔥", text: "Die Farben sind sehr schön.\nWas soll ich tun?", status: open, priority: high, kind: Incident, tags: [vip], customer: "302333671", company: "320107846", assignee: "205977573", group: "617609426", dueAt: "2027-03-30T10:00:00Z", madeAt: "2027-03-27T10:00:00Z", changedAt: "2027-03-27T10:00:00Z", more: { cf_contract: Gold, cf_printers: 3 }, link: "https://acme.freshdesk.com/a/tickets/35000030" }]
+  make-ticket:
+    - input: { customer: nele@kunde.test, customerName: Nele Neu, subject: Printer, text: "It is hot & loud.\nPlease <help>.", status: open, priority: high, kind: Problem, tags: [hot], more: { cf_contract: Silver, cf_printers: 2 } }
+      before:
+        - request: { method: GET, path: /ticket_fields }
+          answer: *a1
+      request: { method: POST, path: /tickets, body: { email: nele@kunde.test, name: Nele Neu, subject: Printer, description: "It is hot &amp; loud.<br>Please &lt;help&gt;.", status: 2, priority: 3, type: Problem, tags: [hot], custom_fields: { cf_contract: Silver, cf_printers: 2, cf_nexgile_attempt: "${run.attempt}" } } }
+      status: 201
+      answer: &a4 { cc_emails: [], fwd_emails: [], reply_cc_emails: [], ticket_cc_emails: [], fr_escalated: false, spam: false, email_config_id: null, group_id: null, priority: 3, requester_id: 35000034, responder_id: null, source: 2, company_id: 320107846, status: 2, subject: Printer, association_type: null, support_email: null, to_emails: null, product_id: null, id: 35000035, type: Problem, due_by: "2027-04-02T10:00:01Z", fr_due_by: "2027-04-02T10:00:01Z", is_escalated: false, description: "It is hot &amp; loud.<br>Please &lt;help&gt;.", description_text: "It is hot & loud.\nPlease <help>.", custom_fields: { cf_nexgile_attempt: "${run.attempt}", cf_contract: Silver, cf_machine: null, cf_model: null, cf_serial: null, cf_printers: 2, cf_refund: null, cf_visit: null, cf_on_site: false, cf_history: null }, created_at: "2027-03-30T10:00:01Z", updated_at: "2027-03-30T10:00:01Z", tags: [hot] }
+      output: { ticket: "35000035", link: "https://acme.freshdesk.com/a/tickets/35000035" }
+      look:
+        request: { method: GET, path: /search/tickets, query: { query: "\"cf_nexgile_attempt:'${run.attempt}'\"" } }
+        answer: { total: 1, results: [{ cc_emails: [], fwd_emails: [], reply_cc_emails: [], ticket_cc_emails: [], fr_escalated: false, spam: false, email_config_id: null, group_id: null, priority: 3, requester_id: 35000034, responder_id: null, source: 2, company_id: 320107846, status: 2, subject: Printer, association_type: null, support_email: null, to_emails: null, product_id: null, id: 35000035, type: Problem, due_by: "2027-04-02T10:00:01Z", fr_due_by: "2027-04-02T10:00:01Z", is_escalated: false, description: "It is hot &amp; loud.<br>Please &lt;help&gt;.", description_text: "It is hot & loud.\nPlease <help>.", custom_fields: { cf_nexgile_attempt: "${run.attempt}", cf_contract: Silver, cf_machine: null, cf_model: null, cf_serial: null, cf_printers: 2, cf_refund: null, cf_visit: null, cf_on_site: false, cf_history: null }, created_at: "2027-03-30T10:00:01Z", updated_at: "2027-03-30T10:00:01Z", tags: [hot] }] }
+        output: { ticket: "35000035", link: "https://acme.freshdesk.com/a/tickets/35000035" }
+  read-ticket:
+    - input: { ticket: "35000035" }
+      own: { cf_contract: { type: string }, cf_printers: { type: integer, nullable: true } }
+      request: { method: GET, path: /tickets/35000035 }
+      answer: *a4
+      output: { ticket: "35000035", subject: Printer, text: "It is hot & loud.\nPlease <help>.", status: open, priority: high, kind: Problem, tags: [hot], customer: "35000034", company: "320107846", dueAt: "2027-04-02T10:00:01Z", madeAt: "2027-03-30T10:00:01Z", changedAt: "2027-03-30T10:00:01Z", more: { cf_contract: Silver, cf_printers: 2 }, link: "https://acme.freshdesk.com/a/tickets/35000035" }
+  answer-customer:
+    - input: { ticket: "35000035", text: "Guten Tag,\nwir prüfen das & melden uns." }
+      request: { method: POST, path: /tickets/35000035/reply, body: { body: "Guten Tag,<br>wir prüfen das &amp; melden uns." } }
+      status: 201
+      answer: { body: "Guten Tag,<br>wir prüfen das &amp; melden uns.", body_text: "Guten Tag,\nwir prüfen das & melden uns.", id: 35000036, incoming: false, private: false, user_id: 205977573, support_email: null, source: 0, category: 3, ticket_id: 35000035, to_emails: [nele@kunde.test], from_email: null, cc_emails: [], bcc_emails: [], created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z", attachments: [], replied_to: [nele@kunde.test] }
+      output: { message: "35000036" }
+      look:
+        request: { method: GET, path: /tickets/35000035/conversations, query: { per_page: "100", page: "1" } }
+        answer: [{ body: "Guten Tag,<br>wir prüfen das &amp; melden uns.", body_text: "Guten Tag,\nwir prüfen das & melden uns.", id: 35000036, incoming: false, private: false, user_id: 205977573, support_email: null, source: 0, category: 3, ticket_id: 35000035, to_emails: [nele@kunde.test], from_email: null, cc_emails: [], bcc_emails: [], created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z", attachments: [] }]
+        output: { message: "35000036" }
+  write-note:
+    - input: { ticket: "35000035", text: Second call today. }
+      request: { method: POST, path: /tickets/35000035/notes, body: { body: Second call today., private: true } }
+      status: 201
+      answer: { body: Second call today., body_text: Second call today., id: 35000037, incoming: false, private: true, user_id: 205977573, support_email: null, source: 2, category: 2, ticket_id: 35000035, to_emails: [], from_email: null, cc_emails: [], bcc_emails: [], created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z", attachments: [] }
+      output: { message: "35000037" }
+      look:
+        request: { method: GET, path: /tickets/35000035/conversations, query: { per_page: "100", page: "1" } }
+        answer: [{ body: "Guten Tag,<br>wir prüfen das &amp; melden uns.", body_text: "Guten Tag,\nwir prüfen das & melden uns.", id: 35000036, incoming: false, private: false, user_id: 205977573, support_email: null, source: 0, category: 3, ticket_id: 35000035, to_emails: [nele@kunde.test], from_email: null, cc_emails: [], bcc_emails: [], created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z", attachments: [] }, { body: Second call today., body_text: Second call today., id: 35000037, incoming: false, private: true, user_id: 205977573, support_email: null, source: 2, category: 2, ticket_id: 35000035, to_emails: [], from_email: null, cc_emails: [], bcc_emails: [], created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z", attachments: [] }]
+        output: { message: "35000037" }
+  read-conversation:
+    - input: { ticket: "35000035" }
+      request: { method: GET, path: /tickets/35000035/conversations, query: { per_page: "100", page: "1" } }
+      answer: [{ body: "Guten Tag,<br>wir prüfen das &amp; melden uns.", body_text: "Guten Tag,\nwir prüfen das & melden uns.", id: 35000036, incoming: false, private: false, user_id: 205977573, support_email: null, source: 0, category: 3, ticket_id: 35000035, to_emails: [nele@kunde.test], from_email: null, cc_emails: [], bcc_emails: [], created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z", attachments: [] }, { body: Second call today., body_text: Second call today., id: 35000037, incoming: false, private: true, user_id: 205977573, support_email: null, source: 2, category: 2, ticket_id: 35000035, to_emails: [], from_email: null, cc_emails: [], bcc_emails: [], created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z", attachments: [] }]
+      output: [{ message: "35000036", from: "205977573", isFromCustomer: false, isPublic: true, text: "Guten Tag,\nwir prüfen das & melden uns.", at: "2027-03-30T10:04:01Z", files: [] }, { message: "35000037", from: "205977573", isFromCustomer: false, isPublic: false, text: Second call today., at: "2027-03-30T10:04:01Z", files: [] }]
+  change-ticket:
+    - input: { ticket: "35000035", status: solved, priority: low, tags: [hot, done], more: { cf_contract: Gold } }
+      before:
+        - request: { method: GET, path: /ticket_fields }
+          answer: *a1
+      request: { method: PUT, path: /tickets/35000035, body: { status: 4, priority: 1, tags: [hot, done], custom_fields: { cf_contract: Gold } } }
+      answer: { cc_emails: [], fwd_emails: [], reply_cc_emails: [], ticket_cc_emails: [], fr_escalated: false, spam: false, email_config_id: null, group_id: null, priority: 1, requester_id: 35000034, responder_id: null, source: 2, company_id: 320107846, status: 4, subject: Printer, association_type: null, support_email: null, to_emails: null, product_id: null, id: 35000035, type: Problem, due_by: "2027-04-02T10:00:01Z", fr_due_by: "2027-04-02T10:00:01Z", is_escalated: false, description: "It is hot &amp; loud.<br>Please &lt;help&gt;.", description_text: "It is hot & loud.\nPlease <help>.", custom_fields: { cf_nexgile_attempt: "${run.attempt}", cf_contract: Gold, cf_machine: null, cf_model: null, cf_serial: null, cf_printers: 2, cf_refund: null, cf_visit: null, cf_on_site: false, cf_history: null }, created_at: "2027-03-30T10:00:01Z", updated_at: "2027-03-30T10:04:03Z", tags: [hot, done] }
+      output: {}
+      look:
+        request: { method: GET, path: /tickets/35000035 }
+        answer: { cc_emails: [], fwd_emails: [], reply_cc_emails: [], ticket_cc_emails: [], fr_escalated: false, spam: false, email_config_id: null, group_id: null, priority: 1, requester_id: 35000034, responder_id: null, source: 2, company_id: 320107846, status: 4, subject: Printer, association_type: null, support_email: null, to_emails: null, product_id: null, id: 35000035, type: Problem, due_by: "2027-04-02T10:00:01Z", fr_due_by: "2027-04-02T10:00:01Z", is_escalated: false, description: "It is hot &amp; loud.<br>Please &lt;help&gt;.", description_text: "It is hot & loud.\nPlease <help>.", custom_fields: { cf_nexgile_attempt: "${run.attempt}", cf_contract: Gold, cf_machine: null, cf_model: null, cf_serial: null, cf_printers: 2, cf_refund: null, cf_visit: null, cf_on_site: false, cf_history: null }, created_at: "2027-03-30T10:00:01Z", updated_at: "2027-03-30T10:04:03Z", tags: [hot, done] }
+        output: {}
+  delete-ticket:
+    - input: { ticket: "35000035" }
+      request: { method: DELETE, path: /tickets/35000035 }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /tickets/35000035 }
+        answer: { cc_emails: [], fwd_emails: [], reply_cc_emails: [], ticket_cc_emails: [], fr_escalated: false, spam: false, email_config_id: null, group_id: null, priority: 1, requester_id: 35000034, responder_id: null, source: 2, company_id: 320107846, status: 4, subject: Printer, association_type: null, support_email: null, to_emails: null, product_id: null, id: 35000035, type: Problem, due_by: "2027-04-02T10:00:01Z", fr_due_by: "2027-04-02T10:00:01Z", is_escalated: false, description: "It is hot &amp; loud.<br>Please &lt;help&gt;.", description_text: "It is hot & loud.\nPlease <help>.", custom_fields: { cf_nexgile_attempt: "${run.attempt}", cf_contract: Gold, cf_machine: null, cf_model: null, cf_serial: null, cf_printers: 2, cf_refund: null, cf_visit: null, cf_on_site: false, cf_history: null }, created_at: "2027-03-30T10:00:01Z", updated_at: "2027-03-30T10:04:04Z", tags: [hot, done], deleted: true }
+        output: {}
+  restore-ticket:
+    - input: { ticket: "35000035" }
+      request: { method: PUT, path: /tickets/35000035/restore }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /tickets/35000035 }
+        answer: { cc_emails: [], fwd_emails: [], reply_cc_emails: [], ticket_cc_emails: [], fr_escalated: false, spam: false, email_config_id: null, group_id: null, priority: 1, requester_id: 35000034, responder_id: null, source: 2, company_id: 320107846, status: 4, subject: Printer, association_type: null, support_email: null, to_emails: null, product_id: null, id: 35000035, type: Problem, due_by: "2027-04-02T10:00:01Z", fr_due_by: "2027-04-02T10:00:01Z", is_escalated: false, description: "It is hot &amp; loud.<br>Please &lt;help&gt;.", description_text: "It is hot & loud.\nPlease <help>.", custom_fields: { cf_nexgile_attempt: "${run.attempt}", cf_contract: Gold, cf_machine: null, cf_model: null, cf_serial: null, cf_printers: 2, cf_refund: null, cf_visit: null, cf_on_site: false, cf_history: null }, created_at: "2027-03-30T10:00:01Z", updated_at: "2027-03-30T10:04:05Z", tags: [hot, done] }
+        output: {}
+  find-customers:
+    - input: { mail: kim@kunde.test }
+      own: { customer_number: { type: string, nullable: true } }
+      request: { method: GET, path: /contacts, query: { email: kim@kunde.test, per_page: "100" } }
+      answer: [{ active: false, address: null, view_all_tickets: false, other_companies: [], other_emails: [], time_zone: Berlin, twitter_id: null, tags: [], id: 302333671, name: Kim Kunde, email: kim@kunde.test, phone: "+49 30 0000001", mobile: null, job_title: null, company_id: 320107846, language: de, description: null, custom_fields: { customer_number: null, salutation: null }, created_at: "2026-02-23T10:00:00Z", updated_at: "2026-02-23T10:00:00Z" }]
+      output: [{ customer: "302333671", name: Kim Kunde, mail: kim@kunde.test, phone: "+49 30 0000001", mobile: null, jobTitle: null, company: "320107846", language: de, about: null, madeAt: "2026-02-23T10:00:00Z", changedAt: "2026-02-23T10:00:00Z", more: { customer_number: null } }]
+  find-customers-by-name:
+    - input: { name: kun }
+      request: { method: GET, path: /contacts/autocomplete, query: { term: kun } }
+      answer: [{ id: 302333671, name: Kim Kunde }, { id: 561249563, name: Kim Kunde }]
+      output: [{ customer: "302333671", name: Kim Kunde }, { customer: "561249563", name: Kim Kunde }]
+  make-customer:
+    - input: { name: Vera Vogel, mail: vera@kunde.test, phone: "+49 30 0000009", jobTitle: Buyer, language: de, more: { salutation: Frau } }
+      before:
+        - request: { method: GET, path: /contact_fields }
+          answer: *a2
+      request: { method: POST, path: /contacts, body: { name: Vera Vogel, email: vera@kunde.test, phone: "+49 30 0000009", job_title: Buyer, language: de, custom_fields: { salutation: Frau } } }
+      status: 201
+      answer: &a5 { active: false, address: null, view_all_tickets: false, other_companies: [], other_emails: [], time_zone: Berlin, twitter_id: null, tags: [], id: 35000038, name: Vera Vogel, email: vera@kunde.test, phone: "+49 30 0000009", mobile: null, job_title: Buyer, company_id: null, language: de, description: null, custom_fields: { customer_number: null, salutation: Frau }, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z" }
+      output: { customer: "35000038" }
+      look:
+        request: { method: GET, path: /contacts, query: { email: vera@kunde.test } }
+        answer: [{ active: false, address: null, view_all_tickets: false, other_companies: [], other_emails: [], time_zone: Berlin, twitter_id: null, tags: [], id: 35000038, name: Vera Vogel, email: vera@kunde.test, phone: "+49 30 0000009", mobile: null, job_title: Buyer, company_id: null, language: de, description: null, custom_fields: { customer_number: null, salutation: Frau }, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z" }]
+        output: { customer: "35000038" }
+  read-customer:
+    - input: { customer: "35000038" }
+      own: { salutation: { type: string, nullable: true } }
+      request: { method: GET, path: /contacts/35000038 }
+      answer: *a5
+      output: { customer: "35000038", name: Vera Vogel, mail: vera@kunde.test, phone: "+49 30 0000009", mobile: null, jobTitle: Buyer, language: de, about: null, madeAt: "2027-03-30T10:04:01Z", changedAt: "2027-03-30T10:04:01Z", more: { salutation: Frau } }
+  change-customer:
+    - input: { customer: "35000038", phone: "+49 30 0000010", about: null, more: { customer_number: K-17 } }
+      before:
+        - request: { method: GET, path: /contact_fields }
+          answer: *a2
+      request: { method: PUT, path: /contacts/35000038, body: { phone: "+49 30 0000010", custom_fields: { customer_number: K-17 } } }
+      answer: { active: false, address: null, view_all_tickets: false, other_companies: [], other_emails: [], time_zone: Berlin, twitter_id: null, tags: [], id: 35000038, name: Vera Vogel, email: vera@kunde.test, phone: "+49 30 0000010", mobile: null, job_title: Buyer, company_id: null, language: de, description: null, custom_fields: { customer_number: K-17, salutation: Frau }, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z" }
+      output: {}
+      look:
+        request: { method: GET, path: /contacts/35000038 }
+        answer: { active: false, address: null, view_all_tickets: false, other_companies: [], other_emails: [], time_zone: Berlin, twitter_id: null, tags: [], id: 35000038, name: Vera Vogel, email: vera@kunde.test, phone: "+49 30 0000010", mobile: null, job_title: Buyer, company_id: null, language: de, description: null, custom_fields: { customer_number: K-17, salutation: Frau }, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z" }
+        output: {}
+  delete-customer:
+    - input: { customer: "35000038" }
+      request: { method: DELETE, path: /contacts/35000038 }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /contacts/35000038 }
+        answer: { active: false, address: null, view_all_tickets: false, other_companies: [], other_emails: [], time_zone: Berlin, twitter_id: null, tags: [], id: 35000038, name: Vera Vogel, email: vera@kunde.test, phone: "+49 30 0000010", mobile: null, job_title: Buyer, company_id: null, language: de, description: null, custom_fields: { customer_number: K-17, salutation: Frau }, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z", deleted: true }
+        output: {}
+  restore-customer:
+    - input: { customer: "35000038" }
+      request: { method: PUT, path: /contacts/35000038/restore }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /contacts/35000038 }
+        answer: { active: false, address: null, view_all_tickets: false, other_companies: [], other_emails: [], time_zone: Berlin, twitter_id: null, tags: [], id: 35000038, name: Vera Vogel, email: vera@kunde.test, phone: "+49 30 0000010", mobile: null, job_title: Buyer, company_id: null, language: de, description: null, custom_fields: { customer_number: K-17, salutation: Frau }, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z" }
+        output: {}
+  find-companies:
+    - input: { name: kunde }
+      request: { method: GET, path: /companies/autocomplete, query: { name: kunde } }
+      answer: { companies: [{ id: 320107846, name: Kunde GmbH }] }
+      output: [{ company: "320107846", name: Kunde GmbH }]
+  make-company:
+    - input: { name: Vogel AG, domains: [vogel.test], industry: Printing, more: { region: "Süd", machines: 12 } }
+      before:
+        - request: { method: GET, path: /company_fields }
+          answer: *a3
+      request: { method: POST, path: /companies, body: { name: Vogel AG, domains: [vogel.test], industry: Printing, custom_fields: { region: "Süd", machines: 12 } } }
+      status: 201
+      answer: { id: 35000039, name: Vogel AG, domains: [vogel.test], description: null, note: null, industry: Printing, custom_fields: { region: "Süd", machines: 12 }, health_score: null, account_tier: null, renewal_date: null, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z" }
+      output: { company: "35000039" }
+      look:
+        request: { method: GET, path: /companies/autocomplete, query: { name: Vogel AG } }
+        answer: { companies: [{ id: 35000039, name: Vogel AG }] }
+        then:
+          - request: { method: GET, path: /companies/35000039 }
+            answer: { id: 35000039, name: Vogel AG, domains: [vogel.test], description: null, note: null, industry: Printing, custom_fields: { region: "Süd", machines: 12 }, health_score: null, account_tier: null, renewal_date: null, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z" }
+        output: { company: "35000039" }
+  read-company:
+    - input: { company: "35000039" }
+      own: { region: { type: string }, machines: { type: integer, nullable: true } }
+      request: { method: GET, path: /companies/35000039 }
+      answer: { id: 35000039, name: Vogel AG, domains: [vogel.test], description: null, note: null, industry: Printing, custom_fields: { region: "Süd", machines: 12 }, health_score: null, account_tier: null, renewal_date: null, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z" }
+      output: { company: "35000039", name: Vogel AG, domains: [vogel.test], about: null, note: null, industry: Printing, madeAt: "2027-03-30T10:04:01Z", changedAt: "2027-03-30T10:04:01Z", more: { region: "Süd", machines: 12 } }
+  change-company:
+    - input: { company: "35000039", note: Pays late, more: { machines: 13 } }
+      before:
+        - request: { method: GET, path: /company_fields }
+          answer: *a3
+      request: { method: PUT, path: /companies/35000039, body: { note: Pays late, custom_fields: { machines: 13 } } }
+      answer: { id: 35000039, name: Vogel AG, domains: [vogel.test], description: null, note: Pays late, industry: Printing, custom_fields: { region: "Süd", machines: 13 }, health_score: null, account_tier: null, renewal_date: null, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z" }
+      output: {}
+      look:
+        request: { method: GET, path: /companies/35000039 }
+        answer: { id: 35000039, name: Vogel AG, domains: [vogel.test], description: null, note: Pays late, industry: Printing, custom_fields: { region: "Süd", machines: 13 }, health_score: null, account_tier: null, renewal_date: null, created_at: "2027-03-30T10:04:01Z", updated_at: "2027-03-30T10:04:01Z" }
+        output: {}
+  delete-company:
+    - input: { company: "35000039" }
+      request: { method: DELETE, path: /companies/35000039 }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /companies/35000039 }
+        status: 404
+        output: {}
+  find-prepared-answers:
+    - input: { words: refund }
+      request: { method: GET, path: /canned_response_folders }
+      answer: [{ id: 281544861, name: Printers, personal: false, responses_count: 2, created_at: "2027-01-02T10:00:00+05:30", updated_at: "2027-01-05T10:00:00+05:30" }, { id: 251189648, name: Money, personal: false, responses_count: 1, created_at: "2027-01-02T10:00:00+05:30", updated_at: "2027-01-05T10:00:00+05:30" }, { id: 408344349, name: Empty, personal: false, responses_count: 0, created_at: "2027-01-02T10:00:00+05:30", updated_at: "2027-01-05T10:00:00+05:30" }]
+      output: [{ answer: "392320235", title: Refund, text: We pay a refund within 14 days., folder: Money, changedAt: "2027-01-05T10:00:00+05:30" }]
+      then:
+        - request: { method: GET, path: /canned_response_folders/281544861/responses }
+          answer: [{ id: 502632532, title: Pull the plug, folder_id: 281544861, content: "Hallo {{ticket.requester.name}}, bitte ziehen Sie den Stecker.", content_html: "<div>Hallo {{ticket.requester.name}}, bitte ziehen Sie den Stecker.</div>", attachments: [], created_at: "2027-01-02T10:00:00+05:30", updated_at: "2027-01-05T10:00:00+05:30" }, { id: 236432989, title: Paper jam, folder_id: 281544861, content: "Open the lid & take the paper out.", content_html: "<div>Open the lid &amp; take the paper out.</div>", attachments: [], created_at: "2027-01-02T10:00:00+05:30", updated_at: "2027-01-05T10:00:00+05:30" }]
+        - request: { method: GET, path: /canned_response_folders/251189648/responses }
+          answer: [{ id: 392320235, title: Refund, folder_id: 251189648, content: We pay a refund within 14 days., content_html: "<div>We pay a refund within 14 days.</div>", attachments: [], created_at: "2027-01-02T10:00:00+05:30", updated_at: "2027-01-05T10:00:00+05:30" }]
+  find-articles:
+    - input: { words: refund }
+      request: { method: GET, path: /search/solutions, query: { term: refund } }
+      answer: [{ id: 242781213, type: 1, category_id: 1, folder_id: 1, title: How a refund works, description: "<p>We pay a refund within <strong>14 days</strong>.</p>", description_text: We pay a refund within 14 days., status: 2, tags: [refund], agent_id: 358721658, hits: 3, thumbs_up: 0, thumbs_down: 0, created_at: "2027-01-02T10:00:00Z", updated_at: "2027-01-05T10:00:00Z" }, { id: 274484110, type: 1, category_id: 1, folder_id: 1, title: "Refund, new rules", description: "<p>Not decided yet.</p>", description_text: Not decided yet., status: 1, tags: [refund], agent_id: 358721658, hits: 3, thumbs_up: 0, thumbs_down: 0, created_at: "2027-01-02T10:00:00Z", updated_at: "2027-01-05T10:00:00Z" }]
+      output: [{ article: "242781213", title: How a refund works, text: We pay a refund within 14 days., state: published, tags: [refund], changedAt: "2027-01-05T10:00:00Z", link: "https://acme.freshdesk.com/a/solutions/articles/242781213" }, { article: "274484110", title: "Refund, new rules", text: Not decided yet., state: draft, tags: [refund], changedAt: "2027-01-05T10:00:00Z", link: "https://acme.freshdesk.com/a/solutions/articles/274484110" }]
+  read-article:
+    - input: { article: "242781213" }
+      request: { method: GET, path: /solutions/articles/242781213 }
+      answer: { id: 242781213, type: 1, category_id: 1, folder_id: 1, title: How a refund works, description: "<p>We pay a refund within <strong>14 days</strong>.</p>", description_text: We pay a refund within 14 days., status: 2, tags: [refund], agent_id: 358721658, hits: 3, thumbs_up: 0, thumbs_down: 0, created_at: "2027-01-02T10:00:00Z", updated_at: "2027-01-05T10:00:00Z" }
+      output: { article: "242781213", title: How a refund works, text: We pay a refund within 14 days., state: published, tags: [refund], changedAt: "2027-01-05T10:00:00Z", link: "https://acme.freshdesk.com/a/solutions/articles/242781213" }
+  find-colleagues:
+    - input: { mail: member@acme.test }
+      request: { method: GET, path: /agents, query: { email: member@acme.test, per_page: "100" } }
+      answer: [{ available: true, occasional: false, signature: null, group_ids: [], role_ids: [], id: 205977573, ticket_scope: 1, created_at: "2026-01-05T08:00:00Z", updated_at: "2026-01-05T08:00:00Z", available_since: null, type: support_agent, contact: { active: true, email: member@acme.test, job_title: null, language: en, last_login_at: null, mobile: null, name: Mia Member, phone: null, time_zone: Berlin, created_at: "2026-01-05T08:00:00Z", updated_at: "2026-01-05T08:00:00Z" } }]
+      output: [{ colleague: "205977573", name: Mia Member, mail: member@acme.test, isAvailable: true }]
+  list-groups:
+    - input: {}
+      request: { method: GET, path: /groups, query: { per_page: "100" } }
+      answer: [{ id: 617609426, name: Support, description: The first line, escalate_to: null, unassigned_for: null, agent_ids: [], created_at: "2026-01-05T08:00:00Z", updated_at: "2026-01-05T08:00:00Z" }, { id: 799036812, name: Billing, description: null, escalate_to: null, unassigned_for: null, agent_ids: [], created_at: "2026-01-05T08:00:00Z", updated_at: "2026-01-05T08:00:00Z" }]
+      output: [{ group: "617609426", name: Support, about: The first line }, { group: "799036812", name: Billing, about: null }]
+starts:
+  ticket-made:
+    - input: { status: solved, kind: Problem }
+      ask:
+        request: { method: GET, path: /tickets, query: { updated_since: "2027-03-30T10:00:00Z", order_by: created_at, order_type: asc, include: description, per_page: "100" } }
+        answer: &a6 [{ cc_emails: [], fwd_emails: [], reply_cc_emails: [], ticket_cc_emails: [], fr_escalated: false, spam: false, email_config_id: null, group_id: null, priority: 1, requester_id: 35000034, responder_id: null, source: 2, company_id: 320107846, status: 4, subject: Printer, association_type: null, support_email: null, to_emails: null, product_id: null, id: 35000035, type: Problem, due_by: "2027-04-02T10:00:01Z", fr_due_by: "2027-04-02T10:00:01Z", is_escalated: false, description: "It is hot &amp; loud.<br>Please &lt;help&gt;.", description_text: "It is hot & loud.\nPlease <help>.", custom_fields: { cf_nexgile_attempt: "${run.attempt}", cf_contract: Gold, cf_machine: null, cf_model: null, cf_serial: null, cf_printers: 2, cf_refund: null, cf_visit: null, cf_on_site: false, cf_history: null }, created_at: "2027-03-30T10:00:01Z", updated_at: "2027-03-30T10:04:05Z", tags: [hot, done] }, { cc_emails: [], fwd_emails: [], reply_cc_emails: [], ticket_cc_emails: [], fr_escalated: false, spam: false, email_config_id: null, group_id: null, priority: 1, requester_id: 302333671, responder_id: null, source: 2, company_id: 320107846, status: 2, subject: Hallo?, association_type: null, support_email: null, to_emails: null, product_id: null, id: 35000040, type: null, due_by: "2027-04-02T10:05:01Z", fr_due_by: "2027-04-02T10:05:01Z", is_escalated: false, description: "<div>Hallo?</div>", description_text: Hallo?, custom_fields: { cf_nexgile_attempt: null, cf_contract: null, cf_machine: null, cf_model: null, cf_serial: null, cf_printers: null, cf_refund: null, cf_visit: null, cf_on_site: false, cf_history: null }, created_at: "2027-03-30T10:05:01Z", updated_at: "2027-03-30T10:05:01Z", tags: [] }]
+      output: { ticket: "35000035", subject: Printer, text: "It is hot & loud.\nPlease <help>.", status: solved, priority: low, kind: Problem, tags: [hot, done], customer: "35000034", company: "320107846", dueAt: "2027-04-02T10:00:01Z", madeAt: "2027-03-30T10:00:01Z", changedAt: "2027-03-30T10:04:05Z", link: "https://acme.freshdesk.com/a/tickets/35000035" }
+  ticket-changed:
+    - input: {}
+      ask:
+        request: { method: GET, path: /tickets, query: { updated_since: "2027-03-30T10:00:00Z", order_by: updated_at, order_type: asc, include: description, per_page: "100" } }
+        answer: *a6
+      output: { ticket: "35000035", subject: Printer, text: "It is hot & loud.\nPlease <help>.", status: solved, priority: low, kind: Problem, tags: [hot, done], customer: "35000034", company: "320107846", dueAt: "2027-04-02T10:00:01Z", madeAt: "2027-03-30T10:00:01Z", changedAt: "2027-03-30T10:04:05Z", link: "https://acme.freshdesk.com/a/tickets/35000035" }
+tasks:
+  - { language: en, text: show me the open support tickets, finds: find-tickets }
+  - { language: de, text: dem Kunden auf ein Ticket antworten, finds: answer-customer }
+  - { language: en, text: write an internal note that the customer does not see, finds: write-note }
+  - { language: de, text: "ein neues Ticket für einen Kunden anlegen", finds: make-ticket }
+  - { language: en, text: what has this customer asked before, finds: find-tickets-of-customer }
+  - { language: de, text: vorbereitete Antworten finden, finds: find-prepared-answers }

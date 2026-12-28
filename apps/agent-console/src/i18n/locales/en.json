@@ -2516,6 +2516,8 @@
   "connect.way.entra.more": "For a service whose accounts are in Microsoft Entra. The Runtime gets a token there as an application, with a secret or a certificate.",
   "connect.way.header": "Key in a header",
   "connect.way.header.more": "A key that the system gave you, in a header that it names.",
+  "connect.way.key_as_user": "Key as a name",
+  "connect.way.key_as_user.more": "A key that stands in the place of the name, and no password.",
   "connect.way.none": "Nothing",
   "connect.way.none.more": "The service answers everybody who reaches it.",
   "connect.way.oauth": "OAuth",

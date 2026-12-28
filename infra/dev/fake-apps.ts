@@ -43,6 +43,7 @@ import { createMicrosoft } from './fake-apps/microsoft.ts'
 import { createSlack } from './fake-apps/slack.ts'
 import { createTeams } from './fake-apps/teams.ts'
 import { createTelegram } from './fake-apps/telegram.ts'
+import { createFreshdesk } from './fake-apps/freshdesk.ts'
 import { createTodoist } from './fake-apps/todoist.ts'
 import { createHubspot } from './fake-apps/hubspot.ts'
 import { createZendesk } from './fake-apps/zendesk.ts'
@@ -57,6 +58,7 @@ export { DEV_SLACK_APP, slackSignature, slackUser } from './fake-apps/slack.ts'
 export { cardProblem, DEV_TEAMS_BOT, teamsUser } from './fake-apps/teams.ts'
 export { DEV_TELEGRAM_BOT, telegramUser } from './fake-apps/telegram.ts'
 export { DEV_TODOIST, todoistSignature, todoistUser } from './fake-apps/todoist.ts'
+export { DEV_FRESHDESK } from './fake-apps/freshdesk.ts'
 export { DEV_HUBSPOT, hubspotSignature } from './fake-apps/hubspot.ts'
 export { DEV_ZENDESK, zendeskField, zendeskMacro, zendeskSignature } from './fake-apps/zendesk.ts'
 
@@ -70,7 +72,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk }
 
 /** What a test does with the services in its own process. */
 export interface Apps {

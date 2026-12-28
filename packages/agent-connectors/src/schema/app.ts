@@ -31,7 +31,12 @@ const SettingSchema = z.strictObject({
 
 /** How the secret of a connection is sent when it is a key. */
 const KeySignInSchema = z.strictObject({
-  as: z.union([z.literal('bearer'), z.strictObject({ header: HeaderNameSchema }), z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') })]),
+  as: z.union([
+    z.literal('bearer'),
+    z.literal('user').describe('The key stands in the place of the name of the user (HTTP Basic), and the password says nothing.'),
+    z.strictObject({ header: HeaderNameSchema }),
+    z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') }),
+  ]),
   title: WordsSchema.describe('What the key is called over there.'),
   from: link.describe('Where a person makes one.'),
   rights: z.enum(['all', 'not_told']).describe('"all": a key may do everything that its owner may. "not_told": the system does not say what it may do.'),
@@ -92,7 +97,13 @@ const NextSchema = z.union(
     z.strictObject({ cursor: PlaceSchema.describe('Where the cursor stands in the answer. Nothing there means: this was the last page.'), as: line(200).describe('The name behind "?" that takes it.'), in: inBody, ...goesOn }),
     z.strictObject({ link: PlaceSchema.describe('Where the whole address of the next page stands.'), ...goesOn }),
     z.strictObject({ link_header: z.literal(true).describe('The address stands in the header "Link", with rel="next".') }),
-    z.strictObject({ page: line(200).describe('The name behind "?" for the number of the page.'), first: z.union([z.literal(0), z.literal(1)]), in: inBody }),
+    z.strictObject({
+      page: line(200).describe('The name behind "?" for the number of the page.'),
+      first: z.union([z.literal(0), z.literal(1)]),
+      in: inBody,
+      full: z.int().min(1).max(10_000).describe('How many entries a full page has, when nobody can ask for another number.').optional(),
+      pages: z.int().min(1).max(10_000).describe('The most pages that it gives, however long the list is.').optional(),
+    }),
     z.strictObject({ skip: line(200).describe('The name behind "?" for the number of entries that come before.'), in: inBody }),
   ],
   { error: 'Say how the next page is asked for: { cursor: next_cursor, as: cursor }, { link: "…" }, { link_header: true }, { page: page, first: 1 }, or { skip: startAt }.' },

@@ -13,6 +13,7 @@
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
+import { asHtml, attemptAt, CLOCKS_MS, isSameText, isText, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare } from './index.ts'
 
@@ -41,7 +42,6 @@ const KINDS: readonly Kind[] = [
   { one: 'ticket', many: 'tickets', title: 'Ticket', fields: { subject: 'subject', text: 'content', stage: 'hs_pipeline_stage', pipeline: 'hs_pipeline', priority: 'hs_ticket_priority', owner: 'hubspot_owner_id' }, changed: 'hs_lastmodifieddate', belongsTo: { contact: 16, company: 26 }, note: 228 },
 ]
 
-const isText = (value: Json | undefined): value is string => typeof value === 'string' && value.trim() !== ''
 function time(value: string): string {
   const at = Date.parse(value)
   if (Number.isNaN(at)) throw new BadInput(`"${value.slice(0, 40)}" is no time.`)
@@ -126,36 +126,17 @@ const changes = async (kind: Kind, parts: FunctionParts): Promise<JsonObject> =>
   return values
 }
 
-/** The same value, however HubSpot writes it: "100" and "100.00", a day and its midnight, choices in another order. */
-function isSame(type: FieldType, asked: string, there: Json | undefined): boolean {
-  const value = there === null || there === undefined ? '' : String(there)
-  if (asked === value) return true
-  if (asked === '' || value === '') return false
-  if (type === 'integer' || type === 'decimal') return Number(asked) === Number(value)
-  if (type === 'date' || type === 'date-time') return Date.parse(asked) === Date.parse(value)
-  if (type === 'choices') return inOrder(asked) === inOrder(value)
-  return asked.trim() === value.trim()
-}
-const inOrder = (choices: string): string => choices.split(';').filter((one) => one !== '').sort().join(';')
 /** Whether a record stands as the change wants it. Then it was made, and once more would change nothing. */
 const changed = (kind: Kind): AppFunction => async (parts) => {
   const wanted = await changes(kind, parts)
   const { value } = await parts.ask({ method: 'GET', path: `${CRM}/${kind.many}/{${kind.one}}`, query: { properties: Object.keys(wanted).join(',') } })
   const { properties: there } = value as { properties: JsonObject }
   const types = new Map((await parts.fields(kind.many)).fields.map(({ name, key = name, type }) => [key, type]))
-  return { found: Object.entries(wanted).every(([name, one]) => isSame(types.get(name) ?? 'text', String(one), there[name])) ? [value!] : [] }
+  return { found: Object.entries(wanted).every(([name, one]) => isSameText(types.get(name) ?? 'text', String(one), there[name])) ? [value!] : [] }
 }
 
 // ── Notes ─────────────────────────────────────────────────────────────────────────────────────
 
-/** When the attempt began, to the thousandth of a second: its number begins with it (UUID version 7). */
-function attemptAt({ attempt }: FunctionParts['run']): string {
-  const found = /^([0-9a-f]{8})-([0-9a-f]{4})-7/i.exec(attempt ?? '')
-  if (!found) throw new BadInput('This call has no number with its time in it.')
-  return new Date(Number.parseInt(`${found[1]}${found[2]}`, 16)).toISOString()
-}
-/** A note is shown as HTML. What somebody wrote stays what they wrote, with its line breaks. */
-const asHtml = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/\r?\n/g, '<br>')
 const bare = (html: string): string => html.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot|nbsp|#39);/g, (_, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', '#39': "'" })[name]!).replace(/\s+/g, '')
 
 const note = (kind: Kind): Prepare => ({ input, run }) => ({ at: attemptAt(run), html: asHtml(String(input.text)), associations: [link(numberOf(input[kind.one], kind.one), kind.note)] })
@@ -235,9 +216,6 @@ const answerCustomer: AppFunction = async (parts) => {
   return value!
 }
 
-/** The clock over there may be a little behind ours. */
-const CLOCKS_MS = 60_000
-const squeezed = (text: string): string => text.replace(/\s+/g, ' ').trim()
 const answered: AppFunction = async (parts) => {
   const from = Date.parse(attemptAt(parts.run)) - CLOCKS_MS
   const text = squeezed(String(parts.input.text))

@@ -128,7 +128,8 @@ export function nextPage(next: Next | undefined, { answer, link, page, count, ha
     return found === undefined || found === null || found === '' || typeof found === 'object' ? null : ask(next.as, String(found), next.in)
   }
   // without a cursor, only an empty page or one that is not full says that nothing comes any more
-  if (count === 0 || (size !== null && count < size)) return null
+  const full = 'full' in next && next.full !== undefined ? next.full : size
+  if (count === 0 || (full !== null && count < full)) return null
   return 'page' in next ? ask(next.page, next.first + page, next.in) : ask(next.skip, had, next.in)
 }
 

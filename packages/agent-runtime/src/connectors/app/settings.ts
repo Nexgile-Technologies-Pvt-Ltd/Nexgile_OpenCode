@@ -99,6 +99,7 @@ function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, on
 function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: Chosen, at: (address: string) => string, fields: Readonly<Record<string, string>>): OpenApp['sign_in'] {
   if (signIn === 'key') {
     const { as } = app.sign_in.key!
+    if (as === 'user') return 'key_as_user'
     return typeof as === 'object' && 'basic' in as ? { basic: { user: filledLine(as.basic, { settings: fields }) } } : as
   }
   if ('program' in signIn) {

@@ -134,6 +134,7 @@ function newInHttp(settings: JsonObject): string[] | null {
   const field = ['client_certificate', 'ca'].find((name) => settings[name] !== undefined)
   if (field !== undefined) return [field]
   const signIn = settings.sign_in
+  if (signIn === 'key_as_user') return ['sign_in']
   if (typeof signIn !== 'object' || signIn === null || Array.isArray(signIn)) return null
   const way = ['signed_token', 'aws', 'signed_body', 'soap_header'].find((name) => name in signIn)
   if (way !== undefined) return ['sign_in', way]

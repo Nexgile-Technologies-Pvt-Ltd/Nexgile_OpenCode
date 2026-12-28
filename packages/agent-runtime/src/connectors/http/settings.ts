@@ -17,7 +17,8 @@ export const HttpSettingsSchema = z
     /** How the secret of the connection is sent. */
     sign_in: z.union(
       [
-        z.enum(['none', 'bearer']),
+        // the last one: the secret is a key that stands in the place of the name (HTTP Basic), and the password says nothing
+        z.enum(['none', 'bearer', 'key_as_user']),
         z.strictObject({ header: HeaderNameSchema.refine((name) => !/^(accept|content-type|if-match)$/i.test(name), 'This header belongs to the call.') }),
         z.strictObject({ basic: z.strictObject({ user: line.refine((name) => !name.includes(':'), 'A name with ":" cannot be sent.') }) }),
         z.strictObject({ oauth: HttpTokenServiceSchema }),

@@ -130,7 +130,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** Whether a request goes to the system for this. */
   const isAsked = (seen: Seen, { request }: { request: SentExample }): boolean => Object.keys(addresses).some((at) => strict(app, addresses, at, seen, request) === null)
   /** What only looks which fields there are. */
-  const early = (example: Pick<ActionExample, 'before'>, seen: Seen) => [...(example.before ?? []), ...(examples.fields_of?.asks ?? [])].find((one) => isAsked(seen, one))
+  const early = (example: Pick<ActionExample, 'before'>, seen: Seen) => [...(example.before ?? []), ...(examples.fields_of?.asks ?? []), ...(examples.fields_of?.others ?? [])].find((one) => isAsked(seen, one))
 
   /** The example with the number of entries that this limit asks for. */
   const exampleOf = (action: ActionDescription, raw: ActionExample): ActionExample => {
@@ -214,9 +214,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         if (entry === undefined) throw new Error(`"${id}" needs an example with an entry.`)
         const { next, size } = answer
         const full = next !== undefined && ('page' in next || 'skip' in next)
-        const each = full ? Math.min(size?.most ?? 1, LIMIT + 1) : 1
+        const { full: whole, pages: most = 100 } = next && 'page' in next ? next : {}
+        const each = full ? Math.min(whole ?? size?.most ?? 1, LIMIT + 1) : 1
         // a system that takes few calls in a second is not hurried for a test
-        const pages = next === undefined ? 1 : Math.min(100, (app.pace?.per_second ?? 100) * 4)
+        const pages = next === undefined ? 1 : Math.min(most, (app.pace?.per_second ?? 100) * 4)
         const { connector, seen, url } = connect((one, count) => {
           const list = Array.from({ length: full && count === pages ? Math.max(0, each - 1) : each }, () => entry)
           const isLast = count >= pages
@@ -417,18 +418,20 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         }
         const shown = example.look
         if (!shown) throw new Error(`"${id}" needs an example of "look".`)
-        const parts = [{ request: shown.request, answer: shown.answer }, ...(shown.then ?? [])]
+        const parts = [{ request: shown.request, status: shown.status, answer: shown.answer }, ...(shown.then ?? [])]
         /** With another answer at the end. */
-        const play = (answer: Json): Play => (seen, count) => {
-          const { request, answer: usual } = parts[(count - 1) % parts.length]!
+        const play = (answer: Json | undefined): Play => (seen, count) => {
+          const { request, status, answer: usual } = parts[(count - 1) % parts.length]!
           const wrong = strict(app, addresses, look.request?.at, seen, request)
-          return wrong === null ? { body: count % parts.length === 0 ? answer : usual } : { status: 400, body: { message: wrong } }
+          return wrong === null ? { status, body: count % parts.length === 0 ? answer : usual } : { status: 400, body: { message: wrong } }
         }
         if (look.code !== undefined) {
-          expect(await connect(play(parts.at(-1)!.answer!)).connector.findWrite!(call())).toMatchObject({ kind: 'found', times: 1, output: shown.output })
-          for (const status of [404, 500]) expect(['not_known', ...(status === 404 ? ['not_found'] : [])]).toContain((await connect(() => ({ status })).connector.findWrite!(call()))!.kind)
+          expect(await connect(play(parts.at(-1)!.answer)).connector.findWrite!(call())).toMatchObject({ kind: 'found', times: 1, output: shown.output })
+          // what a deletion took away is not there: then it was done
+          for (const status of [404, 500]) expect(['not_known', ...(status === 404 ? ['not_found', ...(action.request?.method === 'DELETE' ? ['found'] : [])] : [])]).toContain((await connect(() => ({ status })).connector.findWrite!(call()))!.kind)
           return
         }
+        if (shown.answer === undefined) throw new Error(`"${id}" needs an answer in "look".`)
         expect(await connect(play(shown.answer)).connector.findWrite!(call())).toMatchObject({ kind: 'found', times: 1, output: shown.output })
         if (look.answer.list !== undefined) {
           const entry = listIn(shown.answer, look.answer)!.find((one) => look.mark === undefined || [valueAt(one, look.mark)].flat().some((mark) => mark === RUN.attempt || mark === RUN.uuid))

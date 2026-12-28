@@ -25,7 +25,7 @@ const filled = (fields: readonly FormField[], leaveOut: string[] = []) => Object
 
 test('over HTTP there is every way to sign in, and one that is filled in is right', () => {
   const { fields, signIn } = httpForm()
-  expect(signIn.map(({ way }) => way)).toEqual(['none', 'bearer', 'header', 'basic', 'oauth', 'person', 'signed_token', 'aws', 'signed_body', 'soap_header'])
+  expect(signIn.map(({ way }) => way)).toEqual(['none', 'bearer', 'key_as_user', 'header', 'basic', 'oauth', 'person', 'signed_token', 'aws', 'signed_body', 'soap_header'])
   for (const { way, isOne, fields: own } of signIn) {
     const settingsWith = (some: readonly FormField[], every: readonly FormField[]) => {
       // a signed token stands for the secret of the client, so nobody says where that one is sent

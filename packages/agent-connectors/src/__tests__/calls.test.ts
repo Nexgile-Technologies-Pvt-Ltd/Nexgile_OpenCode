@@ -124,6 +124,9 @@ describe('an answer', () => {
     expect(nextPage({ page: 'page', first: 1 }, seen({ page: 3 }))).toEqual({ query: { page: 4 } })
     expect(nextPage({ page: 'page', first: 0 }, seen({ page: 1 }))).toEqual({ query: { page: 1 } })
     expect(nextPage({ skip: 'startAt' }, seen({ had: 6 }))).toEqual({ query: { startAt: 6 } })
+    // nobody can choose how long a page is, but it is known
+    const known = { page: 'page', first: 1, full: 30 } as const
+    expect([nextPage(known, seen({ size: null, count: 30 })), nextPage(known, seen({ size: null, count: 29 }))]).toEqual([{ query: { page: 2 } }, null])
   })
   test('the word of the system about another page counts, whatever the way to it says', () => {
     const answer = (more: unknown, end?: unknown) => seen({ answer: { more, end, next: 'c', url: 'https://a.example.com/x?page=2' } as never })
