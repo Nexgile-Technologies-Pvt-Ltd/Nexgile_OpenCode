@@ -71,6 +71,13 @@ one for what an expression, a rule and a step of the kind `data` cannot work out
 the fields of the step, what the code gets, gives and can use, and its limits. Limits and approvals never go into code. It says that a second
 person has to read the code before a release, and adds a test that goes through it. It never runs the code: the person does so with **Try it**.
 
+## When a system speaks XML or SOAP
+
+For a system that is older than JSON the assistant reads the part `xml` of its guide, which is [this page](xml.md): what a call sends as XML or
+SOAP, how an answer becomes a value, and a table or a text as an answer. It cannot see the system. So it writes such a call from what the
+person tells it, or from documents that the person adds to the chat. Where there is a WSDL file, the page
+[Take in a service](drafts-from-openapi.md#from-a-wsdl-file) is the better way: it reads the names, the kinds and the errors out of it.
+
 ## When tests did not pass
 
 The page [Releases](studio-releases.md#test-reports) has the button **Propose a fix** at a report in which cases did not pass. It writes the
