@@ -4261,9 +4261,11 @@ function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'appro
       const rules = { content: { own: [{ name: 'a-secret-list', words: [word] }] } }
       const seal = (label: string, id: string, value: unknown) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, JSON.stringify(value))))
       await db`delete from studio_content_rules where org_id = ${A(ctx)}`
+      // the page about signing shows a limited number of keys, and a run of all requests makes one here each time
+      await db`delete from studio_signing_keys where org_id = ${A(ctx)} and name = 'A secret key of A for rules'`
       await db`
         insert into studio_signing_keys (id, org_id, name, public_key, key_id, created_by, created_at, replaced_at)
-        values (${key}, ${A(ctx)}, 'A secret key of A', 'a public key', ${digest}, ${userId}, now(), now())`
+        values (${key}, ${A(ctx)}, 'A secret key of A for rules', 'a public key', ${digest}, ${userId}, now(), now())`
       await db`
         insert into studio_content_rules (org_id, id, number, state, revision, rules_encrypted, written_by, changed_by, changed_at, asked_by, asked_at, asked_words, approved_by, approved_at, approved_words, file_encrypted, signed_by, signed_at, signed_with, digest, file_bytes)
         values (${A(ctx)}, ${signed}, 1, 'signed', 1, ${await seal('studio-content-rules', signed, rules)}, array[${userId}]::uuid[], ${userId}, now(), ${userId}, now(), ${why}, ${userId}, now(), ${why}, ${await seal('studio-content-rules-file', signed, { file: word })}, ${userId}, now(), ${key}, ${digest}, 9)`
