@@ -849,7 +849,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       )}
       {asList && project && snap.status === 'ready' && !waiting && workList.lines.length > 0 && (
         <>
-          {state.group === 'phase' && phases.length === 0 && canChangePhases && !empty && (
+          {state.group === 'phase' && phases.length === 0 && canChangePhases && !(empty && filtered) && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-secondary" data-offer-phases="">
               {t('specs.views.list.offerPhases')}
               <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-10" onClick={() => setManaging(true)} data-make-phases="">{t('specs.views.list.makePhases')}</SecondaryButton>
