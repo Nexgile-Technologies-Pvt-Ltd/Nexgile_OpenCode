@@ -73,7 +73,7 @@ function Listed({ area, app, chosen: connection, uses }: OfSystemProps & { uses:
         {isNothing && <p>{t('connections.actions.find.none')}</p>}
         {shown.length > 0 && (
           <Table
-            title={t('connections.actions')}
+            title={t('connections.actions.title')}
             columns={[...(connection ? [t('connections.actions.allowed')] : []), t('connections.actions.name'), t('connections.actions.changes'), ...(connection ? [t('connections.actions.before')] : []), t('connections.actions.system')]}
             rows={shown.map(([id, one]) => {
               const isHere = !connection || isAllowed(allows!.actions, id)

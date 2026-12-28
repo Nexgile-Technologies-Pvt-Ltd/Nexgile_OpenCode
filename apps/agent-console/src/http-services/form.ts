@@ -99,7 +99,12 @@ export const claimText = (value: unknown): string => (typeof value === 'string' 
 function valueOf(field: FormField, place: string, draft: Draft): unknown {
   const text = draft.values[place]
   if (field.type === 'yes') return text === YES || undefined
-  if (field.type === 'group') return field.isRequired || text === YES ? objectOf(below(field), place, draft) : undefined
+  if (field.type === 'group') {
+    if (text !== YES && !field.isRequired) return undefined
+    const group = objectOf(below(field), place, draft)
+    // it only holds together what somebody may fill in
+    return text !== YES && Object.keys(group).length === 0 && !below(field).some(({ isRequired }) => isRequired) ? undefined : group
+  }
   if (field.type === 'words') {
     const pairs = (draft.pairs[place] ?? []).filter(({ name, value }) => name.trim() !== '' || value !== '')
     return pairs.length === 0 ? undefined : Object.fromEntries(pairs.map(({ name, value }) => [name.trim(), field.name === CLAIMS ? claimOf(value) : value]))

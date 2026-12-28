@@ -74,7 +74,8 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         const { name, mediaType: type, size, digest } = file
         return { name, type, size, digest, read: () => readFile(file, signal) }
       },
-      keep: ({ name, type, bytes }) => placeOfFile(came.push({ name, mediaType: type, bytes }) - 1),
+      // "Invoice 11/2026" is a name over there and no way into a folder, and nothing of it may be lost
+      keep: ({ name, type, bytes }) => placeOfFile(came.push({ name: name?.replaceAll(/[/\\]/g, '-') ?? null, mediaType: type, bytes }) - 1),
       async writeDown(noted) {
         if (kind === 'read' || JSON.stringify(noted).length > MOST_WRITTEN) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
         await memory?.write(noted).catch(() => {

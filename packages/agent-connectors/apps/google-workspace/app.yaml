@@ -576,7 +576,7 @@ actions:
           link: { type: string, format: uri, title: Link to the file, nullable: true }
           leadsTo: { type: string, title: Number of the file that a shortcut leads to, nullable: true }
           isTrashed: { type: boolean, title: In the bin }
-        required: [file, name, kind]
+        required: [file, name, kind, isTrashed]
     code: find-files
     answer: { list: files }
 
@@ -614,7 +614,7 @@ actions:
           type: array
           title: Rights
           items: { type: object, properties: { permission: { type: string, title: Number of the right }, who: { type: string, title: Who }, may: { type: string, title: What they may do } }, required: [permission, who, may] }
-      required: [file, name, kind, reach, people]
+      required: [file, name, kind, isTrashed, reach, people]
     code: read-file-facts
 
   read-file:
@@ -635,7 +635,7 @@ actions:
       properties:
         <<: *file_fields
         content: { type: string, format: file, title: The file }
-      required: [file, name, kind, content]
+      required: [file, name, kind, isTrashed, content]
     code: read-file
 
   make-folder:

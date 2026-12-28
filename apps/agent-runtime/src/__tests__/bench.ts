@@ -309,7 +309,7 @@ models.otherwise = ({ body, path, headers }) => {
   return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? (asksForTool ? { kind: 'tool', name: 'note', input: '{"word":"ready"}' } : { kind: 'text' })
 }
 const apps = await startFakeApps({ port: 0 })
-const APPS_ENV = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret }
+const APPS_ENV: Record<string, string> = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret }
 /** Every bot that a page or the settings set up works here, in Microsoft Teams or in Slack. */
 const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
@@ -629,6 +629,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       ledgerly: { url: ledgerly, key: DEV_LEDGERLY.apiKeys.clerk, ...DEV_LEDGERLY.basic },
       servicely: { url: servicely, user: 'svc.agents', password: DEV_SERVICELY.users['svc.agents'].password },
       todoist: { url: apps.url, key: DEV_TODOIST.personalToken('eddie') },
+      google: { url: apps.url, key: APPS_ENV.GOOGLE_KEY! },
       handbook: { url: mcp.servers.of('handbook').url },
       parts: { url: ledger.url, key: MCP_KEY, digest: (await readTool(ledger.kind.content.tools!.find(({ name }) => name === 'part_stock')!))!.digest! },
       // where a client asks for the account of a person

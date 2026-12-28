@@ -1,8 +1,8 @@
 /** What an area allows of a ready system, as its page writes it into the settings. The whole form is held beside the real schema in `scripts/__tests__/connection-forms-page.test.ts`. */
 import { expect, test } from 'bun:test'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
-import type { Draft, Form } from '../../http-services/form.ts'
-import { boundsOf, formOfApp, listOf, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { type Draft, type Form, problemsOf, settingsOf } from '../../http-services/form.ts'
+import { boundsOf, draftForApp, formOfApp, listOf, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 
 const todoist = (await loadApp('todoist'))!
 const draft = (more: Draft['more'] = {}): Draft => ({ way: 'key', values: {}, pairs: {}, test: false, more: { app: 'todoist', ...more } })
@@ -53,6 +53,20 @@ test('a program with a certificate names its account only where the system has o
   const words = wordsOfApp(salesforce, 'en')
   expect(words.field('certificate.user').said).toEqual({ label: salesforce.sign_in.certificate!.account!.title.en, hint: salesforce.sign_in.certificate!.account!.example })
   expect(words.part({ name: 'key', isLong: true }).label).toBe('connect.part.private_key')
+})
+
+test('what a system wants only to tell by itself what is new may stay empty, and the key of its service account has no password', async () => {
+  const google = (await loadApp('google-workspace'))!
+  const form = { fields: [], account: [], signIn: [{ way: 'service_account', isOne: false, isUsual: false, fields: [] }] } as unknown as Form
+  const ofGoogle = formOfApp(form, google)
+  expect(ofGoogle.fields[0]!.fields!.map(({ name, isRequired }) => [name, isRequired])).toEqual([['mail_topic', false], ['push_account', false]])
+  expect(ofGoogle.secretsOf!('service_account').map(({ name }) => name)).toEqual(['key'])
+  expect([problemsOf(ofGoogle, draftForApp(ofGoogle, google)).size, wordsOfApp(google, 'en').more!('fields'), wordsOfApp(google, 'en').more!('')]).toEqual([0, 'connect.app.tells', null])
+  const empty = draftForApp(ofGoogle, google)
+  expect(settingsOf(ofGoogle, empty)).not.toHaveProperty('fields')
+  expect(settingsOf(ofGoogle, { ...empty, values: { 'fields.mail_topic': 'projects/p/topics/t' } })).toMatchObject({ fields: { mail_topic: 'projects/p/topics/t' } })
+  const salesforce = (await loadApp('salesforce'))!
+  expect(formOfApp(form, salesforce).fields[0]!.fields!.every(({ isRequired }) => isRequired)).toBeTrue()
 })
 
 test('another name on the list of a service account is more than before, and one less is not', () => {
