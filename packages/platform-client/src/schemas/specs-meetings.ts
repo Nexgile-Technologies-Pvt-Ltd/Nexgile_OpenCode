@@ -14,7 +14,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
 export const MEETING_LIMITS = {
@@ -166,7 +166,7 @@ export const ReadMeetingBody = z.strictObject({
 })
 export type ReadMeetingBody = z.input<typeof ReadMeetingBody>
 
-const Name = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\u0000-\u001f\u007f/\\]*$/, 'must be one line without a slash')
+const Name = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\u0000-\u001f\u007f/\\]*$/, 'must be one line without a slash').refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
 export const UpdateMeetingPointBody = z
   .strictObject({
