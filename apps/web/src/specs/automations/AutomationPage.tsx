@@ -17,11 +17,14 @@
  * **Test** (`TestParts`) runs the automation once on a record the person picks; Test runs carry a Test badge in the
  * history.
  *
+ * On the new screens (SHL-6) the state, Run now and Turn on or off stand in the page's bar and Delete in its menu (`AutomationBar`),
+ * the form comes first, and what goes with it stands beside it: in short, the test, the notes, what was read and the runs.
+ *
  * AUTO-2.2: an automation added from a Recommended entry says which, and **Update available** once the entry's version
  * rose: **Review the update** shows what the new version changes; **Update to version N** replaces the action's
  * instructions, skill and tools (the server keeps the rest), and the form starts again from the result.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AUTOMATION_RUN_STATUSES, createIdempotencyKey, type Automation, type AutomationRun, type AutomationRunStatus, type AutomationsPause, type ReleaseBranch, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -38,11 +41,13 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { hostedRepositories } from '../database/model'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useModelWords } from '../model-words/use-model-words'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { AutomationBar, AutomationInShort, DeleteAutomationDialog } from './AutomationBar'
 import { AutomationForm, type AutomationRepository, type FormPerson } from './AutomationForm'
 import {
   automationProblem,
@@ -81,7 +86,7 @@ import { LEARNING_ENTRY } from './learning-model'
 import { LearningReadsPanel } from './LearningParts'
 import { AutomationNotesPanel } from './NotesParts'
 import { PauseBanner, RunReason, RunStatusBadge, StateBadge, TestRunBadge } from './parts'
-import { RecommendedUpdate, type RecommendedEntryState } from './RecommendedParts'
+import { isUpdateOffered, RecommendedUpdate, type RecommendedEntryState } from './RecommendedParts'
 import { AutomationTest } from './TestParts'
 
 // ── the header: state, run-as, Take over and the controls ───────────────────
@@ -109,6 +114,25 @@ const PENDING_WORDS = {
   paused: { you: 'specs.automations.detail.askedYouPaused', other: 'specs.automations.detail.pendingPaused' },
 } as const
 
+/** While somebody is asked to press Take over: who, and for that person the button. */
+export function TakeOverNotice({ automation: a, canTakeOver, busy, onTakeOver }: Pick<AutomationControlsProps, 'automation' | 'canTakeOver' | 'busy' | 'onTakeOver'>) {
+  const { t } = useTranslation()
+  if (!a.pendingRunAs) return null
+  const deleted = t('specs.automations.person.deleted')
+  return (
+    <Notice tone="info">
+      <span className="flex flex-wrap items-center gap-2" data-automation-pending={a.pendingRunAs.userId}>
+        {t(PENDING_WORDS[pendingTakeOver(a) ?? 'person'][canTakeOver ? 'you' : 'other'], { person: a.pendingRunAs.name ?? deleted, current: a.runAs?.name ?? deleted })}
+        {canTakeOver && (
+          <PrimaryButton disabled={busy} onClick={onTakeOver} data-automation-take-over="">
+            {t('specs.automations.detail.takeOver')}
+          </PrimaryButton>
+        )}
+      </span>
+    </Notice>
+  )
+}
+
 export function AutomationControls(p: AutomationControlsProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
@@ -126,18 +150,7 @@ export function AutomationControls(p: AutomationControlsProps) {
         {a.nextRunAt && a.state === 'active' && <span className="text-label-sm text-foreground/70" data-automation-next="">{t('specs.automations.list.nextRun', { when: formatRelative(a.nextRunAt, p.now, { locale }) })}</span>}
         {timeIsPast(a) && <span className="text-label-sm text-foreground/70" data-automation-over="">{t('specs.automations.list.timePast')}</span>}
       </div>
-      {a.pendingRunAs && (
-        <Notice tone="info">
-          <span className="flex flex-wrap items-center gap-2" data-automation-pending={a.pendingRunAs.userId}>
-            {t(PENDING_WORDS[pendingTakeOver(a) ?? 'person'][p.canTakeOver ? 'you' : 'other'], { person: a.pendingRunAs.name ?? deleted, current: a.runAs?.name ?? deleted })}
-            {p.canTakeOver && (
-              <PrimaryButton disabled={p.busy} onClick={p.onTakeOver} data-automation-take-over="">
-                {t('specs.automations.detail.takeOver')}
-              </PrimaryButton>
-            )}
-          </span>
-        </Notice>
-      )}
+      <TakeOverNotice automation={a} canTakeOver={p.canTakeOver} busy={p.busy} onTakeOver={p.onTakeOver} />
       {p.canManage && (
         <div className="flex flex-wrap items-center gap-2">
           <SecondaryButton disabled={p.busy} onClick={p.onToggle} data-automation-toggle={on ? 'off' : 'on'}>
@@ -301,7 +314,10 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const [toolProblem, setToolProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState<string | null>(null)
+  /** Where what came of the last press is said: beside Save, which a long form puts far below the top of the page, or on top. */
+  const [saidBy, setSaidBy] = useState<'page' | 'form'>('page')
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const isNewLook = useNewScreens()
   const [runs, setRuns] = useState<RunsShown>({ items: [], nextCursor: null })
   const [status, setStatus] = useState<AutomationRunStatus | ''>('')
   const choices = useProjectChoices(client, org.orgId, project.id, useFlag('specs.release_fixes', org.orgId))
@@ -359,6 +375,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     setUpdating(true)
     setUpdateProblem(null)
     setSaved(null)
+    setSaidBy('page')
     try {
       const answer = await client.call('specs.automations.updateRecommended', { params: { orgId: org.orgId, automationId: automation.id }, body: { version } })
       refill(answer.automation, answer.orgPause)
@@ -416,8 +433,9 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     if (!going) void loadRuns(null, true).catch(() => undefined)
   }, AUTOMATIONS_REFRESH_MS)
 
-  const act = async (op: () => Promise<void>) => {
+  const act = async (op: () => Promise<void>, from: 'page' | 'form' = 'page') => {
     setBusy(true)
+    setSaidBy(from)
     setProblem(null)
     setToolProblem(null)
     setSaved(null)
@@ -498,7 +516,32 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       refill(answer.automation, answer.orgPause)
       const waits = pendingTakeOver(answer.automation)
       setSaved(waits === null ? 'specs.automations.editor.saved' : waits === 'paused' ? 'specs.automations.editor.savedPendingPaused' : 'specs.automations.editor.savedPending')
+    }, 'form')
+
+  const toggle = (a: Automation) =>
+    void act(async () => {
+      const answer = await client.call(isTurnedOn(a) ? 'specs.automations.disable' : 'specs.automations.enable', { params: { orgId: org.orgId, automationId: a.id } })
+      replace(answer.automation, answer.orgPause)
     })
+  const runNow = (a: Automation) =>
+    void act(async () => {
+      const { run } = await client.call('specs.automations.runNow', { params: { orgId: org.orgId, automationId: a.id } }, { idempotencyKey: createIdempotencyKey() })
+      // a run that did not start (Pause all, the runs of today are used) says why, not that it started
+      const why = run.status === 'skipped' ? runReasonWords(run) : null
+      if (why) setProblem(why)
+      else setSaved('specs.automations.detail.runQueued')
+      await loadRuns(null)
+    })
+  const takeOver = (a: Automation) =>
+    void act(async () => {
+      const answer = await client.call('specs.automations.acceptRunAs', { params: { orgId: org.orgId, automationId: a.id } })
+      replace(answer.automation, answer.orgPause)
+      setSaved('specs.automations.detail.tookOver')
+    })
+  const remove = async (a: Automation) => {
+    await client.call('specs.automations.delete', { params: { orgId: org.orgId, automationId: a.id } })
+    navigateShell(automationsPath(org.slug, project.key))
+  }
 
   const locale = i18n.language || 'en'
   const now = serverNow()
@@ -508,6 +551,179 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const title = automation ? automation.name : t(automationId === null ? 'specs.automations.editor.newTitle' : 'specs.automations.editor.oneTitle')
   // the form has changes an update would replace
   const dirty = useMemo(() => (automation && draft ? JSON.stringify(draft) !== JSON.stringify(draftOf(automation, me, browserTimezone())) : false), [automation, draft, me])
+
+  const readName = (id: string) => choices.repositories.find((r) => r.id === id)?.fullName ?? null
+  const summary = automation ? triggersText(triggersOf(automation), locale, (k, v) => t(k, v), readName) : ''
+  const said: ReactNode = (saved || problem) && (
+    <>
+      {saved && (
+        <p ref={savedRef} role="status" tabIndex={-1} className="text-label-sm outline-none" data-automation-saved="">
+          {t(saved)}
+        </p>
+      )}
+      <SpecsProblemNotice problem={problem} />
+    </>
+  )
+  const test = automation && rights.canManage && (
+    <AutomationTest
+      // triggers changed by a save: it starts again with the records of what they are now
+      key={JSON.stringify(triggersOf(automation))}
+      orgId={org.orgId}
+      orgSlug={org.slug}
+      projectKey={project.key}
+      automation={automation}
+      client={client}
+      now={now}
+      repositoryName={readName}
+      onStarted={() => {
+        void loadRuns(null).catch(() => undefined)
+      }}
+    />
+  )
+  const recommended = automation && (
+    <RecommendedUpdate
+      automation={automation}
+      entry={entry}
+      canManage={rights.canManage}
+      reviewing={reviewing}
+      busy={updating || busy}
+      dirty={dirty}
+      problem={updateProblem}
+      onReview={() => {
+        setUpdateProblem(null)
+        setReviewing(true)
+      }}
+      onCancel={() => {
+        setUpdateProblem(null)
+        setReviewing(false)
+      }}
+      onUpdate={(version) => void updateToEntry(version)}
+      onRetry={() => void loadEntry()}
+    />
+  )
+  const editor = (beside: ReactNode) => draft && (
+    <AutomationForm
+      draft={draft}
+      onChange={change}
+      fields={fields}
+      canManage={rights.canManage}
+      canSetRisky={rights.canSetRisky}
+      programme={project.kind === 'programme'}
+      members={choices.members}
+      runAsName={draft.runAsUserId === me ? (session?.user.displayName ?? null) : ([automation?.pendingRunAs, automation?.runAs].find((x) => x?.userId === draft.runAsUserId)?.name ?? null)}
+      specs={choices.specs}
+      phases={choices.phases}
+      repositories={choices.repositories}
+      releaseBranches={choices.releaseBranches}
+      skills={choices.skills}
+      knowledgeFiles={choices.knowledgeFiles}
+      modelWords={modelWords}
+      toolProblem={toolProblem}
+      busy={busy}
+      isNew={automation === null}
+      said={beside}
+      onSubmit={save}
+      onAddTrigger={addTrigger}
+      onRemoveTrigger={removeTrigger}
+      onCancel={() => {
+        if (!automation) return navigateShell(automationsPath(org.slug, project.key))
+        // somebody else saved meanwhile: read what they made of it, which this page does not have yet
+        if (problem?.key === VERSION_CONFLICT) {
+          void act(async () => {
+            const answer = await client.call('specs.automations.get', { params: { orgId: org.orgId, automationId: automation.id } })
+            refill(answer.automation, answer.orgPause)
+            setFields([])
+          }, 'form')
+          return
+        }
+        setForm(filledForm(automation, me, browserTimezone()))
+        setFields([])
+        setProblem(null)
+        setToolProblem(null)
+      }}
+    />
+  )
+  const learned = automation && entryId === LEARNING_ENTRY && (
+    <LearningReadsPanel orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} automationId={automation.id} client={client} now={now} runsKey={endedRunsKey} />
+  )
+  const notes = automation && (
+    <AutomationNotesPanel
+      orgId={org.orgId}
+      orgSlug={org.slug}
+      projectKey={project.key}
+      automationId={automation.id}
+      client={client}
+      now={now}
+      runsKey={endedRunsKey}
+    />
+  )
+  const history = automation && (
+    <RunHistory
+      orgSlug={org.slug}
+      projectKey={project.key}
+      runs={runs.items}
+      status={status}
+      hasMore={runs.nextCursor !== null}
+      busy={busy}
+      now={now}
+      onStatus={setStatus}
+      onMore={() => void act(() => loadRuns(runs.nextCursor))}
+    />
+  )
+
+  if (isNewLook) {
+    // an update is a decision about the form, with a list of what it changes: it stands above it, and otherwise says beside it where it comes from
+    const isUpdateOnTop = automation !== null && (isUpdateOffered(automation, entry) || updateProblem !== null)
+    return (
+      <ProjectFrame
+        orgSlug={org.slug}
+        project={project}
+        current="automations"
+        title={title}
+        bar={
+          <AutomationBar
+            org={org}
+            project={project}
+            title={title}
+            automation={automation}
+            canManage={rights.canManage}
+            busy={busy}
+            now={now}
+            onToggle={() => automation && toggle(automation)}
+            onRunNow={() => automation && runNow(automation)}
+            onDelete={() => setConfirmingDelete(true)}
+          />
+        }
+      >
+        <div className="@container flex min-w-0 flex-col gap-4" data-automation-page={automation?.id ?? 'new'}>
+          {loaded.status === 'loading' && <SkeletonRows rows={6} label={t('specs.automations.loading')} />}
+          {loaded.status === 'error' && <SpecsProblemNotice problem={specsProblem(loaded.error)} onRetry={() => void load()} />}
+          {loaded.status === 'ready' && (
+            <>
+              <PauseBanner pause={loaded.orgPause} orgSlug={org.slug} />
+              {automation && <TakeOverNotice automation={automation} canTakeOver={mayTakeOver(automation, me)} busy={busy} onTakeOver={() => takeOver(automation)} />}
+              {saidBy === 'page' && said}
+              {isUpdateOnTop && recommended}
+              {automation === null ? editor(saidBy === 'form' && said) : (
+                <div className="grid min-w-0 items-start gap-4 sm:gap-5 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+                  <div className="min-w-0">{editor(saidBy === 'form' && said)}</div>
+                  <div className="flex min-w-0 flex-col gap-4" data-automation-beside="">
+                    <AutomationInShort automation={automation} triggers={summary} count={triggersOf(automation).length} />
+                    {!isUpdateOnTop && recommended}
+                    {test}
+                    {history}
+                    {learned}
+                    {notes}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        {confirmingDelete && automation && <DeleteAutomationDialog name={automation.name} onDelete={() => remove(automation)} onClose={() => setConfirmingDelete(false)} />}
+      </ProjectFrame>
+    )
+  }
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="automations" title={title}>
@@ -523,7 +739,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
             {automation && (
               <>
                 <p className="text-label-sm" data-automation-summary="" data-automation-triggers={triggersOf(automation).length}>
-                  {triggersText(triggersOf(automation), locale, (k, v) => t(k, v), (id) => choices.repositories.find((r) => r.id === id)?.fullName ?? null)}
+                  {summary}
                 </p>
                 <AutomationControls
                   automation={automation}
@@ -532,149 +748,22 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                   confirmingDelete={confirmingDelete}
                   busy={busy}
                   now={now}
-                  onToggle={() =>
-                    void act(async () => {
-                      const answer = await client.call(isTurnedOn(automation) ? 'specs.automations.disable' : 'specs.automations.enable', { params: { orgId: org.orgId, automationId: automation.id } })
-                      replace(answer.automation, answer.orgPause)
-                    })
-                  }
-                  onRunNow={() =>
-                    void act(async () => {
-                      const { run } = await client.call('specs.automations.runNow', { params: { orgId: org.orgId, automationId: automation.id } }, { idempotencyKey: createIdempotencyKey() })
-                      // a run that did not start (Pause all, the runs of today are used) says why, not that it started
-                      const why = run.status === 'skipped' ? runReasonWords(run) : null
-                      if (why) setProblem(why)
-                      else setSaved('specs.automations.detail.runQueued')
-                      await loadRuns(null)
-                    })
-                  }
-                  onTakeOver={() =>
-                    void act(async () => {
-                      const answer = await client.call('specs.automations.acceptRunAs', { params: { orgId: org.orgId, automationId: automation.id } })
-                      replace(answer.automation, answer.orgPause)
-                      setSaved('specs.automations.detail.tookOver')
-                    })
-                  }
+                  onToggle={() => toggle(automation)}
+                  onRunNow={() => runNow(automation)}
+                  onTakeOver={() => takeOver(automation)}
                   onAskDelete={() => setConfirmingDelete(true)}
                   onCancelDelete={() => setConfirmingDelete(false)}
-                  onDelete={() =>
-                    void act(async () => {
-                      await client.call('specs.automations.delete', { params: { orgId: org.orgId, automationId: automation.id } })
-                      navigateShell(automationsPath(org.slug, project.key))
-                    })
-                  }
+                  onDelete={() => void act(() => remove(automation))}
                 />
-                {rights.canManage && (
-                  <AutomationTest
-                    // triggers changed by a save: it starts again with the records of what they are now
-                    key={JSON.stringify(triggersOf(automation))}
-                    orgId={org.orgId}
-                    orgSlug={org.slug}
-                    projectKey={project.key}
-                    automation={automation}
-                    client={client}
-                    now={now}
-                    repositoryName={(id) => choices.repositories.find((r) => r.id === id)?.fullName ?? null}
-                    onStarted={() => {
-                      void loadRuns(null).catch(() => undefined)
-                    }}
-                  />
-                )}
-                <RecommendedUpdate
-                  automation={automation}
-                  entry={entry}
-                  canManage={rights.canManage}
-                  reviewing={reviewing}
-                  busy={updating || busy}
-                  dirty={dirty}
-                  problem={updateProblem}
-                  onReview={() => {
-                    setUpdateProblem(null)
-                    setReviewing(true)
-                  }}
-                  onCancel={() => {
-                    setUpdateProblem(null)
-                    setReviewing(false)
-                  }}
-                  onUpdate={(version) => void updateToEntry(version)}
-                  onRetry={() => void loadEntry()}
-                />
+                {test}
+                {recommended}
               </>
             )}
-            {saved && (
-              <p ref={savedRef} role="status" tabIndex={-1} className="text-label-sm outline-none" data-automation-saved="">
-                {t(saved)}
-              </p>
-            )}
-            <SpecsProblemNotice problem={problem} />
-            {draft && (
-              <AutomationForm
-                draft={draft}
-                onChange={change}
-                fields={fields}
-                canManage={rights.canManage}
-                canSetRisky={rights.canSetRisky}
-                programme={project.kind === 'programme'}
-                members={choices.members}
-                runAsName={draft.runAsUserId === me ? (session?.user.displayName ?? null) : ([automation?.pendingRunAs, automation?.runAs].find((x) => x?.userId === draft.runAsUserId)?.name ?? null)}
-                specs={choices.specs}
-                phases={choices.phases}
-                repositories={choices.repositories}
-                releaseBranches={choices.releaseBranches}
-                skills={choices.skills}
-                knowledgeFiles={choices.knowledgeFiles}
-                modelWords={modelWords}
-                toolProblem={toolProblem}
-                busy={busy}
-                isNew={automation === null}
-                onSubmit={save}
-                onAddTrigger={addTrigger}
-                onRemoveTrigger={removeTrigger}
-                onCancel={() => {
-                  if (!automation) return navigateShell(automationsPath(org.slug, project.key))
-                  // somebody else saved meanwhile: read what they made of it, which this page does not have yet
-                  if (problem?.key === VERSION_CONFLICT) {
-                    void act(async () => {
-                      const answer = await client.call('specs.automations.get', { params: { orgId: org.orgId, automationId: automation.id } })
-                      refill(answer.automation, answer.orgPause)
-                      setFields([])
-                    })
-                    return
-                  }
-                  setForm(filledForm(automation, me, browserTimezone()))
-                  setFields([])
-                  setProblem(null)
-                  setToolProblem(null)
-                }}
-              />
-            )}
-            {automation && entryId === LEARNING_ENTRY && (
-              <LearningReadsPanel orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} automationId={automation.id} client={client} now={now} runsKey={endedRunsKey} />
-            )}
-            {automation && (
-              <AutomationNotesPanel
-                orgId={org.orgId}
-                orgSlug={org.slug}
-                projectKey={project.key}
-                automationId={automation.id}
-                client={client}
-                now={now}
-                runsKey={endedRunsKey}
-              />
-            )}
-            {automation && (
-              <RunHistory
-                orgSlug={org.slug}
-                projectKey={project.key}
-                runs={runs.items}
-                status={status}
-                hasMore={runs.nextCursor !== null}
-                busy={busy}
-                now={now}
-                onStatus={setStatus}
-                onMore={() => void act(() => loadRuns(runs.nextCursor))}
-              />
-            )}
+            {said}
+            {editor(null)}
+            {learned}
+            {notes}
+            {history}
           </>
         )}
       </div>

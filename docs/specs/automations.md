@@ -63,6 +63,25 @@ The list shows each automation's name, its trigger in words ("Every weekday at 0
 who it runs as, its last run and its state: **On**, **Off**, **Paused** (with why) or **Paused for the organisation**. One that is off reads **Off** then
 too: it stays off when the organisation's automations go on.
 
+## The page of one automation
+
+On the new screens (the switch `specs.new_screens`) the page of an automation begins with what it does, the form. Everything else has its
+place around it:
+
+- **In the bar:** its name, whether it is **On**, **Off** or paused and why, and when it runs next. Editors and above have **Run now** and
+  **Turn on** or **Turn off** there. Everybody else has the search and the agent.
+- **In the menu with the three dots:** **All runs of this automation** (the list of the month, with the filters of
+  [the numbers](#from-idea-to-live-code)), **Test it on a record**, which leads to [the test](#test-on-a-real-record), **All automations**, and
+  **Delete automation**. It asks first: the runs and their [notes](#notes) are deleted with it. What the automation wrote in documents, work
+  items and code stays.
+- **Beside the form**, or below it where the page is narrow: in short what starts it and whom it runs as, the test, the run history, and the
+  notes.
+- **Above the form** stands only what somebody has to know or do now: that the organisation's automations are paused, that somebody is asked to
+  press [Take over](#run-as-and-restrictions), an [update](#on-the-automations-page-auto-22) to decide about, and what came of **Run now**. What
+  came of **Save** is said beside that button.
+
+The page of a run has the run's status, how long ago it was and **Open its automation** in its bar. The page begins with what started the run.
+
 ## Triggers
 
 An automation has one to five triggers (AUTO-3), of any mix of the types below. It runs when any of them fires: a

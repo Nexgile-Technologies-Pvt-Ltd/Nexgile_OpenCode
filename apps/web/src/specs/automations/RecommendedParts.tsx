@@ -27,7 +27,7 @@ import type { Automation, RecommendedAutomation } from '@nexgile/platform-client
 import { CalendarClock, ChevronDown, FileText, GitBranch, Info, MessageSquare, Plus, Sparkles, SquareCheck, Workflow, type LucideIcon } from 'lucide-react'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
-import { SPECS_PANEL } from '../components/SpecsScreen'
+import { SPECS_PANEL, SPECS_SECTION } from '../components/specs-styles'
 import { automationPath, automationRunPath, knowledgePath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { MonthlyCostLine } from './DriftOffer'
@@ -535,14 +535,27 @@ function UpdateReview(p: RecommendedUpdateProps & { entry: { status: 'ready'; en
   )
 }
 
+/** The entry's version in the catalogue as read now; the automation's own answer until it is read. */
+function latestVersion(a: Pick<Automation, 'recommended'>, state: RecommendedEntryState): number | null {
+  return (state.status === 'ready' ? state.entry?.version : null) ?? a.recommended?.latestVersion ?? null
+}
+
+function isStillOffered(a: Pick<Automation, 'recommended'>, state: RecommendedEntryState): boolean {
+  return state.status === 'ready' ? state.entry !== null : a.recommended?.latestVersion != null
+}
+
+/** The entry has a newer version than the automation: there is something to decide. */
+export function isUpdateOffered(a: Pick<Automation, 'recommended'>, state: RecommendedEntryState): boolean {
+  return a.recommended !== null && isStillOffered(a, state) && (latestVersion(a, state) ?? 0) > a.recommended.version
+}
+
 export function RecommendedUpdate(p: RecommendedUpdateProps) {
   const { t } = useTranslation()
   const rec = p.automation.recommended
   const entry = p.entry.status === 'ready' ? p.entry.entry : null
-  // the catalogue as read now; the automation's own answer until it is read
-  const latest = entry?.version ?? rec?.latestVersion ?? null
+  const latest = latestVersion(p.automation, p.entry)
   const updateAvailable = rec !== null && latest !== null && latest > rec.version
-  const offered = p.entry.status === 'ready' ? entry !== null : rec?.latestVersion != null
+  const offered = isStillOffered(p.automation, p.entry)
   const sectionRef = useRef<HTMLElement>(null)
   const reviewRef = useRef<HTMLButtonElement>(null)
   const wasReviewing = useRef(p.reviewing)
@@ -557,7 +570,7 @@ export function RecommendedUpdate(p: RecommendedUpdateProps) {
   }, [p.problem, updateAvailable, offered])
   if (!rec) return null
   return (
-    <section ref={sectionRef} className="flex flex-col gap-2 rounded-md border border-border p-4" aria-label={t('specs.automations.recommended.title')} data-automation-recommended={rec.entryId}>
+    <section ref={sectionRef} className={SPECS_SECTION} aria-label={t('specs.automations.recommended.title')} data-automation-recommended={rec.entryId}>
       <p className="text-label-sm" data-automation-recommended-from="">
         {entry
           ? t('specs.automations.recommended.fromEntry', { name: entry.name, version: rec.version })

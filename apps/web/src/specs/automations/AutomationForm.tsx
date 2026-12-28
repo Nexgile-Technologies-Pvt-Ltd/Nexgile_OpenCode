@@ -133,6 +133,8 @@ export interface AutomationFormProps {
   programme?: boolean
   busy: boolean
   isNew: boolean
+  /** What came of Save, said beside the button (new screens). */
+  said?: ReactNode
   onSubmit(): void
   onCancel(): void
   /** AUTO-3: add a trigger (up to `AUTOMATION_LIMITS.triggers`), or remove another trigger (`index` in `moreTriggers`). */
@@ -855,6 +857,7 @@ export function AutomationForm(p: AutomationFormProps) {
         </Select>
       </Section>
 
+      {p.said}
       {p.canManage && (
         <div className="flex flex-wrap gap-2">
           <PrimaryButton type="submit" disabled={p.busy} data-automation-save="">
