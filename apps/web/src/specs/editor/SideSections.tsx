@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { useShellSearch } from '../../shell/router'
 import { AgentJobStrip } from '../agent/AgentJobStrip'
+import { PageAlerts } from '../alerts/PageAlerts'
 import { platform } from '../../shell/platform'
 import { checksGroups } from '../checks/ChecksPanel'
 import { useSpecChecksView } from '../checks/store'
@@ -122,6 +123,7 @@ export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
   ))
   return (
     <>
+      <PageAlerts ctx={ctx} />
       <SideCounters ctx={ctx} hasHistory={panels.some(({ id }) => id === 'history')} />
       <InFrame part="agent">{agent}</InFrame>
       {/* the comments are read from the start: the text shows where they are, and the tab how many are open */}

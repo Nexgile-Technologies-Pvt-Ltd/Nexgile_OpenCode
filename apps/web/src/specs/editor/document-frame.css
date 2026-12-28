@@ -450,6 +450,9 @@
 .frame-panel[data-tab="agent"] > .frame-alerts { background: color-mix(in oklab, var(--surface-sunken) 50%, transparent); }
 
 .frame-alerts-more {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
   align-self: start;
   min-height: 1.75rem;
   padding-inline: .5rem;
@@ -460,7 +463,13 @@
 
   &:hover { background: var(--fill-hover); }
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
-  @media (pointer: coarse) { min-height: 2.75rem; }
+  @media (pointer: coarse), (width < 40rem) { min-height: 2.75rem; }
+}
+
+.frame-alerts-line {
+  color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
+  overflow-wrap: anywhere;
 }
 
 .frame-text {

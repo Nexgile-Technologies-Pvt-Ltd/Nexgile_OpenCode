@@ -57,7 +57,8 @@ import { addToChat, addToChatShown } from './chat/add-to-chat'
 import { agentDrawerSnapshot, openAgentDrawer, resetAgentDrawer } from './chat/drawer-state'
 import { refOfPassage } from './chat/references'
 import { resetChatStores } from './chat/store'
-import { draftActionShown, draftFeatureActionShown, draftTestCasesWithAgent, FEATURE_REQUEST_KEY, openChatWithSkill, requestTitle, watchDrawerClose } from '../tests/draft-with-agent'
+import { draftTestCases } from '../tests/draft-for-document'
+import { draftActionShown, draftFeatureActionShown, openChatWithSkill, watchDrawerClose } from '../tests/draft-with-agent'
 import { askMeQuestionsShown, qaKindOf, QA_SKILLS } from './chat/ask-me-questions'
 import { REVIEW_ACTION_KEY, REVIEW_REQUEST_KEY, REVIEW_SKILLS, reviewKindOf, reviewWithAgentShown } from './chat/review-with-agent'
 import { LINK_CODE_ACTION_KEY, LINK_CODE_REQUEST_KEY, LINK_DESIGN_TO_CODE_SOURCE, linkToCodeShown } from './chat/link-to-code'
@@ -135,27 +136,8 @@ function analyze(ctx: SpecDocumentContext): void {
   startAnalysis(analyzeStoreFor(platform, ctx), ctx)
 }
 
-/**
- * TST-2.2: Draft test cases opens the drawer on a new chat with the request (the spec's title and slug), the project's
- * copy of the skill chosen, and this document as the chip; nothing is sent. Without the spec's slug (its read failed)
- * the request names this document instead.
- */
-function draftTestCases(ctx: SpecDocumentContext): void {
-  const { specId } = ctx
-  if (!specId && ctx.kind !== 'feature') return
-  const from = typeof document === 'undefined' ? null : document.activeElement
-  // Escape pressed while the spec is read keeps the drawer closed
-  const watch = watchDrawerClose()
-  const open = (request: string) => void draftTestCasesWithAgent({ orgId: ctx.orgId, projectId: ctx.projectId, request, from, watch }).finally(() => watch.stop())
-  // Outside the page's SpaceWording, so the request is worded for the document's space here
-  const wording = () => wordingOfSpace(sessionStore.snapshot().session?.memberships, ctx.orgId)
-  // RUL-8: a feature document has no spec, and the drawer's chip names it
-  if (!specId) return open(i18n.t(FEATURE_REQUEST_KEY, wording()))
-  platform.call('specs.specs.get', { params: { orgId: ctx.orgId, specId } }).then(
-    (spec) => open(i18n.t('specs.tests.draft.request', { spec: requestTitle(spec.title), slug: spec.slug, ...wording() })),
-    () => open(i18n.t('specs.tests.draft.requestHere', wording())),
-  )
-}
+/** The words of a request that opens in the drawer. It is outside the page's SpaceWording, so it is worded for the document's space here. */
+const requestOf = (ctx: SpecDocumentContext, key: string): string => i18n.t(key, wordingOfSpace(sessionStore.snapshot().session?.memberships, ctx.orgId))
 
 /**
  * GRN-3.2: Ask me questions opens the drawer on a new chat with the request of the document's Q&A skill (Quick
@@ -167,7 +149,7 @@ function askMeQuestions(ctx: SpecDocumentContext): void {
   const from = typeof document === 'undefined' ? null : document.activeElement
   // Escape pressed while the skills are read keeps the drawer closed
   const watch = watchDrawerClose()
-  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(QA_SKILLS[qa].requestKey), source: QA_SKILLS[qa].source, from, watch }).finally(() => watch.stop())
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: requestOf(ctx, QA_SKILLS[qa].requestKey), source: QA_SKILLS[qa].source, from, watch }).finally(() => watch.stop())
 }
 
 /**
@@ -180,7 +162,7 @@ function reviewWithAgent(ctx: SpecDocumentContext): void {
   const from = typeof document === 'undefined' ? null : document.activeElement
   // Escape pressed while the skills are read keeps the drawer closed
   const watch = watchDrawerClose()
-  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(REVIEW_REQUEST_KEY), source: REVIEW_SKILLS[review].source, from, watch }).finally(() => watch.stop())
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: requestOf(ctx, REVIEW_REQUEST_KEY), source: REVIEW_SKILLS[review].source, from, watch }).finally(() => watch.stop())
 }
 
 /**
@@ -191,7 +173,7 @@ function linkToCode(ctx: SpecDocumentContext): void {
   const from = typeof document === 'undefined' ? null : document.activeElement
   // Escape pressed while the skills are read keeps the drawer closed
   const watch = watchDrawerClose()
-  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(LINK_CODE_REQUEST_KEY), source: LINK_DESIGN_TO_CODE_SOURCE, from, watch }).finally(() => watch.stop())
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: requestOf(ctx, LINK_CODE_REQUEST_KEY), source: LINK_DESIGN_TO_CODE_SOURCE, from, watch }).finally(() => watch.stop())
 }
 
 /**
@@ -202,7 +184,7 @@ function leftToBuild(ctx: SpecDocumentContext): void {
   const from = typeof document === 'undefined' ? null : document.activeElement
   // Escape pressed while the skills are read keeps the drawer closed
   const watch = watchDrawerClose()
-  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(LEFT_TO_BUILD_REQUEST_KEY), source: WHAT_IS_LEFT_TO_BUILD_SOURCE, from, watch }).finally(() => watch.stop())
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: requestOf(ctx, LEFT_TO_BUILD_REQUEST_KEY), source: WHAT_IS_LEFT_TO_BUILD_SOURCE, from, watch }).finally(() => watch.stop())
 }
 
 /**
@@ -213,7 +195,7 @@ function checkDesign(ctx: SpecDocumentContext): void {
   const from = typeof document === 'undefined' ? null : document.activeElement
   // Escape pressed while the skills are read keeps the drawer closed
   const watch = watchDrawerClose()
-  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(CHECK_DESIGN_REQUEST_KEY), source: REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, from, watch }).finally(() => watch.stop())
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: requestOf(ctx, CHECK_DESIGN_REQUEST_KEY), source: REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, from, watch }).finally(() => watch.stop())
 }
 
 /**
@@ -224,7 +206,7 @@ function compareOldSpecs(ctx: SpecDocumentContext): void {
   const from = typeof document === 'undefined' ? null : document.activeElement
   // Escape pressed while the skills are read keeps the drawer closed
   const watch = watchDrawerClose()
-  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: i18n.t(COMPARE_OLD_SPECS_REQUEST_KEY), source: COMPARE_OLD_SPECS_SOURCE, from, watch }).finally(() => watch.stop())
+  void openChatWithSkill({ orgId: ctx.orgId, projectId: ctx.projectId, request: requestOf(ctx, COMPARE_OLD_SPECS_REQUEST_KEY), source: COMPARE_OLD_SPECS_SOURCE, from, watch }).finally(() => watch.stop())
 }
 
 if (typeof window !== 'undefined') {

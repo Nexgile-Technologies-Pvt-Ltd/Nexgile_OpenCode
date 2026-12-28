@@ -177,6 +177,14 @@ describe('specsNotificationLink', () => {
     for (const planId of ['1', '../x', 'https://evil.test', 12, undefined]) expect(link('specs.parity.asked', { ...payload, planId })).toBe('/o/acme-dev/specs/NEX/parity')
     expect(link('specs.parity.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })
+  test('PGE-6: an alert that somebody means opens its page and says which one', () => {
+    const payload = { projectKey: 'NEX', specSlug: 'sign-in', documentKind: 'requirements', documentId: '01a2273d-97a2-7000-9e62-918f72541cb0', kind: 'untested', count: 2 }
+    expect(link('specs.alert.told', payload)).toBe('/o/acme-dev/specs/NEX/s/sign-in/requirements?alert=untested')
+    expect(link('specs.alert.told', { ...payload, specSlug: null, documentKind: 'feature', docName: 'checkout' })).toBe('/o/acme-dev/specs/NEX/features/checkout?alert=untested')
+    for (const kind of ['other', 'untested&x=1', 7, undefined]) expect(link('specs.alert.told', { ...payload, kind })).toBe('/o/acme-dev/specs/NEX/s/sign-in/requirements')
+    // no other item opens an alert
+    expect(link('specs.review.requested', payload)).toBe('/o/acme-dev/specs/NEX/s/sign-in/requirements')
+  })
   test('IMP-11: a plan to retire a feature opens the feature', () => {
     const payload = { projectId: 'p', projectKey: 'NEX', documentId: 'd', name: 'fax-orders', title: 'Orders by fax', what: 'asked', day: '2027-03-31' }
     expect(link('specs.feature_retirement.changed', payload)).toBe('/o/acme-dev/specs/NEX/features/fax-orders')

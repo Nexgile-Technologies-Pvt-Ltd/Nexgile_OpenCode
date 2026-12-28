@@ -1,17 +1,17 @@
 /**
- * SHL-3 without a browser: "Waits for you". The words, the chip, the verb and the way of each of the fourteen kinds; the lines and the
+ * SHL-3 without a browser: "Waits for you". The words, the chip, the verb and the way of each of the fifteen kinds; the lines and the
  * card in each state (nothing yet, nothing, one, five of more, put off, a kind that is missing, an error), and the page of the whole
  * list. The order is the server's (home-waits/__tests__/order.test.ts); each button is pressed in `e2e/specs/specs-home-waits.e2e.ts`.
  */
 import { describe, expect, test } from 'bun:test'
-import { PROJECT_WAIT_KINDS, type ProjectWait, type ProjectWaitKind, type ProjectWaits } from '@nexgile/platform-client'
+import { HOME_PAGE_ALERTS, PROJECT_WAIT_KINDS, type HomePageAlert, type ProjectWait, type ProjectWaitKind, type ProjectWaits } from '@nexgile/platform-client'
 import { isWalkAddress } from '../comments/walk/model'
 import type { RecentEntry } from '../home/recent'
 import { fasterWords, movedOut, stillToGo, type PutOffChanges, type PutOffs } from '../home/use-waits'
 import { ACTION_KEYS, CHIP_KEYS, chipOf, faceOf, KIND_KEYS, reviewWalksFrom, waitDetails, waitHref, waitTitle, walkKey } from '../home/waits'
 import { WaitRows } from '../home/WaitRows'
 import { WaitsForYou, type WaitsForYouProps } from '../home/WaitsForYou'
-import { askedApprovalPath, asksForApprovals, asksForRulesFirst, matchSpecsRoute, waitsPath } from '../paths'
+import { alertOf, askedApprovalPath, asksForApprovals, asksForRulesFirst, matchSpecsRoute, waitsPath } from '../paths'
 import { en, render, textOf } from './fixtures'
 
 const PLACE = { orgSlug: 'acme', projectKey: 'NEX' }
@@ -36,6 +36,7 @@ const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
   contract_clause: { ...every('contract_clause'), kind: 'contract_clause', action: 'read', title: 'The shop hands over its data.', dueOn: '2026-12-31', demandId: ID(9), listId: ID(8), listName: 'Contract with Acme', number: '2.4', delivery: 'not_started' },
   difference: { ...every('difference'), kind: 'difference', weight: 'differs', action: 'decide', title: 'How long is a basket kept?', person: null, byAgent: true, number: 41, sides: [{ kind: 'requirement', value: '90 days' }, { kind: 'code', value: '60 days' }], document: inSpec('requirements', 'Requirements'), anchor: '1.1', threadId: ID(9), pullRequest: 214 },
   meeting: { ...every('meeting'), kind: 'meeting', weight: 'proposed', action: 'review', title: 'Weekly, 12 December', person: null, byAgent: true, fileId: ID(9), waiting: 4 },
+  page_alert: { ...every('page_alert'), kind: 'page_alert', weight: 'unfinished', action: 'draft_tests', person: null, alert: 'untested', document: inSpec('requirements', 'Requirements'), count: 4 },
   suggestion: { ...every('suggestion'), kind: 'suggestion', weight: 'proposed', action: 'review', title: 'Saved baskets', byAgent: true, document: inSpec('design', 'Design'), suggestionId: ID(9), pending: 1 },
   status_proposal: { ...every('status_proposal'), kind: 'status_proposal', weight: 'proposed', action: 'review', title: 'Keep the basket', byAgent: true, proposalId: ID(9), jobId: ID(7), key: 'NEX-3', verdict: 'done' },
   skill_proposal: { ...every('skill_proposal'), kind: 'skill_proposal', weight: 'proposed', action: 'read', title: 'Write requirements', person: null, byAgent: true, proposalId: ID(9), change: 'change_skill', saw: 'People asked for the case that it fails.', seen: [{ kind: 'chat', places: 8, of: 11 }] },
@@ -56,6 +57,7 @@ describe('the words of a line', () => {
     contract_clause: ['Contract', '2.4 The shop hands over its data.', 'Due Dec 31, 2026 · Not started · Contract with Acme', 'Read'],
     difference: ['Code differs', 'How long is a basket kept?', 'The requirement says 90 days, the code says 60 days · Found in pull request 214 3 hours ago', 'Decide'],
     meeting: ['Meeting', 'Weekly, 12 December', '4 decisions are on no page yet · The agent read it 3 hours ago', 'Review'],
+    page_alert: ['No test', 'Saved baskets › Requirements', '4 criteria have no test · 3 hours ago', 'Draft the tests'],
     suggestion: ['Suggestion', 'Saved baskets › Design', 'The agent proposed 1 change 3 hours ago', 'Review'],
     status_proposal: ['Status', 'NEX-3 Keep the basket', '3 hours ago', 'Review'],
     skill_proposal: ['Improve', 'The agent proposes a better skill: Write requirements', 'People asked for the case that it fails. Seen in 8 of 11 shared chats. · 3 hours ago', 'Read'],
@@ -71,7 +73,7 @@ describe('the words of a line', () => {
       expect(said(wait)).not.toMatch(/undefined|null|specs\./)
       expect(en(ACTION_KEYS[wait.action])).toBe(verb)
       expect(en(KIND_KEYS[kind])).not.toStartWith('specs.')
-      expect(en(CHIP_KEYS[kind])).not.toStartWith('specs.')
+      if (kind !== 'page_alert') expect(en(CHIP_KEYS[kind])).not.toStartWith('specs.')
     })
   }
 
@@ -101,6 +103,21 @@ describe('the words of a line', () => {
     expect(said({ ...WAITS.skill_proposal, seen: [] })).toBe('People asked for the case that it fails. · 3 hours ago')
   })
 
+  test('what is open on a page is said as it is beside the page (PGE-6)', () => {
+    const page = (alert: HomePageAlert, count: number) => ({ ...WAITS.page_alert, alert, count })
+    const lines = HOME_PAGE_ALERTS.map((alert) => {
+      const chip = chipOf(page(alert, 1))
+      return ['key' in chip && en(chip.key), said(page(alert, 1)), alertOf(new URL(waitHref(page(alert, 1), PLACE), 'http://x.test').search)]
+    })
+    expect(lines).toEqual([
+      ['No test', '1 criterion has no test · 3 hours ago', 'untested'],
+      ['Source changed', '1 source of it has changed · 3 hours ago', 'source_changed'],
+      ['Out of date', 'The design is out of date · 3 hours ago', 'design_behind'],
+      ['Ready', 'Nobody was asked to approve it yet · 3 hours ago', 'ready'],
+    ])
+    expect(said(page('source_changed', 3))).toBe('3 sources of it have changed · 3 hours ago')
+  })
+
   test('what is late is marked: its last day was yesterday, and not today', () => {
     const late = (wait: ProjectWait) => waitDetails(wait, en, NOW, 'en').some((p) => p.late)
     expect([late({ ...WAITS.contract_clause, dueOn: '2026-12-18' }), late({ ...WAITS.contract_clause, dueOn: '2026-12-19' }), late({ ...WAITS.contract_clause, dueOn: null })]).toEqual([true, false, false])
@@ -127,6 +144,7 @@ describe('where a button leads', () => {
     contract_clause: `/o/acme/specs/NEX/demands?list=${ID(8)}&demand=${ID(9)}`,
     difference: '/o/acme/specs/NEX/differences/41',
     meeting: `/o/acme/specs/NEX/knowledge/${ID(9)}?panel=meeting`,
+    page_alert: '/o/acme/specs/NEX/s/saved-baskets/requirements?alert=untested',
     suggestion: `/o/acme/specs/NEX/s/saved-baskets/design?suggestion=${ID(9)}`,
     status_proposal: `/o/acme/specs/NEX/items?check=${ID(7)}&proposal=${ID(9)}`,
     skill_proposal: `/o/acme/specs/NEX/automations?sheet=proposal:${ID(9)}`,

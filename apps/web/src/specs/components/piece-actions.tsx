@@ -39,16 +39,16 @@ export function usePiecePresses(): PiecePresses {
 }
 
 /** Small beside a text, and as high as a thumb needs it on a phone. */
-const SIZE = 'min-w-0 max-w-full gap-2 text-center wrap-anywhere max-sm:min-h-11 pointer-coarse:min-h-11'
-const LOOK = {
+export const PIECE_SIZE = 'min-w-0 max-w-full gap-2 text-center wrap-anywhere max-sm:min-h-11 pointer-coarse:min-h-11'
+export const PIECE_LOOK = {
   small: 'min-h-8 px-3 py-1 text-label-sm',
   usual: 'min-h-9',
 }
 
 /** `isLocked`: something came before it that is not done yet, such as the same button in another place. */
-export function PieceButton({ action, presses, main = false, size = 'small', isLocked = false }: { action: PieceAction; presses: PiecePresses; main?: boolean; size?: keyof typeof LOOK; isLocked?: boolean }) {
+export function PieceButton({ action, presses, main = false, size = 'small', isLocked = false }: { action: PieceAction; presses: PiecePresses; main?: boolean; size?: keyof typeof PIECE_LOOK; isLocked?: boolean }) {
   const { t } = useTranslation()
-  const look = `${SIZE} ${LOOK[size]}`
+  const look = `${PIECE_SIZE} ${PIECE_LOOK[size]}`
   const marks = { 'data-piece-action': main ? 'main' : 'quiet', 'aria-label': action.says, ...action.data }
   if (action.href !== undefined) return <ShellLink href={action.href} className={`${main ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} ${look}`} {...marks}>{action.label}</ShellLink>
   const Button = main ? PrimaryButton : SecondaryButton
