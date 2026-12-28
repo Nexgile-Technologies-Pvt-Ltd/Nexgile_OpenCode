@@ -165,6 +165,8 @@ export interface SpecDocumentEditorProps {
   mentionPeople?: MentionPeopleFrom
   /** KB-3: the project's event stream answers although `shared` (a knowledge note; `SpecDocumentContext`). */
   projectEvents?: boolean
+  /** The project whose home remembers that the document was opened, where it is not `projectId` (a knowledge note, `NoteEditor.tsx`). */
+  openedIn?: string
   /** PGE-1: what the bar over the document says, on a page with a `DocumentFrame`; the people here are added to it. */
   bar?: DocumentBar
   /** PGE-1: the level 1 heading that the text begins with, or null; a page that writes the document's name above the text leaves it out then. */
@@ -184,7 +186,7 @@ const SELECTION_TEXT_MAX = 20_000
 const NO_RIGHTS: readonly string[] = []
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, specTitle, agentLabel, mentionPeople, projectEvents = false, bar, onFirstHeading, underTitle, above, instead } = props
+  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, specTitle, agentLabel, mentionPeople, projectEvents = false, openedIn, bar, onFirstHeading, underTitle, above, instead } = props
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
   const { hasOutline } = useFrameTabs()
@@ -354,7 +356,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // AGT-1: the agent drawer reads this document first, with the passage selected and the heading at the caret
   useEditorAgentContext({ documentId: documentInfo.id, title: agentLabel ?? documentInfo.title, kind: documentInfo.kind, editor, selection })
   // ACC-3: the project home's Continue where you left off (this browser's list); not a document shared from outside
-  useRecordOpened(!shared || documentInfo.kind === 'knowledge' ? { userId: user.id, orgId, projectId } : null, { kind: 'document', id: documentInfo.id, label: agentLabel ?? documentInfo.title })
+  useRecordOpened(!shared || documentInfo.kind === 'knowledge' ? { userId: user.id, orgId, projectId: openedIn ?? projectId } : null, { kind: 'document', id: documentInfo.id, label: agentLabel ?? documentInfo.title })
 
   // SPC-08: the checks of the document as it is typed (underlines, the Checks tab), from when the editor first holds
   // the document (synced, or its offline copy), so the first run never competes with opening it

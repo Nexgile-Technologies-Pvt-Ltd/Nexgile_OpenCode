@@ -21,6 +21,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { InDocumentMenu, type DocumentMenuEntry } from '../editor/document-menu'
 import { InFrame, useDocumentFrame, useFrameTabs } from '../editor/DocumentFrame'
 import { useOpenAtText } from '../editor/open-at-text'
+import { useRecordOpened } from '../home/recent'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { FileDecisions } from '../old-specs/FileDecisions'
@@ -253,6 +254,9 @@ function FileView(p: KnowledgeFileViewProps) {
   useAgentContext(file.status === 'ready' ? { context: { kind: 'knowledgeFile', fileId: file.id }, label: file.name } : null)
   // KB-3: a note from before the editor gets its document when somebody opens it, and is written here from then on
   const isOldNote = file.kind === 'note' && file.status !== 'uploading' && !p.isPart
+  // "Go on where you were" on the home. A note is remembered as the document that it is or becomes
+  const userId = useSession().session?.user.id
+  useRecordOpened(userId && !isOldNote ? { userId, orgId: actions.orgId, projectId: p.projectId } : null, { kind: 'file', id: file.id, label: file.name })
   const asked = useRef<string | null>(null)
   useEffect(() => {
     if (!isOldNote || asked.current === file.id) return
@@ -346,7 +350,7 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
         {note.status === 'loading' && waits}
         {note.status === 'error' && <SpecsProblemNotice problem={knowledgeProblem(note.error)} onRetry={() => void load(false)} />}
         {(note.status === 'notFound' || note.status === 'ended') && <p className="text-label-sm">{t('specs.knowledge.notePage.ended')}</p>}
-        {note.status === 'ready' && <Suspense fallback={<>{ownBar}{waits}</>}><NoteEditor note={note.value} documentId={documentId} onRightsChanged={() => void load(true)} bar={bar} /></Suspense>}
+        {note.status === 'ready' && <Suspense fallback={<>{ownBar}{waits}</>}><NoteEditor note={note.value} documentId={documentId} onRightsChanged={() => void load(true)} bar={bar} openedIn={p.projectId} /></Suspense>}
         {p.below}
       </div>
     </>

@@ -68,6 +68,8 @@ describe('this browser\'s list of what the person opened', () => {
     // a work item and a document with the same id are two things
     recordRecent(SCOPE, { kind: 'workItem', id: 'd1', label: 'NEX-2 Same id', href: '/o/acme/specs/NEX/items/NEX-2' }, NOW, s)
     expect(readRecent(SCOPE, s)).toHaveLength(3)
+    recordRecent(SCOPE, { kind: 'file', id: 'd1', label: 'Kick-off.md', href: '/o/acme/specs/NEX/knowledge/d1' }, NOW + 1, s)
+    expect(readRecent(SCOPE, s).map(e => e.kind)).toEqual(['file', 'workItem', 'document', 'workItem'])
     // another person, or another project, has a list of its own
     expect(readRecent({ ...SCOPE, userId: 'u-2' }, s)).toEqual([])
     expect(readRecent({ ...SCOPE, projectId: 'p-2' }, s)).toEqual([])

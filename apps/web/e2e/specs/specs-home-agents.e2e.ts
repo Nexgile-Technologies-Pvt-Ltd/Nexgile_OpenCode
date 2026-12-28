@@ -9,7 +9,7 @@
  * - Twelve runs: five and "7 more", also while more of them start; none: no box, or when the next automation starts.
  * - A Viewer, somebody with a part, a guest, another organisation, a team without the new screens.
  * - Three seconds for each answer, a list that fails, a computer that slept, a second tab.
- * - The last four things with why they matter now; one that is gone makes room.
+ * - The last four things with why they matter now; one that is gone makes room; files and pages of Knowledge.
  * - From 320 to 1440 pixels, light and dark, by keyboard, with less motion.
  */
 import { randomUUID } from 'node:crypto'
@@ -22,6 +22,7 @@ import { holds } from '../support/waits.ts'
 import { agentsDo, endRun, literal, nextStep, systemSql, type AgentsFor } from './support/agents.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { uploadFile } from './support/meeting.ts'
 import { closeGuests, letIn } from './support/specs-guests.ts'
 import { makeWaits } from './support/waits.ts'
 
@@ -500,6 +501,48 @@ test('go on where you were: the last four things with what they are and why they
   await openShown(page, team, url, recents(page).nth(3))
   await recents(page).filter({ hasText: 'Pay by card' }).click()
   await expect(page).toHaveURL(new RegExp(`/items/${blocked.key}$`))
+})
+
+test('go on where you were in Knowledge: a file, a page that only the person sees and a page of the organisation, each by its name of now', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, true)
+  const { params, url, page } = await shopOf(team, 'GOKNOW')
+  const { orgId } = team
+  const eddie = clientOf(team, page)
+  const name = (words: string) => ({ idempotencyKey: randomUUID(), body: { name: words, markdown: `${words}, in more words.` } })
+  const kickoff = await uploadFile({ team, params }, 'Kick-off.txt', Buffer.from('They call when a card fails.'), 'text/plain')
+  const { area } = await eddie.call('specs.knowledge.private.open', { params })
+  const make = async (who: ReturnType<typeof clientOf>, projectId: string, { body, idempotencyKey }: ReturnType<typeof name>) =>
+    (await who.call('specs.knowledge.project.createNote', { params: { orgId, projectId }, body }, { idempotencyKey })).file
+  const mine = await make(eddie, area.id, name('What I think'))
+  const { body, idempotencyKey } = name('House style')
+  const { file: ours } = await clientOf(team).call('specs.knowledge.org.createNote', { params: { orgId }, body }, { idempotencyKey })
+
+  const main = page.locator('main')
+  for (const [id, words] of [[kickoff, 'They call when a card fails.'], [mine.id, 'What I think, in more words.'], [ours.id, 'House style, in more words.']] as const) {
+    await openShown(page, team, `${url}/knowledge/${id}`, main.getByText(words).first())
+  }
+  await openShown(page, team, url, recents(page).nth(2))
+  const names = () => recents(page).locator('[data-home-recent-link]').allInnerTexts()
+  const detail = (n: number) => recents(page).nth(n).locator('[data-home-recent-detail]')
+  await expect.poll(names).toEqual(['House style', 'What I think', 'Kick-off.txt'])
+  await expect(detail(0)).toHaveText(new RegExp(`^${en('specs.project.goOn.kind.knowledge')}, `))
+  await expect(detail(1)).toHaveText(new RegExp(`^${en('specs.project.goOn.kind.knowledge')}, `))
+  await expect(detail(2)).toHaveText(new RegExp(`^${en('specs.project.goOn.kind.file')}, `))
+
+  // the file has another name since, and one press opens it
+  await clientOf(team).call('specs.knowledge.update', { params: { orgId, fileId: kickoff }, body: { name: 'First talk.txt' } })
+  await reloadShown(page, team, recents(page).nth(2))
+  await expect.poll(names).toEqual(['House style', 'What I think', 'First talk.txt'])
+  await recents(page).filter({ hasText: 'First talk.txt' }).click()
+  await expect(page).toHaveURL(new RegExp(`/knowledge/${kickoff}$`))
+  await expect(main.getByText('They call when a card fails.').first()).toBeVisible()
+
+  // deleted: it leaves the list, and is the newest no more
+  await clientOf(team).call('specs.knowledge.delete', { params: { orgId, fileId: kickoff } })
+  await openShown(page, team, url, recents(page).nth(1))
+  await expect.poll(names).toEqual(['House style', 'What I think'])
 })
 
 /** What is cut or stands outside the box, and what is too small for a thumb. */

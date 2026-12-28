@@ -27720,6 +27720,7 @@
   "specs.project.goOn.kind.contract": "API contract",
   "specs.project.goOn.kind.design": "Design",
   "specs.project.goOn.kind.feature": "Feature",
+  "specs.project.goOn.kind.file": "File",
   "specs.project.goOn.kind.knowledge": "Knowledge",
   "specs.project.goOn.kind.product": "Product",
   "specs.project.goOn.kind.requirements": "Requirement",

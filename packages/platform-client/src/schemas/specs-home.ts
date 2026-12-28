@@ -678,7 +678,11 @@ export const ProjectOpenedWorkItem = z.strictObject({
 })
 export type ProjectOpenedWorkItem = z.infer<typeof ProjectOpenedWorkItem>
 
-export const ProjectOpened = z.strictObject({ documents: z.array(ProjectOpenedDocument), workItems: z.array(ProjectOpenedWorkItem) })
+/** A file of Knowledge; a page that is written there is one of the documents. */
+export const ProjectOpenedFile = z.strictObject({ fileId: Id, name: z.string().max(300) })
+export type ProjectOpenedFile = z.infer<typeof ProjectOpenedFile>
+
+export const ProjectOpened = z.strictObject({ documents: z.array(ProjectOpenedDocument), workItems: z.array(ProjectOpenedWorkItem), files: z.array(ProjectOpenedFile) })
 export type ProjectOpened = z.infer<typeof ProjectOpened>
 
 export const SPECS_HOME_ROUTES = {
@@ -753,7 +757,7 @@ export const SPECS_HOME_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/opened',
     params: z.strictObject({ orgId: Id, projectId: Id }),
-    query: z.strictObject({ documents: OpenedIds, workItems: OpenedIds }),
+    query: z.strictObject({ documents: OpenedIds, workItems: OpenedIds, files: OpenedIds }),
     response: ProjectOpened,
     auth: 'session',
     scope: 'org',

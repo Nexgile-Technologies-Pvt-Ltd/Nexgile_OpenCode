@@ -294,7 +294,7 @@ the three dots). Above the project's specs and its recent activity the home show
 - **Rules of the features.** How many rules of the project's feature documents were read in the code, concluded by the
   agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
   somebody or the agent said so of a rule.
-- **Continue where you left off** (with the new screens: [Go on where you were](#go-on-where-you-were)). The last five documents and work items you opened in this project, newest first.
+- **Continue where you left off** (with the new screens: [Go on where you were](#go-on-where-you-were)). The last five documents and work items you opened in this project, newest first; with the new screens also files.
   This list is kept in your browser only, never on the server: another browser or computer starts with an empty one,
   and so does this one after you sign out. A thing whose page answers that it no longer exists leaves the list.
 
@@ -388,7 +388,7 @@ what it works on, at which step it is, since when, and what it waits for; press 
 
 ### Go on where you were
 
-Below it stand the last four documents and work items that you opened in this project, each with why it matters now (SHL-4). The first reason that holds is
+Below it stand the last four documents, work items and files of [Knowledge](knowledge.md) that you opened in this project, each with why it matters now (SHL-4). The first reason that holds is
 shown: it waits for your approval, somebody wrote to you in it, there are suggestions that you may decide, the work item is blocked and by what, or an agent
 builds it. Without a reason the line says what it is and when you opened it.
 
