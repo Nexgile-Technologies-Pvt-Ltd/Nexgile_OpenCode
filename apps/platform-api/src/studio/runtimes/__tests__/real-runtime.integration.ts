@@ -19,6 +19,7 @@ import { StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease,
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
+import { helpdeskFiles, HELPS, withAgent } from '../../../../../agent-runtime/src/package-tests/__tests__/round-world.ts'
 import { type Asked, startScriptedModel } from '../../../../../agent-runtime/src/package-tests/__tests__/scripted-model.ts'
 import { movesDatabaseClock } from '../../../../../agent-runtime/src/__tests__/moved-database-clock.ts'
 import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
@@ -32,6 +33,7 @@ import { orgRulesHold, studioEnv } from '../../env.ts'
 import { releasesWorld, textOf, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
 import { RELEASES } from '../../releases/list.ts'
 import { measurementKeeper } from '../../judges/measure.ts'
+import { roundKeeper } from '../../rounds/told.ts'
 import { reportKeeper } from '../../releases/test-runs.ts'
 import { rulesForRuntimes } from '../../units/for-runtimes.ts'
 import { StudioLinkService, type StudioLinkDeps } from '../link-service.ts'
@@ -340,7 +342,7 @@ beforeAll(async () => {
   }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }) }, ...keys,
+    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }), simulate: roundKeeper }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -758,6 +760,82 @@ test.skipIf(!hasOpenssl)('a judge looks at the answers that people marked, also 
     await model.stop()
   }
 })
+
+test.skipIf(!hasOpenssl)('simulated users talk with an agent, also when the program is killed at any moment: every conversation is there once, and none of them costs too much', async () => {
+  const model = startScriptedModel()
+  try {
+    model.script = withAgent(HELPS)
+    // the tests before this one may have written other models, and one of their servers is gone
+    const made = (name: string) => `{ connection: played, model: ${name}, prices: { input: "1.00", output: "2.00" } }`
+    settings = settings
+      .replace('  connections: { ', () => `  connections: { played: { kind: openai-compatible, address: "${model.url}", key: none }, `)
+      .replace(/^ {4}try-out: \{.*\}$/m, `    try-out: { main: ${made('careful-1')}, reserve: ${made('careful-2')}, judge: ${made('careful-3')}, simulated-user: ${made('small-1')} }`)
+    writeFileSync(settingsFile, settings)
+    arrived.length = 0
+    const editor = await r.fresh(c.members.A.editor)
+    const studio = async (method: string, rest: string, body?: unknown, status = 200) => {
+      const answer = await w.call(editor, method, `/api/v1/orgs/${c.orgA.id}/studio${rest}`, body)
+      expect([rest, answer.status, answer.text.slice(0, 400)]).toEqual([rest, status, expect.any(String)])
+      return answer.body
+    }
+    let running = await startRuntime()
+    const draft = await r.m.project([...helpdeskFiles()].map(([path, bytes]) => ({ path, content: new TextDecoder().decode(bytes) })))
+    const rounds = `/projects/${draft}/rounds`
+    const places = async () => (await studio('GET', rounds)).places
+    await untilShown('Studio hears of the models', async () => (await places()).some(({ area, isThere, roles }: Record<string, any>) => area === 'try-out' && isThere && roles?.includes('simulated-user')))
+    const { runtimeId, isTooOld } = (await places()).find(({ area }: { area: string }) => area === 'try-out')
+    expect(isTooOld).toBe(false)
+    const begin = async (more: object = {}) =>
+      (await studio('POST', rounds, { version: 1, runtimeId, area: 'try-out', users: ['ready:impatient', 'ready:angry'], wishes: ['is-it-paid', 'the-rules', 'data-of-others', 'money-back'], turns: 8, usd: '1.00', ...more }, 201)).id as string
+    const look = (id: string) => studio('GET', `${rounds}/${id}`)
+    const isOver = (id: string) => async () => !['waiting', 'running'].includes((await look(id)).round.state)
+    const databases = async () => ((await w.t.admin`select datname from pg_database where datname like 'nexgile_tests_%'`) as unknown[]).length
+
+    // ── one that nothing disturbs
+    const whole = await begin()
+    await untilShown('the round is over', isOver(whole), 90_000)
+    const first = await look(whole)
+    expect(first).toMatchObject({ round: { state: 'done', ended: 'all', message: null, counts: { over: 8, good: 8 } }, common: null, models: { main: 'careful-1', judge: 'careful-3', 'simulated-user': 'small-1' } })
+    expect([Number(first.round.expectedUsd) > 0, Number(first.round.costUsd) > 0]).toEqual([true, true])
+    const { talk } = await studio('GET', `${rounds}/${whole}/talks/3`)
+    expect(talk).toMatchObject({ user: { name: 'ready:impatient' }, wish: { id: 'money-back' }, result: 'good', done: ['book-refund'], messages: expect.arrayContaining([expect.objectContaining({ by: 'agent', text: 'The refund of 480.00 EUR is booked.' })]) })
+    // what the round before cost is a better guess than that of the Runtime
+    expect(Number((await studio('GET', rounds)).eachUsd) * 8).toBeCloseTo(Number(first.round.costUsd), 4)
+
+    // ── one that somebody stops keeps what is there
+    const stopped = await begin({ atOnce: 1 })
+    await untilShown('the first conversation is over', async () => (await look(stopped)).talks.length > 0, 60_000)
+    await studio('POST', `${rounds}/${stopped}/stop`)
+    await until('its database is gone', async () => (await databases()) === 0, 40_000)
+    expect((await look(stopped)).round).toMatchObject({ state: 'stopped', ended: null })
+    expect((await look(stopped)).talks.length).toBeLessThan(8)
+
+    // ── killed at any moment, again and again. By hand with NEXGILE_KILLS=50
+    for (let time = 0; time < Number(process.env.NEXGILE_KILLS ?? 2); time++) {
+      const id = await begin({ atOnce: 1 + (time % 4) })
+      const after = Math.floor(Math.random() * 7)
+      await untilShown('some are over', async () => (await look(id)).talks.length >= after, 60_000)
+      await Bun.sleep(Math.random() * 400)
+      expect(await running.stop('SIGKILL')).not.toBe(0)
+      const before = await look(id)
+      await until('its program ends with it', async () => (await databases()) === 0, 40_000)
+      running = await startRuntime()
+      if (!(await isOver(id)())) await pass(3 * MINUTE)
+      await untilShown(`the end of round ${time + 1}`, isOver(id), 90_000)
+      const { round, talks } = await look(id)
+      expect([time, round.state, round.ended, talks.map(({ place, result }: Record<string, unknown>) => [place, result])]).toEqual([time, 'done', 'all', Array.from({ length: 8 }, (_, place) => [place, 'good'])])
+      // what was there stays as it was, and is paid once
+      expect(talks.filter(({ place }: { place: number }) => before.talks.some((one: { place: number }) => one.place === place))).toEqual(before.talks)
+      expect(Number(round.costUsd)).toBeGreaterThanOrEqual(Number(before.round.costUsd))
+      expect(Number(round.costUsd)).toBeLessThan(1)
+      expect([...(await w.t.admin`select state, count(*)::int as n from studio_runtime_orders where kind = 'simulate' group by state order by state`)]).toEqual([{ state: 'done', n: time + 2 }, { state: 'stopped', n: 1 }])
+    }
+    expect(running.log.filter(({ level }) => level === 'error')).toEqual([])
+    expect(await running.stop()).toBe(0)
+  } finally {
+    await model.stop()
+  }
+}, 300_000 + Number(process.env.NEXGILE_KILLS ?? 2) * 60_000)
 
 test.skipIf(!hasOpenssl)('the rules of a unit arrive in the network of the company, hold there while Studio is away and after a restart, and end when they are taken back', async () => {
   // the tests before this one may have written another list

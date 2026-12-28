@@ -105,6 +105,8 @@ import { createKnowledge } from './knowledge-part.ts'
 import { createStudio, createStudioRules, studioPart } from './studio-part.ts'
 import { createStudioJudging } from './studio-judging.ts'
 import { createStudioTables } from './studio-tables.ts'
+import { OrderPrograms } from './studio-program.ts'
+import { createStudioRounds } from './studio-rounds.ts'
 import { createStudioText } from './studio-text.ts'
 import { createStudioTests } from './studio-tests.ts'
 import { telemetryPart } from './telemetry-part.ts'
@@ -474,10 +476,11 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const appEvents = createAppEvents({ store, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock })
     const { part: startKeeper, starts, repeats, line, eventDoor, appAsker, appEventDoor } = createStarts({ settings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args), whyNotApp }, asks: !options.inTest && !play, budgets, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, harm, rules: policies, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)
-    const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal), modelsOf: (area) => modelsForTests({ settings, areaSettings, keys: modelKeys }, area) })
+    const orderPrograms = OrderPrograms.of({ settings, env, log, modelsOf: (area) => modelsForTests({ settings, areaSettings, keys: modelKeys }, area) })
+    const inPrograms = orderPrograms && { tests: createStudioTests({ programs: orderPrograms, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal) }), simulate: createStudioRounds({ programs: orderPrograms, log }) }
     const caseTests = createCaseTests({ settings, areaSettings, store, record, releases, files, content, policyOf: contentRules.policyOf, meanings, stops, clock })
     const studio: StudioLink | null = createStudio({
-      settings, areaSettings, store, network, releases, code, contentRules: organizationRules, caseTests, clock, log, runners: { try: tries.run, ...(tests && { tests }), judge: createStudioJudging({ areaSettings, models, content: rulesOutside, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: rulesOutside, clock, log }), text: createStudioText({ settings, areaSettings, meanings, topics, outsideWith: (checks) => checksWith(() => checks).outside, log }) },
+      settings, areaSettings, store, network, releases, code, contentRules: organizationRules, caseTests, clock, log, runners: { try: tries.run, ...inPrograms, judge: createStudioJudging({ areaSettings, models, content: rulesOutside, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: rulesOutside, clock, log }), text: createStudioText({ settings, areaSettings, meanings, topics, outsideWith: (checks) => checksWith(() => checks).outside, log }) },
       async health() {
         const { ready, parts: states } = await readiness(runtime)
         return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }

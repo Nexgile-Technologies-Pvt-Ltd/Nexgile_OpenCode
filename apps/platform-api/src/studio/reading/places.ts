@@ -154,6 +154,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.tables.ask', 'studio.tables.asked',
   'studio.testReports.get', 'studio.testReports.list',
   'studio.tests.cases', 'studio.tests.createSet', 'studio.tests.decide', 'studio.tests.files', 'studio.tests.get', 'studio.tests.keepPast', 'studio.tests.lookPast', 'studio.tests.make',
+  'studio.rounds.start',
   'studio.texts.take',
   'studio.versions.compare', 'studio.versions.download', 'studio.versions.restore', 'studio.versions.save',
 ])

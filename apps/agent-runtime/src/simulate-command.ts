@@ -42,8 +42,8 @@ export interface SimulateCommand {
 
 /** One line of what this command prints. */
 export type SimulateLine =
-  /** Before the first message: about what it is going to cost. Null: nobody knows the price of a model. */
-  | { expected: { usd: string | null } }
+  /** Before the first message: about what it is going to cost. */
+  | { expected: { usd: string } }
   /** A conversation is over. `spentUsd`: of the whole round, those that are under way too. */
   | { talk: TalkReport; spentUsd: string }
   | { spentUsd: string }

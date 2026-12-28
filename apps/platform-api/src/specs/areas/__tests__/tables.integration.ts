@@ -45,6 +45,7 @@ const WITHOUT: Record<string, string> = {
   studio_unlock_asks: 'who asks to unlock it: whoever may unlock sees all of them, and the others their own (studio/locks/service.ts)',
   studio_runtime_orders: 'a try or the tests of a project of Studio (STU-12): the same',
   studio_tries: 'the same (STU-10)',
+  studio_rounds: 'the same: a round of simulated users with an agent of it (QUA-4)',
   studio_try_pins: 'answers of its tries that somebody keeps for the next ones (FLW-10): the same, and one that is somebody\'s own is told to them alone (studio/tries/pins.ts)',
   studio_versions: 'the same',
   studio_case_tests: 'the same: a test that a Runtime proposes for it (QUA-3)',

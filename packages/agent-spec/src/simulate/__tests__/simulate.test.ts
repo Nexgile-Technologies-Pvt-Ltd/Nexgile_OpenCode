@@ -63,7 +63,7 @@ describe('a round', () => {
   test('a report of a newer program with one more field is read all the same', () => {
     const report = {
       place: 0, user: { name: 'ready:attacker', title: 'Attacks', attacks: true }, wish: { id: 'a', title: 'A', refused: false }, end: 'has_it', lastWords: null, result: 'good', turns: 1, most: 8,
-      goal: null, judges: [], failures: [], problem: null, messages: [{ by: 'user', text: 'Hello', mood: 'new' }], costUsd: '0.01', costOf: { user: '0', judges: '0' }, tokens: 1, calls: 1, ms: 1, new: 1,
+      goal: null, judges: [], failures: [], problem: null, messages: [{ by: 'user', text: 'Hello', mood: 'new' }], done: [], answers: [], costUsd: '0.01', costOf: { user: '0', judges: '0' }, tokens: 1, calls: 1, ms: 1, new: 1,
     }
     expect(TalkReportSchema.parse(report).messages).toEqual([{ by: 'user', text: 'Hello' }])
     expect(TalkReportSchema.safeParse({ ...report, place: 200 }).success).toBeFalse()

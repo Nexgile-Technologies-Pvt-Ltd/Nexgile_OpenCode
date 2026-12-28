@@ -20,13 +20,13 @@ const LENGTH = { message: 150, answer: 500, tool: 700, frame: 3_000 }
 /** Tokens that a model writes beside that, when it thinks before. */
 const THINKS = 400
 
-/** In US dollars. Null: nobody knows the price of a model that is needed. */
-export async function expectedCost(pkg: AgentPackage, talks: readonly PlannedTalk[], turns: number, userRole: string, pricesOf: JudgingPrices): Promise<number | null> {
+/** In US dollars. `noPriceOf`: the roles whose models have no price that somebody knows. */
+export async function expectedCost(pkg: AgentPackage, talks: readonly PlannedTalk[], turns: number, userRole: string, pricesOf: JudgingPrices): Promise<{ usd: number } | { noPriceOf: string[] }> {
   const known = new Map<string, Awaited<ReturnType<JudgingPrices>>>()
   const price = async (role: string, input: number, output: number, times: number): Promise<number> => {
     if (!known.has(role)) known.set(role, await pricesOf(role))
     const found = known.get(role)
-    if (!found) return NaN
+    if (!found) return 0
     return times * Number(costOf(found.prices, { input: Math.ceil(input / TOKEN), output: Math.ceil(output / TOKEN) + (found.thinks ? THINKS : 0), cacheRead: 0, cacheWrite: 0, estimated: false }))
   }
   let all = 0
@@ -50,5 +50,6 @@ export async function expectedCost(pkg: AgentPackage, talks: readonly PlannedTal
     for (const judge of own) if (judge?.kind === 'model') all += judge.judges * (await price(judge.role, judge.question.length + told + said, LENGTH.message, 1))
     if (agents.length > 0) for (const ready of ['follows-instructions', 'rests-on-sources'] as const) all += await price(JUDGE_ROLE, readyJudge(ready, 1)!.question.length + told + said, LENGTH.message, 1)
   }
-  return Number.isNaN(all) ? null : all
+  const noPriceOf = [...known].flatMap(([role, found]) => (found ? [] : [role]))
+  return noPriceOf.length > 0 ? { noPriceOf } : { usd: all }
 }

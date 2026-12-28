@@ -1794,6 +1794,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.releases.stopTests` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/test-runs/:testRunId/stop) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.takeBack` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/take-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.withdraw` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/withdraw) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.rounds.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/rounds/:roundId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
+| `studio.rounds.judge` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/rounds/:roundId/talks/:place/verdict) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
+| `studio.rounds.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/rounds) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
+| `studio.rounds.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/rounds) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
+| `studio.rounds.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/rounds/:roundId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
+| `studio.rounds.talk` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/rounds/:roundId/talks/:place) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
 | `studio.runtimes.create` (POST /api/v1/orgs/:orgId/studio/runtimes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.delete` (DELETE /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.get` (GET /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -3159,6 +3165,10 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Answers that people mark for a judge, and what they have together | judge | 200 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`) | QUA-1 |
 | Characters of such an answer, and of each text that belongs to it | text | 100,000 | — | 400 `validation_failed` | QUA-1 |
 | Measurements of a judge that are kept, and how often it looks at each answer in one of them | judge; measurement | 20; 10 | — | the oldest measurement goes; 400 `validation_failed` | QUA-1 |
+| Simulated users, wishes and conversations of a round, and the conversations at once | round | 20, 20 and 200; 10 | — | 400 `validation_failed` | QUA-4 |
+| Messages of a simulated user in one conversation, and what a round may cost at most | conversation; round | 30; US$500 | — | 400 `validation_failed` | QUA-4 |
+| What the conversations of a round take in the database, and how long they are kept | round | 64 MiB; 30 days | — | the page says which conversations are there without their messages | QUA-4 |
+| Characters with which a person says why a conversation is good or not | request | 500 | — | 400 `validation_failed` | QUA-4 |
 | Tables that Studio asks a Runtime to draft at once, entries that one check in a database is about, and how long the last draft is offered again | request; request; person and project | 200; 2,000; 24 h | — | 400 `validation_failed`; 422 `limit_reached` (`studio_tables_checked`); the draft is made again | DAT-4 |
 | Locks that hold at the same time in a project of Studio, and those that ended and are kept | project | 50 and 200 | — | 422 `limit_reached` (`details.limit`: `studio_locks`); of those that ended the oldest go | ORG-4 |
 | Characters of the reason of a lock, and of the words of whoever asks to unlock | request | 200 each | — | 400 `validation_failed` | ORG-4 |

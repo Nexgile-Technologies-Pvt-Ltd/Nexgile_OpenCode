@@ -22,7 +22,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, studioLinkSignedText, takesOrder,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type TryProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -41,6 +41,7 @@ import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import { isKept } from '../tries/files.ts'
 import { isFileOfTry } from '../tries/service.ts'
+import { goingOn, storeRoundProgress } from '../rounds/told.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
 import { NO_RULES, type RulesForRuntimes } from '../units/for-runtimes.ts'
 import { storeAgentDays, storeAgents } from './agents.ts'
@@ -324,7 +325,9 @@ export class StudioLinkService {
 
   private async readable(tx: OrgTx, row: { id: string; order: Uint8Array }): Promise<StudioLinkOrder> {
     const text = new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: ORDER_LABEL, id: row.id }, unpackEncrypted(new Uint8Array(row.order))))
-    return StudioLinkOrder.parse(JSON.parse(text))
+    const order = StudioLinkOrder.parse(JSON.parse(text))
+    // a program that had it before has done a part of it, perhaps
+    return order.do === 'simulate' ? goingOn(this.deps, tx, order) : order
   }
 
   // ── what other organisations try in the test Runtime of ours ───────────────
@@ -500,9 +503,10 @@ export class StudioLinkService {
     return file
   }
 
-  /** How far a try is. Of an order that nobody waits for any more, nothing is kept, and the Runtime hears of it with its next question. */
-  async progress(me: SignedIn, orderId: string, progress: TryProgress): Promise<void> {
-    await this.withOrderOf(me, orderId, 'studio.link.progress', (tx, runtimeId) => storeProgress(this.deps, tx, runtimeId, orderId, progress, new Date(this.deps.now())))
+  /** How far a try or a round is. Of an order that nobody waits for any more, nothing is kept, and the Runtime hears of it with its next question. */
+  async progress(me: SignedIn, orderId: string, progress: OrderProgress): Promise<void> {
+    await this.withOrderOf(me, orderId, 'studio.link.progress', (tx, runtimeId) =>
+      'talks' in progress ? storeRoundProgress(this.deps, tx, runtimeId, orderId, progress) : storeProgress(this.deps, tx, runtimeId, orderId, progress, new Date(this.deps.now())))
   }
 
   /** What came of an order. A second answer changes nothing, and neither does one for an order that was stopped. */

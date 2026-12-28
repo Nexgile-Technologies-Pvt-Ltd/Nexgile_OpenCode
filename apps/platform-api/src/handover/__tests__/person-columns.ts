@@ -394,6 +394,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_signing_keys.created_by',
     'studio_store_entries.created_by',
     'studio_store_entries.withdrawn_by',
+    'studio_round_talks.verdict_by',
     'studio_store_versions.decided_by',
     'studio_store_versions.put_in_by',
     'studio_text_shares.shared_by',

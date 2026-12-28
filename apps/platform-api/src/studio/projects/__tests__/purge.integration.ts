@@ -111,6 +111,10 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   const tried = s`from (select id, row_number() over (order by id) as i from studio_tries where project_id = ${id}) t`
   await s`insert into studio_try_steps (org_id, try_id, key_hash, place, change, step_encrypted) select ${org}, id, sha256(id::text::bytea), 1, 1, 'x' ${tried} where i <= ${n('studio_try_steps')}`
   await s`insert into studio_try_said (org_id, try_id, number, said_encrypted, said_at) select ${org}, id, 1, 'x', ${at} ${tried} where i <= ${n('studio_try_said')}`
+  await s`insert into studio_rounds (org_id, id, project_id, users, wishes, turns, at_once, seed, usd)
+    select org_id, id, project_id, '[{}]', '[{}]', 1, 1, 1, 1 from studio_runtime_orders where project_id = ${id} limit ${n('studio_rounds')}`
+  const round = s`from (select id, row_number() over (order by id) as i from studio_rounds where project_id = ${id}) w`
+  await s`insert into studio_round_talks (org_id, round_id, place, result, ended, turns, cost_usd, talk_encrypted) select ${org}, id, 0, 'good', 'has_it', 1, 0, 'x' ${round} where i <= ${n('studio_round_talks')}`
   await s`insert into studio_try_pins (org_id, id, project_id, place_hash, pin_encrypted, bytes, answered_at, pinned_at, used_at)
     select ${org}, gen_random_uuid(), ${id}, sha256(i::text::bytea), 'x', 1, ${at}, ${at}, ${at} from generate_series(1, ${n('studio_try_pins')}::int) i`
 
@@ -141,6 +145,7 @@ async function rowsOf(id: string): Promise<Record<string, number>> {
     studio_drafts: sql()`chat_id in (select id from studio_chats where project_id = ${id})`,
     studio_try_steps: sql()`try_id in (select id from studio_tries where project_id = ${id})`,
     studio_try_said: sql()`try_id in (select id from studio_tries where project_id = ${id})`,
+    studio_round_talks: sql()`round_id in (select id from studio_rounds where project_id = ${id})`,
     studio_store_versions: sql()`entry_id in (select id from studio_store_entries where project_id = ${id})`,
     studio_release_files: sql()`release_id in (select id from studio_releases where project_id = ${id})`,
   }

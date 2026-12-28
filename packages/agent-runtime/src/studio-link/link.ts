@@ -3,7 +3,7 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkCase, type StudioLinkDay, type StudioLinkNews, type StudioLinkOrderKind, type StudioLinkRelease, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, takesOrder, type TryProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkCase, type StudioLinkDay, type StudioLinkNews, type StudioLinkOrderKind, type StudioLinkRelease, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
@@ -354,12 +354,12 @@ export class StudioLink {
       say({ event: 'studio_order_taken', order: id, kind: order.do, area: order.area })
       const ended = AbortSignal.any([stopped, leaving])
       const archive = ABOUT_NO_DRAFT.has(order.do) ? new Uint8Array() : await this.untilThere((signal) => client.package(id, signal), ended)
-      const tell = (progress: TryProgress) => this.untilThere((signal) => client.progress(id, progress, signal), ended)
+      const tell = (progress: OrderProgress) => this.untilThere((signal) => client.progress(id, progress, signal), ended)
       const file = (fileId: string) => this.untilThere((signal) => client.file(id, fileId, signal), ended).catch((err: unknown) => {
         if (err instanceof StudioRefused && err.code === 'not_found') return null
         throw err
       })
-      const tellLast = (progress: TryProgress) => client.progress(id, progress, leaving).catch(() => {})
+      const tellLast = (progress: OrderProgress) => client.progress(id, progress, leaving).catch(() => {})
       answer = answerWith(await run({ order, archive, file, textKeys: () => client.textKeys(), said, tell, tellLast, stopped, closing: this.closing.signal, leaving }))
     } catch (err) {
       // nobody waits for it, or the next program goes on with it

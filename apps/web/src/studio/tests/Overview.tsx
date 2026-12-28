@@ -51,11 +51,15 @@ export function Overview({ client, params, place, hrefOf, onMove, heading, tests
         {mayEdit && <ShellLink href={hrefOf({ page: 'new' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-new-set="">{t('studio.tests.sets.new')}</ShellLink>}
       </Section>
       {hasQuality && (
-        <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-2 xl:grid-cols-3">
           <Waiting client={client} params={params} hrefOf={hrefOf} onMove={onMove} />
           <Section title={t('studio.judges.title')} name="judges">
             <p className="text-secondary">{t('studio.judges.overview')}</p>
             <ShellLink href={hrefOf({ page: 'judges' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-judges="">{t('studio.judges.toJudges')}</ShellLink>
+          </Section>
+          <Section title={t('studio.rounds.users')} name="simulate">
+            <p className="text-secondary">{t('studio.rounds.overview')}</p>
+            <ShellLink href={hrefOf({ page: 'simulate' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-simulate="">{t('studio.rounds.toUsers')}</ShellLink>
           </Section>
         </div>
       )}

@@ -188,6 +188,21 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       from studio_try_pins where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
+  // QUA-4: the same. What was said in a conversation is encrypted, and is in no export
+  studio_rounds: {
+    columns: ['id', 'org_id', 'project_id', 'users', 'wishes', 'turns', 'at_once', 'seed', 'usd', 'expected_usd', 'cost_usd', 'ended'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_rounds')<Row>`
+      select id, org_id, project_id, users, wishes, turns, at_once, seed, trim_scale(usd)::text as usd, trim_scale(expected_usd)::text as expected_usd, trim_scale(cost_usd)::text as cost_usd, ended
+      from studio_rounds where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_round_talks: {
+    columns: ['org_id', 'round_id', 'place', 'result', 'ended', 'turns', 'reached', 'cost_usd', 'verdict', 'verdict_by', 'verdict_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_round_talks')<Row>`
+      select org_id, round_id, place, result, ended, turns, reached, trim_scale(cost_usd)::text as cost_usd, verdict, verdict_by, verdict_at
+      from studio_round_talks where org_id = ${tx.orgId} and (${id(after, 'round_id')}::uuid is null or (round_id, place) > (${id(after, 'round_id')}::uuid, ${id(after, 'place')}::int))
+      order by round_id, place limit ${limit}`,
+  },
   // EVL-4: without the secret that the ids of the cases are made with
   studio_test_sets: {
     columns: ['id', 'org_id', 'project_id', 'title', 'tests_kind', 'tests_id', 'owner_id', 'reading', 'created_by', 'created_at', 'updated_at'],

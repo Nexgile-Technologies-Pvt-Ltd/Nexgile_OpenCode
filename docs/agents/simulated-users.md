@@ -93,10 +93,35 @@ nothing about the agent, and is never counted as good.
 The model that judges must not be the one that writes, as [for every judge](judges.md#who-may-judge). If an area has one model for both, the round
 says "Not judged" for the instructions and the sources, and asks it only whether the person got what they wanted.
 
-## Run a round
+## Start a round in Studio
 
-A round is a command of the program. It needs what the [tests](tests.md) need: settings with `development`, or an area for tests beside a
-Runtime with real work.
+It is the page **Tests**, **To the simulated users**. An administrator turns it on for the organisation with the switch `studio.gaps.qua`.
+
+1. **What do people want?** Without a wish nobody can talk. **New** writes a wish or a user of your own into the project, as a file and a new
+   version. **Let the assistant write them** asks the [assistant](assistant.md) to read the project and propose some.
+2. **Who talks, and about what?** Under **Next round** you choose users and wishes, how many messages each user may write, and the most that all of
+   it may cost. After the first round the page also says about how much that is, going by what a conversation of the round before has cost.
+3. **Start.** The round runs in an area for tests of a [connected Runtime](connect-studio.md) whose settings allow `tests` in `studio.orders`. The
+   area needs a model with the role `judge`. The page says which of these is missing.
+4. **Read.** Each conversation is there as soon as it is over. One that is not good is opened first. Beside it stands whether the user got what they
+   wanted, what each judge says, and what it cost. **The last round** says how many are good, and what the others have in common.
+
+| Button | What it does |
+| --- | --- |
+| Make a test | Writes the conversation as a file in `tests/`: [from a conversation to a test](#from-a-conversation-to-a-test) |
+| Say it is wrong, Say it is good | What a person says counts, and not the judge. Their reason and their name stay beside it. It can be taken back |
+| Stop | Ends the round. The conversations that are over stay |
+
+Who may change the project may start a round, stop it and say how a conversation went. Who may only look sees all of it. Studio keeps a round for 30
+days, and the words of the conversations are encrypted there. Nothing that people wrote in real work is in them.
+
+A round of which the Runtime stops, or is killed, goes on with the next one: only the conversations that are not over run again, and what was spent
+counts.
+
+## Run a round by a command
+
+Where the Runtime is, a round is also a command of the program. It needs what the [tests](tests.md) need: settings with `development`, or an area for
+tests beside a Runtime with real work.
 
 ```sh
 nexgile-agent-runtime simulate --settings runtime.yaml --package helpdesk.tar.gz --round round.json
@@ -142,18 +167,19 @@ What the [content checks](content-checks.md) of the area hide from models is hid
 ## What it costs, and what is never exceeded
 
 Before the first message the round says about how much it is going to cost. It is worked out from the lengths of the
-instructions and the prices of the models.
+instructions and the prices of the models. Studio shows it beside what the round has cost in the end.
 
 The limit is another thing: **it is never exceeded.** Before each call of a model the round holds back the most that this call can cost. A call
 that no longer fits is not made, and the conversations that are under way end with "The money was used up". Nothing starts when the price of a
-model is not known.
+model is not known: the round says of which one.
 
 A round that was stopped, or whose program was killed, keeps the conversations that are over. When it goes on, only the others run, and what was
 spent counts.
 
 ## From a conversation to a test
 
-A conversation that went wrong is worth keeping: as a file in `tests/`, with what the person wrote in `talk`:
+A conversation that went wrong is worth keeping: as a file in `tests/`, with what the person wrote in `talk`. **Make a test** in Studio writes it, and
+shows it before it is saved:
 
 ```yaml
 id: second-question

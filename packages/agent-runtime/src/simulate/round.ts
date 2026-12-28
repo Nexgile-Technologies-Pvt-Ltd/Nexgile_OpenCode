@@ -29,8 +29,8 @@ export interface RoundOptions {
   /** Which model a role has here. */
   modelOf(role: string): string | null
   pricesOf: JudgingPrices
-  /** Before the first message. Null: nobody knows what a model costs. */
-  onExpected?(usd: Decimal | null): void
+  /** Before the first message. */
+  onExpected?(usd: Decimal): void
   onTalk(talk: TalkReport): void
   longestMs?: number
   signal: AbortSignal
@@ -38,6 +38,11 @@ export interface RoundOptions {
 
 /** A round that cannot begin, and what somebody has to do. */
 export class NoRound extends Error {}
+
+const noPrice = (role: string, model: string | null): string =>
+  model === null
+    ? `This area has no model for the role "${role}", which this round needs. An administrator adds one to the models of the area.`
+    : `Nobody has set a price for the model "${model}" of the role "${role}", so a round cannot keep to its limit of money. An administrator adds the price to the models of the area.`
 
 const LONGEST_MS = 15 * 60_000
 
@@ -57,7 +62,8 @@ export async function runRound({ bench, pkg, order, money, models, modelOf, pric
   const isDone = new Set(done.map(({ place }) => place))
   const left = planned.talks.filter(({ place }) => !isDone.has(place))
   const expected = await expectedCost(pkg, left, turns, userRole, pricesOf)
-  const expectedUsd = expected === null ? null : fromNumber(Number(expected.toFixed(6)))
+  if ('noPriceOf' in expected) throw new NoRound(expected.noPriceOf.map((role) => noPrice(role, modelOf(role))).join(' '))
+  const expectedUsd = fromNumber(Number(expected.usd.toFixed(6)))
   onExpected?.(expectedUsd)
 
   const work = inOrder(left)

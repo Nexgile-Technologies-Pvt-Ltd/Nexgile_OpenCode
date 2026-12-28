@@ -134,6 +134,11 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.judges.use': { says: 'Take judges into a project, or their newest version.' },
   'studio.judges.measure': { says: 'Measure how often a judge says the same as people.' },
   'studio.judges.stop': { says: 'Stop measuring a judge.' },
+  'studio.rounds.list': { says: 'The rounds of simulated users of a project, and where one can run.' },
+  'studio.rounds.get': { says: 'One round, with how each conversation went.' },
+  'studio.rounds.talk': { says: 'One conversation of a round, with what was said and why it is good or not.' },
+  'studio.rounds.start': { says: 'Let simulated users talk with an agent of a version, for at most so much money.' },
+  'studio.rounds.stop': { says: 'Stop a round.' },
   // what the organisation has
   'studio.agents.list': { says: 'Every agent of every project that you see.' },
   'studio.progress.list': { says: 'How far each project is on its way to a Runtime.' },

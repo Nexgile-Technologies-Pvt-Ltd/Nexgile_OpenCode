@@ -13,13 +13,13 @@
  * GET  /api/v1/studio-link/content-rules/:digest     the signed file of the newest version of the organisation's content rules (SAF-1)
  * GET  /api/v1/studio-link/orders/:orderId/package   the draft that an order is about, as `packPackage` makes it, without a signature
  * GET  /api/v1/studio-link/orders/:orderId/files/:fileId   a file with which somebody tries it (FIL-1)
- * POST /api/v1/studio-link/orders/:orderId/progress  how far a try is (`tries.ts`)
+ * POST /api/v1/studio-link/orders/:orderId/progress  how far a try is (`tries.ts`), or a round of simulated users (`../simulate/round.ts`)
  * POST /api/v1/studio-link/orders/:orderId/answer    what came of an order
  *
  * **Every request but the first is signed** (`STUDIO_LINK_HEADERS`) with the Runtime's own key (Ed25519), over `studioLinkSignedText`: the
  * method, the path, the time, a word that is used once and the SHA-256 of the body. So a recorded request cannot be sent again or changed.
  *
- * **There are five orders, one list and one set of rules, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`, `StudioLinkRules`).
+ * **There are six orders, one list and one set of rules, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`, `StudioLinkRules`).
  * Studio cannot approve, stop, activate or read anything in a Runtime: there is no message for it. The list says which releases exist; what is
  * installed and activated, the operators of the Runtime decide. The rules can only take something away: a Runtime whose settings take them
  * holds them beside its own settings, and the stricter of the two counts. Beside them stands the newest version of the organisation's content
@@ -39,11 +39,12 @@
  */
 import { z } from 'zod'
 import { ID_PATTERN } from '../schema/text.ts'
+import { RoundOrderSchema, RoundProgressSchema } from '../simulate/round.ts'
 import { TryPins } from './pins.ts'
 import { StudioLinkRules } from './rules.ts'
 import { TablesWork } from './tables.ts'
 import { LockedAnswer, LockedText, TextKey } from './texts.ts'
-import { StudioLinkFile, TryChat, TRY_LIMITS } from './tries.ts'
+import { StudioLinkFile, TryChat, TRY_LIMITS, TryProgress } from './tries.ts'
 
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from './files.ts'
 export * from './rules.ts'
@@ -52,8 +53,8 @@ export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. */
-export const STUDIO_LINK_VERSION = 7
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. */
+export const STUDIO_LINK_VERSION = 8
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -377,12 +378,21 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
    * number 6 on.
    */
   z.object({ do: z.literal('text'), ...order, key: TextKey, text: LockedText }),
+  /**
+   * Simulated users talk with the agents of a draft (QUA-4). Each conversation is told as soon as it is over (`RoundProgressSchema`). When the
+   * order is given a second time, because the program that had it ended, `round` names the conversations that Studio has, and what they cost.
+   */
+  z.object({ do: z.literal('simulate'), ...order, round: RoundOrderSchema }),
 ])
 export type StudioLinkOrder = z.infer<typeof StudioLinkOrder>
 export type StudioLinkOrderKind = StudioLinkOrder['do']
 /** What the settings of a Runtime have to take for an order of this kind: one of these. */
-export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'], tables: ['tables'], text: ['tests', 'try'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
+export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'], tables: ['tables'], text: ['tests', 'try'], simulate: ['tests'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
 export const takesOrder = (takes: readonly string[], kind: StudioLinkOrderKind): boolean => STUDIO_LINK_TAKEN_AS[kind].some((one) => takes.includes(one))
+
+/** How far an order is. A round names its conversations, and a try its steps. */
+export const OrderProgress = z.union([RoundProgressSchema, TryProgress])
+export type OrderProgress = z.infer<typeof OrderProgress>
 
 export const StudioLinkNews = z.object({
   /** Each is read by itself (`readOrder`). */

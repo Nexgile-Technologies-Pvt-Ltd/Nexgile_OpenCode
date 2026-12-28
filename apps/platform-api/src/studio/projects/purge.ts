@@ -80,6 +80,19 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_tries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_round_talks', rows: 20,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_round_talks')`
+      delete from studio_round_talks where org_id = ${tx.orgId} and ctid = any(array(
+        select t.ctid from studio_rounds w join studio_round_talks t on t.org_id = w.org_id and t.round_id = w.id
+        where w.org_id = ${tx.orgId} and w.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_rounds', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_rounds')`
+      delete from studio_rounds where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_rounds where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_runtime_orders', rows: 20,
     go: (tx, id, rows) => tx.named('studio.projects.purge_orders')`
       delete from studio_runtime_orders where org_id = ${tx.orgId} and ctid = any(array(

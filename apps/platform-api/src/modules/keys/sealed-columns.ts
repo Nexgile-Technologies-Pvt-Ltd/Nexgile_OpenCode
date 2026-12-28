@@ -307,7 +307,25 @@ export interface ColumnPage {
 /** Runs `each` over a page of values; one that does not open is told, and does not stop the others. */
 async function page(tx: OrgTx, column: SealedColumn, before: number, after: string, limit: number, each: (row: SealedRow) => Promise<void>): Promise<ColumnPage> {
   const rows = await column.read(tx, versionBytes(before), after, limit)
-  const failed: ColumnPage['failed'] = []
+  const failed: ColumnPage['failed'] = [  {
+    name: 'studio_round_talks.talk_encrypted',
+    label: 'studio-round-talk',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_round_talk_read')<SealedRow>`
+      select round_id || ':' || place as id, talk_encrypted as value from studio_round_talks
+      where org_id = ${tx.orgId} and round_id || ':' || place > ${after} and substring(talk_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_round_talk_write')`
+      update studio_round_talks set talk_encrypted = ${next} where org_id = ${tx.orgId} and round_id || ':' || place = ${r.id} and talk_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_round_talks.note_encrypted',
+    label: 'studio-round-note',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_round_note_read')<SealedRow>`
+      select round_id || ':' || place as id, note_encrypted as value from studio_round_talks
+      where org_id = ${tx.orgId} and round_id || ':' || place > ${after} and substring(note_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_round_note_write')`
+      update studio_round_talks set note_encrypted = ${next} where org_id = ${tx.orgId} and round_id || ':' || place = ${r.id} and note_encrypted = ${r.value}`,
+  },
+]
   for (const row of rows) {
     try {
       await each({ ...row, value: bytes(row.value) })
