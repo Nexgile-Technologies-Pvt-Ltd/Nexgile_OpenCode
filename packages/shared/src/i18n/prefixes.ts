@@ -347,6 +347,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   pastVersions: 'specs',
   // Specs product: DSI epic (personal data in what is stored, DSI-6).
   personalData: 'specs',
+  pieces: 'specs', // the cards, chips, empty pages and tips that every screen shares (UIK-3)
   // Specs product: JSY-1 (tickets copied from the organisation's Jira).
   trackers: 'specs',
   // Specs product: DSI-5 (frames in Figma as sources of requirements).

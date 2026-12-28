@@ -14,7 +14,7 @@ const root = resolve(import.meta.dir, '../..')
 const SOURCES = ['apps/web/src', 'apps/electron/src', 'packages/ui/src', 'packages/app-ui/src']
 
 /** The words a role's colour starts with, and the ones people write for a role that has another name here. */
-const ROLES = 'accent|info|success|destructive|warning|warn|error|danger|caution|alert|critical|positive|negative|muted|card|popover|primary|secondary|tertiary|raised|sunken|paper|fill|diff|merged|disabled|input|scrim|separator'
+const ROLES = 'accent|info|success|destructive|warning|warn|error|danger|caution|alert|critical|positive|negative|muted|card|popover|primary|secondary|tertiary|raised|sunken|paper|fill|diff|merged|disabled|input|scrim|separator|kind'
 const SIDES = 'border(?:-[trblxyse])?|divide(?:-[xy])?'
 const COLOR_CLASS = new RegExp(`(?<![\\w-])(bg|text|${SIDES}|ring(?:-offset)?|inset-ring|outline|decoration|fill|stroke|from|via|to|caret|accent|placeholder)-((?:${ROLES})(?:-[a-z0-9]+)*)(?:\\/(?:\\d+(?:\\.\\d+)?|\\[[^\\]]+\\]))?(?![\\w-])`, 'g')
 

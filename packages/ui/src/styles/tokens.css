@@ -64,6 +64,8 @@
   --on-destructive: #ffffff;
   --diff-text: #1a1c1e;
   --git-merged: #8250df;           /* GitHub's merged-PR purple: a fixed meaning, not a theme role */
+  --kind-unclear: #2f6fe4;          /* two kinds of a finding, beside the red and the amber one (Specs) */
+  --kind-differs: #8250df;
   --surface-input: var(--surface-sunken); /* themes may override via their `input` key */
 
   /* 3 ── alpha roles */
@@ -208,6 +210,8 @@
   --on-destructive: #ffffff;
   --diff-text: #ecedef;
   --git-merged: #a371f7;
+  --kind-unclear: #7db0ff;
+  --kind-differs: #b78cff;
 
   /* 3 ── alpha roles */
   --fill-hover: color-mix(in srgb, var(--fg-base) 6%, transparent);
@@ -239,9 +243,14 @@
   --elev-3: 0 0 0 1px var(--border-strong), inset 0 1px 0 color-mix(in srgb, var(--fg-base) 6%, transparent), 0 4px 12px rgb(0 0 0 / 0.35), 0 32px 72px -12px rgb(0 0 0 / 0.65);
 }
 
-/* 5 ── legacy aliases. Declared on `.dark` too so a nested `.dark` scope re-resolves them. */
+/* 5 ── legacy aliases and mixed roles. Declared on `.dark` too so a nested `.dark` scope re-resolves them. */
 :root,
 .dark {
+  /* not solved like the roles above: mixed with the theme's own text, so that they can be read in every theme */
+  --kind-unclear-text: color-mix(in oklab, var(--kind-unclear) 75%, var(--text));
+  --kind-unclear-tint: color-mix(in srgb, var(--kind-unclear) 11%, transparent);
+  --kind-differs-text: color-mix(in oklab, var(--kind-differs) 75%, var(--text));
+  --kind-differs-tint: color-mix(in srgb, var(--kind-differs) 11%, transparent);
   --muted-foreground: var(--text-tertiary);
   --secondary: var(--fill-hover);
   --secondary-foreground: var(--text);
@@ -341,6 +350,8 @@
   --text-color-destructive: var(--destructive-text);
   --text-color-diff: var(--diff-text);
   --text-color-merged: var(--git-merged);
+  --text-color-kind-unclear: var(--kind-unclear-text);
+  --text-color-kind-differs: var(--kind-differs-text);
   /* shadcn's text-primary (brand-colored links) gets the solved accent text, never the button fill */
   --text-color-primary: var(--accent-text);
   --color-on-accent: var(--on-accent);
@@ -369,6 +380,8 @@
   --color-info-tint: var(--info-tint);
   --color-success-tint: var(--success-tint);
   --color-destructive-tint: var(--destructive-tint);
+  --color-kind-unclear-tint: var(--kind-unclear-tint);
+  --color-kind-differs-tint: var(--kind-differs-tint);
   --color-diff-add: var(--diff-add);
   --color-diff-add-word: var(--diff-add-word);
   --color-diff-del: var(--diff-del);

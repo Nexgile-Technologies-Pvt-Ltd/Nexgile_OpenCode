@@ -61,6 +61,7 @@ export type ShellRouteName =
   | 'guide'
   | 'devRunner'
   | 'devRunnerCreation'
+  | 'devPieces'
 
 export interface ShellPageProps {
   /** The values of the pattern's `:name` parts (and `*` for the rest of a `/*` pattern). */
@@ -141,12 +142,14 @@ const GuestPages = lazy(async () => {
   return page
 })
 
-/** The development runner (`/__dev/runner`): in a development build only, never in production. */
+/** The development runner (`/__dev/runner`) and the shared pieces of the Specs pages: in a development build only, never in production. */
 const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
   ? [
       { name: 'devRunner', pattern: DEV_RUNNER_PATH, page: lazy(() => import('../dev/DevRunnerPage')), signIn: false, area: 'workspace', fullScreen: true },
       // A creation's own tab (WEB-09's Open in browser) on the development server
       { name: 'devRunnerCreation', pattern: `${DEV_RUNNER_PATH}/creation`, page: lazy(() => import('../dev/DevRunnerPage').then(module => ({ default: module.DevCreationPage }))), signIn: false, area: 'frames', fullScreen: true },
+      // UIK-3: every shared piece in all its states, light and dark (docs/specs/screen-pieces.md)
+      { name: 'devPieces', pattern: '/dev/pieces', page: lazy(async () => (await Promise.all([import('../dev/PiecesPage'), loadSpecsStrings(i18n)]))[0]), signIn: false, area: 'specs', fullScreen: true },
     ]
   : []
 

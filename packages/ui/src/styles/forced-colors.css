@@ -47,6 +47,8 @@
     --destructive-solid: CanvasText;
     --destructive-text: CanvasText;
     --on-destructive: Canvas;
+    --kind-unclear-text: CanvasText;
+    --kind-differs-text: CanvasText;
     --selection: Highlight;
   }
 
