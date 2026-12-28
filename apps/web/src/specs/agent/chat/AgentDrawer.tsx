@@ -62,8 +62,8 @@ import type { SkillCategoryName } from '@nexgile/platform-client'
 
 /** The drawer's element id (the Agent button's `aria-controls`). */
 export const AGENT_DRAWER_ID = 'spec-agent-drawer'
-/** Where the drawer stands when no page gives it a place. */
-const STANDING = 'fixed inset-0 z-panel flex min-w-0 flex-col bg-background text-foreground md:inset-auto md:bottom-0 md:right-0 md:top-12 md:w-[var(--agent-drawer-w)] md:max-w-[calc(100vw-2rem)] md:border-l md:border-border md:shadow-elev-2 xl:sticky xl:top-0 xl:h-[calc(100dvh-3rem)] xl:max-w-none xl:shrink-0 xl:self-start xl:shadow-none'
+/** Where the drawer stands when no page gives it a place: under the header, whose height is 3.75rem and a line from `md` on (shell-header.css). */
+const STANDING = 'fixed inset-0 z-panel flex min-w-0 flex-col bg-background text-foreground md:inset-auto md:bottom-0 md:right-0 md:top-[calc(3.75rem+1px)] md:w-[var(--agent-drawer-w)] md:max-w-[calc(100vw-2rem)] md:border-l md:border-border md:shadow-elev-2 xl:sticky xl:top-0 xl:h-[calc(100dvh-3.75rem-1px)] xl:max-w-none xl:shrink-0 xl:self-start xl:shadow-none'
 /** How far one arrow key press moves the drawer's edge. */
 const WIDTH_STEP = 16
 /** The last focus request the drawer answered (it outlives a drawer that closed). */

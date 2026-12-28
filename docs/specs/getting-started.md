@@ -108,6 +108,57 @@ admins also see a link to invite someone new to the organisation.
   organisation viewers are at most Viewer.
 - Only an owner can make someone an owner or change an owner's role.
 
+## The menu of a project
+
+With the new screens on, a menu at the left side of each project takes the place of the line of tabs (SHL-1). It has eight
+places in four groups, in the order of the work, with **Home** above them.
+
+| Group | Place | What is there | Key |
+| --- | --- | --- | --- |
+| | **Home** | What waits for you, and how far the project is | `G`, then `H` |
+| **Plan** | **Requirements** | Specs, features and product documents | `G`, then `R` |
+| | **Designs** | The designs of the system | `G`, then `D` |
+| **Build** | **Work** | The work items | `G`, then `W` |
+| | **Tests** | Test cases, runs and bugs | `G`, then `T` |
+| **Learn** | **Feedback** | What people say about the product | `G`, then `F` |
+| | **Knowledge** | Files and notes for people and for the agent | `G`, then `K` |
+| **Agents** | **Automations** | What runs by itself | `G`, then `A` |
+| | **Skills** | What the agent can do | `G`, then `S` |
+
+Below the line stand **All tools**, **Settings** and **Get started**. You see only the places that you have a right to and that
+your organisation has not switched off, as with the tabs. Somebody with access to a part of the project, and a guest, have their
+few places directly in the menu.
+
+- **Another project.** Press the name at the top of the menu, and type a part of the name or the key.
+- **The numbers.** Beside Requirements: the comments that wait for you, beside Work: your items that are in progress, beside
+  Feedback: what is new. They change by themselves. A menu without them works as well: when they cannot be counted, they are
+  left out.
+- **All tools** holds what you need now and then, one line for each tool with what it is for. The search finds a tool by its new
+  name and by the name it had as a tab. The pin at the end of a line puts the tool into your menu, up to three of them. The pins
+  are yours, for this project, in this browser.
+- **Fold the menu** with the button in it: then it shows only the symbols, and the name when you point at one. It stays as you
+  left it, in this browser. In a window under 1,280 pixels it folds by itself while the agent's panel is open.
+- **On a phone** the menu is behind the button with its name, at the top of the page.
+- **The keys** work wherever you are not writing. Press `?` for the list of all keys. There you can switch the keys of one letter
+  or sign off, for example when you speak to your computer.
+
+**Where each tab went.** Every address of before still opens its page.
+
+| Tab of before | Now |
+| --- | --- |
+| Specs | **Home**, and the list of the specs under **Requirements** |
+| Features, Product | **Requirements**, beside Specs |
+| Work items | **Work** |
+| Design | **Designs** |
+| Tests, Feedback, Knowledge, Automations, Skills, Settings | The same names in the menu |
+| Agent | **All tools**, All conversations. The agent itself is on every page: **Ask the agent**, or `Alt+J` |
+| Security findings, Open points, Questions for people, Topics, Sources to check | **All tools**, Quality and proof (Questions for people is now Question sets) |
+| Releases, Demands, Scope, Changes | **All tools**, Planning (Demands is now Demand lists, Changes is now Change requests) |
+| History | **All tools**, What happened |
+
+Three tools had no tab. They are in All tools too: Code and documents (the drift checks of the settings), What the old system
+does (the long recovery runs), and Old and new compared (parity).
+
 ## The project's home
 
 A project opens on its home (ACC-3), which is also its **Specs** tab. Above the project's specs and its recent

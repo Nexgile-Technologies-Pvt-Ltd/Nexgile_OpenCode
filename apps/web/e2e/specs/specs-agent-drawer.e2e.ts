@@ -416,7 +416,8 @@ test.describe('the agent drawer', () => {
     const pageWidth = (await box(page.locator('[data-project-page]'))).width
     await toggle(page).click()
     const over = await box(drawer(page))
-    expect([over.x + over.width, over.y, over.width]).toEqual([1024, 48, 400])
+    // where the header ends: until SHL-1 it stood at 48 px and covered the last 13 px of the header
+    expect([over.x + over.width, over.y, over.width]).toEqual([1024, (await box(page.locator('#main'))).y, 400])
     expect((await box(page.locator('[data-project-page]'))).width).toBe(pageWidth)
 
     // 1440 px: beside the page, which narrows; the edge's arrow keys widen it, kept after a reload with the open state

@@ -853,3 +853,23 @@ test('every address of before opens its page, with its question and its anchor, 
     await expect(menu(page)).toHaveCount(0)
   }
 })
+
+test('the agent stands from the header to the bottom of the window, as the menu does, on the old and the new screens', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  await createProject(team, { name: 'The shop', key: 'SHOP' })
+  const drawer = page.locator('[data-agent-drawer]')
+  for (const isNew of [false, true]) {
+    await setNewScreens(team, isNew)
+    // At 390 it covers the page
+    for (const [width, height] of [[768, 900], [1024, 700], [1279, 800], [1280, 800], [1440, 900]] as const) {
+      await page.setViewportSize({ width, height })
+      await openShown(page, team, home(team), heading(page))
+      if (!(await drawer.isVisible())) await page.keyboard.press('Alt+j')
+      await expect(drawer).toBeVisible()
+      const edges = (selector: string) => page.locator(selector).evaluate(part => [part.getBoundingClientRect().top, part.getBoundingClientRect().bottom].map(Math.round))
+      const where = `${isNew ? 'new' : 'old'}, ${width}×${height}`
+      await expect.poll(() => edges('[data-agent-drawer]'), { message: `the agent, ${where}` }).toEqual(await edges('#main'))
+      if (isNew) await expect.poll(() => edges('[data-project-menu]'), { message: `the menu, ${where}` }).toEqual(await edges('#main'))
+    }
+  }
+})
