@@ -36,6 +36,7 @@ const AccessPage = lazy(() => import('./access/AccessPage'))
 const GroupPage = lazy(() => import('./access/GroupPage'))
 const UnitsPage = lazy(() => import('./units/UnitsPage'))
 const ContentRulesPage = lazy(() => import('./content-rules/ContentRulesPage'))
+const TryRulesPage = lazy(() => import('./content-rules/TryRulesPage'))
 const TextsPage = lazy(() => import('./texts/TextsPage'))
 const NewTextPage = lazy(() => import('./texts/TextPage').then(({ NewTextPage: page }) => ({ default: page })))
 const SkillsPage = lazy(() => import('./skills/SkillsPage'))
@@ -101,6 +102,8 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <WithGap group="org" loading={t('studio.unit.reading')}><UnitsPage unitId={route.unitId} /></WithGap>
     case 'contentRules':
       return <WithGap group="saf" loading={t('studio.contentRules.reading')}><ContentRulesPage /></WithGap>
+    case 'contentRulesTry':
+      return <WithGap group="saf" loading={t('studio.contentRules.reading')}><TryRulesPage /></WithGap>
     case 'texts':
       return <BeforeSkills to={studioSkillsPath} loading={t('studio.texts.loading')}><TextsPage /></BeforeSkills>
     case 'newText':

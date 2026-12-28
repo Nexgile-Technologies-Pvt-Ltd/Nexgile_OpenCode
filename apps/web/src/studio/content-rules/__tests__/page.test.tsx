@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ComponentProps, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
+import { CONTENT_PLACES, type ContentPlace } from '@nexgile/agent-spec/content'
 import { changesOfRules, type OrganizationRules, withoutSecrets } from '@nexgile/agent-spec/content-rules'
 import { StudioContentRulesPage, type StudioContentRulesVersion } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
@@ -72,6 +73,12 @@ describe('for somebody who may write', () => {
     const shown = view(page({ newest, runtimes: [runtime('Kiel'), runtime('Austin', { areas: ['claims'] })] }))
     has(shown, ['Version 8 works everywhere', 'Where version 8 works', 'Kiel, finance', 'Austin, claims', 'What you change here goes into version 9', 'Version 8 was approved by Olivia Owner', 'Why: “The works council asked for it.”', `Signed file (${formatBytes(2_500)})`, 'Hidden from models', 'Hidden everywhere', 'Stop from', 'Ask the works council about this text.'], ['Ask for approval'])
     expect(shown).toContain(`/api/v1/orgs/${IDS.acme}/studio/content-rules/versions/8/file`)
+  })
+  test('a topic without a place counts only in what goes out, as in a Runtime, and one with all of them says so', () => {
+    const topic = { name: 'Prices', about: 'Prices that are not public.' }
+    const shown = (places?: ContentPlace[]) => plain(view(page({ newest: at_(version(8, 'signed'), { content: { topics: [{ ...topic, ...(places && { places }) }] } }, {}) })))
+    expect(shown()).toContain('Refused · What goes out')
+    expect(shown([...CONTENT_PLACES])).toContain('Refused · All texts')
   })
   test('a draft: what is different, the way to the approval, and what it lacks', () => {
     const of = { newest, draft: draft('draft') }

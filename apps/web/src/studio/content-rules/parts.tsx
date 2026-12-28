@@ -7,6 +7,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
 import { CARD, SECTION_TITLE } from '../layout'
+import type { ProblemOf } from '../meanwhile'
 import { FIELD, LABEL, useStep } from '../release/parts'
 import type { RulesPage } from './use-rules'
 import { rulesProblem } from './words'
@@ -36,10 +37,10 @@ export function Card({ title, name, aside, children }: { title: string; name: st
 }
 
 /** A refusal as a notice in the page, and a lost connection as everywhere else. */
-export function Refused({ error }: { error: unknown }) {
+export function Refused({ error, problemOf = rulesProblem }: { error: unknown; problemOf?: ProblemOf }) {
   const { t } = useTranslation()
   if (error === null) return null
-  const problem = rulesProblem(t, error)
+  const problem = problemOf(t, error)
   if ('text' in problem) return <Notice><p data-rules-refused="">{problem.text}</p></Notice>
   return problem.silent ? null : <RequestError problem={problem} />
 }
@@ -88,12 +89,12 @@ export function Places({ label, hint, places, problem, onChange }: { label: stri
 }
 
 /** A list of one field, with its name above it. */
-export function Choice<T extends string>({ label, value, options, onChange, name, hidesLabel = false, className = '' }: { label: string; value: T | ''; options: ReadonlyArray<readonly [value: T | '', words: string]>; onChange(value: T): void; name: string; hidesLabel?: boolean; className?: string }) {
+export function Choice<T extends string>({ label, value, options, onChange, name, hidesLabel = false, disabled = false, isLong = false, className = '' }: { label: string; value: T | ''; options: ReadonlyArray<readonly [value: T | '', words: string]>; onChange(value: T): void; name: string; hidesLabel?: boolean; disabled?: boolean; /** Its words can be longer than the field. */ isLong?: boolean; className?: string }) {
   const id = useId()
   return (
     <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
       <label htmlFor={id} className={hidesLabel ? 'sr-only' : LABEL}>{label}</label>
-      <select id={id} value={value} onChange={(event) => { if (event.target.value !== '') onChange(event.target.value as T) }} className={SELECT} data-rules-choice={name}>
+      <select id={id} value={value} onChange={(event) => { if (event.target.value !== '') onChange(event.target.value as T) }} className={`${SELECT} ${isLong ? 'select-long-label' : ''}`} disabled={disabled} data-rules-choice={name}>
         {options.map(([one, words]) => <option key={one} value={one} disabled={one === '' ? true : undefined}>{words}</option>)}
       </select>
     </div>

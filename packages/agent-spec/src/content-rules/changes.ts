@@ -1,6 +1,6 @@
 /** What is different between two versions of an organisation's rules, line by line, for whoever has to approve one. */
 import type { OrganizationRules } from './rules.ts'
-import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, ORDER_MARKS, USUAL_CHECK_PLACES } from './words.ts'
+import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
 
 /** Which part of the rules a change is in. The words are stored nowhere, and the page has a sentence for each. */
 export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'outside', 'check', 'model', 'label'] as const
@@ -68,7 +68,7 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
   }
   for (const [what, old, now] of pairs(a.topics, b.topics)) {
     const [was, is] = [old && (old.then ?? 'refuse'), now && (now.then ?? 'refuse')]
-    const fields = old && now ? [old.about.trim() === now.about.trim() || 'about', same(inOrder(CONTENT_PLACES, old.places), inOrder(CONTENT_PLACES, now.places)) || 'places'].filter((one) => one !== true) : []
+    const fields = old && now ? [old.about.trim() === now.about.trim() || 'about', same(inOrder(CONTENT_PLACES, old.places ?? USUAL_TOPIC_PLACES), inOrder(CONTENT_PLACES, now.places ?? USUAL_TOPIC_PLACES)) || 'places'].filter((one) => one !== true) : []
     if (was !== is || fields.length > 0) changes.push({ part: 'topic', what, before: was ?? null, after: is ?? null, ...(fields.length > 0 && { fields }) })
   }
   list('readable', a.readable, b.readable)
