@@ -11,13 +11,13 @@ or status proposals that a person accepts or rejects. The editor side is
 
 | Action | Where | What it does |
 |---|---|---|
-| **Draft with agent** | the document's toolbar, and the bar above a document that is not written yet | Opens a box in the **Agent** tab where you may pick sources and say what the draft should cover (both optional); **Draft** starts the job. The agent writes the whole document from them, the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria), also where it goes on from a template's empty requirement that it filled in. Where only words of a block change, these words are marked and nothing else of it; items that a list gets at its end, or loses, are marked alone. |
-| **Refine with agent** | the document's toolbar | Opens a box in the **Agent** tab for what to change ("add error cases for an expired session"). The instruction is optional: without one the agent improves the document as it sees fit. |
+| **Draft with agent** | the document's menu, and the bar above a document that is not written yet | Opens a box in the **Agent** tab where you may pick sources and say what the draft should cover (both optional); **Draft** starts the job. The agent writes the whole document from them, the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria), also where it goes on from a template's empty requirement that it filled in. Where only words of a block change, these words are marked and nothing else of it; items that a list gets at its end, or loses, are marked alone. |
+| **Refine with agent** | the document's menu | Opens a box in the **Agent** tab for what to change ("add error cases for an expired session"). The instruction is optional: without one the agent improves the document as it sees fit. |
 | **Ask agent** | the menu beside selected text | The same box, for the selected passage only (at most 2,000 characters). Words that wait there as a suggestion are not part of it: the agent reads the document as it stands. Only changes that touch the passage become suggestions; any other change the agent makes is counted as skipped. |
 
 - The bar stands on the document that waits for approval. A Quick Spec has none, so there it stands on the first document
   that nobody wrote, once no suggestion waits in the ones before it.
-- On the new screens it is a card over the panel, **Nothing is written here yet**. Its **Draft with agent** puts the request
+- For a document that is not written yet it is a card over the panel, **Nothing is written here yet**. Its **Draft with agent** puts the request
   into the agent's box, with the same words as [Get started](getting-started.md): read it, add what the agent should
   know, and press **Ask**. The box with the sources is in the page's menu under the same name; while it is open it has the
   whole **Agent** tab, and **Cancel** brings the chat back. The card opens it too while the agent may not write in the chat.
@@ -59,7 +59,7 @@ or status proposals that a person accepts or rejects. The editor side is
   text is gone.
 - When the job is done, "Agent run by <name>, <model>" lists how many of its suggestions wait, with **Accept all from
   this run** and **Reject all from this run** (after you confirm; for Editors and above). They decide that run's
-  suggestions only. To decide one at a time, use the **Suggestions** tab.
+  suggestions only. To decide one at a time, use the section **Suggestions**.
 - **When the agent read a file that not everybody of the project may read**, or one with a confidentiality label, its text
   waits for you in the **Agent** tab before anybody else sees it: **Send anyway**, **Leave out this source's content**, which starts the job
   again without the file, or **Cancel** ([restricted-sources.md](restricted-sources.md)). Above a document that is not written yet,
@@ -101,14 +101,14 @@ stay for people to decide.
 
 The agent works on the organisation's shared AI connection (see "What the agent sees and keeps"). When it has none it
 can use, the **Agent** tab and **Ask the agent** show a card in place of the agent's controls, and **Draft with
-agent**, **Refine with agent** and **Ask agent** open that card instead of sending anything (ACC-2). On the new screens
-the tab **Agent** holds the agent's work on the document and the chats, so the card is there once, with the chats, and
-those three lead the keyboard to its first button:
+agent**, **Refine with agent** and **Ask agent** open that card instead of sending anything (ACC-2). The tab **Agent**
+holds the agent's work on the document and the chats, so the card is there once, with the chats, and those three lead the
+keyboard to its first button:
 
 - An organisation owner or admin with no default connection reads **Set up the AI the agent uses**. **Set up** opens
   the AI settings page's own dialog on the document, shared with every workspace; on **Save** the connection becomes
   the organisation's default, the card goes away without a reload and says **The agent is ready.** **Open AI
-  settings** goes to the settings page instead. On the new screens the dialog is **Connect an AI provider** and asks for
+  settings** goes to the settings page instead. The dialog is **Connect an AI provider** and asks for
   the provider and its API key: a key that says whose it is (`sk-ant-…`) picks its provider, unless you picked one. The
   name, an address, the models and the workspaces are under **More choices**, which opens by itself for a provider that
   needs an address or its models listed. When connections are shared with every workspace already and none of them
@@ -158,8 +158,8 @@ Your document is unchanged in every case.
 
 ## Analyze requirements
 
-**Analyze requirements** is in the toolbar of a spec's requirements and bugfix documents, for the project's
-Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the **Analyze** tab beside the document
+**Analyze requirements** is in the menu of a spec's requirements and bugfix documents, for the project's
+Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the section **Analyze** beside the document
 (SAG-08).
 
 - The checks answer at once, before the agent starts: the same Analyze Requirements report as the desktop app, grouped
@@ -190,9 +190,9 @@ Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the **
 | Who | Commenter and up (anyone who may suggest) | Commenter and up (anyone who may comment) |
 | What runs | The deterministic checks at once, then an agent job | A chat with the review skill (Review requirements or Review design), sent when the person sends it |
 | What it reads | The document, the checks' report and the frames in Figma that its requirements rest on | The document, its open threads, the documents it links to and that name it, the project's other documents on the same terms, the writing rules |
-| Where the findings go | The **Analyze** tab, grouped; EARS rewrites as suggestions | A comment thread on each passage that would block building or cause rework (contradicts, with the other place; missing; unclear; written twice, with the change that removes one), for the team to discuss and resolve; "Nothing that blocks building" when there is none |
+| Where the findings go | The section **Analyze**, grouped; EARS rewrites as suggestions | A comment thread on each passage that would block building or cause rework (contradicts, with the other place; missing; unclear; written twice, with the change that removes one), for the team to discuss and resolve; "Nothing that blocks building" when there is none |
 | Run twice | A new analysis replaces the tab's list | No second comment on a passage whose open thread already says the same, or that a person called not a problem |
-| Kill switches | `specs.agent_drafting` (Analyze requirements then answers "Agent drafting is turned off for now" and lists nothing; the same checks still answer in the document's **Checks** tab, [checks.md](checks.md)) | `specs.agent_chat`, `specs.agent_writes`, `specs.agent_chat_skills` (each hides the button) |
+| Kill switches | `specs.agent_drafting` (Analyze requirements then answers "Agent drafting is turned off for now" and lists nothing; the same checks still answer in the document's section **Checks**, [checks.md](checks.md)) | `specs.agent_chat`, `specs.agent_writes`, `specs.agent_chat_skills` (each hides the button) |
 
 Analyze is for the form of each criterion (EARS, structure); a review is for what would make two builders build
 different things, across documents. See [Review with agent](skills.md#review-with-agent).

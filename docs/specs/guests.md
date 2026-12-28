@@ -90,7 +90,7 @@ and the last day, which has to be named here.
   its automations and its connected trackers and repositories. **Recent activity** tells them what happened in the places that
   they have, and what they did themselves; that somebody invited another guest or connected a repository is not said. They do
   not approve: give them the spec as an Approver beside it, and they do both.
-- They have the tabs Specs, Work items, Tests, Features, Product, Design, Knowledge and Open points, and Agent where the
+- They have the pages Requirements, Work, Tests, Features, Product, Design, Knowledge and Open points, and Agent where the
   organisation allows it. The files and pages of Knowledge are there to be read: adding and changing them is for members. A
   skill opens from the search and from the project's home. What is read from the code and the database (coverage, components, uploads, configuration tables), the phases of the roadmap, test runs by the agent and
   deleting are for members. Beside a requirement that rests on code, and in a [difference between code and a

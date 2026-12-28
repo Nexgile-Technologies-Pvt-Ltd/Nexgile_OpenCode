@@ -14,7 +14,7 @@ So the code is cut into **pieces**, and each piece gets one kind:
 | **Both** | It has a rule and, beside it, a task of its own for the machine | It refuses a customer below 18, closes the file and goes on |
 
 You start the sorting, answer what the agents leave to you and look at all pieces in the step "Sort" of
-[What the old system does](old-systems.md), with the new screens of Specs.
+[What the old system does](old-systems.md).
 
 ## The pieces
 

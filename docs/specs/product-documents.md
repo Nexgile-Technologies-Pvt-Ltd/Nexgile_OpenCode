@@ -8,7 +8,7 @@ section of [`apps/platform-api/README.md`](../../apps/platform-api/README.md#pro
 
 ## The Product page
 
-A project's **Product** tab (`/o/<org>/specs/<KEY>/product`) lists its documents in two parts, **Product documents**
+A project's page **Product** (`/o/<org>/specs/<KEY>/product`) lists its documents in two parts, **Product documents**
 and **Steering**, each with its file name, inclusion and the characters it adds to a chat, and says how many
 characters the **Always** documents add to every chat. People who may create specs (Editors and above) see
 **Set up product documents** while the project has no product document (it may have steering files that came from its
@@ -51,7 +51,7 @@ that other people have open, their page follows it to its new name.
 
 ## Front matter: when agents read a document
 
-The **Front matter** tab beside the document sets the four fields the desktop reads:
+The section **Front matter** beside the document sets the four fields the desktop reads:
 
 | Field | What it does |
 |---|---|
@@ -62,9 +62,9 @@ The **Front matter** tab beside the document sets the four fields the desktop re
 
 - Inclusion is written when you choose it; the other fields when you leave them (or press Enter in Name). Each change
   is an ordinary edit: the others see it at once and Ctrl+Z undoes it. A field missing for the chosen inclusion is
-  shown in red under it, and the change is still written, so the Checks tab can warn about it too.
+  shown in red under it, and the change is still written, so the checks can warn about it too.
 - Keys the panel does not know (such as `owner: platform-team`), their order and comments stay as they were.
-- The front matter is shown at the top of the document (on the new screens beside it, under Connections) but cannot be typed into: an edit that would change it is
+- The front matter is shown beside the document, under Connections, but cannot be typed into there as text: an edit that would change it is
   refused with "Change the front matter beside the text, under Front matter." Select all and type replaces the text below it, and
   the front matter stays as it is.
 - In Suggesting the fields are read only: front matter cannot be suggested. Switch to Editing, or ask someone who can
@@ -74,13 +74,13 @@ The **Front matter** tab beside the document sets the four fields the desktop re
   with only the four fields (its other keys and comments are removed). The server reads such front matter no further
   than its `inclusion:` line.
 - An inclusion that is none of the four (`Manual` with a capital, an empty value) is read by the desktop as Always.
-  The tab then shows no inclusion chosen and says what is written; choosing one, Always too, writes it. The Checks tab
+  The section then shows no inclusion chosen and says what is written; choosing one, Always too, writes it. The section **Checks**
   lists it as `SPEC_FRONT_MATTER_INCLUSION` on its line.
-- Front matter is text the people in the document share, and the tab changes it a whole line at a time. A change made
+- Front matter is text the people in the document share, and the section changes it a whole line at a time. A change made
   offline is sent when the connection is back and merges with what others did meanwhile: changes to different fields
   both stay. When two people change the same field at once (one of them offline, say), both lines are kept, so the
-  key is there twice or the two lines run together: front matter that is not valid YAML, which the tab and the Checks
-  tab say. **Replace with these fields** then writes the four fields as shown. A line is never a mix of two people's
+  key is there twice or the two lines run together: front matter that is not valid YAML, which this section and **Checks**
+  say. **Replace with these fields** then writes the four fields as shown. A line is never a mix of two people's
   letters, such as `inclusion: manualuto` from Manual and Auto.
 
 ## Size

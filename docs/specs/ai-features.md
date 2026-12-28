@@ -9,7 +9,7 @@ Nexgile runs none of your models. You run them with your own program, and import
 
 ## The section "AI behaviour"
 
-**AI behaviour** is in the menu **Insert** in the toolbar of a spec's requirements. The window shows what the section says about twelve things, and what
+**AI behaviour** is in the menu of a spec's requirements, under **Add to the text**. The window shows what the section says about twelve things, and what
 is still open:
 
 | It says | For example |
@@ -116,7 +116,7 @@ are right. In a run by case, **Only those that got worse** shows the cases thems
 
 ## What the checks say
 
-For a document with the section, or with one of these targets, the spec's **Checks** tab lists
+For a document with the section, or with one of these targets, the spec's section **Checks** lists
 ([`SPEC_AI_…`](checks.md#what-is-checked)):
 
 - no target, a target without a test set or with one the project does not have, and nothing about when a person takes over: errors;

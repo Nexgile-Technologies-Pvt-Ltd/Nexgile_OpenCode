@@ -69,7 +69,7 @@ decide. A project can ask for one before a phase of a frozen version is reopened
 
 ## In the web app
 
-**Releases** in the project's tabs lists them: the planned ones first, then the frozen ones, newest first, and what was
+The project's page **Releases** (in the menu, under **All tools**) lists them: the planned ones first, then the frozen ones, newest first, and what was
 deleted, with who, when and why. **New release or baseline** asks for a name, what it holds and, if you like, a day, a
 note and the code; it says at once how much it would hold and what is still open. **Plan it** (or Enter) keeps it for
 later, **Freeze now** freezes it. **What stops a freeze** is the project's rule for each warning. Everyone on the project

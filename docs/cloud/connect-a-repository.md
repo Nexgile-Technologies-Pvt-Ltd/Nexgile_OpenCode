@@ -77,9 +77,9 @@ works.
 
 ## How much of a repository the agent reads
 
-After a repository is connected to a project, the project's agent copies it and reads its files. With the new screens
-(`specs.new_screens`) four places say how far that is, always with the same words: the step "Connect a repository" on the project's
-home, the line above the question box of the agent, the project's **Settings, Repositories**, and the page of a new change when you
+After a repository is connected to a project, the project's agent copies it and reads its files. Four
+places say how far that is, always with the same words: the step "Connect your code" of
+[Get started](../specs/getting-started.md#get-started-in-six-steps), the line above the question box of the agent, the project's **Settings, Repositories**, and the page of a new change when you
 choose **Existing code**. The numbers move by themselves while the agent reads.
 
 | It says | What it means | What you can do |

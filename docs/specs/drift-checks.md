@@ -8,8 +8,7 @@ It is for everybody in a project, for support, and for the web app's help link.
 
 ## The list
 
-`/o/<organisation>/specs/<project>/differences` belongs to the new screens (`useNewScreens()`); without them the address leads to the
-project. **All tools**, the links beside Requirements, the tree of the requirements and of the designs, and the project's home lead to it, with how many wait. That
+The list is at `/o/<organisation>/specs/<project>/differences`. **All tools**, the links beside Requirements, the tree of the requirements and of the designs, and the project's home lead to it, with how many wait. That
 number is the same in all of these places.
 
 - **On top** stands how many places say different things, when a check looked last, and at which commit: "15 places say different
@@ -286,7 +285,7 @@ shown as code, so a mention, a link or HTML in them does not render.
 ### Spec updates
 
 When the code shows the spec is out of date, the agent proposes new text for one section of the requirements, bugfix
-or design document. Nexgile turns it into suggestions on that section. They appear in the document's Suggestions tab
+or design document. Nexgile turns it into suggestions on that section. They appear in the document's section **Suggestions**
 labelled **Drift check on #12** (the pull request's number), attributed to the project's responsible person (below).
 The check run's **Review the suggested spec changes** link opens the document with only that check's suggestions
 shown. Accepting them changes the spec; rejecting them leaves it as it was. A heading the agent names that is not in
@@ -500,7 +499,7 @@ Every change of a state is in the project's activity and in the organisation's [
 
 ### The page of a difference
 
-The page belongs to the new screens (`useNewScreens()`); without them the address leads to the project. Its address is
+Its address is
 `/o/<organisation>/specs/<project>/differences/<number>`, and the home, the messages and the comments lead there. Beside a document
 the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?sheet=difference:<number>`).
 
@@ -687,7 +686,7 @@ changes nothing by itself and never changes code.
   ("Resolved: the suggestion that answers this comment was accepted (replace “60 requests” with “120 requests”).");
   whoever started the comment is told. **Reject** it and the comment stays open, for a fix by hand or another
   suggestion.
-- In the Suggestions tab such a suggestion says "Accepting it resolves the comment it answers.", and **Open the
+- In the section **Suggestions** such a suggestion says "Accepting it resolves the comment it answers.", and **Open the
   comment** opens the thread in the Comments tab.
 - A comment resolved by hand before the suggestion is accepted stays as it was. A comment the code no longer
   contradicts, or whose file the agent could not read, gets no suggestion: the agent's answer lists it, for a person to

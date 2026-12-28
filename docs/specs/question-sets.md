@@ -10,7 +10,7 @@ To have the agent look for what no file says and ask one person of the project: 
 
 ## Writing and sending
 
-**Questions for people** in a project (`/o/<organisation>/specs/<KEY>/question-sets`) lists the project's sets: the ones
+**Questions for people** in a project (`/o/<organisation>/specs/<KEY>/question-sets`; **Question sets** under **All tools**) lists the project's sets: the ones
 not sent yet, the ones people are answering, and the closed ones. A **set** is what one role is asked: a title, an
 introduction, up to 30 questions, up to 30 people and the last day for an answer.
 
@@ -128,5 +128,5 @@ of `org_guest_grants` with `question_person_id`, so all rules for guests hold wi
 - Every change of a set sends the project event `question_set.changed`; of the answers, the last one of a person and each
   that they change after it. The activity, the audit log, notifications and job results have ids and numbers, never a
   question, an answer or an address.
-- The [kill switch](../runbooks/kill-switches.md) `specs.question_sets` takes the tab, the buttons, the agent's tool, the
+- The [kill switch](../runbooks/kill-switches.md) `specs.question_sets` takes the page, the buttons, the agent's tool, the
   reminders and the pages for answering away. Open points and suggestions made from answers stay.

@@ -220,7 +220,7 @@ the coverage, also one whose name reads like a folder of copied libraries (`dist
 
 ### What differs from the repository
 
-The project's **Design** page lists, for each imported database, the procedures, functions, packages and triggers that
+The project's page **Designs** lists, for each imported database, the procedures, functions, packages and triggers that
 
 - **differ** from the SQL file of the project's other repositories that creates them, with both places,
 - are **only in the database**, and

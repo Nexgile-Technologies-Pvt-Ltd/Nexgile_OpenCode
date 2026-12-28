@@ -77,7 +77,7 @@ Archiving a project (`project.delete`) is a project owner's right, and also ever
 ## Sharing one document
 
 A project's Owners and Admins (`members.manage`) can share one document with a member of the organisation whose
-project role does not cover it (EDT-7): **Share** in the document's toolbar, or
+project role does not cover it (EDT-7): **Share** in the document's menu, or
 `PUT /api/v1/orgs/:orgId/documents/:documentId/shares/:userId` with `{ "role": "commenter" }` or `"viewer"`. The
 person finds it under **Shared with me** on the Specs home and opens it at `/o/<org>/specs/shared/<documentId>`.
 

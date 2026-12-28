@@ -96,7 +96,7 @@ name it as such ([knowledge.md](knowledge.md)).
 
 ## Where code and handbook differ
 
-With the [new screens](screen-pieces.md#the-switch) the page of a comparison, and the step **Compare** of the page
+The page of a comparison, and the step **Compare** of the page
 [What the old system does](old-systems.md), sort the differences by kind. A bar for each kind says how many wait for a decision, the longest first,
 and leads to them:
 

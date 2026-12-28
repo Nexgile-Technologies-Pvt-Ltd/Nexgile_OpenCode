@@ -6,8 +6,7 @@ and the tests that belong to the open page, or to one criterion of it.
 
 ![The page of a spec on the left, narrower than before, with a criterion marked in the text; on the right the sheet with the map: the meeting and the criterion on top, below them the design, the work and the tests, joined by lines; one test that failed has an orange border and a dashed line](../ui/connections-map.webp)
 
-The button **Connections** stands at the top of a spec, a feature, a design, a work item, a theme, a test and a knowledge file. It is
-there with the [new screens](feature-flags.md) (`specs.new_screens`).
+The button **Connections** stands at the top of a spec, a feature, a design, a work item, a theme, a test and a knowledge file.
 
 ## The map
 

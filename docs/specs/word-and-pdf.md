@@ -9,7 +9,7 @@ link. The code is `apps/platform-api/src/specs/doc-files/` (who may ask, what go
 
 | Where | What is in the file |
 |---|---|
-| A document's page: **Download as Word or PDF** in the toolbar | That document |
+| A document's page: **Download as Word or PDF** in the menu, under **Take it with you** | That document |
 | A spec's page: **Download as Word or PDF** beside **Download spec** | The spec's requirements or bugfix, design and tasks documents |
 | The Specs, Product and Design pages: **Download as Word or PDF** beside **Download as one file** | The same documents as [the Markdown file](repository.md#download-as-one-file), with the same filter. In a project with [folders](spec-folders.md) each folder is a heading above what is in it, in the contents of a Word file and among the bookmarks of a PDF too |
 | A folder of the specification: **Download as Word or PDF** in its menu (⋯), or in **Download** on the page of its index | What is in that folder and in the folders in it |

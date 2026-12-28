@@ -10,9 +10,9 @@ the team agreed, and the specs stay the record of how they got there.
 The web side is `apps/web/src/specs/features/`; the API is the "Feature documents" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#feature-documents) (DOC-1, issues #693 to #696).
 
-## The Features tab
+## The Features page
 
-A project's **Features** tab (`/o/<org>/specs/<KEY>/features`) shows its feature documents as a tree (see
+A project's **Features** page (`/o/<org>/specs/<KEY>/features`) shows its feature documents as a tree (see
 [The feature tree](#the-feature-tree)), each with the file it becomes in a repository (`.nexgile/features/<name>.md`)
 and when it last changed. Everyone in the project sees it. People who may create specs (Editors and above) see **New
 feature**, and **Rename** and the move buttons in the bar above the tree; Admins and Owners also see **Delete**. These
@@ -23,7 +23,7 @@ second or two.
 
 **What changed?** above the tree compares the code of every feature with the code its rules were read from, and has the
 agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md). **Second look** in a feature's
-Rules tab has its code read once more and compares the rules: [second-look.md](second-look.md). **Compare with another system**
+section **Rules** has its code read once more and compares the rules: [second-look.md](second-look.md). **Compare with another system**
 finds the same capability in other projects, and where its rules differ: [compare-systems.md](compare-systems.md). **Forks** says
 what the copies of the product for single customers do differently: [product-forks.md](product-forks.md).
 
@@ -49,24 +49,24 @@ Select a line of guidance and write over it, or press Enter at its end: what you
 ## A feature's page
 
 A feature's page (`/o/<org>/specs/<KEY>/features/<name>`) is the editor every project document has: editing together,
-Suggesting, comments, the History tab with named versions, and the Checks tab. Its side bar adds a **Changes** tab,
+Suggesting, comments, the tab History with named versions, and the section **Checks**. The panel beside it has a section **Changes** too, under History,
 which lists the specs that change the feature, newest link first. Each one shows:
 
 - the spec's title, linked to the spec, and its type;
 - where it stands: **Open** with how many of its work items are still to do, or **Finished on** its date;
 - what its latest finish did to the feature: queued, the agent at work, **The agent suggested 3 changes: see the
-  Suggestions tab**, **The agent found nothing in this feature to change**, or **Not updated automatically** with the
+  section Suggestions**, **The agent found nothing in this feature to change**, or **Not updated automatically** with the
   reason (the table below).
 
-The tab reads the list again when something in the project changes, and every 15 seconds while an update is queued or
-running. Viewers and Commenters see the tab as everyone else does; it changes nothing.
+The section reads the list again when something in the project changes, and every 15 seconds while an update is queued or
+running. Viewers and Commenters see the section as everyone else does; it changes nothing.
 
-The **Rules** tab says which rules hold today, which will change and which are gone:
+The section **Rules** says which rules hold today, which will change and which are gone:
 [Live, planned or retired](#live-planned-or-retired).
 
 ## Everything connected to a feature
 
-A feature's page has a **Connected** tab beside Changes: one place for what is spread over other pages. It lists, in
+A feature's page has a section **Everything of this feature** beside Changes: one place for what is spread over other pages. It lists, in
 groups:
 
 - **Specs** linked to the feature, open ones first, each with its type and how many of its work items are done;
@@ -81,11 +81,11 @@ groups:
 - **Feedback themes** set to the feature (a theme's **Feature** field, FB-2: "set to this feature"), the feature
   mentions, or that are linked to one of its specs or their work items ([Feedback](feedback.md#a-themes-details-fb-2)).
 
-Each row opens its item. Only the groups with something in them are shown; a group longer than the tab lists says
-**Showing 200 of 205.** The tab reads everything again when something in the project changes.
+Each row opens its item. Only the groups with something in them are shown; a group longer than the section lists says
+**Showing 200 of 205.** The section reads everything again when something in the project changes.
 
 What a person may not read is left out: test cases while the organisation's Tests module is turned off, and nothing at
-all for someone who has only a share of the feature (the tab is not offered on a shared feature: everything it lists
+all for someone who has only a share of the feature (the section is not offered on a shared feature: everything it lists
 is the project's).
 
 **Show as a graph** opens the same items as a drawing (a Mermaid flowchart): the feature in the middle, its specs with
@@ -112,7 +112,7 @@ A spec is **finished** when every phase of its flow is approved and every one of
 with one Done at least. A Quick spec has no phases, so its work items decide. When a spec turns finished, the agent
 runs once for each feature it changes: it reads the feature and the spec's documents (its requirements or bug analysis,
 then its design) and answers with the feature brought up to date. The answer becomes **suggestions** on the feature,
-from the agent and labelled with the run, which a person accepts or rejects in the Suggestions tab like any other. A
+from the agent and labelled with the run, which a person accepts or rejects in the section **Suggestions** like any other. A
 feature the spec did not change gets no suggestion.
 
 - The agent writes the feature as it works now, in the present tense, and keeps everything the spec did not touch. A
@@ -131,10 +131,10 @@ of the features from the merged code.
 
 ### Not updated automatically
 
-When the agent did not update a feature, the Changes tab says **Not updated automatically** and why. The finish is
+When the agent did not update a feature, the section **Changes** says **Not updated automatically** and why. The finish is
 still recorded, so the spec shows as finished with its date either way.
 
-| What the Changes tab says | Why | What to do |
+| What the section **Changes** says | Why | What to do |
 |---|---|---|
 | Automatic feature updates are turned off. | The `specs.feature_updates` switch is off. | Update the feature by hand. |
 | Agent suggestions are turned off for this organisation. | The `specs.agent_drafting` switch is off. | Update the feature by hand. |
@@ -159,7 +159,7 @@ stores, what was decided and why) stands in a second lasting document: the **des
 [system design document](design-documents.md) of the scope Feature. The design of a spec tells of one change and stays with that spec;
 the design of the feature says how the feature works after all of them. A feature has one at most, and it is a document like every
 other: edited together, commented, with a history and an export. (MAP-4, `apps/platform-api/src/specs/feature-designs/`,
-`apps/web/src/specs/feature-designs/`; on the new screens.)
+`apps/web/src/specs/feature-designs/`.)
 
 **Where it is.** The [line under the name](editing.md#what-there-is-to-know-of-a-document-in-one-line) of a feature says how it stands with
 its design; a press opens **How it works inside** with the way to it, and the design names its feature there. In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
@@ -223,7 +223,7 @@ spec that changes it is finished and a person accepted the feature's update, and
 
 ### Which criterion changes which rule
 
-A spec's requirements document (a bugfix spec's bug analysis) has a **Rule changes** tab in its side bar. Under **Link a
+A spec's requirements document (a bugfix spec's bug analysis) has a section **Rule changes** in its side bar. Under **Link a
 criterion to a rule**, Editors and above pick an acceptance criterion, a rule of a feature the spec changes, and what the
 criterion does to it:
 
@@ -246,8 +246,8 @@ Linking is optional. A project that links nothing sees no marks, and its feature
 
 - In the text, a rule that an open spec changes has a mark at the end of its line, such as "Will change with Raise the
   card limit". The mark is not part of the text: it is in no export, version or copy. Press it to see the
-  new wording in the Rules tab; **Show in the text** there goes back to the line.
-- The **Rules** tab lists every rule. A rule in the text says since when it is live and through which spec, when a spec
+  new wording in the section **Rules**; **Show in the text** there goes back to the line.
+- The section **Rules** lists every rule. A rule in the text says since when it is live and through which spec, when a spec
   gave it its words. A rule that will change shows today's words, then each open spec with the wording of its criterion.
   **Retired rules** are those that left the text with a finished spec, each with its date, its reason, that spec and
   the rule in its place.
@@ -336,7 +336,7 @@ The features a project had before the tree came were put in the order of their t
 
 ### On the page
 
-The Features tab and the left side of a feature's or a spec's page show the same tree (DOC-2.2):
+The Features page and the left side of a feature's page show the same tree (DOC-2.2):
 
 - **Views.** **Tree** shows the features under their parents. **A-Z** lists every feature at one level by title, and
   **Recently edited** lists them with the last edited first. Each feature keeps its specs under it in every view.
@@ -358,11 +358,8 @@ The Features tab and the left side of a feature's or a spec's page show the same
 - **Keys.** The tree is one stop of the Tab key. Up and Down go through the rows, Home and End to the first and last,
   Right opens a closed feature and then goes to its first row, Left closes an open one and then goes to its parent,
   and Enter opens the feature or spec. A screen reader announces each row's level and position ("level 2, 1 of 3").
-- **Beside a feature or a spec.** From 1280 pixels wide, the tree stands on the left of a feature's page and of a
-  spec's page, with that feature or spec marked. Narrower, and while the agent's drawer takes the room, it is a **Features**
-  section above the page, closed until you open it. A project without features shows neither. With the
-  [new screens](screen-pieces.md#the-switch) there is one tree beside a spec, which has the folders, the specs and the features with
-  their rules ([The tree beside a document](spec-folders.md#the-tree-beside-a-document)); a feature moves there in the same ways.
+- **Beside a feature or a spec.** One tree stands at the left of every document, with the folders, the specs and the features with
+  their rules ([The tree beside a document](spec-folders.md#the-tree-beside-a-document)). A feature moves there in the same ways.
 
 ## Renaming and deleting
 
@@ -432,7 +429,7 @@ still be brought back.
 
 | | Owner, Admin | Editor | Commenter | Viewer |
 |---|---|---|---|---|
-| See the Features tab, a feature and its Changes, Connected and Rules tabs, and a spec's Rule changes | yes | yes | yes | yes |
+| See the Features page, a feature and what changes it, what it is connected with and its rules, and a spec's rule changes | yes | yes | yes | yes |
 | Comment and suggest on a feature | yes | yes | yes | |
 | Edit a feature, accept its suggestions | yes | yes | | |
 | New feature; link a spec to features (New spec, Edit in the header) | yes | yes | | |
@@ -463,12 +460,12 @@ the project's features.
 | Finished specs that one run reads for a design | the newest 20, 300,000 characters together |
 | Parts and pieces that one finished spec brings up to date | 10 |
 | Specs listed under a feature in the tree | 50 (with the whole number) |
-| Specs listed in a feature's Changes tab | 1,000 |
+| Specs listed in a feature's section **Changes** | 1,000 |
 | Rules read from a feature | 2,000 lines, 4,000 characters of each |
 | Criteria of one spec linked to rules | 200 |
-| Retired rules listed in the Rules tab | 500, newest first |
+| Retired rules listed in the section **Rules** | 500, newest first |
 | Retired features listed below the tree | 500, newest first |
 | A plan to retire a feature | a day at most 10 years away; a reason of 1,000 characters; who is touched and how they are told, 2,000 each |
 | What the panel of a plan lists | 100 open specs with 200 work items, 200 places in the code, 100 test cases (each with the whole number), 20 earlier plans |
-| Rows of each group of the Connected tab | 100 specs, designs and system design documents; 500 work items; 200 code links and test cases; 100 themes (each with the whole number) |
+| Rows of each group of the section **Everything of this feature** | 100 specs, designs and system design documents; 500 work items; 200 code links and test cases; 100 themes (each with the whole number) |
 | Items of each group in the Connected graph | 12 (then how many more) |

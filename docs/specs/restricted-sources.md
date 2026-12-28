@@ -48,8 +48,7 @@ If you may not open one of the files any more, its source is not [shared with th
 now, the words are not shown and cannot be sent. You can still cancel. Once the source is shared with the project, or answers again, the
 text can be sent.
 
-The project's home page says under **Waits for you** ([**Needs attention**](getting-started.md#waits-for-you) without the new
-screens) how many texts wait for you. A text waits 30 days, then it is gone. It
+The project's home page says under [**Waits for you**](getting-started.md#waits-for-you) how many texts wait for you. A text waits 30 days, then it is gone. It
 also goes when the file is removed or gets a label with **Do not copy**. At most 50 texts of
 one person wait in a project at the same time. An agent that wants to write more is told to stop.
 

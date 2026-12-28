@@ -120,6 +120,6 @@ Somebody a single document is shared with has no list of topics.
 A change of a project's topics answers the whole list, and sends the project event `topics.changed`. The project's
 activity and the audit log have the topic's id, states and counts, never a question of your own, a reason, a note or a
 quote.
-The [kill switch](../runbooks/kill-switches.md) `specs.missing_topics` takes the tab, the agent's tools, the notice and every
+The [kill switch](../runbooks/kill-switches.md) `specs.missing_topics` takes the page, the agent's tools, the notice and every
 change away; what was found stays and can be read. The skill has the higher limits of a
 [guided workflow](reverse-engineering.md): 15 minutes and 5 USD.

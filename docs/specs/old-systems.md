@@ -4,8 +4,8 @@ A company that replaces an old system has to know first what the old one does: w
 written down right, and who has said so. That takes months, and every week somebody asks where it stands. This page answers
 that: one line of seven steps, from the code to rules that experts trust (OLD-1).
 
-It is the entry **What the old system does** in a project's menu, at `/o/<organisation>/specs/<KEY>/old-system`, with the new screens of Specs (the
-switch `specs.new_screens`). Without them the same address shows [the recovery runs](recovery-runs.md).
+It is the entry **What the old system does** in a project's menu, at `/o/<organisation>/specs/<KEY>/old-system`. A single
+run is on the page of [the recovery runs](recovery-runs.md).
 
 ## The seven steps
 

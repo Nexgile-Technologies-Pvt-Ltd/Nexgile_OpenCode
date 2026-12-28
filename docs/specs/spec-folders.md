@@ -24,13 +24,12 @@ moves keeps its address, its history, its work items and its links.
 
 ## The Contents view
 
-The **Specs** tab of a project shows its specs in two ways. **Contents** is the specification in its parts; **Latest changes** is the list of
+The page **Requirements** of a project shows its specs in two ways. **Contents** is the specification in its parts; **Latest changes** is the list of
 specs by their last change. A project with folders opens with its contents. What you choose, and which folders you closed, is kept in this
 browser.
 
-- **New folder** makes one at the top. **New folder here** and **New spec here** are in the menu (⋯) of a folder; the New spec dialog also
-  asks for the folder. With the new screens on it is **New change here**, and the card of the agent has that folder already
-  ([getting-started.md](getting-started.md#say-what-you-want-to-build)).
+- **New folder** makes one at the top. **New folder here** and **New change here** are in the menu (⋯) of a folder. The card of the
+  agent then has that folder already, and the form of a new spec too ([getting-started.md](getting-started.md#say-what-you-want-to-build)).
 - **Move something** by dragging its row: on a folder to put it in, on the upper or lower edge of a row to put it before or after. Or use
   **Move to…** in its menu, which shows every folder and works on a phone. A closed folder opens when you hold something over it.
 - **Move several at once**: tick them (Shift takes all between two), then **Move to…**, **New folder with these** or **Take out of its folder**.
@@ -101,7 +100,7 @@ says so. A project without folders shows none of this, and somebody with a part 
 
 ## The tree beside a document
 
-With the [new screens](screen-pieces.md#the-switch) one tree stands at the left of every document of a spec. It has the same folders, in the same
+One tree stands at the left of every document of a spec. It has the same folders, in the same
 order, and goes further down: each document opens to its **requirements**, with their number and their name. A document without requirements opens
 to its headings. The product overview stands first, unless somebody put it into a folder, and the [features](features.md#the-feature-tree) come
 last, below one another.
@@ -134,7 +133,7 @@ cannot be counted, the tree is there without numbers.
 ## The agent writes in an organised way
 
 **[Ask the agent](ask-the-agent.md)** is the chat on the right of the project's pages. On a screen of 1,440 px and wider it stands open beside the
-Specs tab from the start, until you close it; then it is as you left it. It reads the specs, the documents, the knowledge files and the
+page **Requirements** from the start, until you close it; then it is as you left it. It reads the specs, the documents, the knowledge files and the
 connected code, and it knows the folders with what belongs in each, and the index. Asked to write or change something, it
 
 1. looks first whether a spec or document covers the matter already, and suggests the change **there**, and in every other place that the change

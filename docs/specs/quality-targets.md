@@ -9,7 +9,7 @@ stands what is usual **with the published source**, or the words "No usual value
 
 ## Choosing them
 
-**Choose quality targets** is in the toolbar of a spec's requirements and of the project's constraints document
+**Choose quality targets** is in the menu of a spec's requirements and of the project's constraints document
 (Product, **Constraints**), for people who may edit the document. Write what holds for the whole project into the
 constraints, and what one feature needs into its spec.
 
@@ -66,11 +66,11 @@ One requirement holds them, with criteria like any other, so tasks, tests, relea
 ## Proof
 
 Each target needs a proof: an **Active test case** linked to its criterion ([tests.md](tests.md)), or a named
-measurement after `Measured by:`. The spec's **Checks** tab lists the targets with neither
+measurement after `Measured by:`. The spec's section **Checks** lists the targets with neither
 ([`SPEC_QUALITY_NO_PROOF`](checks.md#what-is-checked)); a test case linked meanwhile takes its target off the list. In
 the constraints document, whose rules have no test cases, only a measurement counts.
 
-Under a vague word that has questions in the catalogue ("fast", "always available", "secure") the Checks tab has **Set a
+Under a vague word that has questions in the catalogue ("fast", "always available", "secure") the section **Checks** has **Set a
 target**, which opens the window with that topic.
 
 Whether anybody thought of quality targets at all is one of the [topics](missing-topics.md) a project is checked for.

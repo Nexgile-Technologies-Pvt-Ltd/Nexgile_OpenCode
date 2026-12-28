@@ -3,7 +3,6 @@
 "A policy unpaid for 61 days, customer 81 years old." To test a rule, somebody needs such a policy. A project keeps the
 rows for its tests on the page **Test data** (`/o/<organisation>/specs/<project>/tests/data`, OLD-8), and a
 [test case](tests.md) names the rows that it needs.
-The page belongs to the new screens of the specs (the switch `specs.new_screens`).
 
 There are three ways to such rows:
 

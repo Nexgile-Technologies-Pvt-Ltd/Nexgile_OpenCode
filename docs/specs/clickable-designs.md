@@ -5,7 +5,7 @@ that work: the agent makes it from the text, or somebody uploads one. Each part 
 a document or a design to people who will not read it. Both stand beside the text, under **Knowledge**, **Clickable designs**, and say
 **A drawing, not the product**.
 
-They belong to the new screens (`specs.new_screens`) and can be switched off with `specs.drawings`: then nothing new is made, and what
+They can be switched off with `specs.drawings`: then nothing new is made, and what
 there is can still be read and deleted.
 
 ## Make one

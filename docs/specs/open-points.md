@@ -128,7 +128,7 @@ off, and the side links them on the host. The agent names them; people do not ad
 
 **Where they come from:**
 
-- **By hand**: **It looks wrong** beside a rule in the **Rules** tab of its feature document, for everyone who may comment.
+- **By hand**: **It looks wrong** beside a rule in the section **Rules** of its feature document, for everyone who may comment.
 - **From the agent**: in a chat, and from the skills Reverse engineering and Compare old specs
   ([skills.md](skills.md#compare-old-specs)), as a proposal that a person accepts.
 - **From old specs**: [all old specs of a folder or source](old-specs.md), compared over several runs, also as proposals. A later
@@ -144,12 +144,12 @@ its words changed meanwhile, nothing is decided and the person reads the new one
 
 | | |
 | --- | --- |
-| **Keep the rule** | This is how it stays, and why. The reason stands beside the rule, in the text as "Stays so: …" and in the Rules tab. The list of open points shows everything that was kept with **It stays as it is** under **Answer** (`?state=all&kind=behaviour&verdict=keep`) |
+| **Keep the rule** | This is how it stays, and why. The reason stands beside the rule, in the text as "Stays so: …" and in the section **Rules**. The list of open points shows everything that was kept with **It stays as it is** under **Answer** (`?state=all&kind=behaviour&verdict=keep`) |
 | **Fix the code** | The code is wrong, what is right and why. A [bug](tests.md#bugs) is filed with the rule, its files and lines, what is right and the way back to the point. The text gets the mark "Will change: BUG-31" |
 | **Not known yet** | The point stays open; who finds out and until when are needed |
 
 **The document goes on saying what the product does today.** What is right is never written into it, and never becomes the
-source of today's rule, before the code changed. After **Fix the code** the point's page and the Rules tab say what is next:
+source of today's rule, before the code changed. After **Fix the code** the point's page and the section **Rules** say what is next:
 
 1. The bug waits. **Promote to work item** plans it, as on the bug's page.
 2. The bug is resolved: the point waits for a push that changes the rule's lines ([after a push](rule-evidence.md#after-a-push)).
@@ -249,10 +249,10 @@ when they ask the same question: capitals, spaces and the mark at the end do not
 ## The place in a document
 
 A criterion that a point concerns names the point as its **source** ([sources.md](sources.md)): its mark stands beside
-the text, the **Sources** tab leads to the point, and the link follows the text when the criterion moves. Once the point
+the text, the section **Sources** leads to the point, and the link follows the text when the criterion moves. Once the point
 is decided, the decision takes its place there as "what somebody said or decided", labelled `OP-12`; opened again, the
 point is back. A dismissed point stays named there until somebody takes the link off. The text of the document does not
-change, also not that of an approved one. A point is taken off a place on its own page, not in the Sources tab. Versions
+change, also not that of an approved one. A point is taken off a place on its own page, not in the section **Sources**. Versions
 and releases keep what was named at their time.
 
 The page of a feature, a design or another document of the project names the open points that concern it, or a place in
@@ -270,7 +270,7 @@ key, never the title, a side or the decision.
 While somebody stands in for the owner ([deputies.md](deputies.md)), what the owner is told about a point given to them or
 due soon goes to both, and the point is among the deputy's own in the list.
 
-With the new screens a point waits on the project's home too ([Waits for you](getting-started.md#waits-for-you)): one that somebody is to
+A point waits on the project's home too ([Waits for you](getting-started.md#waits-for-you)): one that somebody is to
 decide for that person, and those that the agent added while it worked for somebody for that person, as one line.
 
 ## Search and agents

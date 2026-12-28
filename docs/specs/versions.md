@@ -36,9 +36,9 @@ is named to nobody (AGT-2.4).
 - **Copy link** in a version's row copies its address (`…/<document>?docVersion=<id>`): whoever can read the document
   opens that version from it, and nobody else learns that it exists. The address bar drops it again once you look at
   something else.
-- **The project's History tab** (`/o/<organisation>/specs/<KEY>/history`) lists the versions of every document of the
+- **The project's page What happened** (under **All tools**, `/o/<organisation>/specs/<KEY>/history`) lists the versions of every document of the
   project the person can read, narrowed by spec, document, person, kind and dates; the address keeps what was chosen, so
-  a reload, a link and Back show the same list. **Open** shows that version on its document. **Project history** in a document's History tab opens it narrowed to that document.
+  a reload, a link and Back show the same list. **Open** shows that version on its document. **Project history** in the tab History of a document opens it narrowed to that document.
 - When someone restores a document, the others who have it open see "<name> restored the version of <time>".
 - **Before Nexgile**, under the versions of a document's History tab, has the versions and approvals it had in another
   system before it came here, taken over with their proof ([history from before Nexgile](past-versions.md), JSY-5). They

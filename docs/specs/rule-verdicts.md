@@ -49,7 +49,7 @@ rule stays as it is". Nobody is asked about that rule again until its words or i
   for a person. The rules that wait are listed first and are open: every text, what a reader said of it, and the lines of code with a link to your Git
   host. "Keep the rule as it was" and "Take this text" decide. The list "Show" has the others: those that agree, are being checked, were decided,
   or were left out, with the reason. The address keeps what you chose.
-- **At each rule in the Rules tab of its document**: whether it agrees with the code, what the code says otherwise, whether new words wait as a
+- **At each rule in the section Rules of its document**: whether it agrees with the code, what the code says otherwise, whether new words wait as a
   suggestion, and when it was read, at which commit. Once the lines of code are others, it says only that the code changed since. The mark is no
   confirmation: [the state of the rule](rule-evidence.md#read-concluded-or-confirmed) stays what the code and people say.
 - **In the step "Check" of [What the old system does](old-systems.md)**: the numbers of all rules of that system, and the way to those that wait.

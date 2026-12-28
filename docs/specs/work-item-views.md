@@ -5,13 +5,12 @@ project, "My work" across every project you can see, saved views, phases, editin
 support and for the web app's help link. The service and its API are the "Work item views" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#work-item-views) (SPC-11).
 
-**Status.** In place: the service and its routes, saved views, the list [By phase](#by-phase) (on the
-[new screens](screen-pieces.md#the-switch)), the table (and its CSV export), the board, the roadmap, phases, "My work", live
+**Status.** In place: the service and its routes, saved views, the list [By phase](#by-phase), the table (and its CSV export), the board, the roadmap, phases, "My work", live
 updates and keyboard use of every view.
 
 ## By phase
 
-With the [new screens](screen-pieces.md#the-switch) a project's **Work** opens as a list with a heading for each phase (WRK-4). It is the
+A project's **Work** opens as a list with a heading for each phase (WRK-4). It is the
 first of the built-in views, so its address is the page's own (`/o/<org>/specs/<KEY>/items`); a link that only filters
 (`?status=ready`) opens in the same way.
 
@@ -84,9 +83,8 @@ column that does not exist, too many values) is refused with the name of the par
 
 ## The table
 
-A project's **Work items** tab (`/o/<org>/specs/<KEY>/items`) is a table of its items (with the new screens it opens
-[By phase](#by-phase), and the table is one press away); **Board** and **Roadmap** next
-to the heading open the same items as a [board](#the-board) (`/items/board`) and a [roadmap](#the-roadmap)
+A project's page **Work** (`/o/<org>/specs/<KEY>/items`) opens [By phase](#by-phase), and the table of its items is one
+press away; **Board** and **Roadmap** beside it open the same items as a [board](#the-board) (`/items/board`) and a [roadmap](#the-roadmap)
 (`/items/roadmap`), with the same filters. The address holds the view and
 its filters (`?view=…&status=ready,in_progress&assignee=me&group=priority&sort=-due_date`), so a copied link, a reload or
 signing in again shows the same rows. A part of a link that can no longer be read is left out and named above the table.
@@ -122,7 +120,7 @@ signing in again shows the same rows. A part of a link that can no longer be rea
 
 Viewers and Commenters see the same table without the edit controls and checkboxes.
 
-With the [new screens](screen-pieces.md#the-switch), an item opens [beside the table](work-items.md#the-work-items-tab); so it does on the
+An item opens [beside the table](work-items.md#the-page-work); so it does on the
 board, on the roadmap and in My work.
 
 ### Export CSV
@@ -182,7 +180,7 @@ Limits: 100 personal views per person in a project (and in "My work"), 50 shared
 
 A project's phases (Discovery, Build, Launch, …) group items on the table, board and roadmap. Each has a name (unique
 in the project, whatever the case), a place among the others and, if you want, start and target dates and a note: **What was said
-about its time**, such as "Invoice payment: not before February", which can come from [a meeting](knowledge.md#from-a-meeting-to-requirements).
+about its time**, such as "Invoice payment: not before February", which can come from [a meeting](knowledge.md#what-a-meeting-decided).
 The note stands beside the name of the phase until the phase is finished. Editors, Admins
 and Owners add, rename, reorder and delete phases with **Phases…** on the roadmap, or **Change the phases** By phase; each change is saved at once and
 everyone's roadmap follows. Deleting a phase moves its items to "No phase"; each of them shows the
@@ -241,7 +239,7 @@ The board (`/o/<org>/specs/<KEY>/items/board`) shows the items as cards in colum
   lane (a move changes one field); to change the lane's field too, change the item itself.
 - A card shows its key (a link to the item), title, priority, assignee, labels, its pull request's state, why it is
   blocked, and "Waits for 2 items" when it waits for items that are not done.
-- With the [new screens](screen-pieces.md#the-switch), a press anywhere on a card opens its item beside the board. A drag opens nothing.
+- A press anywhere on a card opens its item beside the board. A drag opens nothing.
 - Each column reads 50 cards, and the next 50 when you scroll to its end (or with **Show more**).
 - Drag a card to another column or between two cards (see "Moving cards"). **Move to…** on every card does the same
   without dragging: pick the column and the place (at the top, at the bottom, or after a card you choose).
@@ -259,8 +257,7 @@ The roadmap (`/o/<org>/specs/<KEY>/items/roadmap`) shows the items with dates as
 - A bar runs from the item's start date to its due date; an item with one date is one day long. Drag a bar to move both
   dates, or drag its left or right edge (where the pointer turns into a resize arrow; a bar too short to show the
   edges moves whole) to change one. In phase lanes, dragging a bar up or down also moves it to that phase. Click a bar
-  to type its dates (and pick its phase). With the [new screens](screen-pieces.md#the-switch) the click opens the item beside the
-  roadmap, where its dates and its phase are; so does a click on the title of an unscheduled item.
+  to open the item beside the roadmap, where its dates and its phase are; so does a click on the title of an unscheduled item.
 - **Dependency lines** go from an item to the items that wait for it. A line is red and dashed when the waiting item
   starts before the item it waits for is due.
 - **Unscheduled** beside the chart lists the items without dates that are still to do (Done and Canceled ones only when
@@ -275,8 +272,8 @@ The roadmap (`/o/<org>/specs/<KEY>/items/roadmap`) shows the items with dates as
 
 ## An item beside the view
 
-With the [new screens](screen-pieces.md#the-switch), a press on an item opens it in a sheet beside the view, with everything that its page has
-([work items](work-items.md#the-work-items-tab)). The view keeps its filters, order, groups, ticked rows and place, and the item's row, card or
+A press on an item opens it in a sheet beside the view, with everything that its page has
+([work items](work-items.md#the-page-work)). The view keeps its filters, order, groups, ticked rows and place, and the item's row, card or
 bar is marked. With Ctrl or Cmd the item's own page opens in a new tab.
 
 | View | What opens an item | Next (J) and Previous (K) |
@@ -303,7 +300,7 @@ Every change on the three views can be made without a mouse.
   (at the top, at the bottom, or after a card you choose); the focus stays on the card in its new column. The column
   fold buttons, **Columns by** and **Swimlanes** are reached with Tab too.
 - **Roadmap**: each bar takes the focus. Alt+Left and Alt+Right move it by a day, Shift+Alt+Left and Shift+Alt+Right by
-  a week (several presses are saved as one change); Enter opens its dates to type them (with the new screens: the item, beside the roadmap). **Schedule…** gives an
+  a week (several presses are saved as one change); Enter opens the item beside the roadmap, with its dates. **Schedule…** gives an
   unscheduled item its dates.
 - Colours always come with words: statuses, priorities, late dependency lines (dashed) and blocked cards are also said
   in text.

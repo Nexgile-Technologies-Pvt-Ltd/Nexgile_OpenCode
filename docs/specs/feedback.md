@@ -12,7 +12,7 @@ text, never as a link or markup, and is never run.
 
 ## Connect
 
-With the [new screens](screen-pieces.md#the-switch), **Connect** in the bar of **Feedback** is where you begin (BTN-3): the ways in which feedback
+**Connect** in the bar of **Feedback** is where you begin (BTN-3): the ways in which feedback
 reaches the project, the easiest first, and at the right an example shop with the button as your settings make it.
 
 - **Let Cowork add it** makes a work item with everything an agent needs: where the two lines go, the key, the version, the fields that no picture
@@ -38,7 +38,7 @@ The guide for the people who build your application is [feedback-button.md](feed
 
 ## What should happen?
 
-With the [new screens](screen-pieces.md#the-switch), **Feedback** opens on one screen that begins with that question (FDB-2). At the
+**Feedback** opens on one screen that begins with that question (FDB-2). At the
 left stand the **Themes that grow**, those that most people wrote about this week first, with how many people that are and what asks
 for the theme already (**In work, SHOP-2**, **Requirement exists**, **No requirement**), that it **Came back**, or since when it is
 live (**Live since 12 January**, at the end of the list for a week), and under them what is **New, not sorted yet**
@@ -116,11 +116,10 @@ role on the project sees nothing of its feedback; its addresses are not found.
 
 ## The inbox
 
-The project's **Feedback** tab (`/o/<organisation>/specs/<KEY>/feedback`; with the new screens **All feedback** in the menu of
-[What should happen?](#what-should-happen)) lists every item, newest first, with its key
+**All feedback**, in the menu of [What should happen?](#what-should-happen), lists every item, newest first, with its key
 (`FB-12`), title, source (**Web form**, **API**, **MCP**, **Member**, **Your application** or **Alarm from production**), status, theme and age, 50 at a time.
 
-- **Filters**: status, theme (or **No theme**), source, when it was **Received** (the last 7, 30 or 90 days; with the new screens, or when the address asks for it), and a search
+- **Filters**: status, theme (or **No theme**), source, when it was **Received** (the last 7, 30 or 90 days), and a search
   of the title and text. Typing a key such as `FB-12` finds that item. The filters are part of the address, so a copied link
   shows the same list. The number **Feedback** on the project's home opens the last 7 days
   ([the five numbers](getting-started.md#the-five-numbers)).
@@ -137,7 +136,7 @@ another project's item.
 
 An item's page shows who sent it and when, its text, its status and theme (with the controls for Editors and above),
 the item it duplicates, its metadata (names and values an integration sent along, such as an app version), its files,
-and its links to specs and work items. With the [new screens](screen-pieces.md#the-switch), a ```` ```mermaid ```` block in the
+and its links to specs and work items. A ```` ```mermaid ```` block in the
 text is also drawn, under the text, which stays as it was sent.
 
 If someone changed the item while you had it open, your change is not saved: the page shows the item as it is now and
@@ -206,7 +205,7 @@ The **Themes** list shows each theme's type, priority, feature, assignee and lab
 **Type** (or none), **Priority**, **Feature** (or none), **Assignee** (a member, **Me** or **Unassigned**) and
 **Label**; filters combine, and **Clear filters** removes them all. **Sort by** also orders by **Priority** (urgent
 first), **Type**, **Feature**, **Assignee** or **Label** (by name, A first; themes without one come last). Filters and
-sort are kept in the page's address, so a filtered list can be shared as a link. A feature's **Connected** tab lists the
+sort are kept in the page's address, so a filtered list can be shared as a link. A feature's section **Everything of this feature** lists the
 themes set to it ("set to this feature"), next to the ones linked through its specs and work items
 ([Features](features.md#everything-connected-to-a-feature)).
 
@@ -455,7 +454,7 @@ feedback: `/f/<organisation id>/<token>`.
   only people with a role on the project can send, after signing in (for a form shared inside the organisation). Whoever is
   signed in without a role reads "This form does not exist", as with a wrong link.
 - **Intro text**: shown above the form as plain text, at most 2,000 characters.
-- **Tell people by itself when it is live** (with the [new screens](screen-pieces.md#the-switch)): see [By itself](#when-it-is-live).
+- **Tell people by itself when it is live**: see [By itself](#when-it-is-live).
 - **Rotate link** makes a new link. The old link stops working at once ("This form does not exist"); use it when a
   link attracts spam.
 
