@@ -209,7 +209,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   oldestRunAt: { call: (tx) => store.oldestRunAt(tx, {}), answer: null },
   sumRunUses: { call: (tx) => store.sumRunUses(tx, {}), answer: [] },
   factsOfRuns: { call: async (tx, ids) => [...(await store.factsOfRuns(tx, [ids.runId])).keys()], answer: [] },
-  listRunChoices: { call: async (tx) => Object.values(await store.listRunChoices(tx, {})).flat(), answer: [] },
+  listRunChoices: { call: async (tx) => Object.values(await store.listRunChoices(tx, {})).flat().filter(Boolean), answer: [] },
   countedSince: { call: (tx) => store.countedSince(tx), answer: null },
   listRunsToCount: { call: (tx) => store.listRunsToCount(tx, 10), answer: [] },
   // a run that this area does not have is held by nobody, and nothing waits for it
