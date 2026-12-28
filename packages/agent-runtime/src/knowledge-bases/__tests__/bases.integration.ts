@@ -1,5 +1,6 @@
 /** Knowledge bases with their documents, versions, owners and readers, on a real PostgreSQL and a folder (KBS-2). */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { createDocumentReader } from '../../documents/reader.ts'
 import { MOST_FOR_BASES, MOST_OF_A_FILE, MOST_UNUSED, USUAL_FILE_RULES } from '../../files/index.ts'
 import { letGoItems, listGoneFiles, listTroubles, takeItem } from '../../store/index.ts'
 import { docxFile, oldWord, paragraph as docxParagraph, pdfFile } from '../../testing/made-up-documents.ts'
@@ -590,6 +591,24 @@ describe('Many at the same time', () => {
     await w.read()
     expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ state: 'ready', documents: 2, latest: 1 })
     await w.t.store.inArea(AREA, (tx) => letGoItems(tx, 'dead'))
+  })
+
+  test('a program that comes back after its time was over writes nothing: another one has read the document meanwhile', async () => {
+    await make()
+    const own = createDocumentReader()
+    const [asked, goes] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const late = w.program({ reader: { ...own, read: async (...of) => (asked.resolve(), await goes.promise, own.read(...of)) } })
+    await w.bases.change(AREA, EDDIE, base, { put: [text('limits', 'We refund 80 euros.')] })
+    const round = late.round(AREA, new AbortController().signal)
+    await asked.promise
+    w.later(61_000)
+    await w.read()
+    expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ state: 'ready', documents: 1, latest: 1 })
+    goes.resolve()
+    await round
+    expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ state: 'ready', documents: 1, latest: 1 })
+    const on = await w.sql`select d.name, d.editions::text as editions from search_documents d join knowledge_bases b on b.area_id = d.area_id and b.shelf_id = d.shelf_id where b.area_id = ${AREA} and b.id = ${base}`
+    expect([...on]).toEqual([{ name: 'limits', editions: '{[1,)}' }])
   })
 
   test('nothing is read or answers anew while the area is stopped', async () => {

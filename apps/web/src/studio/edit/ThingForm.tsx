@@ -8,7 +8,7 @@ import { partOfPath, type Json, type PartName, type StepPath } from '@nexgile/ag
 import { isError, pictureOf } from '@nexgile/agent-picture'
 import { titlesOf } from '../canvas/facts'
 import { FieldForm, type FieldFormProps } from '../form/FieldForm'
-import { isOfOtherKind } from '../form/labels'
+import { fieldOfKind, isOfOtherKind } from '../form/labels'
 import { followsOf } from '../ready/systems'
 import { ABOUT_RIGHTS } from './AllowIt'
 import { isAboutMail, MailPreview } from './MailPreview'
@@ -56,7 +56,7 @@ export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onR
   }
   return (
     <FieldForm
-      field={field} title={title} files={files} file={file} part={part} titles={titles} hasConnections={hasConnections} hasBases={hasBases} systems={systems} disabled={isLocked} first={first} last={[...last, 'id']} opened={opened} onSet={onSet} onOpen={onOpen} onNew={onNew} asksWay={asksWay}
+      field={field} title={title} files={files} file={file} part={part} titles={titles} hasConnections={hasConnections} hasBases={hasBases} systems={systems} disabled={isLocked} first={first} last={[...last, 'id']} opened={kind === undefined ? opened : [...(opened ?? []), ...fieldOfKind(kind)]} onSet={onSet} onOpen={onOpen} onNew={onNew} asksWay={asksWay}
       // What the package has shows in any case: it holds, whatever is offered here
       isHidden={(at, one) => (isHidden?.(at, one) ?? false) || (one.value === undefined && ((!hasMails && isAboutMail(part, at, path)) || (kind !== undefined && isOfOtherKind(at.at(-1), kind))))}
       below={(at) => hasMails && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />}

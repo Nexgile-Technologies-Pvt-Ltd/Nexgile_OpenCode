@@ -150,7 +150,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | Documents of a change | 200 |
 | A file | 50 MB |
 | Texts in the body of a change | 8 MB |
-| Files that somebody has handed in and not used yet | 200, or 2 GB |
+| Files of one person or key on their way into bases | 2,000, or 4 GB |
 | Answers of a search | 50 parts |
 | Days that an old version is kept | 3,650 |
 

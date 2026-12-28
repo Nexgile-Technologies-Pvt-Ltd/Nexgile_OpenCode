@@ -80,5 +80,7 @@ const NEW_KINDS: Readonly<Record<string, { needs: 'hasConnections' | 'hasBases';
 }
 /** What has to be switched on before a form offers this kind of a connection. */
 export const kindNeeds = (part: PartName, path: StepPath, kind: unknown): 'hasConnections' | 'hasBases' | undefined => (part === 'connections' && path.at(-1) === 'kind' ? NEW_KINDS[String(kind)]?.needs : undefined)
+/** The field without which a connection of this kind says nothing, such as which knowledge base it is. A form shows it at once. */
+export const fieldOfKind = (kind: unknown): readonly string[] => NEW_KINDS[String(kind)]?.fields.slice(0, 1) ?? []
 /** Whether a field of a connection belongs only to another kind than its own. */
 export const isOfOtherKind = (field: unknown, kind: unknown): boolean => Object.entries(NEW_KINDS).some(([one, { fields }]) => one !== kind && fields.includes(String(field)))
