@@ -3,7 +3,8 @@
  * the Specs area's and the Studio area's.
  *
  * - `loadAppStrings` adds the app's to i18next, once. The workspace page waits for it before it mounts the shared app.
- * - `loadSpecsStrings` and `loadStudioStrings` add an area's. The route table waits for it with the area's page.
+ * - `loadSpecsStrings` and `loadStudioStrings` add an area's. The route table waits for it with the area's page
+ *   (`withSpecsStrings`), and so do the organisation's settings with their pages about documents and automations.
  * - `appStringsOptions` makes a key the shell asks for and does not have load all of them, and shows it once they are
  *   in (`bindI18nStore: 'added'` renders the page again). Such a key is a gap in the split, so it is logged as an
  *   error: the end-to-end tests' console guard fails on it.
@@ -39,6 +40,13 @@ function load(which: StringsSet, i18n: I18n, source: AppStringsSource): Promise<
 export const loadAppStrings = (i18n: I18n, source: AppStringsSource = appBuild): Promise<void> => load('app', i18n, source)
 export const loadSpecsStrings = (i18n: I18n, source: AppStringsSource = specsBuild): Promise<void> => load('specs', i18n, source)
 export const loadStudioStrings = (i18n: I18n, source: AppStringsSource = studioBuild): Promise<void> => load('studio', i18n, source)
+
+/**
+ * Loads a page of the Specs area together with the area's strings: the area itself, and the pages made of its parts that
+ * stand at another address. The build leaves what only such a page names out of the shell's strings, so each one is in
+ * `SPECS_BOUNDARIES` too (`build/locale-split.ts`), and a test holds the two together.
+ */
+export const withSpecsStrings = <Page>(i18n: I18n, page: () => Promise<Page>) => async (): Promise<Page> => (await Promise.all([page(), loadSpecsStrings(i18n)]))[0]
 
 /** Forgets the loads (tests). */
 export function resetAppStrings(): void {

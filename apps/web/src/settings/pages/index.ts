@@ -3,7 +3,12 @@
  * (WEB-16 `network`, WEB-17 `ai`, WEB-18 `api-tokens`, `usage`, `billing`, `audit`, `activity`, OPS-07 `data`, PLT-18
  * `sso`, SPC pages from order 200: SAG-02 `knowledge`, SAG-04 `automations`); `registry.ts` has the fields, the groups
  * of the navigation and the default order.
+ *
+ * A page made of the Specs area's parts loads the area's strings with it (`withSpecsStrings`), so that nobody who only
+ * signs in loads them.
  */
+import { i18n } from '@nexgile/shared/i18n'
+import { withSpecsStrings } from '../../app-strings'
 import { orgSettingsRegistry, registerOrgSettingsPage } from '../registry'
 import { serviceTokensAvailable } from './service-token-routes'
 
@@ -38,12 +43,12 @@ registerOrgSettingsPage({ id: 'audit', group: 'security', titleKey: 'web.setting
 registerOrgSettingsPage({ id: 'sso', group: 'people', titleKey: 'web.sso.title', order: 65, action: 'org.sso.manage', minRole: 'owner', load: () => import('./SsoPage') })
 registerOrgSettingsPage({ id: 'activity', group: 'usage', titleKey: 'web.settings.activity.title', order: 110, load: () => import('./ActivityPage') })
 // SAG-02: the organisation's own knowledge files; every member reads them, owners and admins change them
-registerOrgSettingsPage({ id: 'knowledge', group: 'documents', titleKey: 'specs.knowledge.org.title', order: 200, load: () => import('../../specs/knowledge/OrgKnowledgePage') })
+registerOrgSettingsPage({ id: 'knowledge', group: 'documents', titleKey: 'specs.knowledge.org.title', order: 200, load: withSpecsStrings(i18n, () => import('../../specs/knowledge/OrgKnowledgePage')) })
 // SRC-2: the document systems that knowledge is read through
-registerOrgSettingsPage({ id: 'connections', group: 'documents', titleKey: 'web.settings.connections.title', order: 205, action: 'knowledge.connect', minRole: 'admin', load: () => import('./ConnectionsPage') })
+registerOrgSettingsPage({ id: 'connections', group: 'documents', titleKey: 'web.settings.connections.title', order: 205, action: 'knowledge.connect', minRole: 'admin', load: withSpecsStrings(i18n, () => import('./ConnectionsPage')) })
 // SRC-7: the copies that nobody can read, with the reason
-registerOrgSettingsPage({ id: 'unread-files', group: 'documents', titleKey: 'web.settings.unreadFiles.title', order: 206, action: 'knowledge.connect', minRole: 'admin', load: () => import('./UnreadFilesPage') })
+registerOrgSettingsPage({ id: 'unread-files', group: 'documents', titleKey: 'web.settings.unreadFiles.title', order: 206, action: 'knowledge.connect', minRole: 'admin', load: withSpecsStrings(i18n, () => import('./UnreadFilesPage')) })
 // SAG-04: Pause all automations; every member sees whether they run, owners and admins pause and resume them
-registerOrgSettingsPage({ id: 'automations', group: 'agents', titleKey: 'specs.automations.org.title', order: 210, load: () => import('../../specs/automations/OrgAutomationsPage') })
+registerOrgSettingsPage({ id: 'automations', group: 'agents', titleKey: 'specs.automations.org.title', order: 210, load: withSpecsStrings(i18n, () => import('../../specs/automations/OrgAutomationsPage')) })
 
 export { orgSettingsRegistry }

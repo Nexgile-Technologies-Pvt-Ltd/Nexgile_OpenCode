@@ -4,8 +4,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, relative, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
+import { Glob } from 'bun'
 import { build, type Rollup } from 'vite'
 import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, namedAs, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
 
@@ -138,7 +139,7 @@ describe('shellModules', () => {
       ['/repo/apps/web/src/specs/home.tsx', { importedIds: [], dynamicallyImportedIds: [] }],
     ])
     expect([...shellModules(withSpecs, ['/repo/apps/web/src/main.tsx'])].sort()).toEqual(['/repo/apps/web/src/account.tsx', '/repo/apps/web/src/main.tsx', '/repo/apps/web/src/specs/deputies.tsx'])
-    expect(SPECS_BOUNDARIES).toEqual(['/apps/web/src/specs/routes.tsx', '/apps/web/src/guest/GuestPages.tsx'])
+    expect(SPECS_BOUNDARIES).toContain('/apps/web/src/specs/routes.tsx')
     expect(STUDIO_BOUNDARIES).toEqual(['/apps/web/src/studio/routes.tsx'])
     const withStudio = new Map<string, GraphModule>([
       ['/repo/apps/web/src/main.tsx', { importedIds: [], dynamicallyImportedIds: ['/repo/apps/web/src/studio/routes.tsx'] }],
@@ -146,6 +147,26 @@ describe('shellModules', () => {
       ['/repo/apps/web/src/studio/home.tsx', { importedIds: [], dynamicallyImportedIds: [] }],
     ])
     expect([...shellModules(withStudio, ['/repo/apps/web/src/main.tsx'])]).toEqual(['/repo/apps/web/src/main.tsx'])
+  })
+
+  test('every page of the Specs area that stands at another address is a boundary and is loaded with the area\'s strings, nowhere without them', () => {
+    const src = resolve(import.meta.dir, '../../src')
+    const pageOf = (file: string, path: string) => `/apps/web/src/${relative(src, resolve(dirname(file), path)).replaceAll('\\', '/')}`
+    const boundary = (page: string) => SPECS_BOUNDARIES.find(one => one === `${page}.tsx` || one === `${page}.ts`)
+    const together = new Set<string>()
+    const without: string[] = []
+    for (const name of new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })) {
+      if (name.includes('__tests__')) continue
+      const file = resolve(src, name)
+      const code = readFileSync(file, 'utf8')
+      const loads = [...code.matchAll(/withSpecsStrings\(i18n, \(\) => import\('([^']+)'\)\)/g)].map(match => match[1]!)
+      for (const path of loads) together.add(boundary(pageOf(file, path)) ?? `${pageOf(file, path)} is not in SPECS_BOUNDARIES`)
+      // `import type` and a test's import do not load a page
+      const others = [...code.replace(/withSpecsStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').matchAll(/(?:import\(|^import (?!type )[^'\n]* from )'(\.[^']+)'/gm)]
+      without.push(...others.map(match => pageOf(file, match[1]!)).filter(page => boundary(page)).map(page => `${name} loads ${page}`))
+    }
+    expect([...together].sort()).toEqual([...SPECS_BOUNDARIES].sort())
+    expect(without).toEqual([])
   })
 
   test('the mount modules are the workspace page\'s and a creation tab\'s', () => {

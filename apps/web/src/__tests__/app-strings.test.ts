@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import i18next, { type i18n as I18n } from 'i18next'
-import { appStringsOptions, loadAppStrings, loadSpecsStrings, loadStudioStrings, resetAppStrings, type AppStringsSource } from '../app-strings'
+import { appStringsOptions, loadAppStrings, loadSpecsStrings, loadStudioStrings, resetAppStrings, withSpecsStrings, type AppStringsSource } from '../app-strings'
 
 const SHELL = { 'web.title': 'The shell' }
 const SPECS = { 'specs.home.title': 'Specs' }
@@ -62,6 +62,27 @@ describe('loadAppStrings', () => {
     expect([i18n.t('specs.home.title'), i18n.t('web.title'), i18n.t('chat.send')]).toEqual(['Specs', 'The shell', 'chat.send'])
     await loadAppStrings(i18n, counted(APP).source)
     expect(i18n.t('chat.send')).toBe('Send')
+  })
+
+  test('a page of the area at another address waits for the strings, and is not there without them or without its code', async () => {
+    const i18n = await shellI18n()
+    let answer = () => {}
+    const slow: AppStringsSource = () => new Promise(resolve => { answer = () => resolve({ default: SPECS }) })
+    const strings = loadSpecsStrings(i18n, slow)
+    const seen: string[] = []
+    const page = withSpecsStrings(i18n, () => Promise.resolve({ default: 'the page' }))().then((module) => {
+      seen.push(module.default, i18n.t('specs.home.title'))
+    })
+    await Promise.resolve()
+    expect(seen).toEqual([])
+    answer()
+    await Promise.all([strings, page])
+    expect(seen).toEqual(['the page', 'Specs'])
+    expect(await withSpecsStrings(i18n, () => Promise.reject(new Error('no code')))().catch((error: Error) => error.message)).toBe('no code')
+    resetAppStrings()
+    const failing = loadSpecsStrings(i18n, () => Promise.reject(new Error('offline'))).catch(() => undefined)
+    expect(await withSpecsStrings(i18n, () => Promise.resolve('page'))().catch((error: Error) => error.message)).toBe('offline')
+    await failing
   })
 
   test('the Studio area\'s strings are a set of their own too (STU-1)', async () => {

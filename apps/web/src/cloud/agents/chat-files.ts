@@ -1,5 +1,7 @@
 /** The files a person gives with the first message of a chat: which can be sent, and how the runner gets them. */
-import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, type FileAttachment } from '@nexgile/shared/protocol'
+import type { FileAttachment } from '@nexgile/shared/protocol'
+// Not from the whole protocol: Home's first message is part of the first page, which would load all its channels
+import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes } from '@nexgile/shared/protocol/message-limits'
 import type { AgentsProblem } from './agents-errors'
 import { ChatProblem } from './chat-start'
 

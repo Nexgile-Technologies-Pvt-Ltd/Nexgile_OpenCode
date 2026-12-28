@@ -48,8 +48,22 @@ export const APP_BOUNDARIES: readonly string[] = [
   '/packages/app-ui/src/renderer/artifact-web-mount.tsx',
 ]
 
-/** The Specs area, and the pages of a guest, who sees documents with its parts: the shell's route table loads them with their strings. */
-export const SPECS_BOUNDARIES: readonly string[] = ['/apps/web/src/specs/routes.tsx', '/apps/web/src/guest/GuestPages.tsx']
+/**
+ * The Specs area, the pages of a guest, who sees documents with its parts, and the other pages made of them: whoever
+ * loads one loads the area's strings with it (`withSpecsStrings` of `src/app-strings.ts`). A page that is not here has
+ * its strings in the file that every page loads first.
+ */
+export const SPECS_BOUNDARIES: readonly string[] = [
+  '/apps/web/src/specs/routes.tsx',
+  '/apps/web/src/guest/GuestPages.tsx',
+  '/apps/web/src/specs/items/run/RunLinkPage.tsx',
+  '/apps/web/src/specs/question-sets/MemberAnswerPage.tsx',
+  '/apps/web/src/specs/knowledge/OrgKnowledgePage.tsx',
+  '/apps/web/src/specs/automations/OrgAutomationsPage.tsx',
+  '/apps/web/src/settings/pages/ConnectionsPage.tsx',
+  '/apps/web/src/settings/pages/UnreadFilesPage.tsx',
+  '/apps/web/src/dev/PiecesPage.tsx',
+]
 /** The Studio area (STU-1), loaded the same way. */
 export const STUDIO_BOUNDARIES: readonly string[] = ['/apps/web/src/studio/routes.tsx']
 /** The keys only one area has: the app's chunk leaves them out unless a module of the app names them. */
