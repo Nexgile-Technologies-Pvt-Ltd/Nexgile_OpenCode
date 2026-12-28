@@ -13,6 +13,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { asReader, type OrgTx } from '@nexgile/db'
 import {
   FeatureRuleList,
   OLD_SYSTEM_FORMS,
@@ -37,16 +38,18 @@ import { createRemovalHandler } from '../../../knowledge/removal/job.ts'
 import { removeFile } from '../../../knowledge/removal/remove.ts'
 import { featureOf, handbook, insurance, names, pages, reader, refOf, RULES, SAYS, type RuleName } from '../../old-specs/__tests__/policies.ts'
 import { A, aDocument, add, answered, app, B, change, deps, log, on, org, P, queue, registry, scene, scripted, SECRET, SHOP, useOldSpecsWorld, w, whole, write, type Scene } from '../../old-specs/__tests__/world.ts'
+import { readSystem } from '../../old-system/store.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { ruleChecksEnv, startRuleChecks } from '../../rule-checks/service.ts'
 import { putMember, DEFAULT_SPECS_LIMITS, removeMember } from '../../store.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
+import { seesAll } from '../collect.ts'
 import { checkOf } from '../compare.ts'
 import { oldSystemFilesEnv, registerOldSystemFilesJobs, SWEEP_JOB } from '../env.ts'
 import { OLD_SYSTEM_FILES_FLAG } from '../events.ts'
 import { OldSystemData } from '../form.ts'
-import { MAKE_JOB } from '../service.ts'
-import { LOST_AFTER_MS } from '../store.ts'
+import { MAKE_JOB, publicationsJson } from '../service.ts'
+import { LOST_AFTER_MS, readPublication } from '../store.ts'
 import type { OldSystemFilesEnv } from '../work.ts'
 import { readExcel, type ReadRow } from './read-excel.ts'
 
@@ -316,6 +319,45 @@ describe('what is in the files', () => {
   })
 })
 
+test('whether a rule is about the business: as the code under it was sorted, and not said while a piece of it waits', async () => {
+  const s = await system()
+  const file = Bun.randomUUIDv7()
+  const [{ id: repository, sort }] = (await w.t.admin`select id, sort_id as sort from code_sort_repositories where repository_id = ${s.connectionId}`) as [{ id: string; sort: string }]
+  await w.t.admin`insert into code_sort_files (id, org_id, project_id, sort_repository_id, path, blob_sha, commit_sha) values (${file}, ${A}, ${s.projectId}, ${repository}, 'src/lockers.ts', ${'b'.repeat(40)}, ${'a'.repeat(40)})`
+  const before = (await dataOf((await published(s, { forms: ['json'] })).id)).rules
+  expect(new Set(before.map((r) => r.kind))).toEqual(new Set([null]))
+  // rule after rule has two lines of its own, and what those two were sorted as
+  const sorted = [
+    ['business', 'business', 'business'],
+    ['technical', 'technical', 'technical'],
+    ['business', 'technical', 'mixed'],
+    ['mixed', 'business', 'mixed'],
+    // nobody sorted the second yet: it can be of either kind
+    ['business', null, null],
+  ] as const
+  const proven = before.filter((r) => r.code[0]?.path === 'src/lockers.ts').slice(0, sorted.length + 1)
+  expect(proven).toHaveLength(sorted.length + 1)
+  let ordinal = 0
+  for (const [i, rule] of proven.entries()) {
+    const line = 10 * i + 1
+    await w.t.admin`update requirement_source_code c set line_from = ${line}, line_to = ${line + 1} from requirement_sources r where r.id = c.source_id and r.project_id = ${s.projectId} and r.anchor = ${rule.ref}`
+    for (const [n, kind] of (sorted[i] ?? []).slice(0, 2).entries()) {
+      await w.t.admin`
+        insert into code_sort_pieces (id, org_id, project_id, sort_id, sort_repository_id, file_id, ordinal, unit, name, line_from, line_to, code_lines, chars, words_hash, state, kind, settled_by)
+        values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${sort}, ${repository}, ${file}, ${++ordinal}, 'paragraph', ${`P${ordinal}`}, ${line + n}, ${line + n}, 1, 10, ${'c'.repeat(64)}, ${kind ? 'settled' : 'waiting'}, ${kind}, ${kind ? 'two' : null})`
+    }
+  }
+  const kinds = async () => {
+    const after = new Map((await dataOf((await published(s, { forms: ['json'] })).id)).rules.map((r) => [r.id, r.kind]))
+    return proven.map((r) => after.get(r.id))
+  }
+  // the last one has lines that are in no piece
+  expect(await kinds()).toEqual([...sorted.map(([, , kind]) => kind), null])
+  // a file that could not be read any more says nothing of its lines
+  await w.t.admin`update code_sort_files set reason = 'too_large' where id = ${file}`
+  expect(await kinds()).toEqual(proven.map(() => null))
+})
+
 test('the step of the old system says how far it is', async () => {
   const s = await system()
   const step = async () => (await called(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-system?system=${s.system}`, undefined, OldSystemView)).system!.steps.find((x) => x.step === 'publish')!
@@ -426,6 +468,29 @@ describe('who may', () => {
     // and what the clerk published is no "before" of what the others publish
     const next = await published(s, { forms: ['json'], acceptRestricted: question.body.error.details.sources.mark })
     expect(next.changes).toEqual({ since: whole.createdAt, new: 0, words: 0, state: 0, gone: 0 })
+  })
+
+  test('who works on a part of the project finds no old system; and were a file asked for by its row, it would be closed to them', async () => {
+    const s = await system()
+    const claims = await aDocument(s.projectId, 'feature', 'claims', 'Claims', '# Claims\n\n## Requirements\n\n- REQ-CLA-001: A claim is paid within 10 days.\n')
+    const p = await published(s, { forms: ['json'] })
+    const partner = await w.signIn(`old-files-partner-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, partner, 'editor')
+    const now = new Date(w.clock.now)
+    await w.t.admin`insert into spec_project_area_members (org_id, project_id, user_id, role, created_at, updated_at) values (${A}, ${s.projectId}, ${partner.userId}, 'editor', ${now}, ${now})`
+    await w.t.admin`insert into spec_project_area_features (org_id, project_id, user_id, document_id) values (${A}, ${s.projectId}, ${partner.userId}, ${claims})`
+    expect((await app.call(partner, 'GET', `${org()}/documents/${claims}`)).status).toBe(200)
+    for (const [method, path] of [['GET', base(s)], ['POST', `${base(s)}/now`], ['GET', `${base(s)}/${p.id}`], ['GET', `${base(s)}/${p.id}/changes`], ['GET', `${base(s)}/${p.id}/files/json`]] as const) expect((await app.call(partner, method, path, method === 'POST' ? {} : undefined)).status).toBe(404)
+    expect((await ask(s, { forms: ['json'] }, partner)).status).toBe(404)
+
+    // the second lock: with the rows in hand
+    const inOrg = <T>(fn: (tx: OrgTx) => Promise<T>, who: Person) => asReader({ userId: who.userId, areas: true }, () => w.t.db.withOrg(A, fn, { userId: who.userId }))
+    const row = (await inOrg((tx) => readPublication(tx, p.id), P.editor))!
+    const old = (await inOrg((tx) => readSystem(tx, s.system, { projectId: s.projectId }), P.editor))!
+    expect(row.documentIds).toEqual([s.feature, claims].toSorted())
+    const seen = (who: Person) => inOrg(async (tx) => ({ mayDownload: (await publicationsJson(tx, { userId: who.userId, enabled: true, mayName: false, parts: { handbook: true, sample: true } }, [row], now))[0]!.mayDownload, isWhole: (await seesAll(tx, old, false)).isWhole }), who)
+    expect(await seen(P.viewer)).toEqual({ mayDownload: true, isWhole: true })
+    expect(await seen(partner)).toEqual({ mayDownload: false, isWhole: false })
   })
 
   test('names of people only when who manages the project says so', async () => {
