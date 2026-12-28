@@ -29,7 +29,7 @@ test('made, used, asleep, awake, ended, and the page says each of it', async () 
   const { c, w, host } = all
   const { owner, viewer } = c.members.A
   const nothing = await all.look()
-  expect(nothing).toMatchObject({ trial: null, offer: { place: 'Europe (Frankfurt)', days: 14, limitUsd: '20', idleMinutes: 30, left: 3 }, may: { use: true, end: false } })
+  expect(nothing).toMatchObject({ trial: null, offer: { place: 'Europe (Frankfurt)', days: 14, limitUsd: '20', idleMinutes: 30, left: 3 }, may: { use: true, end: false, operate: false } })
   const asked = await all.ask()
   const { id, runtimeId } = asked.trial!
   expect(asked.trial).toMatchObject({ state: 'making', askedBy: { id: owner.userId }, steps: ['space', 'database', 'answers', 'connected'].map((step) => ({ step, doneAt: null })), endsAt: new Date(w.clock.now + 14 * DAY).toISOString(), limitUsd: '20', spentUsd: '0' })
@@ -38,7 +38,7 @@ test('made, used, asleep, awake, ended, and the page says each of it', async () 
   expect(StudioTrialLook.parse(ready)).toEqual(ready)
   expect(ready.trial).toMatchObject({ state: 'ready', version: '1.14.0', problem: null, ended: null })
   expect(ready.trial!.steps.every(({ doneAt }) => doneAt !== null)).toBe(true)
-  expect(ready.may).toEqual({ use: false, end: false })
+  expect(ready.may).toEqual({ use: false, end: false, operate: false })
   // one machine with one volume; what it was told at its start is not at the place any more
   expect([host.sandboxes.size, host.volumes.size]).toEqual([1, 1])
   expect(all.left().filter((name) => host.secrets.has(name) && Object.keys(host.secrets.get(name)!.files).includes('runner-credential'))).toEqual([])
@@ -93,7 +93,7 @@ describe('who may what', () => {
     const { w, c } = all
     const { owner, admin, editor, viewer } = c.members.A
     const path = `/api/v1/orgs/${c.orgA.id}/studio/trial`
-    expect((await w.call(viewer, 'GET', path)).body.may).toEqual({ use: false, end: false })
+    expect((await w.call(viewer, 'GET', path)).body.may).toEqual({ use: false, end: false, operate: false })
     for (const [method, more, body] of [['POST', '', {}], ['POST', '/wake', {}], ['POST', '/end', { trialId: crypto.randomUUID() }], ['GET', '/enter', undefined]] as const) expect((await w.call(viewer, method, path + more, body)).status).toBe(403)
     // the one of the editor is ended by the editor or an admin, that of the owner not by the editor
     const own = await all.ask(editor)
@@ -102,7 +102,7 @@ describe('who may what', () => {
     expect((await w.call(admin, 'POST', `${path}/end`, { trialId: own.trial!.id })).status).toBe(200)
     await all.run(own.trial!.id, 'ended')
     const { trial } = await all.ask(owner)
-    expect((await all.look(editor)).may).toEqual({ use: true, end: false })
+    expect((await all.look(editor)).may).toEqual({ use: true, end: false, operate: false })
     expect((await w.call(editor, 'POST', `${path}/end`, { trialId: trial!.id })).status).toBe(403)
     expect((await all.look()).trial!.state).toBe('making')
   }, 60_000)
@@ -168,6 +168,9 @@ describe('the switches', () => {
       const answer = await none.call(owner, method, path + more, body)
       expect([answer.status, answer.body.error.code]).toEqual([403, 'feature_disabled'])
     }
+    // so nothing in the browser leads to it, although the switch is on
+    const switchIn = async (app: typeof none) => [(await app.call(owner, 'GET', `/api/v1/orgs/${c.orgA.id}/flags`)).body.flags['studio.gaps.hst'], (await app.call(owner, 'GET', '/api/v1/me/flags')).body.flags['studio.gaps.hst']]
+    expect([await switchIn(none), await switchIn(w.app({ config: { trials: all.config } }))]).toEqual([[false, false], [true, true]])
     // with a place, and without the switch of the organisation
     const shut = w.app({ config: { trials: all.config }, deps: { flags: new FlagService({ env: 'test', source: dbFlagSource(w.t.db), logger: w.deps.logger }) } })
     for (const [method, more, body] of [['GET', '', undefined], ['POST', '', {}], ['GET', '/enter', undefined]] as const) expect((await shut.call(owner, method, path + more, body)).body.error.code).toBe('feature_disabled')

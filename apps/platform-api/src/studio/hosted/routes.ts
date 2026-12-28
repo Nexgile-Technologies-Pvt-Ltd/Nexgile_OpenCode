@@ -11,7 +11,8 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { actorOf } from '../projects/routes.ts'
-import { askForTrial, endTrial, enterTrial, lookAtTrial, type TrialRights, type TrialServiceEnv, wakeTrial } from './service.ts'
+import { isTrialOperator } from './operators.ts'
+import { askForTrial, endTrial, enterTrial, lookAtTrial, TRIALS_FLAG, type TrialRights, type TrialServiceEnv, wakeTrial } from './service.ts'
 
 /** The page looks every second while a trial is being made. */
 const LOOKS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
@@ -20,8 +21,6 @@ const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
 const USE = { action: 'studio.project.create', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.trial.* audit row in the transaction of the change (none when nothing changed)' } as const
 
-export const TRIALS_FLAG = 'studio.gaps.hst'
-
 export function trialEnvOf(deps: Pick<AppDeps, 'auditSink' | 'config' | 'db' | 'now'>): TrialServiceEnv {
   const { trials } = deps.config
   if (!trials) throw new ApiError('feature_disabled', 'This installation runs no trials.', { details: { flag: TRIALS_FLAG } })
@@ -29,11 +28,15 @@ export function trialEnvOf(deps: Pick<AppDeps, 'auditSink' | 'config' | 'db' | '
 }
 
 export function studioTrialHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIAL_ROUTES> {
-  const rightsOf = (ctx: RequestContext): TrialRights => {
+  const rightsOf = (ctx: RequestContext): Omit<TrialRights, 'operate'> => {
     const { role } = orgScope(ctx)
     return { use: roleAllows(role, 'studio.project.create'), manage: roleAllows(role, 'studio.runtime.manage') }
   }
-  const look = (ctx: RequestContext): Promise<StudioTrialLook> => lookAtTrial(trialEnvOf(deps), orgScope(ctx).tx, actorOf(ctx), rightsOf(ctx))
+  const look = async (ctx: RequestContext): Promise<StudioTrialLook> => {
+    const env = trialEnvOf(deps)
+    const operate = ctx.principal.kind === 'user' && (await isTrialOperator(deps.db, env.config, ctx.principal.userId))
+    return lookAtTrial(env, orgScope(ctx).tx, actorOf(ctx), { ...rightsOf(ctx), operate })
+  }
   return {
     'studio.trial.get': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: look },
     'studio.trial.create': {

@@ -13,7 +13,7 @@ import { joinWaitlist } from '../beta/allowlist.ts'
 import { memberIdOf } from '../authz/authorize.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
-import { TRIALS_FLAG } from '../studio/hosted/routes.ts'
+import { TRIALS_FLAG } from '../studio/hosted/service.ts'
 
 type Routes = typeof ROUTES
 

@@ -15,6 +15,7 @@ import { addressOf, type TrialsConfig } from './settings.ts'
 import { DAY } from './steps.ts'
 import { askState, countOwnTrials, findTrial, insertTrial, lockAndCountTrials, lockOpenTrial, readTrial, type TrialRow } from './store.ts'
 
+export const TRIALS_FLAG = 'studio.gaps.hst'
 export const TRIAL_STEP_JOB = 'studio.trials.step'
 /** Its name among the Runtimes of the organisation, which nobody changes. */
 export const TRIAL_RUNTIME_NAME = 'Trial Runtime (hosted by Nexgile)'
@@ -32,6 +33,8 @@ export interface TrialServiceEnv {
 export interface TrialRights {
   use: boolean
   manage: boolean
+  /** Looks after the trials of all organisations. */
+  operate: boolean
 }
 
 export const hashOfPass = (pass: string): Uint8Array => createHash('sha256').update(pass).digest()
@@ -63,11 +66,11 @@ export async function lookAtTrial({ config }: Pick<TrialServiceEnv, 'config'>, t
   return {
     trial: row && trialJson(row),
     offer: { place: config.place, days: config.days, limitUsd: String(config.limitUsd), idleMinutes: config.idleMinutes, left: Math.max(0, L.perOrganization - (await countOwnTrials(tx))) },
-    may: { use: rights.use, end: isOpen && mayEnd(row, actor, rights) },
+    may: { use: rights.use, end: isOpen && mayEnd(row, actor, rights), operate: rights.operate },
   }
 }
 
-const mayEnd = (row: TrialRow, actor: Pick<StudioActor, 'userId'>, rights: TrialRights): boolean => rights.manage || (rights.use && actor.userId !== null && row.askedBy === actor.userId)
+const mayEnd = (row: TrialRow, actor: Pick<StudioActor, 'userId'>, rights: Omit<TrialRights, 'operate'>): boolean => rights.manage || (rights.use && actor.userId !== null && row.askedBy === actor.userId)
 
 function record<A extends AuditAction>(env: TrialServiceEnv, tx: OrgTx, actor: StudioActor, action: A, trialId: string, details: AuditDetailsOf<A>): Promise<void> {
   return env.audit.record({ orgId: tx.orgId, actor: actor.audit, action, target: { type: 'studio_trial', id: trialId }, outcome: 'success', ...actor.meta, details }, tx)
@@ -109,7 +112,7 @@ export async function wakeTrial(env: TrialServiceEnv, tx: OrgTx, actor: StudioAc
 }
 
 /** Everything of it is deleted now. */
-export async function endTrial(env: TrialServiceEnv, tx: OrgTx, actor: StudioActor, trialId: string, rights: TrialRights): Promise<void> {
+export async function endTrial(env: TrialServiceEnv, tx: OrgTx, actor: StudioActor, trialId: string, rights: Omit<TrialRights, 'operate'>): Promise<void> {
   const row = await lockOpenTrial(tx)
   if (!row || row.id !== trialId) {
     // it ended in the meantime

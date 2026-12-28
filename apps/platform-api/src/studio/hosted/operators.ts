@@ -11,8 +11,7 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
-import { TRIALS_FLAG } from './routes.ts'
-import { TRIAL_STEP_JOB } from './service.ts'
+import { TRIAL_STEP_JOB, TRIALS_FLAG } from './service.ts'
 import type { TrialsConfig } from './settings.ts'
 import { DAY } from './steps.ts'
 import { TRIAL_TASK } from './store.ts'
@@ -47,15 +46,20 @@ const nothing = () => new ApiError('not_found')
 const CURSOR = /^([01]) (\d{4}-[0-9T:.Z-]{16,30}) ([0-9a-f-]{36})$/
 const cursorOf = ({ endedAt, createdAt, id }: Row): string => Buffer.from(`${endedAt ? 1 : 0} ${createdAt.toISOString()} ${id}`).toString('base64url')
 
+/** Whether the settings name them. The address of their account has to be proved. */
+export async function isTrialOperator(db: AppDeps['db'], { operators }: Pick<TrialsConfig, 'operators'>, userId: string): Promise<boolean> {
+  if (operators.length === 0) return false
+  const [me] = await db.withUser(userId, (tx) => tx.named('studio.trials.operator')<{ email: string }>`select lower(primary_email::text) as email from users where id = ${userId} and email_verified`, { name: 'studio.trials.operator' })
+  return me !== undefined && operators.includes(me.email)
+}
+
 export function trialOperatorHandlers(deps: AppDeps): Handlers<typeof TRIAL_OPERATOR_ROUTES> {
   const audit: AuditSink = deps.auditSink
   /** The settings, when the person of the request is an operator. */
   const requireOperator = async (ctx: RequestContext): Promise<{ config: TrialsConfig; userId: string }> => {
     const { trials: config } = deps.config
     const { principal } = ctx
-    if (!config || principal.kind !== 'user' || config.operators.length === 0) throw nothing()
-    const [me] = await deps.db.withUser(principal.userId, (tx) => tx.named('studio.trials.operator')<{ email: string }>`select lower(primary_email::text) as email from users where id = ${principal.userId} and email_verified`, { name: 'studio.trials.operator' })
-    if (!me || !config.operators.includes(me.email)) throw nothing()
+    if (!config || principal.kind !== 'user' || !(await isTrialOperator(deps.db, config, principal.userId))) throw nothing()
     return { config, userId: principal.userId }
   }
 

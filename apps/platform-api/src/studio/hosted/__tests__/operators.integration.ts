@@ -1,7 +1,7 @@
 /** What the operators of Nexgile see and do with the trials of all organisations (HST-1), and that nobody else learns that there is such a page. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { TrialForOperators, TrialsForOperators } from '@nexgile/platform-client'
-import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { OPERATOR, trialsWorld, type TrialsWorld } from './trials-world.ts'
 
 let all: TrialsWorld
@@ -43,6 +43,13 @@ test('for everybody else there is nothing here, whatever their role', async () =
   // an operator has no part in the organisation
   expect((await w.call(operator, 'GET', `/api/v1/orgs/${c.orgA.id}/studio/trial`)).status).toBe(404)
   expect((await list()).trials).toHaveLength(1)
+  // the page of a trial says to its reader alone that there is more, and to a program never
+  const { owner } = c.members.B
+  const operates = async (who: Person) => (await w.call(who, 'GET', `/api/v1/orgs/${c.orgB.id}/studio/trial`)).body.may.operate
+  expect(await operates(owner)).toBe(false)
+  await addMember(w, c.orgB.id, operator, 'viewer')
+  expect([await operates(operator), await operates(owner)]).toEqual([true, false])
+  await w.t.admin`delete from memberships where org_id = ${c.orgB.id} and user_id = ${operator.userId}`
   const none = w.app({ config: { trials: { ...all.config, operators: [] } } })
   expect((await none.call(operator, 'GET', '/api/v1/me/trials')).status).toBe(404)
 })

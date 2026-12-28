@@ -95,8 +95,8 @@ export const StudioTrialLook = z.strictObject({
     /** How many this organisation can still have. */
     left: Count,
   }),
-  /** Whether this person may ask for one, wake it and open it; and whether they may end the one of now. */
-  may: z.strictObject({ use: z.boolean(), end: z.boolean() }),
+  /** Whether this person may ask for one, wake it and open it; whether they may end the one of now; and whether they look after the trials of all organisations (`me.trials.*`). */
+  may: z.strictObject({ use: z.boolean(), end: z.boolean(), operate: z.boolean() }),
 })
 export type StudioTrialLook = z.infer<typeof StudioTrialLook>
 

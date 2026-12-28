@@ -9,7 +9,7 @@ import { type DoorMeta, TrialDoor } from './door.ts'
 import { MadeUpMachines } from './made-up.ts'
 import { machinesOf, type TrialMachines } from './machines.ts'
 import { answerForModel, TRIAL_MODELS_PATH } from './models.ts'
-import { TRIALS_FLAG } from './routes.ts'
+import { TRIALS_FLAG } from './service.ts'
 import type { TrialsConfig } from './settings.ts'
 import type { TrialEnv } from './steps.ts'
 
