@@ -19,6 +19,17 @@ folders. A note opens in the same editor, with comments, versions and a restore.
 
 It has documents only. It has no specs, work items, tests, members or activity page, and no list, count or search of projects shows it.
 
+## In the app
+
+On the [new screens](screen-pieces.md#the-switch) the tree of **Knowledge** ends with the group **Only you**, and in it **My notes**.
+
+- **My notes** takes files, pages and folders as **Ours** does, with the same buttons, and has its own list of what was deleted. What is open there has a lock
+  and the words **Only you** in its bar; so has every hit of the search, every name in the filter's list, and every source of an answer that the agent took from there.
+- **Publish** in the bar or in the menu of a row asks for the place, among the files or among the requirements, and for the name there. What is below a page
+  stays private: each page is published on its own.
+- **Keep private** stands in the bar of a file that nobody else has opened yet, for the person who added it. After that the menu has **Make a private copy**.
+- Nothing is dragged between **Ours** and **My notes**. The dialog for publishing says who can read the page from then on.
+
 ## Publishing
 
 Its person makes something normal in the project: `POST /knowledge/:fileId/publish`. They need the right to add files to the project's knowledge, so a
@@ -35,6 +46,7 @@ Viewer keeps notes and cannot publish them.
 - Personal data in a page is asked about again, whatever was decided while it was private: more people read it now.
 - Marks of restricted sources go along ([restricted sources](restricted-sources.md)).
 - The old document of a page is deleted with its comments and versions, and removed for good after 30 days. Nobody else can open it.
+- A page that becomes a requirement gets its name as the title. A first heading that says something else stays in the text, below it.
 - It is one step: when anything of it fails, all of it is still private.
 - It does not go back. What others could read stays readable to them.
 
