@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
+import type { MemoryPeople } from '@nexgile/agent-runtime/agent-memory'
 import { BUDGET_ID, budgetSchema, type OwnBudgets } from '@nexgile/agent-runtime/budgets'
 import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
@@ -36,6 +37,7 @@ import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
+import { memorySchema } from './memory-part.ts'
 
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
@@ -111,6 +113,8 @@ export interface AreaSettings {
   conversations: { textsFor: Role[]; releaseDays: number; messageDays: number | null; summaryDays: number | null }
   /** How the pages for employees look. They are there where the feature `chat` is on. */
   work: WorkLook
+  /** Which fields of an input name a person who signs in here, and by what. It counts where the feature `memory` is on. */
+  memory: { people: MemoryPeople }
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
   /** The new parts that are on here. */
@@ -584,6 +588,7 @@ function schemas({ folder, env }: SettingsSource) {
     quality: AREA_VALUES.quality.nullish().transform((v) => v ?? {}),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
+    memory: memorySchema,
     conversations: z
       .strictObject({
         textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),
@@ -854,6 +859,11 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
   }
 }
 
+/** Whoever names the people waits for their page. */
+function checkMemory({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, memory } of areas) if (Object.keys(memory.people).length > 0 && !features.includes('memory')) problem(['areas', id, 'memory', 'people'], `is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.${id}" to switch it on`)
+}
+
 /** An agent answers in a chat program with a conversation, so both parts have to be there. */
 function checkChannels({ areas = [], signIn, development }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   for (const { id, features, forTests, channels } of areas) {
@@ -936,6 +946,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkDevelopment(given, settings, problem)
   checkStudio(settings, problem)
   checkModels(settings, problem)
+  checkMemory(settings, problem)
   checkChannels(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')

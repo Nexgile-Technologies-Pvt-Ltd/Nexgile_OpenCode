@@ -2,6 +2,8 @@
  * The routes of the Runtime, written by scripts/api-routes.ts from docs/agents/runtime-openapi.json. Do not change it by hand:
  * run `bun run api` in apps/agent-console.
  */
+import { type ApiRoute, readRoutes } from './route-table.ts'
+
 export interface ApiRoutes {
   /** Whether the program lives. Start it anew when it does not answer. */
   'health.live': {
@@ -7024,6 +7026,7 @@ export interface ApiRoutes {
         package: string
         agent: string
       }>
+      timeZone: string
     }
   }
   /** What an agent remembers about one subject: each entry, the newest first, with what stood there before. */
@@ -7057,7 +7060,23 @@ export interface ApiRoutes {
           } | null
           reason: string | null
         }>
+        isHeld: boolean
       }>
+      hold: {
+        reason: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      others: Array<{
+        id: string
+        package: string
+        agent: string
+        entries: number
+      }>
+      timeZone: string
     }
   }
   /** Puts an entry right. What stood there before stays in its history. Refused (`conflict`): `changed`, when it is another version by now, and `hidden`, when the text holds a value that the area hides. */
@@ -7075,7 +7094,7 @@ export interface ApiRoutes {
     }
     answer: null
   }
-  /** Deletes an entry with everything that stood in it before. */
+  /** Deletes an entry with everything that stood in it before. Refused (`conflict`): `changed`, and `held`, when it has to stay for a legal case. */
   'memory.delete_entry': {
     params: {
       area: string
@@ -7089,7 +7108,7 @@ export interface ApiRoutes {
     }
     answer: null
   }
-  /** Deletes everything that this agent remembers about this subject. */
+  /** Deletes everything that this agent remembers about this subject. What has to stay for a legal case stays; when that is all of it, the answer is `conflict` with the reason `held`. */
   'memory.delete': {
     params: {
       area: string
@@ -7100,6 +7119,287 @@ export interface ApiRoutes {
       reason: string
     }
     answer: null
+  }
+  /** Deletes everything that any agent of the area remembers about the subject of this memory. What has to stay for a legal case stays. */
+  'memory.delete_subject': {
+    params: {
+      area: string
+      memory: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      entries: number
+      held: number
+      left: number
+    }
+  }
+  /** Keeps what this agent remembers about this subject for a legal case: from now on nothing deletes it, not by hand, not after its time and not with the personal data of a case. Agents read it as long as before. */
+  'memory.hold': {
+    params: {
+      area: string
+      memory: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: null
+  }
+  /** Ends the hold: from now on the entries go as before, and those whose time is over go the next night. */
+  'memory.end_hold': {
+    params: {
+      area: string
+      memory: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: null
+  }
+  /** How many entries there are, by agent and by the month in which they were written, how many of them an agent has read, and how many nobody has used for a year. */
+  'memory.growth': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      months: Array<string>
+      counts: Array<{
+        package: string
+        agent: string
+        month: number
+        entries: number
+        used: number
+      }>
+      idle: number
+      deletions: Array<{
+        id: string
+        what: "unused" | "subject" | "own"
+        entries: number
+        left: number
+        at: string
+      }>
+      timeZone: string
+    }
+  }
+  /** The entries that no agent has read and nobody has written for a year, what lies there the longest first, 100 at a time. */
+  'memory.unused': {
+    params: {
+      area: string
+    }
+    query: {
+      before?: string
+      after?: string
+    }
+    body: undefined
+    answer: {
+      before: string
+      entries: Array<{
+        memory: string
+        package: string
+        agent: string
+        about: {
+          field: string
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        } | null
+        number: number
+        version: number
+        text: string
+        at: string
+        until: string
+        run: string | null
+        case: string | null
+        by: {
+          id: string
+          name: string | null
+        } | null
+        isHeld: boolean
+        usedAt: string | null
+        idleSince: string
+      }>
+      next: string | null
+      timeZone: string
+    }
+  }
+  /** Deletes together what nobody has used since `before`, up to 10,000 entries, without those in `without`. What an agent has read meanwhile stays, and so does what has to stay for a legal case. */
+  'memory.delete_unused': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      before: string
+      without?: Array<{
+        memory: string
+        number: number
+      }>
+      reason: string
+    }
+    answer: {
+      entries: number
+      held: number
+      left: number
+    }
+  }
+  /** The areas in which agents remember something about whoever is signed in, also those in which this person has no role. */
+  'my_memory.areas': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: {
+      areas: Array<{
+        id: string
+        name: string
+        entries: number
+      }>
+    }
+  }
+  /** What agents remember about whoever is signed in, what was written last first, 50 at a time. `areas.<id>.memory.people` of the settings says which field of an input names a person, and by what. */
+  'my_memory.list': {
+    params: {
+      area: string
+    }
+    query: {
+      after?: string
+    }
+    body: undefined
+    answer: {
+      foundBy: Array<{
+        field: string
+        value: string
+        by: "email" | "group"
+      }>
+      isSetUp: boolean
+      entries: Array<{
+        memory: string
+        package: string
+        agent: string
+        about: {
+          field: string
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        }
+        number: number
+        version: number
+        text: string
+        at: string
+        until: string
+        run: string | null
+        case: string | null
+        by: {
+          id: string
+          name: string | null
+        } | null
+        isHeld: boolean
+        older: Array<{
+          version: number
+          text: string
+          at: string
+          case: string | null
+          by: {
+            id: string
+            name: string | null
+          } | null
+        }>
+      }>
+      count: number
+      held: number
+      agents: number
+      next: string | null
+      timeZone: string
+    }
+  }
+  /** Everything that `my_memory.list` shows on all of its pages, as a file to take along: as JSON for programs, or as Markdown to read. */
+  'my_memory.export': {
+    params: {
+      area: string
+    }
+    query: {
+      format?: "json" | "markdown"
+      language?: "en" | "de"
+    }
+    body: undefined
+    answer: {
+      format: "nexgile.my-memory/v1"
+      entries: Array<{
+        memory: string
+        package: string
+        agent: string
+        about: {
+          field: string
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        }
+        number: number
+        version: number
+        text: string
+        at: string
+        until: string
+        run: string | null
+        case: string | null
+        by: {
+          id: string
+          name: string | null
+        } | null
+        isHeld: boolean
+        older: Array<{
+          version: number
+          text: string
+          at: string
+          case: string | null
+          by: {
+            id: string
+            name: string | null
+          } | null
+        }>
+      }>
+    }
+  }
+  /** Puts an entry about whoever is signed in right. Refused (`conflict`): `changed`, when it is another version by now, `hidden`, when the text holds a value that the area hides, `harmful`, when it can hurt people, and `marked`, when it looks like an order to an agent. */
+  'my_memory.correct': {
+    params: {
+      area: string
+      memory: string
+      number: string
+    }
+    query: undefined
+    body: {
+      version: number
+      text: string
+    }
+    answer: null
+  }
+  /** Deletes an entry about whoever is signed in, with everything that stood in it before. Refused (`conflict`): `changed`, and `held`, when it has to stay for a legal case. */
+  'my_memory.delete_entry': {
+    params: {
+      area: string
+      memory: string
+      number: string
+    }
+    query: undefined
+    body: {
+      version: number
+    }
+    answer: null
+  }
+  /** Deletes everything that agents remember about whoever is signed in. What has to stay for a legal case stays. */
+  'my_memory.delete': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      entries: number
+      held: number
+      left: number
+    }
   }
   /** What workflows keep between their runs, the value that changed last first, 50 at a time. Without those of tries. */
   'kept.list': {
@@ -13175,321 +13475,333 @@ export interface ApiRoutes {
 
 export type RouteId = keyof ApiRoutes
 
-/** `roles`: who may call the route in an area, '*' for every role; null for a route of no area. The Runtime decides, and this is only what the Console shows. `file`: the body is a file of this type. */
-export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; roles: readonly string[] | null; file?: string } } = {
-  'health.live': { method: 'GET', path: '/health/live', roles: null },
-  'health.ready': { method: 'GET', path: '/health/ready', roles: null },
-  'api.describe': { method: 'GET', path: '/api/v1/openapi.json', roles: null },
-  'sign_in.begin': { method: 'GET', path: '/sign-in', roles: null },
-  'sign_in.complete': { method: 'GET', path: '/sign-in/callback', roles: null },
-  'sign_in.end': { method: 'POST', path: '/sign-out', roles: null },
-  'me.get': { method: 'GET', path: '/api/v1/me', roles: null },
-  'area.get': { method: 'GET', path: '/api/v1/areas/{area}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'connections.list': { method: 'GET', path: '/api/v1/areas/{area}/connections', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'connections.forms': { method: 'GET', path: '/api/v1/areas/{area}/connection-forms', roles: ['administrator'] },
-  'connections.get': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}', roles: ['operator', 'auditor', 'administrator'] },
-  'connections.save': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}', roles: ['administrator'] },
-  'connections.take_over': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/take-over', roles: ['administrator'] },
-  'connections.test': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/test', roles: ['operator', 'administrator'] },
-  'connections.try': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/try', roles: ['administrator'] },
-  'connections.uses': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}/uses', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'connections.changes': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}/changes', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'connections.put_secret': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
-  'connections.remove_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
-  'connections.set_secret_end': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}/secret/end', roles: ['administrator'] },
-  'connections.end_old_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/connections/{connection}/secret/old', roles: ['administrator'] },
-  'mcp_servers.list': { method: 'GET', path: '/api/v1/areas/{area}/mcp-servers', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'mcp_servers.look': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/look', roles: ['administrator'] },
-  'mcp_servers.look_again': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/look', roles: ['builder', 'administrator'] },
-  'mcp_servers.for_package': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/for-package', roles: ['builder', 'administrator'] },
-  'mcp_servers.save': { method: 'PUT', path: '/api/v1/areas/{area}/mcp-servers/{connection}', roles: ['administrator'] },
-  'other_agents.list': { method: 'GET', path: '/api/v1/areas/{area}/other-agents', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'other_agents.look': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/look', roles: ['administrator'] },
-  'other_agents.get': { method: 'GET', path: '/api/v1/areas/{area}/other-agents/{connection}', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'other_agents.save': { method: 'PUT', path: '/api/v1/areas/{area}/other-agents/{connection}', roles: ['administrator'] },
-  'other_agents.look_again': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/{connection}/look', roles: ['builder', 'administrator'] },
-  'other_agents.for_package': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/{connection}/for-package', roles: ['builder', 'administrator'] },
-  'other_agents.called': { method: 'POST', path: '/api/v1/agent-calls/{address}', roles: null },
-  'asked.list': { method: 'GET', path: '/api/v1/areas/{area}/asked', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'asked.callers': { method: 'GET', path: '/api/v1/areas/{area}/asked/callers', roles: ['administrator'] },
-  'asked.switch': { method: 'POST', path: '/api/v1/areas/{area}/asked/switch', roles: ['administrator'] },
-  'asked.change': { method: 'POST', path: '/api/v1/areas/{area}/asked/offers', roles: ['administrator'] },
-  'asked.card': { method: 'GET', path: '/api/v1/areas/{area}/asked/card', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },
-  'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },
-  'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },
-  'oauth_client.document': { method: 'GET', path: '/connect/client.json', roles: null },
-  'connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/connect', roles: ['administrator'] },
-  'connections.take_back_account': { method: 'DELETE', path: '/api/v1/areas/{area}/connections/{connection}/account', roles: ['administrator'] },
-  'my_connections.page': { method: 'GET', path: '/connect', roles: null },
-  'my_connections.complete': { method: 'GET', path: '/connect/callback', roles: null },
-  'channels.take': { method: 'POST', path: '/api/v1/channels/{channel}/{place}', roles: null, file: 'application/json' },
-  'channels.list': { method: 'GET', path: '/api/v1/areas/{area}/channels', roles: ['administrator', 'operator', 'auditor'] },
-  'channels.test': { method: 'POST', path: '/api/v1/areas/{area}/channels/{channel}/test', roles: ['administrator', 'operator'] },
-  'channel_links.list': { method: 'GET', path: '/api/v1/areas/{area}/channel-links', roles: ['administrator', 'auditor'] },
-  'channel_links.undo': { method: 'DELETE', path: '/api/v1/areas/{area}/channel-links/{link}', roles: ['administrator'] },
-  'my_channel_links.list': { method: 'GET', path: '/api/v1/areas/{area}/my-channel-links', roles: ['*'] },
-  'my_channel_links.claim': { method: 'POST', path: '/api/v1/areas/{area}/my-channel-links', roles: ['*'] },
-  'my_channel_links.undo': { method: 'DELETE', path: '/api/v1/areas/{area}/my-channel-links/{link}', roles: ['*'] },
-  'my_channel_links.page': { method: 'GET', path: '/channel-link', roles: null },
-  'channels.get': { method: 'GET', path: '/api/v1/areas/{area}/channels/{channel}', roles: ['administrator', 'auditor'] },
-  'channels.save': { method: 'PUT', path: '/api/v1/areas/{area}/channels/{channel}', roles: ['administrator'] },
-  'channels.put_secret': { method: 'PUT', path: '/api/v1/areas/{area}/channels/{channel}/secrets/{secret}', roles: ['administrator'] },
-  'channels.remove_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/channels/{channel}/secrets/{secret}', roles: ['administrator'] },
-  'channels.app_file': { method: 'GET', path: '/api/v1/areas/{area}/channels/{channel}/app-file', roles: ['administrator'] },
-  'people.list': { method: 'GET', path: '/api/v1/areas/{area}/people', roles: ['administrator', 'auditor'] },
-  'people.find': { method: 'GET', path: '/api/v1/areas/{area}/find-person', roles: ['administrator'] },
-  'people.give_role': { method: 'PUT', path: '/api/v1/areas/{area}/people/{person}/roles/{role}', roles: ['administrator'] },
-  'people.take_role': { method: 'DELETE', path: '/api/v1/areas/{area}/people/{person}/roles/{role}', roles: ['administrator'] },
-  'people.has_left': { method: 'DELETE', path: '/api/v1/areas/{area}/people/{person}', roles: ['administrator'] },
-  'access_keys.list': { method: 'GET', path: '/api/v1/areas/{area}/access-keys', roles: ['administrator', 'auditor'] },
-  'access_keys.create': { method: 'POST', path: '/api/v1/areas/{area}/access-keys', roles: ['administrator'] },
-  'access_keys.choices': { method: 'GET', path: '/api/v1/areas/{area}/access-keys/choices', roles: ['administrator'] },
-  'access_keys.revoke': { method: 'DELETE', path: '/api/v1/areas/{area}/access-keys/{key}', roles: ['administrator'] },
-  'identities.list': { method: 'GET', path: '/api/v1/areas/{area}/identities', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'identities.put': { method: 'PUT', path: '/api/v1/areas/{area}/identities/{kind}/{package}/{id}', roles: ['administrator'] },
-  'identities.remove': { method: 'DELETE', path: '/api/v1/areas/{area}/identities/{kind}/{package}/{id}', roles: ['administrator'] },
-  'agents.list': { method: 'GET', path: '/api/v1/areas/{area}/agents', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'agents.get': { method: 'GET', path: '/api/v1/areas/{area}/agents/{package}/{agent}', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'costs.list': { method: 'GET', path: '/api/v1/areas/{area}/costs', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'budgets.list': { method: 'GET', path: '/api/v1/areas/{area}/budgets', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'budgets.give': { method: 'POST', path: '/api/v1/areas/{area}/budgets/{budget}/more', roles: ['administrator'] },
-  'quality.list': { method: 'GET', path: '/api/v1/areas/{area}/quality', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'quality.days': { method: 'GET', path: '/api/v1/areas/{area}/quality/days', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'quality.runs': { method: 'GET', path: '/api/v1/areas/{area}/quality/runs', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'quality.choices': { method: 'GET', path: '/api/v1/areas/{area}/quality/choices', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'quality.run': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/quality', roles: ['*'] },
-  'quality.mark': { method: 'PUT', path: '/api/v1/areas/{area}/runs/{run}/mark', roles: ['*'] },
-  'quality.unmark': { method: 'DELETE', path: '/api/v1/areas/{area}/runs/{run}/mark', roles: ['*'] },
-  'case_tests.make': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/case-test', roles: ['operator'] },
-  'case_tests.list': { method: 'GET', path: '/api/v1/areas/{area}/case-tests', roles: ['operator', 'auditor'] },
-  'case_tests.get': { method: 'GET', path: '/api/v1/areas/{area}/case-tests/{test}', roles: ['operator', 'auditor'] },
-  'case_tests.withdraw': { method: 'DELETE', path: '/api/v1/areas/{area}/case-tests/{test}', roles: ['operator'] },
-  'case_tests.replace': { method: 'POST', path: '/api/v1/areas/{area}/case-tests/{test}/replace', roles: ['operator'] },
-  'case_tests.ask': { method: 'POST', path: '/api/v1/areas/{area}/case-tests/{test}/ask', roles: ['operator'] },
-  'case_tests.return': { method: 'POST', path: '/api/v1/areas/{area}/case-tests/{test}/return', roles: ['operator'] },
-  'case_tests.agree': { method: 'POST', path: '/api/v1/areas/{area}/case-tests/{test}/agree', roles: ['operator'] },
-  'releases.list': { method: 'GET', path: '/api/v1/areas/{area}/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'releases.install': { method: 'POST', path: '/api/v1/areas/{area}/releases', roles: ['operator'], file: 'application/gzip' },
-  'releases.get': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'releases.report': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}/report', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'releases.changes': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}/changes', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'releases.activate': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/activate', roles: ['operator'] },
-  'releases.retire': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/retire', roles: ['operator'] },
-  'releases.delete': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/delete', roles: ['operator'] },
-  'runs.in_trouble': { method: 'GET', path: '/api/v1/areas/{area}/runs/in-trouble', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'runs.retry_step': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/retry-step', roles: ['operator'] },
-  'runs.failed': { method: 'GET', path: '/api/v1/areas/{area}/runs/failed', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'runs.retry_steps': { method: 'POST', path: '/api/v1/areas/{area}/runs/retry-steps', roles: ['operator'] },
-  'runs.repeat_look': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/repeat', roles: ['operator'] },
-  'runs.repeat': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/repeat', roles: ['operator'] },
-  'actions.look': { method: 'POST', path: '/api/v1/areas/{area}/actions/{action}/look', roles: ['operator'] },
-  'troubles.list': { method: 'GET', path: '/api/v1/areas/{area}/troubles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'troubles.note': { method: 'POST', path: '/api/v1/areas/{area}/troubles/{trouble}/note', roles: ['operator'] },
-  'stops.list': { method: 'GET', path: '/api/v1/areas/{area}/stops', roles: ['*'] },
-  'stops.set': { method: 'POST', path: '/api/v1/areas/{area}/stops', roles: ['operator'] },
-  'stops.lift': { method: 'DELETE', path: '/api/v1/areas/{area}/stops/{stop}', roles: ['operator'] },
-  'recovery.get': { method: 'GET', path: '/api/v1/areas/{area}/recovery', roles: ['*'] },
-  'recovery.open': { method: 'POST', path: '/api/v1/areas/{area}/recovery/open', roles: ['operator'] },
-  'organization_rules.get': { method: 'GET', path: '/api/v1/areas/{area}/organization-rules', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'organization_rules.take': { method: 'POST', path: '/api/v1/areas/{area}/organization-rules/versions', roles: ['administrator'], file: 'application/json' },
-  'organization_rules.choose': { method: 'PUT', path: '/api/v1/areas/{area}/organization-rules/from-studio', roles: ['administrator'] },
-  'studio.releases': { method: 'GET', path: '/api/v1/areas/{area}/studio/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'studio.install': { method: 'POST', path: '/api/v1/areas/{area}/studio/releases/{digest}/install', roles: ['operator'] },
-  'sources.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/source-changes', roles: ['*'] },
-  'sources.get_changes': { method: 'GET', path: '/api/v1/areas/{area}/source-changes/{package}/{kind}/{entry}', roles: ['*'] },
-  'sources.confirm': { method: 'POST', path: '/api/v1/areas/{area}/source-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },
-  'pages.list': { method: 'GET', path: '/api/v1/areas/{area}/pages', roles: ['*'] },
-  'pages.approve': { method: 'PUT', path: '/api/v1/areas/{area}/pages', roles: ['*'] },
-  'pages.withdraw': { method: 'DELETE', path: '/api/v1/areas/{area}/pages', roles: ['*'] },
-  'pages.find': { method: 'POST', path: '/api/v1/areas/{area}/pages/find', roles: ['*'] },
-  'pages.read': { method: 'GET', path: '/api/v1/areas/{area}/pages/text', roles: ['*'] },
-  'pages.answers': { method: 'GET', path: '/api/v1/areas/{area}/pages/answers', roles: ['*'] },
-  'knowledge_bases.list': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases', roles: ['*'] },
-  'knowledge_bases.make': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases', roles: ['administrator', 'builder'] },
-  'knowledge_bases.get': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
-  'knowledge_bases.set': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
-  'knowledge_bases.delete': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
-  'knowledge_bases.choices': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-base-choices', roles: ['*'] },
-  'knowledge_bases.documents': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/documents', roles: ['*'] },
-  'knowledge_bases.put_document': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/documents', roles: ['*'], file: 'application/octet-stream' },
-  'knowledge_bases.document': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document', roles: ['*'] },
-  'knowledge_bases.erase': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document', roles: ['*'] },
-  'knowledge_bases.document_file': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document/file', roles: ['*'] },
-  'knowledge_bases.set_readers': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document/readers', roles: ['*'] },
-  'knowledge_bases.begin_file': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files', roles: ['*'], file: 'application/octet-stream' },
-  'knowledge_bases.go_on_with_file': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files/{file}', roles: ['*'], file: 'application/octet-stream' },
-  'knowledge_bases.drop_file': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files/{file}', roles: ['*'] },
-  'knowledge_bases.change': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes', roles: ['*'] },
-  'knowledge_bases.changes': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes', roles: ['*'] },
-  'knowledge_bases.get_change': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes/{change}', roles: ['*'] },
-  'knowledge_bases.unreadable': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/unreadable', roles: ['*'] },
-  'knowledge_bases.forget_unreadable': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/unreadable', roles: ['*'] },
-  'knowledge_bases.versions': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/versions', roles: ['*'] },
-  'knowledge_bases.compare': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/compare', roles: ['*'] },
-  'knowledge_bases.approve': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/approve', roles: ['*'] },
-  'knowledge_bases.refuse': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/refuse', roles: ['*'] },
-  'knowledge_bases.withdraw': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/withdraw', roles: ['*'] },
-  'knowledge_bases.back': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/back', roles: ['*'] },
-  'knowledge_bases.settings': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/settings', roles: ['*'] },
-  'knowledge_bases.set_settings': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}/settings', roles: ['*'] },
-  'knowledge_bases.stop_rebuild': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild', roles: ['*'] },
-  'knowledge_bases.search': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/search', roles: ['*'] },
-  'knowledge_bases.questions': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions', roles: ['*'] },
-  'knowledge_bases.add_question': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions', roles: ['*'] },
-  'knowledge_bases.mark_part': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/mark', roles: ['*'] },
-  'knowledge_bases.set_question': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/{question}', roles: ['*'] },
-  'knowledge_bases.remove_questions': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/remove', roles: ['*'] },
-  'knowledge_bases.bring_questions': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/file', roles: ['*'], file: 'text/csv' },
-  'knowledge_bases.questions_file': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/file', roles: ['*'] },
-  'knowledge_bases.draft_questions': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/drafting', roles: ['*'] },
-  'knowledge_bases.stop_drafting': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/questions/drafting', roles: ['*'] },
-  'knowledge_bases.measured': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measured', roles: ['*'] },
-  'knowledge_bases.compare_settings': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measured/compared', roles: ['*'] },
-  'knowledge_bases.compare_no_more': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measured/compared/{key}', roles: ['*'] },
-  'knowledge_bases.measurements': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measurements', roles: ['*'] },
-  'knowledge_bases.measure': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measurements', roles: ['*'] },
-  'knowledge_bases.measurement': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}', roles: ['*'] },
-  'knowledge_bases.stop_measuring': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/stop', roles: ['*'] },
-  'knowledge_bases.measurement_file': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/file', roles: ['*'] },
-  'knowledge_bases.people': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/people', roles: ['*'] },
-  'knowledge_bases.search_of_run': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/searches/{receipt}', roles: ['*'] },
-  'memory.list': { method: 'GET', path: '/api/v1/areas/{area}/memory', roles: ['operator', 'auditor'] },
-  'memory.get': { method: 'GET', path: '/api/v1/areas/{area}/memory/{memory}', roles: ['operator', 'auditor'] },
-  'memory.correct': { method: 'PUT', path: '/api/v1/areas/{area}/memory/{memory}/entries/{number}', roles: ['operator'] },
-  'memory.delete_entry': { method: 'POST', path: '/api/v1/areas/{area}/memory/{memory}/entries/{number}/delete', roles: ['operator'] },
-  'memory.delete': { method: 'POST', path: '/api/v1/areas/{area}/memory/{memory}/delete', roles: ['operator'] },
-  'kept.list': { method: 'GET', path: '/api/v1/areas/{area}/kept', roles: ['operator', 'auditor'] },
-  'kept.get': { method: 'GET', path: '/api/v1/areas/{area}/kept/{kept}', roles: ['operator', 'auditor'] },
-  'kept.correct': { method: 'PUT', path: '/api/v1/areas/{area}/kept/{kept}', roles: ['operator'] },
-  'kept.look': { method: 'POST', path: '/api/v1/areas/{area}/kept/{kept}/look', roles: ['operator', 'auditor'] },
-  'kept.delete_entry': { method: 'POST', path: '/api/v1/areas/{area}/kept/{kept}/entries/delete', roles: ['operator'] },
-  'kept.delete': { method: 'POST', path: '/api/v1/areas/{area}/kept/{kept}/delete', roles: ['operator'] },
-  'box.get': { method: 'GET', path: '/api/v1/areas/{area}/box', roles: ['administrator', 'operator', 'auditor'] },
-  'box.set': { method: 'PUT', path: '/api/v1/areas/{area}/box', roles: ['administrator'] },
-  'runs.program_again': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/programs/{number}/again', roles: ['*'] },
-  'settings.list': { method: 'GET', path: '/api/v1/areas/{area}/settings', roles: ['administrator', 'auditor'] },
-  'settings.changes': { method: 'GET', path: '/api/v1/areas/{area}/settings/changes', roles: ['administrator', 'auditor'] },
-  'settings.get_change': { method: 'GET', path: '/api/v1/areas/{area}/settings/changes/{number}', roles: ['administrator', 'auditor'] },
-  'settings.set': { method: 'PUT', path: '/api/v1/areas/{area}/settings/{name}', roles: ['administrator'] },
-  'settings.back': { method: 'POST', path: '/api/v1/areas/{area}/settings/{name}/back', roles: ['administrator'] },
-  'settings.proposals': { method: 'GET', path: '/api/v1/areas/{area}/settings/proposals', roles: ['administrator', 'auditor'] },
-  'settings.approve': { method: 'POST', path: '/api/v1/areas/{area}/settings/proposals/{proposal}/approve', roles: ['administrator'] },
-  'settings.refuse': { method: 'POST', path: '/api/v1/areas/{area}/settings/proposals/{proposal}/refuse', roles: ['administrator'] },
-  'models.list': { method: 'GET', path: '/api/v1/areas/{area}/models', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-  'models.test': { method: 'POST', path: '/api/v1/areas/{area}/models/test', roles: ['operator', 'administrator'] },
-  'models.connection': { method: 'GET', path: '/api/v1/areas/{area}/models/connections/{connection}', roles: ['administrator'] },
-  'models.save_connection': { method: 'PUT', path: '/api/v1/areas/{area}/models/connections/{connection}', roles: ['administrator'] },
-  'models.give_key': { method: 'PUT', path: '/api/v1/areas/{area}/models/connections/{connection}/key', roles: ['administrator'] },
-  'checks.test': { method: 'POST', path: '/api/v1/areas/{area}/checks/{check}/test', roles: ['administrator'] },
-  'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
-  'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
-  'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },
-  'starts.list': { method: 'GET', path: '/api/v1/areas/{area}/starts', roles: ['*'] },
-  'starts.form': { method: 'GET', path: '/api/v1/areas/{area}/starts/{start}/form', roles: ['*'] },
-  'runs.start': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs', roles: ['*'] },
-  'runs.start_with_files': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs/with-files', roles: ['*'], file: 'multipart/form-data' },
-  'events.take': { method: 'POST', path: '/api/v1/events/{address}', roles: null, file: 'application/json' },
-  'events.take_of_connection': { method: 'POST', path: '/api/v1/connection-events/{address}', roles: null, file: 'application/json' },
-  'events.tell': { method: 'POST', path: '/api/v1/areas/{area}/events', roles: ['operator', 'builder'] },
-  'events.follow': { method: 'GET', path: '/api/v1/areas/{area}/events', roles: ['*'] },
-  'files.begin': { method: 'POST', path: '/api/v1/areas/{area}/files', roles: ['*'], file: 'application/octet-stream' },
-  'files.go_on': { method: 'PATCH', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'], file: 'application/octet-stream' },
-  'files.drop': { method: 'DELETE', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'] },
-  'files.get': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'] },
-  'files.content': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/content', roles: ['*'] },
-  'runs.files': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/files', roles: ['*'] },
-  'files.pages': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/pages', roles: ['*'] },
-  'files.page': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/pages/{page}', roles: ['*'] },
-  'files.page_picture': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/pages/{page}/picture', roles: ['*'] },
-  'files.table': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/table', roles: ['*'] },
-  'files.correct_word': { method: 'POST', path: '/api/v1/areas/{area}/files/{file}/pages/{page}/words/{word}', roles: ['*'] },
-  'conversations.agents': { method: 'GET', path: '/api/v1/areas/{area}/chat-agents', roles: ['*'] },
-  'conversations.begin': { method: 'POST', path: '/api/v1/areas/{area}/conversations', roles: ['*'] },
-  'conversations.list': { method: 'GET', path: '/api/v1/areas/{area}/conversations', roles: null },
-  'conversations.get': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}', roles: null },
-  'conversations.rename': { method: 'PATCH', path: '/api/v1/areas/{area}/conversations/{conversation}', roles: null },
-  'conversations.delete': { method: 'DELETE', path: '/api/v1/areas/{area}/conversations/{conversation}', roles: null },
-  'conversations.end': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/end', roles: null },
-  'conversations.tool': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/tools/{tool}', roles: null },
-  'conversations.messages': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/messages', roles: null },
-  'conversations.send': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/messages', roles: null },
-  'conversations.summary': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/summary', roles: null },
-  'conversations.correct_summary': { method: 'PUT', path: '/api/v1/areas/{area}/conversations/{conversation}/summary', roles: null },
-  'conversations.events': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/events', roles: null },
-  'conversations.stop': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/stop', roles: null },
-  'conversations.again': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/again', roles: null },
-  'conversations.export': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/export', roles: null },
-  'conversations.all': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations', roles: ['operator', 'auditor'] },
-  'conversations.read': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations/{conversation}/messages', roles: ['*'] },
-  'conversations.read_summary': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations/{conversation}/summary', roles: ['*'] },
-  'work.get': { method: 'GET', path: '/api/v1/areas/{area}/work', roles: ['*'] },
-  'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['*'] },
-  'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['*'] },
-  'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['*'] },
-  'runs.agents': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/agents', roles: ['*'] },
-  'runs.check': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/check', roles: ['*'] },
-  'runs.export': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/export', roles: ['*'] },
-  'runs.numbers': { method: 'GET', path: '/api/v1/areas/{area}/runs/numbers', roles: ['*'] },
-  'runs.uses': { method: 'GET', path: '/api/v1/areas/{area}/runs/uses', roles: ['*'] },
-  'runs.choices': { method: 'GET', path: '/api/v1/areas/{area}/runs/choices', roles: ['*'] },
-  'runs.tag': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/tags', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
-  'run_views.list': { method: 'GET', path: '/api/v1/areas/{area}/run-views', roles: ['*'] },
-  'run_views.add': { method: 'POST', path: '/api/v1/areas/{area}/run-views', roles: ['*'] },
-  'run_views.change': { method: 'PUT', path: '/api/v1/areas/{area}/run-views/{view}', roles: ['*'] },
-  'run_views.delete': { method: 'DELETE', path: '/api/v1/areas/{area}/run-views/{view}', roles: ['*'] },
-  'runs.picture': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/picture', roles: ['*'] },
-  'runs.step_input': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/step-input', roles: ['*'] },
-  'actions.get': { method: 'GET', path: '/api/v1/areas/{area}/actions/{action}', roles: ['operator', 'auditor'] },
-  'actions.undo': { method: 'POST', path: '/api/v1/areas/{area}/actions/{action}/undo', roles: ['operator'] },
-  'runs.decision': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/decision', roles: ['*'] },
-  'runs.decision_page': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/decision/page', roles: ['*'] },
-  'inbox.list': { method: 'GET', path: '/api/v1/areas/{area}/inbox', roles: ['*'] },
-  'inbox.count': { method: 'GET', path: '/api/v1/areas/{area}/inbox/count', roles: ['*'] },
-  'approvals.get': { method: 'GET', path: '/api/v1/areas/{area}/approvals/{approval}', roles: ['*'] },
-  'approvals.now': { method: 'GET', path: '/api/v1/areas/{area}/approvals/{approval}/now', roles: ['*'] },
-  'approvals.decide': { method: 'POST', path: '/api/v1/areas/{area}/approvals/{approval}/decide', roles: ['*'] },
-  'approvals.ask_back': { method: 'POST', path: '/api/v1/areas/{area}/approvals/{approval}/ask-back', roles: ['*'] },
-  'approvals.hand_over': { method: 'POST', path: '/api/v1/areas/{area}/approvals/{approval}/hand-over', roles: ['*'] },
-  'approvals.steps': { method: 'GET', path: '/api/v1/areas/{area}/approvals/{approval}/steps', roles: ['*'] },
-  'approvals.alike': { method: 'GET', path: '/api/v1/areas/{area}/approvals/{approval}/alike', roles: ['*'] },
-  'approvals.decide_together': { method: 'POST', path: '/api/v1/areas/{area}/approvals/decide-together', roles: ['*'] },
-  'questions.get': { method: 'GET', path: '/api/v1/areas/{area}/questions/{question}', roles: ['*'] },
-  'questions.answer': { method: 'POST', path: '/api/v1/areas/{area}/questions/{question}/answer', roles: ['*'] },
-  'questions.add_file': { method: 'POST', path: '/api/v1/areas/{area}/questions/{question}/files', roles: ['*'], file: 'application/octet-stream' },
-  'unknown_results.list': { method: 'GET', path: '/api/v1/areas/{area}/unknown-results', roles: ['operator', 'auditor'] },
-  'unknown_results.get': { method: 'GET', path: '/api/v1/areas/{area}/unknown-results/{attempt}', roles: ['operator', 'auditor'] },
-  'unknown_results.answer': { method: 'POST', path: '/api/v1/areas/{area}/unknown-results/{attempt}/answer', roles: ['operator'] },
-  'unknown_results.note': { method: 'POST', path: '/api/v1/areas/{area}/unknown-results/{attempt}/note', roles: ['operator'] },
-  'outside_page.look': { method: 'POST', path: '/api/v1/outside/{place}/{invitation}/look', roles: null },
-  'outside_page.code': { method: 'POST', path: '/api/v1/outside/{place}/{invitation}/code', roles: null },
-  'outside_page.open': { method: 'POST', path: '/api/v1/outside/{place}/{invitation}/open', roles: null },
-  'outside_page.get': { method: 'GET', path: '/api/v1/outside/{place}/{invitation}', roles: null },
-  'outside_page.answer': { method: 'POST', path: '/api/v1/outside/{place}/{invitation}/answer', roles: null },
-  'outside_page.add_file': { method: 'POST', path: '/api/v1/outside/{place}/{invitation}/files', roles: null, file: 'application/octet-stream' },
-  'outside_page.file': { method: 'GET', path: '/api/v1/outside/{place}/{invitation}/files/{file}/content', roles: null },
-  'outside_rules.get': { method: 'GET', path: '/api/v1/areas/{area}/outside', roles: ['administrator', 'operator', 'builder', 'auditor'] },
-  'outside_rules.allow_domain': { method: 'PUT', path: '/api/v1/areas/{area}/outside/domains/{domain}', roles: ['administrator'] },
-  'outside_rules.forbid_domain': { method: 'POST', path: '/api/v1/areas/{area}/outside/domains/{domain}/forbid', roles: ['administrator'] },
-  'outside_rules.allow_kinds': { method: 'PUT', path: '/api/v1/areas/{area}/outside/kinds', roles: ['administrator'] },
-  'outside_people.renew': { method: 'POST', path: '/api/v1/areas/{area}/outside/people/{invitation}/renew', roles: ['*'] },
-  'outside_people.take_back': { method: 'POST', path: '/api/v1/areas/{area}/outside/people/{invitation}/take-back', roles: ['*'] },
-  'webhooks.list': { method: 'GET', path: '/api/v1/areas/{area}/webhooks', roles: ['administrator', 'operator', 'auditor'] },
-  'webhooks.add': { method: 'POST', path: '/api/v1/areas/{area}/webhooks', roles: ['administrator'] },
-  'webhooks.allow_host': { method: 'POST', path: '/api/v1/areas/{area}/webhooks/hosts', roles: ['administrator'] },
-  'webhooks.change': { method: 'PUT', path: '/api/v1/areas/{area}/webhooks/{webhook}', roles: ['administrator'] },
-  'webhooks.switch': { method: 'POST', path: '/api/v1/areas/{area}/webhooks/{webhook}/switch', roles: ['administrator'] },
-  'webhooks.renew_secret': { method: 'POST', path: '/api/v1/areas/{area}/webhooks/{webhook}/secret', roles: ['administrator'] },
-  'webhooks.remove': { method: 'POST', path: '/api/v1/areas/{area}/webhooks/{webhook}/remove', roles: ['administrator'] },
-  'webhooks.test': { method: 'POST', path: '/api/v1/areas/{area}/webhooks/{webhook}/test', roles: ['administrator', 'operator'] },
-  'webhook_calls.list': { method: 'GET', path: '/api/v1/areas/{area}/webhook-calls', roles: ['administrator', 'operator', 'auditor'] },
-  'webhook_calls.send_again': { method: 'POST', path: '/api/v1/areas/{area}/webhook-calls/{call}/again', roles: ['administrator', 'operator'] },
-  'telemetry.content': { method: 'GET', path: '/api/v1/areas/{area}/telemetry/content', roles: ['operator', 'auditor', 'administrator'] },
-  'telemetry.show_content': { method: 'PUT', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },
-  'telemetry.hide_content': { method: 'DELETE', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },
-  'worker.next': { method: 'POST', path: '/api/v1/worker/next', roles: null },
-  'worker.alive': { method: 'POST', path: '/api/v1/worker/calls/{ticket}/alive', roles: null },
-  'worker.result': { method: 'POST', path: '/api/v1/worker/calls/{ticket}/result', roles: null },
-  'workers.list': { method: 'GET', path: '/api/v1/areas/{area}/workers', roles: ['operator', 'administrator', 'auditor', 'builder'] },
-  'door.mcp': { method: 'POST', path: '/api/v1/door/mcp', roles: null },
-}
+/** One line for each route: its method, its path, who may call it, and the type of a file. The Runtime decides who may, and this is only what the Console shows. */
+export const API_ROUTES: { readonly [Id in RouteId]: ApiRoute } = readRoutes(`
+health.live GET /health/live -
+health.ready GET /health/ready -
+api.describe GET /api/v1/openapi.json -
+sign_in.begin GET /sign-in -
+sign_in.complete GET /sign-in/callback -
+sign_in.end POST /sign-out -
+me.get GET /api/v1/me -
+area.get GET ~ builder,approver,operator,auditor,administrator
+connections.list GET ~/connections builder,operator,auditor,administrator
+connections.forms GET ~/connection-forms administrator
+connections.get GET ~/connections/{connection} operator,auditor,administrator
+connections.save PUT ~/connections/{connection} administrator
+connections.take_over POST ~/connections/{connection}/take-over administrator
+connections.test POST ~/connections/{connection}/test operator,administrator
+connections.try POST ~/connections/{connection}/try administrator
+connections.uses GET ~/connections/{connection}/uses builder,operator,auditor,administrator
+connections.changes GET ~/connections/{connection}/changes builder,operator,auditor,administrator
+connections.put_secret PUT ~/connections/{connection}/secret administrator
+connections.remove_secret DELETE ~/connections/{connection}/secret administrator
+connections.set_secret_end PUT ~/connections/{connection}/secret/end administrator
+connections.end_old_secret DELETE ~/connections/{connection}/secret/old administrator
+mcp_servers.list GET ~/mcp-servers builder,operator,auditor,administrator
+mcp_servers.look POST ~/mcp-servers/look administrator
+mcp_servers.look_again POST ~/mcp-servers/{connection}/look builder,administrator
+mcp_servers.for_package POST ~/mcp-servers/{connection}/for-package builder,administrator
+mcp_servers.save PUT ~/mcp-servers/{connection} administrator
+other_agents.list GET ~/other-agents builder,operator,auditor,administrator
+other_agents.look POST ~/other-agents/look administrator
+other_agents.get GET ~/other-agents/{connection} builder,operator,auditor,administrator
+other_agents.save PUT ~/other-agents/{connection} administrator
+other_agents.look_again POST ~/other-agents/{connection}/look builder,administrator
+other_agents.for_package POST ~/other-agents/{connection}/for-package builder,administrator
+other_agents.called POST /api/v1/agent-calls/{address} -
+asked.list GET ~/asked builder,operator,auditor,administrator
+asked.callers GET ~/asked/callers administrator
+asked.switch POST ~/asked/switch administrator
+asked.change POST ~/asked/offers administrator
+asked.card GET ~/asked/card builder,operator,auditor,administrator
+my_connections.list GET ~/my-connections *
+my_connections.connect POST ~/my-connections/{connection}/connect *
+my_connections.take_back DELETE ~/my-connections/{connection} *
+oauth_client.document GET /connect/client.json -
+connections.connect POST ~/connections/{connection}/connect administrator
+connections.take_back_account DELETE ~/connections/{connection}/account administrator
+my_connections.page GET /connect -
+my_connections.complete GET /connect/callback -
+channels.take POST /api/v1/channels/{channel}/{place} - application/json
+channels.list GET ~/channels administrator,operator,auditor
+channels.test POST ~/channels/{channel}/test administrator,operator
+channel_links.list GET ~/channel-links administrator,auditor
+channel_links.undo DELETE ~/channel-links/{link} administrator
+my_channel_links.list GET ~/my-channel-links *
+my_channel_links.claim POST ~/my-channel-links *
+my_channel_links.undo DELETE ~/my-channel-links/{link} *
+my_channel_links.page GET /channel-link -
+channels.get GET ~/channels/{channel} administrator,auditor
+channels.save PUT ~/channels/{channel} administrator
+channels.put_secret PUT ~/channels/{channel}/secrets/{secret} administrator
+channels.remove_secret DELETE ~/channels/{channel}/secrets/{secret} administrator
+channels.app_file GET ~/channels/{channel}/app-file administrator
+people.list GET ~/people administrator,auditor
+people.find GET ~/find-person administrator
+people.give_role PUT ~/people/{person}/roles/{role} administrator
+people.take_role DELETE ~/people/{person}/roles/{role} administrator
+people.has_left DELETE ~/people/{person} administrator
+access_keys.list GET ~/access-keys administrator,auditor
+access_keys.create POST ~/access-keys administrator
+access_keys.choices GET ~/access-keys/choices administrator
+access_keys.revoke DELETE ~/access-keys/{key} administrator
+identities.list GET ~/identities builder,operator,auditor,administrator
+identities.put PUT ~/identities/{kind}/{package}/{id} administrator
+identities.remove DELETE ~/identities/{kind}/{package}/{id} administrator
+agents.list GET ~/agents builder,operator,auditor,administrator
+agents.get GET ~/agents/{package}/{agent} builder,operator,auditor,administrator
+costs.list GET ~/costs builder,operator,auditor,administrator
+budgets.list GET ~/budgets builder,operator,auditor,administrator
+budgets.give POST ~/budgets/{budget}/more administrator
+quality.list GET ~/quality builder,operator,auditor,administrator
+quality.days GET ~/quality/days builder,operator,auditor,administrator
+quality.runs GET ~/quality/runs builder,operator,auditor,administrator
+quality.choices GET ~/quality/choices builder,operator,auditor,administrator
+quality.run GET ~/runs/{run}/quality *
+quality.mark PUT ~/runs/{run}/mark *
+quality.unmark DELETE ~/runs/{run}/mark *
+case_tests.make POST ~/runs/{run}/case-test operator
+case_tests.list GET ~/case-tests operator,auditor
+case_tests.get GET ~/case-tests/{test} operator,auditor
+case_tests.withdraw DELETE ~/case-tests/{test} operator
+case_tests.replace POST ~/case-tests/{test}/replace operator
+case_tests.ask POST ~/case-tests/{test}/ask operator
+case_tests.return POST ~/case-tests/{test}/return operator
+case_tests.agree POST ~/case-tests/{test}/agree operator
+releases.list GET ~/releases builder,approver,operator,auditor,administrator
+releases.install POST ~/releases operator application/gzip
+releases.get GET ~/releases/{release} builder,approver,operator,auditor,administrator
+releases.report GET ~/releases/{release}/report builder,approver,operator,auditor,administrator
+releases.changes GET ~/releases/{release}/changes builder,operator,auditor,administrator
+releases.activate POST ~/releases/{release}/activate operator
+releases.retire POST ~/releases/{release}/retire operator
+releases.delete POST ~/releases/{release}/delete operator
+runs.in_trouble GET ~/runs/in-trouble builder,operator,auditor,administrator
+runs.retry_step POST ~/runs/{run}/retry-step operator
+runs.failed GET ~/runs/failed builder,operator,auditor,administrator
+runs.retry_steps POST ~/runs/retry-steps operator
+runs.repeat_look GET ~/runs/{run}/repeat operator
+runs.repeat POST ~/runs/{run}/repeat operator
+actions.look POST ~/actions/{action}/look operator
+troubles.list GET ~/troubles builder,operator,auditor,administrator
+troubles.note POST ~/troubles/{trouble}/note operator
+stops.list GET ~/stops *
+stops.set POST ~/stops operator
+stops.lift DELETE ~/stops/{stop} operator
+recovery.get GET ~/recovery *
+recovery.open POST ~/recovery/open operator
+organization_rules.get GET ~/organization-rules builder,approver,operator,auditor,administrator
+organization_rules.take POST ~/organization-rules/versions administrator application/json
+organization_rules.choose PUT ~/organization-rules/from-studio administrator
+studio.releases GET ~/studio/releases builder,approver,operator,auditor,administrator
+studio.install POST ~/studio/releases/{digest}/install operator
+sources.list_changes GET ~/source-changes *
+sources.get_changes GET ~/source-changes/{package}/{kind}/{entry} *
+sources.confirm POST ~/source-changes/{package}/{kind}/{entry}/confirm *
+pages.list GET ~/pages *
+pages.approve PUT ~/pages *
+pages.withdraw DELETE ~/pages *
+pages.find POST ~/pages/find *
+pages.read GET ~/pages/text *
+pages.answers GET ~/pages/answers *
+knowledge_bases.list GET ~/knowledge-bases *
+knowledge_bases.make POST ~/knowledge-bases administrator,builder
+knowledge_bases.get GET ~/knowledge-bases/{base} *
+knowledge_bases.set PATCH ~/knowledge-bases/{base} *
+knowledge_bases.delete DELETE ~/knowledge-bases/{base} *
+knowledge_bases.choices GET ~/knowledge-base-choices *
+knowledge_bases.documents GET ~/knowledge-bases/{base}/documents *
+knowledge_bases.put_document PUT ~/knowledge-bases/{base}/documents * application/octet-stream
+knowledge_bases.document GET ~/knowledge-bases/{base}/document *
+knowledge_bases.erase DELETE ~/knowledge-bases/{base}/document *
+knowledge_bases.document_file GET ~/knowledge-bases/{base}/document/file *
+knowledge_bases.set_readers PUT ~/knowledge-bases/{base}/document/readers *
+knowledge_bases.begin_file POST ~/knowledge-bases/{base}/files * application/octet-stream
+knowledge_bases.go_on_with_file PATCH ~/knowledge-bases/{base}/files/{file} * application/octet-stream
+knowledge_bases.drop_file DELETE ~/knowledge-bases/{base}/files/{file} *
+knowledge_bases.change POST ~/knowledge-bases/{base}/changes *
+knowledge_bases.changes GET ~/knowledge-bases/{base}/changes *
+knowledge_bases.get_change GET ~/knowledge-bases/{base}/changes/{change} *
+knowledge_bases.unreadable GET ~/knowledge-bases/{base}/unreadable *
+knowledge_bases.forget_unreadable DELETE ~/knowledge-bases/{base}/unreadable *
+knowledge_bases.versions GET ~/knowledge-bases/{base}/versions *
+knowledge_bases.compare GET ~/knowledge-bases/{base}/compare *
+knowledge_bases.approve POST ~/knowledge-bases/{base}/approve *
+knowledge_bases.refuse POST ~/knowledge-bases/{base}/refuse *
+knowledge_bases.withdraw POST ~/knowledge-bases/{base}/withdraw *
+knowledge_bases.back POST ~/knowledge-bases/{base}/back *
+knowledge_bases.settings GET ~/knowledge-bases/{base}/settings *
+knowledge_bases.set_settings PATCH ~/knowledge-bases/{base}/settings *
+knowledge_bases.stop_rebuild DELETE ~/knowledge-bases/{base}/settings/rebuild *
+knowledge_bases.search POST ~/knowledge-bases/{base}/search *
+knowledge_bases.questions GET ~/knowledge-bases/{base}/questions *
+knowledge_bases.add_question POST ~/knowledge-bases/{base}/questions *
+knowledge_bases.mark_part PUT ~/knowledge-bases/{base}/questions/mark *
+knowledge_bases.set_question PATCH ~/knowledge-bases/{base}/questions/{question} *
+knowledge_bases.remove_questions POST ~/knowledge-bases/{base}/questions/remove *
+knowledge_bases.bring_questions POST ~/knowledge-bases/{base}/questions/file * text/csv
+knowledge_bases.questions_file GET ~/knowledge-bases/{base}/questions/file *
+knowledge_bases.draft_questions POST ~/knowledge-bases/{base}/questions/drafting *
+knowledge_bases.stop_drafting DELETE ~/knowledge-bases/{base}/questions/drafting *
+knowledge_bases.measured GET ~/knowledge-bases/{base}/measured *
+knowledge_bases.compare_settings PUT ~/knowledge-bases/{base}/measured/compared *
+knowledge_bases.compare_no_more DELETE ~/knowledge-bases/{base}/measured/compared/{key} *
+knowledge_bases.measurements GET ~/knowledge-bases/{base}/measurements *
+knowledge_bases.measure POST ~/knowledge-bases/{base}/measurements *
+knowledge_bases.measurement GET ~/knowledge-bases/{base}/measurements/{number} *
+knowledge_bases.stop_measuring POST ~/knowledge-bases/{base}/measurements/{number}/stop *
+knowledge_bases.measurement_file GET ~/knowledge-bases/{base}/measurements/{number}/file *
+knowledge_bases.people GET ~/knowledge-bases/{base}/people *
+knowledge_bases.search_of_run GET ~/runs/{run}/searches/{receipt} *
+memory.list GET ~/memory operator,auditor
+memory.get GET ~/memory/{memory} operator,auditor
+memory.correct PUT ~/memory/{memory}/entries/{number} operator
+memory.delete_entry POST ~/memory/{memory}/entries/{number}/delete operator
+memory.delete POST ~/memory/{memory}/delete operator
+memory.delete_subject POST ~/memory/{memory}/delete-subject operator
+memory.hold POST ~/memory/{memory}/hold operator
+memory.end_hold POST ~/memory/{memory}/hold/end operator
+memory.growth GET ~/memory-growth operator,auditor
+memory.unused GET ~/memory-unused operator,auditor
+memory.delete_unused POST ~/memory-unused/delete operator
+my_memory.areas GET /api/v1/my-memory -
+my_memory.list GET ~/my-memory -
+my_memory.export GET ~/my-memory/export -
+my_memory.correct PUT ~/my-memory/{memory}/entries/{number} -
+my_memory.delete_entry POST ~/my-memory/{memory}/entries/{number}/delete -
+my_memory.delete POST ~/my-memory/delete -
+kept.list GET ~/kept operator,auditor
+kept.get GET ~/kept/{kept} operator,auditor
+kept.correct PUT ~/kept/{kept} operator
+kept.look POST ~/kept/{kept}/look operator,auditor
+kept.delete_entry POST ~/kept/{kept}/entries/delete operator
+kept.delete POST ~/kept/{kept}/delete operator
+box.get GET ~/box administrator,operator,auditor
+box.set PUT ~/box administrator
+runs.program_again POST ~/runs/{run}/programs/{number}/again *
+settings.list GET ~/settings administrator,auditor
+settings.changes GET ~/settings/changes administrator,auditor
+settings.get_change GET ~/settings/changes/{number} administrator,auditor
+settings.set PUT ~/settings/{name} administrator
+settings.back POST ~/settings/{name}/back administrator
+settings.proposals GET ~/settings/proposals administrator,auditor
+settings.approve POST ~/settings/proposals/{proposal}/approve administrator
+settings.refuse POST ~/settings/proposals/{proposal}/refuse administrator
+models.list GET ~/models builder,operator,auditor,administrator
+models.test POST ~/models/test operator,administrator
+models.connection GET ~/models/connections/{connection} administrator
+models.save_connection PUT ~/models/connections/{connection} administrator
+models.give_key PUT ~/models/connections/{connection}/key administrator
+checks.test POST ~/checks/{check}/test administrator
+tools.list_changes GET ~/tool-changes *
+tools.get_change GET ~/tool-changes/{package}/{kind}/{entry} *
+tools.confirm_change POST ~/tool-changes/{package}/{kind}/{entry}/confirm *
+starts.list GET ~/starts *
+starts.form GET ~/starts/{start}/form *
+runs.start POST ~/workflows/{workflow}/runs *
+runs.start_with_files POST ~/workflows/{workflow}/runs/with-files * multipart/form-data
+events.take POST /api/v1/events/{address} - application/json
+events.take_of_connection POST /api/v1/connection-events/{address} - application/json
+events.tell POST ~/events operator,builder
+events.follow GET ~/events *
+files.begin POST ~/files * application/octet-stream
+files.go_on PATCH ~/files/{file} * application/octet-stream
+files.drop DELETE ~/files/{file} *
+files.get GET ~/files/{file} *
+files.content GET ~/files/{file}/content *
+runs.files GET ~/runs/{run}/files *
+files.pages GET ~/files/{file}/pages *
+files.page GET ~/files/{file}/pages/{page} *
+files.page_picture GET ~/files/{file}/pages/{page}/picture *
+files.table GET ~/files/{file}/table *
+files.correct_word POST ~/files/{file}/pages/{page}/words/{word} *
+conversations.agents GET ~/chat-agents *
+conversations.begin POST ~/conversations *
+conversations.list GET ~/conversations -
+conversations.get GET ~/conversations/{conversation} -
+conversations.rename PATCH ~/conversations/{conversation} -
+conversations.delete DELETE ~/conversations/{conversation} -
+conversations.end POST ~/conversations/{conversation}/end -
+conversations.tool GET ~/conversations/{conversation}/tools/{tool} -
+conversations.messages GET ~/conversations/{conversation}/messages -
+conversations.send POST ~/conversations/{conversation}/messages -
+conversations.summary GET ~/conversations/{conversation}/summary -
+conversations.correct_summary PUT ~/conversations/{conversation}/summary -
+conversations.events GET ~/conversations/{conversation}/events -
+conversations.stop POST ~/conversations/{conversation}/stop -
+conversations.again POST ~/conversations/{conversation}/again -
+conversations.export GET ~/conversations/{conversation}/export -
+conversations.all GET ~/all-conversations operator,auditor
+conversations.read GET ~/all-conversations/{conversation}/messages *
+conversations.read_summary GET ~/all-conversations/{conversation}/summary *
+work.get GET ~/work *
+runs.list GET ~/runs *
+runs.get GET ~/runs/{run} *
+runs.events GET ~/runs/{run}/events *
+runs.agents GET ~/runs/{run}/agents *
+runs.check GET ~/runs/{run}/check *
+runs.export GET ~/runs/{run}/export *
+runs.numbers GET ~/runs/numbers *
+runs.uses GET ~/runs/uses *
+runs.choices GET ~/runs/choices *
+runs.tag POST ~/runs/{run}/tags builder,approver,operator,auditor,administrator
+run_views.list GET ~/run-views *
+run_views.add POST ~/run-views *
+run_views.change PUT ~/run-views/{view} *
+run_views.delete DELETE ~/run-views/{view} *
+runs.picture GET ~/runs/{run}/picture *
+runs.step_input GET ~/runs/{run}/step-input *
+actions.get GET ~/actions/{action} operator,auditor
+actions.undo POST ~/actions/{action}/undo operator
+runs.decision GET ~/runs/{run}/decision *
+runs.decision_page GET ~/runs/{run}/decision/page *
+inbox.list GET ~/inbox *
+inbox.count GET ~/inbox/count *
+approvals.get GET ~/approvals/{approval} *
+approvals.now GET ~/approvals/{approval}/now *
+approvals.decide POST ~/approvals/{approval}/decide *
+approvals.ask_back POST ~/approvals/{approval}/ask-back *
+approvals.hand_over POST ~/approvals/{approval}/hand-over *
+approvals.steps GET ~/approvals/{approval}/steps *
+approvals.alike GET ~/approvals/{approval}/alike *
+approvals.decide_together POST ~/approvals/decide-together *
+questions.get GET ~/questions/{question} *
+questions.answer POST ~/questions/{question}/answer *
+questions.add_file POST ~/questions/{question}/files * application/octet-stream
+unknown_results.list GET ~/unknown-results operator,auditor
+unknown_results.get GET ~/unknown-results/{attempt} operator,auditor
+unknown_results.answer POST ~/unknown-results/{attempt}/answer operator
+unknown_results.note POST ~/unknown-results/{attempt}/note operator
+outside_page.look POST /api/v1/outside/{place}/{invitation}/look -
+outside_page.code POST /api/v1/outside/{place}/{invitation}/code -
+outside_page.open POST /api/v1/outside/{place}/{invitation}/open -
+outside_page.get GET /api/v1/outside/{place}/{invitation} -
+outside_page.answer POST /api/v1/outside/{place}/{invitation}/answer -
+outside_page.add_file POST /api/v1/outside/{place}/{invitation}/files - application/octet-stream
+outside_page.file GET /api/v1/outside/{place}/{invitation}/files/{file}/content -
+outside_rules.get GET ~/outside administrator,operator,builder,auditor
+outside_rules.allow_domain PUT ~/outside/domains/{domain} administrator
+outside_rules.forbid_domain POST ~/outside/domains/{domain}/forbid administrator
+outside_rules.allow_kinds PUT ~/outside/kinds administrator
+outside_people.renew POST ~/outside/people/{invitation}/renew *
+outside_people.take_back POST ~/outside/people/{invitation}/take-back *
+webhooks.list GET ~/webhooks administrator,operator,auditor
+webhooks.add POST ~/webhooks administrator
+webhooks.allow_host POST ~/webhooks/hosts administrator
+webhooks.change PUT ~/webhooks/{webhook} administrator
+webhooks.switch POST ~/webhooks/{webhook}/switch administrator
+webhooks.renew_secret POST ~/webhooks/{webhook}/secret administrator
+webhooks.remove POST ~/webhooks/{webhook}/remove administrator
+webhooks.test POST ~/webhooks/{webhook}/test administrator,operator
+webhook_calls.list GET ~/webhook-calls administrator,operator,auditor
+webhook_calls.send_again POST ~/webhook-calls/{call}/again administrator,operator
+telemetry.content GET ~/telemetry/content operator,auditor,administrator
+telemetry.show_content PUT ~/telemetry/content administrator
+telemetry.hide_content DELETE ~/telemetry/content administrator
+worker.next POST /api/v1/worker/next -
+worker.alive POST /api/v1/worker/calls/{ticket}/alive -
+worker.result POST /api/v1/worker/calls/{ticket}/result -
+workers.list GET ~/workers operator,administrator,auditor,builder
+door.mcp POST /api/v1/door/mcp -
+`)

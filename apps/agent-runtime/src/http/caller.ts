@@ -9,6 +9,8 @@ export interface PersonCaller {
   id: string
   name: string
   email: string | null
+  /** As the sign-in service has named them last. */
+  groups: readonly string[]
   signInId: string
   /** When this session began. */
   signedInAt: Date

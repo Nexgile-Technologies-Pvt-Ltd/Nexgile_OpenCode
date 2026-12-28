@@ -266,17 +266,39 @@ async function kept(bench: Bench, context: BrowserContext, what: { name: 'letter
 }
 
 /** What an agent remembers about a customer of its own: two entries, open on the page. */
-async function memory(bench: Bench, context: BrowserContext) {
-  const { id } = await bench.tell('remembered', { value: unique('C'), texts: ['Wants letters on paper.', 'Pays late.'] })
-  const opened = await at(bench, context, 'finance', `memory/${id}`, ['operator'])
+async function memory(bench: Bench, context: BrowserContext, area: 'finance' | 'annals' = 'finance') {
+  const { id } = await bench.tell('remembered', { area, value: unique('C'), texts: ['Wants letters on paper.', 'Pays late.'] })
+  const opened = await at(bench, context, area, `memory/${id}`, ['operator'])
   const first = (): Locator => main(opened.page).getByRole('listitem').filter({ hasText: /Entry 1\.\d/ })
   await settled(opened.page)
   /** Null: everything in it is deleted. */
   const entries = async (): Promise<any[] | null> => {
-    const answer = await opened.page.request.get(`${bench.address}/api/v1/areas/finance/memory/${id}`)
+    const answer = await opened.page.request.get(`${bench.address}/api/v1/areas/${area}/memory/${id}`)
     return answer.status() === 404 ? null : (await answer.json()).entries
   }
   return { ...opened, first, entries }
+}
+
+/** What agents remember about an employee who signs in without a role: two entries, open on the page about themselves. */
+async function aboutMe(bench: Bench, context: BrowserContext) {
+  const number = unique('S')
+  await bench.tell('remembered', { area: 'annals', field: 'employee_id', value: number, texts: ['Wants letters on paper.', 'Travels by train.'] })
+  await bench.signInAs(context, 'Mia', {}, { groups: [`staff-${number}`] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/annals/memory/me`)
+  const first = (): Locator => main(page).getByRole('listitem').filter({ hasText: /Entry 1\.\d/ })
+  await settled(page)
+  const entries = async (): Promise<any[]> => {
+    const answer = await page.request.get(`${bench.address}/api/v1/areas/annals/my-memory`)
+    return answer.status() === 404 ? [] : (await answer.json()).entries
+  }
+  /** A dialog that asks for no reason. */
+  const inDialog = async (opens: Locator, confirm: string): Promise<{ button(): Locator }> => {
+    await opens.click()
+    await expect(dialog(page)).toBeVisible()
+    return { button: () => dialog(page).getByRole('button', { name: confirm }) }
+  }
+  return { page, first, entries, inDialog }
 }
 
 /** The page of an address that is called. */
@@ -1660,6 +1682,80 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, entries } = await memory(bench, context)
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete everything' }), 'Why?', 'Delete everything')
       return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await entries()) === null ? 1 : 0) }
+    },
+  },
+  'a memory that has to stay for a legal case': {
+    route: 'memory.hold',
+    hears: /^From now on nothing deletes this memory\.$/,
+    async open(bench, context) {
+      const { page, entries } = await memory(bench, context, 'annals')
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Keep for a legal case' }), 'Why?', 'Keep it')
+      return { page, ...form, shows: () => expect(main(page)).toContainText('This has to stay for a legal case.'), count: async () => Number((await entries())!.every((one) => one.isHeld)) }
+    },
+  },
+  'a memory that may go again': {
+    route: 'memory.end_hold',
+    hears: /^The entries can be deleted again\.$/,
+    async open(bench, context) {
+      const { page, entries } = await memory(bench, context, 'annals')
+      const { button } = await inDialog(page, main(page).getByRole('button', { name: 'Keep for a legal case' }), 'Why?', 'Keep it')
+      await button().click()
+      await expect(dialog(page)).toHaveCount(0)
+      await settled(page)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'It may go again' }), 'Why?', 'Let it go again')
+      return { page, ...form, shows: isGone(() => main(page).getByText('This has to stay for a legal case.')), count: async () => Number((await entries())!.every((one) => !one.isHeld)) }
+    },
+  },
+  'everything about somebody that is deleted with every agent': {
+    route: 'memory.delete_subject',
+    hears: /^(2 entries are deleted|Everything about it is deleted)\.$/,
+    async open(bench, context) {
+      const value = unique('S')
+      const { id } = await bench.tell('remembered', { area: 'annals', field: 'employee_id', value, name: 'travel', agent: 'trip-booker', texts: ['Travels by train.'] })
+      await bench.tell('remembered', { area: 'annals', field: 'employee_id', value, name: 'expenses', agent: 'receipt-reader', texts: ['Pays late.'] })
+      const { page, get } = await at(bench, context, 'annals', `memory/${id}`, ['operator'])
+      await settled(page)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete with every agent' }), 'Why?', 'Delete everything about it')
+      return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await get(`memory?search=${value}`)).memories.length === 0 ? 1 : 0) }
+    },
+  },
+  'entries that nobody has used for a year, deleted together': {
+    route: 'memory.delete_unused',
+    hears: /^(\d+ entr(y is|ies are) deleted\.|What nobody has used is deleted\.$)/,
+    async open(bench, context) {
+      const { id } = await bench.tell('remembered', { area: 'annals', value: unique('C'), texts: ['Wants letters on paper.'] })
+      await bench.tell('longAgo', { memory: id, days: 500 })
+      const { page, get } = await at(bench, context, 'annals', 'memory/unused', ['operator'])
+      await settled(page)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete them together' }), 'Why?', 'Delete them')
+      return { page, ...form, shows: () => expect(main(page)).toContainText('Every entry was used or written within the last year.'), count: async () => ((await get('memory-unused')).entries.length === 0 ? 1 : 0) }
+    },
+  },
+  'an entry about me that I correct': {
+    route: 'my_memory.correct',
+    hears: /^The entry is corrected\./,
+    async open(bench, context) {
+      const { page, first, entries, inDialog } = await aboutMe(bench, context)
+      const form = await inDialog(first().getByRole('button', { name: 'Correct' }), 'Save')
+      const written = (): Locator => dialog(page).getByLabel('What the agent remembers')
+      await written().fill('Wants mail.')
+      return { page, ...form, written, words: 'Wants mail.', shows: async () => { await expect(dialog(page)).toHaveCount(0); await expect(first()).toContainText('Wants mail.') }, count: async () => (await entries()).find((one) => one.number === 1).older.length }
+    },
+  },
+  'an entry about me that I delete': {
+    route: 'my_memory.delete_entry',
+    hears: /^The entry is deleted\./,
+    async open(bench, context) {
+      const { page, first, entries, inDialog } = await aboutMe(bench, context)
+      return { page, ...(await inDialog(first().getByRole('button', { name: 'Delete' }), 'Delete it')), shows: isGone(first), count: async () => 2 - (await entries()).length }
+    },
+  },
+  'everything about me that I delete': {
+    route: 'my_memory.delete',
+    hears: /^(2 entries are deleted|Nothing is kept about you any more)\.$/,
+    async open(bench, context) {
+      const { page, entries, inDialog } = await aboutMe(bench, context)
+      return { page, ...(await inDialog(main(page).getByRole('button', { name: 'Delete all' }), 'Delete all of it')), shows: () => expect(main(page)).toContainText('Nothing is kept about you any more.'), count: async () => ((await entries()).length === 0 ? 1 : 0) }
     },
   },
   'a value of a workflow that is corrected': {

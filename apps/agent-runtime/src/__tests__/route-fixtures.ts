@@ -266,11 +266,26 @@ async function withRead(program: Program, conversationId: string): Promise<strin
 const ownSummary = (body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => ({ path: `/api/v1/areas/finance/conversations/${await withSummary(program, await conversationOf(program, caller?.id))}/summary`, ...(body === undefined ? {} : { body }) })
 
 /** What an agent remembers about somebody, by its id. */
-async function rememberedIn({ runtime }: Program): Promise<string> {
+async function rememberedIn({ runtime }: Program, field = 'customerId', value: string = crypto.randomUUID()): Promise<string> {
   const { store, clock, content, settings } = runtime
-  const value = crypto.randomUUID()
-  await fillMemory({ store, clock, content, keys: settings.encryptionKeys }, 'finance', [{ package: 'refund', agent: 'letter-reader', about: { field: 'customerId', value }, text: 'Wants letters on paper.', keepMs: 86_400_000 }])
+  await fillMemory({ store, clock, content, keys: settings.encryptionKeys }, 'finance', [{ package: 'refund', agent: 'letter-reader', about: { field, value }, text: 'Wants letters on paper.', keepMs: 86_400_000 }])
   return (await runtime.memory.list('finance', { text: value, package: null, agent: null, after: null, limit: 1 })).memories[0]!.id
+}
+/** In the settings of the area: the input `employee` names a person by their address. Without it, nothing is about whoever asks. */
+export const withPeopleInMemory = (text: string): string => text.replace(/^( {4})timeZone: /gm, '$1memory: { people: { employee: email } }\n$1timeZone: ')
+/** What an agent remembers about the caller themselves. Without a caller, about somebody. */
+const ownMemory = (deed: '' | '/export' | '/delete' | 'entry' | 'entry/delete', body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => {
+  const id = await rememberedIn(program, 'employee', `${caller?.id || crypto.randomUUID()}@acme.test`)
+  // each request writes one more entry about the same person
+  const { number } = (await program.runtime.memory.get('finance', id))!.entries[0]!
+  return { path: `/api/v1/areas/finance/my-memory${deed.startsWith('entry') ? `/${id}/entries/${number}${deed.slice(5)}` : deed}`, ...(body === undefined ? {} : { body }) }
+}
+
+/** One that has to stay for a legal case. */
+async function heldMemory(program: Program): Promise<string> {
+  const id = await rememberedIn(program)
+  await program.runtime.memory.hold('finance', id, 'A case at court.', { kind: 'person', id: 'test' })
+  return id
 }
 
 /** What a workflow keeps for one customer, or a long list, as `/api/v1/areas/finance/kept/<id>`. An area without this part takes no such package: there the address stands for none. */
@@ -634,6 +649,18 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.correct': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1`, body: { version: 1, text: 'By mail.', reason: 'She called.' } }) },
   'memory.delete_entry': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1/delete`, body: { version: 1, reason: 'It is wrong.' } }) },
   'memory.delete': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/delete`, body: { reason: 'She asked for it.' } }) },
+  'memory.delete_subject': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/delete-subject`, body: { reason: 'She asked for it.' } }) },
+  'memory.hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/hold`, body: { reason: 'A case at court.' } }) },
+  'memory.end_hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await heldMemory(program)}/hold/end`, body: { reason: 'The case is over.' } }) },
+  'memory.growth': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-growth') },
+  'memory.unused': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-unused') },
+  'memory.delete_unused': { who: ['operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-unused/delete', body: { before: '2020-01-01T00:00:00Z', reason: 'Nobody needs it.' } }) },
+  'my_memory.areas': { who: 'signed_in', keys: false, status: 200, request: at('/api/v1/my-memory') },
+  'my_memory.list': { who: 'own', status: 200, request: ownMemory('') },
+  'my_memory.export': { who: 'own', status: 200, request: ownMemory('/export') },
+  'my_memory.correct': { who: 'own', status: 204, request: ownMemory('entry', { version: 1, text: 'By mail.' }) },
+  'my_memory.delete_entry': { who: 'own', status: 204, request: ownMemory('entry/delete', { version: 1 }) },
+  'my_memory.delete': { who: 'own', status: 200, request: ownMemory('/delete') },
   'knowledge_bases.list': { who: 'any_role', status: 200, request: async (program) => (await sameBase(program), { path: BASES }) },
   'knowledge_bases.make': { who: ['administrator', 'builder'], status: 201, request: async () => ({ path: BASES, body: { id: `made-n${crypto.randomUUID().slice(0, 8)}`, title: 'Travel rules', owner: 'administrator' } }) },
   'knowledge_bases.get': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: (await sameBase(program)).path }) },

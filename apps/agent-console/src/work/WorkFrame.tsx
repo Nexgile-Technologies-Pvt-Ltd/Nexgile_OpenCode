@@ -1,6 +1,6 @@
 /** The frame of the pages for employees: the sign and the name of the company, the three pages, and the way out. */
 import { useEffect, useId, type HTMLAttributes, type ReactNode } from 'react'
-import type { AreaOfMe } from '../pages/index.ts'
+import { type AreaOfMe, isHere } from '../pages/index.ts'
 import { AfterRestore } from '../shell/AfterRestore.tsx'
 import { LanguageChoice, SELECT } from '../shell/Frame.tsx'
 import { Notices } from '../shell/Notices.tsx'
@@ -50,7 +50,7 @@ export function WorkFrame({ me, areas, area, page, look, children }: WorkFramePr
         {area && (
           <nav aria-label={t('shell.pages')} className="order-last w-full md:order-none md:w-auto">
             <ul className="flex gap-1">
-              {WORK_PAGES.map(({ path, title }) => (
+              {WORK_PAGES.filter((one) => isHere(one, area)).map(({ path, title }) => (
                 <li key={path}>
                   <Link
                     to={workPath(area.id, path)}

@@ -182,6 +182,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and [drafts from Studio](try-a-draft.md) when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
 | `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
 | `areas.<id>.features` | no | The [new parts](#new-parts-of-an-area) that are on in this area, such as `[files, sealed_box]`. What is not named is off |
+| `areas.<id>.memory.people` | no | Which fields of an input name somebody who signs in here, such as `employeeEmail: email`, so that they find [what agents remember about them](memory.md#what-is-kept-about-me). It counts when `memory` is among the features |
 | `areas.<id>.files` | no | Which program looks for viruses in [files that come in](files.md#look-for-viruses), and how long one stays that no run begins with (24 hours). It counts when `files` is among the features |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
@@ -228,7 +229,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `hosted` | A Runtime of ours for trials |
 | `knowledge` | [Search by meaning](search.md) in the documents of a package. [Knowledge bases](knowledge-bases.md) of the area that many agents share, which departments change without a release |
 | `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document, and a server can ask a person back. With `settings`, administrators add one without the file |
-| `memory` | [What a workflow keeps from one run for the next one](kept-values.md): releases with `kept` can be used |
+| `memory` | [What a workflow keeps from one run for the next one](kept-values.md): releases with `kept` can be used. [How the memory of agents grows](memory.md#how-it-grows-and-what-nobody-uses), what nobody uses, [what is kept about whoever signs in](memory.md#what-is-kept-about-me), and what has to stay for a legal case |
 | `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
 | `organization_rules` | The page of [the rules of the whole organization](content-rules.md): which version holds, and how one comes in. The rules themselves hold in every area, also without it |
 | `outside_index` | An index for the search outside of this Runtime |

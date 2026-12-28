@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo } from 'react'
 import type { Answer } from '../api/client.ts'
-import { hasWork, type AreaOfMe } from '../pages/index.ts'
+import { hasWork, isHere, type AreaOfMe } from '../pages/index.ts'
 import { NoSuchPage } from '../shell/NoSuchPage.tsx'
 import { OpenPage, PageGuard } from '../shell/OpenPage.tsx'
 import { type Place, workPath } from '../state/address.ts'
@@ -22,7 +22,7 @@ export function WorkApp({ me, place }: { me: Answer<'me.get'>; place: Extract<Pl
   const { address, memory } = useConsole()
   const areas: readonly AreaOfMe[] = me.areas.filter(hasWork)
   const area = areas.find(({ id }) => id === place.area) ?? null
-  const page = area && (WORK_PAGES.find(({ path }) => path === place.page) ?? null)
+  const page = area && (WORK_PAGES.find((one) => one.path === place.page && isHere(one, area)) ?? null)
 
   const last = memory.get('area')
   const start = place.area === '' ? (areas.find(({ id }) => id === last) ?? areas[0]) : area && place.page === '' ? area : undefined

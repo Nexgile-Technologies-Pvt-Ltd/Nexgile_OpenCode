@@ -114,7 +114,7 @@ test('a new way to sign in over HTTP needs the switch too, and the ways that wer
 })
 
 describe('what the API says of them', () => {
-  const person = (roles: string[], area = 'finance'): Caller => ({ kind: 'person', id: 'p', name: 'P', email: null, signInId: 's', signedInAt: new Date(0), areas: new Map([[area, new Set(roles)]]) })
+  const person = (roles: string[], area = 'finance'): Caller => ({ kind: 'person', id: 'p', name: 'P', email: null, groups: [], signInId: 's', signedInAt: new Date(0), areas: new Map([[area, new Set(roles)]]) })
   const things = (feature?: Route['feature'], more: Partial<Route> = {}): Route => ({ ...route({ id: 'things.list', method: 'GET', path: '/api/v1/areas/:area/things', who: { kind: 'roles', roles: ['operator'] }, summary: 'Things', answer: z.object({ things: z.number() }), handle: async () => ({ things: 1 }) }), ...(feature ? { feature } : {}), ...more })
 
   function ask(features: string, table: readonly Route[], caller: Caller) {

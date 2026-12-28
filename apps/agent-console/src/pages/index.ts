@@ -37,6 +37,8 @@ export interface ConsolePage {
   sees?: keyof AreaOfMe['sees']
   /** And only in an area where this part is on, or one of these. Elsewhere the page is not there, also not by its address. */
   feature?: Feature | readonly Feature[]
+  /** Where this part is on, everybody with a role in the area sees it, for what is about themselves. */
+  forAll?: Feature
   /** Links lead to it, and the navigation does not have it. */
   isByLink?: true
   /** Its code, and `withLateTexts` when it has texts that a start does not load (`src/i18n/late.ts`). */
@@ -59,7 +61,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'knowledge-bases', title: 'bases.title', needs: 'knowledge_bases.list', sees: 'bases', feature: 'knowledge', load: async () => (await withLateTexts(import('./KnowledgeBases.tsx'), 'bases', 'documents')).KnowledgeBases },
   { path: 'pages', title: 'documents.title', needs: 'pages.list', load: async () => (await withLateTexts(import('./Documents.tsx'), 'documents')).Documents },
   { path: 'conversations', title: 'chat.title', needs: 'conversations.agents', feature: 'chat', isByLink: true, load: async () => (await withLateTexts(import('./Conversation.tsx'), 'chat')).Conversation },
-  { path: 'memory', title: 'memory.title', needs: 'memory.list', load: async () => (await withLateTexts(import('./Memory.tsx'), 'documents', 'keeps', 'memory')).Memory },
+  { path: 'memory', title: 'memory.title', needs: 'memory.list', forAll: 'memory', load: async () => (await withLateTexts(import('./Memory.tsx'), 'documents', 'keeps', 'memories', 'memory')).Memory },
   { path: 'models', title: 'models.title', needs: 'models.list', feature: 'models', load: async () => (await withLateTexts(import('./Models.tsx'), 'changes', 'connect', 'models')).Models },
   { path: 'channels', title: 'channels.title', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await withLateTexts(import('./Channels.tsx'), 'access', 'changes', 'channels', 'connect', 'inbox.list', 'keys', 'setting')).Channels },
   { path: 'programs', title: 'programs.title', needs: 'webhooks.list', feature: 'programs', load: async () => (await withLateTexts(import('./Programs.tsx'), 'box', 'keys', 'programs')).Programs },
@@ -77,7 +79,11 @@ export function maySee(page: Pick<ConsolePage, 'needs'>, roles: readonly string[
 
 export const isHere = ({ feature }: Pick<ConsolePage, 'feature'>, { features }: Pick<AreaOfMe, 'features'>): boolean => feature === undefined || [feature].flat().some((one) => features?.includes(one))
 
-export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees' | 'feature' | 'isByLink'>, area: Pick<AreaOfMe, 'roles' | 'sees' | 'features'>): boolean => page.isByLink !== true && maySee(page, area.roles) && isHere(page, area) && (page.sees === undefined || area.sees[page.sees] === true)
+/** Whether this address has a page for somebody with these roles. */
+export const mayOpen = (page: Pick<ConsolePage, 'needs' | 'feature' | 'forAll'>, area: Pick<AreaOfMe, 'roles' | 'features'>): boolean =>
+  isHere(page, area) && (maySee(page, area.roles) || (page.forAll !== undefined && area.roles.length > 0 && isHere({ feature: page.forAll }, area)))
+
+export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees' | 'feature' | 'forAll' | 'isByLink'>, area: Pick<AreaOfMe, 'roles' | 'sees' | 'features'>): boolean => page.isByLink !== true && mayOpen(page, area) && (page.sees === undefined || area.sees[page.sees] === true)
 
 /** Whoever has a role of the Runtime sees all runs of the area and everything that starts them. A role that only a package names shows the runs in the name of its person. */
 export const seesAllRuns = (roles: readonly string[]): boolean => maySee({ needs: 'area.get' }, roles)

@@ -2,8 +2,10 @@
 import type { TextKey, Texts } from '../i18n/index.ts'
 
 const HERE: Partial<Record<TextKey, TextKey>> = {
+  'documents.unsure': 'work.documents.unsure',
   'files.problem.other': 'work.files.problem.other',
   'files.problem.way': 'work.files.problem.way',
+  'memories.mine.notSetUp.more': 'work.memories.mine.notSetUp.more',
   'paper.page.broken.more': 'work.paper.page.broken.more',
   'runs.story.caseKeptBack': 'work.runs.story.caseKeptBack',
   'runs.story.newer': 'work.runs.story.newer',

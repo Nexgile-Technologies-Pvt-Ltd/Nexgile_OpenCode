@@ -22,8 +22,8 @@ export class Bench {
   }
 
   /** Signs a new person in, without the way over the sign-in service. */
-  async signInAs(context: BrowserContext, name: string, roles: Roles): Promise<{ id: string }> {
-    const { id, cookie } = await this.tell('person', { name, roles })
+  async signInAs(context: BrowserContext, name: string, roles: Roles, more: { /** Of the sign-in service. */ groups?: string[]; email?: string } = {}): Promise<{ id: string }> {
+    const { id, cookie } = await this.tell('person', { name, roles, ...more })
     await context.addCookies([cookie])
     return { id }
   }

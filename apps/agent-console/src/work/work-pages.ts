@@ -2,7 +2,7 @@
 import type { ComponentType } from 'react'
 import type { Answer } from '../api/client.ts'
 import { type TextKey, withLateTexts } from '../i18n/index.ts'
-import type { AreaOfMe } from '../pages/index.ts'
+import type { AreaOfMe, Feature } from '../pages/index.ts'
 
 /** How the pages of an area look, and what they say about themselves. Null: that is not known yet. */
 export type Look = Answer<'work.get'> | null
@@ -19,6 +19,8 @@ export interface WorkPageProps {
 export interface WorkPage {
   path: string
   title: TextKey
+  /** Only in an area where this part is on. */
+  feature?: Feature
   load(): Promise<ComponentType<WorkPageProps>>
 }
 
@@ -26,4 +28,5 @@ export const WORK_PAGES: readonly WorkPage[] = [
   { path: 'chat', title: 'work.chat', load: async () => (await withLateTexts(import('./pages/Chat.tsx'), 'chat', 'work')).Chat },
   { path: 'forms', title: 'work.forms', load: async () => (await withLateTexts(import('./pages/Forms.tsx'), 'starts.refused', 'work')).Forms },
   { path: 'cases', title: 'work.cases', load: async () => (await withLateTexts(import('./pages/Cases.tsx'), 'documents', 'inbox.data', 'inbox.list', 'inbox.now', 'inbox.unknown', 'work')).Cases },
+  { path: 'about-me', title: 'work.mine', feature: 'memory', load: async () => (await withLateTexts(import('./pages/AboutMe.tsx'), 'documents', 'memories', 'memory', 'work')).AboutMe },
 ]

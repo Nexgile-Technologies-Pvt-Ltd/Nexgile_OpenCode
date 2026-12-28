@@ -335,6 +335,10 @@ MODEL_AREAS.papyrus = { roles: "{ main: { connection: own, model: made-up, price
 // and those whose workflows keep something between their runs (#2084): for all tests, for a thousand values, and where nothing is kept
 const KEPT_AREAS = ['mailroom', 'archive', 'pantry']
 BOOKING_AREAS.push(...KEPT_AREAS)
+// and those in which people see what agents remember of them (#2082): for all tests, for a thousand entries and what nobody uses, and where nothing is remembered
+const MEMORY_AREAS = ['annals', 'memoirs', 'blankbook']
+BOOKING_AREAS.push(...MEMORY_AREAS)
+const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } } }\n' : '')
 const withLetters = new Map<string, Promise<unknown>>()
 /** The example "letters". A run of "Letters of a day" also takes the number of the last letter by its name, so that its record says what it found. */
 const lettersIn = async (area: string): Promise<void> => {
@@ -389,13 +393,13 @@ const WITH_DESK = [...TALK_AREAS, ...WORK_AREAS]
 const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
 if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${servicesIn(id)}${databasesIn(id)}${agentsIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${servicesIn(id)}${databasesIn(id)}${agentsIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -533,9 +537,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     }
     return {}
   },
-  /** `{ name, roles: { finance: ['auditor'] }, minutes }`: a person with a session, and its cookie. */
-  async person({ name, roles, minutes }) {
-    const { id, headers } = await addPerson(program!, name, roles, minutes === undefined ? {} : { endsAt: new Date(Date.now() + minutes * 60_000) })
+  /** `{ name, roles: { finance: ['auditor'] }, minutes, groups, email }`: a person with a session, and its cookie. */
+  async person({ name, roles, minutes, groups, email }) {
+    const { id, headers } = await addPerson(program!, name, roles, { groups, email, ...(minutes !== undefined && { endsAt: new Date(Date.now() + minutes * 60_000) }) })
     const [cookie = '', value = ''] = headers.cookie!.split('=')
     return { id, cookie: { name: cookie, value, url: `${address}/` } }
   },
@@ -970,20 +974,38 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** `document` and `approvedPage` of approved-page.ts: a document that nobody has approved, and one that somebody has. */
   /** What an agent has kept in runs before: `{ value, texts, field, agent }`. Gives the id of the memory. */
-  async remembered({ value = null, field = 'customer_id', agent = 'letter-reader', texts, days = 90, replaces }) {
+  async remembered({ area = 'finance', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', texts, days = 90, replaces }) {
     const { runtime } = program!
     const { store, clock, content, settings } = runtime
     const options = { store, clock, content, keys: settings.encryptionKeys }
     const memory = new StoredAgentMemory(options)
     let id = ''
-    const scope = await scopeOf(program!, await openRun(program!, {}))
+    const scope = await scopeOf(program!, await openRun(program!, { area }), area)
     for (const [index, text] of (texts as string[]).entries()) {
-      const place = { scope, package: 'refund', agent, about: value === null ? null : { field, value } }
+      const place = { scope, package: name, agent, about: value === null ? null : { field, value } }
       const done = await memory.remember(place, { text, replaces: replaces ?? null, keepMs: days * 86_400_000, requestKey: `remember/${index}`, observationIds: [], personalReads: [] })
       if (done.kind !== 'kept') throw new Error(JSON.stringify(done))
       id = done.memory
     }
     return { id, run: scope.runId }
+  },
+  /** As if everything in this memory were written so many days ago. `readBefore`: an agent has read it last so many days ago. */
+  async longAgo({ memory, days, readBefore = null }) {
+    const back = (ago: number) => new Date(Date.now() - ago * 86_400_000)
+    await installation.owner`update agent_memory_entries set written_at = ${back(days)} where memory_id = ${memory}`
+    await installation.owner`update agent_memory_state set changed_at = ${back(days)}, first_at = ${back(days)}, idle_since = ${back(readBefore ?? days)}, used_at = ${readBefore === null ? null : back(readBefore)} where memory_id = ${memory}`
+    return {}
+  },
+  /** So many entries of an area, written over the last fourteen months, and of each month more were used than of the one before. `value`: whom they are about; without one, each is about a customer of its own. */
+  async grown({ area, count, value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund' }) {
+    const { owner } = installation
+    const id = `memory-${crypto.randomUUID()}`
+    const memories = value === null ? count : 1
+    await owner`insert into agent_memories (area_id, id, package, agent, field, subject, last_number) select ${area}, ${id} || case when ${value}::text is null then '-' || n else '' end, ${name}, ${agent}, ${field}, coalesce(${value}::text, 'C-' || (100000 + n)), ${count}::int from generate_series(1, ${memories}::int) n`
+    await owner`insert into agent_memory_entries (area_id, memory_id, number, version, text, person, reason, written_at, until)
+      select ${area}, ${id} || case when ${value}::text is null then '-' || n else '' end, case when ${value}::text is null then 1 else n end, 1, 'Entry ' || n || ': wants letters on paper.', 'test', 'It stands in the test.', date_trunc('milliseconds', now()) - (n * 425.0 / ${count}::int) * interval '1 day', now() + interval '2 years' from generate_series(1, ${count}::int) n`
+    await owner`update agent_memory_state set used_at = greatest(first_at, date_trunc('milliseconds', now()) - interval '20 days'), idle_since = greatest(first_at, date_trunc('milliseconds', now()) - interval '20 days') where memory_id like ${`${id}%`} and (hashtext(memory_id || number) & 7) < 5`
+    return { id }
   },
   /** What the workflows of the example "letters" have kept in runs before: `last-letter`, `seen`, `customers`, or `letters-of-customer` with a `key`. Gives the id. */
   async kept({ area = 'mailroom', name, value, key = null }) {

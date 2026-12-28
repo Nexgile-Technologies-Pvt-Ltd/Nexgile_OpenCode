@@ -121,7 +121,7 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
   if (caller.kind === 'person' && route.method !== 'GET') assertOwnPage(request, runtime)
   const places: Places = []
   try {
-    const ctx = {
+    const read = async () => ({
       runtime,
       request,
       requestId,
@@ -132,7 +132,11 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
       body: route.body ? check(route.body, await readJson(request, route.maxBody ?? MAX_BODY, places), 'body', route.anyText !== undefined) : undefined,
       file: route.file ? await readFile(request, { type: route.file.type, max: route.file.maxHere?.(runtime, decoded) ?? route.file.max }, places) : new Uint8Array(),
       pieces: route.pieces ? readPieces(request, route.pieces, places) : NO_PIECES,
-    }
+    })
+    const ctx = await read().catch((error: unknown) => {
+      // a request that is not right would say to whoever has no role here that there is such an area
+      throw route.who.kind === 'own' && error instanceof HttpError && caller.kind === 'person' && !caller.areas.has(area) ? noSuchArea() : error
+    })
     const result = await route.handle(ctx as Parameters<Route['handle']>[0])
     if (route.answer === null) return new Response(null, { status: 204 })
     if ('own' in route.answer) return result as Response

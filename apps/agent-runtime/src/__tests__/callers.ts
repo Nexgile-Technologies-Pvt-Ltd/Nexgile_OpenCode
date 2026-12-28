@@ -16,15 +16,15 @@ export interface TestCaller {
 const DAY = 86_400_000
 
 /** A person with roles by hand, `{ finance: ['auditor'] }`, and a session. */
-export async function addPerson(program: Program, name: string, roles: Record<string, string[]> = {}, session: { endsAt?: Date; ended?: boolean; deactivated?: boolean } = {}): Promise<TestCaller> {
+export async function addPerson(program: Program, name: string, roles: Record<string, string[]> = {}, session: { endsAt?: Date; ended?: boolean; deactivated?: boolean; /** Of the sign-in service. */ groups?: string[]; email?: string } = {}): Promise<TestCaller> {
   const { store, clock, settings } = program.runtime
   const at = clock.now()
   const id = `person-${name.slice(0, 100)}-${crypto.randomUUID().slice(0, 8)}`
   const token = newSessionToken()
   await store.asAdministrator(async (tx) => {
-    await putPerson(tx, { id, issuer: settings.signIn?.issuer ?? 'development', subject: id, email: `${id}@acme.test`, name, at })
+    await putPerson(tx, { id, issuer: settings.signIn?.issuer ?? 'development', subject: id, email: session.email ?? `${id}@acme.test`, name, at })
     const startedAt = session.endsAt && session.endsAt <= at ? new Date(session.endsAt.getTime() - DAY) : at
-    await addSignIn(tx, { id: `sign-in-${id}`, personId: id, tokenHash: sha256(token), groups: [], refreshToken: null, at: startedAt, endsAt: session.endsAt ?? new Date(at.getTime() + DAY) })
+    await addSignIn(tx, { id: `sign-in-${id}`, personId: id, tokenHash: sha256(token), groups: session.groups ?? [], refreshToken: null, at: startedAt, endsAt: session.endsAt ?? new Date(at.getTime() + DAY) })
     if (session.ended) await endSignIn(tx, `sign-in-${id}`, at)
   })
   for (const [area, names] of Object.entries(roles)) await store.inArea(area, async (tx) => {

@@ -62,7 +62,8 @@ async function personFrom({ store }: Pick<Runtime, 'store'>, { id, name, email, 
   if (deactivatedAt !== null) return null
   const roles = await store.asAdministrator((tx) => rolesInAreas(tx, id), 'a2a.roles')
   const areas = new Map([...Map.groupBy(roles, ({ area }) => area)].map(([area, those]) => [area, new Set(those.map(({ role }) => role))]))
-  return { kind: 'person', id, name, email, signInId: 'token', signedInAt: new Date(0), areas }
+  // the groups of a sign-in say what is kept about somebody, and nobody asks for that with a token
+  return { kind: 'person', id, name, email, groups: [], signInId: 'token', signedInAt: new Date(0), areas }
 }
 
 /** The person of a task that began with a token, when nobody is here with one. */
