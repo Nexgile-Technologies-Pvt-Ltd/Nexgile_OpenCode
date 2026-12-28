@@ -50,7 +50,7 @@ import { MapPaper, type WorkSign } from './MapDrawing'
 import { MapFacts } from './MapFacts'
 import { MapFirstLine } from './MapFirstLine'
 import { MapForm, type MapFormOf } from './MapForm'
-import { MapLegend, Meanings } from './MapLegend'
+import { MapLegend, MapSwitch, Meanings } from './MapLegend'
 import { MapList } from './MapList'
 import { MapPicture } from './MapPicture'
 import { documentHref, MapTree } from './MapTree'
@@ -229,7 +229,10 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   )
   const hasNotes = isStale || failed.length > 0 || system.map?.truncated === true
   const level = open && part.map ? part.map : system.map
-  const legend = system.map && shown && <MapLegend map={shown} shows={system.map.shows} onShow={(show: DesignMapShow) => go({ show }, { isStep: false })} release={system.map.release} waits={!system.isOther ? null : system.problem ? 'failed' : 'reading'} onRetry={reload} releases={releasesPath(org.slug, project.key)} />
+  const onShow = (show: DesignMapShow) => go({ show }, { isStep: false })
+  // on a phone the list begins at the top of the page
+  const isListOnPhone = isSmall && view === 'list'
+  const legend = system.map && shown && <MapLegend map={shown} shows={system.map.shows} onShow={onShow} isBare={isListOnPhone} release={system.map.release} waits={!system.isOther ? null : system.problem ? 'failed' : 'reading'} onRetry={reload} releases={releasesPath(org.slug, project.key)} />
   const first = level && <MapFirstLine orgId={org.orgId} at={at} project={project} client={client} level={level} />
   let content: ReactNode
   if (view === 'text') content = open && system.map ? <div className="map-text"><BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{documents}</>
@@ -239,9 +242,11 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
     <div className="map-rows">
       <PlaceTip />
       {notes}
-      {legend}
+      {!isListOnPhone && legend}
       {first}
       <MapList map={shown} label={t('specs.designMap.list.label')} current={boxOfSheet?.box ?? null} focus={focus} isOpen={isOpen} onPress={onPress} open={open && ways(open)} itemHref={itemHref} />
+      {isListOnPhone && legend}
+      {isListOnPhone && system.map && <InFrame part="foot"><MapSwitch show={shown.about.show} shows={system.map.shows} onShow={onShow} /></InFrame>}
     </div>
   )
   else content = (

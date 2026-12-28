@@ -79,7 +79,7 @@ places, and each one reads the entry itself, so all of them say the same:
 
 | Where | How | What the form knows already |
 | --- | --- | --- |
-| A passage of a design | Select the text, then **More**, **Mark as do not touch** | The passage is the name. The files that its links name are the places |
+| A passage of a design | Select the text, then **Mark as do not touch** in the small bar at it (under **More** where the bar is short) | The passage is the name. The files that its links name are the places |
 | A file or lines of code | **Mark as do not touch** beside the file: on the page of a box of the map, in the Sources of a rule, at the place of a difference | The file and its lines. A folder waits for the name of its file |
 | A [difference](drift-checks.md#a-difference) | **It is not a difference**, then **The code must stay as it is: do not touch** | The reason of the answer, and the lines of the difference |
 
