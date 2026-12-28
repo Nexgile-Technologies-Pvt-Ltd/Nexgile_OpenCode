@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { markedAnswers } from '@nexgile/agent-spec/judge-answers'
 import { ENOUGH_MARKS } from '@nexgile/agent-spec/judges'
-import { STUDIO_JUDGE_LIMITS as L, STUDIO_RUNTIME_LIMITS, StudioJudgeMeasurement, type StudioJudgeAnswerNew } from '@nexgile/platform-client'
+import { STUDIO_JUDGE_LIMITS as L, STUDIO_RUNTIME_LIMITS, StudioJudge, StudioJudgeAnswers, StudioJudgeMeasurement, type StudioJudgeAnswerNew } from '@nexgile/platform-client'
 import { closePackageReading } from '../../reading/index.ts'
 import { REAL_AREA, TEST_AREA, type MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
 import { watchRuntimes } from '../../runtimes/jobs.ts'
@@ -346,6 +346,41 @@ describe('measuring', () => {
     await j.ok(A.owner, 'DELETE', `/projects/${other}`, undefined, 204)
     expect((await j.answers(judge.id)).measurement).toMatchObject({ state: 'done' })
   })
+})
+
+test('a project that is shut to somebody: they see that the judge is being measured, not where, and the version that the project has is kept', async () => {
+  const { judge } = await j.judge({ ...POLITE, title: 'Polite in secret' })
+  const { answers: [one] } = await j.add(judge.id, [letter('One')])
+  await j.mark(judge.id, one!.id, 1)
+  const secret = await j.project()
+  await j.use(secret, { name: judge.name })
+  await j.ok(A.editor, 'PUT', `/projects/${secret}/access`, { access: 'people', was: 'everyone' })
+  expect([(await j.get(judge.id)).uses, (await j.inList(judge.id)).projects]).toEqual([[], 0])
+  expect(StudioJudge.parse(await j.ok(A.editor, 'GET', `/judges/${judge.id}`)).uses.map((use) => use.project.id)).toEqual([secret])
+
+  const { id } = await j.measure(secret, judge.id, runtime)
+  // the viewer and the admin see the state, and no project
+  expect((await j.answers(judge.id)).measurement).toMatchObject({ id, state: 'waiting', projectId: null })
+  expect(StudioJudgeAnswers.parse(await j.ok(A.editor, 'GET', `/judges/${judge.id}/answers`)).measurement).toMatchObject({ id, projectId: secret })
+  expect((await j.refused(A.admin, 'POST', `/projects/${project}/judges/${judge.id}/measure`, { version: 1, runtimeId: runtime.id, area: TEST_AREA.id }, 409, 'conflict')).details).toEqual({ reason: 'measuring' })
+  await j.refused(A.admin, 'POST', `/projects/${secret}/judges/${judge.id}/measure/${id}/stop`, {}, 404, 'not_found')
+  await j.refused(A.admin, 'POST', `/projects/${project}/judges/${judge.id}/measure/${id}/stop`, {}, 404, 'not_found')
+  await answer(await j.taken(runtime), () => [1])
+  expect((await j.answers(judge.id)).measurement).toMatchObject({ id, state: 'done', projectId: null, compared: 1, agreed: 1 })
+
+  // after more versions than are kept, the one of the shut project is still there, whoever writes
+  await j.m.w.t.admin`update studio_judge_versions set version = 1 where judge_id = ${judge.id}`
+  await j.m.w.t.admin`insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_at)
+    select org_id, judge_id, n, title, about, file, counts_as, least, most, good_from, 'one of many', written_at from studio_judge_versions, generate_series(2, ${L.versions + 5}) n where judge_id = ${judge.id}`
+  await j.m.w.t.admin`update studio_judges set version = ${L.versions + 5} where id = ${judge.id}`
+  await j.write(judge.id, { ...POLITE, title: 'Polite in secret', question: 'Is it polite to everybody?' }, L.versions + 5, A.admin)
+  const kept = (await j.get(judge.id)).versions.map(({ version }) => version)
+  expect([kept.at(-1), kept.at(-2), kept.length]).toEqual([1, 7, L.versions + 1])
+
+  // whoever deletes the judge ends what waits for it, also there
+  await j.measure(secret, judge.id, runtime)
+  await j.ok(A.admin, 'DELETE', `/judges/${judge.id}`, undefined, 204)
+  expect(await j.m.w.t.admin`select count(*)::int as n from studio_runtime_orders where project_id = ${secret} and state in ('waiting', 'taken')`).toEqual([{ n: 0 }])
 })
 
 test('the numbers of the page are those of the judges', () => {

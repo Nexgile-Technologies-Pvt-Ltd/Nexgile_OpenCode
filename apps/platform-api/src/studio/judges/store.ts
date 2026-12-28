@@ -1,5 +1,5 @@
 /** The library of judges in the database (QUA-1; migration 0451_studio_judges.sql says what the rows mean). Rules are in the files beside this one. Every function runs in the caller's organisation transaction. */
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import type { StudioJudgeAgreement, StudioJudgeCounts, StudioJudgeUse, StudioJudgeVersion } from '@nexgile/platform-client'
 import { person } from '../projects/store.ts'
 
@@ -84,7 +84,8 @@ export async function addVersion(tx: OrgTx, id: string, name: string, v: NewVers
   await insertVersion(tx, id, v)
   await tx.named('studio.judges.advance')`update studio_judges set version = ${v.version} where org_id = ${tx.orgId} and id = ${id}`
   if (v.version <= keep) return
-  const used = (await inProjects(tx, name)).map(({ version }) => version)
+  // a project that is shut to the person has its version too
+  const used = (await forNobody(tx, () => inProjects(tx, name))).map(({ version }) => version)
   await tx.named('studio.judges.forget')`
     delete from studio_judge_versions where org_id = ${tx.orgId} and judge_id = ${id} and version <= ${v.version - keep} and version <> all(${`{${used.join(',')}}`}::int[])`
 }
@@ -242,26 +243,37 @@ export interface MeasurementRow {
 }
 
 const MEASUREMENT = (tx: OrgTx) => tx.fragment`
-  m.id, m.version, m.project_id as "projectId", m.runtime, m.area, m.times, m.answers, m.created_by as "createdBy", u.display_name as "createdByName", m.created_at as "createdAt", m.state, m.message, m.ended_at as "endedAt",
-  m.model, m.cost_usd::text as "costUsd", m.results, m.compared, m.agreed, o.state as "order", o.failed as "orderFailed", o.ended_at as "orderEndedAt"
-  from studio_judge_measurements m left join users u on u.id = m.created_by left join studio_runtime_orders o on o.org_id = m.org_id and o.id = m.id`
+  m.id, m.version, (select p.id from studio_projects p where p.org_id = m.org_id and p.id = m.project_id) as "projectId", m.runtime, m.area, m.times, m.answers, m.created_by as "createdBy", u.display_name as "createdByName", m.created_at as "createdAt", m.state, m.message, m.ended_at as "endedAt",
+  m.model, m.cost_usd::text as "costUsd", m.results, m.compared, m.agreed
+  from studio_judge_measurements m left join users u on u.id = m.created_by`
+
+type Ended = 'order' | 'orderFailed' | 'orderEndedAt'
+/** With what became of its order. The judge belongs to the whole organisation, so the order is read also when its project is shut to the person. */
+async function withOrder<T extends Omit<MeasurementRow, Ended>>(tx: OrgTx, row: T | undefined): Promise<(T & Pick<MeasurementRow, Ended>) | null> {
+  if (!row) return null
+  const none = { order: null, orderFailed: null, orderEndedAt: null }
+  if (row.state !== null) return { ...row, ...none }
+  const [order] = await forNobody(tx, () => tx.named('studio.judges.order')<Pick<MeasurementRow, Ended>>`
+    select state as "order", failed as "orderFailed", ended_at as "orderEndedAt" from studio_runtime_orders where org_id = ${tx.orgId} and id = ${row.id}`)
+  return { ...row, ...(order ?? none) }
+}
 
 /** The last one of this version that `having` asks for. */
 export async function lastMeasurement(tx: OrgTx, of: Of, version: number, having: 'any' | 'results' = 'any'): Promise<MeasurementRow | null> {
-  const [row] = await tx.named('studio.judges.last_measurement')<MeasurementRow>`
+  const [row] = await tx.named('studio.judges.last_measurement')<Omit<MeasurementRow, Ended>>`
     select ${MEASUREMENT(tx)} where m.org_id = ${tx.orgId} and ${ofThis(tx, of)} and m.version = ${version} and (${having === 'any'} or m.results is not null) order by m.id desc limit 1`
-  return row ?? null
+  return withOrder(tx, row)
 }
 
 export async function findMeasurement(tx: OrgTx, id: string): Promise<(MeasurementRow & Of) | null> {
-  const [row] = await tx.named('studio.judges.measurement')<MeasurementRow & Of>`select m.judge_id as "judgeId", m.ready, ${MEASUREMENT(tx)} where m.org_id = ${tx.orgId} and m.id = ${id}`
-  return row ?? null
+  const [row] = await tx.named('studio.judges.measurement')<Omit<MeasurementRow, Ended> & Of>`select m.judge_id as "judgeId", m.ready, ${MEASUREMENT(tx)} where m.org_id = ${tx.orgId} and m.id = ${id}`
+  return withOrder(tx, row)
 }
 
-/** Those whose order is open, in whatever version and project. */
+/** Those whose order is open, in whatever version and project, also in one that is shut to the person. */
 export async function openMeasurements(tx: OrgTx, of: Of): Promise<string[]> {
-  const rows = await tx.named('studio.judges.open_measurements')<{ id: string }>`
-    select m.id from studio_judge_measurements m join studio_runtime_orders o on o.org_id = m.org_id and o.id = m.id where m.org_id = ${tx.orgId} and ${ofThis(tx, of)} and o.state in ('waiting', 'taken')`
+  const rows = await forNobody(tx, () => tx.named('studio.judges.open_measurements')<{ id: string }>`
+    select m.id from studio_judge_measurements m join studio_runtime_orders o on o.org_id = m.org_id and o.id = m.id where m.org_id = ${tx.orgId} and ${ofThis(tx, of)} and o.state in ('waiting', 'taken')`)
   return rows.map(({ id }) => id)
 }
 

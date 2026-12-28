@@ -1,6 +1,6 @@
 /** Where a judge can be measured, and how the last measurement of it is (QUA-1). `measure.ts` starts and ends one. */
 import { STUDIO_LINK_TAKEN_AS } from '@nexgile/agent-spec/studio-link'
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_RELEASE_LIMITS, STUDIO_RUNTIME_LIMITS, type StudioJudgeMeasurement, type StudioJudgePlace } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import type { DecryptForOrg } from '../../notifications/email-data.ts'
@@ -33,7 +33,7 @@ const isSteady = (results: ReadonlyArray<number | null>): boolean => [...Map.gro
 export async function measurementJson(env: { decryptForOrg: DecryptForOrg }, tx: OrgTx, m: db.MeasurementRow): Promise<StudioJudgeMeasurement> {
   const state = m.state ?? (m.order === 'waiting' ? 'waiting' : m.order === 'taken' ? 'running' : m.order === 'stopped' ? 'stopped' : 'failed')
   // the order ended without a word of the Runtime, or is gone: then its row says it
-  const answer = m.state === null && state === 'failed' ? (await readOrder(env.decryptForOrg, tx, m.id))?.answer : null
+  const answer = m.state === null && state === 'failed' ? (await forNobody(tx, () => readOrder(env.decryptForOrg, tx, m.id)))?.answer : null
   const all = Object.values(m.results ?? {})
   return {
     id: m.id, version: m.version, projectId: m.projectId, runtime: m.runtime, area: m.area, model: m.model, startedBy: person(m.createdBy, m.createdByName), startedAt: m.createdAt.toISOString(),

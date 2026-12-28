@@ -317,8 +317,8 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
     columns: ['org_id', 'id', 'judge_id', 'ready', 'version', 'project_id', 'runtime', 'area', 'times', 'answers', 'created_by', 'created_at', 'state', 'message', 'ended_at', 'model', 'cost_usd', 'results', 'compared', 'agreed'],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_judge_measurements')<Row>`
-      select org_id, id, judge_id, ready, version, project_id, runtime, area, times, answers, created_by, created_at, state, message, ended_at, model, trim_scale(cost_usd)::text as cost_usd, results, compared, agreed
-      from studio_judge_measurements where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+      select org_id, id, judge_id, ready, version, (select p.id from studio_projects p where p.org_id = m.org_id and p.id = m.project_id) as project_id, runtime, area, times, answers, created_by, created_at, state, message, ended_at, model, trim_scale(cost_usd)::text as cost_usd, results, compared, agreed
+      from studio_judge_measurements m where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_text_uses: {
     columns: ['org_id', 'project_id', 'text_id', 'version', 'at'],

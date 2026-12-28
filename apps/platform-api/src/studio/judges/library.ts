@@ -12,7 +12,7 @@
 import { idFrom } from '@nexgile/agent-spec/edit'
 import { READY } from '@nexgile/agent-spec/judges'
 import { READY_JUDGES, type PackageJudge } from '@nexgile/agent-spec/schema'
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_JUDGE_LIMITS as L, type StudioJudge, type StudioJudgeAt, type StudioJudgeInfo, type StudioJudgeList, type StudioJudgeNew, type StudioJudgeWrite } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
@@ -146,7 +146,7 @@ export async function deleteJudge(env: StudioEnv, tx: OrgTx, by: Writer, id: str
   if (!(await db.lockJudge(tx, id, 'change'))) throw noJudge()
   const { judge } = await getJudge(tx, id)
   // nobody waits for what a Runtime asks it now
-  for (const open of await db.openMeasurements(tx, ofId(id))) await stopOrder(env, tx, by, open)
+  for (const open of await db.openMeasurements(tx, ofId(id))) await forNobody(tx, () => stopOrder(env, tx, by, open))
   await db.deleteJudge(tx, id)
   await record(env, tx, by, 'studio.judge.deleted', id, { projects: judge.projects })
 }

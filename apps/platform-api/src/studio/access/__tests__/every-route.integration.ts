@@ -23,10 +23,11 @@ setDefaultTimeout(900_000)
 const NEEDS: Record<StudioProjectRight, string> = {
   look: `
     access.get projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare store.origin texts.ofProject git.get
-    map.list map.reviewers map.get map.history map.source tests.get tests.files tests.cases tries.list tries.look tries.input releases.page releases.list releases.get releases.file`,
+    map.list map.reviewers map.get map.history map.source tests.get tests.files tests.cases judges.ofProject tries.list tries.look tries.input releases.page releases.list releases.get releases.file`,
   change: `
     projects.update versions.save versions.restore store.take texts.take git.look git.decide map.drafts map.compare map.serviceFile map.checks documents.read
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
+    judges.use judges.measure judges.stop
     tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop releases.ask releases.withdraw releases.addReport releases.runTests releases.stopTests`,
   release: `
     map.settings map.decide map.approve tests.updateSet tests.deleteSet tests.decide tests.lock releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack`,
@@ -41,6 +42,7 @@ const FINDS = 'studio.access.shut'
 const OF_THE_ORGANISATION = idsOf(`
   access.shut access.letIn access.settings access.updateSettings groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove
   home.get projects.list projects.create agents.list progress.list texts.list texts.create texts.get texts.write texts.version texts.delete
+  judges.list judges.create judges.get judges.write judges.version judges.delete judges.answers judges.addAnswers judges.answer judges.mark judges.deleteAnswer
   store.list store.putIn store.use store.delete store.withdraw store.bringBack store.compare store.package store.decide store.takeBack
   registry.list registry.csv registry.agent registry.note registry.makeFolder registry.renameFolder registry.deleteFolder registry.addOutside registry.outside registry.changeOutside registry.deleteOutside
   registry.readCard registry.views registry.keepView registry.deleteView registry.settings
