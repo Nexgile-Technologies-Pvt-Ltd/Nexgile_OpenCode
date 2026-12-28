@@ -4281,6 +4281,23 @@ function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Reco
   }
 }
 
+/** QUA-3: a test that a Runtime of A proposed for a project of A. */
+function studioCaseTestFixture({ ofOne = true }: { ofOne?: boolean } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const id = Bun.randomUUIDv7()
+      const title = `a-secret-case-${++n}`
+      const test = `id: ${title}\ntitle: ${title}\nworkflow: refund\nexpect: { result: "a secret result of A" }\n`
+      await ctx.world.t.admin`
+        insert into studio_case_tests (org_id, id, project_id, runtime, package, version, digest, title, test, came_at)
+        values (${A(ctx)}, ${id}, ${p.projectId}, 'A secret Runtime of A', 'a-secret-package', '1.0.0', ${'5e'.repeat(32)}, ${title}, ${test}, now())`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(ofOne && { proposalId: id }) } })
+      return { input: make(A(ctx)), ids: [...p.ids, id, title, 'A secret Runtime of A', 'a-secret-package', 'a secret result of A'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** STU-3: a document that A's owner gave to the assistant and that waits for a message. */
 function studioDocumentFixture(): IsolationFixture {
   return {
@@ -4818,6 +4835,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'studioLink.agents': {
     exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/runtimes/__tests__/runtimes.integration.ts)',
+  },
+  'studioLink.cases': {
+    exempt: 'signed with the key of one Runtime, and kept in a project of its organisation alone (src/studio/case-tests/__tests__/case-tests.integration.ts)',
   },
   'studioLink.release': {
     exempt: "signed with the key of one Runtime; a release of another organisation is a 404 (src/studio/runtimes/__tests__/runtimes.integration.ts)",
@@ -7265,6 +7285,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.tests.cases': studioTestsFixture({ ofSet: true }),
   'studio.tests.decide': studioTestsFixture({ ofCase: true, body: { revision: 1, who: 'nobody' } }),
   'studio.tests.lock': studioTestsFixture({ ofSet: true, body: { share: 10 } }),
+  'studio.caseTests.list': studioCaseTestFixture({ ofOne: false }),
+  'studio.caseTests.get': studioCaseTestFixture(),
+  'studio.caseTests.take': studioCaseTestFixture(),
+  'studio.caseTests.decline': studioCaseTestFixture(),
   'studio.releases.page': studioReleaseFixture(),
   'studio.releases.list': studioReleaseFixture(),
   'studio.releases.ask': studioReleaseFixture({ body: { version: 2, words: 'By B' } }),

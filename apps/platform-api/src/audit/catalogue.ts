@@ -6965,6 +6965,25 @@ export const AUDIT_ACTIONS = {
     description: 'A person took all locked cases of a project as tests.',
     sample: { cases: 60 },
   },
+  // QUA-3: tests out of real cases. No row holds a word of one, its title included
+  'studio.case_test.came': {
+    targetType: 'studio_project',
+    details: z.strictObject({ proposalId: Uuid, runtimeId: Uuid, version: z.string().max(200) }),
+    description: 'A Runtime proposed a test out of a real case, to which two of its people agreed. `version`: the release with which the case ran.',
+    sample: { proposalId: '01a2273d-97a2-7000-9e62-918f72541c97', runtimeId: '01a2273d-97a2-7000-9e62-918f72541c98', version: '1.4.0' },
+  },
+  'studio.case_test.taken': {
+    targetType: 'studio_project',
+    details: z.strictObject({ proposalId: Uuid, version: Count }),
+    description: 'A person took a test out of a real case over into the project. `version`: the version of the project that has it.',
+    sample: { proposalId: '01a2273d-97a2-7000-9e62-918f72541c97', version: 13 },
+  },
+  'studio.case_test.declined': {
+    targetType: 'studio_project',
+    details: z.strictObject({ proposalId: Uuid }),
+    description: 'A person declined a test out of a real case. It can still be taken over.',
+    sample: { proposalId: '01a2273d-97a2-7000-9e62-918f72541c97' },
+  },
   // STU-8: releases. No row holds what somebody wrote, a file or a key: a key is its public id alone.
   'studio.release.asked': {
     targetType: 'studio_project',

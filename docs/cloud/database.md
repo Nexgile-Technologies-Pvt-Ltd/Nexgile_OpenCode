@@ -1976,6 +1976,9 @@ The base tables:
   from the one before; ids and counts, never a rule's words. `file_ids` has the handbook files that are quoted, and with one of them its files go.
   `old_system_publication_files`: its files (objects of class `old_system_file`), for 30 days. Both go with the system and the project; who asked is set
   to null. `old_systems.names_in_files` says whether files name people. Expand only.
+- `0507_studio_case_tests.sql` (QUA-3, [case tests](../agents/case-tests.md)) adds `studio_case_tests` on the tenant convention, with `project_access`:
+  the tests out of real cases that the connected Runtimes propose for a project, each with its file, the release with which the case ran, and what a
+  person decided about it. The id is the Runtime's own, so that the same one can come twice. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

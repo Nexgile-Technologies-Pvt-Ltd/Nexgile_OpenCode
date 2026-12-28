@@ -14,7 +14,7 @@ setupI18n()
 const { t } = i18n
 
 describe('the address', () => {
-  const NO_JUDGE = { judge: null, file: null, isProject: false }
+  const NO_JUDGE = { judge: null, file: null, isProject: false, proposal: null }
   const search = (place: Parameters<typeof queryOf>[0]) => `?${new URLSearchParams(Object.entries(queryOf(place)).filter((one): one is [string, string] => one[1] !== null))}`
   test('names the set, a page of it and a list, and comes back the same', () => {
     for (const place of [
@@ -31,6 +31,19 @@ describe('the address', () => {
         expect(placeOf(search(place))).toEqual(place)
       }
     }
+  })
+  test('names a test from a real case', () => {
+    for (const proposal of [null, SET]) {
+      const place = { ...NO_JUDGE, set: null, page: 'proposed' as const, list: null, search: '', proposal }
+      expect(placeOf(search(place))).toEqual(place)
+    }
+    // its id, and nothing that somebody typed; and it belongs to its own page
+    const nothing = { set: null, page: null, list: null, search: '', ...NO_JUDGE }
+    expect(placeOf('?page=proposed&proposal=../../versions&judge=new&cases=open')).toEqual({ ...nothing, page: 'proposed' })
+    expect(placeOf(`?page=proposed&proposal=${SET.toUpperCase()}`).proposal).toBe(SET)
+    expect(placeOf(`?page=judges&proposal=${SET}`)).toEqual({ ...nothing, page: 'judges' })
+    expect(placeOf(`?proposal=${SET}`)).toEqual(nothing)
+    expect(placeOf(`?set=${SET}&page=proposed&proposal=${SET}`)).toEqual({ ...nothing, set: SET })
   })
   test('what it cannot say is left out', () => {
     const nothing = { set: null, page: null, list: null, search: '', ...NO_JUDGE }

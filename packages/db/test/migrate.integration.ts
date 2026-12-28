@@ -489,6 +489,7 @@ describe('bun run db:migrate', () => {
       'sso_saml_assertions',
       'storage_usage',
       'studio_access_settings',
+      'studio_case_tests',
       'studio_chat_documents',
       'studio_chat_messages',
       'studio_chat_readings',

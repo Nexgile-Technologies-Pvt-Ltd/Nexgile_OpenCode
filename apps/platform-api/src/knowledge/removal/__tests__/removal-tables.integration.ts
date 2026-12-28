@@ -116,6 +116,7 @@ const HOLDS_NONE: Record<string, string> = {
   'answers that a person writes or takes over to compare a judge with people, encrypted, and no knowledge file': `studio_judge_answers studio_judge_measurements`,
   'what no agent of the organisation may take in or give out: rules and lists of words that a person writes, encrypted, and no knowledge file': `studio_content_rules`,
   'settled cases that a person takes out of a business system to test an agent with, without personal data, and no knowledge file': `studio_test_sets studio_test_cases`,
+  'tests that a Runtime makes out of its own cases, with made-up data, and no knowledge file': `studio_case_tests`,
   'the releases of agent packages, with the reports of their tests, what people wrote when they approved them, and the keys that sign them': `studio_releases studio_release_files studio_signing_keys studio_test_reports`,
   'code that is probably never used, by the names in the repositories, and names of what production called, from a file that a person sends to the project': `usage_lists unused_code_looks unused_code_kept`,
   'test data that a person makes, or that an owner brings into the tests as files of their own': `test_data_sets test_data_files test_data_tables`,

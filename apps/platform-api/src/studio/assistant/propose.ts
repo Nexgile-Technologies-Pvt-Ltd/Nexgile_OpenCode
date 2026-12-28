@@ -15,6 +15,7 @@ import { checkPackage, WAITS_FOR_A_PERSON, type Finding } from '@nexgile/agent-s
 import { bytesOfDraft, bytesOfWords, unreadableBecause, valueOfFile, wordsOf } from '@nexgile/agent-spec/files'
 import { type Json, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import { STUDIO_ASSISTANT_LIMITS as L, type StudioFinding } from '@nexgile/platform-client'
+import { findingJson } from '../reading/finding.ts'
 import type { Texts } from '../reading/tasks.ts'
 
 /** Files by their path. Null: the file is deleted. */
@@ -177,6 +178,3 @@ export function checkDraft(files: Texts): DraftCheck {
     waiting: [...new Set(waiting.map(({ file }) => file))].sort(),
   }
 }
-
-const cut = (text: string): string => (text.length > L.findingChars ? `${text.slice(0, L.findingChars - 1)}…` : text)
-const findingJson = ({ code, severity, file, line, path, message, fix }: Finding): StudioFinding => ({ code, severity, file, ...(line !== undefined && { line }), path: [...path], message: cut(message), fix: cut(fix) })

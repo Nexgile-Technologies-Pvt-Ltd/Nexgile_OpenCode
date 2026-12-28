@@ -87,11 +87,12 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     enforcedIn: 'studio/content-rules/for-runtimes.ts (what a connected Runtime hears)',
   },
   qua: {
-    about: 'Quality: judges, marks and samples, before and after a release.',
+    about: 'Quality: judges, marks and samples, before and after a release. While it is off, no Runtime can propose a test out of a real case either: it keeps them, and sends them later.',
     routes: [
       'studio.judges.list', 'studio.judges.create', 'studio.judges.get', 'studio.judges.write', 'studio.judges.version', 'studio.judges.delete',
       'studio.judges.answers', 'studio.judges.addAnswers', 'studio.judges.answer', 'studio.judges.mark', 'studio.judges.deleteAnswer',
       'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.measure', 'studio.judges.stop',
+      'studio.caseTests.list', 'studio.caseTests.get', 'studio.caseTests.take', 'studio.caseTests.decline',
     ],
   },
   obs: { about: 'Operations: what agents do and cost, and who hears when something is wrong.', routes: [] },

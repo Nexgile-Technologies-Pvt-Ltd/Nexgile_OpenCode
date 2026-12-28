@@ -239,6 +239,7 @@ run `studio leave` in the copy.
 | `POST /api/v1/studio-link/ask` | how the Runtime is; answers with orders, the newest list of releases and the rules of the units, after 25 seconds when there is nothing new |
 | `POST /api/v1/studio-link/numbers` | the numbers of the last days. They take the place of those that were told before. Answers with `leftOut` when a day has more lines than Studio keeps |
 | `POST /api/v1/studio-link/agents` | the numbers of the agents of the last days, and of each area the whole list of its agents: when each worked last, and whether it answers. A list takes the place of the one before. It is told when it changed, and every 6 hours. A Studio that does not know the request answers 404, and is asked again after an hour |
+| `POST /api/v1/studio-link/cases` | a [test from a real case](case-tests.md) that two people agreed to, for the project of its package. Answers with `problem`: null when Studio has it, else `package_unknown`, `full` or `not_usable`. The same one again changes nothing |
 | `GET /api/v1/studio-link/releases/:digest` | the file of a release |
 | `GET /api/v1/studio-link/content-rules/:digest` | the signed file of a version of the content rules |
 | `GET /api/v1/studio-link/orders/:orderId/package` | the draft of an order |

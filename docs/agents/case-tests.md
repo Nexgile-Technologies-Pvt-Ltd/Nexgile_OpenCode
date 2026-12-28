@@ -18,6 +18,7 @@ It needs the part `quality` in the [`features`](runtime.md) of the area, a Runti
 
 - **The same value gets the same made-up one**, in every field, every text and every answer of a system, also in another spelling. So a rule that compares the customer with the payer still does.
 - **Amounts stay**, because the decision hangs on them.
+- **A telephone number** counts here also where nothing says that it is one: `0170 5551234`.
 - **What nobody can find by its form**, such as "the man with the red van", a person has to see. Whoever makes the test marks it, and it is replaced everywhere. When it asks for the second look, the Runtime looks through the whole text once more, and what still has the form of data of a person holds it back.
 - **A file** comes as its text. One whose text nobody could read has its name alone, and the page says so.
 
@@ -44,6 +45,23 @@ Studio is away: it waits, and goes once when Studio is there. An answer that got
 | `full` | Very many proposals wait there. Somebody has to look at them |
 
 Until Studio has it, everybody who may make a test can take it back. After that it is Studio's: there it can be declined or deleted.
+
+## In Studio
+
+The project of the package has a section **Tests from real cases** on its page [Tests](test-sets.md), which says how many wait. It shows the made-up test alone: Studio never gets the real case, nor who asked and who agreed.
+
+- **Which project it is.** The one that made the release with which the case ran, by the digest of the release. A release that was not made here goes to the project whose package has this name. A Runtime of a [unit](units.md) reaches the projects of that unit and those of the whole organisation, and no other.
+- **One of them** shows the Runtime and the release, the file, and what does not fit in the newest version of the project: a workflow may have another name by now, or a field that is gone. That keeps nobody from taking it over: it is repaired in the project, as every other file.
+- **Take over** saves a new version of the project with the test in `tests/`, under its own name or the next free one. From then on it runs with all others: at a [draft](try-a-draft.md), and before each release. It fails until the project does what should have happened. Whoever took it over counts as somebody who wrote this version, so somebody else [approves the release](releases.md).
+- **Decline** keeps it out of the project. It stays in the list of the decided ones and can still be taken over.
+- Two people at once: the first decision holds, and the second person reads who decided. A press whose answer got lost can be repeated: nothing is taken over twice.
+
+| Who | |
+| --- | --- |
+| Whoever may see the project | Reads the proposals |
+| Whoever may change the package | Takes over and declines |
+
+200 can wait in a project. When there are more, the Runtime keeps them and sends them when some are decided. The last 500 decided ones stay in the list. Both decisions and each arrival are in the [audit log](../cloud/audit-log.md), without a word of the test. The page stands behind the switch `studio.gaps.qua`; while it is off, a Runtime hears `studio_too_old`, and its tests wait.
 
 ## In the Console
 
@@ -100,4 +118,4 @@ Each change names the `revision` that the person has seen. When somebody else wa
 
 ## For developers
 
-`packages/agent-runtime/src/case-tests`: `seen.ts` reads the run with everything that belongs to its case, `build.ts` makes the test of it, `replace.ts` replaces, `desk.ts` is the way from the draft to Studio. `apps/agent-runtime/src/routes/case-tests.ts` has the routes, and `apps/agent-console/src/case-tests` the pages. The message to Studio is `StudioLinkCase` in `packages/agent-spec/src/studio-link`.
+`packages/agent-runtime/src/case-tests`: `seen.ts` reads the run with everything that belongs to its case, `build.ts` makes the test of it, `replace.ts` replaces, `desk.ts` is the way from the draft to Studio. `apps/agent-runtime/src/routes/case-tests.ts` has the routes, and `apps/agent-console/src/case-tests` the pages. The message to Studio is `StudioLinkCase` in `packages/agent-spec/src/studio-link`. In Studio `apps/platform-api/src/studio/case-tests` takes it, and `apps/web/src/studio/proposed` is the page.

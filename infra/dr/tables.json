@@ -1323,6 +1323,9 @@
   "studio_files": {
     "optional": true
   },
+  "studio_case_tests": {
+    "optional": true
+  },
   "studio_chat_documents": {
     "optional": true
   },

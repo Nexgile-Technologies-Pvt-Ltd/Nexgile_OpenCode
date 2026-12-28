@@ -4,17 +4,20 @@
  *
  * A draft can have files that nobody can read. They count as not there.
  */
-import { bytesOfWords, type OpenPackage, type PackageModel, readPackage, wordsOf as wordsOfFile, writePackage } from '@nexgile/agent-spec/files'
+import { checkPackage } from '@nexgile/agent-spec/check'
+import { idFrom } from '@nexgile/agent-spec/edit'
+import { bytesOfDraft, bytesOfWords, type OpenPackage, type PackageModel, readPackage, valueOfFile, wordsOf as wordsOfFile, writePackage } from '@nexgile/agent-spec/files'
 import { costOfEach, plannedJudges } from '@nexgile/agent-spec/judges'
 import {
   checkReading, dayOfTest, fieldPlaces, guessWriting, isChangedByHand, oldTests, PastReadingSchema, proposeReading, readPastCases, readPastFile, remakeTests, ruleRunner, testedOf, testOfPastCase, untouched, withRemade,
   type CharacterSet, type PastCase, type PastFile, type PastReading, type PersonalFinder, type RuleRun, type Separator, type Unusable,
 } from '@nexgile/agent-spec/make-tests'
 import { teamsOf } from '@nexgile/agent-spec/one-agent'
-import { checkData, type AgentPackage, type PackageJudge, type PackageTest } from '@nexgile/agent-spec/schema'
+import { checkData, filePath, partOfPath, TestSchema, type AgentPackage, type PackageJudge, type PackageTest } from '@nexgile/agent-spec/schema'
 import { readReport, START_RULES } from '@nexgile/agent-spec/test-report'
-import { STUDIO_TESTS_LIMITS as L, type StudioPastLooked, type StudioPastSample, type StudioTested, type StudioTestResults, type StudioTests, type StudioTestsMade } from '@nexgile/platform-client'
+import { STUDIO_CASE_TEST_LIMITS, STUDIO_TESTS_LIMITS as L, type StudioCaseTest, type StudioPastLooked, type StudioPastSample, type StudioTested, type StudioTestResults, type StudioTests, type StudioTestsMade } from '@nexgile/platform-client'
 import { findInText } from '@nexgile/shared/personal-data'
+import { findingJson } from '../reading/finding.ts'
 
 export type Texts = Array<[path: string, content: string]>
 type Fields = Record<string, unknown>
@@ -41,6 +44,10 @@ export type TestsTask =
   | { task: 'make'; files: Texts }
   /** The judges of a project, and what they are going to judge when its tests run for a release (QUA-1). `report`: the last one of the project. */
   | { task: 'judging'; files: Texts; locked: Fields[]; report: Uint8Array | null; hasActive: boolean }
+  /** Whether this is a test that a package can have: one that a Runtime made out of a real case (QUA-3). */
+  | { task: 'read_case'; test: string }
+  /** The same test as a file of this package, and what the check says about it there. */
+  | { task: 'place_case'; files: Texts; test: string }
   /** Cases as tests of the package. */
   | { task: 'tests'; files: Texts; sets: Array<{ tests: StudioTested; cases: ReadyCase[] }> }
 
@@ -79,6 +86,11 @@ export interface MadeFiles {
   made: Omit<StudioTestsMade, 'version' | 'saved'>
 }
 
+export interface PlacedCase {
+  file: StudioCaseTest['file']
+  problems: NonNullable<StudioCaseTest['problems']>
+}
+
 export interface Judging {
   judges: Array<{ name: string; /** Null: nobody can read the file. */ file: PackageJudge | null; /** Tests that name it. */ tests: number }>
   tests: number
@@ -100,7 +112,11 @@ export type TestsResult<T extends TestsTask> = T extends { task: 'overview' }
           ? MadeFiles | { unreadable: string[] }
           : T extends { task: 'judging' }
             ? Judging
-            : { tests: PackageTest[] }
+            : T extends { task: 'read_case' }
+              ? { title: string } | null
+              : T extends { task: 'place_case' }
+                ? PlacedCase
+                : { tests: PackageTest[] }
 
 const find: PersonalFinder = (text) => findInText(text)
 const encoder = new TextEncoder()
@@ -125,6 +141,10 @@ export async function runTestsTask(task: TestsTask): Promise<unknown> {
       return make(task.files)
     case 'judging':
       return judging(task)
+    case 'read_case':
+      return readCase(task.test)
+    case 'place_case':
+      return placeCase(task)
     case 'tests': {
       const { pkg } = open(task.files)
       return { tests: task.sets.flatMap(({ tests, cases }) => cases.flatMap((one) => testOf(pkg, tests, one) ?? [])) }
@@ -347,4 +367,24 @@ async function make(files: Texts): Promise<MadeFiles | { unreadable: string[] }>
       notes: remade.made.map(({ entry, title, tests, notes }) => ({ entry, title, tests: tests.length, notes })),
     },
   }
+}
+
+// ── a test out of a real case ────────────────────────────────────────────────
+
+function readCase(test: string): { title: string } | null {
+  const { success, data } = TestSchema.safeParse(valueOfFile(filePath('tests', 'case'), bytesOfWords(test)))
+  return success ? { title: data.title } : null
+}
+
+/** Under its own name, or under the next one that no file has. */
+function placeCase({ files, test }: Extract<TestsTask, { task: 'place_case' }>): PlacedCase {
+  const value = valueOfFile(filePath('tests', 'case'), bytesOfWords(test)) as PackageTest
+  const taken = new Set(files.flatMap(([path]) => (path.startsWith('tests/') ? [partOfPath(path)?.id ?? ''] : [])))
+  const id = taken.has(value.id) ? idFrom(value.id, 'case', taken) : value.id
+  const path = filePath('tests', id)
+  // the name stands in the file too
+  const content = id === value.id ? test : wordsOfFile(bytesOfDraft(path, { ...value, id }, bytesOfWords(test)))
+  const { findings } = checkPackage(new Map([...files, [path, content] as const].map(([name, text]) => [name, bytesOfWords(text)])), { most: Infinity })
+  const own = findings.filter(({ file }) => file === path)
+  return { file: { path, content }, problems: { all: own.length, first: own.slice(0, STUDIO_CASE_TEST_LIMITS.problems).map(findingJson) } }
 }

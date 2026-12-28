@@ -91,6 +91,7 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   const set = Bun.randomUUIDv7()
   await s`insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, secret) values (${set}, ${org}, ${id}, 'Cases', 'rule', 'refund', ${sum})`
   await s`insert into studio_test_cases (org_id, project_id, set_id, case_id, state, input, said) select ${org}, ${id}, ${set}, lpad(to_hex(i), 16, '0'), 'left_out', '{}', '[]' from generate_series(1, ${n('studio_test_cases')}::int) i`
+  await s`insert into studio_case_tests (org_id, id, project_id, runtime, package, version, digest, title, test, came_at) select ${org}, gen_random_uuid(), ${id}, 'Finance', 'refund', '1.0.0', ${sum}, 'x', 'x', ${at} from generate_series(1, ${n('studio_case_tests')}::int) i`
 
   await s`insert into studio_chats (id, org_id, project_id, user_id, title) select gen_random_uuid(), ${org}, ${id}, ${owner}, 'chat ' || i from generate_series(1, ${n('studio_chats')}::int) i`
   const chat = s`from (select id, row_number() over (order by title, id) as i from studio_chats where project_id = ${id}) c`
