@@ -1107,6 +1107,19 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => judge.getByRole('button', { name: 'Test', exact: true }), shows: () => expect(judge.getByRole('listitem')).toContainText('tools work'), count: async () => ((await saved()).models[0].test === null ? 0 : 1) }
     },
   },
+  'the test of a model of a search': {
+    route: 'models.test_search',
+    hears: /^The test is over: 1 of 1 is good\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'papyrus', 'models', ['operator'])
+      const card = main(page).getByRole('region', { name: 'Role “embedding”' })
+      await settled(page)
+      const at_ = async (): Promise<string> => (await get('models')).roles.find((one: any) => one.role === 'embedding').models[0].test?.at ?? ''
+      const before = await at_()
+      return { page, button: () => card.getByRole('button', { name: 'Test', exact: true }), shows: () => expect(card.getByRole('listitem')).toContainText(/\d s, works/), count: async () => ((await at_()) === before ? 0 : 1) }
+    },
+  },
   'the models of a role': {
     route: 'settings.set',
     hears: /^Saved\./,

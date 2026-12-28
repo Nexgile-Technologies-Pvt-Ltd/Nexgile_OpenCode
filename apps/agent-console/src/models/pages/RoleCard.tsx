@@ -85,7 +85,7 @@ export function RoleCard({ area, me, role, connections, timeZone, hasMainList, k
   useHeard(() => (edit ? t('models.unsaved') : ''))
 
   const lines = linesOf(draft, role, tests, running)
-  const mayTest = maySee({ needs: 'models.test' }, area.roles) && role.writes && lines.length > 0
+  const mayTest = maySee({ needs: role.writes ? 'models.test' : 'models.test_search' }, area.roles) && lines.length > 0
   const keys = draft.models.map((one) => testKey({ ...one, ...draft.values }))
   const test = async (): Promise<void> => {
     setProblem(null)
@@ -95,7 +95,9 @@ export function RoleCard({ area, me, role, connections, timeZone, hasMainList, k
     const answers = await Promise.all(
       keys.map(async (key, index): Promise<Test | null> => {
         try {
-          const { state, test } = await client('models.test', { params: { area: area.id }, body: testOf(draft, index) }, { timeoutMs: 30_000 })
+          const { state, test } = role.writes
+            ? await client('models.test', { params: { area: area.id }, body: testOf(draft, index) }, { timeoutMs: 30_000 })
+            : await client('models.test_search', { params: { area: area.id, role: role.role as 'embedding' } }, { timeoutMs: 30_000 })
           if (state === 'running') trouble ??= 'long'
           if (test && isThere.current) setTests((before) => new Map(before).set(key, test))
           return test
@@ -156,7 +158,7 @@ export function RoleCard({ area, me, role, connections, timeZone, hasMainList, k
       {lines.length === 0 ? (
         <p className="px-4 pb-4 text-label">{t(role.agents > 0 ? 'models.none.asked' : 'models.none')}</p>
       ) : (
-        <ModelRows area={area.id} lines={lines} draft={draft} connections={connections} timeZone={timeZone} isOpen={isOpen} hasList={role.role !== 'reserve'} change={change} of={role.role} />
+        <ModelRows area={area.id} lines={lines} draft={draft} connections={connections} timeZone={timeZone} isOpen={isOpen} writes={role.writes} hasList={role.role !== 'reserve'} change={change} of={role.role} />
       )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-4 [&>button]:justify-self-start">
         <div role="alert" className="empty:hidden">

@@ -172,7 +172,7 @@ const ALERT_MESSAGE: store.NewAlertMessage = { id: 'message-of-alert', timeId: A
 const ALERT_SECRET = { alert: ALERT.alert, way: 'webhook:1' }
 const WAITS_AFTER_RESTORE: store.RecoveryQuestion = { questionId: 'question', recoveryId: 'recovery', saw: 'not_there', action: 'book-refund' }
 const AWAY_MODEL: store.ModelStateRow = { connection: 'main', model: 'm', reason: 'away', since: at, failures: 1, triedAt: at, nextTryAt: at, message: 'x' }
-const MODEL_TEST: store.ModelTestRow = { what: 'digest', connection: 'main', model: 'm', problem: null, ms: 1, version: null, leftOut: [], costUsd: null, byId: PERSON, at, nextAt: at }
+const MODEL_TEST: store.ModelTestRow = { lines: { tool: { state: 'yes', message: null, ms: 1, at: '2026-12-04T10:00:00.000Z' } }, what: 'digest', connection: 'main', model: 'm', problem: null, ms: 1, version: null, leftOut: [], costUsd: null, byId: PERSON, at, nextAt: at }
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
 const PAGE = { connection: 'handbook', page: 'file/library/1', version: '1.0', title: 'Returns', address: 'https://acme.test/returns', owner: 'support-lead', from: '2027-01-01', until: '2027-12-31', holdsFor: {}, note: null, approvedBy: PERSON, approvedAt: at }
 const ASKS = { requestKey: 'read/1', retries: 0 }
@@ -253,7 +253,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   claimModelTry: { call: (tx) => store.claimModelTry(tx, AWAY_MODEL, at, new Date('2027-01-01')), answer: false },
   failedAgain: { call: (tx) => store.failedAgain(tx, AWAY_MODEL, () => ({ ...AWAY_MODEL, failures: 2 })).then(({ state, isNew }) => [state.failures, isNew]), answer: [2, true] },
   answeredAgain: { call: (tx) => store.answeredAgain(tx, AWAY_MODEL), answer: undefined },
-  putModelTest: { call: (tx) => store.putModelTest(tx, { ...MODEL_TEST, ms: 2 }), answer: undefined },
+  putModelTest: { call: (tx) => store.putModelTest(tx, { ...MODEL_TEST, ms: 2, lines: {} }), answer: { ...MODEL_TEST, ms: 2, lines: {} } },
   listModelTests: { call: (tx) => store.listModelTests(tx), answer: [] },
   claimModelTest: { call: (tx) => store.claimModelTest(tx, MODEL_TEST, { at, until: new Date('2027-01-01'), ifDue: false }), answer: true },
   leaveModelTest: { call: (tx) => store.leaveModelTest(tx, MODEL_TEST.what, new Date('2027-01-01')), answer: undefined },

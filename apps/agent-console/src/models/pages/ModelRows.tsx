@@ -9,6 +9,7 @@ import { type Connection, type Draft, keyOf, moved } from '../draft.ts'
 import { type Line, toneOf } from '../standing.ts'
 import { namesIn, priceText, problemText, secondsIn, whenText, whereOf } from '../words.ts'
 import { EditModel } from './ModelDialog.tsx'
+import { TestLines } from './TestLines.tsx'
 
 const COLUMNS = 'sm:grid sm:grid-cols-[1rem_minmax(0,5fr)_minmax(0,4fr)_minmax(0,5fr)_2.25rem] sm:gap-x-3'
 /** Closer than this it was a click with an unsteady hand. */
@@ -23,12 +24,14 @@ interface RowsProps {
   connections: readonly Connection[]
   timeZone: string
   isOpen: boolean
+  /** It writes texts, and does not make vectors or sort for a search. */
+  writes: boolean
   /** Others can step in for the first one. */
   hasList: boolean
   change(draft: Draft): void
 }
 
-export function ModelRows({ lines, draft, connections, timeZone, isOpen, hasList, change, of }: RowsProps) {
+export function ModelRows({ lines, draft, connections, timeZone, isOpen, writes, hasList, change, of }: RowsProps) {
   const texts = useTexts()
   const { t } = texts
   const { voice } = useConsole()
@@ -111,7 +114,7 @@ export function ModelRows({ lines, draft, connections, timeZone, isOpen, hasList
               </div>
               <Cell name={names[1]}>{whenText(texts, index, one.when)}</Cell>
               <Cell name={names[2]}>
-                <LastTest line={line} index={index} timeZone={timeZone} connection={connections.find(({ name }) => name === one.connection)} />
+                <LastTest line={line} index={index} timeZone={timeZone} writes={writes} connection={connections.find(({ name }) => name === one.connection)} />
               </Cell>
               {isOpen && (
                 <span className="absolute end-0 top-1 sm:static">
@@ -175,7 +178,7 @@ function Name({ line: { one, price }, connection }: { line: Line; connection: Co
   )
 }
 
-function LastTest({ line, index, timeZone, connection }: { line: Line; index: number; timeZone: string; connection: Connection | undefined }) {
+function LastTest({ line, index, timeZone, writes, connection }: { line: Line; index: number; timeZone: string; writes: boolean; connection: Connection | undefined }) {
   const texts = useTexts()
   const { t, language } = texts
   const now = useNow()
@@ -187,7 +190,7 @@ function LastTest({ line, index, timeZone, connection }: { line: Line; index: nu
       ? t(isNext ? 'models.test.never.next' : 'models.test.never')
       : test.problem
         ? `${problemText(texts, test.problem, connection)}${isNext ? ` ${t('models.staysOut')}` : ''}`
-        : t('models.test.good', { time: secondsIn(language, test.ms) })
+        : t(writes ? 'models.test.good' : 'models.test.good.search', { time: secondsIn(language, test.ms) })
   const at = test && Date.parse(test.at)
   const notFor = isNext ? (known?.notFor ?? []) : (known?.notFor ?? []).filter(({ why }) => why === 'labels')
   const [byTests, byLabels] = [notFor.filter(({ why }) => why === 'tests'), notFor.filter(({ why }) => why === 'labels')]
@@ -205,6 +208,7 @@ function LastTest({ line, index, timeZone, connection }: { line: Line; index: nu
           )}
         </span>
       </p>
+      {test !== null && !isTesting && test.lines.length > 0 && <TestLines test={test} timeZone={timeZone} />}
       {known?.notAllowed && <p className="text-label font-medium text-destructive wrap-anywhere">{known.notAllowed.labels.length === 0 ? t('models.notAllowed') : t('models.notAllowed.labels', { labels: namesIn(texts, known.notAllowed.labels), count: known.notAllowed.labels.length })}</p>}
       {staysOut === 'no_price' && <p className={`text-label font-medium${isNext ? '' : ' text-destructive'}`}>{t(isNext ? 'models.noPrice' : 'models.noPrice.first')}</p>}
       {known?.stopped && <p className="text-label font-medium text-destructive wrap-anywhere">{t('models.stopped', { who: visible(known.stopped.by ?? t('shell.somebody')), reason: visible(known.stopped.reason) })}</p>}

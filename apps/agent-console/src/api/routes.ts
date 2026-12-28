@@ -8576,6 +8576,10 @@ export interface ApiRoutes {
             from: "settings" | "list"
           } | null
           contextTokens: number | null
+          sees: {
+            pictures: boolean
+            from: "settings" | "list"
+          } | null
           doesNotTake: Array<"temperature" | "top_p">
           test: {
             problem: {
@@ -8590,6 +8594,13 @@ export interface ApiRoutes {
               id: string
               name: string | null
             } | null
+            lines: Array<{
+              question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+              state: "yes" | "no" | "not_tested"
+              message: string | null
+              ms: number | null
+              at: string
+            }>
           } | null
           isTesting: boolean
           away: {
@@ -8639,6 +8650,13 @@ export interface ApiRoutes {
                 id: string
                 name: string | null
               } | null
+              lines: Array<{
+                question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+                state: "yes" | "no" | "not_tested"
+                message: string | null
+                ms: number | null
+                at: string
+              }>
             } | null
             isTesting: boolean
             stopped: {
@@ -8677,6 +8695,13 @@ export interface ApiRoutes {
                 id: string
                 name: string | null
               } | null
+              lines: Array<{
+                question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+                state: "yes" | "no" | "not_tested"
+                message: string | null
+                ms: number | null
+                at: string
+              }>
             } | null
             isTesting: boolean
             stopped: {
@@ -8715,6 +8740,13 @@ export interface ApiRoutes {
                 id: string
                 name: string | null
               } | null
+              lines: Array<{
+                question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+                state: "yes" | "no" | "not_tested"
+                message: string | null
+                ms: number | null
+                at: string
+              }>
             } | null
             isTesting: boolean
             stopped: {
@@ -8798,7 +8830,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** Tests a model with one small question and a tool, with the connection, the key and the values of the body. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings. */
+  /** Tests a model with three small questions, with the connection, the key and the values of the body: whether it answers, calls a tool, answers in a shape, sends its words while it writes them, and reads a picture. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings. */
   'models.test': {
     params: {
       area: string
@@ -8826,6 +8858,7 @@ export interface ApiRoutes {
       thinking?: "off" | "low" | "medium" | "high"
       temperature?: number
       topP?: number
+      sees?: boolean
     }
     answer: {
       state: "over" | "running"
@@ -8842,6 +8875,46 @@ export interface ApiRoutes {
           id: string
           name: string | null
         } | null
+        lines: Array<{
+          question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+          state: "yes" | "no" | "not_tested"
+          message: string | null
+          ms: number | null
+          at: string
+        }>
+      } | null
+    }
+  }
+  /** Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. No word of a document is in it. */
+  'models.test_search': {
+    params: {
+      area: string
+      role: "embedding" | "search-sorting"
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      state: "over" | "running"
+      test: {
+        problem: {
+          code: string
+          message: string
+        } | null
+        at: string
+        ms: number
+        version: string | null
+        costUsd: string | null
+        by: {
+          id: string
+          name: string | null
+        } | null
+        lines: Array<{
+          question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+          state: "yes" | "no" | "not_tested"
+          message: string | null
+          ms: number | null
+          at: string
+        }>
       } | null
     }
   }
@@ -14681,6 +14754,7 @@ settings.approve POST ~/settings/proposals/{proposal}/approve administrator
 settings.refuse POST ~/settings/proposals/{proposal}/refuse administrator
 models.list GET ~/models builder,operator,auditor,administrator
 models.test POST ~/models/test operator,administrator
+models.test_search POST ~/models/roles/{role}/test operator,administrator
 models.connection GET ~/models/connections/{connection} administrator
 models.save_connection PUT ~/models/connections/{connection} administrator
 models.give_key PUT ~/models/connections/{connection}/key administrator

@@ -69115,6 +69115,33 @@
                                     "null"
                                   ]
                                 },
+                                "sees": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "pictures": {
+                                          "type": "boolean"
+                                        },
+                                        "from": {
+                                          "type": "string",
+                                          "enum": [
+                                            "settings",
+                                            "list"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "pictures",
+                                        "from"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "doesNotTake": {
                                   "type": "array",
                                   "items": {
@@ -69198,6 +69225,59 @@
                                               "type": "null"
                                             }
                                           ]
+                                        },
+                                        "lines": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "question": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "answers",
+                                                  "tool",
+                                                  "shape",
+                                                  "stream",
+                                                  "picture",
+                                                  "vectors",
+                                                  "sorts"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "yes",
+                                                  "no",
+                                                  "not_tested"
+                                                ]
+                                              },
+                                              "message": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "ms": {
+                                                "type": [
+                                                  "number",
+                                                  "null"
+                                                ]
+                                              },
+                                              "at": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                              }
+                                            },
+                                            "required": [
+                                              "question",
+                                              "state",
+                                              "message",
+                                              "ms",
+                                              "at"
+                                            ],
+                                            "additionalProperties": false
+                                          }
                                         }
                                       },
                                       "required": [
@@ -69206,7 +69286,8 @@
                                         "ms",
                                         "version",
                                         "costUsd",
-                                        "by"
+                                        "by",
+                                        "lines"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -69373,6 +69454,7 @@
                                 "when",
                                 "price",
                                 "contextTokens",
+                                "sees",
                                 "doesNotTake",
                                 "test",
                                 "isTesting",
@@ -69513,6 +69595,59 @@
                                                     "type": "null"
                                                   }
                                                 ]
+                                              },
+                                              "lines": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "question": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "answers",
+                                                        "tool",
+                                                        "shape",
+                                                        "stream",
+                                                        "picture",
+                                                        "vectors",
+                                                        "sorts"
+                                                      ]
+                                                    },
+                                                    "state": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "yes",
+                                                        "no",
+                                                        "not_tested"
+                                                      ]
+                                                    },
+                                                    "message": {
+                                                      "type": [
+                                                        "string",
+                                                        "null"
+                                                      ]
+                                                    },
+                                                    "ms": {
+                                                      "type": [
+                                                        "number",
+                                                        "null"
+                                                      ]
+                                                    },
+                                                    "at": {
+                                                      "type": "string",
+                                                      "format": "date-time",
+                                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "question",
+                                                    "state",
+                                                    "message",
+                                                    "ms",
+                                                    "at"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
                                               }
                                             },
                                             "required": [
@@ -69521,7 +69656,8 @@
                                               "ms",
                                               "version",
                                               "costUsd",
-                                              "by"
+                                              "by",
+                                              "lines"
                                             ],
                                             "additionalProperties": false
                                           },
@@ -69753,6 +69889,59 @@
                                                         "type": "null"
                                                       }
                                                     ]
+                                                  },
+                                                  "lines": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "question": {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "answers",
+                                                            "tool",
+                                                            "shape",
+                                                            "stream",
+                                                            "picture",
+                                                            "vectors",
+                                                            "sorts"
+                                                          ]
+                                                        },
+                                                        "state": {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "yes",
+                                                            "no",
+                                                            "not_tested"
+                                                          ]
+                                                        },
+                                                        "message": {
+                                                          "type": [
+                                                            "string",
+                                                            "null"
+                                                          ]
+                                                        },
+                                                        "ms": {
+                                                          "type": [
+                                                            "number",
+                                                            "null"
+                                                          ]
+                                                        },
+                                                        "at": {
+                                                          "type": "string",
+                                                          "format": "date-time",
+                                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "question",
+                                                        "state",
+                                                        "message",
+                                                        "ms",
+                                                        "at"
+                                                      ],
+                                                      "additionalProperties": false
+                                                    }
                                                   }
                                                 },
                                                 "required": [
@@ -69761,7 +69950,8 @@
                                                   "ms",
                                                   "version",
                                                   "costUsd",
-                                                  "by"
+                                                  "by",
+                                                  "lines"
                                                 ],
                                                 "additionalProperties": false
                                               },
@@ -69998,6 +70188,59 @@
                                                         "type": "null"
                                                       }
                                                     ]
+                                                  },
+                                                  "lines": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "question": {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "answers",
+                                                            "tool",
+                                                            "shape",
+                                                            "stream",
+                                                            "picture",
+                                                            "vectors",
+                                                            "sorts"
+                                                          ]
+                                                        },
+                                                        "state": {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "yes",
+                                                            "no",
+                                                            "not_tested"
+                                                          ]
+                                                        },
+                                                        "message": {
+                                                          "type": [
+                                                            "string",
+                                                            "null"
+                                                          ]
+                                                        },
+                                                        "ms": {
+                                                          "type": [
+                                                            "number",
+                                                            "null"
+                                                          ]
+                                                        },
+                                                        "at": {
+                                                          "type": "string",
+                                                          "format": "date-time",
+                                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "question",
+                                                        "state",
+                                                        "message",
+                                                        "ms",
+                                                        "at"
+                                                      ],
+                                                      "additionalProperties": false
+                                                    }
                                                   }
                                                 },
                                                 "required": [
@@ -70006,7 +70249,8 @@
                                                   "ms",
                                                   "version",
                                                   "costUsd",
-                                                  "by"
+                                                  "by",
+                                                  "lines"
                                                 ],
                                                 "additionalProperties": false
                                               },
@@ -70581,7 +70825,7 @@
     "/api/v1/areas/{area}/models/test": {
       "post": {
         "operationId": "models.test",
-        "summary": "Tests a model with one small question and a tool, with the connection, the key and the values of the body. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings.",
+        "summary": "Tests a model with three small questions, with the connection, the key and the values of the body: whether it answers, calls a tool, answers in a shape, sends its words while it writes them, and reads a picture. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings.",
         "description": "Needs the role operator or administrator in the area. Only where the area has \"models\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -70698,6 +70942,9 @@
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1
+                  },
+                  "sees": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -70797,6 +71044,59 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "lines": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "question": {
+                                    "type": "string",
+                                    "enum": [
+                                      "answers",
+                                      "tool",
+                                      "shape",
+                                      "stream",
+                                      "picture",
+                                      "vectors",
+                                      "sorts"
+                                    ]
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "yes",
+                                      "no",
+                                      "not_tested"
+                                    ]
+                                  },
+                                  "message": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "ms": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  }
+                                },
+                                "required": [
+                                  "question",
+                                  "state",
+                                  "message",
+                                  "ms",
+                                  "at"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -70805,7 +71105,8 @@
                             "ms",
                             "version",
                             "costUsd",
-                            "by"
+                            "by",
+                            "lines"
                           ],
                           "additionalProperties": false
                         },
@@ -70876,6 +71177,278 @@
           },
           "415": {
             "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "administrator"
+        ],
+        "x-feature": "models"
+      }
+    },
+    "/api/v1/areas/{area}/models/roles/{role}/test": {
+      "post": {
+        "operationId": "models.test_search",
+        "summary": "Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. No word of a document is in it.",
+        "description": "Needs the role operator or administrator in the area. Only where the area has \"models\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "embedding",
+                "search-sorting"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "over",
+                        "running"
+                      ]
+                    },
+                    "test": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "problem": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "code",
+                                    "message"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "ms": {
+                              "type": "number"
+                            },
+                            "version": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "costUsd": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "by": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "lines": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "question": {
+                                    "type": "string",
+                                    "enum": [
+                                      "answers",
+                                      "tool",
+                                      "shape",
+                                      "stream",
+                                      "picture",
+                                      "vectors",
+                                      "sorts"
+                                    ]
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "yes",
+                                      "no",
+                                      "not_tested"
+                                    ]
+                                  },
+                                  "message": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "ms": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  }
+                                },
+                                "required": [
+                                  "question",
+                                  "state",
+                                  "message",
+                                  "ms",
+                                  "at"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "problem",
+                            "at",
+                            "ms",
+                            "version",
+                            "costUsd",
+                            "by",
+                            "lines"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "test"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
             "content": {
               "application/json": {
                 "schema": {

@@ -24,7 +24,7 @@ import { readTool } from '@nexgile/agent-spec/mcp'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
-import { handbookFiles, startAzure, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
+import { goodAtTheTest, handbookFiles, startAzure, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdMemory, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { DEV_ENTRA, DEV_GOOGLE, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
@@ -266,7 +266,7 @@ foundry.otherwise = ({ headers, body }) => {
   const no = key === PROVIDER_KEY ? null : headers['api-key'] !== undefined ? { status: 401, code: '401', message: 'Access denied due to invalid subscription key.' } : cloud.refuses(headers.authorization, false)
   if (no) return { kind: 'error', ...no }
   if (String(body.model).startsWith('missing')) return { kind: 'error', status: 404, code: 'DeploymentNotFound', message: 'The API deployment for this resource does not exist.' }
-  return JSON.stringify(body.tools ?? []).includes('"note"') ? { kind: 'tool', name: 'note', input: '{"word":"ready"}' } : { kind: 'text' }
+  return goodAtTheTest({ body }) ?? { kind: 'text' }
 }
 const OWN_PROVIDERS = '    connectionHosts: [127.0.0.1]\n'
 Object.assign(MODEL_AREAS, {
@@ -324,10 +324,9 @@ function drawnOnce(what: string, make: () => Promise<object>): Promise<object> {
 models.otherwise = ({ body, path, headers }) => {
   const connection = path.startsWith('/model/') ? 'bedrock' : headers['api-key'] === undefined ? 'in-our-network' : 'azure'
   const model = connection === 'bedrock' ? decodeURIComponent(path.split('/')[2]!) : String(body.model)
-  const asksForTool = JSON.stringify(body.tools ?? body.toolConfig ?? []).includes('"note"')
   // how hard a request is (#2031)
   if (JSON.stringify(body).includes('You sort requests to an assistant by their kind.')) return troubles.get('levels') ?? { kind: 'text', text: ['{"kind":"one_fact","sure":92}'] }
-  return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? (asksForTool ? { kind: 'tool', name: 'note', input: '{"word":"ready"}' } : { kind: 'text' })
+  return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? goodAtTheTest({ body }) ?? { kind: 'text' }
 }
 const apps = await startFakeApps({ port: 0 })
 const APPS_ENV: Record<string, string> = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret }

@@ -63,7 +63,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `access_keys` | Keys of programs: hash, role, end date (at most a year), for an [action worker](workers.md) which functions it may offer, and for an agent of another kit which agent of which package it is ([open door](open-door.md)). Never the key | Administrators | Always, to say later who a key belonged to |
 | `area_settings` | Each [change of a setting](area-settings.md) in the Console: number, name, value, who agreed to it, when and why, and which change it replaces. No secret. Sealed with an `encryptionKeys` | Administrators, **only added** | Always |
 | `model_states` | The [models that do not answer now](models.md#models-in-their-order): why, since when, how often in a row, and when somebody may ask again. No word of a case | Program | Until the model answers again |
-| `model_tests` | The last [test of each model](models.md#the-test-of-a-model) that may step in, with its values: whether it was good, the time, the version, what it does not take, the cost | Program, administrators | 90 days after the last test |
+| `model_tests` | The last [test of each model](models.md#the-test-of-a-model) that may step in, with its values: whether it was good, what each question brought, the time, the version, what it does not take, the cost | Program, administrators | 90 days after the last test |
 | `area_setting_proposals` | Changes that wait for a second administrator, and what became of each | Administrators | Always |
 | `releases` | Installed packages: version, digest, who signed it, state | Operators, the watched folder | Until an operator deletes one that no run used |
 | `active_releases` | Which release new runs take | Operators | One row for each package |

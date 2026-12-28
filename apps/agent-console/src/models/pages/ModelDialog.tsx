@@ -18,7 +18,10 @@ interface Written {
   knownAs: string
   input: string
   output: string
+  sees: Sees
 }
+/** `list`: as the list that comes with the Runtime says. */
+type Sees = 'list' | 'yes' | 'no'
 type Wrong = Partial<Record<'connection' | 'model' | 'when' | 'price', string>>
 
 function useWritten(first: Written) {
@@ -34,7 +37,8 @@ function useWritten(first: Written) {
   }
   const pricesOf = (): OneModel['prices'] | undefined => (asPrice(written.input) === '' ? undefined : { input: asPrice(written.input), output: asPrice(written.output) })
   const knownAsOf = (): string | undefined => written.knownAs.trim() || undefined
-  return { written, change: (part: Partial<Written>) => setWritten({ ...written, ...part }), wrongOf, pricesOf, knownAsOf }
+  const seesOf = (): Pick<OneModel, 'sees'> => (written.sees === 'list' ? {} : { sees: written.sees === 'yes' })
+  return { written, change: (part: Partial<Written>) => setWritten({ ...written, ...part }), wrongOf, pricesOf, knownAsOf, seesOf }
 }
 
 interface PartProps {
@@ -79,6 +83,22 @@ function Price({ written, change, wrong, listed }: PartProps & { listed: { input
   )
 }
 
+/** `known`: what the Runtime says of the model without this field. Null: the model is new, or nobody has said it. */
+function Pictures({ written, change, known }: { written: Written; change(part: Partial<Written>): void; known: boolean | null }) {
+  const { t } = useTexts()
+  return (
+    <Field field="sees" label={t('models.sees')} hint={t('models.sees.hint')} error={null}>
+      {(shared) => (
+        <select {...shared} value={written.sees} onChange={(event) => change({ sees: event.target.value as Sees })}>
+          <option value="list">{t(known === null ? 'models.sees.list' : known ? 'models.sees.list.yes' : 'models.sees.list.no')}</option>
+          <option value="yes">{t('models.sees.yes')}</option>
+          <option value="no">{t('models.sees.no')}</option>
+        </select>
+      )}
+    </Field>
+  )
+}
+
 /** Who gives a deployment a name of their own: without the vendor's name, the Runtime does not know what the model costs and can. */
 const hasOwnNames = (connection: Connection | undefined, one?: OneModel): boolean => connection?.kind === 'azure-openai' || one?.knownAs !== undefined
 
@@ -105,19 +125,19 @@ interface EditProps {
 export function EditModel({ draft, at, line: { one, known }, connection, hasList, change, close }: EditProps) {
   const { t } = useTexts()
   const { voice } = useConsole()
-  const { written, change: write, wrongOf, pricesOf, knownAsOf } = useWritten({ when: one.when, knownAs: one.knownAs ?? '', input: one.prices?.input ?? '', output: one.prices?.output ?? '' })
+  const { written, change: write, wrongOf, pricesOf, knownAsOf, seesOf } = useWritten({ sees: one.sees === undefined ? 'list' : one.sees ? 'yes' : 'no', when: one.when, knownAs: one.knownAs ?? '', input: one.prices?.input ?? '', output: one.prices?.output ?? '' })
   const [place, setPlace] = useState(at)
   const [wrong, setWrong] = useState<Wrong>({})
   const goesTo = useRef<number | null>(null)
   const count = draft.models.length
   const done = (): void => {
-    const { prices: before, knownAs: _, ...rest } = one
+    const { prices: before, knownAs: _, sees: _before, ...rest } = one
     const prices = pricesOf()
     const knownAs = knownAsOf()
     // steps of the price for long texts stay, as long as nobody writes another price
     const isSamePrice = before?.input === prices?.input && before?.output === prices?.output
     goesTo.current = place
-    change(moved(withModel(draft, at, { ...rest, connection: one.connection, model: one.model, ...(knownAs !== undefined && { knownAs }), when: written.when, ...(isSamePrice ? before && { prices: before } : prices && { prices }) }), at, place))
+    change(moved(withModel(draft, at, { ...rest, connection: one.connection, model: one.model, ...(knownAs !== undefined && { knownAs }), ...seesOf(), when: written.when, ...(isSamePrice ? before && { prices: before } : prices && { prices }) }), at, place))
   }
   return (
     <Asking
@@ -157,6 +177,7 @@ export function EditModel({ draft, at, line: { one, known }, connection, hasList
       {hasList && hasOwnNames(connection, one) && <KnownAs written={written} change={write} />}
       {hasList && <When written={written} change={write} wrong={wrong} isFirst={place === 0} />}
       {hasList && <Price written={written} change={write} wrong={wrong} listed={known?.price?.from === 'list' ? known.price : null} />}
+      {hasList && <Pictures written={written} change={write} known={known?.sees?.from === 'list' ? known.sees.pictures : null} />}
       {hasList && count > 1 && (
         <Button
           look="danger"
@@ -192,8 +213,8 @@ interface NewProps {
 /** Asks for a model by its connection and its name. */
 export function NewModel({ label, title, place, offBecause = null, connections, models, canAdd, problemOf, take, children }: NewProps) {
   const { t } = useTexts()
-  const nothing = { when: REASONS, knownAs: '', input: '', output: '' }
-  const { written, change: write, wrongOf, pricesOf, knownAsOf } = useWritten(nothing)
+  const nothing: Written = { when: REASONS, knownAs: '', input: '', output: '', sees: 'list' }
+  const { written, change: write, wrongOf, pricesOf, knownAsOf, seesOf } = useWritten(nothing)
   const [connection, setConnection] = useState(connections[0]?.name ?? '')
   const [model, setModel] = useState('')
   const [wrong, setWrong] = useState<Wrong>({})
@@ -223,7 +244,7 @@ export function NewModel({ label, title, place, offBecause = null, connections, 
       send={async () => {
         const prices = pricesOf()
         const knownAs = hasNames ? knownAsOf() : undefined
-        take({ connection, model: model.trim(), ...(knownAs !== undefined && { knownAs }), when: written.when, ...(prices && { prices }) })
+        take({ connection, model: model.trim(), ...(knownAs !== undefined && { knownAs }), ...seesOf(), when: written.when, ...(prices && { prices }) })
       }}
       failed={() => null}
       refresh={() => {}}
@@ -258,6 +279,7 @@ export function NewModel({ label, title, place, offBecause = null, connections, 
       {hasNames && <KnownAs written={written} change={write} />}
       {place !== null && <When written={written} change={write} wrong={wrong} isFirst={place === 'first'} />}
       <Price written={written} change={write} wrong={wrong} listed={null} />
+      <Pictures written={written} change={write} known={null} />
     </ReasonDialog>
   )
 }

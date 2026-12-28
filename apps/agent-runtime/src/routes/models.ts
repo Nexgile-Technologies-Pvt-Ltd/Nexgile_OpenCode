@@ -3,7 +3,8 @@
  * one ended, and which of them do not answer now. An administrator changes them as every other setting (`area-settings.ts`), under `models.<role>`.
  * An area without the part `models` has none of this. (docs/agents/models.md)
  */
-import { everyModel, modelChoice, modelsInOrder, roleProblem, STEP_IN_REASONS } from '@nexgile/agent-runtime/models'
+import { EMBEDDING_ROLE, everyModel, MODEL_QUESTIONS, type ModelChoice, modelChoice, modelsInOrder, roleProblem, SORTING_ROLE, STEP_IN_REASONS, type TestedAs, testedAs } from '@nexgile/agent-runtime/models'
+import { trySorting, tryVectors, type VectorProblemCode } from '@nexgile/agent-runtime/search'
 import type { ModelTestRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { actorOf } from '../http/caller.ts'
@@ -31,6 +32,8 @@ const Test = z.object({
   costUsd: z.string().nullable(),
   /** Null: the program by itself. */
   by: ChangedBy.nullable(),
+  /** What each question brought. `not_tested`: nobody has asked it, or the answer said nothing about it. Questions that nobody has asked yet are missing. */
+  lines: z.array(z.object({ question: z.enum(MODEL_QUESTIONS), state: z.enum(['yes', 'no', 'not_tested']), message: z.string().nullable(), ms: z.number().nullable(), at: Time })),
 })
 
 const RoleModel = z.object({
@@ -45,6 +48,8 @@ const RoleModel = z.object({
   price: z.object({ input: z.string(), output: z.string(), from: z.enum(['settings', 'list']) }).nullable(),
   /** So many tokens fit into one question with its answer. Null: nobody has said it. */
   contextTokens: z.number().nullable(),
+  /** Whether agents show it pictures. `list`: the list that comes with the program says so. Null: nobody has said it, so they show it none. */
+  sees: z.object({ pictures: z.boolean(), from: z.enum(['settings', 'list']) }).nullable(),
   /** The values that this model does not take: the call goes on without them. */
   doesNotTake: z.array(LeftOutValue),
   /** Null: it has not been tested with these values yet. */
@@ -172,9 +177,22 @@ const Role = z.object({
 })
 
 /** What the test asks is the same for all: only what says which model it is, and how it works. */
-const Tested = modelChoice.pick({ connection: true, model: true, knownAs: true, prices: true, contextTokens: true, maxOutputTokens: true, thinking: true, temperature: true, topP: true })
+const Tested = modelChoice.pick({ connection: true, model: true, knownAs: true, prices: true, contextTokens: true, maxOutputTokens: true, thinking: true, temperature: true, topP: true, sees: true })
 
-const shownTest = ({ problem, at, ms, version, costUsd, byId }: ModelTestRow, names: ReadonlyMap<string, string>): z.input<typeof Test> => ({ problem, at, ms, version, costUsd, by: byId === null ? null : { id: byId, name: names.get(byId) ?? null } })
+const TestAnswer = z.object({
+  /** `running`: it is not over yet. The list says how it ended. */
+  state: z.enum(['over', 'running']),
+  test: Test.nullable(),
+})
+/** A model on this machine is read from its files first. */
+const LONGEST_SEARCH_MS = 120_000
+/** What a model of a search says when it is only away for now. */
+const AWAY: ReadonlySet<string> = new Set<VectorProblemCode>(['away', 'too_many'])
+
+const shownTest = ({ problem, at, ms, version, costUsd, byId, lines }: ModelTestRow, names: ReadonlyMap<string, string>): z.input<typeof Test> => ({
+  problem, at, ms, version, costUsd, by: byId === null ? null : { id: byId, name: names.get(byId) ?? null },
+  lines: MODEL_QUESTIONS.flatMap((question) => (Object.hasOwn(lines, question) ? [{ question, ...lines[question]!, at: new Date(lines[question]!.at) }] : [])),
+})
 
 function isInSettings(runtime: Runtime, area: string, digest: string): boolean {
   const connections = runtime.areaSettings.of(area, 'modelConnections')
@@ -227,13 +245,9 @@ export const modelRoutes = [
     path: '/api/v1/areas/:area/models/test',
     feature: 'models',
     who: { kind: 'roles', roles: ['operator', 'administrator'] },
-    summary: 'Tests a model with one small question and a tool, with the connection, the key and the values of the body. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings.',
+    summary: 'Tests a model with three small questions, with the connection, the key and the values of the body: whether it answers, calls a tool, answers in a shape, sends its words while it writes them, and reads a picture. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings.',
     body: Tested,
-    answer: z.object({
-      /** `running`: it is not over yet. The list says how it ended. */
-      state: z.enum(['over', 'running']),
-      test: Test.nullable(),
-    }),
+    answer: TestAnswer,
     async handle({ runtime, area, caller, body }) {
       await runtime.areaSettings.look()
       const connections = runtime.areaSettings.of(area, 'modelConnections')
@@ -245,17 +259,45 @@ export const modelRoutes = [
         throw new HttpError('forbidden', 'This model with these values is not in the settings of the area. Only an administrator can test it.', { reason: 'not_in_settings' })
       }
       runtime.log.info('model_test_asked', { area, connection: body.connection, model: body.model, by: id })
-      // it goes on when nobody waits for it any more
-      // whoever presses while the program tests it by itself hears how that one ends
-      const work = runtime.modelTests.test(area, body, id).then((test) => (test === 'running' ? runtime.modelTests.endOfOther(area, body, WAITS_MS) : test)).catch((error: unknown) => {
-        runtime.log.warn('model_not_tested', { area, connection: body.connection, model: body.model, error: (error as Error).message })
-        throw new HttpError('unavailable', 'The test could not be done now. Try again in a moment.')
-      })
-      const { promise: isLong, resolve } = Promise.withResolvers<'running'>()
-      const timer = setTimeout(() => resolve('running'), WAITS_MS)
-      const test = await Promise.race([work, isLong]).finally(() => clearTimeout(timer))
-      if (test === 'running' || test === null) return { state: 'running' as const, test: null }
-      return { state: 'over' as const, test: shownTest(test, await namesIn(runtime, area, test.byId === null ? [] : [test.byId])) }
+      return endOf(runtime, area, body, 'writes', () => runtime.modelTests.test(area, body, id))
+    },
+  }),
+  route({
+    id: 'models.test_search',
+    method: 'POST',
+    path: '/api/v1/areas/:area/models/roles/:role/test',
+    feature: 'models',
+    who: { kind: 'roles', roles: ['operator', 'administrator'] },
+    summary: 'Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. No word of a document is in it.',
+    params: z.object({ role: z.enum([EMBEDDING_ROLE, SORTING_ROLE]) }),
+    answer: TestAnswer,
+    async handle({ runtime, area, caller, params: { role } }) {
+      await runtime.areaSettings.look()
+      const chosen = runtime.areaSettings.of(area, 'models')[role]
+      if (!chosen) throw new HttpError('not_found', `The settings of this area name no model for the role "${role}".`)
+      const { id } = actorOf(caller)
+      runtime.log.info('model_test_asked', { area, connection: chosen.connection, model: chosen.model, by: id })
+      const { models } = runtime.search
+      const as = testedAs(role)
+      return endOf(runtime, area, chosen, as, () =>
+        runtime.modelTests.testWith(area, chosen, { by: id, as }, async () => {
+          const { problem, line } = await (role === EMBEDDING_ROLE ? tryVectors : trySorting)(models, area, AbortSignal.timeout(LONGEST_SEARCH_MS))
+          return { problem, passes: problem !== null && AWAY.has(problem.code), ms: line.ms ?? 0, version: null, leftOut: [], costUsd: null, lines: { [as]: line } }
+        }),
+      )
     },
   }),
 ]
+
+/** The test goes on when nobody waits for it any more. Whoever presses while the program tests the model by itself hears how that one ends. */
+async function endOf(runtime: Runtime, area: string, chosen: ModelChoice, as: TestedAs, begin: () => Promise<ModelTestRow | 'running'>): Promise<z.input<typeof TestAnswer>> {
+  const work = begin().then((test) => (test === 'running' ? runtime.modelTests.endOfOther(area, chosen, WAITS_MS, as) : test)).catch((error: unknown) => {
+    runtime.log.warn('model_not_tested', { area, connection: chosen.connection, model: chosen.model, error: (error as Error).message })
+    throw new HttpError('unavailable', 'The test could not be done now. Try again in a moment.')
+  })
+  const { promise: isLong, resolve } = Promise.withResolvers<'running'>()
+  const timer = setTimeout(() => resolve('running'), WAITS_MS)
+  const test = await Promise.race([work, isLong]).finally(() => clearTimeout(timer))
+  if (test === 'running' || test === null) return { state: 'running', test: null }
+  return { state: 'over', test: shownTest(test, await namesIn(runtime, area, test.byId === null ? [] : [test.byId])) }
+}

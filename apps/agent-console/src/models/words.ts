@@ -32,8 +32,8 @@ export function whenText({ t, language }: Texts, index: number, when: readonly S
 
 /** What the Runtime calls the problem of a test. One of a newer Runtime stands there with its own sentence. */
 const PROBLEMS: Readonly<Record<string, TextKey>> = {
-  no_tool_call: 'models.test.no_tool_call', not_allowed: 'models.test.not_allowed', model_gone: 'models.test.model_gone', not_set_up: 'models.test.not_set_up', bad_request: 'models.test.bad_request', filtered: 'models.test.filtered', too_long: 'models.test.bad_request',
-  no_connection: 'models.test.away', server_error: 'models.test.away', broken_answer: 'models.test.away', rate_limited: 'models.test.rate_limited', stopped: 'models.test.stopped',
+  no_tool_call: 'models.test.no_tool_call', not_allowed: 'models.test.not_allowed', model_gone: 'models.test.model_gone', not_set_up: 'models.test.not_set_up', bad_request: 'models.test.bad_request', bad_answer: 'models.test.bad_answer', no_vector: 'models.test.no_vector', wrong_order: 'models.test.wrong_order', not_there: 'models.test.not_there', filtered: 'models.test.filtered', too_long: 'models.test.bad_request',
+  no_connection: 'models.test.away', server_error: 'models.test.away', broken_answer: 'models.test.away', away: 'models.test.away', rate_limited: 'models.test.rate_limited', too_many: 'models.test.rate_limited', stopped: 'models.test.stopped',
 }
 /** Without a key, there is none that the vendor could refuse. */
 const PROBLEMS_WITHOUT_KEY: Readonly<Record<string, TextKey>> = { not_allowed: 'models.test.not_allowed.identity', not_set_up: 'models.test.not_set_up.other' }

@@ -31,7 +31,7 @@ beforeEach(async () => {
 })
 
 const row = (model: string, more: Partial<ModelTestRow> = {}): ModelTestRow => ({
-  what: digestOfTest(settings.connections.chat!, { model, thinking: 'off', temperature: 0.2 }), connection: 'chat', model, problem: null, ms: 900, version: 'made-up-1', leftOut: [], costUsd: '0.0001', byId: null, at: new Date('2027-01-31T09:00:00Z'), nextAt: new Date('2027-02-01T09:00:00Z'), ...more,
+  what: digestOfTest(settings.connections.chat!, { model, thinking: 'off', temperature: 0.2 }), connection: 'chat', model, lines: {}, problem: null, ms: 900, version: 'made-up-1', leftOut: [], costUsd: '0.0001', byId: null, at: new Date('2027-01-31T09:00:00Z'), nextAt: new Date('2027-02-01T09:00:00Z'), ...more,
 })
 const tested = (model: string, more: Partial<ModelTestRow> = {}) => t.store.inArea('finance', (tx) => putModelTest(tx, row(model, more)))
 

@@ -14,7 +14,7 @@ export const REASONS = ['away', 'slow', 'limit'] as const satisfies readonly Ste
 export const MOST_MODELS = 10
 
 /** What says which model it is, and what it costs and can. Everything else of the first model holds for the whole role. */
-const OF_ONE_MODEL = ['connection', 'model', 'knownAs', 'prices', 'contextTokens', 'maxOutputTokens'] as const
+const OF_ONE_MODEL = ['connection', 'model', 'knownAs', 'prices', 'contextTokens', 'maxOutputTokens', 'sees', 'pictureTokens'] as const
 
 type Fields = Readonly<Record<string, unknown>>
 /** A model of a role, or one for its easy or hard requests, or the one that says how hard a request is. */
@@ -24,6 +24,8 @@ export interface OneLevel extends Fields {
   /** The vendor's own name of the model, when `model` is the name of a deployment. */
   knownAs?: string
   prices?: { input: string; output: string }
+  /** It takes pictures. Without it, the list that comes with the Runtime says so. */
+  sees?: boolean
 }
 export interface OneModel extends OneLevel {
   /** Of the first one, it counts only when it moves down. */

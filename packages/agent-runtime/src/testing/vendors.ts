@@ -74,6 +74,14 @@ export interface MadeUpVendors {
   close(): Promise<void>
 }
 
+/** What a model that can do everything answers to the questions of the test of a model (`models/questions.ts`). Null: this is another question. */
+export function goodAtTheTest({ body }: Pick<SeenRequest, 'body'>): VendorPlan | null {
+  const asked = JSON.stringify(body)
+  if (asked.includes('Call the tool \\"note\\"')) return { kind: 'tool', name: 'note', input: '{"word":"ready"}' }
+  if (asked.includes('The order A-17 has 3 items')) return { kind: 'text', text: ['{"order":"A-17",', '"items":3,', '"paid":true}'] }
+  return asked.includes('Which number stands in the picture?') ? { kind: 'text', text: ['47'] } : null
+}
+
 export const MADE_UP_USAGE: MadeUpUsage = { input: 600, output: 25, cacheRead: 400, cacheWrite: 0 }
 export const MADE_UP_VERSION = 'made-up-1-20260930'
 
