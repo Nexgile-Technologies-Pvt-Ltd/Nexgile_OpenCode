@@ -207,7 +207,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
           const answer = await found.pool.use(over.signal, (session) => {
             hasLeft = isIn = true
             const leftMs = Math.max(1, Math.floor(end - performance.now()))
-            return session.read({ question, person, limit, timeoutMs: Math.min(readMs, leftMs), withinMs: leftMs, label }, over.signal)
+            // the time in which a warehouse wakes up is on top of the time of the question, and never a part of it
+            return session.read({ question, person, limit, timeoutMs: Math.min(readMs, leftMs, call.timeoutMs), withinMs: leftMs, label }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
           }, Math.max(0, end - performance.now() - withinMs / 2))
           if (sizeOf(answer.rows) >= LARGE_BYTES) roomForLarge()
