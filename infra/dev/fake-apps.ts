@@ -37,13 +37,17 @@ import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { BadCommand, BadOrder, CALL_FAULTS, FAULTS, FaultQueue, formOf, isRecord, jsonOf, Limits, mediaType, PEOPLE, SEND_FAULTS, SERVICE_NAMES, wrongShape, type Answer, type AppCall, type AppService, type Around, type Entry, type FaultKind, type FaultOrder, type Send, type SentAnswer, type ServiceName, type Signed } from './fake-apps/core.ts'
 import { createSignIn, escapeHtml } from './fake-apps/oauth.ts'
+import { createMicrosoft } from './fake-apps/microsoft.ts'
 import { createSlack } from './fake-apps/slack.ts'
+import { createTeams } from './fake-apps/teams.ts'
 import { createTelegram } from './fake-apps/telegram.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export { BadCommand, BadOrder, FAULT_KINDS, FAULTS, madeUpAddress, PEOPLE, SERVICE_NAMES, type Entry, type FaultKind, type FaultOrder, type ServiceName } from './fake-apps/core.ts'
+export { DEV_ENTRA, entraId } from './fake-apps/microsoft.ts'
 export { DEV_SIGN_IN, SIGN_IN_HOST } from './fake-apps/oauth.ts'
 export { DEV_SLACK_APP, slackSignature, slackUser } from './fake-apps/slack.ts'
+export { cardProblem, DEV_TEAMS_BOT, teamsUser } from './fake-apps/teams.ts'
 export { DEV_TELEGRAM_BOT, telegramUser } from './fake-apps/telegram.ts'
 
 export const FAKE_APPS_PORT = 4154
@@ -56,7 +60,7 @@ const LARGEST_BODY = 64 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Partial<Record<ServiceName, (around: Around) => AppService>> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram }
+const CREATE: Partial<Record<ServiceName, (around: Around) => AppService>> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft }
 
 /** What a test does with the services in its own process. */
 export interface Apps {

@@ -1,0 +1,66 @@
+/**
+ * A made-up Microsoft 365 of one company (BAS-3, #1982): the sign-in (Entra ID), Microsoft Graph, and the hosts of the files.
+ * The bot of Teams has a service of its own, `teams.ts`, which takes the tokens of this one.
+ *
+ * Not to be mixed up with `apps/platform-api/test/fakes/fake-graph.ts`, which plays the reading of sites and groups for Specs.
+ */
+import type { AppService, Around, Refusal } from './core.ts'
+import { createEntra, ENTRA_FOLLOWS, ENTRA_REFUSALS, FILE_HOSTS, LOGIN_HOST, SignInError, tokenOf, type Entra } from './microsoft/entra.ts'
+import { FileHost } from './microsoft/file-host.ts'
+import { createGraph, createPeople, DOCS, GRAPH_HOST, GraphError, tooMany } from './microsoft/graph.ts'
+
+export { DEV_ENTRA, entraId } from './microsoft/entra.ts'
+
+export interface MicrosoftService extends AppService {
+  readonly entra: Entra
+  readonly files: FileHost
+}
+
+const REFUSALS: readonly Refusal[] = [
+  ...ENTRA_REFUSALS,
+  { what: 'A call of Graph without a token, with one that ran out, or with one for something else', answer: '401 InvalidAuthenticationToken', document: `${DOCS}/errors` },
+  { what: 'A call without the right that the page of the address names', answer: '403 in the words of that part of Graph', document: `${DOCS}/permissions-reference` },
+  { what: '/me with a token of the app in its own name', answer: '400 BadRequest', document: `${DOCS}/auth/auth-concepts` },
+  { what: 'More than 20 calls in one', answer: '400 BadRequest', document: `${DOCS}/json-batching` },
+]
+
+export function createMicrosoft(around: Around): MicrosoftService {
+  const entra = createEntra(around)
+  const files = new FileHost(around, token => entra.grants.look(token))
+  const graph = createGraph(around, entra, files, [createPeople])
+
+  return {
+    name: 'microsoft',
+    label: 'Microsoft 365: sign-in and Microsoft Graph',
+    hosts: [LOGIN_HOST, GRAPH_HOST, ...FILE_HOSTS],
+    entra,
+    files,
+    handle(call) {
+      if (call.host === LOGIN_HOST) return entra.handle(call)
+      return call.host === GRAPH_HOST ? graph.handle(call) : files.handle(call)
+    },
+    failure(kind, call, retryAfter) {
+      if (kind === 'token_ended') {
+        entra.grants.end(tokenOf(call))
+        if (call.host === GRAPH_HOST) return graph.refuse(new GraphError(401, 'InvalidAuthenticationToken', 'Lifetime validation failed, the token is expired.'))
+        return entra.refuse(new SignInError(400, 'invalid_grant', 700082, 'The refresh token has expired due to inactivity.'))
+      }
+      if (call.host === LOGIN_HOST) return kind === 'limit_429' ? { ...entra.refuse(new SignInError(429, 'temporarily_unavailable', 90013, 'Too many calls.')), headers: { 'retry-after': String(retryAfter) } } : entra.refuse(new SignInError(500, 'server_error', 90033, 'A transient error has occurred. Please try again.'))
+      return graph.refuse(kind === 'limit_429' ? tooMany(retryAfter) : new GraphError(500, 'InternalServerError', 'There was an internal server error while processing the request.'))
+    },
+    state: () => ({ entra: entra.state(), ...Object.assign({}, ...graph.areas.map(area => area.state())) }),
+    signIns: () => entra.signIns(),
+    guide: {
+      follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`],
+      read: '2026-12-28',
+      notPlayed: ['a password, a second factor or a rule of conditional access', 'an app of several tenants, an app without a secret, a credential of another sign-in service (federated)', 'code_challenge_method plain, response_mode form_post', 'the addresses below /beta', 'an error for a name in $select that Graph does not know'],
+      refusals: REFUSALS,
+    },
+    commands: Object.assign({}, entra.commands, ...graph.areas.map(area => area.commands)),
+    reset() {
+      entra.reset()
+      files.reset()
+      for (const area of graph.areas) area.reset()
+    },
+  }
+}

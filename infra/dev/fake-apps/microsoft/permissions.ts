@@ -1,0 +1,59 @@
+/**
+ * The permissions of Microsoft Graph that the made-up Microsoft knows (BAS-3, #1982), as
+ * https://learn.microsoft.com/en-us/graph/permissions-reference lists them: whether an app gets one in the name of a person, in its
+ * own name, or both, and whether an administrator has to agree to the one of a person. For an app in its own name one always has to.
+ */
+type Rights = 'person' | 'admin' | 'app' | 'person+app' | 'admin+app'
+
+export const GRAPH_PERMISSIONS: Readonly<Record<string, Rights>> = {
+  'User.Read': 'person',
+  'User.ReadBasic.All': 'person+app',
+  'User.Read.All': 'admin+app',
+  'Directory.Read.All': 'admin+app',
+  'MailboxSettings.Read': 'person+app',
+  'Mail.ReadBasic': 'person+app',
+  'Mail.ReadBasic.All': 'app',
+  'Mail.Read': 'person+app',
+  'Mail.ReadWrite': 'person+app',
+  'Mail.Send': 'person+app',
+  'Mail.Read.Shared': 'person',
+  'Mail.ReadWrite.Shared': 'person',
+  'Mail.Send.Shared': 'person',
+  'Calendars.ReadBasic': 'person',
+  'Calendars.ReadBasic.All': 'app',
+  'Calendars.Read': 'person+app',
+  'Calendars.ReadWrite': 'person+app',
+  'Calendars.Read.Shared': 'person',
+  'Calendars.ReadWrite.Shared': 'person',
+  'Place.Read.All': 'admin+app',
+  'Files.Read': 'person',
+  'Files.ReadWrite': 'person',
+  'Files.Read.All': 'person+app',
+  'Files.ReadWrite.All': 'person+app',
+  'Sites.Read.All': 'person+app',
+  'Sites.ReadWrite.All': 'person+app',
+  'Sites.Manage.All': 'person+app',
+  'Sites.FullControl.All': 'admin+app',
+  'Sites.Selected': 'person+app',
+  'Tasks.Read': 'person',
+  'Tasks.ReadWrite': 'person',
+  'Tasks.Read.All': 'app',
+  'Tasks.ReadWrite.All': 'app',
+  'Group.Read.All': 'admin+app',
+  'Group.ReadWrite.All': 'admin+app',
+  'Team.ReadBasic.All': 'person+app',
+  'Channel.ReadBasic.All': 'person+app',
+  'ChannelMessage.Send': 'person',
+  'ChannelMessage.Read.All': 'admin+app',
+  'Chat.ReadBasic': 'person',
+  'Chat.Read': 'person',
+  'Chat.ReadWrite': 'person',
+  'Chat.Create': 'person+app',
+  'ChatMessage.Send': 'person',
+}
+
+/** The name as the reference writes it: the sign-in takes capitals and small letters alike. */
+export const permissionNamed = (name: string): string | undefined => Object.keys(GRAPH_PERMISSIONS).find(p => p.toLowerCase() === name.toLowerCase())
+export const forPerson = (name: string): boolean => GRAPH_PERMISSIONS[name] !== undefined && GRAPH_PERMISSIONS[name] !== 'app'
+export const forApp = (name: string): boolean => (GRAPH_PERMISSIONS[name] ?? '').endsWith('app')
+export const needsAdmin = (name: string): boolean => (GRAPH_PERMISSIONS[name] ?? '').startsWith('admin')

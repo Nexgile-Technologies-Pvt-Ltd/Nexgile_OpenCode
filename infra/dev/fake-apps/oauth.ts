@@ -93,13 +93,13 @@ export class Grants {
     return code
   }
 
-  /** The grant of a code, once; or why there is none. A code that is used again ends what was given for it (RFC 6749, 4.1.2). */
-  redeem(code: string, at: { clientId: string; redirectUri: string; verifier?: string | undefined }): Grant | 'unknown' | 'used' | 'expired' | 'other_client' | 'other_redirect' | 'bad_verifier' {
+  /** The grant of a code, once; or why there is none. A code that is used again ends what was given for it (RFC 6749, 4.1.2), if the vendor does not say otherwise. */
+  redeem(code: string, at: { clientId: string; redirectUri: string; verifier?: string | undefined; stays?: boolean }): Grant | 'unknown' | 'used' | 'expired' | 'other_client' | 'other_redirect' | 'bad_verifier' {
     const found = this.codes.get(code)
     if (!found) return 'unknown'
     if (found.grant.clientId !== at.clientId) return 'other_client'
     if (found.used) {
-      found.grant.ended = true
+      if (!at.stays) found.grant.ended = true
       return 'used'
     }
     if (found.until <= this.now().getTime()) return 'expired'

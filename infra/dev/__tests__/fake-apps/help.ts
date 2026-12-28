@@ -17,6 +17,7 @@ export async function ask(url: string, method = 'GET', body?: unknown, headers: 
   return { status: answer.status, headers: answer.headers, body: parsed, text, bytes }
 }
 export const bearer = (token: string) => ({ authorization: `Bearer ${token}` })
+export const basic = (user: string, password: string) => ({ authorization: `Basic ${Buffer.from(`${encodeURIComponent(user)}:${encodeURIComponent(password)}`).toString('base64')}` })
 export const form = (fields: Record<string, string>) => new URLSearchParams(fields)
 
 export interface Seen { method: string; path: string; headers: Headers; text: string; body: any }

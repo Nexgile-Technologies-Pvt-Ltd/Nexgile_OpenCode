@@ -87,7 +87,7 @@ With `NEXGILE_ENV=staging` or `NEXGILE_ENV=production` the program refuses to st
 
 ## The services
 
-Teams, Microsoft 365, Google Workspace and the agent of another company are being written ([#1982](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1982)).
+The parts of Microsoft 365 behind the sign-in (mail, calendar, files), Google Workspace and the agent of another company are being written ([#1982](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1982)).
 
 <!-- services: written by `bun infra/dev/fake-apps.ts --write-guide` -->
 
@@ -176,6 +176,76 @@ It follows these documents, read on 2026-12-28: [core.telegram.org/bots/api](htt
 | `POST /_dev/telegram/group` | `{ person, add }` a person adds the bot to the group, or takes it out with add: false |
 | `POST /_dev/telegram/block` | `{ person, blocked? }` a person blocks the bot, or takes that back with blocked: false |
 | `POST /_dev/telegram/privacy` | `{ on }` the privacy mode of the bot, which its owner sets in Telegram |
+
+### Microsoft Teams, for a bot
+
+`teams`, at `/smba.trafficmanager.net`, `/login.botframework.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A call without a token, with one that ran out, or with one for something else | 401 | [learn.microsoft.com](https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication#bot-to-connector) |
+| A conversation in which the app is not installed | 403 BotNotInConversationRoster | [learn.microsoft.com](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/build-conversational-capability#status-codes-from-agent-conversational-apis) |
+| A person who blocked the bot, or an administrator who turned it off | 403 ConversationBlockedByUser or BotDisabledByAdmin | [learn.microsoft.com](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/build-conversational-capability#status-codes-from-agent-conversational-apis) |
+| A message of more than 100 KB in UTF-16 | 413 MessageSizeTooBig | [learn.microsoft.com](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/format-your-bot-messages) |
+| More than 7 messages in a second in one conversation, 60 in 30 seconds, or 1,800 in an hour | 429 Throttled with Retry-After | [learn.microsoft.com](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/rate-limit#per-agent-per-thread-limit) |
+| A change of a message that a person wrote, or that is gone | 403 or 404 ActivityNotFoundInConversation | [learn.microsoft.com](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/build-conversational-capability#update-and-delete-messages-sent-from-agent) |
+| A stream whose text does not contain the text before, that is closed, or that is older than 10 minutes | 403 ContentStreamNotAllowed | [learn.microsoft.com](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/streaming-ux#response-codes) |
+| A targeted message without a recipient, or to somebody who is not there | 400 Bad Argument | [learn.microsoft.com](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/targeted-messages#handle-errors) |
+| The address of a file with a token that was got with a secret, or without one (as from 1 March 2027 on) | 401 | [learn.microsoft.com](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/bots-filesv4#authenticate-bot-file-requests) |
+| A card with a version above 1.5, with an unknown element, or Action.Execute below 1.4 | 400 Bad Argument | [learn.microsoft.com](https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/universal-actions-for-adaptive-cards/work-with-universal-actions-for-adaptive-cards) |
+
+It does not play: the token service of the Bot Framework (token.botframework.com): a bot takes the token of the person from the call signin/tokenExchange; dialogs, tabs, message extensions and meetings; the upload of an app package: `bot` says what its manifest would; a private or shared channel, tags; whether Teams sends a message again when the bot does not answer in 15 seconds: no document says so, and the fault `sent_twice` plays it.
+
+It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication](https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication), [learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-api-reference](https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-api-reference), [learn.microsoft.com/en-us/microsoftteams/platform/bots/build-conversational-capability](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/build-conversational-capability), [learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/channel-and-group-conversations](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/channel-and-group-conversations), [learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/targeted-messages](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/targeted-messages), [learn.microsoft.com/en-us/microsoftteams/platform/bots/streaming-ux](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/streaming-ux), [learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/bots-filesv4](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/bots-filesv4), [learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/rate-limit](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/rate-limit), [learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/authentication/bot-sso-overview](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/authentication/bot-sso-overview), [learn.microsoft.com/en-us/adaptive-cards/authoring-cards/universal-action-model](https://learn.microsoft.com/en-us/adaptive-cards/authoring-cards/universal-action-model).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/teams/bot` | `{ messaging_endpoint?, all_messages?, supports_files?, file_tokens?: "required" \| "not_yet", sign_in_without_password?, targeted_messages?, disabled? }` enters where the bot is reached, and what its manifest and the administrator say |
+| `POST /_dev/teams/say` | `{ person, text, in?: "personal" \| "Refunds" \| "Finance/General", mention?, files?, reply_to?, private?, at_once?, forged? }` a person writes to the bot. mention: false leaves the mention out; private: only the bot sees it; at_once: does not wait for the answer; forged: other_bot, other_tenant, wrong_issuer, other_service_url, not_endorsed, ran_out, none, no_bearer |
+| `POST /_dev/teams/edit` | `{ person, id, text }` a person changes their message |
+| `POST /_dev/teams/delete` | `{ person, id }` a person deletes their message |
+| `POST /_dev/teams/undelete` | `{ person, id }` a person brings a deleted message back |
+| `POST /_dev/teams/press` | `{ person, id, button, inputs? }` a person presses a button of a card, by its title, id or verb |
+| `POST /_dev/teams/file` | `{ person, id, accept }` a person says yes or no to a file that the bot offers |
+| `POST /_dev/teams/install` | `{ person, in?, remove? }` a person installs the app for themselves, in a group chat or in a team, or takes it out |
+| `POST /_dev/teams/block` | `{ person, on?: false }` a person blocks the bot |
+| `POST /_dev/teams/crowded` | `{ times? }` the next calls that write get 412 PreconditionFailed: others changed the same conversation at the same moment |
+| `POST /_dev/teams/react` | `{ person, id, reaction?: "like", remove? }` a person reacts to a message of the bot |
+| `POST /_dev/teams/members` | `{ in, people }` so many people are in a group chat or a team, made up beyond the ones of the company: { "in": "Finance/General", "people": 300 } |
+| `POST /_dev/teams/guest` | `{ person, in }` a guest of the company comes into a team or a group chat |
+
+### Microsoft 365: sign-in and Microsoft Graph
+
+`microsoft`, at `/login.microsoftonline.com`, `/graph.microsoft.com`, `/fabrikam-my.sharepoint.com`, `/fabrikam.sharepoint.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A wrong secret, and one that ran out | 401 invalid_client with 7000215 or 7000222 | [learn.microsoft.com](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes#aadsts-error-codes) |
+| A sign-in at /common of an app that belongs to one tenant | 400 with 50194 | [learn.microsoft.com](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes#aadsts-error-codes) |
+| A tenant or an app that is not there | 400 with 90002 or 700016 | [learn.microsoft.com](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes#aadsts-error-codes) |
+| An app in its own name that asks for single permissions in place of /.default | 400 invalid_scope with 70011 | [learn.microsoft.com](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#get-a-token) |
+| A code that is used twice, is older than a minute, or comes with a wrong code_verifier | 400 invalid_grant with 54005, 70008 or 501481 | [learn.microsoft.com](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes#aadsts-error-codes) |
+| A right to which the person did not agree, or that only an administrator can give | 400 with 65001, or back with access_denied and 90094 | [learn.microsoft.com](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes#aadsts-error-codes) |
+| A statement that another certificate signed, or that ran out | 401 invalid_client with 700027 or 50013 | [learn.microsoft.com](https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials) |
+| A refresh token after a new password | 400 invalid_grant with 50173 | [learn.microsoft.com](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens#token-revocation) |
+| A call of Graph without a token, with one that ran out, or with one for something else | 401 InvalidAuthenticationToken | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/errors) |
+| A call without the right that the page of the address names | 403 in the words of that part of Graph | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/permissions-reference) |
+| /me with a token of the app in its own name | 400 BadRequest | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/auth/auth-concepts) |
+| More than 20 calls in one | 400 BadRequest | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/json-batching) |
+
+It does not play: a password, a second factor or a rule of conditional access; an app of several tenants, an app without a secret, a credential of another sign-in service (federated); code_challenge_method plain, response_mode form_post; the addresses below /beta; an error for a name in $select that Graph does not know.
+
+It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow), [learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow), [learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-on-behalf-of-flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-on-behalf-of-flow), [learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials](https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials), [learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens), [learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes), [learn.microsoft.com/en-us/graph/errors](https://learn.microsoft.com/en-us/graph/errors), [learn.microsoft.com/en-us/graph/permissions-reference](https://learn.microsoft.com/en-us/graph/permissions-reference), [learn.microsoft.com/en-us/graph/query-parameters](https://learn.microsoft.com/en-us/graph/query-parameters), [learn.microsoft.com/en-us/graph/json-batching](https://learn.microsoft.com/en-us/graph/json-batching).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/microsoft/app` | `{ "app"?: "connections" \| "bot", "application_permissions"?: ["Mail.Read"], "delegated_permissions"?: […], "agreed_for_everybody"?: ["Place.Read.All"], "secret_ended"?: true }` says what an administrator gave the app |
+| `POST /_dev/microsoft/certificate` | `{ "app"?: "connections" \| "bot", "pem": "-----BEGIN CERTIFICATE-----…" }` enters a certificate for the app (never its private key) |
+| `POST /_dev/microsoft/take_back` | { "person": "mia", "app"?: "connections" \| "bot" }: the person agrees no longer to what the app may do. Access tokens still last to their end |
+| `POST /_dev/microsoft/new_password` | { "person": "mia" }: the person has a new password, and every refresh token of before ends |
+| `POST /_dev/microsoft/guest` | { "person": "otto", "on"?: false }: the company invites somebody from outside as a guest, or does no longer |
+| `POST /_dev/microsoft/lifetime` | `{ "seconds": 5 }` gives the access tokens from now on that lifetime (3599 at the start) |
+| `POST /_dev/microsoft/expire_tokens` | nothing: every access token ends now, refresh tokens stay |
 
 <!-- end of services -->
 
