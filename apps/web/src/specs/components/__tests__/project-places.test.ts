@@ -117,6 +117,8 @@ describe('the places of a project', () => {
     expect(news.filter(id => PLACES.find(p => p.id === id)!.tab)).toEqual([])
     expect(editor([]).filter(id => news.includes(id))).toEqual(['home', 'tools'])
     expect(editor(['specs.drift_checks', 'specs.recovery_runs', 'specs.parity']).filter(id => news.includes(id))).toEqual(news)
+    // the page of the old system has the sorting of its code and the runs that write its rules: one of the two is enough
+    expect(editor(['specs.code_sorts']).filter(id => news.includes(id))).toEqual(['home', 'tools', 'recovery'])
     for (const access of ['part', 'guest']) expect(editor([...FLAG_KEYS], ACCESS[access]).filter(id => news.includes(id))).toEqual(['home'])
   })
 

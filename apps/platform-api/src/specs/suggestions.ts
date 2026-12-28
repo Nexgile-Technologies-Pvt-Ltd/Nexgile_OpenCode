@@ -115,6 +115,7 @@ import { applyServerChange, readLiveDocument, ServerChangeStoredError, type Serv
 import { onDocumentMaterialized, offDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { documentLink, type DocumentLink } from './document-link.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
+import { suggestionsDecided } from './old-system/queue.ts'
 import { carryTo } from './restricted/carry.ts'
 import { insertSources, placeSources, recordSourcesAdded, textWithAccepted, type CheckedSource, type InsertedSource, type SuggestedSources } from './requirement-sources.ts'
 import { activateSourcesInTx, dropSourcesInTx, sourcesWaitWith } from './source-rows.ts'
@@ -1160,6 +1161,7 @@ async function markOutdated(env: SuggestionsEnv, tx: OrgTx, ids: readonly string
     const row = await readRow(tx, id)
     if (!row) continue
     await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.outdated', row, specId: specIdOf(row) }), source: 'system', actorUserId: null })
+    await suggestionsDecided(tx, row.projectId)
   }
   await dropSourcesInTx(tx, changed.map((c) => c.id))
   if (changed.length > 0) env.metrics.outdated.inc({}, changed.length)
@@ -1219,6 +1221,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       const decided = (await readRow(tx, id)) as SuggestionRow
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: decision === 'accept' ? 'specs.suggestion.accepted' : 'specs.suggestion.rejected', row: decided, specId: row.specId }), ...eventActor(actor), meta: actor.meta })
       await notifyDecided(env, tx, actor, row.documentId, [decided], decision, id)
+      await suggestionsDecided(tx, row.projectId)
       if (decision === 'accept') await resolveAnswered(env, tx, actor, orgId, [decided])
       if (sourced) await activateSourcesInTx(tx, { documentId: row.documentId, suggestions: [{ id, changed: texts.changed }], before: texts.before, after: texts.after, stored: copied }, now)
       else if (decision === 'reject') await dropSourcesInTx(tx, [id], { rejected: true })
@@ -1496,6 +1499,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       const verb = input.decision === 'accept' ? 'specs.suggestion.accepted' : 'specs.suggestion.rejected'
       for (const row of decided) await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb, row, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
       await notifyDecided(env, tx, actor, documentId, decided, input.decision, callId)
+      await suggestionsDecided(tx, doc.projectId)
       if (input.decision === 'accept') await resolveAnswered(env, tx, actor, orgId, decided)
       // one changed since it was proposed was left out above, so none of these was
       if (sourced) await activateSourcesInTx(tx, { documentId, suggestions: chosen.map((r) => ({ id: r.id, changed: false })), ...texts, stored: copied }, now)
@@ -1551,6 +1555,7 @@ export async function withdrawSuggestion(env: SuggestionsEnv, actor: SuggestionA
         update spec_suggestions set status = 'withdrawn', decided_by = ${actor.userId}, decided_at = ${now}, updated_at = ${now} where id = ${id} and org_id = ${tx.orgId}`
       const withdrawn = (await readRow(tx, id)) as SuggestionRow
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.withdrawn', row: withdrawn, specId: row.specId }), ...eventActor(actor), meta: actor.meta })
+      await suggestionsDecided(tx, row.projectId)
       await dropSourcesInTx(tx, [id])
       return withdrawn
     },

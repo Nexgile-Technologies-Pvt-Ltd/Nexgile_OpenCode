@@ -1,0 +1,334 @@
+/**
+ * OLD-1: **What the old system does**, `/o/:orgSlug/specs/:projectKey/old-system` (docs/specs/old-systems.md): an old system in seven steps,
+ * from its code to rules that experts trust. A card for each step; the one that is pressed shows its work below. `?system=` names one of
+ * several systems, `?step=` the step.
+ */
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Archive, Bot, Coins, Pencil, Plus, Trash2 } from 'lucide-react'
+import { createIdempotencyKey, type OldSystem, type OldSystemNext, type OldSystemStepName, type OldSystemStepOf, type OldSystemView, type SpecProjectDetail } from '@nexgile/platform-client'
+import { isMac } from '@/lib/platform'
+import { formatList, formatNumber } from '../../format'
+import { SecondaryButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { usePageHeadingFocus } from '../../shell/page-heading'
+import { platform } from '../../shell/platform'
+import { navigateShell, useShellSearch } from '../../shell/router'
+import { useSession } from '../../shell/session'
+import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
+import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { EmptyWays } from '../components/EmptyWays'
+import { PageBar } from '../components/PageBar'
+import { ProjectFrame } from '../components/ProjectFrame'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_FILTER_SELECT, SPECS_LINK_WRAP, SPECS_PANEL } from '../components/specs-styles'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useSendOf } from '../hooks/use-send'
+import { WithProject } from '../pages/ProjectHomePage'
+import { featuresPath, oldSystemPath, ownDocPath, projectSettingsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath } from '../paths'
+import { projectAllows } from '../permissions'
+import { readRecoveryQuery, recoverySearch, usd, type RecoveryQuery } from '../recovery/model'
+import { RunView } from '../recovery/RunView'
+import { NO_REVIEW_FILTERS, withReviewFilters } from '../suggestions/review-model'
+import { CompareStep } from './CompareStep'
+import { AutoDialog, SystemDialog } from './dialogs'
+import { Fact, Facts } from './Facts'
+import { oldSystemProblem, oldSystemSearch, pieceFilterSearch, readOldSystemQuery, readPieceFilter, reasonWords, shownSteps, sizeOf, standsAt, stateKey, STEP_KEYS, stepInFocus, stepOf, type OldSystemQuery } from './model'
+import { NextStep } from './NextStep'
+import { ReadStep } from './ReadStep'
+import { SortStep } from './SortStep'
+import { StepCards } from './StepCards'
+import { useOldSystem } from './useOldSystem'
+
+type Dialog = 'new' | 'edit' | 'auto' | 'delete'
+
+function CheckStep({ numbers, featuresHref }: { numbers: OldSystemStepOf<'check'>['numbers']; featuresHref: string }) {
+  const { t } = useTranslation()
+  if (!numbers) return null
+  const { features, looked, same, different, onlyDocument, onlyCode } = numbers
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      {looked > 0 && <Facts>
+        <Fact name="looked" label={t('specs.oldSystem.check.looked')}>{t('specs.oldSystem.of', { part: formatNumber(looked), all: formatNumber(features) })}</Fact>
+        <Fact name="same" label={t('specs.oldSystem.check.same')}>{formatNumber(same)}</Fact>
+        <Fact name="different" label={t('specs.oldSystem.check.different')}>{formatNumber(different)}</Fact>
+        <Fact name="onlyDocument" label={t('specs.oldSystem.check.onlyDocument')}>{formatNumber(onlyDocument)}</Fact>
+        <Fact name="onlyCode" label={t('specs.oldSystem.check.onlyCode')}>{formatNumber(onlyCode)}</Fact>
+      </Facts>}
+      <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.oldSystem.check.how')}</p>
+      <ShellLink href={featuresHref} className={`w-fit text-label-sm ${SPECS_LINK_WRAP}`} data-old-step-more="">{t('specs.oldSystem.check.more')}</ShellLink>
+    </div>
+  )
+}
+
+function ExpertsStep({ step: { numbers, reason }, mayEdit, at }: { step: OldSystemStepOf<'experts'>; mayEdit: boolean; at: { orgSlug: string; key: string } }) {
+  const { t } = useTranslation()
+  if (!numbers) return null
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      {numbers.asked > 0 && <Facts>
+        <Fact name="asked" label={t('specs.oldSystem.experts.asked')}>{formatNumber(numbers.asked)}</Fact>
+        <Fact name="confirmed" label={t('specs.oldSystem.experts.confirmed')}>{formatNumber(numbers.confirmed)}</Fact>
+        <Fact name="waiting" label={t('specs.oldSystem.experts.waiting')}>{formatNumber(numbers.waiting)}</Fact>
+        <Fact name="toRead" label={t('specs.oldSystem.experts.toRead')}>{formatNumber(numbers.toRead)}</Fact>
+      </Facts>}
+      {reason !== 'switched_off' && (
+        <>
+          {mayEdit && <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.oldSystem.experts.how')}</p>}
+          <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm">
+            {mayEdit && <ShellLink href={ruleCheckProgressPath(at.orgSlug, at.key)} className={SPECS_LINK_WRAP} data-old-step-more="">{t('specs.oldSystem.experts.progress')}</ShellLink>}
+            <ShellLink href={ruleChecksPath(at.orgSlug, at.key)} className={SPECS_LINK_WRAP} data-old-step-mine="">{t('specs.oldSystem.experts.mine')}</ShellLink>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** The suggestions of agents in a new document: the review bar there goes on to the next document that has some. */
+const acceptPath = (orgSlug: string, key: string, doc: { kind: string; name: string }) => `${ownDocPath(orgSlug, key, doc)}${withReviewFilters('', { ...NO_REVIEW_FILTERS, source: 'agent' })}`
+
+function WriteStep({ org, project, client, numbers, seq, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; numbers: OldSystemStepOf<'write'>['numbers']; seq: number; onChanged(): void }) {
+  const { t } = useTranslation()
+  const { session } = useSession()
+  const search = useShellSearch()
+  const query = useMemo(() => readRecoveryQuery(search), [search])
+  const onQuery = useCallback((next: Partial<RecoveryQuery>) => navigateShell(`${window.location.pathname}${recoverySearch({ ...readRecoveryQuery(window.location.search), ...next, run: null }, window.location.search)}`, { replace: true }), [])
+  if (!numbers) return null
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <Facts>
+        <Fact name="rules" label={t('specs.oldSystem.write.rules')}>{formatNumber(numbers.rules)}</Fact>
+        <Fact name="features" label={t('specs.oldSystem.write.features')}>{formatNumber(numbers.features)}</Fact>
+        {numbers.areas.all > 0 && <Fact name="areas" label={t('specs.oldSystem.write.areas')}>{t('specs.oldSystem.of', { part: formatNumber(numbers.areas.done), all: formatNumber(numbers.areas.all) })}</Fact>}
+        {numbers.toReview > 0 && <Fact name="toReview" label={t('specs.oldSystem.write.toReview')}>{formatNumber(numbers.toReview)}</Fact>}
+        {numbers.toAccept > 0 && <Fact name="toAccept" label={t('specs.oldSystem.write.toAccept')}>{formatNumber(numbers.toAccept)}</Fact>}
+      </Facts>
+      <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm">
+        {numbers.firstToAccept && <ShellLink href={acceptPath(org.slug, project.key, numbers.firstToAccept)} className={SPECS_LINK_WRAP} data-old-step-accept="">{t('specs.oldSystem.next.accept')}</ShellLink>}
+        <ShellLink href={featuresPath(org.slug, project.key)} className={SPECS_LINK_WRAP}>{t('specs.oldSystem.write.more')}</ShellLink>
+        <ShellLink href={recoveryPath(org.slug, project.key, numbers.runId ?? undefined)} className={SPECS_LINK_WRAP} data-old-step-more="">{t('specs.oldSystem.write.runs')}</ShellLink>
+      </div>
+      {numbers.runId && session && <RunView key={numbers.runId} org={org} project={project} client={client} runId={numbers.runId} userId={session.user.id} seq={seq} query={query} onQuery={onQuery} onChanged={onChanged} />}
+    </div>
+  )
+}
+
+/** The first visit: what the page is for, and one button. */
+export function FirstSystem({ view, project, orgSlug, onAdd }: { view: Pick<OldSystemView, 'free' | 'allowed'>; project: SpecProjectDetail; orgSlug: string; onAdd(): void }) {
+  const { t } = useTranslation()
+  const words = { icon: Archive, heading: t('specs.oldSystem.first.title'), sentence: t('specs.oldSystem.first.text') }
+  if (!view.allowed.includes('create')) return <EmptyWays {...words}><p className="text-center text-label-sm text-foreground/70" data-old-first="reader">{t('specs.oldSystem.first.reader')}</p></EmptyWays>
+  if (view.free.length > 0) return <EmptyWays {...words} main={{ label: t('specs.oldSystem.first.button'), onPress: onAdd }} />
+  if (projectAllows(project, 'repositories.manage') || projectAllows(project, 'project.manage')) return <EmptyWays {...words} main={{ label: t('specs.oldSystem.first.connect'), href: projectSettingsPath(orgSlug, project.key, 'repositories') }} />
+  return <EmptyWays {...words}><p className="text-center text-label-sm text-foreground/70" data-old-first="no-repository">{t('specs.oldSystem.first.noRepository')}</p></EmptyWays>
+}
+
+function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const id = useId()
+  const heading = usePageHeadingFocus()
+  const drawer = useAgentDrawer()
+  const search = useShellSearch()
+  const query = useMemo(() => readOldSystemQuery(search), [search])
+  const filter = readPieceFilter(search)
+  const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
+  const { view, isOther, problem, seq, readAgain, show, leave } = useOldSystem(client, params, query.system)
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+  /** The sorting or the comparison for which the page asks what it may cost. */
+  const [starting, setStarting] = useState<string | null>(null)
+  const system = isOther ? null : (view?.system ?? null)
+  const { busy, problem: refused, send } = useSendOf(oldSystemProblem, readAgain)
+
+  const path = oldSystemPath(org.slug, project.key)
+  const go = useCallback((next: Partial<OldSystemQuery>) => navigateShell(`${path}${oldSystemSearch({ ...readOldSystemQuery(window.location.search), ...next }, window.location.search)}`, { replace: true }), [path])
+  // decided once for each system: a step that ends does not take the page away from who reads it
+  const [first, setFirst] = useState<{ of: string; step: OldSystemStepName } | null>(null)
+  if (system && first?.of !== system.id) setFirst({ of: system.id, step: stepInFocus(system) })
+  const steps = system ? shownSteps(system, Boolean(import.meta.env?.DEV)) : []
+  const open = steps.find((s) => s.step === query.step)?.step ?? (system && first?.of === system.id ? first.step : 'read')
+  const panel = useRef<HTMLHeadingElement>(null)
+  const toPanel = useRef(false)
+  useEffect(() => {
+    if (!toPanel.current) return
+    toPanel.current = false
+    panel.current?.focus()
+    panel.current?.scrollIntoView({ block: 'nearest' })
+  }, [open])
+  /** Shows a step and goes there: what was pressed stands above it. */
+  const showStep = (step: OldSystemStepName) => {
+    toPanel.current = step !== open
+    if (step === open) panel.current?.focus()
+    else go({ step })
+  }
+
+  const allows = (action: OldSystemView['allowed'][number]) => view?.allowed.includes(action) ?? false
+  const onSaved = (next: OldSystemView) => {
+    setDialog(null)
+    show(next, next.system?.id ?? null)
+    if (next.system && next.system.id !== query.system) go({ system: next.system.id, step: query.system ? null : query.step })
+  }
+  const onGo = async (next: OldSystemNext) => {
+    if (next.action !== 'plan') {
+      showStep(next.step)
+      // a recovery run asks by itself, with its areas beside the question
+      if (next.step !== 'write') setStarting(next.id)
+      return
+    }
+    await send(async () => {
+      const options = { idempotencyKey: createIdempotencyKey() }
+      if (next.step === 'sort') await client.call('specs.codeSorts.create', { params, body: { repositoryIds: next.repositoryIds } }, options)
+      else await client.call('specs.recovery.create', { params, body: { repositoryIds: next.repositoryIds } }, options)
+      readAgain()
+      showStep(next.step === 'sort' ? 'read' : 'write')
+    })
+  }
+
+  const at = system && standsAt(system, allows('start'))
+  const step = system && stepOf(system, open)
+  const why = step && reasonWords(step)
+  const toAccept = system && stepOf(system, 'write').numbers?.firstToAccept
+  const size = system && sizeOf(system, t, { locale, list: (names) => formatList(names, { locale }) })
+  return (
+    <ProjectFrame
+      orgSlug={org.slug}
+      project={project}
+      current="recovery"
+      title={t('specs.oldSystem.title')}
+      bar={
+        <PageBar
+          title={t('specs.oldSystem.title')}
+          headingRef={heading}
+          state={at && { label: at.step ? t('specs.oldSystem.standsAt', { step: t(STEP_KEYS[at.step]), state: t(at.state) }) : t(at.state), tone: at.tone }}
+          fact={system && system.spentUsd !== null && system.spentUsd > 0 ? t('specs.recovery.facts.spent', { spent: usd(system.spentUsd) }) : null}
+          actions={[{ id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }]}
+          menu={[
+            {
+              id: 'system',
+              label: t('specs.oldSystem.one'),
+              entries: [
+                system && allows('budget') && { id: 'auto', label: t('specs.oldSystem.auto.button'), icon: Coins, checked: system.auto !== null && system.auto.error === null, onSelect: () => setDialog('auto') },
+                system && allows('change') && { id: 'edit', label: t('specs.oldSystem.edit.button'), icon: Pencil, onSelect: () => setDialog('edit') },
+                system && allows('create') && { id: 'new', label: t('specs.oldSystem.new.button'), icon: Plus, notNow: view!.free.length === 0 ? t('specs.oldSystem.new.notNow') : undefined, onSelect: () => setDialog('new') },
+                system && allows('delete') && { id: 'delete', label: t('specs.oldSystem.delete.button'), icon: Trash2, danger: true, onSelect: () => setDialog('delete') },
+              ],
+            },
+          ]}
+        />
+      }
+    >
+      {!view && !problem && <SkeletonRows rows={6} label={t('specs.oldSystem.loading')} />}
+      {problem?.isGone && query.system !== null ? (
+        <div className="flex flex-col items-start gap-2" data-old-system-gone="">
+          <p className="text-label">{t('specs.oldSystem.error.gone')}</p>
+          <SecondaryButton onClick={() => go({ system: null, step: null })}>{t('specs.oldSystem.toFirst')}</SecondaryButton>
+        </div>
+      ) : (
+        <>
+          {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
+          {view && !isOther && !system && <FirstSystem view={view} project={project} orgSlug={org.slug} onAdd={() => setDialog('new')} />}
+          {view && (system || isOther) && (
+            <div className="flex min-w-0 flex-col gap-4" data-old-system={system?.id ?? ''} aria-busy={isOther || undefined}>
+              <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-foreground/70">
+                {view.systems.length > 1 ? (
+                  <label className="flex min-w-0 items-center gap-2">
+                    {t('specs.oldSystem.one')}:
+                    <select className={`${SPECS_FILTER_SELECT} min-w-0 max-w-64 truncate text-foreground`} value={query.system ?? view.systems[0]!.id} onChange={(event) => go({ system: event.target.value, step: null })} data-old-system-switch="">
+                      {view.systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </label>
+                ) : (
+                  <span className="min-w-0 wrap-anywhere">{t('specs.oldSystem.one')}: <bdi className="text-foreground" data-old-system-name="">{system?.name}</bdi></span>
+                )}
+                {size && <span className="min-w-0 wrap-anywhere" data-old-system-size="">{size}</span>}
+              </p>
+              {isOther && <SkeletonRows rows={5} label={t('specs.oldSystem.loading')} />}
+              {system && step && (
+                <>
+                  <NextStep system={system} mayStart={allows('start')} mayBudget={allows('budget')} acceptHref={toAccept ? acceptPath(org.slug, project.key, toAccept) : null} onGo={onGo} onShow={showStep} onAuto={() => setDialog('auto')} />
+                  <SpecsProblemNotice problem={refused} />
+                  <StepCards steps={steps} open={open} panelId={`${id}-step`} mayAct={allows('start')} onOpen={(next) => go({ step: next })} />
+                  <section id={`${id}-step`} aria-labelledby={`${id}-title`} aria-busy={busy || undefined} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-old-step-work={open}>
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <h2 ref={panel} id={`${id}-title`} tabIndex={-1} className="text-label-lg font-semibold outline-none">
+                        {t(STEP_KEYS[open])} <span className="text-label-sm font-normal text-foreground/70">{t(stateKey(step.state, allows('start')))}</span>
+                      </h2>
+                      {why && <p className="max-w-3xl text-label-sm wrap-anywhere" data-old-reason={step.reason ?? step.state}>{t(why.key, why.values)}</p>}
+                    </div>
+                    <StepWork key={`${system.id} ${open}`} {...{ org, project, client, params, system, view, open, seq, filter, starting, busy }} mayChange={allows('change')} onStarting={setStarting} onSaved={onSaved} onChanged={readAgain} />
+                  </section>
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {dialog === 'new' && view && <SystemDialog client={client} params={params} system={null} free={view.free} name={view.systems.length === 0 ? project.name : ''} onClose={() => setDialog(null)} onStale={readAgain} onSaved={onSaved} />}
+      {dialog === 'edit' && view && system && <SystemDialog client={client} params={params} system={system} free={view.free} name={system.name} onClose={() => setDialog(null)} onStale={readAgain} onSaved={onSaved} />}
+      {dialog === 'auto' && system && <AutoDialog client={client} params={params} system={system} onClose={() => setDialog(null)} onStale={readAgain} onSaved={onSaved} />}
+      {dialog === 'delete' && system && (
+        <ConfirmDialog
+          name="old-system-delete"
+          title={t('specs.oldSystem.delete.title', { name: system.name })}
+          description={t('specs.oldSystem.delete.text')}
+          confirmLabel={t('specs.oldSystem.delete.save')}
+          busyLabel={t('specs.oldSystem.delete.busy')}
+          danger
+          describe={oldSystemProblem}
+          onClose={() => setDialog(null)}
+          onConfirm={async () => {
+            await leave(() => client.call('specs.oldSystem.delete', { params: { ...params, systemId: system.id } }))
+            setDialog(null)
+            if (query.system) go({ system: null, step: null })
+            else readAgain()
+          }}
+        />
+      )}
+    </ProjectFrame>
+  )
+}
+
+function StepWork({ org, project, client, params, system, view, open, seq, filter, starting, mayChange, onStarting, onSaved, onChanged }: {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  client: SpecsClient
+  params: { orgId: string; projectId: string }
+  system: OldSystem
+  view: OldSystemView
+  open: OldSystemStepName
+  seq: number
+  filter: ReturnType<typeof readPieceFilter>
+  starting: string | null
+  mayChange: boolean
+  onStarting(id: string | null): void
+  onSaved(view: OldSystemView): void
+  onChanged(): void
+}) {
+  const { t } = useTranslation()
+  switch (open) {
+    case 'read':
+      return <ReadStep client={client} params={params} system={system} seq={seq} />
+    case 'sort': {
+      const { numbers } = stepOf(system, 'sort')
+      if (!numbers || numbers.sortIds.length === 0) return <p className="text-label-sm text-foreground/70">{t('specs.oldSystem.sort.how')}</p>
+      const onFilter = (next: typeof filter) => navigateShell(`${window.location.pathname}${pieceFilterSearch(next, window.location.search)}`, { replace: true })
+      return <SortStep client={client} params={params} system={system} sortIds={numbers.sortIds} seq={seq} filter={filter} onFilter={onFilter} starting={starting} offered={system.next?.id ?? null} onStarting={onStarting} onChanged={onChanged} />
+    }
+    case 'write':
+      return <WriteStep org={org} project={project} client={client} numbers={stepOf(system, 'write').numbers} seq={seq} onChanged={onChanged} />
+    case 'check':
+      return <CheckStep numbers={stepOf(system, 'check').numbers} featuresHref={featuresPath(org.slug, project.key)} />
+    case 'compare':
+      return <CompareStep client={client} params={params} project={project} orgSlug={org.slug} system={system} handbooks={view.handbooks} mayChange={mayChange} seq={seq} starting={starting} offered={system.next?.id ?? null} onStarting={onStarting} onSaved={onSaved} onChanged={onChanged} />
+    case 'experts':
+      return <ExpertsStep step={stepOf(system, 'experts')} mayEdit={projectAllows(project, 'document.edit')} at={{ orgSlug: org.slug, key: project.key }} />
+    case 'publish':
+      return <p className="text-label-sm text-foreground/70">{t('specs.oldSystem.card.publish')}</p>
+  }
+}
+
+export default function OldSystemPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <OldSystemHome key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+}

@@ -1,0 +1,93 @@
+/* The seven steps of an old system (OLD-1): in one line where the page has room for them, in two on a tablet, and under each other on a
+   phone. They follow the room beside the menu and the agent, not the window. */
+.old-steps {
+  container: old-steps / inline-size;
+  min-width: 0;
+
+  & ol { display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr); }
+  & li { display: grid; min-width: 0; }
+
+  & button {
+    display: grid;
+    min-width: 0;
+    min-height: 2.75rem;
+    align-content: start;
+    align-items: center;
+    gap: .125rem .5rem;
+    padding: .625rem .75rem;
+    border: 1px solid var(--border);
+    border-radius: .6875rem;
+    background: var(--surface-raised);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: var(--fs-label-sm);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    overflow-wrap: anywhere;
+    text-align: start;
+    cursor: pointer;
+
+    &:hover { border-color: var(--border-control); }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    &[data-state=needs_you] { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: var(--accent-tint); }
+    &[data-state=not_begun],
+    &[data-state=coming],
+    &[data-state=unavailable] { background: var(--surface-sunken); }
+
+    /* The one whose work shows below */
+    &[aria-expanded=true] { box-shadow: 0 0 0 2px var(--accent); }
+    @media (forced-colors: active) { &[aria-expanded=true] { outline: 2px solid Highlight; } }
+  }
+}
+
+.old-step-mark {
+  display: grid;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: .625rem;
+  font-weight: 700;
+  place-items: center;
+
+  & svg { width: .6875rem; height: .6875rem; stroke-width: 3; }
+
+  [data-state=needs_you] > & { background: var(--foreground); color: var(--background); }
+  [data-state=unavailable] > & { background: var(--info-tint); color: var(--info-text); }
+  @media (forced-colors: active) { border: 1px solid; }
+}
+
+.old-step-name { font-weight: 600; }
+.old-step-state { color: var(--text-secondary); font-size: var(--fs-caption); }
+.old-step-main { grid-column: 2 / -1; font-size: 1.0625rem; font-weight: 650; line-height: 1.3; }
+.old-step-line { grid-column: 2 / -1; color: var(--text-secondary); font-size: var(--fs-caption); }
+
+/* Beside each other the mark says the state; the words are read out, and stand above the work of the step that is open */
+@container old-steps (min-width: 34rem) {
+  .old-steps ol { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .old-steps button { grid-template-columns: auto minmax(0, 1fr); }
+  .old-step-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .old-step-main,
+  .old-step-line { grid-column: 1 / -1; }
+  .old-steps li { position: relative; }
+}
+
+@container old-steps (min-width: 54rem) {
+  .old-steps ol { grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; grid-template-columns: none; }
+}
+
+/* What the code is about, as a line of three parts */
+.old-share {
+  display: flex;
+  overflow: hidden;
+  height: .5625rem;
+  border-radius: .25rem;
+  background: var(--fill-pressed);
+
+  & > span { min-width: 0; }
+  & > [data-kind=business] { background: var(--accent); }
+  & > [data-kind=mixed] { background: color-mix(in srgb, var(--accent) 45%, var(--surface-raised)); }
+  @media (forced-colors: active) { border: 1px solid; & > [data-kind=business] { background: Highlight; forced-color-adjust: none; } }
+}

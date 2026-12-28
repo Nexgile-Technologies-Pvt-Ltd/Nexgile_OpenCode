@@ -1,0 +1,98 @@
+/**
+ * OLD-1: what is next for the old system: the one step to go on with, what it may cost and a button; or that something works, or waits for
+ * a person. Nothing that costs money begins here without a person who says so, once for this step or for all with "go on by itself".
+ */
+import { useTranslation } from 'react-i18next'
+import type { OldSystem, OldSystemNext, OldSystemStepName } from '@nexgile/platform-client'
+import { AlertCard } from '../components/AlertCard'
+import { usd } from '../recovery/model'
+import { AUTO_ERROR_KEYS, reasonWords, STEP_KEYS, stepOf } from './model'
+
+const NEXT_KEYS = {
+  sort: {
+    plan: { title: 'specs.oldSystem.next.read.title', text: 'specs.oldSystem.next.read.text', button: 'specs.oldSystem.next.read.button' },
+    start: { title: 'specs.oldSystem.next.sort.title', text: 'specs.oldSystem.next.sort.text', button: 'specs.oldSystem.next.sort.button' },
+  },
+  write: {
+    plan: { title: 'specs.oldSystem.next.plan.title', text: 'specs.oldSystem.next.plan.text', button: 'specs.oldSystem.next.plan.button' },
+    start: { title: 'specs.oldSystem.next.write.title', text: 'specs.oldSystem.next.write.text', button: 'specs.oldSystem.next.write.button' },
+  },
+  compare: {
+    plan: { title: 'specs.oldSystem.next.compare.title', text: 'specs.oldSystem.next.compare.text', button: 'specs.oldSystem.next.compare.button' },
+    start: { title: 'specs.oldSystem.next.compare.title', text: 'specs.oldSystem.next.compare.text', button: 'specs.oldSystem.next.compare.button' },
+  },
+} as const
+export const nextKeys = ({ step, action }: Pick<OldSystemNext, 'step' | 'action'>) => NEXT_KEYS[step][action === 'plan' ? 'plan' : 'start']
+
+export function NextStep({ system, mayStart, mayBudget, acceptHref, onGo, onShow, onAuto }: {
+  system: Pick<OldSystem, 'steps' | 'next' | 'auto'>
+  mayStart: boolean
+  /** Says what the steps may cost when they go on by themselves. */
+  mayBudget: boolean
+  /** Where the text of the first new document is read and accepted; the bar there goes on to the next one. */
+  acceptHref: string | null
+  /** Does what is next, or opens the question what it may cost. */
+  onGo(next: OldSystemNext): Promise<void> | void
+  onShow(step: OldSystemStepName): void
+  onAuto(): void
+}) {
+  const { t } = useTranslation()
+  const { next, auto, steps } = system
+  const goesOn = auto !== null && auto.error === null
+  const autoLine = auto && (
+    <p className="text-label-sm text-foreground/70 wrap-anywhere" data-old-auto={auto.error ?? 'on'}>
+      {t(goesOn ? 'specs.oldSystem.auto.on' : AUTO_ERROR_KEYS[auto.error!], { spent: usd(auto.spentUsd), budget: usd(auto.budgetUsd) })}
+      {goesOn && auto.by?.name && <> {t('specs.oldSystem.auto.by', { name: auto.by.name })}</>}
+    </p>
+  )
+  if (next) {
+    const keys = nextKeys(next)
+    const { estimate = null, spentUsd = 0 } = next.money ?? {}
+    // only who manages the project says what a recovery run may cost, and its own page asks for it
+    const waitsForAmount = next.step === 'write' && next.action === 'start' && !mayBudget && next.money !== null && next.money.budgetUsd === null
+    const again = next.action !== 'plan' ? reasonWords(stepOf(system, next.step)) : null
+    const text = [
+      again && stepOf(system, next.step).state === 'needs_you' ? t(again.key, again.values) : t(keys.text),
+      ...(estimate ? [t('specs.oldSystem.next.cost', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })] : []),
+      ...(spentUsd > 0 ? [t('specs.oldSystem.next.spent', { spent: usd(spentUsd) })] : []),
+      ...(waitsForAmount && mayStart ? [t('specs.oldSystem.next.amountFirst')] : []),
+    ].join(' ')
+    if (!mayStart) {
+      return (
+        <div className="flex min-w-0 flex-col gap-1" data-old-next={`${next.step} ${next.action}`}>
+          <p className="text-label-sm wrap-anywhere"><span className="font-semibold">{t(keys.title)}</span> {text} {t('specs.oldSystem.next.reader')}</p>
+          {autoLine}
+        </div>
+      )
+    }
+    return (
+      <div className="flex min-w-0 flex-col gap-1.5" data-old-next={`${next.step} ${next.action}`}>
+        <AlertCard
+          kind="question"
+          title={t(keys.title)}
+          text={text}
+          main={waitsForAmount ? { label: t('specs.oldSystem.next.show'), onPress: () => onShow('write') } : { label: t(next.action === 'plan' || (next.action === 'start' && stepOf(system, next.step).state === 'not_begun') ? keys.button : 'specs.oldSystem.next.goOn'), onPress: () => onGo(next) }}
+          {...(mayBudget && !goesOn ? { quiet: { label: t('specs.oldSystem.auto.button'), onPress: onAuto } } : {})}
+        />
+        {autoLine}
+      </div>
+    )
+  }
+  const waits = steps.find((s) => s.state === 'needs_you')
+  if (waits && mayStart) {
+    const why = reasonWords(waits)
+    return (
+      <div className="flex min-w-0 flex-col gap-1.5" data-old-next={`${waits.step} waits`}>
+        <AlertCard kind="question" title={t('specs.oldSystem.next.waits', { step: t(STEP_KEYS[waits.step]) })} text={why ? t(why.key, why.values) : t('specs.oldSystem.next.waitsText')} main={waits.reason === 'texts_to_accept' && acceptHref ? { label: t('specs.oldSystem.next.accept'), href: acceptHref } : { label: t('specs.oldSystem.next.show'), onPress: () => onShow(waits.step) }} />
+        {autoLine}
+      </div>
+    )
+  }
+  const going = steps.find((s) => s.state === 'going')
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-old-next={waits ? `${waits.step} waits` : going ? `${going.step} going` : 'nothing'}>
+      <p role="status" className="text-label-sm">{waits ? t('specs.oldSystem.next.waitsReader', { step: t(STEP_KEYS[waits.step]) }) : going ? t('specs.oldSystem.next.going', { step: t(STEP_KEYS[going.step]) }) : t(steps.some((s) => s.state === 'unavailable') ? 'specs.oldSystem.next.unknown' : 'specs.oldSystem.next.nothing')}</p>
+      {autoLine}
+    </div>
+  )
+}

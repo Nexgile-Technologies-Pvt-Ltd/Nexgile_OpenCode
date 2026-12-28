@@ -116,7 +116,8 @@ describe('sort', () => {
 })
 
 const run = (state: RecoveryRunState, more: Partial<NonNullable<WriteFacts['run']>> = {}): NonNullable<WriteFacts['run']> => ({ id: ID, state, pause: null, areas: { all: 40, done: 0, failed: 0 }, toReview: 0, ...more })
-const write = (r: WriteFacts['run'], more: Partial<Omit<WriteFacts, 'run'>> = {}) => writeStep({ isOn: true, rules: 0, features: 0, ...more, run: r })
+const NONE = { toAccept: 0, firstToAccept: null }
+const write = (r: WriteFacts['run'], more: Partial<Omit<WriteFacts, 'run'>> = {}) => writeStep({ isOn: true, rules: 0, features: 0, toAccept: NONE, ...more, run: r })
 
 describe('write', () => {
   test('its states', () => {
@@ -143,9 +144,22 @@ describe('write', () => {
     const areas = { all: 40, done: 37, failed: 3 }
     const step = write(run('done', { areas, toReview: 74 }), { rules: 210, features: 30 })
     expect(says(step)).toBe('needs_you: documents_to_review')
-    expect(step.numbers).toEqual({ rules: 210, features: 30, runId: ID, areas, toReview: 74 })
+    expect(step.numbers).toEqual({ rules: 210, features: 30, runId: ID, areas, toReview: 74, ...NONE })
     expect(says(write(run('done', { areas })))).toBe('needs_you: areas_failed')
     expect(says(write(run('stopped', { areas, toReview: 2 })))).toBe('needs_you: documents_to_review')
+  })
+
+  test('a created document whose text nobody accepted waits for somebody: before the areas that failed, after what nobody created yet', () => {
+    const toAccept = { toAccept: 2, firstToAccept: { kind: 'feature' as const, name: 'reminders' } }
+    const step = write(run('done'), { toAccept })
+    expect(says(step)).toBe('needs_you: texts_to_accept')
+    expect(step.numbers).toMatchObject({ rules: 0, ...toAccept })
+    const areas = { all: 40, done: 37, failed: 3 }
+    expect(says(write(run('done', { areas }), { toAccept }))).toBe('needs_you: texts_to_accept')
+    expect(says(write(run('stopped'), { toAccept }))).toBe('needs_you: texts_to_accept')
+    expect(says(write(run('done', { toReview: 1 }), { toAccept }))).toBe('needs_you: documents_to_review')
+    // while the run goes on it says so
+    expect(says(write(run('running'), { toAccept }))).toBe('going')
   })
 })
 
@@ -229,6 +243,8 @@ describe('what is next', () => {
     expect(next({ write: write(run('running')) })).toBeNull()
     // the documents are created by people
     expect(next({ write: write(run('done', { toReview: 4 }), { rules: 5 }), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
+    // and their text is accepted by people: until then its rules are not there to compare
+    expect(next({ write: write(run('done'), { rules: 5, toAccept: { toAccept: 1, firstToAccept: { kind: 'feature', name: 'one' } } }), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
     expect(next()).toBeNull()
     expect(next({ compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBe('compare start by itself')
     // nothing to compare without a rule

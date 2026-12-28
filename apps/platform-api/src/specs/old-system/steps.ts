@@ -108,10 +108,12 @@ export interface WriteFacts {
   rules: number
   features: number
   run: { id: string; state: RecoveryRunState; pause: RecoveryPause | null; areas: { all: number; done: number; failed: number }; toReview: number } | null
+  /** Of the run's created documents, those whose text nobody accepted yet. */
+  toAccept: Pick<OldSystemNumbers<'write'>, 'toAccept' | 'firstToAccept'>
 }
 
-export function writeStep({ isOn, rules, features, run }: WriteFacts): OldSystemStepOf<'write'> {
-  const numbers = { rules, features, runId: run?.id ?? null, areas: run?.areas ?? { all: 0, done: 0, failed: 0 }, toReview: run?.toReview ?? 0 }
+export function writeStep({ isOn, rules, features, run, toAccept }: WriteFacts): OldSystemStepOf<'write'> {
+  const numbers = { rules, features, runId: run?.id ?? null, areas: run?.areas ?? { all: 0, done: 0, failed: 0 }, toReview: run?.toReview ?? 0, ...toAccept }
   const step = (state: OldSystemState, reason: OldSystemReason | null = null) => said('write', numbers, state, reason)
   if (!run) return rules > 0 ? step('done', 'without_run') : step('not_begun', isOn ? null : 'switched_off')
   switch (run.state) {
@@ -130,6 +132,7 @@ export function writeStep({ isOn, rules, features, run }: WriteFacts): OldSystem
     case 'stopped':
     case 'done':
       if (run.toReview > 0) return step('needs_you', 'documents_to_review')
+      if (toAccept.toAccept > 0) return step('needs_you', 'texts_to_accept')
       if (run.state === 'stopped') return step('needs_you', 'stopped')
       return run.areas.failed > 0 ? step('needs_you', 'areas_failed') : step('done')
   }
@@ -234,14 +237,14 @@ export function nextOf(steps: Steps, on: { sort: boolean; write: boolean; compar
     if (isNew || (sort.state === 'needs_you' && AGAIN.has(sort.reason))) return { step: 'sort', action: 'start', id: sort.numbers!.sortIds[0]!, mayStartItself: isNew || sort.reason === 'budget' }
   }
   if (on.write) {
-    const { runId, rules, toReview } = write.numbers!
+    const { runId, rules, toReview, toAccept } = write.numbers!
     if (write.state === 'going' || write.reason === 'planning') return null
     if (write.reason === 'planned') return { step: 'write', action: 'start', id: runId, mayStartItself: true }
     if (runId === null && rules === 0) return { step: 'write', action: 'plan', id: null, mayStartItself: true }
     // a run that was stopped is over: another one plans what no document describes yet
     if (write.reason === 'stopped' || write.reason === 'plan_failed') return { step: 'write', action: 'plan', id: null, mayStartItself: false }
     if (write.state === 'needs_you' && AGAIN.has(write.reason)) return { step: 'write', action: 'continue', id: runId, mayStartItself: write.reason === 'budget' }
-    if (toReview > 0) return null
+    if (toReview + toAccept > 0) return null
   }
   if (on.compare && compare.numbers!.planId !== null && write.numbers!.rules > 0) {
     const isNew = compare.state === 'not_begun'

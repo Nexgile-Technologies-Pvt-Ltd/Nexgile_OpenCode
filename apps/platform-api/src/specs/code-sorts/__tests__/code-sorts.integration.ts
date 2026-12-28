@@ -1021,8 +1021,13 @@ describe('money and faults', () => {
     await w.t.admin`update spec_project_members set role = 'viewer' where project_id = ${s.projectId} and user_id = ${P.editor.userId}`
     await settle()
     expect(await get(s, id)).toMatchObject({ state: 'paused', pause: 'agent_unavailable', error: 'forbidden' })
-    // somebody else goes on, as themselves
-    expect((await start(s, id, 100, P.second)).body).toMatchObject({ state: 'running', startedBy: { name: 'Sam Second' } })
+    // somebody else goes on, as themselves, until their account is gone
+    const goesOn = async () => expect((await start(s, id, 100, P.second)).body).toMatchObject({ state: 'running', startedBy: { name: 'Sam Second' } })
+    await goesOn()
+    await w.t.admin`update code_sorts set started_by = null where id = ${id}`
+    await settle()
+    expect(await get(s, id)).toMatchObject({ state: 'paused', pause: 'agent_unavailable', error: 'no_person', waiting: { pieces: 5 }, startedBy: null })
+    await goesOn()
     await settle()
     expect((await get(s, id)).state).toBe('done')
   })

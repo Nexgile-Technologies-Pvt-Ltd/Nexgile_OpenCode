@@ -49,8 +49,9 @@ export const OLD_SYSTEM_REASONS = [
   'planned',
   'no_areas',
   'plan_failed',
-  /** Write: documents wait for somebody to create them; areas failed. */
+  /** Write: documents wait for somebody to create them; created ones hold text that nobody accepted yet; areas failed. */
   'documents_to_review',
+  'texts_to_accept',
   'areas_failed',
   /** Write: there are rules, and no recovery run wrote them. */
   'without_run',
@@ -139,6 +140,9 @@ export const OldSystemWrite = step('write', {
   areas: z.strictObject({ all: Count, done: Count, failed: Count }),
   /** Documents of that run that nobody created yet. */
   toReview: Count,
+  /** Documents that somebody created and whose text, as the agent wrote it, still waits to be accepted: its rules do not count yet. And the first one. */
+  toAccept: Count,
+  firstToAccept: z.strictObject({ kind: z.enum(['feature', 'system_design']), name: z.string().max(200) }).nullable(),
 })
 export const OldSystemCheck = step('check', {
   /** Its features with rules, and those that a second look has read. */

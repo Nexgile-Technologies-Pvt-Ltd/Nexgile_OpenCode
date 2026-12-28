@@ -1,0 +1,537 @@
+/**
+ * OLD-1 (#1946) and the queue of OLD-2 (#1947): **What the old system does** in the browser, on the local stack with the demo system
+ * `policy-demo` (a fresh organisation per test, SPC-16's `specsTeam`, new screens on).
+ *
+ * - **From the first visit to the question what the first paid step costs**, by keyboard: without a repository, with one, a name that is
+ *   none; the cards with the numbers of the platform's answers; an amount that is none and a start without an AI connection; a reload and a
+ *   second tab show the same step; a Viewer has no button and an organisation next door finds nothing; the switch of the new screens; axe
+ *   in light and dark; 1440, 1280, 390 and 320 px and 200 % zoom.
+ * - **Two old systems in one project**: the switch at the top, another name, a handbook that is added and taken away, one that is removed;
+ *   what the steps may cost when they go on by themselves.
+ * - **When something fails**: a step whose numbers cannot be read; answers that take three seconds and a second press; an answer that never
+ *   comes.
+ * - **To "Write"** (with runner containers, a scripted model): the code is sorted, what the agents do not agree about is decided with one
+ *   press each, the run is started, its document created and its text accepted.
+ *
+ * The numbers against the pages of the steps, the states, the rights and 10,000 rules are tested in platform-api
+ * (`old-system.integration.ts`, `code-sorts.integration.ts`).
+ */
+import { createHash, randomUUID } from 'node:crypto'
+import type { Page } from '@playwright/test'
+import type { OldSystemStepName, OldSystemView } from '@nexgile/platform-client'
+import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import type { FakeGithubHelpers } from '../support/fixtures.ts'
+import { signInAs } from '../support/people.ts'
+import { runnerContainers } from '../support/runners.ts'
+import { en } from '../support/session-checks.ts'
+import { sideways } from '../support/sideways.ts'
+import { steady } from '../support/waits.ts'
+import { shareConnection } from './support/chat-turns.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+
+const EDITOR = 'editor@acme.test'
+const VIEWER = 'viewer@acme.test'
+const OUTSIDER = 'owner@globex.test'
+const KEY = 'POL'
+const PEOPLE = [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }] as const
+const w = (key: string, values?: Record<string, string | number>) => en(`specs.oldSystem.${key}`, values)
+
+const card = (page: Page, step: OldSystemStepName) => page.locator(`[data-old-step="${step}"]`)
+const work = (page: Page, step: OldSystemStepName) => page.locator(`[data-old-step-work="${step}"]`)
+const next = (page: Page, what?: string) => page.locator(what === undefined ? '[data-old-next]' : `[data-old-next="${what}"]`)
+const dialog = (page: Page) => page.locator('dialog[open]')
+const fact = (page: Page, name: string) => page.locator(`[data-old-fact="${name}"] dd`)
+const fits = (page: Page, what: string) => expect.poll(() => sideways(page), { message: `${what} fits` }).toEqual([])
+const menu = async (page: Page, entry: string) => {
+  await page.locator('[data-page-bar-menu]').click()
+  await page.locator(`[data-bar-entry="${entry}"]`).click()
+}
+
+async function aProject(team: SpecsTeam) {
+  await setNewScreens(team, true)
+  const project = await createProject(team, { name: 'Policy administration', key: KEY, visibility: 'private' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  return { project, params: { orgId: team.orgId, projectId: project.id }, url: `${specsPaths.project(team.orgSlug, KEY)}/old-system` }
+}
+async function connect(team: SpecsTeam, params: { orgId: string; projectId: string }, fakeGithub: FakeGithubHelpers, repositories: string[]) {
+  const installed = await fakeGithub.installApp(team.org, { repositories })
+  for (const one of installed.repositories) await clientOf(team).call('specs.repositories.connect', { params, body: { gitRepositoryId: one.id } })
+  return installed.repositories
+}
+/** The system as the platform has it, once its code is read and the plan for its rules is there. */
+async function whenRead(team: SpecsTeam, params: { orgId: string; projectId: string }, query: { system?: string } = {}): Promise<NonNullable<OldSystemView['system']>> {
+  let view!: OldSystemView
+  await expect
+    .poll(async () => {
+      view = await clientOf(team).call('specs.oldSystem.get', { params, query })
+      return [view.system?.steps[0]!.state, view.system?.steps[2]!.reason]
+    }, { timeout: 120_000, intervals: [500] })
+    .toEqual(['done', 'planned'])
+  return view.system!
+}
+
+test('OLD-1: from the first visit to the question what sorting costs, by keyboard; numbers, a reload, a second tab; a reader, a stranger, the switch; axe; narrow and enlarged', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [...PEOPLE])
+  const { params, url } = await aProject(team)
+  const [editor, viewer] = [team.people[EDITOR]!.page, team.people[VIEWER]!.page]
+  const owner = team.owner.page
+
+  // nothing to read yet: who may connect a repository has one way on, a reader has none
+  await openShown(owner, team, url, owner.locator('[data-empty-ways]'))
+  await expect(owner.locator('[data-empty-ways]')).toContainText(w('first.text'))
+  await expect(owner.locator('[data-empty-ways]').getByRole('link', { name: w('first.connect') })).toHaveAttribute('href', new RegExp(`${KEY}/settings/repositories$`))
+  await openShown(viewer, team, url, viewer.locator('[data-old-first="reader"]'))
+  await expect(viewer.locator('[data-empty-ways]').getByRole('button')).toHaveCount(0)
+  await expect(viewer.locator('[data-empty-ways]').getByRole('link')).toHaveCount(0)
+
+  const [repository] = await connect(team, params, fakeGithub, ['policy-demo'])
+  await openShown(editor, team, `${specsPaths.project(team.orgSlug, KEY)}/tools`, editor.getByRole('link', { name: w('title') }).first())
+  await editor.getByRole('link', { name: w('title') }).last().click()
+  const begin = editor.locator('[data-empty-ways]').getByRole('button')
+  await expect(begin).toHaveText(w('first.button'))
+  await expect(editor).toHaveURL(new RegExp(`${KEY}/old-system$`))
+  await expectNoSeriousViolations(editor, { include: 'main' })
+  await begin.focus()
+  await editor.keyboard.press('Enter')
+  const name = dialog(editor).getByLabel(w('name.label'))
+  await expect(name).toHaveValue('Policy administration')
+  await expect(dialog(editor).getByRole('checkbox', { name: repository!.fullName })).toBeChecked()
+  for (const [wrong, fault] of [['   ', w('name.missing')], ['x'.repeat(121), w('name.tooLong', { max: 120 })]] as const) {
+    await name.fill(wrong)
+    await editor.keyboard.press('Enter')
+    await expect(dialog(editor)).toContainText(fault)
+    await expect(name).toBeFocused()
+  }
+  await dialog(editor).getByRole('checkbox').uncheck()
+  await name.fill('Policies <b>1987</b> 保険')
+  await editor.keyboard.press('Enter')
+  await expect(dialog(editor)).toContainText(w('repositories.none'))
+  await expectNoSeriousViolations(editor, { include: 'dialog[open]' })
+  await dialog(editor).getByRole('checkbox').check()
+  await name.press('Enter')
+  await expect(dialog(editor)).toHaveCount(0)
+  await expect(editor.locator('[data-old-system-name]')).toHaveText('Policies <b>1987</b> 保険')
+
+  // the page follows by itself; its numbers are the platform's
+  await expect(next(editor, 'sort start')).toBeVisible({ timeout: 120_000 })
+  const system = await whenRead(team, params)
+  await expect(editor.locator('[data-old-system-size]')).toHaveText('COBOL, Java, Assembler, and JCL, 1,165 lines')
+  const read = system.steps[0]!.step === 'read' ? system.steps[0]!.numbers! : null
+  await expect(card(editor, 'read')).toContainText(String(read!.programs + read!.jobs))
+  await expect(card(editor, 'read')).toHaveAttribute('data-state', 'done')
+  await expect(fact(editor, 'files')).toHaveText(String(read!.files))
+  await expect(editor.locator('[data-old-languages="4"] tbody tr').first()).toHaveText('COBOL13795')
+  await expect(editor.locator(`[data-old-repository="${repository!.fullName}"][data-state="read"]`)).toBeVisible()
+  await expect(editor.getByRole('list', { name: w('steps') }).getByRole('listitem')).toHaveCount(system.steps.length)
+  await expect(card(editor, 'compare')).toContainText(w('card.noHandbook'))
+  // reading and planning cost nothing
+  expect(system.spentUsd).toBe(0)
+
+  // the first step that costs: the amount, a refusal in words, and nothing has started
+  await next(editor).getByRole('button', { name: w('next.sort.button') }).focus()
+  await editor.keyboard.press('Enter')
+  await expect(work(editor, 'sort')).toBeVisible()
+  await expect(editor).toHaveURL(/step=sort/)
+  const amount = dialog(editor).getByLabel(en('specs.recovery.budget.label'))
+  for (const wrong of ['', 'much', '0.5', '10001', '-3']) {
+    await amount.fill(wrong)
+    await editor.keyboard.press('Enter')
+    await expect(amount).toHaveAttribute('aria-invalid', 'true')
+    await expect(amount).toBeFocused()
+  }
+  await expectNoSeriousViolations(editor, { include: 'dialog[open]' })
+  team.people[EDITOR]!.consoleGuard.allow(/409/)
+  await amount.fill('3')
+  await editor.keyboard.press('Enter')
+  await expect(dialog(editor).getByText(en('specs.agent.errors.agentNotReady'))).toBeVisible()
+  await editor.keyboard.press('Escape')
+  await expect(dialog(editor)).toHaveCount(0)
+  await expect(card(editor, 'sort')).toHaveAttribute('data-state', 'not_begun')
+
+  // every piece is there to read, with its code
+  await expect(editor.locator('[data-pieces="100"]')).toBeVisible()
+  await editor.locator('[data-pieces-more]').click()
+  await expect(editor.locator('[data-pieces="159"]')).toBeVisible()
+  await expect(editor.locator('[data-pieces-more]')).toHaveCount(0)
+  await editor.locator('[data-piece="2200-REMIND"] > button').click()
+  await expect(editor.locator('[data-piece-open] pre')).toContainText('WS-DAYS-LATE')
+
+  // the address holds the step: a reload, a second tab, and one that is no step
+  await reloadShown(editor, team, work(editor, 'sort'))
+  const second = await editor.context().newPage()
+  await openShown(second, team, editor.url(), work(second, 'sort'))
+  await second.close()
+  await openShown(editor, team, `${url}?step=nonsense&system=1`, card(editor, 'read'))
+  // it begins with the step that is next
+  await expect(work(editor, 'sort')).toBeVisible()
+  await card(editor, 'read').click()
+  // the cards, by keyboard: which one is open is said
+  await card(editor, 'read').focus()
+  await editor.keyboard.press('Tab')
+  await expect(card(editor, 'sort')).toBeFocused()
+  await editor.keyboard.press('Space')
+  await expect(card(editor, 'sort')).toHaveAttribute('aria-expanded', 'true')
+  await expect(card(editor, 'read')).toHaveAttribute('aria-expanded', 'false')
+
+  // an editor of the project does not say what a recovery run may cost, a reader starts nothing
+  await openShown(viewer, team, url, card(viewer, 'read'))
+  await expect(next(viewer, 'sort start')).toContainText(w('next.reader'))
+  await expect(next(viewer).getByRole('button')).toHaveCount(0)
+  await expect(viewer.locator('[data-page-bar-menu]')).toHaveCount(0)
+  await card(viewer, 'sort').click()
+  await expect(work(viewer, 'sort')).toContainText('159')
+  for (const button of ['[data-code-sort-start]', '[data-code-sort-stop]', '[data-piece-decide]']) await expect(viewer.locator(button)).toHaveCount(0)
+  await card(viewer, 'compare').click()
+  await expect(work(viewer, 'compare')).toContainText(w('reason.noHandbook'))
+  await expect(viewer.locator('[data-old-handbook-form], [data-old-handbook-none]')).toHaveCount(0)
+
+  // somebody of another organisation: nothing says that it is there
+  const theirs = await browser.newContext()
+  try {
+    const stranger = await theirs.newPage()
+    await signInAs(stranger, OUTSIDER, '/account')
+    const answer = await stranger.request.get(`/api/v1/orgs/${params.orgId}/spec-projects/${params.projectId}/old-system`)
+    expect(answer.status()).toBe(404)
+    expect(await answer.text()).not.toContain('Polic')
+    await stranger.goto(url)
+    await expect(stranger.locator('main')).toBeVisible()
+    await expect(stranger.locator('[data-old-system], [data-empty-ways]')).toHaveCount(0)
+  } finally {
+    await theirs.close()
+  }
+
+  // every step in light and dark, at the widths of a desk, a phone and an enlarged page
+  await expect(next(editor, 'sort start')).toBeVisible()
+  for (const scheme of ['light', 'dark'] as const) {
+    await editor.emulateMedia({ colorScheme: scheme })
+    for (const step of ['read', 'sort', 'write', 'check', 'compare', 'experts'] as const) {
+      await card(editor, step).click()
+      await expect(work(editor, step)).toBeVisible()
+      await expect(editor.locator('[data-specs-skeleton]')).toHaveCount(0)
+      await expectNoSeriousViolations(editor, { include: 'main' })
+      if (scheme === 'dark') continue
+      for (const width of [1440, 1280, 720, 390, 320]) {
+        await editor.setViewportSize({ width, height: 800 })
+        await fits(editor, `${step} at ${width}`)
+      }
+      await editor.setViewportSize({ width: 1280, height: 900 })
+    }
+  }
+  await editor.emulateMedia({ colorScheme: 'light' })
+  // on a phone the seven stand under each other with their state in words, and a thumb hits each
+  await editor.setViewportSize({ width: 390, height: 800 })
+  const boxes = await Promise.all((['read', 'sort', 'write'] as const).map(async (step) => (await card(editor, step).boundingBox())!))
+  expect(new Set(boxes.map((b) => Math.round(b.x))).size).toBe(1)
+  for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44)
+  await expect(card(editor, 'read').getByText(w('state.done'))).toBeInViewport()
+  await editor.setViewportSize({ width: 1280, height: 900 })
+
+  // without the new screens the address is the page of the recovery runs, as before
+  await setNewScreens(team, false)
+  await openShown(editor, team, url, editor.locator('[data-recovery-run]'))
+})
+
+test('OLD-1: two old systems in one project; names; a handbook that is added and taken away; going on by itself; removing one', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [...PEOPLE])
+  const { params, url } = await aProject(team)
+  const [editor, owner] = [team.people[EDITOR]!.page, team.owner.page]
+  const [policies, shop] = await connect(team, params, fakeGithub, ['policy-demo', 'specs-demo'])
+
+  await openShown(editor, team, url, editor.locator('[data-empty-ways]'))
+  await editor.locator('[data-empty-ways]').getByRole('button').click()
+  await dialog(editor).getByRole('checkbox', { name: shop!.fullName }).uncheck()
+  await dialog(editor).getByLabel(w('name.label')).fill('Zebra policies')
+  await editor.locator('[data-old-system-save]').click()
+  await expect(editor.locator('[data-old-system-name]')).toHaveText('Zebra policies')
+  await whenRead(team, params)
+
+  // the second one has what is left; the switch at the top goes between them
+  await menu(editor, 'new')
+  await expect(dialog(editor).getByRole('checkbox')).toHaveCount(1)
+  await dialog(editor).getByLabel(w('name.label')).fill('A shop')
+  await editor.locator('[data-old-system-save]').click()
+  const pick = editor.locator('[data-old-system-switch]')
+  await expect(pick.locator('option')).toHaveText(['A shop', 'Zebra policies'])
+  await expect(pick.locator('option:checked')).toHaveText('A shop')
+  await expect(editor.locator(`[data-old-repository="${shop!.fullName}"]`)).toBeVisible()
+  await pick.selectOption({ label: 'Zebra policies' })
+  await card(editor, 'read').click()
+  await expect(editor.locator(`[data-old-repository="${policies!.fullName}"]`)).toBeVisible()
+  await expect(editor.locator('[data-old-system-size]')).toContainText('COBOL')
+  await reloadShown(editor, team, pick)
+  await expect(pick.locator('option:checked')).toHaveText('Zebra policies')
+  await fits(editor, 'two systems')
+  // no repository is left for a third one, and the menu says so
+  await editor.locator('[data-page-bar-menu]').click()
+  await expect(editor.locator('[data-bar-entry="new"]')).toContainText(w('new.notNow'))
+  await expect(editor.locator('[data-bar-entry="auto"]')).toHaveCount(0)
+  await editor.keyboard.press('Escape')
+
+  // another name
+  await menu(editor, 'edit')
+  await dialog(editor).getByLabel(w('name.label')).fill('Policies')
+  await editor.locator('[data-old-system-save]').click()
+  await expect(pick.locator('option')).toHaveText(['A shop', 'Policies'])
+
+  // the handbook: first there is no folder, then there is one
+  await card(editor, 'compare').click()
+  await expect(editor.locator('[data-old-handbook-none]').getByRole('link', { name: w('compare.addFirst') })).toHaveAttribute('href', new RegExp(`${KEY}/knowledge`))
+  const { folder } = await clientOf(team).call('specs.knowledge.project.folders.create', { params, body: { name: 'Handbook 2009' } })
+  const bytes = Buffer.from('# Handbook 2009\n\n## Reminders\n\nThe first reminder goes out after 30 days without payment, and it costs the customer 4.00.\n')
+  const upload = (await clientOf(team).call('specs.knowledge.project.upload', { params, body: { folderId: folder.id, files: [{ name: 'Handbook.md', contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }] } }, { idempotencyKey: randomUUID() })).uploads[0]!
+  expect((await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: bytes })).ok).toBe(true)
+  await clientOf(team).call('objects.complete', { params: { orgId: team.orgId, objectId: upload.objectId } })
+  await expect.poll(async () => (await clientOf(team).call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: upload.fileId } })).file.status, { timeout: 60_000, intervals: [500] }).toBe('ready')
+  await reloadShown(editor, team, editor.locator('[data-old-handbook-form]'))
+  const which = editor.getByLabel(w('compare.which'))
+  await editor.locator('[data-old-handbook-save]').click()
+  await expect(which).toBeFocused()
+  await expect(which).toHaveAttribute('aria-invalid', 'true')
+  await expectNoSeriousViolations(editor, { include: 'main' })
+  await which.selectOption({ label: en('specs.oldSpecs.place.option_one', { name: 'Handbook 2009', number: 1 }) })
+  await expect(editor.locator('[data-old-handbook-save]')).toHaveText(w('compare.add'))
+  await editor.locator('[data-old-handbook-save]').click()
+  await expect(fact(editor, 'handbook')).toHaveText('Handbook 2009')
+  await expect(editor.locator('[data-old-step-more]')).toHaveAttribute('href', /old-specs\/[0-9a-f-]{36}$/)
+  await fits(editor, 'a handbook')
+  // the other system has none
+  await pick.selectOption({ label: 'A shop' })
+  await expect(card(editor, 'compare')).toContainText(w('card.noHandbook'))
+  await pick.selectOption({ label: 'Policies' })
+  await card(editor, 'compare').click()
+  await editor.locator('[data-old-handbook-other]').click()
+  await which.selectOption({ label: w('compare.without') })
+  await editor.locator('[data-old-handbook-save]').click()
+  await expect(card(editor, 'compare')).toContainText(w('card.noHandbook'))
+  // the comparison itself is still there, to be chosen again
+  await expect(which.locator('option', { hasText: /^Handbook 2009$/ })).toHaveCount(1)
+
+  // who manages the project may let the steps go on by themselves, up to an amount
+  await openShown(owner, team, editor.url(), next(owner))
+  await next(owner).getByRole('button', { name: w('auto.button') }).click()
+  const amount = dialog(owner).getByLabel(en('specs.recovery.budget.label'))
+  for (const wrong of ['', '0', '10001', 'abc']) {
+    await amount.fill(wrong)
+    await owner.keyboard.press('Enter')
+    await expect(amount).toHaveAttribute('aria-invalid', 'true')
+  }
+  await expectNoSeriousViolations(owner, { include: 'dialog[open]' })
+  await amount.fill('12.50')
+  await owner.keyboard.press('Enter')
+  await expect(dialog(owner)).toHaveCount(0)
+  await expect(owner.locator('[data-old-auto]')).toContainText('$12.50')
+  // the agent has no connection in this organisation: it says that it could not go on, and nothing was started
+  await expect(editor.locator('[data-old-auto="agent_unavailable"]')).toBeVisible({ timeout: 60_000 })
+  await menu(owner, 'auto')
+  await dialog(owner).getByRole('checkbox', { name: w('auto.tick') }).uncheck()
+  await owner.locator('[data-old-system-auto-save]').click()
+  await expect(owner.locator('[data-old-auto]')).toHaveCount(0)
+
+  // removing one leaves the other; its address says that it is gone
+  const gone = editor.url()
+  team.owner.consoleGuard.allow(/404/)
+  await menu(editor, 'delete')
+  await expectNoSeriousViolations(editor, { include: 'dialog[open]' })
+  await dialog(editor).getByRole('button', { name: w('delete.save') }).click()
+  await expect(editor.locator('[data-old-system-name]')).toHaveText('A shop')
+  // somebody else had it open
+  await expect(owner.locator('[data-old-system-gone]')).toBeVisible()
+  await reloadShown(editor, team, editor.locator('[data-old-system-name]'))
+  team.people[EDITOR]!.consoleGuard.allow(/404/)
+  await openShown(editor, team, gone, editor.locator('[data-old-system-gone]'))
+  await editor.locator('[data-old-system-gone]').getByRole('button').click()
+  await expect(editor.locator('[data-old-system-name]')).toHaveText('A shop')
+})
+
+test('OLD-1: a step that cannot be read, answers that take three seconds, a second press, and an answer that does not come', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const { params, url } = await aProject(team)
+  const editor = team.people[EDITOR]!.page
+  await connect(team, params, fakeGithub, ['policy-demo'])
+
+  // a slow platform: the page says that it loads, and two presses make one system
+  const posts: string[] = []
+  const api = /\/api\/v1\/.*\/old-system(?:\?|$)/
+  await editor.route(api, async (route) => {
+    if (route.request().method() === 'POST') posts.push(route.request().postData() ?? '')
+    await new Promise((done) => setTimeout(done, 3_000))
+    await route.continue()
+  })
+  await openShown(editor, team, url, editor.locator('main [data-specs-skeleton]'))
+  await editor.locator('[data-empty-ways]').getByRole('button').click()
+  const save = editor.locator('[data-old-system-save]')
+  await save.dblclick()
+  await expect(save).toHaveText(w('new.busy'))
+  await expect(save).toBeDisabled()
+  await expect(editor.locator('[data-old-steps]')).toBeVisible({ timeout: 20_000 })
+  expect(posts).toHaveLength(1)
+  await editor.unrouteAll({ behavior: 'ignoreErrors' })
+  await whenRead(team, params)
+  await expect(next(editor, 'sort start')).toBeVisible({ timeout: 60_000 })
+
+  // one service does not answer: its card says so, the others stand (the platform's own part of it is in old-system.integration.ts)
+  await editor.route(api, async (route) => {
+    const answer = await route.fetch()
+    const view = (await answer.json()) as OldSystemView
+    const steps = view.system!.steps.map((s) => (s.step === 'check' ? { ...s, state: 'unavailable', numbers: null, reason: null } : s))
+    await route.fulfill({ response: answer, json: { ...view, system: { ...view.system!, steps, next: null } } })
+  })
+  await reloadShown(editor, team, card(editor, 'check'))
+  await expect(card(editor, 'check')).toContainText(w('card.unavailable'))
+  await expect(card(editor, 'read')).toContainText('14')
+  await card(editor, 'check').click()
+  await expect(work(editor, 'check')).toContainText(w('reason.unavailable'))
+  await expectNoSeriousViolations(editor, { include: 'main' })
+  await editor.unrouteAll({ behavior: 'ignoreErrors' })
+
+  // the platform is away: what was read stays, with a way to try again
+  team.people[EDITOR]!.consoleGuard.allow(/503|Failed to load resource/)
+  await editor.route(api, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'service_unavailable', message: 'away' } }) }))
+  await editor.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const retry = editor.locator('main [data-specs-problem]').getByRole('button')
+  await expect(retry).toBeVisible()
+  await expect(card(editor, 'read')).toContainText('14')
+  await editor.unrouteAll({ behavior: 'ignoreErrors' })
+  await retry.click()
+  await expect(retry).toHaveCount(0)
+  await expect(next(editor, 'sort start')).toBeVisible()
+})
+
+test.describe('To "Write", with runner containers', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test('OLD-1, OLD-2: the code is sorted, a person decides with one press each what the agents do not agree about, the rules are written, and the documents wait', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
+    test.setTimeout(900_000)
+    consoleGuard.allow(/ERR_NETWORK_CHANGED/)
+    const team = await specsTeam(browser, [...PEOPLE])
+    for (const person of Object.values(team.people)) person.consoleGuard.allow(/ERR_NETWORK_CHANGED/)
+    // the two do not agree about three pieces, and the third one is not sure
+    const HARD = /REMIND|CHECK-AGE|LOG-ERROR/
+    const model = await scriptedModel((body) => {
+      const messages = body?.messages ?? []
+      const text = messages.map((m: { content?: unknown }) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))).join('\n').replaceAll('\\"', '"')
+      if (text.includes('This answer works on one area of a long run')) {
+        const step = messages.filter((m: { role?: string; tool_calls?: unknown[] }) => m.role === 'assistant' && (m.tool_calls?.length ?? 0) > 0).length
+        const [readSkill, propose] = [offeredToolName(body, /read_skill$/), offeredToolName(body, /propose_document$/)]
+        if (step > 1 || !readSkill || !propose) return { content: 'The documents of this area are proposed.' }
+        if (step === 0) return { toolCalls: ['requirements-writing-rules', 'design-writing-rules'].map((skill) => ({ name: readSkill, arguments: { project: KEY, skill } })) }
+        return { toolCalls: [{ name: propose, arguments: { type: 'feature', title: 'Reminders', summary: 'When a premium is late', markdown: '## Requirements\n\n- **REQ-REM-001** WHEN a premium is 14 days late THE SYSTEM SHALL send the first reminder.\n', evidence: [{ rule: 'REQ-REM-001', path: 'cobol/PRMDUE02.cbl', lineFrom: 64, quote: 'IF WS-DAYS-LATE > 14 AND POL-REMINDERS = 0' }] } }] }
+      }
+      if (text.includes('This answer looks for features to put together')) return { content: 'Looked.\n\n```json\n{ "merges": [] }\n```' }
+      const asked = [...text.matchAll(/<untrusted_code piece="(P\d+)" path="[^"]*" name="([^"]*)"/g)]
+      if (asked.length === 0) return undefined
+      const isThird = text.includes('<untrusted_reasons')
+      const isRebuild = !isThird && !text.includes('about the business')
+      const pieces = [...new Map(asked.map((m) => [m[1]!, m[2]!]))].map(([id, name]) =>
+        HARD.test(name) ? { piece: id, kind: isThird ? 'mixed' : isRebuild ? 'technical' : 'business', why: 'It is hard to say.', ...(isThird ? { sure: false } : {}) } : { piece: id, kind: /CLOSE|OPEN|EXIT|cbl|asm|jcl/i.test(name) ? 'technical' : 'business', why: 'As it stands there.', ...(isThird ? { sure: true } : {}) },
+      )
+      return { content: `Read.\n\n\`\`\`code-kinds\n${JSON.stringify({ pieces })}\n\`\`\`` }
+    }, { reply: 'ok' })
+    await shareConnection(team, model)
+    const { params, url } = await aProject(team)
+    const [editor, viewer, owner] = [team.people[EDITOR]!.page, team.people[VIEWER]!.page, team.owner.page]
+    await connect(team, params, fakeGithub, ['policy-demo'])
+    await clientOf(team).call('specs.oldSystem.create', { params, body: { name: 'Policies' } })
+    await whenRead(team, params)
+
+    // sort: from the page's one button
+    await openShown(editor, team, url, next(editor, 'sort start'))
+    await next(editor).getByRole('button', { name: w('next.sort.button') }).click()
+    await dialog(editor).getByLabel(en('specs.recovery.budget.label')).fill('5')
+    await editor.keyboard.press('Enter')
+    await expect(card(editor, 'sort')).toHaveAttribute('data-state', 'going', { timeout: 15_000 })
+    await openShown(viewer, team, `${url}?step=sort`, card(viewer, 'sort'))
+    await expect(card(editor, 'sort')).toHaveAttribute('data-state', 'needs_you', { timeout: 420_000 })
+    await expect(card(editor, 'sort')).toContainText('%')
+
+    // the queue: the code, what each said, one press each
+    const queue = editor.locator('[data-piece-queue]')
+    const count = Number(await queue.getAttribute('data-piece-queue'))
+    expect(count).toBeGreaterThanOrEqual(2)
+    await expect(viewer.locator(`[data-piece-queue="${count}"]`)).toBeVisible()
+    await expect(viewer.locator('[data-piece-decide]')).toHaveCount(0)
+    await expect(queue.locator('pre')).not.toBeEmpty()
+    await expect(queue.locator('[data-look]')).toHaveCount(3)
+    await expectNoSeriousViolations(editor, { include: 'main' })
+    for (const width of [390, 320]) {
+      await editor.setViewportSize({ width, height: 800 })
+      await fits(editor, `the queue at ${width}`)
+    }
+    await editor.setViewportSize({ width: 1280, height: 900 })
+    // put off: it comes last
+    const firstPiece = await queue.locator('[data-queue-piece]').getAttribute('data-queue-piece')
+    await queue.locator('[data-decide-later]').click()
+    await expect(queue.locator('[data-queue-piece]')).not.toHaveAttribute('data-queue-piece', firstPiece!)
+    // by keyboard: the focus stays on the button from piece to piece
+    const business = queue.locator('[data-decide="business"]')
+    // a press in the moment in which a piece appears was meant for the one before it, and decides nothing
+    const isRead = () => steady(() => queue.locator('[data-queue-piece]').getAttribute('data-queue-piece'), 350, { what: 'the piece' })
+    await business.focus()
+    for (let left = count - 1; left > 0; left--) {
+      await isRead()
+      await editor.keyboard.press('Enter')
+      await expect(editor.locator(`[data-piece-queue="${left}"]`)).toBeVisible()
+      await expect(business).toBeFocused()
+    }
+    await isRead()
+    await editor.keyboard.press('Enter')
+    await expect(queue).toHaveCount(0)
+    // what was decided last stays to be read, also by a screen reader: the button that had the focus is gone
+    await expect(editor.locator('[data-piece-queue-over]')).toBeFocused()
+    await expect(editor.locator('[data-piece-queue-over] [data-pieces-said]')).toContainText(en('specs.codeSort.kind.business'))
+    await expect(card(editor, 'sort')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
+    await expect(card(viewer, 'sort')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
+    const [sort] = (await clientOf(team).call('specs.codeSorts.list', { params })).sorts
+    expect(sort!.settledBy.person.pieces).toBe(count)
+    expect(sort!.kinds.business.pieces + sort!.kinds.technical.pieces + sort!.kinds.mixed.pieces).toBe(sort!.all.pieces)
+    // the filter keeps to the address; somebody can say otherwise at any time
+    await editor.locator('[data-pieces-filter]').selectOption('technical')
+    await expect(editor).toHaveURL(/pieces=technical/)
+    await expect(editor.locator(`[data-pieces="${Math.min(100, sort!.kinds.technical.pieces)}"]`)).toBeVisible()
+    await editor.locator('[data-piece] > button').first().click()
+    await editor.locator('[data-piece-open] [data-decide="mixed"]').click()
+    await expect(editor.locator('[data-pieces] [data-pieces-said]')).toContainText(en('specs.codeSort.kind.mixed'))
+
+    // write: the owner says what the run may cost, the editor starts it
+    await expect(next(editor, 'write start')).toContainText(w('next.amountFirst'), { timeout: 30_000 })
+    await openShown(owner, team, url, next(owner, 'write start'))
+    await next(owner).getByRole('button', { name: w('next.write.button') }).click()
+    await expect(work(owner, 'write')).toBeVisible()
+    await owner.locator('[data-recovery-press="budget"]').click()
+    await owner.locator('[data-recovery-amount]').fill('20')
+    await owner.locator('[data-recovery-save]').click()
+    await expect(dialog(owner)).toHaveCount(0)
+    await expect(next(editor)).not.toContainText(w('next.amountFirst'), { timeout: 30_000 })
+    await next(editor).getByRole('button', { name: w('next.write.button') }).click()
+    await editor.locator('[data-recovery-press="start"]').click()
+    await editor.locator('[data-recovery-save]').click()
+    await expect(card(editor, 'write')).toHaveAttribute('data-state', 'going', { timeout: 15_000 })
+    await expect(card(editor, 'write')).toHaveAttribute('data-state', 'needs_you', { timeout: 420_000 })
+    await expect(next(editor, 'write waits')).toContainText('1')
+    await expect(work(editor, 'write')).toBeVisible()
+    await editor.locator('[data-recovery-area-press="create"]').click()
+    await editor.locator('[data-recovery-create-confirm]').click()
+    await expect(editor.locator('[data-recovery-created="1"]')).toBeVisible()
+    await editor.locator('[data-recovery-create-close]').click()
+    // the agent only suggests: the new document has no rule until somebody accepts its text, and the page leads there
+    await expect(fact(editor, 'toAccept')).toHaveText('1', { timeout: 30_000 })
+    await expect(card(editor, 'write')).toHaveAttribute('data-state', 'needs_you')
+    await expect(card(editor, 'write').locator('[data-old-step-main]')).toHaveText('0')
+    await next(editor, 'write waits').getByRole('link', { name: w('next.accept') }).click()
+    await expect(editor).toHaveURL(/\/features\/reminders\?source=agent$/)
+    const review = editor.locator('[data-review-bar]')
+    await expect(review.locator('[data-review-counter]')).toContainText('1 / 1', { timeout: 30_000 })
+    await review.locator('[data-review-accept]').click()
+    await expect(review.locator('[data-review-empty]')).toBeVisible({ timeout: 30_000 })
+    await editor.goBack()
+    // the rule is counted a moment after its text is accepted
+    await expect(card(editor, 'write').locator('[data-old-step-main]')).toHaveText('1', { timeout: 60_000 })
+    await expect(card(editor, 'write')).toHaveAttribute('data-state', 'done')
+    await expect(card(viewer, 'write')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
+  })
+})
