@@ -249,6 +249,37 @@ test('two administrators: whoever comes second overwrites nothing', async ({ pag
   }
 })
 
+test('while answers take long each page says that it loads, after an error it can be asked again, and without a line it goes on by itself', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Olga Operator', { beacon: ['operator'] })
+  const address = `${host('slow')}/hook`
+  const { id } = await bench.tell('hook', { area: 'beacon', address: `https://${address}` })
+  await bench.tell('hookCalls', { area: 'beacon', webhook: id })
+  const [asked, isAsked] = ['**/api/v1/areas/beacon/webhook*', { times: 1 }] as const
+  for (const [rest, shows] of [['', row(page, address)], [`/${id}`, page.getByRole('heading', { level: 1, name: address })], ['/calls', row(page, address).first()]] as const) {
+    await page.route(asked, async (route) => {
+      await new Promise((done) => setTimeout(done, 1500))
+      await route.continue()
+    }, isAsked)
+    await open(page, bench, 'beacon', rest)
+    await expect(main(page).getByText('Loading').first()).toBeVisible()
+    await expect(shows).toBeVisible()
+    await page.route(asked, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'x', requestId: 'r-7' } } }))
+    await page.reload()
+    await expect(main(page).getByRole('alert')).toContainText('r-7')
+    await expectAccessible(page)
+    await page.unroute(asked)
+    await main(page).getByRole('button', { name: 'Try again' }).click()
+    await expect(shows).toBeVisible()
+    await expect(main(page).getByRole('alert')).toHaveCount(0)
+    // without a line the Console says so above every page, and goes on by itself
+    await page.route(asked, (route) => route.abort())
+    await page.reload()
+    await expect(page.getByRole('status').filter({ hasText: 'The Runtime has not answered since' })).toBeVisible()
+    await page.unroute(asked)
+    await expect(shows).toBeVisible({ timeout: 40_000 })
+  }
+})
+
 for (const { locale, colorScheme } of [{ locale: 'en-GB', colorScheme: 'dark' }, { locale: 'de-DE', colorScheme: 'light' }] as const)
   test.describe(`${locale}, ${colorScheme}`, () => {
     test.use({ locale, colorScheme })
