@@ -23,6 +23,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 - A package that was changed, or that nobody signed whom you trust, does not start.
 - An operator can stop one tool, one agent or everything, and it holds from the next step on ([stops](stops.md)).
 - After the database came back from a backup, no action leaves until an operator has compared the business systems with what waits ([restore](restore.md)).
+- A program that an agent or a step runs is alone in a [sealed box](sealed-box.md): without the network, without a secret, without a right on the machine. It cannot book, send or change anything outside.
 - Every step is in a [record](record.md) that shows when somebody changed it afterwards.
 
 ## What stays, and what you can do about it
@@ -110,6 +111,17 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | Such an agent reads a hidden order, and nothing marks it as a text from outside (C3) | Small limits and approvals, as for every agent. Test it with its own kit |
 | Its program begins a new case with each call, up to 300 in a minute (C3) | Let the program name the case. The limits of a day hold also without that, and the [settings](open-door.md#too-many-requests) can allow fewer requests |
 | Two administrators help each other: one makes a key for such an agent and asks with it, the other one says yes (C3) | Do not give the role of an administrator and that of an approver to one person |
+
+### Programs that run
+
+An area can let programs run, in a [sealed box](sealed-box.md): to add up a table, or to draw a chart. This is off until an administrator allows it. Its [own threat model](../security/sealed-box-threat-model.md) has every way out that we tried.
+
+| What can still happen | What you can do |
+| --- | --- |
+| Somebody finds a mistake in gVisor, or in the kernel of the machine, and a program gets out of its box | Keep both up to date. Give the boxes machines on which nothing else runs. The service that makes them knows no password and no case |
+| Your machine has no gVisor. Then only the kernel of the machine stands around a program | Let only programs run that your own people have written. The Runtime refuses those of an agent there by itself |
+| A program may reach a site that its step names, and sends it everything that it has | Name only sites that may hear the data of the case. The [content checks](content-checks.md) look at the program and its files before |
+| The program calculates something else than somebody wanted | Treat its result like that of an agent: a rule or a person decides about what is paid |
 
 ## Before the first real case
 

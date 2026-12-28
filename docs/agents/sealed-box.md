@@ -78,6 +78,61 @@ A program that a run needs has the same protection as an action, although it cha
 
 The service is the program of the Runtime with another command, `boxes serve`, and has settings of its own. It has no database and knows neither areas nor cases. Give it a machine or a pod of its own: whoever reaches a Docker Engine is an administrator of its machine, and the Runtime must not be that.
 
+- [In a cluster](#in-a-cluster), with the chart of the Runtime
+- [On a machine with Docker](#on-a-machine-with-docker)
+- [To try it on one machine](#to-try-it-on-one-machine), with Docker Compose
+
+### In a cluster
+
+The [chart of the Runtime](install.md) brings the service. A box is a pod in a name space for boxes alone, in which the network is closed and Kubernetes takes no pod with rights. The service may make and delete pods there and has no right anywhere else.
+
+1. The cluster needs **gVisor** on some of its nodes, and a RuntimeClass that leads to it. Google GKE has it as "GKE Sandbox". On other clusters, [put it on a group of nodes](https://gvisor.dev/docs/user_guide/containerd/quick_start/). `kubectl get runtimeclass` then names `gvisor`.
+2. The **network** of the cluster has to keep the rules of pods (NetworkPolicy). Calico and Cilium do, others only when that is turned on. You need not take our word for it: when the network does not, the trial at the start finds the hole, and no code runs.
+3. Make a key, and put it into the Secret with the files of the Runtime:
+
+   ```sh
+   openssl rand -hex 32 > boxes-key
+   kubectl create secret generic agents-files --from-file=ledgerly-key --from-file=release.pub --from-file=boxes-key --dry-run=client -o yaml | kubectl apply -f -
+   ```
+
+4. Name the service in `runtime.yaml`. `agents` is the name of the installation:
+
+   ```yaml
+   boxes:
+     address: http://agents-boxes:4160
+     # inside of the cluster, and only the Runtime reaches this port
+     requireTls: false
+     key: { file: /run/secrets/agents/boxes-key }
+   ```
+
+5. Turn it on in `my-values.yaml`:
+
+   ```yaml
+   boxes:
+     enabled: true
+     keySecret: { name: agents-files }
+     runtimeClass: gvisor
+     # the nodes that have gVisor. On GKE: sandbox.gke.io/runtime: gvisor
+     nodeSelector: { boxes: "true" }
+     settings:
+       most: 10
+       # what no box may ever reach: the service tries it at each start
+       unreachable:
+         - { name: the database, host: database.example.com, port: 5432 }
+   ```
+
+6. `helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --wait`, and look at it:
+
+   ```sh
+   kubectl exec deployment/agents -- nexgile-agent-runtime boxes state
+   ```
+
+   It says which walls there are and what the trial from the inside found.
+
+When programs may reach sites, `boxes.targets` opens the network of the service for them, as `network.targets` does for the Runtime. The programs themselves have no network even then: the service takes their requests, and lets through what the call names.
+
+There is one service, and while a new one takes its place, programs wait. Whoever has a machine for the boxes alone takes the way with Docker: the service then runs outside of the cluster.
+
 ### On a machine with Docker
 
 1. Install [gVisor](https://gvisor.dev/docs/user_guide/install/), and run `sudo runsc install`. `docker info` then names `runsc` among its runtimes.
@@ -108,7 +163,21 @@ The service is the program of the Runtime with another command, `boxes serve`, a
 
 6. Try it: `nexgile-agent-runtime boxes state` says which walls there are and what the trial from the inside found.
 
+### To try it on one machine
+
+With a copy of this repository and Docker, the [made-up company](install.md#try-it-on-one-machine) also has sealed boxes:
+
+```sh
+docker compose -f infra/agent-runtime/compose.yaml -f infra/agent-runtime/compose.boxes.yaml up
+```
+
+Sign in as Ida, open the page **Sealed box**, and allow code in the area. The boxes are containers without rights. With gVisor on your machine, put `NEXGILE_TRY_BOXES=gvisor` in front of the command. The same two files with `down -v` take everything away.
+
+Whoever works on the Runtime itself takes `bun run agents:dev --boxes` ([local-stack.md](local-stack.md)).
+
 ### Try a program
+
+`boxes try` asks the service as the Runtime does, with its settings:
 
 ```sh
 nexgile-agent-runtime boxes try sum.py --file prices.csv --out result
@@ -139,6 +208,21 @@ A box takes `memoryMb` and `diskMb` and 192 MB for itself: its folder lies in me
 
 The service answers `/health/live` without a key as long as it lives. Its log is one JSON object a line, as that of the Runtime: `boxes_work` and `boxes_do_not_work` with the reason, `box_not_made`, `box_not_taken_away`, and `boxes_of_before_taken_away` at the start after it was killed. It never says what a program was or printed.
 
+## How fast it is
+
+A box that is kept warm (`warm`) begins at once. When more programs come at the same moment than boxes wait, each of the others waits for a box to be made. The page **Sealed box** shows the time that 95 of 100 programs of the last hour needed for their start, and the numbers `nexgile.code.*` go to [your own dashboards](telemetry.md).
+
+Measured on 28 December 2026 on a machine with 4 processors, with Docker and nothing else at work, 95 of 100 starts were faster than:
+
+| | gVisor | Container without rights |
+| --- | --- | --- |
+| A box that is kept warm | 0.03 s | 0.01 s |
+| One program after the other without a pause, two boxes warm | 0.17 s | 0.12 s |
+| A new box for each | 0.18 s | 0.13 s |
+| 50 programs at the same moment (`most: 50`), each at work for some seconds | 5.7 s | 3.1 s |
+
+While these 50 programs took all processors, the Runtime on the same machine answered each request within 10 ms. In a cluster a new box is a new pod, which takes a second or two. So let some wait there: `warm: 5`.
+
 ## When something is wrong
 
 | The service says | What helps |
@@ -146,6 +230,7 @@ The service answers `/health/live` without a key as long as it lives. Its log is
 | `Docker does not answer at …` | Is Docker running, and may the user of the service open its socket? It looks again every 15 seconds |
 | `Docker has no runtime "runsc"` | Install gVisor, or name its runtime in `docker.gvisor` |
 | `The image of the box is not there and cannot be loaded` | Load it by hand with `docker pull`, and look at what that says. A registry of your own may need a login |
+| `The disk of Docker is full` | Make room, for example with `docker system prune`. The service looks again every 15 seconds and goes on by itself |
 | `The walls of the box have a hole` | It names what could be reached. In a cluster, the network does not keep the rules of pods: take a network that does |
 | `The boxes are said to run in gVisor, and they do not` | The runtime of that name is another program |
 | `All boxes are at work, and none became free in time` | More boxes (`most`) or a longer wait |
@@ -158,6 +243,14 @@ The service answers `/health/live` without a key as long as it lives. Its log is
 docker build -f infra/agent-runtime/box/Dockerfile -t nexgile/agent-box:dev .
 sudo sh infra/agent-runtime/box/install-gvisor.sh
 NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-box bun test ./infra/tests/agent-box.test.ts
+```
+
+In pods of a cluster of [kind](https://kind.sigs.k8s.io), behind the rules of the chart:
+
+```sh
+kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml --wait 180s
+sh infra/agent-runtime/kind/gvisor.sh agents
+NEXGILE_BOX_CLUSTER=agents NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-box bun test ./infra/tests/agent-box.test.ts
 ```
 
 About half of them run a second time in a container without walls, where they have to work: an attack that can never work shows nothing.

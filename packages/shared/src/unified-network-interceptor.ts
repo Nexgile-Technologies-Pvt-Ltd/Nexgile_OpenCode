@@ -2393,7 +2393,9 @@ async function interceptedFetch(
     }
   }
 
-  const proxy = getProxyForUrl(url);
+  // Whoever names a socket or a proxy (or `proxy: false`) has chosen the way already, and Bun refuses a proxy beside a socket.
+  const hasOwnWay = init !== undefined && ('unix' in init || 'proxy' in init);
+  const proxy = hasOwnWay ? undefined : getProxyForUrl(url);
   const proxyInit = proxy ? { ...init, proxy } : init;
   const response = await originalFetch(input, proxyInit);
   return logResponse(response, url, startTime);

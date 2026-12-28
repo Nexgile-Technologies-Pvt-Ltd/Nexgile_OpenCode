@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DockerBoxes } from '../docker.ts'
+import { NoBox } from '../maker.ts'
 import { LIMITS } from '../testing/index.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'made-up-docker-'))
@@ -16,11 +17,12 @@ afterEach(async () => {
 })
 
 const options = { image: 'registry.acme.test/agent-box:1', installation: 'acme', limits: LIMITS, processors: 1, gvisor: 'runsc' }
-const engine = (asked: string[], { runtimes = { runsc: {} }, system = 'linux', hasImage = true } = {}) => (request: Request) => {
+const engine = (asked: string[], { runtimes = { runsc: {} }, system = 'linux', hasImage = true, refuses = '' } = {}) => (request: Request) => {
   const { pathname } = new URL(request.url)
   asked.push(`${request.method} ${pathname}`)
   if (pathname === '/v1.44/info') return Response.json({ Runtimes: runtimes, OSType: system })
   if (pathname.startsWith('/v1.44/images/') && pathname.endsWith('/json')) return hasImage ? Response.json({ Id: 'sha256:1' }) : Response.json({ message: 'No such image' }, { status: 404 })
+  if (refuses) return Response.json({ message: refuses }, { status: 500 })
   return Response.json({}, { status: 200 })
 }
 
@@ -49,14 +51,22 @@ console.log('all')`
   expect(asked).toEqual({ socket: both, address: both, cluster: ['GET /api/v1/namespaces/boxes/pods'], service: ['GET /v1/state'], proxy: [] })
 })
 
+const boxesOf = (settings: Parameters<typeof engine>[1]) => {
+  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: engine([], settings) })
+  open.push(server)
+  return new DockerBoxes({ ...options, address: `http://127.0.0.1:${server.port}` })
+}
+
 test('what is missing has a sentence', async () => {
-  const at = (settings: Parameters<typeof engine>[1]) => {
-    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: engine([], settings) })
-    open.push(server)
-    return new DockerBoxes({ ...options, address: `http://127.0.0.1:${server.port}` }).check(AbortSignal.timeout(5000))
-  }
+  const at = (settings: Parameters<typeof engine>[1]) => boxesOf(settings).check(AbortSignal.timeout(5000))
   await expect(at({ runtimes: {} as never })).rejects.toThrow('Docker has no runtime "runsc". Install gVisor, or name another one.')
   await expect(at({ system: 'windows' })).rejects.toThrow('has no Linux containers')
   await expect(at({ hasImage: false })).rejects.toThrow('The image of the box is not there and cannot be loaded: registry.acme.test/agent-box:1')
   await expect(new DockerBoxes({ ...options, address: `unix://${folder}/nowhere.sock` }).check(AbortSignal.timeout(5000))).rejects.toThrow(`Docker does not answer at unix://${folder}/nowhere.sock (`)
+})
+
+test('a full disk is said without the place on the machine, and every other word of the engine is given on', async () => {
+  const make = (refuses: string) => boxesOf({ refuses }).make(AbortSignal.timeout(5000))
+  await expect(make('write /var/lib/docker/containers/9a74/hosts: no space left on device')).rejects.toThrow(new NoBox('The disk of Docker is full, so it makes no new box.'))
+  await expect(make('unknown runtime specified')).rejects.toThrow('Docker refused it (500): unknown runtime specified')
 })

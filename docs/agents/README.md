@@ -51,6 +51,7 @@ The journeys in [The acceptance](acceptance.md) play all of this from the first 
 | Area | A part of your company in the Runtime, such as finance. It has its own people, systems and limits |
 | Limit | How much an action may do for a case, a day or an area. Code checks it, never a model |
 | Approval | The yes of a person, for exactly the values that stand on the page |
+| Sealed box | A closed place in which a program runs alone, without the network, without rights and without secrets, and which is gone afterwards ([sealed-box.md](sealed-box.md)) |
 | Channel | A chat program in which people talk with the agents of an area, through a bot ([channels.md](channels.md)) |
 
 Words for parts that are being built, such as conversation, knowledge base and channel, stand with their German words in [new parts](new-parts.md#words).
@@ -75,6 +76,6 @@ What is not there yet, although you may look for it:
 
 ## For those who set it up
 
-[Install the Runtime](install.md), [how large it has to be](sizing.md), [settings](runtime.md), [what can go wrong and what holds it back](security.md), [hide names, addresses and the numbers of a person from a model](personal-data.md), [bring it back from a backup](restore.md), [change its keys and passwords](change-secrets.md), [connect it with Studio](connect-studio.md), [let people talk with agents in their chat program](channels.md), [let runs begin with files, and look for viruses in them](files.md). To try everything on one machine: [the local stack](local-stack.md), with [made-up chat, mail, calendar and file services](made-up-apps.md). For whoever builds a new part: [what was decided, how it is switched on, and which files have to change](new-parts.md).
+[Install the Runtime](install.md), [how large it has to be](sizing.md), [settings](runtime.md), [what can go wrong and what holds it back](security.md), [hide names, addresses and the numbers of a person from a model](personal-data.md), [bring it back from a backup](restore.md), [change its keys and passwords](change-secrets.md), [connect it with Studio](connect-studio.md), [let people talk with agents in their chat program](channels.md), [let runs begin with files, and look for viruses in them](files.md), [let programs run in sealed boxes](sealed-box.md). To try everything on one machine: [the local stack](local-stack.md), with [made-up chat, mail, calendar and file services](made-up-apps.md). For whoever builds a new part: [what was decided, how it is switched on, and which files have to change](new-parts.md).
 
 For whoever adds an outside system: [how it comes into the catalogue of ready connections](ready-connections.md).

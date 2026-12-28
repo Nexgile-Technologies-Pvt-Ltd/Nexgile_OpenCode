@@ -173,7 +173,7 @@ class EngineError extends NoBox {
     } catch {
       // it said nothing that can be read
     }
-    super(`Docker refused it (${status}): ${message.slice(0, 300)}`)
+    super(/no space left on device/i.test(message) ? 'The disk of Docker is full, so it makes no new box.' : `Docker refused it (${status}): ${message.slice(0, 300)}`)
   }
 }
 

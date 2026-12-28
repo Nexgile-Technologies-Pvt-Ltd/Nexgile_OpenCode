@@ -28,10 +28,12 @@ The Runtime decides whether a program may run at all, and writes down that it di
 | Fill the log or the record | Output and files are counted by the service, and the box ends at the limit. What a program prints is in no log | attacks on limits |
 | Lie about its end | Whatever comes out of a box counts as written by the program. Each length is looked at before anything is kept, each name of a file is looked at, and a word that no box says ends the call as lost. The program that starts the others in the box cannot be read or written by them, but nothing relies on it | tests of the keeper, attack on the first program |
 | Trick the Runtime with a file that comes out | A name that leads out of the folder, a link, a pipe or a device never comes out. The Runtime treats each file as text from outside | tests of names and files |
-| Use the service without the Runtime | A key with at least 32 characters, compared in constant time. The service takes nothing else and gives no list of what ran | tests of the service |
+| Use the service without the Runtime | A key with at least 32 characters, compared in constant time. The service takes nothing else and gives no list of what ran. The key goes straight to the service, also when the company sends its requests through a proxy. In a cluster only the Runtime reaches its port | tests of the service, of the proxy and of the chart |
 | Change the image | The image is named by its digest, signed, and has no shell, no package manager and no compiler. Each Python package is installed by the digest of its files | tests of the image |
 
 **The walls are tried where they stand.** At each start and every day, our own program tries 20 of these ways from the inside, on this machine, before other code runs. One that is open turns all code off, and the service says which one it was.
+
+**What the attacks have found so far.** Every pod gets a folder for memory that programs share, `/dev/shm`, with 64 MB beside its limits. It was open in a cluster and is closed now. No other of the ways was open, in none of the three places: a container without rights, gVisor in Docker, and gVisor in a cluster.
 
 **What if the service itself is taken over?** Whoever controls it is an administrator of its machine, or can make pods in its name space. That is why it is a program of its own: it has no address of the database, no secret of a system, no case, and the Runtime believes it no more than a box. In a cluster its rights end at the name space of the boxes.
 
