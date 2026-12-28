@@ -34,11 +34,11 @@ const attemptOf = (retries: number): number => retries + 1
 export class StoredJournal implements Journal {
   constructor(private readonly options: JournalOptions) {}
 
-  async runBegins({ scope, workflow, startedBy, input }: RunStart): Promise<void> {
+  async runBegins({ scope, workflow, startedBy, input, passOn }: RunStart): Promise<void> {
     const actor: Actor = startedBy.kind === 'person' || startedBy.kind === 'schedule' || startedBy.kind === 'workflow' ? { kind: startedBy.kind, id: startedBy.id } : SYSTEM
     await this.write(scope, 'begin', async tx => {
       await moveRun(tx, scope.runId, { from: ['queued'], to: 'running', at: this.now() })
-      await this.tell(tx, scope, 'run.started', actor, { type: 'run.started', v: 1, workflow, startedBy, input })
+      await this.tell(tx, scope, 'run.started', actor, { type: 'run.started', v: 2, workflow, startedBy, input, headers: { ...passOn } })
       // most runs have none, and nobody asks the database for them
       const ids = fileIdsIn(input)
       const files = ids.length === 0 ? [] : await listFilesOfRuns(tx, [scope.runId])

@@ -27,6 +27,7 @@ const CODES: Record<TalkRefusal, HttpErrorCode> = {
   empty: 'bad_request',
   too_long: 'bad_request',
   content_refused: 'bad_request',
+  header_wrong: 'bad_request',
   files_wrong: 'bad_request',
   files_wait: 'unavailable',
   other_message: 'conflict',
@@ -243,7 +244,7 @@ export const conversationRoutes = [
     answer: TAKEN,
     errors: ['conflict', 'unavailable'],
     async handle({ runtime, request, area, caller, body }) {
-      const result = await runtime.conversations.begin({ areaId: area, person: talkerOf(caller, area), ...body, key: idempotencyKey(request) })
+      const result = await runtime.conversations.begin({ areaId: area, person: talkerOf(caller, area), ...body, key: idempotencyKey(request), headers: request.headers })
       if (result.kind === 'refused') throw refusedTalk(result)
       return takenAs(result)
     },
@@ -354,7 +355,7 @@ export const conversationRoutes = [
     answer: TAKEN,
     errors: ['conflict', 'unavailable'],
     async handle({ runtime, request, area, caller, params, body }) {
-      const result = await runtime.conversations.send({ areaId: area, person: talkerOf(caller, area), conversation: params.conversation, ...body, key: idempotencyKey(request) })
+      const result = await runtime.conversations.send({ areaId: area, person: talkerOf(caller, area), conversation: params.conversation, ...body, key: idempotencyKey(request), headers: request.headers })
       if (result.kind === 'refused') throw refusedNow(result, caller, area)
       return takenAs(result)
     },

@@ -5,10 +5,9 @@
  * https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration
  */
 import { createECDH, createHash, createPrivateKey, hkdfSync, type KeyObject, randomUUID, sign } from 'node:crypto'
-import type { JsonObject } from '../../../contracts/index.ts'
+import { isHeaderValue, type JsonObject } from '../../../contracts/index.ts'
 import { currentFirst, type RuntimeKeys } from '../../../record/case-keys.ts'
 import type { Fetch } from '../../../http/index.ts'
-import { isHeaderValue } from '../../access.ts'
 import { CallFailure, networkFailure } from '../../failure.ts'
 import { readJson, textOf } from '../../json.ts'
 import type { Signer } from '../../token-service.ts'

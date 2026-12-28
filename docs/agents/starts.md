@@ -89,6 +89,7 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `no_case_key` | 400 | Give the fields of `error.fields` a value: `case.key` is made of them. Without `fields`, the workflow makes the key of something else |
 | `case_key_hidden` | 400 | Let the workflow make the key of another field |
 | `content_refused` | 400 | The rules of the area do not let this input in |
+| `header_wrong` | 400 | [A header that goes on to a system](#headers-that-go-on-to-the-systems) has a line break or another sign that no header holds, more than 1,000 characters, or something that the area hides |
 | `say_which` | 400 | Name `package` or `trigger` |
 | `no_such_workflow` | 404 | No active release has it, or it has no start for you |
 | `not_open` | 403 | You see the workflow, and its start is for operators, builders and the roles of `open_to` |
@@ -106,6 +107,21 @@ What a program sent wrong, in a request or in an event, is also in the [list of 
 ### With a file
 
 A field with `format: file` takes a file that came in before: hand it in, and name its number in the input. A small program can send both [in one request](files.md#a-start-with-its-files-in-one-request), and [an event](files.md#an-event-with-a-file) names the address of the file or brings it along. [Files](files.md) has the requests, what is refused and who looks for viruses.
+
+### Headers that go on to the systems
+
+An MCP server may want to know for which tenant or in which language it is asked, and the package cannot know that. So the settings of a connection can name up to 20 headers (`pass_on`, [mcp.md](mcp.md#headers-from-the-start-of-a-run)), and what the request that starts a run has under these names goes along with each call to this server, also from the runs that this one starts.
+
+```sh
+curl -X POST "$RUNTIME/api/v1/areas/shop/workflows/find-part/runs" \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -H "X-Acme-Tenant: north" \
+  -d '{ "input": { "part": "bolt" } }'
+```
+
+- Only the headers that a connection of the area names are read. The run keeps them, its first event in the record says which ones it had and with which values, and they go when the personal data of the case is deleted.
+- An event that shows an access key can bring them too. Of an event that is signed nobody reads them, because the signature covers its body and nothing else.
+- With an `Idempotency-Key`, they belong to the request: the same name with another tenant is refused with `other_input`. The key of a case knows nothing of them. When two tenants can have an order with the same number, let the workflow take the tenant as a field of its input too, and make the key of both.
+- Whoever may start a run says what stands in them. A server that shows more to one tenant than to another has to check that by the sign-in of the connection, and not by such a header alone.
 
 ## An event of another system
 

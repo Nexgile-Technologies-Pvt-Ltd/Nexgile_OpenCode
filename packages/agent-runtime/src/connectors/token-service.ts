@@ -1,7 +1,7 @@
 /** The question for an access token (RFC 6749): to the service that signs in to a business system, for the account of a connection or for a person. */
+import { isHeaderValue } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import { retryAfterOf } from '../models/failures.ts'
-import { isHeaderValue } from './access.ts'
 import { CallFailure, networkFailure } from './failure.ts'
 import { readJson, textOf } from './json.ts'
 import type { TokenServiceSettings } from './settings.ts'

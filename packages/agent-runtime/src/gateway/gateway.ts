@@ -1038,7 +1038,7 @@ export class Gateway implements ActionGateway {
     if (tool?.kind !== 'action') throw new Error(`gateway: the release has no action "${actionId}"`)
     const { by, forPerson = null, version = null, accounts = {} } = note as Partial<AttemptNote>
     const known = new Map(connectionsOf(tool).map((name) => [name, accounts[name] ?? name]))
-    const asking = (signal: AbortSignal): Asking => ({ scope, requestKey, accounts: known, onlyForTests: run.isTry, signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer) })
+    const asking = (signal: AbortSignal): Asking => ({ scope, requestKey, accounts: known, onlyForTests: run.isTry, passOn: run.passOn, signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer) })
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
     const callOf = (a: LedgerAttempt) => ({ input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version })
     return {
@@ -1165,7 +1165,7 @@ export class Gateway implements ActionGateway {
   }
 
   private asking(p: Passage): Asking {
-    return { scope: p.request.scope, requestKey: p.request.requestKey, accounts: p.accounts, onlyForTests: p.run.isTry, signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer) }
+    return { scope: p.request.scope, requestKey: p.request.requestKey, accounts: p.accounts, onlyForTests: p.run.isTry, passOn: p.run.passOn, signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer) }
   }
 
   private noteContent(p: Passage, answer: ContentAnswer): Promise<void> {

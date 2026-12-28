@@ -50,6 +50,9 @@ export interface ToolCall {
   onlyPages?: readonly ApprovedVersion[]
 }
 
+/** Whether this can be the value of a header. One with a line break would be two headers. */
+export const isHeaderValue = (text: string): boolean => /^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(text)
+
 /** The code of an outcome when the system takes no more calls for now, or this one did not come to its turn. It has looked at nothing. */
 export const TOO_MANY_CALLS = 'too_many_calls'
 /** For so long a case waits for a system that takes no more calls. Then this work has failed, and the package says what comes next. */

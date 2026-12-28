@@ -118,6 +118,7 @@ A message that is refused is not written down. The error has a sentence for the 
 | --- | --- |
 | `empty`, `too_long` | There is no letter and no file in it, or it has more than 100,000 characters |
 | `content_refused` | The content checks of the area do not let it in |
+| `header_wrong` | A header of the request that [goes on to a system](starts.md#headers-that-go-on-to-the-systems) cannot go through. Each message brings its own |
 | `files_wrong` | A file cannot come with it. `fields` names each of them, such as `files.0`, with a sentence and one of [these codes](files.md#what-a-start-says-about-its-files) |
 | `files_wait` | 503: the program that looks for viruses is not done yet. Send it again after the seconds in `Retry-After` |
 | `ended` | The conversation has ended |

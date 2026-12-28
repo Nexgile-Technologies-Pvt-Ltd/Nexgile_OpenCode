@@ -5,6 +5,7 @@ import type { Clock, ContentChecks, Decimal, ToolRef } from '../contracts/index.
 import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
 import type { AreaActor, ConversationRow, Store, TurnApproval, TurnTool } from '../store/index.ts'
+import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
 import type { SaidFile } from './texts.ts'
 
@@ -28,6 +29,8 @@ export type TalkRefusal =
   | 'empty'
   | 'too_long'
   | 'content_refused'
+  /** A header that a connection of the area passes on (`pass_on`) cannot go through, or holds what the area hides. */
+  | 'header_wrong'
   /** A file cannot come with this message. `fields` says which one, and why. */
   | 'files_wrong'
   /** The program that looks for viruses is away, or not done yet. */
@@ -63,6 +66,8 @@ export interface TalkRequest {
   text: string
   /** The numbers of files that this person has handed in, at most 10. */
   files?: readonly string[]
+  /** Of the request. Only those are read that `ConversationsOptions.passesOn` names, and they go with the calls of this one answer. */
+  headers?: HeadersOfStart
   /** The name that the sender gives to this message. The same name again is the same message, however often it comes. */
   key?: string
   /**
@@ -203,6 +208,8 @@ export interface ConversationsOptions {
   /** Without it, no message brings a file. */
   files?: FilesOfPeople
   settingsOf(areaId: string): AreaOfTalks
+  /** The headers that the connections of an area pass on from a message (`pass_on`). Left out: none. */
+  passesOn?(areaId: string): readonly string[]
   /** Gets a run whose rows are written and that may begin now. */
   onReady(start: RunStart): void
   /** A message waits in the line. */

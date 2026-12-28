@@ -2097,6 +2097,7 @@
   "runs.fact.files": "Dateien",
   "runs.fact.forPerson": "Im Namen von",
   "runs.fact.handsOver": "Darf in diesem Aufruf ändern",
+  "runs.fact.headers": "Für die Systeme, die er aufruft",
   "runs.fact.input": "Mit",
   "runs.fact.lookedAt": "Nachgesehen in",
   "runs.fact.more_one": "und {{count}} weiterer Wert",

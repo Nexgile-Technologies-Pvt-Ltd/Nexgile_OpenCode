@@ -3,6 +3,7 @@ export { EventDoor, type EventDoorOptions, type EventFromSender, type EventResul
 export type { FieldCode } from './field-code.ts'
 export { StartKeeper, type StartKeeperOptions, type StartRound } from './keeper.ts'
 export { hasOpenStart, listStarts, type StartToSee } from './list.ts'
+export { type HeadersOfStart, LONGEST_PASSED_ON, type PassedOn } from './passed-on.ts'
 export { followRelease, triggerId } from './rows.ts'
 export { nextTime } from './schedule.ts'
 export { Schedules, type SchedulesOptions } from './schedules.ts'

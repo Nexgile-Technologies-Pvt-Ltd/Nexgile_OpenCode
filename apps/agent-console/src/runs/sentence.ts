@@ -54,13 +54,13 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
     case 'run.started': {
       const { kind, id } = event.startedBy
       const workflow = words.workflow(event.workflow)
-      const input = fact('runs.fact.input', event.input)
+      const given = [fact('runs.fact.input', event.input), event.v === 2 ? fact('runs.fact.headers', event.headers) : null]
       switch (kind) {
-        case 'person': return say('plain', sentence('runs.story.startedByPerson', { who: words.person(id), workflow }), input)
-        case 'api': return say('plain', sentence('runs.story.startedByApi', { who: words.accessKey(id), workflow }), input)
-        case 'schedule': return say('plain', sentence('runs.story.startedBySchedule', { who: words.quoted(id), workflow }), input)
-        case 'event': return say('plain', sentence('runs.story.startedByEvent', { who: id, workflow }), input)
-        case 'workflow': return say('plain', sentence('runs.story.startedByWorkflow', { who: id, workflow }), input)
+        case 'person': return say('plain', sentence('runs.story.startedByPerson', { who: words.person(id), workflow }), ...given)
+        case 'api': return say('plain', sentence('runs.story.startedByApi', { who: words.accessKey(id), workflow }), ...given)
+        case 'schedule': return say('plain', sentence('runs.story.startedBySchedule', { who: words.quoted(id), workflow }), ...given)
+        case 'event': return say('plain', sentence('runs.story.startedByEvent', { who: id, workflow }), ...given)
+        case 'workflow': return say('plain', sentence('runs.story.startedByWorkflow', { who: id, workflow }), ...given)
       }
       return missing(kind)
     }

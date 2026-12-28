@@ -160,6 +160,12 @@ export interface ConnectionSettings {
   functionSecrets?: Array<{ name: string; field: string; place: Exclude<SecretPlace, 'stored'> }>
 }
 
+/** The headers that the MCP servers of an area get from the start of a run: `pass_on` of their settings. */
+export function headersPassedOn({ areas }: Pick<Settings, 'areas'>): (areaId: string) => readonly string[] {
+  const names = new Map(areas.map(({ id, connections }) => [id, [...new Set(connections.flatMap(({ kind, settings }) => (kind === 'mcp' ? ((settings.pass_on as string[] | undefined) ?? []) : [])).map((name) => name.toLowerCase()))]]))
+  return (areaId) => names.get(areaId) ?? []
+}
+
 /** Whoever changed a row in another way keeps it: only what came from the settings goes with them. */
 const BY = 'settings'
 

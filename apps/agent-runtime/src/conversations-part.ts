@@ -4,6 +4,7 @@ import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import { Conversations, type ConversationsOptions, talksOf } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
+import { headersPassedOn } from './connectors-part.ts'
 import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
 import type { Workflows } from './interpreter-part.ts'
@@ -30,6 +31,7 @@ export function createConversations({ settings, store, releases, content, engine
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   return new Conversations({
     store, releases, content, keys: settings.encryptionKeys, clock, engine, files, ...line,
+    passesOn: headersPassedOn(settings),
     // an area that was closed keeps what it has until its time is over
     settingsOf: (id) => ({ releaseDays: areas.get(id)?.conversations.releaseDays ?? CONVERSATION_DAYS, recordDays: areas.get(id)?.recordDays ?? null }),
     cancel: (run) => workflows.cancel(run),

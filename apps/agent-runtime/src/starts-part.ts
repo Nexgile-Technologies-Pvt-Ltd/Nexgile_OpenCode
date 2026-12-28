@@ -4,6 +4,7 @@ import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { EventDoor, type EventDoorOptions, Schedules, type SchedulesOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
+import { headersPassedOn } from './connectors-part.ts'
 import type { FileDesk } from './files-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
@@ -11,7 +12,7 @@ import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
 export interface StartsBase {
-  settings: Pick<Settings, 'development' | 'encryptionKeys'>
+  settings: Pick<Settings, 'areas' | 'development' | 'encryptionKeys'>
   store: Store
   releases: StartsOptions['releases']
   content: ContentChecks
@@ -47,6 +48,7 @@ export function createStarts({ settings, store, releases, content, hidesInName, 
     keys: settings.encryptionKeys,
     clock,
     files,
+    passesOn: headersPassedOn(settings),
     ...line,
     isTest,
     onNew,

@@ -28,6 +28,7 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   no_case_key: 'bad_request',
   case_key_hidden: 'bad_request',
   content_refused: 'bad_request',
+  header_wrong: 'bad_request',
   no_json: 'bad_request',
   other_input: 'conflict',
   busy: 'unavailable',
@@ -82,7 +83,7 @@ async function startRun({ runtime, request, caller, area, params }: StartContext
   const at = trial && (await runtime.recording?.tape.timeOf(area, { workflow: params.workflow, input: input as JsonObject }))
   if (at) runtime.recording?.clock?.goOnTo(at)
   const result = await runtime.starts.start({
-    areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request),
+    areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request), headers: request.headers,
     by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName || openTo !== null, isTrial: trial,
     ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }),
   })
@@ -314,7 +315,7 @@ export const startRoutes = [
       const proof: EventFromSender['proof'] = key
         ? { kind: 'access_key', keyId: key.id, eventId: id }
         : { kind: 'signature', id: id ?? '', timestamp: headers.get('webhook-timestamp') ?? '', signature: headers.get('webhook-signature') ?? '' }
-      const result = await runtime.eventDoor.take({ areaId, trigger, body, proof }).catch((err: unknown) => {
+      const result = await runtime.eventDoor.take({ areaId, trigger, body, headers, proof }).catch((err: unknown) => {
         if (err instanceof SecretUnreadable) throw new HttpError('unavailable', 'The signature cannot be checked at the moment. Send the event again.', { headers: { 'retry-after': '30' } })
         throw err
       })

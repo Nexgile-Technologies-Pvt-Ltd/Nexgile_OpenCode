@@ -43,8 +43,14 @@ export async function takeOldRuns(tx: AreaTx, before: Date, limit?: number): Pro
 export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): Promise<void> {
   await sqlOf(tx)`select delete_run_records(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
   await endTeams(tx, runIds)
+  await forgetHeaders(tx, runIds)
   await forgetNotes(tx, runIds)
   await forgetTurns(tx, runIds)
+}
+
+/** What the start of these runs brought for the systems that they call: such a header can name a customer. */
+async function forgetHeaders(tx: AreaTx, runIds: readonly string[]): Promise<void> {
+  await sqlOf(tx)`update runs set passed_on = null where area_id = ${tx.area} and passed_on is not null and id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
 }
 
 /** Notes in the runs which event of the area says that their records were deleted. */
@@ -75,6 +81,7 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   if (row!.runs !== null) await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${row!.runs}::text::jsonb))`
   if (row!.runs === null) return 'open'
   const runs = JSON.parse(row!.runs) as string[]
+  await forgetHeaders(tx, runs)
   await forgetNotes(tx, runs)
   await forgetTurns(tx, runs)
   await forgetMemoryOf(tx, caseId, runs)

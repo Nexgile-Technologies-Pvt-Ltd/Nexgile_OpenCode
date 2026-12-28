@@ -70,7 +70,7 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
       union all
       select 'question', id, title, request, request_digest, request_size, answer, answer_digest, answer_size, ended_reason from questions where area_id = ${tx.area} and run_id = ${runId}
     ), held as (
-      select 'run' as held, id as name, jsonb_build_array(input, output, error) as vals, jsonb_build_array(jsonb_build_array(input_digest, input_size), jsonb_build_array(output_digest, output_size)) as large
+      select 'run' as held, id as name, jsonb_build_array(input, output, error, passed_on) as vals, jsonb_build_array(jsonb_build_array(input_digest, input_size), jsonb_build_array(output_digest, output_size)) as large
         from runs where area_id = ${tx.area} and id = ${runId}
       union all
       select 'step', key || '#' || attempt, jsonb_build_array(input, output, error), jsonb_build_array(jsonb_build_array(input_digest, input_size), jsonb_build_array(output_digest, output_size))

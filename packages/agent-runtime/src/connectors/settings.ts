@@ -1,6 +1,6 @@
 /** What the settings of connections have in common: the address of a system, and what a person reads who has to repair them. */
 import { z } from 'zod'
-import { isHeaderValue } from './access.ts'
+import { isHeaderValue } from '../contracts/index.ts'
 
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/
 

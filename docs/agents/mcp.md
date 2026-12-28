@@ -12,7 +12,7 @@ A server can change its tools tomorrow, and the description of a tool is text th
 
 Only servers over Streamable HTTP work, in the versions `2026-07-28` and `2025-11-25` of the protocol and the older ones with the same messages. A server that wants to use our model (sampling) or to look into our folders (roots) gets a no, and the call ends with `wants_model`.
 
-These parts are new and need `features: [mcp]` in the area ([new-parts.md](new-parts.md)): the sign-in of the program itself (`oauth`), `issuer`, `resource`, `tells_issuer` and the values `none` and `signed` of `client_in` for a person. Without the switch, the settings with one of them are refused with its place.
+These parts are new and need `features: [mcp]` in the area ([new-parts.md](new-parts.md)): the sign-in of the program itself (`oauth`), `issuer`, `resource`, `tells_issuer` the values `none` and `signed` of `client_in` for a person, and `pass_on`. Without the switch, the settings with one of them are refused with its place.
 
 ## Settings of a connection
 
@@ -22,6 +22,7 @@ A connection of the kind `mcp` stands in the settings of an area ([runtime.md](r
 url: https://tools.example.com/mcp
 sign_in: bearer                # or none, { header: x-api-key }, { oauth: … }: the program itself, or { person: … }: the account of each person
 protocol: 2026-07-28           # only when the version has to be fixed; without it, the newer one is tried first
+pass_on: [x-acme-tenant]       # headers from the start of a run that go along with each call
 ```
 
 - The secret is no part of the settings. It goes only to the address of the settings. An answer that sends the call to another address is not followed.
@@ -54,6 +55,14 @@ sign_in:
 - When the server wants a right that the token does not have, the call is refused with `not_allowed` and the message names the right. Nobody gets it by itself: an administrator writes it into `scope`.
 
 It was tried with made-up services that refuse what the documents of the protocol say (`infra/dev/fake-oauth-mcp`), and not yet with an account at a real one.
+
+## Headers from the start of a run
+
+`pass_on` names up to 20 headers. What the request that starts a run has under these names goes along with each call to this server: from the run, and from the runs that it starts. A message of a conversation brings those of its own request. A start without one of them sends none, and what the server does then is its matter. How a program sends them, and what is refused, is in [starts.md](starts.md#headers-that-go-on-to-the-systems).
+
+- Names that say who calls or how the request is written cannot stand there, such as `authorization`, `cookie`, `x-api-key`, `host`, `x-forwarded-for`, or one with `token` or `secret` in it.
+- A value has at most 1,000 characters and none that ends a line, so nobody can add a header of their own with it.
+- The hourly look at the tools, the tries of a draft in Studio and the tests of a package bring none.
 
 ## Find a tool and its digest
 
