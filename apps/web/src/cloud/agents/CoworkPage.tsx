@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Workspace } from '@nexgile/platform-client'
+import { toast } from '@/lib/host-toast'
 import { AskForEditor } from '../../pages/AskForEditor'
 import { ErrorScreen } from '../../shell/ErrorScreen'
 import { LoadingScreen } from '../../shell/LoadingScreen'
@@ -102,6 +103,8 @@ function CoworkApp({ workspace, chat, userId, canAddRepository, direct }: { work
       menu.Composer = function Composer() {
         return <ReaderStart orgId={orgId} line={menu.withoutWorkspace?.() ?? ''} />
       }
+      // New has no message to put the cursor in: it answers with the reason
+      menu.focusComposer = () => { toast.info(menu.withoutWorkspace?.() ?? '', { id: 'no-workspace' }) }
     }
     return menu
   }, [orgId, slug, role, workspace, userId, canAddRepository, hasComposer, direct])
