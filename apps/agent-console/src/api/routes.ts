@@ -3050,6 +3050,161 @@ export interface ApiRoutes {
       state: "refused" | "withdrawn"
     }
   }
+  /** The models of the area by their roles, in the order in which they step in: when each one does, how its last test ended, whether it answers now, and for which agents it does not work. Never a key. */
+  'models.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      connections: Array<{
+        name: string
+        kind: string
+        labels: Array<string>
+        at: string
+        mostTemperature: number
+      }>
+      labels: Array<string>
+      roles: Array<{
+        role: string
+        writes: boolean
+        agents: number
+        packages: Array<string>
+        labels: Array<string>
+        thinking: "off" | "low" | "medium" | "high"
+        temperature: number | null
+        topP: number | null
+        mostTemperature: number
+        agentsMaySet: {
+          temperature: {
+            from: number
+            to: number
+          } | null
+          topP: {
+            from: number
+            to: number
+          } | null
+        }
+        slowAfter: number
+        models: Array<{
+          connection: string
+          model: string
+          when: Array<"away" | "slow" | "limit"> | null
+          price: {
+            input: string
+            output: string
+            from: "settings" | "list"
+          } | null
+          contextTokens: number | null
+          doesNotTake: Array<"temperature" | "top_p">
+          test: {
+            problem: {
+              code: string
+              message: string
+            } | null
+            at: string
+            ms: number
+            version: string | null
+            costUsd: string | null
+            by: {
+              id: string
+              name: string | null
+            } | null
+          } | null
+          isTesting: boolean
+          away: {
+            reason: "away" | "slow" | "limit"
+            since: string
+            nextTryAt: string
+            message: string
+          } | null
+          stopped: {
+            by: string | null
+            reason: string
+            allowsReserve: boolean
+          } | null
+          staysOut: "not_tested" | "test_failed" | "no_price" | null
+          notFor: Array<{
+            package: string
+            agent: string | null
+            why: "labels" | "tests"
+            labels: Array<string>
+          }>
+          moreNotFor: boolean
+        }>
+        setting: {
+          value: unknown
+          may: "free" | "locked"
+          change: {
+            number: number
+            by: {
+              id: string
+              name: string | null
+            }
+            at: string
+            reason: string
+          } | null
+          waits: {
+            by: {
+              id: string
+              name: string | null
+            }
+            at: string
+            reason: string
+          } | null
+        } | null
+      }>
+    }
+  }
+  /** Tests a model with one small question and a tool, with the connection, the key and the values of the body. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings. */
+  'models.test': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      connection: string
+      model: string
+      knownAs?: string
+      prices?: {
+        input: string
+        output: string
+        cacheRead?: string
+        cacheWrite?: string
+        above?: Array<{
+          inputTokens: number
+          input: string
+          output: string
+          cacheRead?: string
+          cacheWrite?: string
+        }>
+      }
+      contextTokens?: number
+      maxOutputTokens?: number
+      thinking?: "off" | "low" | "medium" | "high"
+      temperature?: number
+      topP?: number
+    }
+    answer: {
+      state: "over" | "running"
+      test: {
+        problem: {
+          code: string
+          message: string
+        } | null
+        at: string
+        ms: number
+        version: string | null
+        costUsd: string | null
+        by: {
+          id: string
+          name: string | null
+        } | null
+      } | null
+    }
+  }
   /** The reads and actions whose tool is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new tool. */
   'tools.list_changes': {
     params: {
@@ -7372,6 +7527,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'settings.proposals': { method: 'GET', path: '/api/v1/areas/{area}/settings/proposals', roles: ['administrator', 'auditor'] },
   'settings.approve': { method: 'POST', path: '/api/v1/areas/{area}/settings/proposals/{proposal}/approve', roles: ['administrator'] },
   'settings.refuse': { method: 'POST', path: '/api/v1/areas/{area}/settings/proposals/{proposal}/refuse', roles: ['administrator'] },
+  'models.list': { method: 'GET', path: '/api/v1/areas/{area}/models', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'models.test': { method: 'POST', path: '/api/v1/areas/{area}/models/test', roles: ['operator', 'administrator'] },
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },

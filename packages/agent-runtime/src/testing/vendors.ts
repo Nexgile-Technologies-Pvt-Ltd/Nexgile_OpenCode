@@ -67,6 +67,8 @@ export interface MadeUpVendors {
   endlessBytes: number
   /** The answers to the next requests, in their order. A function looks at the request first: for requests that come side by side. */
   plan(...plans: Array<VendorPlan | ((request: SeenRequest) => VendorPlan)>): void
+  /** What a request gets that has no plan. Without it: a text. */
+  otherwise?: (request: SeenRequest) => VendorPlan
   /** Forgets the plans that nobody used and the requests so far. */
   reset(): void
   close(): Promise<void>
@@ -93,7 +95,7 @@ export async function startVendors(tls?: { key: string; cert: string }): Promise
       }
       const asked: SeenRequest = { method: request.method ?? '', path, headers: request.headers, body: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>) }
       seen.push(asked)
-      const next = plans.shift() ?? { kind: 'text' }
+      const next = plans.shift() ?? vendors.otherwise ?? { kind: 'text' }
       const plan = typeof next === 'function' ? next(asked) : next
       const [fault, ...more] = vendorRefuses(shapeOf(path), asked.body, { isAzure: request.headers['api-key'] !== undefined, ...modelIn(path) })
       if (fault !== undefined) {

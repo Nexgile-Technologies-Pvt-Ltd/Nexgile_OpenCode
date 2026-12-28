@@ -209,6 +209,16 @@ async function settings(bench: Bench, context: BrowserContext, changes: readonly
   return { ...opened, now, count, before: await count(), row: main(opened.page).getByRole('region', { name: 'Settings of this area' }).getByRole('listitem', { name: DAYS }), all: main(opened.page).getByRole('region', { name: 'All changes' }) }
 }
 
+/** The models of the role `judge`, a new one each time, open on the page. */
+async function judgeOf(bench: Bench, context: BrowserContext, area: string, role: string) {
+  const { id } = await bench.tell('person', { name: 'Walter', roles: { [area]: ['administrator'] } })
+  await bench.tell('settings', { area, by: id, changes: [{ name: 'models.judge', value: { connection: 'in-our-network', model: unique('model') }, reason: 'For a test' }] })
+  const opened = await at(bench, context, area, 'models', [role])
+  const judge = main(opened.page).getByRole('region', { name: 'Role “judge”' })
+  await settled(opened.page)
+  return { ...opened, judge, saved: async (): Promise<any> => (await opened.get('models')).roles.find((one: any) => one.role === 'judge') }
+}
+
 /** A change of another administrator that waits, open on the page. */
 async function waitingChange(bench: Bench, context: BrowserContext) {
   const { id } = await bench.tell('person', { name: 'Walter', roles: { salon: ['administrator'] } })
@@ -424,6 +434,26 @@ export const BUTTONS: Record<string, PressedButton> = {
       const value = ((await now()) % 80) + 1
       await dialog(page).getByLabel('The new value').fill(String(value))
       return { page, ...form, shows: () => expect(row).toContainText(new RegExp(`map${value}Set here`)), count: async () => (await count()) - before }
+    },
+  },
+  'the test of a model': {
+    route: 'models.test',
+    hears: /^The test is over: 1 of 1 is good\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, judge, saved } = await judgeOf(bench, context, 'anvil', 'operator')
+      return { page, button: () => judge.getByRole('button', { name: 'Test', exact: true }), shows: () => expect(judge.getByRole('listitem')).toContainText('tools work'), count: async () => ((await saved()).models[0].test === null ? 0 : 1) }
+    },
+  },
+  'the models of a role': {
+    route: 'settings.set',
+    hears: /^Saved\./,
+    async open(bench, context) {
+      const { page, judge, saved } = await judgeOf(bench, context, 'anvil', 'administrator')
+      const { number } = (await saved()).setting.change
+      await judge.getByRole('slider', { name: /^Temperature/ }).press('ArrowLeft')
+      const form = await inDialog(page, judge.getByRole('button', { name: 'Save' }), 'Reason, for the record', 'Save now')
+      return { page, ...form, shows: () => expect(judge.getByText('It is not saved yet')).toHaveCount(0), count: async () => ((await saved()).setting.change.number > number ? 1 : 0) }
     },
   },
   'a setting that goes back': {

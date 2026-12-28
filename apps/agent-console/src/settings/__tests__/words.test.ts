@@ -19,6 +19,7 @@ describe('a value', () => {
     expect([shortValue(en, 'pageOwners', []), shortValue(en, 'pageOwners', ['a', 'b']), shortValue(de, 'pageOwners', ['1', '2', '3', '4', '5', '6'])]).toEqual(['An empty list', 'a, b', '6 Einträge'])
     expect(shortValue(en, 'models.main', { model: 'large', connection: 'house', prices: {} })).toBe('large, over the connection house')
     expect(shortValue(en, 'connections.tools', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp\u202E' } })).toBe('https://tools.example.com/mcp[U+202E]')
+    expect(shortValue(en, 'models.main', { model: 'large', connection: 'house', next: [{}, {}] })).toBe('large, over the connection house, and 2 models that step in')
     // only its JSON says these
     for (const value of [{ places: {} }, [{ name: 'x' }]]) expect(shortValue(en, 'content', value)).toBeNull()
     expect([shortValue(en, 'models.main', { model: 1 }), shortValue(en, 'connections.tools', {}), shortValue(en, 'connections.tools', { settings: {} })]).toEqual([null, null, null])

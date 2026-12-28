@@ -28,7 +28,9 @@ export const TROUBLES = [
   'model.model_gone',
   'model.no_price',
   'model.not_allowed',
+  'model.not_for_agent',
   'model.not_set_up',
+  'model.not_tested',
   'pages.nobody',
   'record.not_kept',
   'record.wrong',
@@ -68,6 +70,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { part
   if (group === 'budget') return { parts: ['cost'], text: 'problems.to.cost' }
   if (group === 'key') return { parts: ['access'], text: 'problems.to.access' }
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
+  if (group === 'model') return { parts: ['models'], text: 'problems.to.models' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
   if (group === 'event' || group === 'start' || group === 'schedule') return { parts: ['starts'], text: 'problems.to.starts' }

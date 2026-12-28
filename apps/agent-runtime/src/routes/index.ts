@@ -23,6 +23,7 @@ import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
 import { memoryRoutes } from './memory.ts'
+import { modelRoutes } from './models.ts'
 import { myConnectionRoutes } from './my-connections.ts'
 import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
@@ -68,6 +69,7 @@ export const ROUTES: readonly Route[] = [
   ...memoryRoutes,
   ...boxRoutes,
   ...areaSettingRoutes,
+  ...modelRoutes,
   ...toolRoutes,
   ...startRoutes,
   ...fileRoutes,

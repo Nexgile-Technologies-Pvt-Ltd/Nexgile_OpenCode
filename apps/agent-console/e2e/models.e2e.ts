@@ -1,0 +1,353 @@
+/** The page "Models" (MDL-2, #2030): which model plays each role, which ones step in for it, how the last test of each ended, and with which values they work. */
+import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { expectAccessible } from './support/axe.ts'
+import { type Bench, expect, test } from './support/bench.ts'
+
+const REASON = 'Reason, for the record'
+const main = (page: Page) => page.getByRole('main')
+const role = (page: Page, name = 'main') => main(page).getByRole('region', { name: `Role “${name}”` })
+const rows = (card: Locator) => card.getByRole('list', { name: /^Models of the role/ }).locator(':scope > li')
+const row = (page: Page, number: number, of = 'main') => rows(role(page, of)).nth(number - 1)
+const handle = (page: Page, number: number) => row(page, number).getByRole('button')
+const dialog = (page: Page) => page.getByRole('dialog')
+/** Whoever does not see the page hears it. */
+const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
+const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+/** The models of a role in their order: `large · azure`. */
+const order = (page: Page, of = 'main') => rows(role(page, of)).locator('p:first-child').filter({ hasText: '·' }).filter({ has: page.locator('strong') })
+const LIST = [/^large\s*·\s*azure/, /^large\s*·\s*bedrock/, /^medium\s*·\s*in-our-network/] as const
+
+async function open(bench: Bench, context: BrowserContext, area: string, { name = 'Adam Admin', roles = ['administrator'] }: { name?: string; roles?: string[] } = {}) {
+  const { id } = await bench.signInAs(context, name, { [area]: roles })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/${area}/models`)
+  const api = (method: string, path: string, data?: object) => context.request.fetch(`${bench.address}/api/v1/areas/${area}/${path}`, { method, headers: { origin: new URL(bench.address).origin }, data })
+  const saved = async (of = 'main') => (await (await api('GET', 'models')).json()).roles.find((one: { role: string }) => one.role === of)
+  return { page, id, api, saved }
+}
+async function save(page: Page, reason: string, of = 'main'): Promise<void> {
+  await role(page, of).getByRole('button', { name: 'Save' }).click()
+  await dialog(page).getByLabel(REASON).fill(reason)
+  await dialog(page).getByRole('button', { name: 'Save now' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+}
+
+test('an administrator tests the models, puts them in another order and saves it, with the keyboard alone', async ({ context, bench }) => {
+  await bench.tell('testedBookings', { area: 'forge', models: ['large'] })
+  await bench.signInAs(context, 'Adam Admin', { forge: ['administrator'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/forge/overview`)
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Models' }).press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: 'Models' })).toBeFocused()
+  await expect(order(page)).toHaveText([...LIST])
+  await expect(role(page)).toContainText(/used by \d+ agents?/)
+  await expect(row(page, 1)).toContainText('First')
+  await expect(row(page, 1)).toContainText('USD 3.00 in, 15.00 out')
+  await expect(row(page, 2)).toContainText('1 is away or too slow')
+  await expect(row(page, 3)).toContainText('1 and 2 are away')
+  await expectAccessible(page)
+
+  await role(page).getByRole('button', { name: 'Test all' }).focus()
+  await page.keyboard.press('Enter')
+  await hears(page, 'The tests are over: 3 of 3 are good.')
+  await expect(role(page).getByText(/^\d+\.\d s, tools work/)).toHaveCount(3)
+  await expect(role(page).getByRole('button', { name: 'Test all' })).toBeFocused()
+  // the tests of a release say something about a model by its name, wherever it runs, and nothing about another one
+  await expect(row(page, 2)).not.toContainText('Not for every agent')
+  await row(page, 3).getByText('Not for every agent: 1 reason').click()
+  await expect(row(page, 3)).toContainText('These releases have not passed their tests with it: bookings.')
+
+  await handle(page, 3).focus()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Home')
+  await expect(order(page)).toHaveText([LIST[2], LIST[0], LIST[1]])
+  await expect(handle(page, 1)).toBeFocused()
+  // only the last place, and not each one on the way
+  await hears(page, 'You have changed this role. It is not saved yet.')
+  await hears(page, 'medium is at place 1 of 3 now.')
+  await expect(page.getByRole('status').first()).not.toContainText('at place 2')
+  await page.keyboard.press('ArrowUp')
+  await expect(handle(page, 1)).toBeFocused()
+  // a test says something about the model and not about its place
+  await expect(role(page).getByText(/^\d+\.\d s, tools work/)).toHaveCount(3)
+  await expect(role(page)).toContainText('You have changed this role. It is not saved yet.')
+  await role(page).getByRole('slider', { name: 'Temperature: 0.2' }).press('ArrowRight')
+  await expect(role(page).getByRole('slider', { name: 'Temperature: 0.25' })).toBeFocused()
+  // with another temperature nobody knows whether they work
+  await expect(role(page).getByText('Not tested: does not step in')).toHaveCount(2)
+  await expectAccessible(page)
+
+  await role(page).getByRole('button', { name: 'Save' }).press('Enter')
+  await expect(dialog(page).getByRole('listitem')).toContainText(['medium · in-our-network', 'large · azure', 'large · bedrock', 'It holds for new runs within five seconds.', 'large (azure) and large (bedrock) do not step in before their tests are good.', /The tests of \d+ agents? have to run again/])
+  await expectAccessible(page)
+  await expect(dialog(page).getByLabel(REASON)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Control+A')
+  await page.keyboard.type('The one in our network is <b>enough</b> 🙂')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  await hears(page, 'Saved.')
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expect(role(page).getByText('It is not saved yet')).toHaveCount(0)
+  await page.reload()
+  await expect(order(page)).toHaveText([LIST[2], LIST[0], LIST[1]])
+  await expect(role(page).getByRole('slider', { name: 'Temperature: 0.25' })).toBeVisible()
+
+  // it is a setting like the others: with its reason in the list of changes, and a way back
+  await page.goto(`${bench.address}/areas/forge/changes`)
+  await expect(main(page)).toContainText('The one in our network is <b>enough</b> 🙂')
+  await expect(main(page)).toContainText('medium, over the connection in-our-network, and 2 models that step in')
+})
+
+test('the details of a model: its place, when it steps in, its price, and out of the list', async ({ context, bench }) => {
+  const { page, saved } = await open(bench, context, 'kiln')
+  await handle(page, 3).click()
+  await expect(dialog(page)).toContainText('Never because an answer is bad.')
+  await expectAccessible(page)
+  await dialog(page).getByRole('checkbox', { name: /^are away/ }).uncheck()
+  await dialog(page).getByRole('textbox', { name: 'What it reads' }).fill('a lot')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await expect(dialog(page)).toContainText('Choose at least one.')
+  await expect(dialog(page)).toContainText('Write both prices, such as 2.50.')
+  await dialog(page).getByRole('checkbox', { name: /^are at their limit/ }).check()
+  // as somebody writes it in German
+  await dialog(page).getByRole('textbox', { name: 'What it reads' }).fill(' 0,5 ')
+  await dialog(page).getByLabel('Place in the list').selectOption('2 of 3')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await expect(order(page)).toHaveText([LIST[0], LIST[2], LIST[1]])
+  await expect(handle(page, 2)).toBeFocused()
+  await hears(page, 'Taken over. It is not saved yet.')
+  await expect(row(page, 2)).toContainText('1 is at its limit')
+  await expect(row(page, 2)).toContainText('USD 0.5 in, 5.00 out')
+
+  // Escape leaves everything as it was
+  await handle(page, 1).click()
+  await dialog(page).getByLabel('Place in the list').selectOption('3 of 3')
+  await page.keyboard.press('Escape')
+  await expect(order(page)).toHaveText([LIST[0], LIST[2], LIST[1]])
+  await expect(handle(page, 1)).toBeFocused()
+
+  await handle(page, 3).click()
+  await dialog(page).getByRole('button', { name: 'Take it out of the list' }).click()
+  await expect(order(page)).toHaveText([LIST[0], LIST[2]])
+  await expect(handle(page, 2)).toBeFocused()
+
+  const add = role(page).getByRole('button', { name: 'Add a model' })
+  await add.click()
+  await expect(dialog(page).getByRole('option', { name: /^azure: Azure, / })).toBeAttached()
+  await dialog(page).getByRole('combobox', { name: 'Connection' }).selectOption({ label: await dialog(page).getByRole('option', { name: /^azure:/ }).innerText() })
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await expect(dialog(page)).toContainText('Write the name of the model.')
+  await dialog(page).getByLabel('Name of the model').fill('large')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await expect(dialog(page)).toContainText('This model is in the list already.')
+  await dialog(page).getByLabel('Name of the model').fill('small')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).press('Enter')
+  await expect(row(page, 3)).toContainText('Not tested: does not step in')
+  await expect(add).toBeFocused()
+  await save(page, 'The new contract')
+  await expect(page.getByText('It is not saved yet')).toHaveCount(0)
+  // it is saved without a price, and the first one has one: then nobody could add up what the work costs
+  await expect(row(page, 3)).toContainText('Has no price, and the first one has: does not step in')
+  expect((await saved()).setting.value).toMatchObject({ connection: 'azure', model: 'large', temperature: 0.2, next: [{ model: 'medium', when: ['limit'], prices: { input: '0.5', output: '5.00' } }, { connection: 'azure', model: 'small', when: ['away', 'slow', 'limit'] }] })
+
+  // ten are the most
+  for (let number = 4; number <= 10; number++) {
+    await add.click()
+    await dialog(page).getByLabel('Name of the model').fill(`more-${number}`)
+    await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  }
+  await expect(order(page)).toHaveCount(10)
+  await expect(add).toHaveAttribute('aria-disabled', 'true')
+  await expect(role(page)).toContainText('The list has 10 models, and that is the most.')
+  await role(page).getByRole('button', { name: 'Throw the change away' }).click()
+  await expect(order(page)).toHaveCount(3)
+  await expect(role(page).getByRole('heading', { level: 2 })).toBeFocused()
+})
+
+test('a model is drawn to another place, and Escape puts it back', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'bellows')
+  const middle = async (at: Locator) => {
+    const { x, y, width, height } = (await at.boundingBox())!
+    return [x + width / 2, y + height / 2] as const
+  }
+  const draw = async (from: number, to: number) => {
+    await page.mouse.move(...(await middle(handle(page, from))))
+    await page.mouse.down()
+    const [x, y] = await middle(row(page, to))
+    await page.mouse.move(x, y + (to > from ? 4 : -4), { steps: 6 })
+  }
+  await expect(order(page)).toHaveText([...LIST])
+  await draw(1, 3)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(order(page)).toHaveText([...LIST])
+  await expect(dialog(page)).toHaveCount(0)
+  await draw(1, 3)
+  await page.mouse.up()
+  await expect(order(page)).toHaveText([LIST[1], LIST[2], LIST[0]])
+  await expect(handle(page, 3)).toBeFocused()
+  await expect(dialog(page)).toHaveCount(0)
+  await draw(3, 1)
+  await page.mouse.up()
+  // as it was: there is nothing to save
+  await expect(order(page)).toHaveText([...LIST])
+  await expect(page.getByText('It is not saved yet')).toHaveCount(0)
+})
+
+test('two administrators change the same role: the second one is told, and nothing is overwritten in silence', async ({ context, browser, bench }) => {
+  const { page } = await open(bench, context, 'press')
+  await handle(page, 1).press('ArrowDown')
+  const others = await browser.newContext()
+  const other = await open(bench, others, 'press', { name: 'Berta Boss' })
+  await role(other.page).getByLabel('How much it thinks').selectOption('High')
+  await save(other.page, 'More care')
+
+  // the first one has the dialog open, and has not heard of it yet
+  await role(page).getByRole('button', { name: 'Save' }).click()
+  await dialog(page).getByLabel(REASON).fill('Azure is slow')
+  await dialog(page).getByRole('button', { name: 'Save now' }).click()
+  await expect(dialog(page)).toContainText('Berta Boss has changed this role in the meantime')
+  await expect(dialog(page).getByLabel(REASON)).toHaveValue('Azure is slow')
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await expect(role(page)).toContainText('Reason: More care')
+  await expect(role(page).getByLabel('How much it thinks')).toHaveValue('off')
+
+  await role(page).getByRole('button', { name: 'Show what holds now' }).click()
+  await expect(role(page).getByLabel('How much it thinks')).toHaveValue('high')
+  await expect(order(page)).toHaveText([...LIST])
+  await handle(page, 1).press('ArrowDown')
+  await save(page, 'Azure is slow, and care stays')
+  expect((await other.saved()).setting.value).toMatchObject({ connection: 'bedrock', thinking: 'high' })
+  // the other page shows it by itself, because nobody works on it there
+  await other.page.reload()
+  await expect(order(other.page)).toHaveText([LIST[1], LIST[0], LIST[2]])
+  await others.close()
+})
+
+test('what is not saved yet stays on another page of the Console, and the browser asks before it is lost', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'tongs')
+  await handle(page, 1).press('ArrowDown')
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Changes' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Changes' })).toBeFocused()
+  await page.goBack()
+  await expect(order(page)).toHaveText([LIST[1], LIST[0], LIST[2]])
+  const asked = page.waitForEvent('dialog')
+  const reload = page.reload().catch(() => null)
+  const question = await asked
+  expect(question.type()).toBe('beforeunload')
+  await question.accept()
+  await reload
+  await expect(order(page)).toHaveText([...LIST])
+})
+
+test('each way in which a test can go wrong has its words, and a model that failed does not step in', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'tongs', { roles: ['operator'] })
+  await bench.tell('models', { at: 'azure', plan: { kind: 'error', status: 401 } })
+  await bench.tell('models', { at: 'bedrock', plan: { kind: 'text', text: ['ready'] } })
+  await bench.tell('models', { at: 'in-our-network', plan: { kind: 'error', status: 404, code: 'model_not_found', message: 'No such model <b>x</b>' } })
+  try {
+    // whoever watches over the work tests them, and changes nothing
+    await expect(handle(page, 1)).toHaveCount(0)
+    await expect(role(page).getByRole('slider')).toHaveCount(0)
+    await expect(role(page).getByRole('button', { name: 'Add a model' })).toHaveCount(0)
+    await role(page).getByRole('button', { name: 'Test all' }).click()
+    await hears(page, 'The tests are over: 0 of 3 are good.')
+    await expect(row(page, 1)).toContainText('The vendor refuses the key.')
+    await expect(row(page, 1)).not.toContainText('It does not step in')
+    await expect(row(page, 2)).toContainText('It answered, and did not call the tool. It does not step in.')
+    await expect(row(page, 3)).toContainText('The vendor has no such model. It does not step in.')
+    await expectAccessible(page)
+  } finally {
+    for (const at of ['azure', 'bedrock', 'in-our-network']) await bench.tell('models', { at })
+  }
+})
+
+test('who may see it and who may change it, asked of the page and of the routes', async ({ context, browser, bench }) => {
+  const { page, api } = await open(bench, context, 'loom')
+  // the area has the part "models" and not the part "settings"
+  await expect(main(page)).toContainText('whoever looks after the server switches the part “settings” on for this area')
+  await expect(page.getByText('To change them here')).toHaveCount(1)
+  await expect(handle(page, 1)).toHaveCount(0)
+  await expect(role(page)).toContainText(/Temperature\s*0\.2/)
+  await expectAccessible(page)
+  expect((await api('PUT', 'settings/models.main', { value: {}, replaces: null, reason: 'x' })).status()).toBe(404)
+  const test = { connection: 'azure', model: 'large', thinking: 'off', temperature: 0.2 }
+  for (const [roles, sees, tests] of [[['auditor'], 200, 403], [['builder'], 200, 403], [['operator'], 200, 200], [['approver'], 403, 403]] as const) {
+    const others = await browser.newContext()
+    const { page, api } = await open(bench, others, 'loom', { name: `Somebody as ${roles[0]}`, roles: [...roles] })
+    expect([roles[0], (await api('GET', 'models')).status(), (await api('POST', 'models/test', test)).status()]).toEqual([roles[0], sees, tests])
+    await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Models' })).toHaveCount(sees === 200 ? 1 : 0)
+    if (sees === 200) await expect(role(page).getByRole('button', { name: 'Test all' })).toHaveCount(tests === 200 ? 1 : 0)
+    if (sees === 200) await expect(main(page)).not.toContainText('To change them here')
+    await others.close()
+  }
+  // somebody of another area gets no hint that there is this one
+  const strangers = await browser.newContext()
+  const stranger = await open(bench, strangers, 'loom', { name: 'Gina Globex', roles: [] })
+  expect([(await stranger.api('GET', 'models')).status(), (await stranger.api('POST', 'models/test', test)).status()]).toEqual([404, 404])
+  await strangers.close()
+})
+
+test('a role that the settings file has locked, one that waits for a second administrator, and an area without any model', async ({ context, bench }) => {
+  await bench.signInAs(context, 'Adam Admin', { lathe: ['administrator'], mint: ['administrator'], spindle: ['administrator'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/lathe/models`)
+  await expect(role(page)).toContainText('Fixed in the settings file. No page can change it.')
+  await expect(handle(page, 1)).toHaveCount(0)
+
+  await page.goto(`${bench.address}/areas/mint/models`)
+  await handle(page, 1).press('ArrowDown')
+  await save(page, 'For the next quarter')
+  await hears(page, 'It waits for another administrator.')
+  await expect(role(page)).toContainText('A change of Adam Admin waits for another administrator.')
+  await expect(role(page)).toContainText('Reason: For the next quarter')
+  // until then the old order holds, and nobody works on it
+  await expect(order(page)).toHaveText([...LIST])
+  await expect(handle(page, 1)).toHaveCount(0)
+  await expectAccessible(page)
+  await role(page).getByRole('link', { name: 'To the settings of the area' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Changes' })).toBeFocused()
+
+  await page.goto(`${bench.address}/areas/spindle/models`)
+  await expect(role(page)).toContainText('No model plays this role yet.')
+  await expect(role(page).getByRole('button', { name: /^Test/ })).toHaveCount(0)
+  await expectAccessible(page)
+  await role(page).getByRole('button', { name: 'Add the first model' }).click()
+  await dialog(page).getByRole('combobox', { name: 'Connection' }).selectOption({ label: await dialog(page).getByRole('option', { name: /^bedrock:/ }).innerText() })
+  await dialog(page).getByLabel('Name of the model').fill('large')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await save(page, 'The first one')
+  await expect(row(page, 1)).toContainText('First')
+  await role(page).getByRole('button', { name: 'Test', exact: true }).click()
+  await expect(row(page, 1)).toContainText('tools work')
+})
+
+test('a thousand roles: the page is there within a second, and one is found by the name of its model', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'hammer')
+  const times: number[] = []
+  for (let n = 0; n < 20; n++) {
+    await page.goto(`${bench.address}/areas/hammer/overview`)
+    const link = page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Models' })
+    await expect(main(page)).toContainText('What is looked for in texts')
+    const began = performance.now()
+    await link.click()
+    await order(page).first().waitFor()
+    times.push(performance.now() - began)
+  }
+  const p95 = times.toSorted((a, b) => a - b)[18]!
+  test.info().annotations.push({ type: 'p95', description: `${Math.round(p95)} ms` })
+  expect(p95).toBeLessThan(1000)
+  await expect(main(page).getByRole('region')).toHaveCount(20)
+  await main(page).getByRole('button', { name: 'Show 980 more roles' }).waitFor()
+  await main(page).getByRole('searchbox').fill('MEDIUM-777 role')
+  await page.keyboard.press('Enter')
+  await expect(main(page).getByRole('region', { name: 'Role “role-0777”' })).toBeVisible()
+  await expect(main(page).getByRole('region')).toHaveCount(1)
+  await expect(page).toHaveURL(/search=MEDIUM-777\+role$/)
+  await main(page).getByRole('searchbox').fill('nobody has this')
+  await page.keyboard.press('Enter')
+  await expect(main(page)).toContainText('No role and no model fits this search.')
+})

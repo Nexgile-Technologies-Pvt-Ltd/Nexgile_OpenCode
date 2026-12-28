@@ -31,6 +31,8 @@ import type { ActivateResult, By, InstallRefusal, InstallResult, Missing, Refuse
 
 /** Packages that a process keeps ready. */
 const MOST_KEPT = 100
+/** One is a yes or a no. The page of the models asks about each model and each active release. */
+const MOST_KEPT_ANSWERS = 5_000
 const LONGEST_REASON = 1_000
 /** While the database or the store of the archives is away, a run waits for its package. */
 const PAUSES_MS = [200, 1_000, 5_000]
@@ -330,18 +332,27 @@ export class StoredReleases implements Releases {
    * Whether this release may use `model` while the one of the role is away: only when its tests passed with it. `isInList`: it has passed a
    * test of its own, so where the tests of a release say nothing about the role, that one is enough.
    */
-  async reserveTested({ areaId, releaseDigest: digest, role, model, values, isInList }: ReserveQuestion): Promise<boolean> {
-    // who writes down the values of its models also asks for tests with them
-    const here: ModelHere = typeof this.options.models(areaId)[role] === 'object' ? { name: model, values } : model
+  async reserveTested({ areaId, releaseDigest, ...question }: ReserveQuestion): Promise<boolean> {
+    return (await this.testedWith(areaId, releaseDigest, [question]))[0]!
+  }
+
+  /** The same for several models at once, in their order. */
+  async testedWith(areaId: string, digest: string, questions: ReadonlyArray<Pick<ReserveQuestion, 'role' | 'model' | 'values' | 'isInList'>>): Promise<boolean[]> {
     // New tests of the same files come in another archive
     const release = await this.options.store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'releases.find')
-    const name = JSON.stringify([areaId, digest, release?.archive.digest ?? null, role, here, isInList])
+    return Promise.all(questions.map((question) => this.isTestedWith(areaId, digest, release?.archive.digest ?? null, question)))
+  }
+
+  private isTestedWith(areaId: string, digest: string, archive: string | null, { role, model, values, isInList }: Pick<ReserveQuestion, 'role' | 'model' | 'values' | 'isInList'>): Promise<boolean> {
+    // who writes down the values of its models also asks for tests with them
+    const here: ModelHere = typeof this.options.models(areaId)[role] === 'object' ? { name: model, values } : model
+    const name = JSON.stringify([areaId, digest, archive, role, here, isInList])
     let known = this.keptReserves.get(name)
     if (!known) {
       known = this.opened(areaId, digest).then((opened) => opened !== null && ((isInList && !isTestedRole(opened.model, role)) || passedWith({ report: opened.report, package: opened.model, digest, now: this.options.clock.now() }, role, here, isInList)))
       this.keptReserves.set(name, known)
       known.catch(() => this.keptReserves.delete(name))
-      if (this.keptReserves.size > MOST_KEPT) this.keptReserves.delete(this.keptReserves.keys().next().value!)
+      if (this.keptReserves.size > MOST_KEPT_ANSWERS) this.keptReserves.delete(this.keptReserves.keys().next().value!)
     }
     return known
   }

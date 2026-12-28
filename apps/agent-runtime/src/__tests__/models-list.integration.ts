@@ -1,0 +1,226 @@
+/**
+ * The page of the models through HTTP (MDL-2): the models of each role in their order, for whom each one works, how its last test ended, and the
+ * change of a list. With the real program, a real release and made-up vendors. `every-route` asks who may call each route.
+ */
+import { madeUpPart } from '@nexgile/agent-runtime/releases/testing'
+import { addStop } from '@nexgile/agent-runtime/store'
+import { type MadeUpVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { Program } from '../program.ts'
+import { bookingFiles } from './agent-things.ts'
+import { addKey, addPerson, call, type TestCaller } from './callers.ts'
+import { installedRelease } from './installed-release.ts'
+import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
+
+const KEY = 'MARKER-4d20'
+const MODELS = '/api/v1/areas/finance/models'
+const MAIN = '/api/v1/areas/finance/settings/models.main'
+const PRICES = 'prices: { input: "3.00", output: "15.00" }'
+const settings = (vendors: MadeUpVendors) => `models:
+  connections:
+    cloud: { kind: anthropic, address: '${vendors.address}', key: { env: CLOUD_KEY }, labels: [eu, no-training] }
+    house: { kind: openai-compatible, address: '${vendors.address}/v1/secret-path', key: none, labels: [eu] }
+    far: { kind: amazon-bedrock, region: us-east-1, access: machine }
+    here: { kind: on-this-machine, folder: /made-up }
+  areas:
+    finance:
+      main:
+        connection: house
+        model: large
+        ${PRICES}
+        temperature: 0.2
+        slowAfter: 5
+        next:
+          - { connection: cloud, model: medium, ${PRICES}, when: [away] }
+          - { connection: far, model: us.small, ${PRICES} }
+          - { connection: house, model: without-price }
+      judge: { connection: house, model: large }
+`
+let vendors: MadeUpVendors
+let t: TestInstallation
+let program: Program
+let who: Record<'administrator' | 'operator' | 'auditor' | 'builder' | 'approver' | 'other', TestCaller>
+
+beforeAll(async () => {
+  vendors = await startVendors()
+  const ledgerly = `    connections:\n      ledgerly: { kind: http, settings: { url: "${vendors.address}/ledgerly", sign_in: none } }\n    roles:\n`
+  t = await createInstallation((text) => withFeatures('models', 'settings')(text).replaceAll('    roles:\n', ledgerly) + settings(vendors))
+  t.env.CLOUD_KEY = KEY
+  // the program tests nothing by itself here: each test says when
+  program = await t.start({ parts: () => [], env: { CLOUD_KEY: KEY } })
+  const person = (name: string, area: string, role: string) => addPerson(program, name, { [area]: [role] })
+  who = {
+    administrator: await person('Ada', 'finance', 'administrator'), operator: await person('Otto', 'finance', 'operator'), auditor: await person('Aud', 'finance', 'auditor'),
+    builder: await person('Bill', 'finance', 'builder'), approver: await person('App', 'finance', 'approver'), other: await person('Sue', 'sales', 'administrator'),
+  }
+}, 30_000)
+afterAll(async () => {
+  await t?.drop()
+  await vendors?.close()
+})
+beforeEach(() => vendors.reset())
+
+const list = async (by: TestCaller = who.auditor) => (await call(program, by, 'GET', MODELS)).body
+const role = async (name = 'main') => (await list()).roles.find((one: { role: string }) => one.role === name)
+const ask = (body: object, by: TestCaller = who.administrator) => call(program, by, 'POST', `${MODELS}/test`, body)
+const TOOL: VendorPlan = { kind: 'tool', name: 'note', input: '{"word":"ready"}' }
+const medium = { connection: 'cloud', model: 'medium', thinking: 'off', temperature: 0.2 }
+
+describe('what the page shows', () => {
+  test('nothing is active and nothing tested yet: the models in their order, and why none steps in', async () => {
+    const found = await list()
+    expect(found).toMatchObject({ timeZone: 'Europe/Berlin', labels: [] })
+    // no key, no path and nothing of a model that makes vectors
+    expect(found.connections).toEqual([
+      { name: 'cloud', kind: 'anthropic', labels: ['eu', 'no-training'], at: new URL(vendors.address).host, mostTemperature: 1 },
+      { name: 'house', kind: 'openai-compatible', labels: ['eu'], at: new URL(vendors.address).host, mostTemperature: 2 },
+      { name: 'far', kind: 'amazon-bedrock', labels: [], at: 'us-east-1', mostTemperature: 1 },
+    ])
+    expect(JSON.stringify(found)).not.toMatch(/secret-path|MARKER|CLOUD_KEY/)
+    expect(found.roles.map((one: { role: string }) => one.role)).toEqual(['main', 'judge'])
+    const [main, judge] = found.roles
+    expect(main).toMatchObject({ writes: true, agents: 0, packages: [], labels: [], thinking: 'off', temperature: 0.2, topP: null, mostTemperature: 1, slowAfter: 5, setting: { may: 'free', change: null, waits: null, value: { connection: 'house', model: 'large', next: [{ model: 'medium', when: ['away'] }, {}, {}] } } })
+    expect(main.models.map(({ connection, model, when, staysOut, test: last }: any) => [connection, model, when, staysOut, last])).toEqual([
+      ['house', 'large', null, null, null], ['cloud', 'medium', ['away'], 'not_tested', null], ['far', 'us.small', ['away', 'slow', 'limit'], 'not_tested', null], ['house', 'without-price', ['away', 'slow', 'limit'], 'not_tested', null],
+    ])
+    expect(main.models[0]).toMatchObject({ price: { input: '3.00', output: '15.00', from: 'settings' }, isTesting: false, away: null, stopped: null, notFor: [], moreNotFor: false })
+    expect(main.models[3].price).toBeNull()
+    expect(judge).toMatchObject({ slowAfter: 30, temperature: null, models: [{ model: 'large', when: null }] })
+  })
+
+  test('an active release: how many agents have the role, and which models it has not passed its tests with', async () => {
+    const files = bookingFiles({ readers: 2 })
+    const read = readPackage(files)
+    if (!read.ok) throw new Error('The package is broken')
+    const values = { values: { thinking: 'off' as const, temperature: 0.2 } }
+    const part = (name: string, more = {}) => madeUpPart(read.package.model, { main: name }, new Date(), { models: { main: { name, version: null, ...values } }, ...more })
+    const releaseId = await installedRelease(program, { files, tested: { parts: [part('large'), part('medium', { reserveFor: 'main' })] } })
+    expect(await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'New' })).toMatchObject({ kind: 'active' })
+    const main = await role()
+    expect(main).toMatchObject({ agents: 4, packages: ['bookings'] })
+    expect(main.models.map(({ notFor }: any) => notFor)).toEqual([[], [], [{ package: 'bookings', agent: null, why: 'tests', labels: [] }], [{ package: 'bookings', agent: null, why: 'tests', labels: [] }]])
+  })
+
+  test('an agent that asks for a label: each model that lacks it is named with the label, and a role without a model is there too', async () => {
+    const files = bookingFiles({ name: 'private' })
+    const text = new TextDecoder().decode(files.get('agents/refund-booker.yaml'))
+    files.set('agents/refund-booker.yaml', new TextEncoder().encode(`${text.trimEnd()}\nmodel_labels: [eu, no-training]\n`))
+    const releaseId = await installedRelease(program, { files })
+    // the first model lacks one of them, so nobody can make it active here. One that was active before a change of the settings stays so
+    expect(await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'New' })).toMatchObject({ kind: 'refused' })
+    await t.owner`insert into active_releases (area_id, package, release_id, activated_by, activated_at, reason) select area_id, package, id, 'test', now(), 'New' from releases where id = ${releaseId}`
+    const main = await role()
+    expect(main).toMatchObject({ packages: ['bookings', 'private'], labels: ['eu', 'no-training'] })
+    const lacks = main.models.map(({ notFor }: any) => notFor.filter(({ why }: any) => why === 'labels'))
+    expect(lacks).toEqual([
+      [{ package: 'private', agent: 'refund-booker', why: 'labels', labels: ['no-training'] }], [],
+      [{ package: 'private', agent: 'refund-booker', why: 'labels', labels: ['eu', 'no-training'] }], [{ package: 'private', agent: 'refund-booker', why: 'labels', labels: ['no-training'] }],
+    ])
+    await t.owner`delete from active_releases where release_id = ${releaseId}`
+  })
+
+  test('a model that is away, and one that a person has stopped', async () => {
+    const { runtime } = program
+    vendors.plan({ kind: 'error', status: 503 }, { kind: 'error', status: 503 })
+    await runtime.models.call({ areaId: 'finance', releaseDigest: '', role: 'main', instructions: 'x', messages: [{ role: 'user', text: 'Hello' }], tools: [], maxOutputTokens: 100 })
+    await runtime.store.inArea('finance', (tx) => addStop(tx, { id: 's-1', covers: 'model', target: 'medium', form: 'pause', reason: 'It invents invoices.', by: who.operator.id, at: runtime.clock.now() }))
+    const { models } = await role()
+    expect(models[0]).toMatchObject({ away: { reason: 'away', since: expect.any(String), nextTryAt: expect.any(String) }, stopped: null })
+    expect(models[1]).toMatchObject({ away: null, stopped: { reason: 'It invents invoices.', by: 'Otto' } })
+    await t.owner`delete from stops where id = 's-1'`
+  })
+
+  test('without the part "settings", the page only shows', async () => {
+    const readsOnly = await t.start({ parts: () => [], env: { CLOUD_KEY: KEY } }, t.settings((text) => text.replaceAll('features: [models, settings]', 'features: [models]')))
+    const { body } = await call(readsOnly, who.administrator, 'GET', MODELS)
+    expect(body.roles.map((one: { setting: unknown }) => one.setting)).toEqual([null, null])
+    await readsOnly.stop()
+  })
+})
+
+describe('the test of a model', () => {
+  test('a good one is in the list, with who asked and what it needed', async () => {
+    vendors.plan(TOOL)
+    const { status, body } = await ask(medium, who.operator)
+    expect({ status, body }).toMatchObject({ status: 200, body: { state: 'over', test: { problem: null, ms: expect.any(Number), version: expect.any(String), by: { id: who.operator.id, name: 'Otto' } } } })
+    expect((await role()).models[1]).toMatchObject({ staysOut: null, test: body.test, isTesting: false })
+    expect(vendors.seen).toHaveLength(1)
+  })
+
+  test('one that calls no tool does not step in, and the page has the reason', async () => {
+    vendors.plan({ kind: 'text', text: ['ready'] })
+    expect((await ask({ connection: 'house', model: 'without-price', temperature: 0.2 })).body).toMatchObject({ state: 'over', test: { problem: { code: 'no_tool_call', message: expect.any(String) } } })
+    expect((await role()).models[3]).toMatchObject({ staysOut: 'test_failed' })
+    vendors.plan(TOOL)
+    await ask({ connection: 'house', model: 'without-price', temperature: 0.2 })
+    // the first one has a price, and an agent with a limit of money counts on it
+    expect((await role()).models[3]).toMatchObject({ staysOut: 'no_price', test: { problem: null, costUsd: null } })
+  })
+
+  test('two at the same time: one asks the vendor, and the other hears that it runs', async () => {
+    vendors.plan({ kind: 'text', text: ['One ', 'after ', 'the ', 'other.'], pauseMs: 200 })
+    const first = ask({ ...medium, model: 'twice' })
+    while (vendors.seen.length === 0) await Bun.sleep(10)
+    expect((await ask({ ...medium, model: 'twice' })).body).toEqual({ state: 'running', test: null })
+    expect((await first).body.state).toBe('over')
+    expect(vendors.seen).toHaveLength(1)
+  })
+
+  test('an operator tests what is in the settings, and nothing else', async () => {
+    const refused = await ask({ ...medium, model: 'something-dear' }, who.operator)
+    expect(refused).toMatchObject({ status: 403, body: { error: { code: 'forbidden', reason: 'not_in_settings' } } })
+    expect((await ask({ ...medium, temperature: 0.9 }, who.operator)).status).toBe(403)
+    expect(vendors.seen).toHaveLength(0)
+  })
+
+  test.each([
+    ['a connection that is not there', { ...medium, connection: 'nobody' }, 'connection'],
+    ['the model that makes vectors', { ...medium, connection: 'here' }, 'connection'],
+    ['a temperature that this kind does not take', { ...medium, temperature: 1.5 }, 'temperature'],
+    ['a temperature that nobody takes', { ...medium, temperature: 3 }, 'temperature'],
+    ['a field too many', { ...medium, question: 'Say my name' }, 'body'],
+  ])('%s is refused before anything is sent', async (_name, body, field) => {
+    const answer = await ask(body)
+    expect(answer.status).toBe(400)
+    expect(answer.body.error.fields[0].field).toContain(field)
+    expect(vendors.seen).toHaveLength(0)
+  })
+})
+
+describe('the change of a list', () => {
+  const change = async (value: object, replaces: number | null, by = who.administrator) => call(program, by, 'PUT', MAIN, { value, replaces, reason: 'Another order' })
+
+  test('another order holds at once, keeps the tests, and a second person who saw the old one is told', async () => {
+    const before = await role()
+    const { next, ...first } = before.setting.value
+    const [second, ...rest] = next
+    const { when: _when, ...promoted } = second
+    const value = { ...promoted, thinking: first.thinking, temperature: first.temperature, slowAfter: 5, next: [{ connection: first.connection, model: first.model, prices: first.prices }, ...rest] }
+    const [ada, max] = await Promise.all([change(value, null), change({ ...value, slowAfter: 9 }, null)])
+    expect([ada!.status, max!.status].toSorted()).toEqual([200, 409])
+    const after = await role()
+    expect(after.models.slice(0, 2).map(({ model, when }: any) => [model, when])).toEqual([['medium', null], ['large', ['away', 'slow', 'limit']]])
+    expect(after.models[0].test).toEqual(before.models[1].test)
+    expect(after.setting.change).toMatchObject({ number: 1, by: { id: who.administrator.id, name: 'Ada' }, reason: 'Another order' })
+  })
+
+  test('a value that is not usable names its field', async () => {
+    const { setting } = await role()
+    const answer = await change({ ...setting.value, next: [...setting.value.next, { connection: 'nobody', model: 'x' }] }, setting.change.number)
+    expect(answer).toMatchObject({ status: 400, body: { error: { fields: [{ field: 'value.next.3.connection' }] } } })
+    expect((await change({ ...setting.value, next: Array.from({ length: 10 }, (_, at) => ({ connection: 'house', model: `m-${at}` })) }, setting.change.number)).status).toBe(400)
+  })
+
+  test('nobody but an administrator, and no key', async () => {
+    const { setting } = await role()
+    for (const by of [who.operator, who.auditor, who.builder]) expect((await change(setting.value, setting.change.number, by)).status).toBe(403)
+    expect((await change(setting.value, setting.change.number, await addKey(program, 'finance', 'administrator'))).status).toBe(403)
+    expect((await call(program, who.approver, 'GET', MODELS)).status).toBe(403)
+    expect((await call(program, who.other, 'GET', MODELS)).status).toBe(404)
+  })
+})
+
+test('no key stands in an answer or in a line of the log', async () => {
+  expect(JSON.stringify([await list(), t.lines])).not.toContain(KEY)
+})

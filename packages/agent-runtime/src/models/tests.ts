@@ -85,6 +85,11 @@ export class ModelTests {
     return new Map((await this.parts.store.inArea(areaId, (tx) => listModelTests(tx), 'model_tests.known')).map((one) => [one.what, one]))
   }
 
+  /** Somebody tests it now, here or in another copy of the program. */
+  isTesting({ runningUntil }: Pick<ModelTestState, 'runningUntil'>): boolean {
+    return runningUntil !== null && runningUntil > this.parts.clock.now()
+  }
+
   /** `running`: somebody tests it in this moment. */
   async test(areaId: string, chosen: ModelChoice, by: string | null, signal?: AbortSignal, ifDue = false): Promise<ModelTestRow | 'running'> {
     const { store, clock, states, ask, settingsOf } = this.parts

@@ -40,8 +40,10 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
   if (isPlain(value)) return visible(String(value)) || '“”'
   if (isPlainList(value)) return value.length === 0 ? t('changes.value.emptyList') : value.length <= 5 ? value.map((one) => visible(String(one))).join(', ') : t('changes.value.list', { count: value.length })
   if (name.startsWith('models.')) {
-    const { model, connection } = value as { model?: unknown; connection?: unknown }
-    if (typeof model === 'string' && typeof connection === 'string') return t('changes.value.model', { model: visible(model), connection: visible(connection) })
+    const { model, connection, next } = value as { model?: unknown; connection?: unknown; next?: unknown }
+    if (typeof model !== 'string' || typeof connection !== 'string') return null
+    const others = Array.isArray(next) ? next.length : 0
+    return [t('changes.value.model', { model: visible(model), connection: visible(connection) }), others > 0 && t('changes.value.models', { count: others })].filter(Boolean).join(', ')
   }
   if (name.startsWith('connections.')) {
     const { url } = (value as { settings?: { url?: unknown } }).settings ?? {}
