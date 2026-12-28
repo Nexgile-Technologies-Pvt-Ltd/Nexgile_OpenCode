@@ -321,9 +321,12 @@
     .agent-drawer-seated [data-chat-dock] { position: static; }
   }
 
-  /* what gets the focus is not left under the box, in the chat and in the list of the chats (useDockSpace) */
-  [data-agent-drawer-body]:has(.chat-dock) :is(a, button, summary, input, textarea, select, [tabindex]):not([data-chat-dock] *) {
-    scroll-margin-block-end: var(--chat-dock-space, 18rem);
+  /* What gets the focus is not left under the box, in the chat and in the list of the chats (useDockSpace). The panel has the
+     measure, and not `:has(…) a`: with that, each element added anywhere styles every link and button of the page again
+     (shell/__tests__/has-selectors.test.ts) */
+  [data-agent-drawer-body]:has(.chat-dock) { --chat-dock-room: 18rem; }
+  [data-agent-drawer-body] :is(a, button, summary, input, textarea, select, [tabindex]):not([data-chat-dock] *) {
+    scroll-margin-block-end: var(--chat-dock-space, var(--chat-dock-room, 0px));
   }
 }
 
