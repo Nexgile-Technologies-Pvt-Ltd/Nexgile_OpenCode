@@ -86,7 +86,25 @@
 :is(.project-menu-places, .project-menu-foot) .project-menu-name { line-height: 1.25; overflow-wrap: break-word; white-space: normal; }
 .project-menu-row > [data-count] { min-width: 1.125rem; padding-inline: .25rem; }
 
+/* How many of the steps to get started are done */
+.project-menu-steps {
+  flex: none;
+  /* both stand on one line of the menu */
+  margin-inline: -.1875rem -.125rem;
+  padding: 0 .3125rem;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
 .project-menu[data-folded] {
+  & .project-menu-steps { position: absolute; inset-block-start: 0; inset-inline: 0; padding: 0; background: none; font-size: .625rem; line-height: .75rem; text-align: center; }
+  & [data-place=getStarted] { min-height: 2.5rem; align-items: flex-end; }
   & .project-menu-row { justify-content: center; padding-inline: 0; }
   /* the names are read, not seen */
   & .project-menu-places, & .project-menu-foot, & .project-switcher > button { & .project-menu-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

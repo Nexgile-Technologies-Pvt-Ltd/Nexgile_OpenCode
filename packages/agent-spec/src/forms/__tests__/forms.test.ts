@@ -11,7 +11,7 @@ import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
 import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input } from '../index.ts'
 
-const EXAMPLES = (['refund', 'everything', 'credit', 'complaints', 'judges', 'servers', 'tasks'] as const).map(good)
+const EXAMPLES = (['refund', 'everything', 'credit', 'complaints', 'judges', 'offer', 'servers', 'tasks', 'notes'] as const).map(good)
 const refund = EXAMPLES[0]!
 const FLOW = 'workflows/refund.yaml'
 const ACTION = 'ontology/actions/book-refund.yaml'
@@ -224,11 +224,12 @@ describe('a field that would say nothing', () => {
     expect(idle('tests/x.yaml', 'id: x\n')).toEqual([])
     expect(idle('tests/x.yaml', 'id: x\nrule: may-close\n')).toEqual(['action', 'agent', 'workflow'])
     const field = (rest: string) => idle('ontology/objects/x.yaml', `id: x\nfields:\n  a: { type: string${rest} }\n`, ['fields', 'a'])
-    expect(field('')).toEqual(['currency', 'currency_field', 'max_bytes', 'maximum', 'minimum', 'sent_as', 'types'])
-    expect(field(', format: decimal')).toEqual(['max_bytes', 'types'])
-    expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field', 'max_bytes', 'types'])
-    expect(field(', format: decimal, currency_field: b')).toEqual(['currency', 'max_bytes', 'types'])
-    expect(field(', format: file')).toEqual(['currency', 'currency_field', 'maximum', 'minimum', 'sent_as'])
+    expect(field('')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'maximum', 'minimum', 'sent_as', 'types'])
+    expect(field(', format: decimal')).toEqual(['database', 'max_bytes', 'types'])
+    expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field', 'database', 'max_bytes', 'types'])
+    expect(field(', format: decimal, currency_field: b')).toEqual(['currency', 'database', 'max_bytes', 'types'])
+    expect(field(', format: file')).toEqual(['currency', 'currency_field', 'database', 'maximum', 'minimum', 'sent_as'])
+    expect(field(', format: sql')).not.toContain('database')
   })
   test('and one that is written all the same stays to be seen', () => {
     expect(idle('workflows/x.yaml', 'id: x\nsteps:\n  - { id: a, kind: wait, for: 2d, key: "${input.a}" }\n', ['steps', 0])).toEqual(['deadline', 'event', 'output', 'until'])
@@ -372,7 +373,7 @@ describe('a file that a person gives in a test', () => {
 
 describe('a new entry', () => {
   test('has a free id from its form, and nothing else that was not chosen', () => {
-    expect(waysOfEntry(refund, FLOW, ['triggers'])).toEqual(['manual', 'api', 'event', 'schedule'])
+    expect(waysOfEntry(refund, FLOW, ['triggers'])).toEqual(['manual', 'api', 'event', 'app', 'schedule'])
     expect(newEntry(refund, FLOW, ['triggers'], 'schedule')).toEqual({ id: 'schedule', kind: 'schedule' })
     let files = refund
     for (let count = 0; count < 3; count++) {

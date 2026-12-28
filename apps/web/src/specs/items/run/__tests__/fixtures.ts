@@ -1,0 +1,97 @@
+/** CWK-2 test data: a cloud run with steps, as the platform answers it. */
+import type { CloudRun, CloudRunStep, CloudRunStepName, CloudRunStepState } from '@nexgile/platform-client'
+import { ME } from '../../__tests__/fixtures'
+
+export const NOW = Date.parse('2026-12-28T12:00:00.000Z')
+export const RUN_ID = '00000000-0000-4000-8000-00000000cc01'
+export const PR_URL = 'https://github.com/acme-dev/shop/pull/219'
+export const before = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
+
+export function step(name: CloudRunStepName, state: CloudRunStepState, overrides: Partial<CloudRunStep> = {}): CloudRunStep {
+  const hasBegun = state !== 'waits' && state !== 'not_possible'
+  return {
+    round: 1,
+    step: name,
+    state,
+    reason: null,
+    startedAt: hasBegun ? before(18) : null,
+    endedAt: hasBegun && state !== 'running' ? before(10) : null,
+    activeSince: null,
+    seconds: 0,
+    summary: null,
+    numbers: {},
+    costUsd: null,
+    ...overrides,
+  }
+}
+
+/** A step that does not exist here yet: it is never shown. */
+export const notSetUp = (name: CloudRunStepName, round = 1) => step(name, 'not_possible', { reason: 'not_set_up', round })
+
+/** In the middle of its tests, after 18 minutes, as in the picture of the task. */
+export const AT_TESTS: CloudRunStep[] = [
+  step('plan', 'done', { seconds: 4 * 60, numbers: { readers: 2, requirements: 1, designs: 1, meetings: 1, filesRead: 38 } }),
+  step('build', 'done', { seconds: 10 * 60, numbers: { files: 6, added: 180, removed: 32 } }),
+  notSetUp('check'),
+  step('tests', 'running', { seconds: 60, activeSince: before(3), numbers: { passed: 14, total: 22 } }),
+  notSetUp('try'),
+  step('pull_request', 'waits'),
+]
+
+export const FINISHED: CloudRunStep[] = [
+  step('plan', 'done', { seconds: 240, numbers: { readers: 2, requirements: 1, designs: 1, meetings: 1, filesRead: 38 }, summary: 'The basket keeps items in the session today.' }),
+  step('build', 'done', { seconds: 21 * 60, numbers: { files: 6, added: 180, removed: 32 } }),
+  notSetUp('check'),
+  step('tests', 'done', { seconds: 6 * 60, numbers: { passed: 22, failed: 0, total: 22, newTests: 5 } }),
+  notSetUp('try'),
+  step('pull_request', 'done', { seconds: 30 }),
+]
+
+export function cloudRun(overrides: Partial<CloudRun> = {}): CloudRun {
+  return {
+    id: RUN_ID,
+    workItemId: '00000000-0000-4000-8000-00000000dd01',
+    itemKey: 'SHOP-2',
+    taskTitle: null,
+    story: null,
+    itemKeys: ['SHOP-2'],
+    waitsFor: [],
+    heldBy: null,
+    projectId: '00000000-0000-4000-8000-000000000501',
+    workspaceId: '00000000-0000-4000-8000-00000000aa01',
+    workspaceName: 'Shop box',
+    mayOpen: true,
+    repositoryId: '00000000-0000-4000-8000-00000000bb01',
+    repository: 'acme-dev/shop',
+    baseBranch: null,
+    requestedBy: ME,
+    requestedByName: 'Olivia Owner',
+    source: 'person',
+    automationRunId: null,
+    budgetUsd: 5,
+    mode: 'code',
+    status: 'running',
+    statusSync: 'on',
+    threadState: 'working',
+    threadId: 'thread-1',
+    runnerProjectId: 'proj-1',
+    branch: 'shop-2-keep-the-basket',
+    prUrl: null,
+    spentUsd: 1.4,
+    seesCosts: true,
+    round: 1,
+    steps: AT_TESTS,
+    changes: [],
+    mayAskForChange: false,
+    errorCode: null,
+    errorMessage: null,
+    createdAt: before(20),
+    startedAt: before(18),
+    finishedAt: null,
+    updatedAt: before(1),
+    ...overrides,
+  }
+}
+
+export const finishedRun = (overrides: Partial<CloudRun> = {}): CloudRun =>
+  cloudRun({ status: 'finished', threadState: 'review', steps: FINISHED, prUrl: PR_URL, finishedAt: before(5), spentUsd: 2.9, mayAskForChange: true, ...overrides })

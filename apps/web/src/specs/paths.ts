@@ -78,6 +78,8 @@
  *   '<KEY>/tests/links'                  the rules proposed for the project's test cases, `?feature=<document id>` (DBR-7)
  *   '<KEY>/tests/ai'                     the test sets of features that use AI (DSI-7)
  *   '<KEY>/tests/ai/<setId>'             a test set, with the runs it shows in `?run=…&against=…` (DSI-7)
+ *   '<KEY>/tests/data'                   the project's test data, made in one of three ways (OLD-8)
+ *   '<KEY>/tests/data/<setId>'           a set of test data, with the table it shows in `?table=…` (OLD-8)
  *   '<KEY>/files/<id>'                   a Word file or a PDF the person asked for (SGN-3)
  *   '<KEY>/security'                     the project's security findings the person may see (IMP-10), `?state=…`
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
@@ -216,6 +218,7 @@ export type SpecsRoute =
   /** The project's work items by epic: a spec, its stories and their tasks. */
   | { page: 'epics'; key: string }
   | { page: 'item'; key: string; itemKey: string }
+  | { page: 'itemRun'; key: string; itemKey: string; runId: string }
   /** The project's timeline of versions (SPC-06). */
   | { page: 'history'; key: string }
   /** SAG-05: the feedback inbox, an item (`FB-12`), the themes and a theme (`THM-3`). */
@@ -251,6 +254,8 @@ export type SpecsRoute =
   /** DSI-7: the test sets of features that use AI, and one by its id. */
   | { page: 'aiTestSets'; key: string }
   | { page: 'aiTestSet'; key: string; setId: string }
+  | { page: 'testData'; key: string }
+  | { page: 'testDataSet'; key: string; setId: string }
   | { page: 'testBug'; key: string; number: number }
   /** IMP-10: the security findings the person may see, and one by its id. */
   /** SGN-3: a Word file or a PDF the person asked for. */
@@ -370,6 +375,8 @@ const CONTRACT_SEGMENT = 'contract'
 const IMPACT_SEGMENT = 'impact'
 /** After a spec's slug: its stories and tasks. No document kind has the name either. */
 const PLAN_SEGMENT = 'plan'
+/** Between a work item's key and the id of one of its cloud runs. */
+const ITEM_RUNS_SEGMENT = 'runs'
 /** Among a project's work items; no item has such a key (`NEX-12`). */
 const EPICS_SEGMENT = 'epics'
 
@@ -393,9 +400,11 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   const parts = rest === '' ? [] : rest.split('/')
   if (parts.length === 0) return { page: 'home' }
   const [first, second, third, fourth, ...more] = parts as [string, string | undefined, string | undefined, string | undefined, ...string[]]
-  // DSI-1: `<KEY>/s/<spec>/contract/<id>` is the only address of five parts
-  const contractId = second === 's' && fourth === CONTRACT_SEGMENT && more.length === 1 ? more[0]! : undefined
-  if (more.length > 0 && contractId === undefined) return NOT_FOUND
+  // The only addresses of five parts: `<KEY>/s/<spec>/contract/<id>` (DSI-1) and `<KEY>/items/<item>/runs/<id>` (CWK-2)
+  const fifth = more.length === 1 ? more[0]! : undefined
+  const contractId = second === 's' && fourth === CONTRACT_SEGMENT ? fifth : undefined
+  const itemRunId = second === 'items' && fourth === ITEM_RUNS_SEGMENT ? fifth : undefined
+  if (more.length > 0 && contractId === undefined && itemRunId === undefined) return NOT_FOUND
   if (first === 'start' && parts.length === 1) return { page: 'start' }
   if (first === 'new' && parts.length === 1) return { page: 'newProject' }
   if (first === 'new-programme' && parts.length === 1) return { page: 'newProgramme' }
@@ -490,8 +499,9 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'items', key }
     if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
     if (third === EPICS_SEGMENT && fourth === undefined) return { page: 'epics', key }
-    if (fourth !== undefined || !isItemKeyOf(key, third)) return NOT_FOUND
-    return { page: 'item', key, itemKey: third }
+    if (!isItemKeyOf(key, third)) return NOT_FOUND
+    if (itemRunId !== undefined) return UUID.test(itemRunId) ? { page: 'itemRun', key, itemKey: third, runId: itemRunId.toLowerCase() } : NOT_FOUND
+    return fourth === undefined ? { page: 'item', key, itemKey: third } : NOT_FOUND
   }
   if (second === 'tests') {
     if (third === undefined) return { page: 'tests', key }
@@ -507,6 +517,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === 'ai') {
       if (fourth === undefined) return { page: 'aiTestSets', key }
       return UUID.test(fourth) ? { page: 'aiTestSet', key, setId: fourth.toLowerCase() } : NOT_FOUND
+    }
+    if (third === 'data') {
+      if (fourth === undefined) return { page: 'testData', key }
+      return UUID.test(fourth) ? { page: 'testDataSet', key, setId: fourth.toLowerCase() } : NOT_FOUND
     }
     if (third !== 'cases' || fourth === undefined || !TEST_CASE_NUMBER.test(fourth)) return NOT_FOUND
     return { page: 'testCase', key, number: Number(fourth) }
@@ -698,8 +712,9 @@ export function myWorkPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/my-work`
 }
 
-export function specStartPath(orgSlug: string): string {
-  return `${specsHomePath(orgSlug)}/start`
+/** `projectKey`: the project that is chosen there at first (HLP-1). */
+export function specStartPath(orgSlug: string, projectKey?: string): string {
+  return `${specsHomePath(orgSlug)}/start${projectKey === undefined ? '' : `?project=${enc(projectKey)}`}`
 }
 
 export function newProjectPath(orgSlug: string): string {
@@ -1002,6 +1017,11 @@ export function automationsPath(orgSlug: string, key: string): string {
 /** An automation (SAG-04); null: the page that makes a new one. */
 export function automationPath(orgSlug: string, key: string, automationId: string | null): string {
   return `${automationsPath(orgSlug, key)}/${automationId === null ? 'new' : enc(automationId)}`
+}
+
+/** What **Improve our skills** proposes, opened beside the project's automations (LRN-5; the sheet of `automations/ProposalSheets.tsx`). */
+export function skillProposalPath(orgSlug: string, key: string, proposalId: string): string {
+  return `${automationsPath(orgSlug, key)}?sheet=proposal:${enc(proposalId)}`
 }
 
 /** The runs of the project's automations behind a number of a month (LRN-1): `of` which, `month` (`YYYY-MM`) without this one. */
@@ -1400,6 +1420,11 @@ export function workItemPath(orgSlug: string, key: string, itemKey: string): str
   return `${projectPath(orgSlug, key)}/items/${enc(itemKey)}`
 }
 
+/** One cloud run of an item, step by step (CWK-2). */
+export function cloudRunPath(orgSlug: string, key: string, itemKey: string, runId: string): string {
+  return `${workItemPath(orgSlug, key, itemKey)}/${ITEM_RUNS_SEGMENT}/${runId}`
+}
+
 /** One of the chats that people shared on a work item, open (LRN-4: a place that an automation read). */
 export const sharedChatAnchor = (shareId: string): string => `chat-${shareId}`
 export function sharedChatPath(orgSlug: string, key: string, itemKey: string, shareId: string): string {
@@ -1437,6 +1462,14 @@ export function aiTestSetsPath(orgSlug: string, key: string): string {
 }
 export function aiTestSetPath(orgSlug: string, key: string, setId: string, search = ''): string {
   return `${aiTestSetsPath(orgSlug, key)}/${enc(setId)}${search}`
+}
+
+/** The project's test data (OLD-8), and one set of it. */
+export function testDataPath(orgSlug: string, key: string, search = ''): string {
+  return `${testsPath(orgSlug, key)}/data${search}`
+}
+export function testDataSetPath(orgSlug: string, key: string, setId: string, search = ''): string {
+  return `${testDataPath(orgSlug, key)}/${enc(setId)}${search}`
 }
 
 /** The project's bugs (TST-5), with the list's filters when given (`?status=unresolved`, `tests/bugs-model.ts`). */

@@ -4,9 +4,11 @@
  * It is the SHA-256 of a list with one line for each file, in the order of the bytes of the paths:
  *
  *   <SHA-256 of the file> <number of bytes> <path>\n
+ *
+ * The notes of people (`notes/`) are not in it: no release has them, so writing one gives no other digest (FLW-8).
  */
 import { pathProblem, samePaths, type FileProblem, type PackageFiles } from '../files/index.ts'
-import { idProblem, PACKAGE_LIMITS, partOfPath } from '../schema/index.ts'
+import { idProblem, isNotePath, PACKAGE_LIMITS, partOfPath, withoutNotes } from '../schema/index.ts'
 import { bytesOf, compareBytes, sha256 } from './bytes.ts'
 
 /**
@@ -38,7 +40,7 @@ export function releaseProblems(files: PackageFiles): FileProblem[] {
   return problems
 }
 
-/** The files in the one order that a release has: by the bytes of their paths. */
+/** The files in the one order that a file of ours has: by the bytes of their paths. */
 export const inOrder = (files: PackageFiles): [string, Uint8Array][] =>
   [...files].map((entry) => ({ entry, key: bytesOf(entry[0]) })).sort((a, b) => compareBytes(a.key, b.key)).map(({ entry }) => entry)
 
@@ -47,7 +49,8 @@ export type DigestResult = { ok: true; digest: string; list: string } | { ok: fa
 const listOf = (lines: ReadonlyArray<readonly [path: string, bytes: number, sha256: string]>): string => lines.map(([path, bytes, sum]) => `${sum} ${bytes} ${path}\n`).join('')
 
 /** The digest, and the list that was hashed for it. It does not look into the files: a package with a mistake has a digest too. */
-export async function digestPackage(files: PackageFiles): Promise<DigestResult> {
+export async function digestPackage(all: PackageFiles): Promise<DigestResult> {
+  const files = withoutNotes(all)
   const problems = releaseProblems(files)
   if (problems.length > 0) return { ok: false, problems }
   const list = listOf(await Promise.all(inOrder(files).map(async ([path, bytes]) => [path, bytes.length, await sha256(bytes)] as const)))
@@ -56,6 +59,6 @@ export async function digestPackage(files: PackageFiles): Promise<DigestResult> 
 
 /** The same digest for somebody who knows the size and the SHA-256 of each file, and has not the files at hand. It checks nothing. */
 export function digestOfSums(files: ReadonlyArray<{ path: string; bytes: number; sha256: string }>): Promise<string> {
-  const sorted = files.map((file) => ({ file, key: bytesOf(file.path) })).sort((a, b) => compareBytes(a.key, b.key))
+  const sorted = files.filter(({ path }) => !isNotePath(path)).map((file) => ({ file, key: bytesOf(file.path) })).sort((a, b) => compareBytes(a.key, b.key))
   return sha256(bytesOf(listOf(sorted.map(({ file: { path, bytes, sha256: sum } }) => [path, bytes, sum]))))
 }

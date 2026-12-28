@@ -25,6 +25,7 @@ export interface ReleaseRow {
   reportId: string | null
   askedBy: string | null
   askedByName: string | null
+  askedToken: string | null
   askedAt: Date
   askedWords: string
   reviewedBy: string | null
@@ -54,7 +55,7 @@ export const releaseJson = (r: ReleaseRow, newest: string): StudioRelease => ({
   forTests: r.forTests,
   state: r.state,
   isOutdated: isOpen(r) && r.digest !== newest,
-  asked: { by: person(r.askedBy, r.askedByName), at: r.askedAt.toISOString(), words: r.askedWords },
+  asked: { by: person(r.askedBy, r.askedByName, r.askedToken), at: r.askedAt.toISOString(), words: r.askedWords },
   reviewed: r.reviewedAt ? { by: person(r.reviewedBy, r.reviewedByName), at: r.reviewedAt.toISOString(), words: r.reviewedWords ?? '' } : null,
   published: r.publishedAt ? { by: person(r.publishedBy, r.publishedByName), at: r.publishedAt.toISOString(), key: r.keyName ?? '', file: { digest: r.fileDigest!, bytes: r.fileBytes! } } : null,
   takenBack: r.takenBackAt ? { by: person(r.takenBackBy, r.takenBackByName), at: r.takenBackAt.toISOString(), words: r.takenBackWords ?? '' } : null,
@@ -65,7 +66,7 @@ export const isOpen = ({ state }: Pick<ReleaseRow, 'state'>): boolean => state =
 
 const releasesWith = (tx: OrgTx) => tx.fragment`
   r.id, r.project_version as "projectVersion", r.package, r.version, r.digest, r.for_tests as "forTests", r.state, r.before_id as "beforeId", r.report_id as "reportId",
-  r.asked_by as "askedBy", a.display_name as "askedByName", r.asked_at as "askedAt", r.asked_words as "askedWords",
+  r.asked_by as "askedBy", a.display_name as "askedByName", api_token_name(r.org_id, r.asked_token_id) as "askedToken", r.asked_at as "askedAt", r.asked_words as "askedWords",
   r.reviewed_by as "reviewedBy", v.display_name as "reviewedByName", r.reviewed_at as "reviewedAt", r.reviewed_words as "reviewedWords", r.signed_with as "signedWith", k.name as "keyName",
   r.published_by as "publishedBy", p.display_name as "publishedByName", r.published_at as "publishedAt", r.file_digest as "fileDigest", r.file_bytes as "fileBytes",
   r.taken_back_by as "takenBackBy", t.display_name as "takenBackByName", r.taken_back_at as "takenBackAt", r.taken_back_words as "takenBackWords"
@@ -155,14 +156,16 @@ export interface NewRelease {
   statement: Uint8Array | null
   beforeId: string | null
   userId: string
+  /** The API token through which they ask. */
+  tokenId: string | null
   at: Date
   words: string
 }
 
 export async function insertRelease(tx: OrgTx, projectId: string, r: NewRelease): Promise<void> {
   await tx.named('studio.releases.insert')`
-    insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, statement, asked_by, asked_at, asked_words)
-    values (${r.id}, ${tx.orgId}, ${projectId}, ${r.projectVersion}, ${r.package}, ${r.version}, ${r.digest}, ${r.forTests}, ${r.statement ? 'approved' : 'asked'}, ${r.beforeId}, ${r.statement}, ${r.userId}, ${r.at}, ${r.words})`
+    insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, statement, asked_by, asked_token_id, asked_at, asked_words)
+    values (${r.id}, ${tx.orgId}, ${projectId}, ${r.projectVersion}, ${r.package}, ${r.version}, ${r.digest}, ${r.forTests}, ${r.statement ? 'approved' : 'asked'}, ${r.beforeId}, ${r.statement}, ${r.userId}, ${r.tokenId}, ${r.at}, ${r.words})`
 }
 
 export async function setReviewed(tx: OrgTx, id: string, to: { state: 'approved' | 'refused'; userId: string; at: Date; words: string; reportId: string | null; statement: Uint8Array | null }): Promise<void> {
@@ -238,10 +241,19 @@ export async function archiveForRuntimes(tx: OrgTx, digest: string): Promise<Uin
 
 // ── who changed it, and who may approve ──────────────────────────────────────
 
+/**
+ * Every version up to this one, but those that changed only notes on the pictures (FLW-8): a release has no note, so whoever answered a question on a
+ * picture may still approve it.
+ */
 export function changedBy(tx: OrgTx, projectId: string, upTo: number): Promise<ChangedBy[]> {
   return tx.named('studio.releases.changed_by')<ChangedBy>`
-    select version, made_by as "madeBy", created_by as "userId", to_jsonb(written_by) as "writtenBy", restored_from as "restoredFrom" from studio_versions
-    where org_id = ${tx.orgId} and project_id = ${projectId} and version <= ${upTo} order by version`
+    with only_notes as (
+      select version from (
+        select from_version as version, path from studio_files where org_id = ${tx.orgId} and project_id = ${projectId}
+        union all select to_version, path from studio_files where org_id = ${tx.orgId} and project_id = ${projectId} and to_version is not null) f
+      group by version having bool_and(path like 'notes/%'))
+    select v.version, v.made_by as "madeBy", v.created_by as "userId", to_jsonb(v.written_by) as "writtenBy", v.restored_from as "restoredFrom" from studio_versions v
+    where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and v.version <= ${upTo} and not exists (select 1 from only_notes n where n.version = v.version) order by v.version`
 }
 
 /** The entries of the map that an approval brought in again after they had been in the package before: their file has a gap between two versions. */
@@ -290,12 +302,16 @@ export interface ReportRow {
   orderId: string | null
   addedBy: string | null
   addedByName: string | null
+  /** The API token through which they added it, or started its tests. */
+  tokenId: string | null
+  addedToken: string | null
   addedAt: Date
   report: Uint8Array
 }
+export type NewReport = Omit<ReportRow, 'addedByName' | 'addedToken'>
 
 const reportsWith = (tx: OrgTx) => tx.fragment`
-  r.id, r.project_version as "projectVersion", r.digest, r.source, r.order_id as "orderId", r.added_by as "addedBy", u.display_name as "addedByName", r.added_at as "addedAt", r.report from studio_test_reports r left join users u on u.id = r.added_by`
+  r.id, r.project_version as "projectVersion", r.digest, r.source, r.order_id as "orderId", r.added_by as "addedBy", u.display_name as "addedByName", r.token_id as "tokenId", api_token_name(r.org_id, r.token_id) as "addedToken", r.added_at as "addedAt", r.report from studio_test_reports r left join users u on u.id = r.added_by`
 const reportOf = (row: ReportRow | undefined): ReportRow | null => (row ? { ...row, report: new Uint8Array(row.report) } : null)
 
 /**
@@ -336,10 +352,10 @@ export async function nextReportId(tx: OrgTx, projectId: string): Promise<string
 }
 
 /** Keeps a report, and only the newest ones of those that no release needs. */
-export async function insertReport(tx: OrgTx, projectId: string, r: Omit<ReportRow, 'addedByName'>): Promise<void> {
+export async function insertReport(tx: OrgTx, projectId: string, r: NewReport): Promise<void> {
   await tx.named('studio.test_reports.insert')`
-    insert into studio_test_reports (id, org_id, project_id, project_version, digest, source, order_id, report, added_by, added_at)
-    values (${r.id}, ${tx.orgId}, ${projectId}, ${r.projectVersion}, ${r.digest}, ${r.source}, ${r.orderId}, ${r.report}, ${r.addedBy}, ${r.addedAt})`
+    insert into studio_test_reports (id, org_id, project_id, project_version, digest, source, order_id, report, added_by, token_id, added_at)
+    values (${r.id}, ${tx.orgId}, ${projectId}, ${r.projectVersion}, ${r.digest}, ${r.source}, ${r.orderId}, ${r.report}, ${r.addedBy}, ${r.tokenId}, ${r.addedAt})`
   await tx.named('studio.test_reports.trim')`
     delete from studio_test_reports t where t.org_id = ${tx.orgId} and t.project_id = ${projectId}
       and not exists (select 1 from studio_releases r where r.org_id = t.org_id and r.report_id = t.id)

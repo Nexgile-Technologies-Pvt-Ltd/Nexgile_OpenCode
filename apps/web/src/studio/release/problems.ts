@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import { StudioReleaseConflict, type StudioReleaseRefusal } from '@nexgile/platform-client'
 import { codeOf, detailsOf, reasonOf, statusOf } from '../../shell/errors'
-import { studioProblem, type StudioProblem } from '../studio-errors'
+import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 import { stateWords } from './words'
 
 const STEPS: Readonly<Record<Exclude<StudioReleaseRefusal, 'not_open'>, string>> = {
@@ -25,7 +25,7 @@ const REASONS: Readonly<Record<string, string>> = {
 }
 
 export function releaseProblem(t: TFunction, error: unknown): StudioProblem | { text: string } {
-  if (codeOf(error) === 'conflict') {
+  if (codeOf(error) === 'conflict' && !lockedOf(error)) {
     const { data } = StudioReleaseConflict.safeParse(detailsOf(error))
     if (data?.reason === 'not_open') return { text: data.release ? t('studio.releases.refused.notOpen', { state: stateWords(t, data.release) }) : t('studio.releases.refused.changed') }
     return { text: t(data ? STEPS[data.reason] : 'studio.releases.refused.changed') }

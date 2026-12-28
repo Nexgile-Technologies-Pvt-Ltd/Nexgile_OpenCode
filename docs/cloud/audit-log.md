@@ -114,10 +114,14 @@ default (`limit` 1 to 100, `nextCursor` for the next page):
 | `targetType`, `targetId` | The target of the event (`organization`, `user`, `invitation`, …), as the table of [what is recorded](#what-is-recorded) names it: a change to a member has the target `user`. |
 | `outcome` | `success`, `denied` or `failure`. |
 
-Each item: `{ id, occurredAt, actor: { type, id, displayName }, action, target, outcome, ip, userAgent, requestId,
+Each item: `{ id, occurredAt, actor: { type, id, displayName, token? }, action, target, outcome, ip, userAgent, requestId,
 details, sealed, chainSeq }`. `sealed` is false for the few seconds before the sealer puts the row in its chain. The
 list allows 60 calls a minute per person (an API token counts as its person, and has [its own limits](rest-api.md#rate-limits)
 on top) and 600 a minute per organisation; answers are never cached (`Cache-Control: no-store`).
+
+What a program did with an API token has the actor `{ type: "api_token", id, token: { name, owner: { id, displayName } } }`: what the token is
+called, and whose it is (`owner` is null for a service token). The name stays after the token ended. It goes with the person, because it is their
+words.
 
 ```sh
 curl -s -b jar.txt "$BASE/api/v1/orgs/$ORG/audit-events?action=member.*&limit=10"
@@ -180,7 +184,8 @@ in code, `client.download('audit.export', …)` returns the raw `Response`.
 - CSV (`text/csv`): the columns `seq, timestamp, actor_type, actor_id, actor_name, action, target_type, target_id,
   outcome, ip, user_agent, request_id, details, chain_seq, chain_hash`. Every cell, and every string inside the
   `details` JSON, that starts with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, so a spreadsheet never runs it as
-  a formula. CSV is for reading; only JSON Lines can be verified.
+  a formula. For an API token `actor_name` is its name with its person behind it, as in `build-server (Eddie Editor)`. CSV is for
+  reading; only JSON Lines can be verified.
 - Limits: one export at a time per organisation (409 `conflict` with `reason: "export_running"`), 5 an hour per
   organisation (429 `rate_limited`), at most 1,000,000 rows (409 `conflict` with `reason: "export_too_large"`; narrow the
   range or the filters), a range of at most 400 days and 20 `action` values (400 `validation_failed`).
@@ -483,7 +488,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.code_sort.changed` | `code_sort` | `project_id`, `change`, `repositories`, `pieces`, `kind`, `reason` |  | The code of a project is sorted into business and technical: somebody had repositories cut into pieces (`created`), started or stopped the agents, went on with them, said what some pieces are (`decided`) or deleted the sorting, by the person of the entry; or a repository was read for the first time, or the sorting paused, went on for new code or was done, by the service. `pieces`: those that wait, those that a person decided, or all when it is done; `kind`: what the person said; `reason`: why it paused. The entry holds no path, no name and nothing of the code. |
 | `specs.old_system.changed` | `old_system` | `project_id`, `change`, `repositories`, `budget_usd`, `step` |  | An old system of a project, a group of its repositories (OLD-1): somebody named it (`created`), changed its name, its repositories or what it is compared with (`changed`), or took the group away; let its paid steps go on by themselves for at most `budget_usd` from then on (`auto_on`), or no more (`auto_off`); or one of them did, as the person who allowed it (`auto_started`, with what the `step` may cost). The entry holds no name. |
 | `specs.product_fork.changed` | `product_fork` | `project_id`, `change`, `forks`, `cells`, `findings`, `behind` |  | Somebody said which repository of a project is the base of a product and which are its forks (`named`), had forks compared with it (`asked`), had the agent read what is different (`started`) or stopped that; or a comparison was finished (`compared`), its reading was done, or it failed, by the service. The target is the fork, or the project when it is about several. `cells`: features and folders that are different and wait to be read, or were read; `findings`: the differences the agent named; `behind`: commits of the base that the fork does not have. The entry holds no name of a customer, no path and nothing of the code. |
-| `specs.recovery_run.changed` | `recovery_run` | `project_id`, `change`, `areas`, `files`, `budget_usd` |  | A long recovery run was planned, started, paused, continued or ended, what it may cost was set, or an area of its plan was changed, by the person of the entry or by the service. `areas` and `files`: those the change was about. The entry holds no path, no name and no reason. |
+| `specs.recovery_run.changed` | `recovery_run` | `project_id`, `change`, `areas`, `files`, `budget_usd` |  | A long recovery run was planned, started, paused, continued or ended, what it may cost was set, an area of its plan was changed, or a person said which text a rule keeps that agents checked (`rule_decided`), by the person of the entry or by the service. `areas` and `files`: those the change was about. The entry holds no path, no name and no reason. |
 | `specs.parity.exported` | `parity_plan` | `project_id`, `rows`, `old_words` |  | A parity plan was exported as CSV. `old_words`: with the words of the old project's rules (the person may read them). |
 | `specs.repository_template.created` | `repository_template` | `provider`, `usable_by` |  | A repository was added to the organisation's templates for new repositories. |
 | `specs.repository_template.updated` | `repository_template` | `provider`, `usable_by` |  | One of the organisation's repository templates was changed. |
@@ -1141,6 +1146,7 @@ audit rows until retention or OPS-07 removes them.
 | `studio.project.brought_back` | `studio_project` | `version` |  | A person brought a deleted project back. |
 | `studio.version.saved` | `studio_project` | `version`, `basedOn`, `joined`, `madeBy`, `changedFiles`, `writtenBy`, `moreWriters` |  | A new version of a project's package was saved: on which version it was based, whether it was joined with what others had saved since, and who wrote it (a person, the assistant for them, the customer's Git, or nobody: `review` when a person only approved an entry of the map). `writtenBy`: everybody else whose words came in with it, such as whoever wrote an entry of the map before it was approved; `moreWriters`: how many of them the row does not name. |
 | `studio.version.restored` | `studio_project` | `version`, `restoredFrom`, `changedFiles` |  | A person took the files of an old version again, as a new version. |
+| `studio.version.downloaded` | `studio_project` | `version`, `as`, `files`, `sizeBytes` |  | A person saved a version of a project as one file on their own machine: which version, in which form, how many files are in it and how large it is. From there nobody knows where it goes. |
 | `studio.versions.put_together` | `studio_project` | `versions`, `left`, `freedBytes` |  | A project was full, so before the next change was saved, versions from the middle of old sittings were put into the next version that stays: how many, how many versions are left, and how many bytes that freed. One row for all of them. |
 | `studio.access.set` | `studio_project` | `access`, `was` |  | A person who manages a project said who sees it: everybody in the organisation (`everyone`), or only the people and groups that it names (`people`). |
 | `studio.access.given` | `studio_project` | `kind`, `whoId`, `may`, `was` |  | A person, a group of the organisation or a group of the company's directory got a right on a project, or another one than before (`was`). It never gives more than the role in the organisation does. |

@@ -597,10 +597,12 @@ export function workItemThreadChange(
   if (!runId) return null
   const state = threadState(thread)
   const summary = thread.lastReport?.report.summary.trim()
+  // Until the words of a change are in its chat, how the thread stands is still the end of the round before
+  const round = thread.runSteps ? thread.runSteps.round - (thread.runSteps.round > 1 && !thread.runSteps.asked ? 1 : 0) : 1
   return {
     runId,
     threadId: thread.id,
-    ...(thread.runSteps && thread.runSteps.round > 1 ? { round: thread.runSteps.round } : {}),
+    ...(round > 1 ? { round } : {}),
     state,
     ...(thread.pr ? { pr: { url: thread.pr.url, number: thread.pr.number, state: thread.pr.state } } : {}),
     // A run that only reads has a branch for its checkout alone: nothing is ever on it

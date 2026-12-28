@@ -8,6 +8,7 @@ import { fieldNamesAt, namesAt, type Name } from '../hints/names.ts'
 import { dataFor, placeFor } from '../hints/references.ts'
 import type { DataSchema } from '../schema/data.ts'
 import { partOfPath, type PartName } from '../schema/package.ts'
+import { AnsweredBySchema } from '../schema/tests.ts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../schema/text.ts'
 import { DecimalSchema, DurationSchema, PositiveDecimalSchema } from '../schema/values.ts'
 import type { Json } from '../schema/values.ts'
@@ -84,7 +85,7 @@ export interface FormField {
 
 const patternOf = (schema: z.ZodType) => String(schema.meta()?.pattern)
 const PATTERNS = new Map<string, TextForm>([
-  [patternOf(DurationSchema), 'duration'], [patternOf(DecimalSchema), 'amount'], [patternOf(PositiveDecimalSchema), 'amount'], [patternOf(RoleSchema), 'role'], [patternOf(OwnerSchema), 'owner'],
+  [patternOf(DurationSchema), 'duration'], [patternOf(DecimalSchema), 'amount'], [patternOf(PositiveDecimalSchema), 'amount'], [patternOf(RoleSchema), 'role'], [patternOf(AnsweredBySchema), 'role'], [patternOf(OwnerSchema), 'owner'],
   [ID_PATTERN.source, 'id'], [FIELD_NAME_PATTERN.source, 'field_name'], ['^[A-Z]{3}$', 'currency'],
 ])
 const BY_NAME: Readonly<Record<string, TextForm>> = { time_zone: 'time_zone', cron: 'schedule' }
@@ -107,7 +108,7 @@ function inputOfData(shape: DataSchema): Input {
   switch (shape.type) {
     case 'string': {
       if (shape.enum) return { kind: 'choice', options: shape.enum }
-      const form: TextForm = shape.format === 'date' ? 'date' : shape.format === 'date-time' ? 'moment' : shape.format === 'decimal' ? 'amount' : (shape.maxLength ?? 0) > LONG ? 'lines' : 'line'
+      const form: TextForm = shape.format === 'date' ? 'date' : shape.format === 'date-time' ? 'moment' : shape.format === 'decimal' ? 'amount' : (shape.maxLength ?? 0) > LONG || shape.format === 'sql' || shape.format === 'openapi' ? 'lines' : 'line'
       return { kind: 'text', form, ...(shape.maxLength !== undefined && { most: shape.maxLength }) }
     }
     case 'integer': return shape.enum ? { kind: 'choice', options: shape.enum } : { kind: 'number', ...(shape.minimum !== undefined && { least: shape.minimum }), ...(shape.maximum !== undefined && { most: shape.maximum }) }
@@ -135,9 +136,9 @@ const has = (value: Readonly<Record<string, unknown>>, name: string) => value[na
 /** The fields that the format refuses beside others that are there. */
 function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, unknown>>): string[] {
   if (value.type === 'string') {
-    const ofFile = value.format === 'file' ? [] : ['types', 'max_bytes']
-    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', ...ofFile]
-    return [...(has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []), ...ofFile]
+    const ofOthers = [...(value.format === 'file' ? [] : ['types', 'max_bytes']), ...(value.format === 'sql' ? [] : ['database'])]
+    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', ...ofOthers]
+    return [...(has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []), ...ofOthers]
   }
   if (value.kind === 'wait') {
     const ways = ['for', 'until', 'event']

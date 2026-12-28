@@ -196,6 +196,14 @@ describe('specsNotificationLink', () => {
     expect(link('specs.controls.went_back', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })
 
+  test('a proposed automation for the recipient opens beside the page of the automations (LRN-5)', () => {
+    const link = (payload: Record<string, unknown>) => specsNotificationLink({ type: 'specs.skill_proposal.for_you', payload }, { slug: 'acme' })
+    const proposalId = '01900000-0000-7000-8000-00000000000A'
+    expect(link({ projectKey: 'PAY', proposalId })).toBe(`/o/acme/specs/PAY/automations?sheet=proposal:${proposalId.toLowerCase()}`)
+    for (const wrong of [undefined, 'x', '../../settings']) expect(link({ projectKey: 'PAY', proposalId: wrong })).toBe('/o/acme/specs/PAY/automations')
+    expect(link({ projectKey: '../x', proposalId })).toBe('/o/acme/specs')
+  })
+
   test('RUL-3: rules to check open the queue of the person', () => {
     for (const type of ['specs.rule_checks.sent', 'specs.rule_checks.reminder']) {
       expect(link(type, { projectId: 'p', projectKey: 'NEX', count: 12 })).toBe('/o/acme-dev/specs/NEX/checks')

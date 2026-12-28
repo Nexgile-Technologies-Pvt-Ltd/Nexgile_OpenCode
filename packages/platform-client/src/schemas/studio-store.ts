@@ -25,6 +25,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioComparison, StudioFile, StudioMessage, StudioPerson, StudioProject, StudioProjectDescription, StudioProjectTitle, StudioSaved } from './studio-projects.ts'
+import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_STORE_LIMITS = {
   /** Entries of an organisation, those that were withdrawn too. */
@@ -190,20 +191,19 @@ const ofEntry = z.strictObject({ orgId: Id, entryId: Id })
 const AskedNumber = z.coerce.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versionNumber)
 const ofVersion = z.strictObject({ orgId: Id, entryId: Id, number: AskedNumber })
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
-const own = { auth: 'session', scope: 'org' } as const
 
 export const STUDIO_STORE_ROUTES = {
-  'studio.store.list': defineRoute({ ...own, id: 'studio.store.list', method: 'GET', path: STORE, params: ofOrg, response: StudioStoreList }),
-  'studio.store.putIn': defineRoute({ ...own, id: 'studio.store.putIn', ...STUDIO_PACKAGE_WORK, method: 'POST', path: STORE, params: ofOrg, body: StudioStorePutIn, response: StudioStoreEntry, status: 201, idempotency: 'supported' }),
-  'studio.store.use': defineRoute({ ...own, id: 'studio.store.use', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${STORE}/use`, params: ofOrg, body: StudioStoreUse, response: StudioProject, status: 201, idempotency: 'supported' }),
-  'studio.store.delete': defineRoute({ ...own, id: 'studio.store.delete', method: 'DELETE', path: ENTRY, params: ofEntry, response: z.undefined(), status: 204 }),
-  'studio.store.withdraw': defineRoute({ ...own, id: 'studio.store.withdraw', method: 'POST', path: `${ENTRY}/withdraw`, params: ofEntry, response: StudioStoreEntry }),
-  'studio.store.bringBack': defineRoute({ ...own, id: 'studio.store.bringBack', method: 'POST', path: `${ENTRY}/bring-back`, params: ofEntry, response: StudioStoreEntry }),
+  'studio.store.list': defineRoute({ ...studioRead, id: 'studio.store.list', method: 'GET', path: STORE, params: ofOrg, response: StudioStoreList }),
+  'studio.store.putIn': defineRoute({ ...studioWrite, id: 'studio.store.putIn', ...STUDIO_PACKAGE_WORK, method: 'POST', path: STORE, params: ofOrg, body: StudioStorePutIn, response: StudioStoreEntry, status: 201, idempotency: 'supported' }),
+  'studio.store.use': defineRoute({ ...studioWrite, id: 'studio.store.use', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${STORE}/use`, params: ofOrg, body: StudioStoreUse, response: StudioProject, status: 201, idempotency: 'supported' }),
+  'studio.store.delete': defineRoute({ ...studioPeople('store'), id: 'studio.store.delete', method: 'DELETE', path: ENTRY, params: ofEntry, response: z.undefined(), status: 204 }),
+  'studio.store.withdraw': defineRoute({ ...studioPeople('store'), id: 'studio.store.withdraw', method: 'POST', path: `${ENTRY}/withdraw`, params: ofEntry, response: StudioStoreEntry }),
+  'studio.store.bringBack': defineRoute({ ...studioPeople('store'), id: 'studio.store.bringBack', method: 'POST', path: `${ENTRY}/bring-back`, params: ofEntry, response: StudioStoreEntry }),
   /** Between two versions of an entry that the caller may see. */
-  'studio.store.compare': defineRoute({ ...own, id: 'studio.store.compare', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${ENTRY}/compare`, params: ofEntry, query: z.strictObject({ from: AskedNumber, to: AskedNumber }), response: StudioComparison }),
-  'studio.store.package': defineRoute({ ...own, id: 'studio.store.package', method: 'GET', path: `${VERSION}/package`, params: ofVersion, response: z.strictObject({ number: Number_, files: z.array(StudioFile.omit({ since: true })).max(STUDIO_PROJECT_LIMITS.files) }) }),
-  'studio.store.decide': defineRoute({ ...own, id: 'studio.store.decide', method: 'POST', path: `${VERSION}/decide`, params: ofVersion, body: StudioStoreDecision, response: StudioStoreEntry }),
-  'studio.store.takeBack': defineRoute({ ...own, id: 'studio.store.takeBack', method: 'DELETE', path: VERSION, params: ofVersion, response: z.undefined(), status: 204 }),
-  'studio.store.origin': defineRoute({ ...own, id: 'studio.store.origin', method: 'GET', path: OF_PROJECT, params: ofProject, response: StudioProjectOrigin }),
-  'studio.store.take': defineRoute({ ...own, id: 'studio.store.take', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${OF_PROJECT}/take`, params: ofProject, body: StudioStoreTake, response: StudioSaved, idempotency: 'supported' }),
+  'studio.store.compare': defineRoute({ ...studioRead, id: 'studio.store.compare', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${ENTRY}/compare`, params: ofEntry, query: z.strictObject({ from: AskedNumber, to: AskedNumber }), response: StudioComparison }),
+  'studio.store.package': defineRoute({ ...studioRead, id: 'studio.store.package', method: 'GET', path: `${VERSION}/package`, params: ofVersion, response: z.strictObject({ number: Number_, files: z.array(StudioFile.omit({ since: true })).max(STUDIO_PROJECT_LIMITS.files) }) }),
+  'studio.store.decide': defineRoute({ ...studioPeople('store'), id: 'studio.store.decide', method: 'POST', path: `${VERSION}/decide`, params: ofVersion, body: StudioStoreDecision, response: StudioStoreEntry }),
+  'studio.store.takeBack': defineRoute({ ...studioWrite, id: 'studio.store.takeBack', method: 'DELETE', path: VERSION, params: ofVersion, response: z.undefined(), status: 204 }),
+  'studio.store.origin': defineRoute({ ...studioRead, id: 'studio.store.origin', method: 'GET', path: OF_PROJECT, params: ofProject, response: StudioProjectOrigin }),
+  'studio.store.take': defineRoute({ ...studioWrite, id: 'studio.store.take', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${OF_PROJECT}/take`, params: ofProject, body: StudioStoreTake, response: StudioSaved, idempotency: 'supported' }),
 } as const

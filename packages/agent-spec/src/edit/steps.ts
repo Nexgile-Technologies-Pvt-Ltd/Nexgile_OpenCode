@@ -6,7 +6,7 @@ import { STEP_KINDS, type StepPath } from '../schema/workflows.ts'
 import { putIn, takeOut } from './order.ts'
 import { EditError } from './problem.ts'
 import { at, isFields, listsIn, nameOf, stepsIn, textOf, withInside, type Fields, type Standing, type StepAt } from './raw.ts'
-import { alreadyTooEarly, newlyTooEarly, renameInStep, renameInWorkflow, sayTooEarly, testsThatAnswer, usesOfSteps } from './references.ts'
+import { alreadyTooEarly, newlyTooEarly, notesAt, renameInStep, renameInWorkflow, sayTooEarly, testsThatAnswer, usesOfSteps } from './references.ts'
 
 /**
  * A list of steps: `{ path: ['steps'] }` or `{ path: ['on_failure', 'steps'] }` of the workflow, and with `step` one that stands in this
@@ -192,12 +192,12 @@ export function removeStep(workflow: Fields, which: StepAt, anyway: boolean, { f
   withoutEmptyWays(workflow)
 }
 
-/** Another id for a step, here and in every place that uses it. Gives the tests that changed with it. */
-export function renameStep(workflow: Fields, which: StepAt, to: string, { files, file, id: workflowId }: Around): { tests: Map<string, Fields> } {
+/** Another id for a step, here and in every place that uses it. Gives the other files that changed with it: tests, and the notes at the step. */
+export function renameStep(workflow: Fields, which: StepAt, to: string, { files, file, id: workflowId }: Around): { others: Map<string, Fields> } {
   const { step, list } = find(workflow, which)
-  const tests = new Map<string, Fields>()
+  const changed = new Map<string, Fields>()
   const id = textOf(step.id)
-  if (id === to) return { tests }
+  if (id === to) return { others: changed }
   const others = stepsIn(workflow).filter((one) => one.step !== step)
   checkId(to, new Set(others.map((one) => textOf(one.step.id))))
   // With two steps of one name nobody knows which of them a reference means
@@ -207,9 +207,10 @@ export function renameStep(workflow: Fields, which: StepAt, to: string, { files,
     for (const { file: test, value, places } of testsThatAnswer(files, workflowId, new Set([id]))) {
       const next = structuredClone(value)
       for (const { path } of places) (at(next, path.slice(0, -1)) as Fields).step = to
-      tests.set(test, next)
+      changed.set(test, next)
     }
+    for (const { file: note, value } of notesAt(files, workflowId, id)) changed.set(note, { ...value, at: { workflow: workflowId, step: to } })
   }
   step.id = to
-  return { tests }
+  return { others: changed }
 }

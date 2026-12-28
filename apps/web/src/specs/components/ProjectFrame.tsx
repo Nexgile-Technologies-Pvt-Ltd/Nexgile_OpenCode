@@ -26,11 +26,14 @@ import { nameProps } from '../../shell/display'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, DRAWER_FROM_START_IN_PAGE_MIN_PX, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer, useAgentDrawerOpenHere } from '../agent/chat/drawer-state'
+import { hasFirstSteps } from '../first-steps/first-steps'
+import { useStepsChoice } from '../menu/menu-choices'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { PROJECT_TITLE } from '../../pages/page-headings'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ConnectionsSheet } from '../connections/ConnectionsSheet'
+import { useSession } from '../../shell/session'
 import { projectPath, specsHomePath } from '../paths'
 import { lastDay } from '../../guest/model'
 import { useGuestOrgs } from '../../guest/orgs'
@@ -78,6 +81,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   const newScreens = useNewScreens()
   // a guest, and who works on a part of the project, are told nothing of the rest of it
   const withConnections = newScreens && org !== null && !seesLess(project)
+  const { session } = useSession()
   // the switches, the rights and the parts of the project decide it for the tabs and for the side menu alike
   const { places, agentOff } = useProjectPlaces(project)
   const tabs = places.flatMap(({ id, tab, path }) => (tab ? [{ id, label: t(tab.words), href: (tab.path ?? path)(orgSlug, project), Icon: tab.icon }] : []))
@@ -92,7 +96,8 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   const drawer = useAgentDrawer()
   const withDrawer = org !== null && current !== 'ask' && !agentOff
   // DOC-7: beside the specification the agent is there from the start, on a wide screen
-  useAgentDrawerOpenHere((loading && !whole) || !withDrawer ? null : current === 'specs', whole ? DRAWER_FROM_START_IN_PAGE_MIN_PX : undefined)
+  const [stepsChoice] = useStepsChoice({ userId: session?.user.id ?? null, orgId: org?.orgId ?? '', projectId: project.id })
+  useAgentDrawerOpenHere((loading && !whole) || !withDrawer ? null : current === 'specs', whole ? DRAWER_FROM_START_IN_PAGE_MIN_PX : undefined, newScreens && stepsChoice === 'open' && hasFirstSteps(project))
   // AGT-6: a role that may comment may share a chat on a work item
   const canShare = project.allowed.includes('document.comment') && !part
   const canWrite = projectAllows(project, 'document.edit') && !part

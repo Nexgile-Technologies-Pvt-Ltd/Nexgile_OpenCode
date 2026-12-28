@@ -13,11 +13,11 @@ import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { namesOutside } from '../inbox/outside-view.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { maySeeValues, readerOf, rolesOf } from '../runs/may-see.ts'
 import { othersDataOf } from '../runs/others-data.ts'
-
 
 /** Whether there is a decision record that the caller may read. */
 export async function hasDecisionRecord(runtime: Runtime, pack: AgentPackage | null, run: RunSummary, facts: RunFacts, caller: Caller, area: string): Promise<boolean> {
@@ -98,7 +98,8 @@ export const decisionRoutes = [
         names: (await namesOfIds(tx, { people: record.people, keys: [] })).people,
         reviewers: (await listAreaPeople(tx, { role: withoutRole(record.review.role) })).map(({ name }) => name),
       }), 'runs.decision')
-      return new Response(decisionPage(record, { language: query.language, names, reviewers }), {
+      const all = { ...names, ...(await namesOutside(runtime, area, record.people)) }
+      return new Response(decisionPage(record, { language: query.language, names: all, reviewers }), {
         headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': DECISION_PAGE_POLICY },
       })
     },

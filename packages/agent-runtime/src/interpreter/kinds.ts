@@ -11,11 +11,12 @@ import { type ActionRequest, approvalSignal, busyPauseMs, type Json, type JsonOb
 import { notForTests } from '../tries/not-for-tests.ts'
 import { spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
+import type { AskedWords } from '../people/asked-words.ts'
 import { formProblem } from '../people/form.ts'
 import { untilContinued } from '../stops/index.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { subjectOf } from './case-name.ts'
-import { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf } from './chat-turn.ts'
+import { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf, historyOf } from './chat-turn.ts'
 import { lengthOf } from './checked.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
@@ -243,10 +244,11 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
 async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: ChatTurn | null, reader: AnswerReader | undefined): Promise<Done> {
   const { step, name, frame } = work
   const { ctx, services, scope, start } = run
-  const takes = run.checked.pkg.agents[step.agent]!.input
+  const { input: takes, chat } = run.checked.pkg.agents[step.agent]!
+  const history = historyOf(chat)
   const input = turn ? { value: {}, rests: [] } : run.input(work, takes)
   const begun = await run.first(work, input, async (): Promise<{ retries: number; waitsForRepair: ToRepair[]; before: ChatBefore | null }> => {
-    if (turn) return { retries: ctx.retries, waitsForRepair: [], before: await chatsOf(run).before(scope, turn) }
+    if (turn) return { retries: ctx.retries, waitsForRepair: [], before: await chatsOf(run).before(scope, turn, history) }
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
     const problem = memoryProblem(run.checked.pkg, step.agent, (input as Extract<typeof input, { value: unknown }>).value)
     if (problem) throw new StepProblem('input', problem)
@@ -256,7 +258,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   const { before } = begun.value
   const { value } = input as Extract<typeof input, { value: unknown }>
   const rests = before?.observationIds ?? (input as Extract<typeof input, { value: unknown }>).rests
-  const words = turn && before ? await readAgain(services.clock, () => chatsOf(run).words(scope, turn, before)) : undefined
+  const words = turn && before ? await readAgain(services.clock, () => chatsOf(run).words(scope, turn, before, { history, key: `${name.key}/older` })) : undefined
   if (words === null) return run.fails(`${name.key}@words`, new StepProblem('data_deleted', 'What was said in this conversation is deleted.'))
   const budgets = sharedBudgets(budgetsOver(start, run.checked.pkg, ctx.retries), run.checked.pkg, services.agents)
   // the person hears that there is no answer, and says when to try again
@@ -359,8 +361,11 @@ async function shownSubject({ checked, scope: { areaId, caseId }, services }: Wo
 function ask(run: WorkflowRun, work: Work<AskStep>): Promise<Done> {
   const { step, frame } = work
   const deadlineMs = lengthOf(step.deadline)
+  const question = run.text(step, frame, 'question')
+  const words = 'problem' in question ? null : run.asking(step, frame, question.value)
+  const text = 'problem' in question || words === null ? question : 'problem' in words ? words : { value: question.value, rests: together(question.rests, words.rests) }
   return askPerson(run, work, {
-    text: run.text(step, frame, 'question'), form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up),
+    text, words: words !== null && 'value' in words ? words.value : undefined, form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up),
   })
 }
 
@@ -412,7 +417,7 @@ async function ruleDecided(run: WorkflowRun, { step, name }: Work<RuleStep>, dec
 async function askPerson(
   run: WorkflowRun,
   work: Work,
-  asks: { text: Read<string>; form: ObjectData; details?: Record<string, QuestionFieldDetails>; to: string; standIn: string | null; deadlineMs: number; endMs: number },
+  asks: { text: Read<string>; words?: (deadline: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; to: string; standIn: string | null; deadlineMs: number; endMs: number },
   { mayAsk, decided }: { mayAsk?: () => Promise<void>; decided?: (output: Json, person: string | null) => Promise<void> } = {},
 ): Promise<Done> {
   const { name, frame, step } = work
@@ -423,10 +428,10 @@ async function askPerson(
       // canceled in the meantime: nobody is asked for a run that is over
       signal.throwIfAborted()
     }
-    const now = services.clock.now()
+    const deadline = later(services.clock.now(), asks.deadlineMs)
     const { questionId } = await services.questions.ask({
       scope, requestKey, title: step.title, text: (asks.text as { value: string }).value, form: asks.form as unknown as JsonObject, ...(asks.details && { details: asks.details }),
-      people: { role: asks.to, standInRole: asks.standIn, deadline: later(now, asks.deadlineMs).toISOString(), end: later(now, asks.endMs).toISOString() },
+      people: { role: asks.to, standInRole: asks.standIn, deadline: deadline.toISOString(), end: later(deadline, asks.endMs - asks.deadlineMs).toISOString() }, ...asks.words?.(deadline),
     })
     await services.journal.stepWaits(scope, name)
     return { questionId, retries: ctx.retries }

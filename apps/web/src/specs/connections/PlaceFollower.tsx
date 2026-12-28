@@ -1,31 +1,37 @@
 /**
  * The open text and the sheet of connections beside it (LNK-2): which requirement was pressed in the text goes to the sheet, and the one
- * whose connections it shows is marked in the text. Draws nothing.
+ * whose connections it shows is marked in the text. The number of each criterion is a button that opens its connections (LNK-3). Draws
+ * nothing of its own.
  */
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { SOURCED_KINDS } from '../sources/model'
 import { mayEditSources } from '../sources/rights'
 import { anchorAt } from '../sources/source-marks'
 import { sourcesStoreFor } from '../sources/store'
-import { goToPlaceSoon, placesIn, startAddingSource } from '../sources/useRequirementSources'
+import { placesIn, showPlaceSoon, startAddingSource } from '../sources/useRequirementSources'
 import type { SpecDocumentContext } from '../editor/registries'
+import { reportEditorProblem } from '../editor/report'
 import { platform } from '../../shell/platform'
 import { useSheet } from '../components/sheet-address'
 import { useNewScreens } from '../hooks/useNewScreens'
-import { connectionsPlace, documentOfRef } from './connections-address'
+import { connectionsPlace, documentOfRef, refOfPlace } from './connections-address'
+import { openConnections } from './ConnectionsSheet'
 import { placeMarkKey, setPlaceMark } from './place-mark'
+import { hasPlaceNumbers, numbersOfPlaces, setPlaceNumbers, showsNumbers } from './place-numbers'
 import { offerLinking, offerText, placeWasPressed } from './pressed-place'
 
-/** Texts whose requirements have numbers. A design is connected as a whole. */
-const WITH_REQUIREMENTS: ReadonlySet<string> = new Set(['requirements', 'bugfix', 'feature'])
 /** After the last change of the text the mark is put at its place again. */
 const FOLLOW_MS = 400
 
-export function PlaceFollower({ editor, ctx }: { editor: Editor | null; ctx: Pick<SpecDocumentContext, 'orgId' | 'documentId' | 'kind' | 'allowed' | 'locked'> }) {
-  const isOn = useNewScreens()
+export function PlaceFollower({ editor, ctx }: { editor: Editor | null; ctx: Pick<SpecDocumentContext, 'orgId' | 'documentId' | 'kind' | 'allowed' | 'locked' | 'shared' | 'guest' | 'part'> }) {
+  const { t, i18n } = useTranslation()
+  // the sheet is there for people of the whole project
+  const isOn = useNewScreens() && !ctx.shared && !ctx.guest && !ctx.part
   const { orgId, documentId, kind } = ctx
-  const hasRequirements = WITH_REQUIREMENTS.has(kind)
+  const hasRequirements = hasPlaceNumbers(kind)
+  const pressAt = useRef<(pos: number) => void>(() => undefined)
   useEffect(() => {
     if (!isOn || !editor || editor.isDestroyed) return
     // who only reads has no caret: a press says where they are
@@ -51,6 +57,7 @@ export function PlaceFollower({ editor, ctx }: { editor: Editor | null; ctx: Pic
         return anchor && anchor.kind !== 'heading' ? anchor.id : null
       },
     })
+    pressAt.current = at
     editor.on('selectionUpdate', onSelection)
     text.addEventListener('click', onPress)
     return () => {
@@ -60,11 +67,49 @@ export function PlaceFollower({ editor, ctx }: { editor: Editor | null; ctx: Pic
     }
   }, [isOn, editor, documentId, hasRequirements, kind])
 
+  useEffect(() => {
+    if (!isOn || !hasRequirements || !editor || editor.isDestroyed) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const open = (anchor: string) => {
+      const place = placesIn(editor, kind).find((p) => p.anchor.id === anchor)
+      if (!place) return
+      pressAt.current(place.from)
+      openConnections(refOfPlace(documentId, anchor))
+    }
+    const draw = () => {
+      timer = null
+      if (editor.isDestroyed) return
+      try {
+        const numbers = numbersOfPlaces(editor.state.doc, placesIn(editor, kind))
+        if (!showsNumbers(editor.state, numbers)) editor.view.dispatch(setPlaceNumbers(editor.state.tr, { numbers, open, label: (place) => t('specs.connections.number', { place }) }))
+      } catch (error) {
+        // a text that cannot be written as Markdown right now keeps the numbers it has
+        reportEditorProblem(error, 'sources', documentId)
+      }
+    }
+    const onUpdate = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (!transaction.docChanged) return
+      if (timer !== null) clearTimeout(timer)
+      timer = setTimeout(draw, FOLLOW_MS)
+    }
+    editor.on('transaction', onUpdate)
+    draw()
+    return () => {
+      editor.off('transaction', onUpdate)
+      if (timer !== null) clearTimeout(timer)
+      if (!editor.isDestroyed) editor.view.dispatch(setPlaceNumbers(editor.state.tr, null))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the words change with the language
+  }, [isOn, hasRequirements, editor, documentId, kind, i18n.language])
+
   const canLink = isOn && editor !== null && SOURCED_KINDS.has(kind) && mayEditSources(ctx)
   useEffect(() => {
     if (!canLink || !editor) return
-    return offerLinking(() => {
-      if (!editor.isDestroyed) startAddingSource(editor, sourcesStoreFor(platform, orgId, documentId), kind)
+    return offerLinking({
+      documentId,
+      link: (anchor) => {
+        if (!editor.isDestroyed) startAddingSource(editor, sourcesStoreFor(platform, orgId, documentId), kind, anchor)
+      },
     })
   }, [canLink, editor, orgId, documentId, kind])
 
@@ -92,11 +137,11 @@ export function PlaceFollower({ editor, ctx }: { editor: Editor | null; ctx: Pic
     }
   }, [editor, anchor, kind])
 
-  // an address that names the requirement, opened anew: the text goes there once
+  // an address that names the requirement, opened anew: the text goes there once. The focus stays in the sheet, which opens with the page
   const isPlaced = editor !== null
   useEffect(() => {
     if (!editor || anchor === null || editor.view.dom.contains(document.activeElement)) return
-    return goToPlaceSoon(editor, kind, anchor, () => undefined)
+    return showPlaceSoon(editor, kind, anchor)
     // Only when the page opens: a press in the text is there already
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaced])

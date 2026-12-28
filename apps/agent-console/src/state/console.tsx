@@ -29,9 +29,12 @@ export interface ConsoleOptions {
 }
 
 export function createConsole({ base, build, memory = createMemory(), ...options }: ConsoleOptions): Console {
-  const client = createClient({ base, fetch: options.fetch, onAnswer: (answer) => connection.heard(answer) })
+  const address = new Address({ base: new URL(base).pathname, window: options.window })
+  // nobody is signed in on the page of somebody outside the company, so a session never ends there, and the Runtime is back as soon as it says no
+  const isStranger = address.get().kind === 'outside'
+  const client = createClient({ base, fetch: options.fetch, onAnswer: (answer) => connection.heard(isStranger ? { ...answer, signedOut: false } : answer) })
   const connection = new Connection({ build, probe: () => client('me.get'), ...options.connection })
-  return { client, connection, answers: new Answers(client, options.connection?.now), address: new Address({ base: new URL(base).pathname, window: options.window }), memory, voice: new Voice() }
+  return { client, connection, answers: new Answers(client, options.connection?.now, isStranger), address, memory, voice: new Voice() }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */
@@ -80,6 +83,26 @@ export function ConsoleProvider({ console, children }: { console: Console; child
     [console, language, memory, client],
   )
   return <Context.Provider value={shared}>{children}</Context.Provider>
+}
+
+/** A part of the page in the language of the person for whom it is, until they choose another one. What they choose for the Console stays as it is. */
+export function InLanguage({ language: first, children }: { language: Language; children: ReactNode }) {
+  const shared = useConsole()
+  /** Null until its texts are here. Where they do not come, the page stays in the language that it has. */
+  const [language, setOwn] = useState<Language | null>(first === shared.texts.language ? first : null)
+  const setLanguage = useCallback((next: Language) => void loadTexts(next).then(() => setOwn(next), () => setOwn((now) => now ?? shared.texts.language)), [shared])
+  useEffect(() => {
+    if (language === null) setLanguage(first)
+  }, [])
+  useEffect(() => {
+    if (language === null) return
+    document.documentElement.lang = language
+    return () => {
+      document.documentElement.lang = shared.texts.language
+    }
+  }, [language])
+  const own = useMemo<Shared | null>(() => language && { ...shared, texts: textsOf(language), setLanguage }, [shared, language, setLanguage])
+  return own && <Context.Provider value={own}>{children}</Context.Provider>
 }
 
 export function useConsole(): Shared {

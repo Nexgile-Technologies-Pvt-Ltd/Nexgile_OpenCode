@@ -15,6 +15,7 @@ import { draftKeeper, type DraftKeeper } from '../code/kept-drafts'
 import { WAIT_FOR_CHECK_MS, within } from '../code/notes'
 import { secretsToSave } from '../code/secrets'
 import { useCheck } from '../code/use-check'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { useLockEnd } from '../locks/SaveCopy'
 import { readFiles } from '../project/check'
@@ -32,6 +33,8 @@ export interface Editing {
   findings: readonly Finding[]
   /** Nothing can be changed: first the person says whose words stay where two people changed the same. */
   isLocked: boolean
+  /** Emails in the words of the package, and people outside the company who may answer, are offered (FLW-9). */
+  hasMails: boolean
   /** Why the last thing was not done. */
   refusal: EditProblem | null
   setRefusal(problem: EditProblem | null): void
@@ -59,6 +62,7 @@ export interface EditingOf {
 export function useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper }: EditingOf): Editing {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
+  const hasMails = useGap('flw', orgId)
   const userId = useKnownSession().session?.user.id ?? ''
   const start = useRef({ version, files: saved })
   /** What the store asks the page for, as it is at that moment. */
@@ -130,5 +134,5 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [store, t])
   const undo = useCallback(() => takeBack('undo'), [takeBack])
   const redo = useCallback(() => takeBack('redo'), [takeBack])
-  return { client, project, store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, refusal, setRefusal, said, run, attempt, undo, redo }
+  return { client, project, store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, hasMails, refusal, setRefusal, said, run, attempt, undo, redo }
 }

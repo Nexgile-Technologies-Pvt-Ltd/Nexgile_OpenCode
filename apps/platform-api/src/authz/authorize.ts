@@ -321,6 +321,8 @@ export async function decide(
   const scopes = scopesOf(principal)
   // Rights are the intersection: the role must allow the action and a scope must cover it.
   if (scopes && !scopesCover(scopes, action)) return denied('scope', 403)
+  // OPN-1: what happens in Studio counts as somebody's (who may not approve it, who sees the project), and a service token is nobody
+  if (isServiceToken(principal) && action.startsWith('studio.')) return denied('scope', 403)
   const resource = target.resource
   if (memberAllows({ role, studioApprover, auditor }, action)) {
     if (resource?.type !== STUDIO_PROJECT) return allowed(role)

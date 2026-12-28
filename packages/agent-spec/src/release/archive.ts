@@ -1,5 +1,6 @@
 /** Files to an archive, and back. Whether somebody has signed it is for `verifyRelease`. */
 import type { FileProblem, PackageFiles } from '../files/index.ts'
+import { isNotePath, withoutNotes } from '../schema/index.ts'
 import { inOrder, releasePathProblem, releaseProblems } from './digest.ts'
 import { ArchiveError, entriesOf, gzip, tarOf } from './tar.ts'
 
@@ -30,10 +31,11 @@ export type UnpackResult = { ok: true; files: Map<string, Uint8Array>; release?:
 export const problemOf = ({ file, message }: ArchiveError): FileProblem => ({ file, path: [], code: 'wrong_value', message })
 
 /**
- * Packs the files of a package, always into the same bytes. It does not look into them. With `release`, the statement and the report are
- * packed too: `signRelease` does this, or you, when the signature was made somewhere else.
+ * Packs the files of a package, always into the same bytes, without the notes of people. It does not look into them. With `release`, the
+ * statement and the report are packed too: `signRelease` does this, or you, when the signature was made somewhere else.
  */
-export function packPackage(files: PackageFiles, release?: ReleaseParts): PackResult {
+export function packPackage(all: PackageFiles, release?: ReleaseParts): PackResult {
+  const files = withoutNotes(all)
   const problems = releaseProblems(files)
   const beside: [string, Uint8Array | undefined][] = [[STATEMENT_PATH, release?.statement], [REPORT_PATH, release?.report]]
   for (const [file, bytes] of beside) if (bytes && bytes.length > BESIDE[file]!) problems.push({ file, path: [], code: 'too_large', message: `This file has ${bytes.length} bytes. At most ${BESIDE[file]} are possible.` })
@@ -55,7 +57,8 @@ export function unpackPackage(archive: Uint8Array): UnpackResult {
         beside.set(path, bytes)
         continue
       }
-      const wrong = releasePathProblem(path)
+      // the digest does not count them, so a note in an archive is one that nobody has signed
+      const wrong = isNotePath(path) ? 'A release has no notes of people. Pack the package again with a program of today.' : releasePathProblem(path)
       if (wrong) throw new ArchiveError(wrong, path)
       files.set(path, bytes)
     }

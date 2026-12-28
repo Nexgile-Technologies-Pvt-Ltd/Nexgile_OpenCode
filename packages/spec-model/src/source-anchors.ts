@@ -259,6 +259,43 @@ export function followSourceAnchors(before: readonly SourceAnchor[], after: read
   return found;
 }
 
+/** Words that nearly every criterion has: two that share only these have nothing in common. */
+const FORM_WORDS = new Set('a an and are as at be by each for has have if in is it its of on or shall system than that the then there this to when where which while with'.split(' '));
+/** Of what a place lost, so much must stand in the new ones beside it; and of the words of each new one, so much must be from the old place. */
+const SPLIT_SHARE = 0.5;
+
+/**
+ * The criteria of `before` that became two or more in `after` (Enter pressed in the middle, or written anew as two): for each its old
+ * ID and the new places that have what it lost, besides the place it is at now (`followSourceAnchors`). They stand right beside it, and
+ * nothing of `before` is at them.
+ */
+export function splitSourceAnchors(before: readonly SourceAnchor[], after: readonly SourceAnchor[]): Map<string, SourceAnchor[]> {
+  const found = new Map<string, SourceAnchor[]>();
+  const moved = followSourceAnchors(before, after);
+  const taken = new Set([...moved.values()].flatMap((a) => (a ? [a.id] : [])));
+  const now = after.filter((a) => a.kind === 'criterion');
+  const telling = (text: string) => new Set(wordsOf(text).filter((word) => !FORM_WORDS.has(word)));
+  for (const old of before) {
+    const kept = moved.get(old.id);
+    if (old.kind !== 'criterion' || !kept || sameWords(kept.text) === sameWords(old.text)) continue;
+    const had = telling(old.text);
+    const has = telling(kept.text);
+    const lost = new Set([...had].filter((word) => !has.has(word)));
+    const isPiece = (place: SourceAnchor) => {
+      const own = [...telling(place.text)];
+      return !taken.has(place.id) && own.some((word) => lost.has(word)) && own.filter((word) => had.has(word)).length >= own.length * SPLIT_SHARE;
+    };
+    const at = now.indexOf(kept);
+    let [from, to] = [at, at];
+    while (from > 0 && isPiece(now[from - 1]!)) from--;
+    while (to < now.length - 1 && isPiece(now[to + 1]!)) to++;
+    const pieces = now.slice(from, to + 1).filter((place) => place !== kept);
+    const again = new Set(pieces.flatMap((place) => [...telling(place.text)].filter((word) => lost.has(word))));
+    if (pieces.length > 0 && again.size >= lost.size * SPLIT_SHARE) found.set(old.id, pieces);
+  }
+  return found;
+}
+
 /**
  * Where one remembered place (`id` and the words it had) is in `anchors`: the place with the same words, its own ID
  * first; else the ID as it is now, when its words are close or nothing else is; null when the document has neither. For

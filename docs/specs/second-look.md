@@ -5,6 +5,16 @@ is missing in one, a limit is read wrongly in the other. **Second look** makes u
 document reads the code once more, and the two sets of rules stand beside each other. What only one of them has is what a
 person should look at (RUL-6).
 
+It looks for **what is missing altogether**. Whether the rules that are there say what the code does is another question, with
+another answer: each one is [checked against its lines of code](rule-verdicts.md), by itself, when an agent wrote it.
+
+| | [Check against the code](rule-verdicts.md) | Second look |
+| --- | --- | --- |
+| Asks | Is this rule right? | Which rules are missing? |
+| Reads | one rule and the lines it rests on | the code of a whole feature, without knowing the rules |
+| Runs | by itself after the agent wrote, and for all rules of the project | when you ask for it, for one feature |
+| Costs | a cent or so a rule | about as much as writing the feature's rules did |
+
 How far apart several runs are is written in
 [reverse-engineering.md](reverse-engineering.md#how-alike-two-runs-are).
 

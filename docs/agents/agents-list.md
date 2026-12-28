@@ -129,5 +129,5 @@ page sees the first agents at once and the rest a moment later.
 
 The routes are in `packages/platform-client/src/schemas/studio-registry.ts`, under `/api/v1/orgs/:orgId/studio/registry`. The list answers with 50 agents at a time: `after` takes the
 `next` of the answer before, and `waiting` says how many files were not read yet, so ask again. A note about agents carries the `revision` that you saw of each; 409 `conflict` with the
-reason `changed` names those that somebody else changed meanwhile. The list of the page before, `GET /api/v1/orgs/:orgId/studio/agents`, goes on working. Like the other routes of
-Studio they take a signed-in person, and no API token. The code is in `apps/platform-api/src/studio/registry`, `apps/platform-api/src/studio/agents` and `apps/web/src/studio/agents`.
+reason `changed` names those that somebody else changed meanwhile. The list of the page before, `GET /api/v1/orgs/:orgId/studio/agents`, goes on working. Programs reach
+them with an API token too ([Studio for programs](studio-for-programs.md)). The code is in `apps/platform-api/src/studio/registry`, `apps/platform-api/src/studio/agents` and `apps/web/src/studio/agents`.

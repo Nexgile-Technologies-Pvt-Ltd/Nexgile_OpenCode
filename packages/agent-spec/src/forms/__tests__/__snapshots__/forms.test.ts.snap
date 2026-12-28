@@ -141,6 +141,10 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "one",
     "null",
   ],
+  "notes at": [
+    "step",
+    "x",
+  ],
   "objects field": [
     "string",
     "integer",
@@ -390,6 +394,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "manual",
     "api",
     "event",
+    "app",
     "schedule",
   ],
 }

@@ -283,6 +283,10 @@ describe('detailOf (RPO-7.3)', () => {
     expect(said('areas_ready', { areas: 1, documents: 3, questions: 2, name: 'src/billing' })).toEqual({ key: 'web.notifications.inbox.recoveryReady', values: { count: 3, questions: 2 } })
     expect(said('budget_low', { spentUsd: 41.004, budgetUsd: 50 })).toEqual({ key: 'web.notifications.inbox.recoveryBudget', values: { spent: '$41.00', budget: '$50.00' } })
     expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 2 })).toEqual({ key: 'web.notifications.inbox.recoveryEnded', values: { count: 2 } })
+    // OLD-3: a run that checked rules; the documents come first, for they wait for more
+    expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 2, rules: { agree: 9, person: 3 } })).toEqual({ key: 'web.notifications.inbox.recoveryEnded', values: { count: 2 } })
+    expect(said('ended', { kind: 'check', state: 'done', done: 0, failed: 0, documents: 0, rules: { agree: 9, person: 3 } })).toEqual({ key: 'web.notifications.inbox.recoveryRules', values: { count: 3 } })
+    for (const rules of [{ agree: 9, person: 0 }, { agree: 9 }, null, 'x', undefined]) expect(said('ended', { state: 'done', done: 0, failed: 0, documents: 0, rules })).toBeNull()
     expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 0 })).toBeNull()
     for (const reason of RECOVERY_PAUSES) expect(Object.hasOwn(en, said('paused', { reason })!.key)).toBe(true)
   })

@@ -8,11 +8,12 @@ import { type ContentNote, noteEvent, saysSomething } from '../content-checks/no
 import type { Json, JsonObject, Question, QuestionRequest, Questions } from '../contracts/index.ts'
 import { fileName, ScannerAway, whyRefused } from '../files/index.ts'
 import {
-  addDecision, addNotices, addQuestion, addQuestionFile, getQuestion, listQuestionFiles, listSameQuestions, lockInboxOfRun, sha256,
-  type AreaTx, type PersonInArea, type QuestionFile, type QuestionRow,
+  addDecision, addNotices, addQuestion, addQuestionFile, getOutside, getQuestion, listQuestionFiles, listSameQuestions, lockInboxOfRun, outsidePerson, packageBehind, sha256,
+  type AreaTx, type OutsideRow, type PersonInArea, type QuestionFile, type QuestionRow,
 } from '../store/index.ts'
-import { askedOfQuestion, askFirst, finishQuestion, scopeOf, stepQuestion } from './change.ts'
-import type { PeopleDeps } from './deps.ts'
+import { askedOfQuestion, askFirst, finishQuestion, stepQuestion } from './change.ts'
+import { type PeopleDeps, scopeOf } from './deps.ts'
+import { addressesOf, answeredOutside, askOutside, lookedAt, noteLooked, tellNotAsked } from './outside/invite.ts'
 import { checkAnswer, detailsOf, FORM_LIMITS, formProblem, isFileField, takesKind, type AnswerProblem } from './form.ts'
 import { MAY_NOT, NOT_FOUND, refused, whyNotTaken, type Refused } from './refusals.ts'
 import { askedIn, tellRun, toQuestion } from './signals.ts'
@@ -20,16 +21,23 @@ import { personIn, TESTER_ROLE } from './testers.ts'
 import { planOf } from './times.ts'
 import { mayDecide, whoOf } from './who.ts'
 
+/** Who answers: a person of the area, or somebody outside, on the page that a code has opened. `saw`: what stood there. */
+type Who = { person: string } | { outsideId: string; saw: string }
+const nameOf = (who: Who): string => ('person' in who ? who.person : outsidePerson(who.outsideId))
+type May = { may: true; role: string; person: Pick<PersonInArea, 'id' | 'name'>; one?: OutsideRow } | { may: false; why: 'not_here' | 'not_asked' | 'not_yet' | 'late' }
+
 type Answered = { kind: 'taken'; question: Question } | { kind: 'late'; question: Question } | Refused
 
 export class PostgresQuestions implements Questions {
   constructor(private readonly deps: PeopleDeps) {}
 
   /** Rejects when nobody could fill in the form: that is a mistake of the package, not an answer. */
-  async ask(request: QuestionRequest): Promise<Question> {
-    const problem = formProblem(request.form)
-    if (problem !== null) throw new TypeError(`${request.requestKey}: ${problem}`)
-    const { areaId, runId } = request.scope
+  async ask(given: QuestionRequest): Promise<Question> {
+    const problem = formProblem(given.form)
+    if (problem !== null) throw new TypeError(`${given.requestKey}: ${problem}`)
+    const { areaId, runId } = given.scope
+    const { request, note } = await lookedAt(this.deps, given.scope, given)
+    const people = request.outside ? await addressesOf(this.deps, request.scope, request.outside.people) : []
     const kept = await this.deps.store.keep(areaId, `runs/${runId}`, { ...request, fields: Object.keys(request.form.properties as JsonObject) } as unknown as Json)
     const id = await this.deps.store.inArea(areaId, async tx => {
       const now = this.deps.clock.now()
@@ -57,7 +65,11 @@ export class PostgresQuestions implements Questions {
         actor: { kind: 'system' },
         event: { type: 'question.asked', v: 1, questionId: newId, step: request.requestKey, title: row.title, role, deadline: row.deadlineAt.toISOString() },
       })
-      await askFirst(tx, 'question', row, now)
+      await noteLooked(this.deps, tx, row, note)
+      if (note?.verdict === 'refuse' && given.outside && !isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
+      // Whoever knows it is outside. Half of the time later, people of the area hear of it too
+      const isOutside = !isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, people, new Date(deadline), now))
+      if (!isOutside) await askFirst(tx, 'question', row, now)
       return newId
     }, 'questions.ask')
     return (await this.get(areaId, id))!
@@ -67,23 +79,29 @@ export class PostgresQuestions implements Questions {
     return await toQuestion(this.deps, areaId, questionId)
   }
 
-  async answer(input: { areaId: string; questionId: string; person: string; answer: Json }): Promise<Answered> {
+  async answer({ person, ...input }: { areaId: string; questionId: string; person: string; answer: Json }): Promise<Answered> {
     const { areaId, questionId } = input
-    const answered = await this.answerOne(input)
+    const answered = await this.answerOne({ ...input, who: { person } })
     if (answered.kind !== 'taken' || answered.question.request.same === undefined) return answered
     // When the program ends in the middle, the rest stays open, and the next answer to one of them counts for all that are left
-    for (const other of await this.deps.store.inArea(areaId, (tx) => listSameQuestions(tx, questionId), 'questions.same')) await this.answerOne({ ...input, questionId: other })
+    for (const other of await this.deps.store.inArea(areaId, (tx) => listSameQuestions(tx, questionId), 'questions.same')) await this.answerOne({ ...input, questionId: other, who: { person } })
     return answered
   }
 
-  private async answerOne(input: { areaId: string; questionId: string; person: string; answer: Json }): Promise<Answered> {
+  /** Somebody outside the company answers. Their link, their code and their time were looked at before, and are here once more. */
+  async answerOutside({ outsideId, saw, ...input }: { areaId: string; questionId: string; outsideId: string; answer: Json; saw: string }): Promise<Answered> {
+    return await this.answerOne({ ...input, who: { outsideId, saw } })
+  }
+
+  private async answerOne(input: { areaId: string; questionId: string; who: Who; answer: Json }): Promise<Answered> {
     const { store, record, clock, content } = this.deps
-    const { areaId, questionId } = input
+    const { areaId, questionId, who } = input
+    const person = nameOf(who)
     /** The question as it is now, and the no that this person hears, if there is one. */
     const look = async (tx: AreaTx) => {
       const row = await stepQuestion(this.deps, tx, (await getQuestion(tx, { id: questionId }, 'wait'))!, clock.now())
-      const may = await this.mayAnswer(tx, row, input.person)
-      return { row, may: may.may ? may : null, no: !may.may ? refused(may.why, MAY_NOT[may.why]) : row.state === 'open' ? null : ('late' as const) }
+      const may = await this.mayAnswer(tx, row, who)
+      return { row, may: may.may ? may : null, no: !may.may ? (may.why === 'late' ? ('late' as const) : refused(may.why, MAY_NOT[may.why])) : row.state === 'open' ? null : ('late' as const) }
     }
     const seen = await store.inArea(areaId, async tx => ((await getQuestion(tx, { id: questionId })) === null ? null : { ...(await look(tx)), files: await listQuestionFiles(tx, questionId) }), 'questions.get')
     if (seen === null) return NOT_FOUND
@@ -94,8 +112,9 @@ export class PostgresQuestions implements Questions {
     }
     if (seen.no) return told(seen.row, seen.no)
     const asked = await askedIn(this.deps, areaId, seen.row)
-    const files = seen.files.filter(f => f.personId === input.person)
-    const fits = checkAnswer(asked.form as unknown as ObjectData, input.answer, files, asked.details)
+    const files = seen.files.filter(f => f.personId === person)
+    // what a business system asks need not be answered, and it hears that
+    const fits = asked.system !== undefined && input.answer === null ? { ok: true as const, answer: null } : checkAnswer(asked.form as unknown as ObjectData, input.answer, files, asked.details)
     if (!fits.ok) return refusedAnswer(fits.problems)
     // Only what the area lets in is kept: the answer goes into its row, into the record and to the engine (SHP-3)
     const { value: answer, ...note } = await content.check({ areaId, caseId: seen.row.caseId, place: 'input', value: fits.answer })
@@ -107,11 +126,12 @@ export class PostgresQuestions implements Questions {
       const { row, may, no } = await look(tx)
       if (no || may === null) return { row, no }
       const now = clock.now()
-      const saw = `${asked.title}\n${asked.text}`.replaceAll('\u0000', '\ufffd').toWellFormed()
+      const saw = ('saw' in who ? who.saw : `${asked.title}\n${asked.text}`).replaceAll('\u0000', '\ufffd').toWellFormed()
       await addDecision(tx, {
-        id: Bun.randomUUIDv7(), questionId, person: input.person, answer: 'answered', reason: null, wanted: null, role: may.role, ownReason: null, saw, seenDigest: sha256(saw),
-        asStandIn: row.role !== null && may.role !== row.role, at: now,
+        id: Bun.randomUUIDv7(), questionId, person, answer: 'answered', reason: null, wanted: null, role: may.role, ownReason: null, saw, seenDigest: sha256(saw),
+        asStandIn: row.role !== null && may.role !== row.role && !may.one, at: now,
       })
+      if (may.one) await answeredOutside(this.deps, tx, row, may.one, asked.outside!.people[may.one.place]!.email, saw, now)
       const after = await finishQuestion(this.deps, tx, row, { state: 'answered', reason: null, answer: kept, value: answer, person: may.person }, now)
       if (saysSomething(note)) await record.appendIn(tx, { scope: scopeOf(tx, row), actor: { kind: 'system' }, ...noteEvent(row.requestKey, 'input', note) })
       // Who asked back hears that they can go on, after each answer: so it is about the question, and the email leads to the approval
@@ -134,8 +154,9 @@ export class PostgresQuestions implements Questions {
    * Keeps a file for a field of an open question, before the answer that names it by the id which comes back. Only the person who gave it can
    * use it. The bytes go with the run.
    */
-  async addFile(input: { areaId: string; questionId: string; person: string; field: string; name: string; type: string; bytes: Uint8Array; /** A made-up one, for a try or a test: nobody looks into it. */ told?: QuestionFile['told'] }): Promise<{ kind: 'taken'; file: QuestionFile } | { kind: 'late' } | Refused> {
+  async addFile(input: { areaId: string; questionId: string; field: string; name: string; type: string; bytes: Uint8Array; /** A made-up one, for a try or a test: nobody looks into it. */ told?: QuestionFile['told'] } & ({ person: string } | { outsideId: string })): Promise<{ kind: 'taken'; file: QuestionFile } | { kind: 'late' } | Refused> {
     const { areaId, questionId } = input
+    const who: Who = 'person' in input ? { person: input.person } : { outsideId: input.outsideId, saw: '' }
     if (input.bytes.length === 0) return refused('file_empty', 'This file is empty. Choose the file again.')
     if (input.bytes.length > FORM_LIMITS.fileBytes) return refused('file_too_large', `This file is larger than ${FORM_LIMITS.fileBytes / 1024 / 1024} MB.`)
     const name = fileName(input.name)
@@ -148,9 +169,9 @@ export class PostgresQuestions implements Questions {
     /** `type` null: nobody has said yet what it is. */
     const look = async (tx: AreaTx, hold: 'no' | 'wait', type: string | null) => {
       const row = (await getQuestion(tx, { id: questionId }, hold))!
-      const may = await this.mayAnswer(tx, row, input.person)
-      if (!may.may) return refused(may.why, MAY_NOT[may.why])
-      if (row.state !== 'open') return { kind: 'late' as const }
+      const may = await this.mayAnswer(tx, row, who)
+      if (!may.may && may.why !== 'late') return refused(may.why, MAY_NOT[may.why])
+      if (row.state !== 'open' || !may.may) return { kind: 'late' as const }
       if (!isFileField(form as unknown as ObjectData, input.field)) return refused('unknown_field', 'The question has no such field for a file.')
       const { maxBytes, ...kinds } = detailsOf(details, input.field)
       if (type !== null && !(lookInto ? takesType(kinds.types, type) : takesKind(kinds, type))) {
@@ -165,7 +186,7 @@ export class PostgresQuestions implements Questions {
     const id = `file-${Bun.randomUUIDv7()}`
     let { type } = input
     if (lookInto) {
-      const found = await lookInto({ id, name, bytes: input.bytes, person: input.person }).catch((error: unknown) => {
+      const found = await lookInto({ id, name, bytes: input.bytes, person: nameOf(who) }).catch((error: unknown) => {
         if (error instanceof ScannerAway) return null
         throw error
       })
@@ -181,7 +202,7 @@ export class PostgresQuestions implements Questions {
       const now = await look(tx, 'wait', type)
       if (now.kind !== 'open') return now
       const file: QuestionFile = {
-        id, questionId, personId: input.person, field: input.field, name, type: /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type.toLowerCase() : 'application/octet-stream',
+        id, questionId, personId: nameOf(who), field: input.field, name, type: /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type.toLowerCase() : 'application/octet-stream',
         digest, size: input.bytes.length, told, addedAt: this.deps.clock.now(),
       }
       await addQuestionFile(tx, file)
@@ -189,7 +210,13 @@ export class PostgresQuestions implements Questions {
     }, 'questions.file')
   }
 
-  private async mayAnswer(tx: AreaTx, row: QuestionRow, personId: string): Promise<{ may: true; role: string; person: PersonInArea } | { may: false; why: 'not_here' | 'not_asked' | 'not_yet' }> {
+  private async mayAnswer(tx: AreaTx, row: QuestionRow, who: Who): Promise<May> {
+    if ('outsideId' in who) {
+      const one = await getOutside(tx, who.outsideId, { hold: true })
+      if (one?.about !== 'question' || one.aboutId !== row.id) return { may: false, why: 'not_asked' }
+      return one.state === 'asked' && one.endsAt > this.deps.clock.now() ? { may: true, role: 'outside', person: { id: outsidePerson(one.id), name: '' }, one } : { may: false, why: 'late' }
+    }
+    const personId = who.person
     const person = await personIn(tx, personId)
     if (person === null || !person.active) return { may: false, why: 'not_here' }
     if (row.toPeople?.includes(personId) && person.roles.length > 0) return { may: true, role: `person:${personId}`, person }

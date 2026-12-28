@@ -36,6 +36,9 @@ export interface StudioActor {
   meta: { requestId: string | null; ip: string | null; userAgent: string | null }
 }
 
+/** The API token through which they do it (OPN-1), or null: a person in Studio, or the customer's Git. */
+export const tokenIdOf = ({ audit }: Pick<StudioActor, 'audit'>): string | null => (audit.type === 'api_token' ? audit.id : null)
+
 export interface StudioEnv {
   audit: AuditSink
   now: () => number
@@ -116,7 +119,7 @@ export async function createProject(
   // before anything else: a project of some people is there only for the people it names
   if (actor.userId) await insertEntry(tx, { projectId: id, who: { kind: 'person', id: actor.userId }, may: 'manage', how: 'made', by: actor.userId, at })
   await insertVersion(tx, id, {
-    version: 1, madeBy: 'person', writtenBy, createdBy: actor.userId, createdAt: at, message: input.message, basedOn: null, joined: false, restoredFrom: null, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: size.count,
+    version: 1, madeBy: 'person', writtenBy, createdBy: actor.userId, tokenId: tokenIdOf(actor), createdAt: at, message: input.message, basedOn: null, joined: false, restoredFrom: null, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: size.count,
   })
   await writeFiles(tx, id, 1, [], files)
   await record(env, tx, actor, 'studio.project.created', id, { files: size.count, sizeBytes: size.sizeBytes, ...(copiedFrom && { copiedFrom }), ...(seenBy === 'people' && { access: seenBy }) })
@@ -163,7 +166,7 @@ export async function bringBackProject(env: StudioEnv, tx: OrgTx, actor: StudioA
 /** Files of the newest version by path: only what decides whether something changed. */
 type Sums = Map<string, { sha256: string; sizeBytes: number }>
 
-const sumsOf = async (tx: OrgTx, projectId: string, version: number): Promise<Sums> => new Map((await filesOf(tx, projectId, version)).map((file) => [file.path, file]))
+const sumsOf = async (tx: OrgTx, projectId: string, version: number): Promise<Sums> => new Map((await filesOf(tx, projectId, version, { notes: true })).map((file) => [file.path, file]))
 
 /** `writtenBy`: everybody beside `actor` whose words these files bring in. None of them approves the release (STU-8). */
 export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, change: Change, madeBy: StudioMadeBy = 'person', writtenBy: readonly string[] = []): Promise<StudioSaved> {
@@ -255,7 +258,7 @@ async function nextVersion(
   if (room.versions > 0) {
     await record(env, tx, { ...actor, audit: { type: 'system', id: null } }, 'studio.versions.put_together', project.id, { versions: room.versions, left: await countVersions(tx, project.id), freedBytes: room.bytes })
   }
-  const version: NewVersion = { ...about, createdBy: actor.userId, version: project.version + 1, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: changed.length }
+  const version: NewVersion = { ...about, createdBy: actor.userId, tokenId: tokenIdOf(actor), version: project.version + 1, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: changed.length }
   await insertVersion(tx, project.id, version)
   await advanceProject(tx, project.id, version, storedBytes)
   return version
@@ -266,7 +269,7 @@ async function joinBoth(
   tx: OrgTx, project: ProjectRow, { base, before, decided, prefer }: Pick<Change, 'base' | 'before' | 'decided' | 'prefer'>, changed: ReadonlyArray<{ path: string; file: PackageFile | null }>,
 ): Promise<{ files: PackageFile[]; deleted: string[] }> {
   const paths = changed.map(({ path }) => path)
-  const texts = async (version: number): Promise<TextFiles> => new Map((await readFiles(tx, project.id, version, paths)).map((file) => [file.path, file.content]))
+  const texts = async (version: number): Promise<TextFiles> => new Map((await readFiles(tx, project.id, version, paths, { notes: true })).map((file) => [file.path, file.content]))
   const mine: TextFiles = new Map(changed.flatMap(({ path, file }) => (file ? [[path, file.content] as const] : [])))
   const old: TextFiles = before ? new Map(paths.flatMap((path) => (before.has(path) ? [[path, before.get(path)!] as const] : []))) : await texts(base)
   const theirs = await texts(project.version)

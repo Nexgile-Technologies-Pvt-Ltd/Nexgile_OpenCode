@@ -150,9 +150,13 @@ function sharedDoc(state: EditorState): CollabDoc | null {
 interface HighlightState {
   decorations: DecorationSet
   placed: Placement
+  /** RVW-4: the findings whose words are not those any more that their change was offered for. */
+  outdated: ReadonlySet<string>
   /** The text changed since the places were read: they only moved with the edits. */
   stale: boolean
 }
+
+const NONE: ReadonlySet<string> = new Set()
 
 export const commentHighlightsKey = new PluginKey<HighlightState>('specCommentHighlights')
 
@@ -186,12 +190,22 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
     const doc = sharedDoc(state)
     return doc ? yjsAdapter.resolveAnchors(doc, kind, anchors as unknown as SpecAnchor[]) : anchors.map(() => null)
   }
+  const outdatedIn = (state: EditorState, threads: readonly SpecCommentThread[]): ReadonlySet<string> => {
+    const offering = threads.filter((x): x is SpecCommentThread & { anchor: RangeAnchor } => x.status === 'open' && x.offer !== null && x.anchor.type === 'range')
+    const doc = offering.length > 0 ? sharedDoc(state) : null
+    if (!doc) return NONE
+    const anchors = offering.map((x) => x.anchor) as unknown as SpecAnchor[]
+    const places = yjsAdapter.unchangedPassages(doc, kind, anchors)
+    // while the page still reads the text, a passage that is not there yet is no changed one
+    const isThere = yjsAdapter.hasArrived(doc, anchors)
+    return new Set(offering.filter((_, i) => isThere[i] && places[i] === null).map((x) => x.id))
+  }
   const build = (state: EditorState): HighlightState => {
     const threads = store.list()
     const placed = placeThreads(threads, state.doc, resolveIn(state))
     const byId = new Map(threads.map((x) => [x.id, x]))
     const decorations = options.kinds ? kindDecorations(state.doc, placed, byId, store.view(), store.selected(), t, onOpen) : commentDecorations(state.doc, placed, byId, store.selected(), t, onOpen)
-    return { placed, decorations, stale: false }
+    return { placed, outdated: options.kinds ? outdatedIn(state, threads) : NONE, decorations, stale: false }
   }
   const plugin = new Plugin<HighlightState>({
     key: commentHighlightsKey,
@@ -207,7 +221,7 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
           const to = tr.mapping.map(r.to, -1)
           if (from < to) placed.set(id, { from, to })
         }
-        return { placed, decorations: value.decorations.map(tr.mapping, tr.doc), stale: true }
+        return { placed, outdated: value.outdated, decorations: value.decorations.map(tr.mapping, tr.doc), stale: true }
       },
     },
     props: {
@@ -225,8 +239,8 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
         })
       }
       const publish = () => {
-        const placed = commentHighlightsKey.getState(view.state)?.placed
-        if (placed) store.setPlaced(placed)
+        const state = commentHighlightsKey.getState(view.state)
+        if (state) store.setPlaced(state.placed, state.outdated)
       }
       publish()
       // another plugin came or went (Suggesting was turned on): the views are made again, and the shared document drew its

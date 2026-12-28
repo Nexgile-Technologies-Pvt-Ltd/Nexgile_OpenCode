@@ -35,7 +35,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgePath } from '../paths'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem } from '../specs-errors'
-import { StatusBadge } from './KnowledgePanel'
+import { StatusBadge } from './FileRow'
 import { KNOWLEDGE_POLL_MS, reasonWords } from './model'
 // every tab, button and bar of a document
 import '../editor/document-parts'

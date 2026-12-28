@@ -1,0 +1,102 @@
+/**
+ * HLP-1: the six steps to the first change that is built, without React: their words, which one is next, and where each leads.
+ *
+ * - Which steps are done is what the server says of the project now (`specs.projects.firstSteps`), never that a button was pressed.
+ * - The next step is the first open one: somebody who began with the third is still shown the first.
+ * - A step leads to the control that does it, or to the document with the first sentence in the agent's box. Nothing is sent.
+ */
+import { PROJECT_FIRST_STEPS, type ProjectFirstStep, type ProjectFirstSteps, type SpecProjectDetail } from '@nexgile/platform-client'
+import { connectAgentPath, designPath, knowledgePath, projectSettingsPath, specPath, specStartPath, workItemPath, workItemsPath } from '../paths'
+import { projectAllows, seesLess } from '../permissions'
+
+/** The steps are for whoever may write in the whole project; the server answers others with none. */
+export const hasFirstSteps = (project: SpecProjectDetail): boolean => projectAllows(project, 'spec.create') && !seesLess(project)
+
+export interface StepWords {
+  title: string
+  /** While it is open: how long it takes, and who does it. */
+  open: string
+}
+
+/** Literal, so that the check of the strings sees them. */
+export const FIRST_STEP_WORDS: Readonly<Record<ProjectFirstStep, StepWords>> = {
+  documents: { title: 'specs.firstSteps.documents', open: 'specs.firstSteps.documentsOpen' },
+  code: { title: 'specs.firstSteps.code', open: 'specs.firstSteps.codeOpen' },
+  requirement: { title: 'specs.firstSteps.requirement', open: 'specs.firstSteps.requirementOpen' },
+  design: { title: 'specs.firstSteps.design', open: 'specs.firstSteps.designOpen' },
+  work_items: { title: 'specs.firstSteps.workItems', open: 'specs.firstSteps.workItemsOpen' },
+  build: { title: 'specs.firstSteps.build', open: 'specs.firstSteps.buildOpen' },
+}
+
+export const FIRST_STEP_GROUPS: ReadonlyArray<{ id: 'read' | 'build'; title: string; steps: readonly ProjectFirstStep[] }> = [
+  { id: 'read', title: 'specs.firstSteps.groupRead', steps: ['documents', 'code'] },
+  { id: 'build', title: 'specs.firstSteps.groupBuild', steps: ['requirement', 'design', 'work_items', 'build'] },
+]
+
+type Steps = ProjectFirstSteps['steps']
+export const doneOf = (steps: Steps): number => steps.filter((one) => one.done).length
+export const isAllDone = (steps: Steps): boolean => steps.length === PROJECT_FIRST_STEPS.length && steps.every((one) => one.done)
+export const nextOf = (steps: Steps): ProjectFirstStep | null => steps.find((one) => !one.done)?.step ?? null
+/** What was open in `before` and is done now, in the order of the steps. */
+export const newlyDone = (before: Steps, now: Steps): ProjectFirstStep[] =>
+  now.filter((one) => one.done && before.some((was) => was.step === one.step && !was.done)).map((one) => one.step)
+
+/** Where a step is done. */
+export interface StepPlace {
+  href: string
+  /** The control that does it: the first of these that the page shows gets the focus. */
+  controls?: readonly string[]
+  /** The first sentence for the agent's box: a strings key, and the title in it. */
+  ask?: { key: string; title: string }
+}
+
+export interface StepsPlace {
+  orgSlug: string
+  projectKey: string
+  /** `repositories.manage` */
+  mayConnect: boolean
+}
+
+/** Null: the person cannot do it, and reads who can. */
+export function stepPlace(step: ProjectFirstStep, next: ProjectFirstSteps['next'], { orgSlug, projectKey, mayConnect }: StepsPlace): StepPlace | null {
+  switch (step) {
+    case 'documents':
+      return { href: knowledgePath(orgSlug, projectKey), controls: ['[data-knowledge-choose]'] }
+    case 'code':
+      return mayConnect ? { href: projectSettingsPath(orgSlug, projectKey, 'repositories'), controls: ['[data-repository-select]', '[data-repositories-settings] [data-git-settings-link]'] } : null
+    case 'requirement': {
+      const begun = next.requirement
+      if (!begun) return { href: specStartPath(orgSlug, projectKey), controls: ['[data-spec-start] textarea'] }
+      return { href: specPath(orgSlug, projectKey, begun.slug, begun.begins), ask: { key: begun.begins === 'bugfix' ? 'specs.firstSteps.ask.bugfix' : 'specs.firstSteps.ask.requirement', title: begun.title } }
+    }
+    case 'design':
+      return next.design ? { href: specPath(orgSlug, projectKey, next.design.slug, 'design'), ask: { key: 'specs.firstSteps.ask.design', title: next.design.title } } : { href: designPath(orgSlug, projectKey) }
+    case 'work_items': {
+      const planned = next.workItems
+      if (!planned) return { href: workItemsPath(orgSlug, projectKey) }
+      const href = specPath(orgSlug, projectKey, planned.slug, 'tasks')
+      return planned.hasTasks ? { href, controls: ['[data-create-work-items-button]'] } : { href, ask: { key: 'specs.firstSteps.ask.workItems', title: planned.title } }
+    }
+    case 'build':
+      // an item that says nothing yet has no run: what has to be done comes first
+      return next.build ? { href: workItemPath(orgSlug, projectKey, next.build), controls: ['[data-run-in-cloud]', '[data-item-say="purpose"]'] } : { href: workItemsPath(orgSlug, projectKey) }
+  }
+}
+
+/** After the sixth step: three ways on. */
+export interface WayOn {
+  id: 'next' | 'codingAgent' | 'people' | 'work'
+  title: string
+  says: string
+  href: string
+}
+
+export function waysOn({ orgSlug, projectKey, mayAddPeople }: { orgSlug: string; projectKey: string; mayAddPeople: boolean }): WayOn[] {
+  return [
+    { id: 'next', title: 'specs.firstSteps.on.next', says: 'specs.firstSteps.on.nextSays', href: specStartPath(orgSlug, projectKey) },
+    { id: 'codingAgent', title: 'specs.firstSteps.on.codingAgent', says: 'specs.firstSteps.on.codingAgentSays', href: connectAgentPath(orgSlug) },
+    mayAddPeople
+      ? { id: 'people', title: 'specs.firstSteps.on.people', says: 'specs.firstSteps.on.peopleSays', href: projectSettingsPath(orgSlug, projectKey, 'members') }
+      : { id: 'work', title: 'specs.firstSteps.on.work', says: 'specs.firstSteps.on.workSays', href: workItemsPath(orgSlug, projectKey, 'board') },
+  ]
+}

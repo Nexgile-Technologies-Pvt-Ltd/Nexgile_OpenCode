@@ -1,0 +1,7 @@
+# People outside the company answer here: a customer says yes to an offer, and an auditor to a report.
+format: nexgile.agents/v1
+name: offer
+version: "1.0.0"
+title: Offer for a large order
+description: A large order is delivered in parts. The customer says by email whether that is all right. At the end of the month an auditor looks at the report.
+owner: role:sales-lead

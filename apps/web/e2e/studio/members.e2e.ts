@@ -8,16 +8,29 @@
  * - Names of any kind at every width; slow answers, errors, a lost line and a sign-in that ends; a long list; the
  *   whole way with the keyboard.
  * - With the switch off, none of it shows, and what is private stays private.
+ *
+ * And who may lock it (ORG-4, docs/agents/project-locks.md):
+ *
+ * - The project is locked for an audit while somebody has a change open: the save is refused, they ask, the lock ends, the save goes through.
+ * - Parts of it: the canvas and a table wait for the end of the lock, and what is refused can be saved as a new project.
+ * - Two people lock at once; whoever only looks; whoever locked it has left; a lock that ends by itself.
+ * - 1,000 files and as many locks as there can be; words of any kind at every width; slow answers, errors, a lost line, a sign-in that ends.
+ *
+ * A commit from Git that waits for the end of a lock is in git.e2e.ts, and every way to change a project in
+ * apps/platform-api/src/studio/locks/__tests__.
  */
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
-import type { StudioAccessEntry, StudioProjectAccess, StudioProjectRight } from '@nexgile/platform-client'
+import type { StudioAccessEntry, StudioLockNew, StudioProjectAccess, StudioProjectRight } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { bar, codePath, colleagueSaves, cursorBehind, filesOf, REFUND, saved, text } from './support/code.ts'
+import { Hands } from './support/hands.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { active, APPROVERS, approvers, editor, ROWS, tablesPath } from './support/tables.ts'
 
 const [ADMIN, EDITOR, MIA, VIEWER] = ['admin@acme.test', 'editor@acme.test', 'member@acme.test', 'viewer@acme.test']
 
@@ -77,6 +90,22 @@ const pick = async (page: Page, words: string, name: string) => {
   await field.press('Enter')
   await expect(field).toHaveValue(name)
 }
+
+const AUDIT = 'The audit looks at version 12'
+const LETTERS = example('refund').find(({ path }) => path === 'agents/letter-reader.yaml')!
+/** Without the page: Olivia, or whoever asks, locks the project or a part of it. */
+const lock = (request: APIRequestContext, org: StudioOrg, project: { id: string }, body: Partial<StudioLockNew> = {}) =>
+  platformClient(request).call('studio.locks.lock', { params: { orgId: org.id, projectId: project.id }, body: { path: '', reason: AUDIT, until: null, ...body } })
+const unlock = async (request: APIRequestContext, org: StudioOrg, project: { id: string }, path = '') => {
+  const [client, params] = [platformClient(request), { orgId: org.id, projectId: project.id }]
+  const { open } = await client.call('studio.locks.list', { params })
+  await client.call('studio.locks.unlock', { params: { ...params, lockId: open.find((one) => one.path === path)!.id } })
+}
+const banner = (page: Page) => page.locator('[data-lock-banner]')
+const locks = (page: Page, count: number) => page.locator(`[data-locks="${count}"][data-ready]`)
+const dialog = (page: Page, name: 'studio-lock' | 'studio-ask-to-unlock' | 'studio-unlock' | 'studio-save-copy') => page.locator(`dialog[data-settings-dialog="${name}"]`)
+/** An open page asks for the project every few seconds. */
+const SOON = { timeout: 12_000 }
 
 test('a private project: a group may change it, one person approve it, and for everybody else it is not there', async ({ page, org, addMember, browser }) => {
   test.slow()
@@ -507,6 +536,7 @@ test('with the switch off nothing of it shows, and a private project stays priva
   await addMember(org, EDITOR, 'editor')
   const project = await makeProject(page.request, org, 'Refunds of the pilot', example('refund'))
   await shutFor(page.request, org, project)
+  await lock(page.request, org, project)
   await setGaps(page.request, org, 'org', false)
   await page.goto(`/o/${org.slug}/studio`)
   await expect(page.locator('main')).toContainText('Refunds of the pilot')
@@ -515,9 +545,454 @@ test('with the switch off nothing of it shows, and a private project stays priva
   await page.getByRole('button', { name: en('studio.project.menu'), exact: true }).click()
   await expect(page.locator('[data-project-action="copy"]')).toBeVisible()
   await expect(page.locator('[data-project-action="members"]')).toHaveCount(0)
+  // nobody could unlock now, so what is locked holds nothing and is not shown
+  await expect(banner(page)).toHaveCount(0)
+  await colleagueSaves(page, org, project, 1, [{ path: 'policies/new.cedar', content: 'forbid (principal, action, resource);\n' }])
   await as(browser, EDITOR, async (theirs) => {
     await theirs.goto(projectPath(org, project))
     await expect(theirs.locator('main')).toContainText(en('studio.errors.gone'))
   })
   await setGaps(page.request, org, 'org', true)
+})
+
+test('locked for an audit while Eddie has a change open: his save waits, he asks, Olivia unlocks, and nothing is lost', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  const eddie = await addMember(org, EDITOR, 'editor')
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  for (let version = 1; version < 12; version++) await colleagueSaves(page, org, project, version, [{ ...LETTERS, content: `${LETTERS.content}# Edition ${version + 1}\n` }])
+  await shutFor(page.request, org, project, [{ id: eddie, may: 'change' }])
+  await as(browser, EDITOR, async (theirs) => {
+    await theirs.goto(codePath(org, project, REFUND))
+    await cursorBehind(theirs, REFUND, 'title: ')
+    await theirs.keyboard.type(' again')
+    await expect(bar(theirs)).toBeVisible()
+
+    // Olivia locks it. Without a reason the form says so
+    await openMembers(page, org, project)
+    await expect(locks(page, 0)).toBeVisible()
+    await shot(page, 'not-locked')
+    await page.locator('[data-lock-project]').click()
+    await page.locator('[data-lock-send]').click()
+    await expect(page.locator('[data-lock-reason]')).toBeFocused()
+    await expect(dialog(page, 'studio-lock')).toContainText(en('studio.locks.new.reasonMissing'))
+    await page.locator('[data-lock-reason]').fill(AUDIT)
+    await page.locator('[data-lock-until]').fill('2020-01-01T10:00')
+    await page.locator('[data-lock-send]').click()
+    await expect(dialog(page, 'studio-lock')).toContainText(en('studio.locks.new.past'))
+    await shot(page, 'lock')
+    await expectAccessible(page)
+    await page.locator('[data-lock-until]').fill('')
+    await page.locator('[data-lock-send]').click()
+    await expect(page.locator('[data-lock-said]')).toBeVisible()
+    const card = page.locator('[data-lock-card="locked"]')
+    for (const words of [say('studio.locks.by', { name: 'Olivia Owner' }), AUDIT, 'version 12']) await expect(card).toContainText(words)
+    // whoever locked it has nobody to ask
+    await expect(card.locator('[data-lock-ask]')).toHaveCount(0)
+    await expectAccessible(page)
+
+    // Eddie hears it on the page that he has open. What he typed is there, and stays there when the save is refused
+    await expect(banner(theirs)).toContainText(AUDIT, SOON)
+    await expect(text(theirs, REFUND)).toContainText(' again')
+    await theirs.locator('[data-save-code]').click()
+    await expect(theirs.locator('[data-locked-save=""]')).toContainText(AUDIT)
+    await expect(text(theirs, REFUND)).toContainText(' again')
+    await shot(theirs, 'refused')
+    await expectAccessible(theirs)
+    expect((await filesOf(page, org, project)).version).toBe(12)
+
+    await banner(theirs).locator('[data-lock-ask]').click()
+    await theirs.locator('[data-ask-words]').fill('The limit is wrong since Monday')
+    await expectAccessible(theirs)
+    await theirs.locator('[data-ask-send]').click()
+    await expect(dialog(theirs, 'studio-ask-to-unlock')).toHaveCount(0)
+    await expect(banner(theirs)).toContainText(en('studio.locks.said.asked'))
+    // After another look at the page he has asked already
+    const second = await theirs.context().newPage()
+    await second.goto(projectPath(org, project))
+    await banner(second).locator('[data-lock-ask]').click()
+    await expect(second.locator('[data-asked-before]')).toBeVisible()
+    await expect(second.locator('[data-ask-words]')).toHaveCount(0)
+    await second.close()
+
+    await expect(card.locator('[data-lock-asks="1"]')).toContainText('The limit is wrong since Monday', SOON)
+    const notes = async (request: APIRequestContext) => (await platformClient(request).call('me.notifications.list', { query: { limit: 20 } })).items.filter(({ payload }) => payload.projectId === project.id).map(({ type }) => type)
+    expect(await notes(page.request)).toContain('studio.lock.asked')
+    await shot(page, 'locked')
+    await card.locator('[data-lock-unlock]').click()
+    await dialog(page, 'studio-unlock').getByRole('button', { name: en('studio.locks.unlock.button') }).click()
+    await expect(page.locator('[data-lock-card="open"]')).toBeVisible()
+    await page.locator('[data-locks-ended="1"] summary').click()
+    await expect(page.locator('[data-lock-ended=""]')).toContainText('Olivia Owner')
+    await expectAccessible(page)
+
+    await expect(banner(theirs)).toHaveCount(0, SOON)
+    await theirs.locator('[data-save-code]').click()
+    await saved(theirs, 13)
+    expect(await notes(theirs.request)).toContain('studio.lock.ended')
+  })
+  const { version, files } = await filesOf(page, org, project)
+  expect([version, files.get(REFUND)!.includes(' again')]).toEqual([13, true])
+  // The list of versions says which one was looked at
+  await page.goto(`${projectPath(org, project)}/versions`)
+  await expect(page.locator('[data-version-locks]')).toHaveCount(1)
+  await expect(page.locator('[data-version-locks]')).toContainText('Olivia Owner')
+  await shot(page, 'versions')
+  await expectAccessible(page)
+})
+
+test('a file and a folder are locked: the canvas and a table wait for the end, and what is refused can go into a new project', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  await addMember(org, EDITOR, 'editor')
+  const project = await makeProject(page.request, org, 'Invoices', [...example('refund'), approvers(ROWS)])
+  await lock(page.request, org, project, { path: REFUND, reason: 'Finance checks the steps' })
+  await as(browser, EDITOR, async (theirs) => {
+    const title = theirs.locator('[data-step-form] [data-field="title"]').getByRole('textbox')
+    const state = theirs.locator('[data-save-state]')
+    await theirs.goto(projectPath(org, project))
+    await expect(banner(theirs)).toContainText(REFUND)
+    await theirs.locator('[data-step="book"]').click()
+    await title.fill('Give the money back')
+    await title.press('Tab')
+    await expect(theirs.locator(`[data-locked-save="${REFUND}"]`)).toContainText('Finance checks the steps')
+    // a second change is not sent only to be refused again, and is on the page like the first one
+    let sent = 0
+    theirs.on('request', (request) => { if (request.method() === 'POST' && request.url().endsWith('/versions')) sent++ })
+    await title.fill('Give all the money back')
+    await title.press('Tab')
+    await expect(theirs.locator('[data-step="book"]')).toContainText('Give all the money back')
+    await shot(theirs, 'canvas')
+    await expectAccessible(theirs)
+    expect([sent, (await filesOf(page, org, project)).version]).toEqual([0, 1])
+    await unlock(page.request, org, project, REFUND)
+    await expect(theirs.locator('[data-locked-save]')).toHaveCount(0, SOON)
+    await expect(state).toHaveAttribute('data-save-state', 'saved')
+    const now = await filesOf(page, org, project)
+    expect([now.version, now.files.get(REFUND)!.includes('Give all the money back')]).toEqual([2, true])
+
+    // The table is in a locked folder. It becomes a project of its own, and the locked one stays as it is
+    await lock(page.request, org, project, { path: 'ontology/rules/', reason: 'Only finance changes the rules' })
+    await theirs.goto(tablesPath(org, project, { rule: 'who-approves' }))
+    await expect(editor(theirs)).toBeVisible()
+    await theirs.locator('[data-table-row="middle"] [role="gridcell"]').nth(4).click()
+    await expect(active(theirs)).toBeVisible()
+    await theirs.keyboard.type('9')
+    await theirs.keyboard.press('Enter')
+    await theirs.locator('[data-save-table]').click()
+    await expect(theirs.locator('[data-locked-save="ontology/rules/"]')).toContainText('Only finance changes the rules')
+    await shot(theirs, 'table')
+    await theirs.locator('[data-save-copy]').click()
+    const form = dialog(theirs, 'studio-save-copy')
+    await expect(form.getByRole('textbox')).toBeFocused()
+    await form.getByRole('textbox').fill('Invoices with nine days')
+    await expectAccessible(theirs)
+    await theirs.locator('[data-copy-send]').dblclick()
+    await expect(form).toHaveCount(0)
+    await expect(theirs).not.toHaveURL(new RegExp(project.id))
+    await expect(theirs.getByRole('heading', { level: 1, name: 'Invoices with nine days' })).toBeVisible()
+    await expect(theirs).toHaveURL(/\/tables\?/)
+    await expect(banner(theirs)).toHaveCount(0)
+    const copy = await filesOf(theirs, org, { id: /projects\/([0-9a-f-]{36})/.exec(theirs.url())![1]! })
+    expect([copy.version, copy.files.get(APPROVERS)!.includes('days: 9')]).toEqual([2, true])
+  })
+  expect((await filesOf(page, org, project)).files.get(APPROVERS)).not.toContain('days: 9')
+  const { projects } = await platformClient(page.request).call('studio.projects.list', { params: { orgId: org.id }, query: {} })
+  expect(projects.map(({ title }) => title).sort()).toEqual(['Invoices', 'Invoices with nine days'])
+})
+
+test('two people lock the same at once: one lock, and the second one reads whose it is', async ({ page, org, addMember, browser, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  await addMember(org, ADMIN, 'admin')
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  await openMembers(page, org, project)
+  await page.locator('[data-lock-project]').click()
+  await page.locator('[data-lock-reason]').fill('Mine')
+  await as(browser, ADMIN, async (theirs) => {
+    await openMembers(theirs, org, project)
+    await theirs.locator('[data-lock-project]').click()
+    await theirs.locator('[data-lock-reason]').fill('The one that was faster')
+    await theirs.locator('[data-lock-send]').dblclick()
+    await expect(theirs.locator('[data-lock-card="locked"]')).toContainText('Adam Admin')
+    await page.locator('[data-lock-send]').click()
+    await expect(page.locator('[data-lock-refused="studio.locks.refused.already"]')).toBeVisible()
+    await expect(page.locator('[data-lock-reason]')).toHaveValue('Mine')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-lock-card="locked"]')).toContainText('The one that was faster', SOON)
+    // Both unlock it: it ends once, and neither page is wrong
+    for (const one of [page, theirs]) await one.locator('[data-lock-card="locked"] [data-lock-unlock]').click()
+    await Promise.all([page, theirs].map((one) => dialog(one, 'studio-unlock').getByRole('button', { name: en('studio.locks.unlock.button') }).click()))
+    for (const one of [page, theirs]) await expect(one.locator('[data-lock-card="open"]')).toBeVisible(SOON)
+    for (const one of [page, theirs]) await expect(one.locator('[data-locks-ended="1"]')).toBeAttached()
+  })
+})
+
+test('whoever only looks reads who locked it and why, and changes nothing, also not through the service', async ({ page, org, addMember, browser }) => {
+  await addMember(org, VIEWER, 'viewer')
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  await lock(page.request, org, project)
+  await lock(page.request, org, project, { path: REFUND, reason: 'Finance checks the steps' })
+  await as(browser, VIEWER, async (theirs) => {
+    await openMembers(theirs, org, project)
+    await expect(locks(theirs, 2)).toContainText(AUDIT)
+    await expect(locks(theirs, 2)).toContainText('Finance checks the steps')
+    await expect(theirs.locator('[data-locks]').getByRole('button')).toHaveCount(0)
+    await theirs.goto(projectPath(org, project))
+    await expect(banner(theirs)).toContainText(AUDIT)
+    await expect(banner(theirs).getByRole('button')).toHaveCount(0)
+    await shot(theirs, 'looks')
+    const lockId = (await platformClient(theirs.request).call('studio.locks.list', { params: { orgId: org.id, projectId: project.id } })).open[0]!.id
+    const params = { orgId: org.id, projectId: project.id }
+    for (const call of [
+      () => lock(theirs.request, org, project, { path: 'policies/' }), () => platformClient(theirs.request).call('studio.locks.unlock', { params: { ...params, lockId } }),
+      () => platformClient(theirs.request).call('studio.locks.ask', { params: { ...params, lockId }, body: { words: '' } }),
+    ]) expect(await call().then(() => 'done', ({ code }: { code: string }) => code)).toBe('forbidden')
+  })
+})
+
+test('whoever locked it has left: the page says that nobody can unlock it, and an administrator does', async ({ page, org, addMember, browser }) => {
+  const [adam, eddie] = [await addMember(org, ADMIN, 'admin'), await addMember(org, EDITOR, 'editor')]
+  const project = await makeProject(page.request, org, 'Salaries', example('refund'))
+  // Adam manages it alone, locks it and leaves
+  await shutFor(page.request, org, project, [{ id: adam, may: 'manage' }, { id: eddie, may: 'change' }])
+  const [client, params] = [platformClient(page.request), { orgId: org.id, projectId: project.id }]
+  await as(browser, ADMIN, async (theirs) => { await lock(theirs.request, org, project, { reason: 'Until I am back' }) })
+  const own = (await client.call('studio.access.get', { params })).entries.find(({ who }) => who.name === 'Olivia Owner')!
+  await client.call('studio.access.remove', { params: { ...params, entryId: own.id } })
+  await client.call('orgs.members.remove', { params: { orgId: org.id, userId: adam } })
+  await as(browser, EDITOR, async (theirs) => {
+    await openMembers(theirs, org, project)
+    await expect(theirs.locator('[data-lock-card="locked"] [data-nobody-unlocks]')).toBeVisible()
+    await shot(theirs, 'nobody')
+    await expectAccessible(theirs)
+    await page.goto(`/o/${org.slug}/studio/access`)
+    await page.locator(`[data-shut-project="${project.id}"] [data-let-in]`).click()
+    await page.locator('[data-release-words="let-in"]').fill('Adam has left')
+    await page.getByRole('dialog').getByRole('button', { name: en('studio.access.letIn.button') }).click()
+    // To look is not enough to unlock. Who only looks takes more on the page itself
+    await expect(page.locator('[data-lock-card="locked"]')).toBeVisible()
+    await expect(page.locator('[data-lock-unlock]')).toHaveCount(0)
+    await page.locator('[data-let-in-more]').click()
+    await expect(page.locator('[data-let-in-may]')).toHaveValue('manage')
+    await expect(page.locator('[data-let-in-may] option')).toHaveCount(3)
+    await expectAccessible(page)
+    await page.locator('[data-release-words="let-in"]').fill('Somebody has to unlock it')
+    await page.getByRole('dialog').getByRole('button', { name: en('studio.access.letIn.buttonMore') }).click()
+    await expect(said(page)).toHaveText(en('studio.access.said.more'))
+    await expect(page.locator('[data-let-in-more]')).toHaveCount(0)
+    await page.locator('[data-lock-card="locked"] [data-lock-unlock]').click()
+    await dialog(page, 'studio-unlock').getByRole('button', { name: en('studio.locks.unlock.button') }).click()
+    await expect(page.locator('[data-lock-card="open"]')).toBeVisible()
+    await expect(theirs.locator('[data-lock-card]')).toHaveCount(0, SOON)
+  })
+})
+
+test('a lock with an end is over at its time, on every open page and without anybody', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  await openMembers(page, org, project)
+  await lock(page.request, org, project, { until: new Date(Date.now() + 15_000).toISOString() })
+  await expect(page.locator('[data-lock-card="locked"]')).toBeVisible(SOON)
+  const canvas = await page.context().newPage()
+  await canvas.goto(projectPath(org, project))
+  await expect(banner(canvas)).toBeVisible()
+  await expect(banner(canvas)).toHaveCount(0, { timeout: 30_000 })
+  await canvas.close()
+  await expect(page.locator('[data-lock-card="open"]')).toBeVisible(SOON)
+  await page.locator('[data-locks-ended="1"] summary').click()
+  await expect(page.locator('[data-lock-ended=""]')).toContainText('It ended by itself')
+  await colleagueSaves(page, org, project, 1, [{ ...LETTERS, content: `${LETTERS.content}# After the audit\n` }])
+})
+
+test('of 1,000 files the right one is found, and as many locks as there can be are read at once', async ({ page, org }) => {
+  test.slow()
+  const many = Array.from({ length: 1_000 }, (_, n) => ({ path: `skills/skill-${String(n).padStart(4, '0')}/SKILL.md`, content: `---\nname: skill-${n}\ndescription: Number ${n}\n---\nDo ${n}.\n` }))
+  const project = await makeProject(page.request, org, 'Many', [...example('refund'), ...many])
+  await openMembers(page, org, project)
+  await expect(page.locator('[data-no-parts]')).toBeVisible()
+  await page.locator('[data-lock-another]').click()
+  const form = dialog(page, 'studio-lock')
+  await expect(form.locator('[data-lock-parts="100"]')).toBeVisible()
+  await page.locator('[data-lock-send]').click()
+  await expect(form.locator('[data-lock-part-missing]')).toBeVisible()
+  await form.locator('[data-lock-find]').fill('nothing like it')
+  await expect(form.locator('[data-lock-found="0"]')).toHaveText(en('studio.locks.new.foundNone'))
+  await form.locator('[data-lock-find]').fill('0777')
+  await expect(form.locator('[data-lock-found="2"]')).toBeAttached()
+  await expectAccessible(page)
+  await form.locator('[data-lock-part="skills/skill-0777/"]').check()
+  await page.locator('[data-lock-reason]').fill('Checked by hand')
+  await page.locator('[data-lock-send]').click()
+  await expect(locks(page, 1)).toContainText('skills/skill-0777/')
+  // the folder is taken, its file is not
+  await page.locator('[data-lock-another]').click()
+  await form.locator('[data-lock-find]').fill('0777')
+  await expect(form.locator('[data-lock-part="skills/skill-0777/"]')).toBeDisabled()
+  await expect(form.locator('[data-lock-part="skills/skill-0777/SKILL.md"]')).toBeEnabled()
+  await page.keyboard.press('Escape')
+
+  for (let n = 1; n < 50; n++) await lock(page.request, org, project, { path: many[n]!.path, reason: `Number ${n}` })
+  const took: number[] = []
+  for (let look = 0; look < 5; look++) {
+    const from = performance.now()
+    await page.goto(membersPath(org, project))
+    await expect(locks(page, 50)).toBeVisible()
+    took.push(performance.now() - from)
+  }
+  test.info().annotations.push({ type: 'opening the page with 1,000 files and 50 locks', description: `${took.map(Math.round).join(', ')} ms` })
+  await expect(page.locator('[data-locks-full]')).toBeVisible()
+  await expect(page.locator('[data-lock-another]')).toHaveCount(0)
+  await expectAccessible(page)
+  await page.goto(projectPath(org, project))
+  await expect(banner(page)).toContainText('50')
+})
+
+test('words of any kind fit at every width, and what somebody typed is shown as text', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  await addMember(org, EDITOR, 'editor')
+  const long = `Prüfung der größeren Beträge 🧾💶 <b>fett</b> مشروع الرواتب ${'Überprüfungsverantwortlichkeit'.repeat(6)}`.slice(0, 200)
+  // The longest name that a file can have
+  const path = `policies/${'verylong'.repeat(8)}.cedar`
+  const project = await makeProject(page.request, org, long, [...example('refund'), { path, content: '// Nothing yet\n' }])
+  await lock(page.request, org, project, { reason: long, until: new Date(Date.now() + 86_400_000).toISOString() })
+  await lock(page.request, org, project, { path, reason: long })
+  const { open } = await platformClient(page.request).call('studio.locks.list', { params: { orgId: org.id, projectId: project.id } })
+  await as(browser, EDITOR, async (theirs) => {
+    for (const { id } of open) await platformClient(theirs.request).call('studio.locks.ask', { params: { orgId: org.id, projectId: project.id, lockId: id }, body: { words: long } })
+  })
+  const places = [[membersPath(org, project), locks(page, 2)], [projectPath(org, project), banner(page)], [`${projectPath(org, project)}/versions`, page.locator('[data-version-locks]')]] as const
+  for (const [address, ready] of places) {
+    await page.goto(address)
+    // 1280 pixels at 200 % are 640
+    for (const width of [1440, 1280, 640, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect(ready).toBeVisible()
+      await expect(ready).toContainText('<b>fett</b> مشروع الرواتب')
+      await expectNoSidewaysScroll(page, `${address} at ${width}`)
+      if (width !== 1280) await shot(page, `${address.split('/').at(-1)!.slice(0, 8)}-${width}`)
+    }
+    await expectNoSeriousViolations(page)
+  }
+  await page.goto(membersPath(org, project))
+  for (const selector of ['[data-lock-card="locked"] [data-lock-unlock]', '[data-lock-another]']) {
+    await page.locator(selector).click()
+    await expectNoSidewaysScroll(page, `the dialog of ${selector} at 320`)
+    await expect(page.getByRole('dialog').getByRole('button').last()).toBeInViewport()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.locator(selector)).toBeFocused()
+  }
+})
+
+test('locking with slow answers, errors and a lost line: it is said, it happens once, and what was typed stays', async ({ page, org, addMember, browser, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/ERR_FAILED|status of (?:401|500)/)
+  await addMember(org, EDITOR, 'editor')
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  const [own, anywhere] = [/\/locks$/, /\/locks(\/.*)?$/]
+  await page.route(own, async (route) => { await new Promise((resolve) => setTimeout(resolve, 5_000)); await route.continue().catch(() => {}) })
+  await page.goto(membersPath(org, project))
+  await expect(page.locator('[data-locks=""]').getByText(en('studio.locks.loading'))).toBeAttached()
+  await expect(locks(page, 0)).toBeVisible({ timeout: 12_000 })
+  await page.unroute(own)
+  await page.route(own, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'a word of the service', requestId: 'r-1' } } }))
+  await page.reload()
+  const retry = page.locator('[data-locks=""]').getByRole('button', { name: en('common.retry') })
+  await expect(retry).toBeVisible()
+  await expect(page.locator('main')).not.toContainText('a word of the service')
+  await page.unroute(own)
+  await retry.click()
+  await expect(locks(page, 0)).toBeVisible()
+
+  await page.locator('[data-lock-project]').click()
+  await page.locator('[data-lock-reason]').fill(AUDIT)
+  await page.route(own, (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()))
+  await page.locator('[data-lock-send]').click()
+  await expect(dialog(page, 'studio-lock').getByText(en('cloud.common.offline'))).toBeVisible()
+  await expect(page.locator('[data-lock-reason]')).toHaveValue(AUDIT)
+  await page.unroute(own)
+  // The answer gets lost, and the second press is the same lock
+  let lost = 0
+  await page.route(own, async (route) => {
+    if (route.request().method() !== 'POST' || lost++ > 0) return route.continue()
+    await route.fetch()
+    await route.abort()
+  })
+  await page.locator('[data-lock-send]').click()
+  await expect.poll(() => lost).toBeGreaterThan(0)
+  await expect(async () => {
+    if (await dialog(page, 'studio-lock').isVisible()) await page.locator('[data-lock-send]').click({ timeout: 500 })
+    await expect(locks(page, 1)).toBeVisible({ timeout: 1_000 })
+  }).toPass()
+  await page.unroute(own)
+  const { open, ended } = await platformClient(page.request).call('studio.locks.list', { params: { orgId: org.id, projectId: project.id } })
+  expect([open.length, ended.length]).toEqual([1, 0])
+
+  // Back, Forward and a second tab show the same
+  await page.goto(projectPath(org, project))
+  await page.goBack()
+  await expect(locks(page, 1)).toBeVisible()
+  const tab = await page.context().newPage()
+  await openMembers(tab, org, project)
+  await tab.locator('[data-lock-card="locked"] [data-lock-unlock]').click()
+  await dialog(tab, 'studio-unlock').getByRole('button', { name: en('studio.locks.unlock.button') }).dblclick()
+  await expect(locks(tab, 0)).toBeVisible()
+  await tab.close()
+  await expect(locks(page, 0)).toBeVisible(SOON)
+
+  // The sign-in ends while a reason and the words of an ask are written
+  await lock(page.request, org, project)
+  await as(browser, EDITOR, async (theirs) => {
+    await theirs.goto(projectPath(org, project))
+    await banner(theirs).locator('[data-lock-ask]').click()
+    await theirs.locator('[data-ask-words]').fill('The limit is wrong')
+    await theirs.route(anywhere, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'no', requestId: 'r-2' } } }) : route.continue()))
+    await theirs.locator('[data-ask-send]').click()
+    await expect(dialog(theirs, 'studio-ask-to-unlock').locator('[data-lock-refused]')).toBeVisible()
+    await theirs.unroute(anywhere)
+    await theirs.context().clearCookies()
+    await theirs.locator('[data-ask-send]').click()
+    await expect(theirs).toHaveURL(/\/sign-in/)
+    await signInAs(theirs, EDITOR, projectPath(org, project), { fresh: true })
+    await theirs.goto(projectPath(org, project))
+    await banner(theirs).locator('[data-lock-ask]').click()
+    await expect(theirs.locator('[data-ask-words]')).toHaveValue('The limit is wrong')
+    await theirs.locator('[data-ask-words]').press('Enter')
+    await expect(banner(theirs)).toContainText(en('studio.locks.said.asked'))
+  })
+})
+
+test('locking, asking and unlocking with the keyboard alone', async ({ page, org, addMember, browser }) => {
+  await addMember(org, EDITOR, 'editor')
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openMembers(page, org, project)
+  const hands = new Hands(page, false)
+  await hands.press(page.locator('[data-lock-project]'))
+  // Escape closes what was opened last, and the focus is where it was
+  await expect(dialog(page, 'studio-lock')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-lock-project]')).toBeFocused()
+  await hands.press(page.locator('[data-lock-another]'))
+  await hands.write(page.locator('[data-lock-find]'), 'policies')
+  await hands.reach(page.locator('[data-lock-part]').first())
+  await page.keyboard.press('Space')
+  await hands.write(page.locator('[data-lock-reason]'), 'Only finance changes these')
+  await page.keyboard.press('Enter')
+  await expect(locks(page, 1)).toBeVisible()
+  await expect(dialog(page, 'studio-lock')).toHaveCount(0)
+  await as(browser, EDITOR, async (theirs) => {
+    await openMembers(theirs, org, project)
+    const hands = new Hands(theirs, false)
+    // an editor of a project that is open to everybody approves its releases too, so Eddie may also unlock
+    await hands.press(theirs.locator('[data-lock] [data-lock-ask]'))
+    await expect(theirs.locator('[data-ask-words]')).toBeFocused()
+    await theirs.keyboard.type('One more rule')
+    await theirs.keyboard.press('Enter')
+    await expect(theirs.locator('[data-lock] [data-lock-asked]')).toBeVisible()
+  })
+  await expect(page.locator('[data-lock-asks="1"]')).toBeVisible(SOON)
+  await hands.press(page.locator('[data-lock] [data-lock-unlock]'))
+  await hands.press(dialog(page, 'studio-unlock').getByRole('button', { name: en('studio.locks.unlock.button') }))
+  await expect(locks(page, 0)).toBeVisible()
+  await expect(dialog(page, 'studio-unlock')).toHaveCount(0)
+  // the button that opened it is gone: the focus is at its place in the list, not at the top of the page
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-locks]') !== null)).toBe(true)
 })

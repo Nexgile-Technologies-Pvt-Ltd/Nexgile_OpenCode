@@ -8,6 +8,7 @@
  */
 import { formShape, type FormField } from '@nexgile/agent-spec/schema'
 import type { AgentEntry } from './agent.ts'
+import { askingOf, type MailSpec, type OutsideSpec, type QuestionMailWords } from './asks.ts'
 import { dataOf, objectOf, type DecimalText, type Day, type Described, type Duration, type Fields, type FieldSpec, type OptionalNames, type Shape } from './data.ts'
 import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
 import { conditionText, describing, expressionText, itemsOf, passedOn, root, runRoot, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type ListExpr, type ObjectExpr, type RunExpr, type UnknownExpr, type ValueFor } from './expr.ts'
@@ -15,11 +16,11 @@ import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 
 export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'deadline', 'budget', 'onFailure', 'decidesAbout'] as const
-export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'input'] as const
+export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input'] as const
 /** What every step can say beside what it does. */
 export const STEP_OPTIONS = ['title', 'description', 'after', 'when', 'onFailure', 'retry', 'timeout'] as const
 export const STEP_FIELDS = {
-  ask: ['to', 'question', 'form', 'deadline', 'standIn', 'giveUp'],
+  ask: ['to', 'question', 'form', 'deadline', 'standIn', 'giveUp', 'mail', 'outside'],
   choose: ['branches', 'otherwise'],
   branch: ['title', 'when', 'steps'],
   parallel: ['branches', 'atOnce'],
@@ -44,6 +45,24 @@ type Trigger =
     }
   | { id: string; title?: string; kind: 'api'; caseKey?: string; limit?: { atOnce?: number; perHour?: number } }
   | { id: string; title?: string; kind: 'event'; /** How the sender shows who it is. */ proof: 'signature' | 'access_key'; caseKey?: string; limit?: { atOnce?: number; perHour?: number } }
+  | {
+      id: string
+      title?: string
+      /** Something has happened at a system of the catalogue of ready connections. */
+      kind: 'app'
+      /** The connection, as the package calls it. */
+      connection: string
+      /** What has to happen, by its id in the catalogue: "task-finished". */
+      start: string
+      /** The version of it with which the package was tested. */
+      version: string
+      /** What is chosen there, as fixed values: only this project. */
+      with?: { readonly [name: string]: Sent }
+      /** The input of the run, made of what has happened. A field of the input with the same name there goes in by itself. */
+      input?: { readonly [name: string]: Sent } | ((given: { output: UnknownExpr }) => { readonly [name: string]: Sent })
+      caseKey?: string
+      limit?: { atOnce?: number; perHour?: number }
+    }
   | {
       id: string
       title?: string
@@ -146,12 +165,13 @@ export interface StepBuilder<I extends Shape = Shape> {
    */
   action<AI extends Shape, AO extends Shape>(id: string, action: Ref<ActionEntry<AI, AO>>, input: With<AI>, options?: WorkOptions<I>): Step<ObjectExpr<AO>>
   /**
-   * Asks a person. The answers are the output of the step, each under the id of its field.
+   * Asks a person. The answers are the output of the step, each under the id of its field. "mail" holds the words of the email, and
+   * "outside" people outside the company who may answer.
    *
    * @example
    * const answer = w.ask('ask-finance', { to: role('finance-lead'), question: `What happens with ${facts.output.invoiceId}?`, form: [{ id: 'note', label: 'What now?', kind: 'text', required: true }], deadline: '48h' })
    */
-  ask(id: string, question: { to: Role; question: string | AnyExpr; form: readonly FormFieldSpec[]; deadline: Duration; standIn?: Role; giveUp?: Duration } & StepOptions<I>): Step
+  ask(id: string, question: { to: Role; question: string | AnyExpr; form: readonly FormFieldSpec[]; deadline: Duration; standIn?: Role; giveUp?: Duration; mail?: MailSpec<QuestionMailWords>; outside?: OutsideSpec } & StepOptions<I>): Step
   /**
    * Decides which way the case goes, with one condition: "yes" when it is true, "no" when it is not.
    * What the function of a branch gives back is there afterwards under the name of the branch: so the code after it can use a step of a branch.
@@ -322,10 +342,15 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
 function triggerOf(trigger: Trigger, index: number): unknown {
   if (!isGroup(trigger)) throw new DescriptionError(`triggers[${index}] says what starts the workflow: { id: 'by-hand', kind: 'manual' }.`)
   only(trigger, 'A trigger', TRIGGER_FIELDS)
-  const { id, title, kind, openTo, caseKey, limit, proof, cron, timeZone, whenMissed, input } = trigger as Record<string, unknown>
+  const { id, title, kind, openTo, caseKey, limit, proof, cron, timeZone, whenMissed, connection, start, version, with: chosen, input: given } = trigger as Record<string, unknown>
   if (limit !== undefined) only(limit as object, 'The limit of a trigger', ['atOnce', 'perHour'])
   const { atOnce, perHour } = (limit ?? {}) as { atOnce?: number; perHour?: number }
-  return said({ id, title, kind, open_to: openTo, case_key: caseKey, limit: limit === undefined ? undefined : said({ at_once: atOnce, per_hour: perHour }), proof, cron, time_zone: timeZone, when_missed: whenMissed, input: input === undefined ? undefined : passedOn(input, `triggers[${index}].input`) })
+  const where = `triggers[${index}].input`
+  const input = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ output: root('output', undefined, 'what has happened') }), (value) => passedOn(value, where)) : given
+  return said({
+    id, title, kind, open_to: openTo, case_key: caseKey, limit: limit === undefined ? undefined : said({ at_once: atOnce, per_hour: perHour }), proof, cron, time_zone: timeZone, when_missed: whenMissed,
+    connection, start, version, with: chosen === undefined ? undefined : passedOn(chosen, `triggers[${index}].with`), input: input === undefined ? undefined : passedOn(input, where),
+  })
 }
 
 type Path = (string | number)[]
@@ -459,7 +484,7 @@ class Builder {
   ask(id: string, question: Record<string, unknown> & StepOptions) {
     if (!isGroup(question)) throw new DescriptionError(`The step "${id}" asks a person: { to: role('finance-lead'), question: '…', form: [{ id: 'note', label: 'What now?', kind: 'text' }], deadline: '48h' }.`)
     needs(question, 'to', 'question', 'form', 'deadline')
-    const { to, question: words, form, deadline, standIn, giveUp, ...options } = question
+    const { to, question: words, form, deadline, standIn, giveUp, mail, outside, ...options } = question
     if (!Array.isArray(form)) throw new DescriptionError(`"form" of the step "${id}" is a list of fields: [{ id: 'note', label: 'What now?', kind: 'text' }].`)
     const fields = form.map((field: Record<string, unknown>, index) => {
       if (!isGroup(field)) throw new DescriptionError(`form[${index}] of the step "${id}" is a field: { id: 'note', label: 'What now?', kind: 'text' }.`)
@@ -467,7 +492,7 @@ class Builder {
       const { maxLength, maxBytes, options: choices, ...rest } = field
       return said({ ...rest, options: Array.isArray(choices) ? choices.map((choice) => ({ ...choice })) : choices, max_length: maxLength, max_bytes: maxBytes })
     })
-    return this.add(id, 'ask', options, () => said({ to, question: templateText(words, `"question" of the step "${id}"`), form: fields, deadline, stand_in: standIn, give_up: giveUp }), () => {
+    return this.add(id, 'ask', options, () => said({ to, question: templateText(words, `"question" of the step "${id}"`), form: fields, deadline, stand_in: standIn, give_up: giveUp, ...askingOf({ mail, outside }, true) }), () => {
       let shape: unknown
       try {
         shape = formShape(fields as unknown as FormField[])

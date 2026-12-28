@@ -2,10 +2,10 @@
  * What was said in a conversation (CHT-1), for whoever has to find or to give out what the Runtime holds of a person. It stands in no event: the
  * record of a run names the message by its digest.
  */
-import type { AnswerSource } from '../agent-step/index.ts'
+import type { AnswerSource, ChatSummary } from '../agent-step/index.ts'
 import { shownOf } from '../conversations/shown.ts'
 import { TalkTexts } from '../conversations/texts.ts'
-import { getTurnOfRun, listTalkEvents, type Store } from '../store/index.ts'
+import { getTurnOfRun, listSummariesOfRun, listTalkEvents, type Store } from '../store/index.ts'
 
 export interface SpokenMessage {
   by: 'person' | 'agent'
@@ -44,4 +44,22 @@ export async function spokenIn(store: Pick<Store, 'inArea' | 'objects'>, place: 
     messages.push({ by: 'agent', at: found.events.at(-1)?.at ?? stoppedAt ?? saidAt, text: caseKey ? read.text : null, sources: read.sources })
   }
   return { conversationId, personId, number, messages, title: isFirst ? await texts.openTitle(place, caseKey, title) : null }
+}
+
+/** A summary of older messages (CHT-5), as a model has written it for the answer of this run, or as the person has corrected that one. */
+export interface KeptSummary {
+  conversationId: string
+  personId: string
+  number: number
+  upTo: number
+  by: 'agent' | 'person'
+  at: Date
+  /** Null: its key is lost. */
+  holds: ChatSummary | null
+}
+
+export async function summariesIn(store: Pick<Store, 'inArea' | 'objects'>, place: { areaId: string; runId: string }, caseKey: Uint8Array | null): Promise<KeptSummary[]> {
+  const rows = await store.inArea(place.areaId, (tx) => listSummariesOfRun(tx, place.runId), 'record.summaries')
+  const texts = new TalkTexts(store.objects)
+  return Promise.all(rows.map(async ({ conversationId, personId, number, upTo, by, madeAt, body }) => ({ conversationId, personId, number, upTo, by, at: madeAt, holds: await texts.openSummary(place, caseKey, body) })))
 }

@@ -66,8 +66,10 @@ const shown = async (id: string, orgId = A, who: Person = c.members.A.viewer) =>
 const refusal = (sent: { status: number; body: any }) => [sent.status, sent.body?.error?.code, sent.body?.error?.details?.reason ?? null]
 
 const FILES = [{ path: 'agents/reader.yaml', content: 'id: reader\ntitle: Reader 🧾\n' }]
+/** What people write on the picture, which no Runtime gets. */
+const NOTE = { path: 'notes/who-pays.yaml', content: 'id: who-pays\ntext: Who pays?\nat: { workflow: refund, x: 10, y: 10 }\nby: Olivia Owner\non: 2026-12-28\n' }
 async function project(orgId = A, who: Person = c.members.A.editor): Promise<string> {
-  const res = await w.call(who, 'POST', `/api/v1/orgs/${orgId}/studio/projects`, { title: 'Refunds', files: FILES })
+  const res = await w.call(who, 'POST', `/api/v1/orgs/${orgId}/studio/projects`, { title: 'Refunds', files: [...FILES, NOTE] })
   expect(res.status).toBe(201)
   return res.body.id
 }

@@ -13,14 +13,14 @@ from __future__ import annotations
 import builtins
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TypeAlias
+from typing import Literal, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.part import Amount, amount_text, written
 
 __all__ = [
-    "Fields", "Group", "Shape", "boolean", "choice", "date", "decimal", "email", "field", "file", "integer", "list", "moment", "object", "text", "time", "uri",
+    "Fields", "Group", "Shape", "boolean", "choice", "date", "decimal", "email", "field", "file", "integer", "list", "moment", "object", "openapi", "sql", "text", "time", "uri",
 ]  # fmt: skip
 
 
@@ -145,6 +145,35 @@ def uri(
 ) -> Shape:
     """An address on the web."""
     return _shape("string", optional, title, description, nullable, format="uri", maxLength=max)
+
+
+def sql(
+    database: Literal["postgres", "sqlserver", "mysql", "mariadb", "oracle"],
+    *,
+    max: int | None = None,
+    optional: bool = False,
+    nullable: bool | None = None,
+    title: str | None = None,
+    description: str | None = None,
+) -> Shape:
+    """SQL for one kind of database: ``data.sql("postgres", max=4000)``.
+
+    An agent whose answer the database could not read hears what is wrong with it, and answers again. Nothing runs the SQL, and whether its
+    tables exist nobody looks up.
+    """
+    return _shape("string", optional, title, description, nullable, format="sql", database=database, maxLength=max)
+
+
+def openapi(
+    *,
+    max: int | None = None,
+    optional: bool = False,
+    nullable: bool | None = None,
+    title: str | None = None,
+    description: str | None = None,
+) -> Shape:
+    """An OpenAPI document (3.0, 3.1 or 3.2) as YAML or JSON. An agent whose document is wrong hears where, and answers again."""
+    return _shape("string", optional, title, description, nullable, format="openapi", maxLength=max)
 
 
 def file(

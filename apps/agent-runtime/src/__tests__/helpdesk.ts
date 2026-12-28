@@ -148,7 +148,7 @@ export async function helpdeskWithoutSystems(program: Program, change: Parameter
 export async function quietConversation(program: Program, person: string, opensTo: string): Promise<string> {
   const { store, releases, content, settings, clock } = program.runtime
   const talks = new Conversations({
-    store, releases, content, keys: settings.encryptionKeys, clock, settingsOf: () => ({ releaseDays: 30, recordDays: null, shownToPeople: [] }), onReady: () => {}, onWaits: () => {}, cancel: async () => false, goOn: async () => 'not_failed',
+    store, releases, content, keys: settings.encryptionKeys, clock, settingsOf: () => ({ releaseDays: 30, recordDays: null, messageDays: null, summaryDays: null, shownToPeople: [] }), onReady: () => {}, onWaits: () => {}, cancel: async () => false, goOn: async () => 'not_failed',
   })
   const taken = await talks.begin({ areaId: 'finance', person: { id: person, roles: [opensTo] }, ...HELPER, text: 'Is INV-1 paid?' })
   if (taken.kind === 'refused') throw new Error(taken.message)

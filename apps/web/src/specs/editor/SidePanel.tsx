@@ -107,7 +107,7 @@ export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onRevea
     if (!request || request.seq <= seen.current) return
     seen.current = request.seq
     setChosen(request.id)
-    onReveal?.(request.isByLink ? 'link' : 'person')
+    onReveal?.(request.isByLink ? 'link' : request.isQuiet ? 'mark' : 'person')
     if (request.isQuiet) return
     let stop: (() => void) | undefined
     const reveal = () => {

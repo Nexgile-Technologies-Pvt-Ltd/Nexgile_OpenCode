@@ -3,6 +3,7 @@ import type { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
+import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { AreaAccess, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
@@ -22,13 +23,14 @@ import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
-import type { EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
+import type { AppAsker, AppEventDoor, EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { FileDesk } from './files-part.ts'
 import type { EventStreams } from './http/event-streams.ts'
+import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -76,6 +78,8 @@ export interface Runtime {
   /** What a run asks people for, and what they decide and answer. */
   readonly approvals: PostgresApprovals
   readonly questions: PostgresQuestions
+  /** People outside the company who answer: their page, and what the areas allow. */
+  readonly outside: Outside
   /** Looks at every text before it goes on, with the rules of its area. */
   readonly content: ContentChecks
   readonly meanings: MeaningFinder
@@ -100,6 +104,10 @@ export interface Runtime {
   readonly starts: Starts
   /** Where events of other systems show who sent them, and start runs. */
   readonly eventDoor: EventDoor
+  /** What happens in the ready connections and starts runs: who asks, where events come in, and whether they could be proven. */
+  readonly appAsker: AppAsker
+  readonly appEventDoor: AppEventDoor
+  readonly appEvents: AppEvents
   /** What reaches the runs of workflows from outside: events, and the end by a person. */
   readonly workflows: Workflows
   /** Where runs and action workers meet: the programs of the customer that run own functions. */

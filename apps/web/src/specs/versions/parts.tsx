@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next'
 import type { DocumentVersionSummary } from '@nexgile/platform-client'
 import { formatDate, formatShortDateTime } from '../../settings/format'
 import { ShellLink } from '../components/parts'
-import { askPath } from '../paths'
+import { useNewScreens } from '../hooks/useNewScreens'
+import { askPath, skillProposalPath } from '../paths'
 import { authorNames, initialsOf, KIND_KEYS, versionSourceBadges, versionTitle } from './history-model'
 
 /** "14:05" in the person's language and time zone. */
@@ -56,15 +57,22 @@ export function SourceBadges({ sources }: { sources: readonly string[] }) {
 /**
  * AGT-2.4: the reader's own Ask the agent chats whose suggestions the version took in, each opening on the project's
  * Agent page ("Open the chat", or "Chat 1", "Chat 2" for several). Nobody else's chats are named (the API leaves them
- * out).
+ * out). LRN-5: the proposal of **Improve our skills** that a version of a skill was made or taken back with, on the new screens.
  */
-export function VersionChats({ version, orgSlug, projectKey }: { version: Pick<DocumentVersionSummary, 'agentChats'>; orgSlug: string; projectKey: string }) {
+export function VersionChats({ version, orgSlug, projectKey }: { version: Pick<DocumentVersionSummary, 'agentChats' | 'skillProposalId'>; orgSlug: string; projectKey: string }) {
   const { t } = useTranslation()
+  const isNew = useNewScreens()
   const chats = version.agentChats ?? []
-  if (chats.length === 0) return null
+  const proposal = isNew ? version.skillProposalId : undefined
+  if (chats.length === 0 && !proposal) return null
   const one = chats.length === 1
   return (
     <>
+      {proposal && (
+        <ShellLink href={skillProposalPath(orgSlug, projectKey, proposal)} className="text-label-sm underline underline-offset-2" data-history-proposal={proposal}>
+          {t('specs.versions.proposal')}
+        </ShellLink>
+      )}
       {chats.map((id, i) => (
         <ShellLink
           key={id}

@@ -88,6 +88,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'code_sorts.created_by',
     'old_systems.created_by',
     'code_sort_pieces.decided_by',
+    'rule_verdicts.decided_by',
     'fork_comparisons.created_by',
     'project_forks.created_by',
     'feature_rules.confirmed_by',
@@ -411,6 +412,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   [ACCOUNT]: [
     'api_tokens.created_by',
     'api_tokens.user_id',
+    'ended_api_tokens.user_id',
     'data_exports.owner_user_id',
     'email_outbox.user_id',
     'git_install_attempts.user_id',

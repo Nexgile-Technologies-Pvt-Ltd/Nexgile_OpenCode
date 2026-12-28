@@ -39,7 +39,7 @@ interface Scan {
 export const SCANS: readonly Scan[] = [
   {
     kind: 'document',
-    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'requirement_source_shared', 'spec_past_versions', 'feature_rules', 'feature_retirements', 'feature_retirement_work', 'rule_checks', 'rule_check_answers', 'feature_recheck_items', 'fork_comparison_items', 'feature_comparison_rows', 'design_standard_exceptions', 'requirement_scope', 'project_goals', 'goal_changes', 'requirement_goals', 'document_mark_removals'],
+    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'requirement_source_shared', 'spec_past_versions', 'feature_rules', 'feature_retirements', 'feature_retirement_work', 'rule_checks', 'rule_check_answers', 'rule_verdicts', 'feature_recheck_items', 'fork_comparison_items', 'feature_comparison_rows', 'design_standard_exceptions', 'requirement_scope', 'project_goals', 'goal_changes', 'requirement_goals', 'document_mark_removals'],
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.documents')<ScanRow>`
       select d.id::text as id, d.id::text as object, d.project_id as "projectId", d.id as "documentId", jsonb_build_array(d.title, d.markdown,
@@ -49,6 +49,7 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(p.quote, p.meaning)) from spec_past_versions p where p.org_id = d.org_id and p.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(c.wording, c.right_text, c.proposal_text, c.proposal_why, (select jsonb_agg(jsonb_build_array(a.wording, a.right_text)) from rule_check_answers a where a.org_id = c.org_id and a.check_id = c.id)))
           from rule_checks c where c.org_id = d.org_id and c.document_id = d.id),
+        (select jsonb_agg(jsonb_build_array(v.rule_text, v.under, v.versions, v.needs)) from rule_verdicts v where v.org_id = d.org_id and v.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(i.findings, i.unsaid)) from feature_recheck_items i where i.org_id = d.org_id and i.document_id = d.id),
         (select jsonb_agg(i.findings) from fork_comparison_items i where i.org_id = d.org_id and i.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(o.about, o.note)) from feature_comparison_features m join feature_comparison_rows o on o.org_id = m.org_id and o.comparison_id = m.comparison_id
@@ -107,6 +108,8 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(to_jsonb(m) - '{id,org_id,chat_id,role,status,model,created_at,finished_at,queued_at}'::text[]) from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id),
         (select jsonb_agg(jsonb_build_array(h.title, h.result)) from spec_agent_chat_helpers h join spec_agent_chat_messages m on m.org_id = h.org_id and m.id = h.message_id where m.org_id = c.org_id and m.chat_id = c.id),
         (select jsonb_agg(a.text) from spec_agent_chat_attachments a where a.org_id = c.org_id and a.chat_id = c.id),
+        (select jsonb_agg(jsonb_build_array(v.rule_text, v.under, v.versions, v.needs)) from spec_agent_chat_messages m join recovery_documents r on r.org_id = m.org_id and r.message_id = m.id
+          join rule_verdicts v on v.org_id = r.org_id and v.recovery_document_id = r.id where m.org_id = c.org_id and m.chat_id = c.id),
         (select jsonb_agg(jsonb_build_array(p.arguments, p.reason, p.result, p.note)) from automation_pending_calls p where p.org_id = c.org_id and p.chat_id = c.id)) as text
       from spec_agent_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },

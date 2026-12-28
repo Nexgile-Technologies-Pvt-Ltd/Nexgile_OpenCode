@@ -84,6 +84,8 @@ export async function makeCertificates(names = 'DNS:localhost,IP:127.0.0.1'): Pr
 /** The administrator of the server, for what a test prepares and looks at. One statement after the other. */
 export interface Admin {
   run(text: string, values?: Array<string | number | null>): Promise<Array<Record<string, unknown>>>
+  /** Has the server read a statement, and runs nothing. Fails with its error. */
+  prepare(text: string): Promise<void>
   close(): Promise<void>
 }
 
@@ -100,6 +102,7 @@ export async function openAdmin(system: TestSystem, { host, port, user, password
         last = next.catch(() => {})
         return next
       },
+      prepare: async (text) => void (await connection.getStatementInfo(text)),
       close: () => connection.close(),
     }
   }
@@ -111,6 +114,7 @@ export async function openAdmin(system: TestSystem, { host, port, user, password
       const [rows] = values ? await connection.execute(text, values) : await connection.query(text)
       return Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : []
     },
+    prepare: async (text) => (await connection.prepare(text)).close(),
     close: async () => { connection.destroy() },
   }
 }

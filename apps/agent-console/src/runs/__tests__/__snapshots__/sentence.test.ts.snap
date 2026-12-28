@@ -136,6 +136,33 @@ exports[`every event has a sentence in every language en 1`] = `
     Result: texts Ada Example 3.1, Ada Example 4.2"
 ,
   
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read summary 2, which was made for this answer.
+    (plain)
+    Digest of the summary: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read summary 2. The person has corrected the summary.
+    (plain)
+    Digest of the summary: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read a summary that was made for this answer alone, because the person corrected the one before at the same moment.
+    (plain)"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. It did not read the messages 1 to 4, because its package leaves older messages out.
+    (plain)"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. No summary could be made of the messages 1 to 4 (unavailable), so it read only the numbers and amounts in them.
+    (bad)"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read summary 2, which was made for this answer. No summary could be made of the messages 3 to 4 (answer_invalid), so it read only the numbers and amounts in them.
+    (bad)
+    Digest of the summary: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
 "memory.used: “Letter reader” kept something for later cases, as entry 3.1 of its memory.
     (plain)
     With: text Ada Example wants letters on paper."
@@ -544,6 +571,119 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"outside.asked: Somebody outside the company was asked by email and can answer until 6 Dec 2026, 10:00.
+    (waiting)
+    Address: jonas@weber.test"
+,
+  
+"outside.asked: Somebody outside the company got a new link from Eddie Editor, which is good until 6 Dec 2026, 10:00.
+    (waiting)
+    Address: jonas@weber.test"
+,
+  
+"outside.asked: Somebody outside the company was not asked, although the package wanted it.
+    (bad)
+    Reason: The case has no email address that can be used, so people here are asked."
+,
+  
+"outside.asked: Somebody outside the company was not asked, although the package wanted it.
+    (bad)
+    Reason: The same address was asked already, and one answer is enough."
+,
+  
+"outside.asked: Somebody outside the company was not asked, although the package wanted it.
+    (bad)
+    Reason: This area does not allow that people at this domain are asked. An administrator can allow it under “People outside”."
+,
+  
+"outside.asked: Somebody outside the company was not asked, although the package wanted it.
+    (bad)
+    Reason: This person works in this area. They answer here, with their account."
+,
+  
+"outside.asked: Somebody outside the company was not asked, although the package wanted it.
+    (bad)
+    Reason: No email goes out here, so nobody outside can be asked."
+,
+  
+"outside.asked: Somebody outside the company was not asked, although the package wanted it.
+    (bad)
+    Reason: A rule for the content of this area refused the words, so people here are asked."
+,
+  
+"outside.sent: Somebody outside the company: the email was sent.
+    (plain)
+    Address: jonas@weber.test
+    Subject: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Somebody outside the company: a reminder was sent.
+    (plain)
+    Address: jonas@weber.test
+    Subject: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Somebody outside the company: the email with a new link was sent.
+    (plain)
+    Address: jonas@weber.test
+    Subject: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Somebody outside the company: an email was sent that no answer is needed any more.
+    (plain)
+    Address: jonas@weber.test
+    Subject: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.sent: An email to Somebody outside the company may have been sent: the program ended while it sent it.
+    (plain)
+    Address: jonas@weber.test
+    Subject: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.opened: Somebody outside the company opened the page with the code from an email.
+    (plain)"
+,
+  
+"outside.answered: Somebody outside the company answered on the page.
+    (good)
+    Address: jonas@weber.test
+    What stood on the page: Is our offer right for you?"
+,
+  
+"outside.ended: Somebody outside the company does not have to answer any more: Eddie Editor took the question back.
+    (plain)"
+,
+  
+"outside.ended: Somebody outside the company does not have to answer any more, because somebody else did.
+    (plain)"
+,
+  
+"outside.ended: Somebody outside the company does not have to answer any more, because the run does not need it.
+    (plain)"
+,
+  
+"outside.ended: Somebody outside the company did not answer in time.
+    (plain)"
+,
+  
+"outside.ended: Somebody outside the company cannot answer any more, because too many wrong codes were typed.
+    (bad)"
+,
+  
+"outside.ended: Somebody outside the company did not get the email: it could not be delivered.
+    (bad)"
+,
+  
+"outside.ended: Somebody outside the company cannot answer any more, because this area does not allow it now.
+    (bad)"
+,
+  
 "content.checked: The check of the content hid 1 bank account.
     (plain)
     Details: in what a person or the start gave"
@@ -883,6 +1023,33 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: words letters
     Ergebnis: texts Ada Example 3.1, Ada Example 4.2"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er die Zusammenfassung 2 gelesen, die für diese Antwort gemacht wurde.
+    (plain)
+    Digest der Zusammenfassung: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er die Zusammenfassung 2 gelesen. Die Person hat die Zusammenfassung berichtigt.
+    (plain)
+    Digest der Zusammenfassung: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er eine Zusammenfassung gelesen, die nur für diese Antwort gemacht wurde, weil die Person im selben Moment die vorige berichtigt hat.
+    (plain)"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Die Nachrichten 1 bis 4 hat er nicht gelesen, weil sein Paket ältere Nachrichten weglässt.
+    (plain)"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von den Nachrichten 1 bis 4 konnte keine Zusammenfassung gemacht werden (unavailable). Er hat nur die Nummern und Beträge daraus gelesen.
+    (bad)"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er die Zusammenfassung 2 gelesen, die für diese Antwort gemacht wurde. Von den Nachrichten 3 bis 4 konnte keine Zusammenfassung gemacht werden (answer_invalid). Er hat nur die Nummern und Beträge daraus gelesen.
+    (bad)
+    Digest der Zusammenfassung: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 ,
   
 "memory.used: „Letter reader“ hat etwas für spätere Fälle behalten, als Eintrag 3.1 im eigenen Gedächtnis.
@@ -1291,6 +1458,119 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "question.answered: Die Frage wurde nicht mehr gebraucht.
     (plain)"
+,
+  
+"outside.asked: Jemand außerhalb der Firma wurde per E-Mail gefragt und kann bis 6. Dez. 2026, 10:00 antworten.
+    (waiting)
+    Adresse: jonas@weber.test"
+,
+  
+"outside.asked: Jemand außerhalb der Firma hat von Eddie Editor einen neuen Link bekommen, der bis 6. Dez. 2026, 10:00 gilt.
+    (waiting)
+    Adresse: jonas@weber.test"
+,
+  
+"outside.asked: Jemand außerhalb der Firma wurde nicht gefragt, obwohl das Paket es wollte.
+    (bad)
+    Begründung: Der Fall hat keine E-Mail-Adresse, die sich benutzen lässt. Darum werden Personen hier gefragt."
+,
+  
+"outside.asked: Jemand außerhalb der Firma wurde nicht gefragt, obwohl das Paket es wollte.
+    (bad)
+    Begründung: Dieselbe Adresse wurde schon gefragt, und eine Antwort genügt."
+,
+  
+"outside.asked: Jemand außerhalb der Firma wurde nicht gefragt, obwohl das Paket es wollte.
+    (bad)
+    Begründung: Dieser Bereich erlaubt nicht, dass Personen dieser Domain gefragt werden. Eine Person mit der Rolle Administration kann es unter „Personen außerhalb“ erlauben."
+,
+  
+"outside.asked: Jemand außerhalb der Firma wurde nicht gefragt, obwohl das Paket es wollte.
+    (bad)
+    Begründung: Diese Person arbeitet in diesem Bereich. Sie antwortet hier, mit ihrem Konto."
+,
+  
+"outside.asked: Jemand außerhalb der Firma wurde nicht gefragt, obwohl das Paket es wollte.
+    (bad)
+    Begründung: Hier geht keine E-Mail hinaus, darum kann niemand außerhalb gefragt werden."
+,
+  
+"outside.asked: Jemand außerhalb der Firma wurde nicht gefragt, obwohl das Paket es wollte.
+    (bad)
+    Begründung: Eine Regel dieses Bereichs für Inhalte hat die Worte abgelehnt. Darum werden Personen hier gefragt."
+,
+  
+"outside.sent: Jemand außerhalb der Firma: Die E-Mail wurde gesendet.
+    (plain)
+    Adresse: jonas@weber.test
+    Betreff: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Jemand außerhalb der Firma: Eine Erinnerung wurde gesendet.
+    (plain)
+    Adresse: jonas@weber.test
+    Betreff: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Jemand außerhalb der Firma: Die E-Mail mit einem neuen Link wurde gesendet.
+    (plain)
+    Adresse: jonas@weber.test
+    Betreff: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Jemand außerhalb der Firma: Eine E-Mail wurde gesendet, dass keine Antwort mehr gebraucht wird.
+    (plain)
+    Adresse: jonas@weber.test
+    Betreff: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Eine E-Mail an Jemand außerhalb der Firma wurde vielleicht gesendet: Das Programm endete, während es sie sendete.
+    (plain)
+    Adresse: jonas@weber.test
+    Betreff: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.opened: Jemand außerhalb der Firma hat die Seite mit dem Code aus einer E-Mail geöffnet.
+    (plain)"
+,
+  
+"outside.answered: Jemand außerhalb der Firma hat auf der Seite geantwortet.
+    (good)
+    Adresse: jonas@weber.test
+    Was auf der Seite stand: Is our offer right for you?"
+,
+  
+"outside.ended: Jemand außerhalb der Firma muss nicht mehr antworten: Eddie Editor hat die Frage zurückgenommen.
+    (plain)"
+,
+  
+"outside.ended: Jemand außerhalb der Firma muss nicht mehr antworten, weil jemand anderes geantwortet hat.
+    (plain)"
+,
+  
+"outside.ended: Jemand außerhalb der Firma muss nicht mehr antworten, weil der Lauf es nicht mehr braucht.
+    (plain)"
+,
+  
+"outside.ended: Jemand außerhalb der Firma hat nicht rechtzeitig geantwortet.
+    (plain)"
+,
+  
+"outside.ended: Jemand außerhalb der Firma kann nicht mehr antworten, weil zu viele falsche Codes eingegeben wurden.
+    (bad)"
+,
+  
+"outside.ended: Jemand außerhalb der Firma hat die E-Mail nicht bekommen: Sie konnte nicht zugestellt werden.
+    (bad)"
+,
+  
+"outside.ended: Jemand außerhalb der Firma kann nicht mehr antworten, weil dieser Bereich es jetzt nicht erlaubt.
+    (bad)"
 ,
   
 "content.checked: Die Prüfung des Inhalts hat 1 Bankverbindung verdeckt.

@@ -1,0 +1,58 @@
+# Studio for programs
+
+A build server, a script or a page of your own can do in Studio what you do there by hand: make a project, save a version, start its tests, read the
+report and ask for a release. It calls the same REST API as Studio itself, with an [API token](../cloud/api-tokens.md). What somebody has to answer for
+stays with people: no token approves anything.
+
+This part of Studio is behind the switch `studio.gaps.opn` ([switches of the new parts](new-parts.md)). While it is off for your organisation, no token
+reaches Studio (403 `feature_disabled`), and none can be made with a right for it.
+
+## The three rights
+
+You make the token on your account page, under **API tokens**, and choose under **Studio** what it may do. A route takes exactly one of the three:
+
+| A token may | What it opens |
+| --- | --- |
+| `studio:read` | Look: projects, versions and their files, the map, tests, tries, reports, releases, the library, the app store and the Runtimes |
+| `studio:write` | Make a project, save a version, draw a branch, start tests and tries, bring files in, write judges, shared texts and notes |
+| `studio:release` | Ask for a release, and withdraw what was asked for |
+
+The right to write does not hold the right to read: give a build server all that it needs, and nothing else.
+
+**A token never has more rights than you.** Your role in the organisation and [your right on the project](project-members.md) are asked at each request.
+A Viewer's token saves nothing, a project that you do not see is not there for it (404), and when you leave the organisation, it does nothing any more.
+
+**What it does counts as yours.** A version that your token saves is your work, so somebody else has to approve the release. That is why Studio takes only
+the token of a person: a service token belongs to nobody, cannot be made with a right for Studio (400) and is refused (403).
+
+## What only people do
+
+No right opens these routes, not even for the token of an Owner. They answer 401 with the reason `session_only`:
+
+| Only people | Why the program has to stop here |
+| --- | --- |
+| Approve, refuse, sign or take back a release, or allow an exception from the rules of its tests | A second person says yes to what works for real |
+| Approve or refuse an entry of the business map, and say how the map is reviewed | Whoever knows the business says what is right |
+| Set the key that signs releases, and say how long a test report counts | Whoever has the key can sign anything |
+| Say who sees a project and who may do what in it, and change groups | A program could give itself more |
+| Lock and unlock tests, and say that a case is right | A program could take away the test that it fails |
+| [Lock and unlock a project](project-locks.md) or a part of it. A program can ask for it | Whoever locked it has a reason, such as an audit |
+| Mark an answer, to see whether a [judge](judges.md) says the same as people do | A judge is measured against people, not against a program |
+| Accept, withdraw or delete something in the app store | Everybody builds on it |
+| Connect a Runtime or a repository, and choose a side when both were changed | It opens a way to another system |
+| Talk with the assistant, and take what it proposes | It proposes, and a person decides |
+| Say what holds for all agents of the organisation | It holds for everybody |
+
+## Limits
+
+- A token has 600 requests in a minute, and all tokens of an organisation together have 3,000. After that they answer 429 with `Retry-After`.
+- A route can have a limit of its own, as in the browser. It counts for the person: two tokens of yours are not twice as much, and a script that asks too
+  often makes you wait too. For a build server that works a lot, make an account of its own in your organisation, with the role Editor.
+
+## For whoever builds a new route
+
+Each route of Studio says in `packages/platform-client/src/schemas/studio*.ts` who may call it: `...studioRead`, `...studioWrite` or `...studioRelease`, or
+`...studioPeople('<why>')` from `studio-rights.ts`. A route without one of them fails `packages/platform-client/test/routes.test.ts`, and the server does not
+start with it. `apps/platform-api/src/studio/programs/__tests__/every-route.integration.ts` asks every route with every right, so it needs nothing new, but a
+route for people only has to be added to the list there and to the table above. A route that a program reaches takes `idempotency: 'supported'` when it makes
+something, and its handler takes the person from `actorOf(ctx)`, never from the principal, so that the record names the token.

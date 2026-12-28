@@ -66,3 +66,49 @@ How to read this:
   the models see a rule where the hand saw none, such as a session that ends after 30 minutes, the categories of a product or the order of a list. Such a
   piece costs a rule that somebody deletes.
 - One model was measured, of one vendor. The numbers of another one can be quite different: measure it before a large run.
+
+## Each rule against its code (OLD-3)
+
+`rules.json` holds 60 rules that somebody could have written from the code of `policy-demo`, by hand, each with the lines it rests on.
+15 of them are wrong on purpose: another number, a turned condition, a missing exception, the wrong side of a limit. `rules.ts` gives
+them to the agents as the product does: the code around the lines, the batches, a reader with an empty memory, another agent that writes
+a wrong one again, and at most three rounds.
+
+`rules-check.json` holds 28 rules of six other made-up systems (`bank-demo`, `payroll-demo`, `laden-demo` in German, `billing-demo`,
+`shop-demo`, `platforms-demo`: COBOL, RPG, PL/I, PL/SQL, TypeScript, ABAP, Apex), 10 of them wrong. They were written after the prompts were
+finished, and **nothing was tuned on them**.
+
+```sh
+cd apps/platform-api
+ANTHROPIC_API_KEY=... bun bench/old-systems/rules.ts --model <model> --prices <in>,<out> [--rules rules-check.json] [--show]
+```
+
+The targets are 13 of the 15 found by the first reader, at most 3 of the 45 right ones called wrong, and 95 % that agree in the end.
+
+### Measured on 2026-12-28
+
+| | `rules.json`, `deepseek-flash` | `rules-check.json`, `deepseek-flash` | `rules-check.json`, `deepseek-v4-pro` |
+|---|---|---|---|
+| Rules, wrong on purpose | 60, 15 | 28, 10 | 28, 10 |
+| **Wrong ones found by the first reader** | **15 of 15** | **9 of 10** | **9 of 10** |
+| **Right ones called wrong or not whole** | **2 of 45** | **1 of 18** | **1 of 18** |
+| **Agree with the code in the end** | **60 of 60** | **28 of 28** | **28 of 28** |
+| For a person | 0 | 0 | 0 |
+| Tokens in, out | 87,069, 204,361 | 39,838, 68,929 | 37,813, 104,088 |
+| Cost, and for one rule | US$0.14, US$0.0023 | US$0.05, US$0.0017 | US$0.23, US$0.0083 |
+
+How to read this:
+
+- **The 60 rules were used to improve the prompt.** With the first wording all 15 were found too, but only 42 of the 60 agreed in the end
+  and 18 went to a person, nearly all because the days between two dates come from a routine (`DATEDAYS`, `DATEMON`) whose code is in no
+  file. A reader now takes such a routine at what its name and its use say, and asks only when they do not say it.
+- With the first wording a rule also grew with each round, by what other steps do and by slips of the program (a total that
+  nobody clears, a last record that is read twice). Both are now no fault of a rule; the reader names a slip beside it.
+- **The one that was not found** says that a change of a salary is kept with the day and the old salary; the code keeps who
+  changed it as well. Both models missed it.
+- The right ones that were doubted leave out something that is true: that only a contract in force gets a bonus, that a list can be asked
+  for one category. The third one (both parents have to sign under 18) came back with two rules beside it in the same sentence,
+  which agrees with the code and is worse to read. People see such words as a suggestion.
+- "Agree in the end" is what another reader says. Read by hand, the new words of all 24 wrong rules that were found say what the code does; one is
+  clumsy ("a discount of -40 percent").
+- Two models of one vendor were measured. The numbers of another one can be quite different: measure it before a large run.

@@ -53,6 +53,14 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a setting that nobody fills in', (a) => { a.addresses.api = 'https://${settings.site}.example.com' }, '"settings" has no field "site".'],
   ['another address that is not there', (a) => { a.actions['read-task'].request.at = 'files' }, '"addresses" has no "files".'],
   ['a start that asks for everything', (a) => { a.starts['task-finished'].ask.request.query = {} }, 'Ask only for what is new'],
+  ['a start whose time is no time', (a) => { a.starts['task-finished'].ask.time = 'title' }, '"title" has to be a text with "format: date-time".'],
+  ['a start whose time can be missing', (a) => { a.starts['task-finished'].output.required = ['task', 'title'] }, '"finishedAt" says what is new, so it has to be there each time.'],
+  ['a start with one name for everything', (a) => { a.starts['task-finished'].ask.id = 'task' }, 'Without a field, all entries would be the same one.'],
+  ['a start with the id of an action', (a) => { a.starts['read-task'] = a.starts['task-finished'] }, 'An action has this id already.'],
+  ['an event that only tells and holds something', (a) => { a.starts['task-finished'].event.tells_only = true }, 'holds no entry'],
+  ['the secret of a program where nobody has one', (a) => { delete a.sign_in.consent }, 'so there is no such secret. Write "own".'],
+  ['a start at an address that is not there', (a) => { a.starts['task-finished'].ask.request.at = 'files' }, '"addresses" has no "files".'],
+  ['an older start with the same number', (a) => { a.older_starts = { 'task-finished': [a.starts['task-finished']] } }, 'Two of its versions have the same number.'],
   ['a start without a time', (a) => { a.starts['task-finished'].ask.time = 'when' }, 'The output has no field "when".'],
   ['a version that is a number', (a) => { a.actions['read-task'].version = 1 }, 'actions.read-task.version'],
   ['the same version twice', (a) => { a.older = { 'read-task': [a.actions['read-task']] } }, 'Two of its versions have the same number.'],
@@ -68,6 +76,8 @@ const TAKEN: Array<[string, Change]> = [
   ['an address with a setting', (a) => { a.settings = { site: { title: { en: 'Site', de: 'Seite' }, example: 'acme' } }; a.addresses.api = 'https://${settings.site}.example.com/api' }],
   ['a function in place of a request', (a) => { delete a.actions['find-tasks'].request; a.actions['find-tasks'].code = 'find' }],
   ['a mark with a look', (a) => { Object.assign(a.actions['finish-task'], { repeat: 'look', look: { request: { method: 'GET', path: '/tasks', query: { mark: '${run.attempt}' } }, answer: { list: 'results' } } }); a.actions['finish-task'].request.body = { mark: '${run.attempt}' } }],
+  ['an older start beside the new one', (a) => { a.older_starts = { 'task-finished': [structuredClone(a.starts['task-finished'])] }; a.starts['task-finished'].version = '2' }],
+  ['a start that only hears that something is new', (a) => { delete a.starts['task-finished'].event.value; a.starts['task-finished'].event.tells_only = true }],
   ['an older version beside the new one', (a) => { a.older = { 'read-task': [structuredClone(a.actions['read-task'])] }; a.actions['read-task'].version = '2' }],
 ]
 test.each(TAKEN)('takes %s', (_, change) => {

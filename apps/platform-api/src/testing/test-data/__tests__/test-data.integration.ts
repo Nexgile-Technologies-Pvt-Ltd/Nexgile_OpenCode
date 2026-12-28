@@ -249,6 +249,8 @@ describe('made-up rows', () => {
     // each policy names a customer that is there
     const customers = new Set((await rows(draft.id, 1)).items.map((r) => r.cells[0]))
     for (const r of page.items) expect(customers).toContain(r.cells[1]!)
+    // no other table links to a policy, and one policy links to each customer
+    expect(page.items.every((r) => r.case!.related === undefined)).toBe(true)
 
     // nobody else sees a draft
     for (const who of [P.viewer, P.commenter]) {
@@ -287,6 +289,23 @@ describe('made-up rows', () => {
     // a kept set does not change any more
     const done = await kept(projectId)
     expect(refused(await w.call(P.editor, 'PUT', at(done.id, '/plan'), { version: done.version, plan }))).toEqual([409, 'conflict', 'state'])
+  })
+
+  test('a row says how many rows of the other tables link to it, kept or not', async () => {
+    const plan: TestDataPlan = {
+      ...POLICIES,
+      tables: [
+        ...POLICIES.tables,
+        { name: 'Payments', columns: [{ name: 'payment', type: 'id' }, { name: 'policy', type: 'link', table: 'Policies' }, { name: 'amount', type: 'decimal', from: 1, to: 9 }], each: { table: 'policies', from: 1, to: 3 } },
+      ],
+    }
+    const set = await madeUp(await aProject(), { plan })
+    const [policies, payments] = [(await rows(set.id)).items, (await rows(set.id, 2, '?limit=100')).items]
+    const paid = (policy: string) => payments.filter((r) => r.cells[1] === policy).length
+    expect(policies.map((r) => r.case!.related)).toEqual(policies.map((r) => [{ table: 'Payments', rows: paid(r.cells[0]!) }]))
+    expect(new Set(policies.map((r) => r.case!.related![0]!.rows)).size).toBeGreaterThan(1)
+    ok(await w.call(P.editor, 'POST', at(set.id, '/keep'), { version: set.version }))
+    expect((await rows(set.id, 0, '', P.viewer)).items).toEqual(policies)
   })
 
   test('a plan that cannot be is refused with the place of each problem, and nothing is stored', async () => {
@@ -762,6 +781,20 @@ describe('the rows of a test case', () => {
     ok(await put([]))
     expect(ok(await w.call(P.editor, 'GET', path(test.id))).body.items).toEqual([])
   })
+
+  test('whoever says what the test named before never takes away what somebody else added meanwhile', async () => {
+    const projectId = await aProject()
+    const [set, test] = [await kept(projectId), await aCase(projectId)]
+    const put = (body: unknown, who: Person = P.editor) => w.call(who, 'PUT', path(test.id), body)
+    const [first, second] = [{ setId: set.id, table: 0, rows: [0, 1] }, { setId: set.id, table: 1, rows: [0] }]
+    ok(await put({ items: [first], was: [] }))
+    expect(refused(await put({ items: [second], was: [] }, P.editor2))).toEqual([409, 'conflict', 'version'])
+    // in another order it is the same
+    ok(await put({ items: [first, second], was: [{ ...first, rows: [1, 0] }] }, P.editor2))
+    const both = await Promise.all([P.editor, P.editor2].map((who, i) => put({ items: [[first], [second]][i], was: [second, first] }, who)))
+    expect(both.map((a) => a.status).sort()).toEqual([200, 409])
+    expect(ok(await w.call(P.editor, 'GET', path(test.id))).body.items).toHaveLength(1)
+  })
 })
 
 // ── who may do what ─────────────────────────────────────────────────────────
@@ -793,6 +826,9 @@ describe('rights and the switch', () => {
       for (const [method, path, body] of requests()) out.push((await w.call(who, method, path, body, headers)).status)
       return out
     }
+    const manage = async (who: Person | null, headers?: Record<string, string>) => TestDataSetList.parse(ok(await w.call(who, 'GET', listPath(projectId), undefined, headers)).body).mayManage
+    expect([await manage(P.owner), await manage(P.admin), await manage(P.editor), await manage(P.commenter), await manage(P.viewer)]).toEqual([true, true, false, false, false])
+    expect(await manage(null, await token(P.owner, ['specs:read', 'specs:write']))).toBe(false)
     for (const who of [P.owner, P.admin, P.editor]) expect(await statuses(who)).toEqual([200, 200, 200, 200, 201, 409, 409, 409, 409, 200, 200, 200])
     for (const who of [P.commenter, P.viewer]) expect(await statuses(who)).toEqual([200, 200, 200, 200, 403, 403, 404, 404, 404, 200, 200, 403])
     for (const who of [P.stranger, P.outsider]) expect(await statuses(who)).toEqual(requests().map(() => 404))

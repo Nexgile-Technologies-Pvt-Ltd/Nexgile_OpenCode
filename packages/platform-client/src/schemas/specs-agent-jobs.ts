@@ -581,7 +581,15 @@ export const SortCodeJobReport = z.object({
 })
 export type SortCodeJobReport = z.infer<typeof SortCodeJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport])
+/** OLD-3's `check_rules` and `rewrite_rules` reports (some rules of a recovery run): counts. What each rule came to is in `specs.ruleVerdicts.list`. */
+export const RuleVerdictJobReport = z.object({
+  kind: z.enum(['check_rules', 'rewrite_rules']),
+  runId: Id,
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type RuleVerdictJobReport = z.infer<typeof RuleVerdictJobReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

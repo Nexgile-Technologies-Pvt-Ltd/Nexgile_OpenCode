@@ -16,19 +16,21 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import type { OrgRole } from './roles.ts'
 
-export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'directory:sync'] as const
+export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'directory:sync'] as const
 export type ApiTokenScope = (typeof API_TOKEN_SCOPE_NAMES)[number]
 
 export interface ApiTokenScopeInfo {
   scope: ApiTokenScope
   /** Where the page groups it. */
-  area: 'organization' | 'members' | 'repositories' | 'workspaces' | 'audit' | 'usage' | 'specs'
+  area: 'organization' | 'members' | 'repositories' | 'workspaces' | 'audit' | 'usage' | 'specs' | 'studio'
   /** The en.json key of its one-line description. */
   descriptionKey: string
   /** The lowest role the scope is for (an editor's `members:write` token gets 403 on every members route). */
   minRole: OrgRole
   /** An auditor (`AUDITOR_ACTIONS`) has it with any role. */
   auditor?: true
+  /** Only for a token of a person: what it does counts as theirs, so a token that belongs to nobody has no use for it. */
+  personalOnly?: true
   /** Made on a page of its own and never offered with the others: a token with it can end the membership of an owner. */
   madeElsewhere?: true
 }
@@ -50,6 +52,10 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   // SRC-1: knowledge files (the spec project's role decides, as for `specs:*`; the organisation's own files: owners and admins write)
   { scope: 'knowledge:read', area: 'specs', descriptionKey: 'web.apiTokens.scopes.knowledgeRead', minRole: 'viewer' },
   { scope: 'knowledge:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.knowledgeWrite', minRole: 'viewer' },
+  // OPN-1: Studio for programs (studio-rights.ts). The person's right on each project decides besides
+  { scope: 'studio:read', area: 'studio', descriptionKey: 'web.apiTokens.scopes.studioRead', minRole: 'viewer', personalOnly: true },
+  { scope: 'studio:write', area: 'studio', descriptionKey: 'web.apiTokens.scopes.studioWrite', minRole: 'editor', personalOnly: true },
+  { scope: 'studio:release', area: 'studio', descriptionKey: 'web.apiTokens.scopes.studioRelease', minRole: 'editor', personalOnly: true },
   // the company's directory over SCIM (directory.ts): the owners make its token under Single sign-on
   { scope: 'directory:sync', area: 'members', descriptionKey: 'web.apiTokens.scopes.directorySync', minRole: 'admin', madeElsewhere: true },
 ]
@@ -102,7 +108,10 @@ export type ApiToken = z.infer<typeof ApiToken>
 export const ApiTokensPage = Page(ApiToken)
 
 export const CreatePersonalTokenBody = z.strictObject({ name: ApiTokenName, scopes: ApiTokenScopes, expiresInDays: ExpiresInDays })
-export const CreateServiceTokenBody = z.strictObject({ name: ApiTokenName, scopes: ApiTokenScopes, role: z.enum(API_TOKEN_ROLES), expiresInDays: ExpiresInDays })
+export const CreateServiceTokenBody = z.strictObject({
+  name: ApiTokenName,
+  scopes: ApiTokenScopes.refine((scopes) => !API_TOKEN_SCOPES.some(({ scope, personalOnly }) => personalOnly && scopes.includes(scope)), { message: 'holds a scope that is only for the token of a person' }),
+  role: z.enum(API_TOKEN_ROLES), expiresInDays: ExpiresInDays })
 
 /** The only answer that holds the token (`Cache-Control: no-store`). */
 export const CreatedApiToken = z.strictObject({ token: z.string().regex(/^ng[ps]_[A-Za-z0-9_-]{49}$/), apiToken: ApiToken })

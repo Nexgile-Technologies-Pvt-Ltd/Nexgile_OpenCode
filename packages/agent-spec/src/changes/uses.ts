@@ -84,7 +84,8 @@ function usersIn(model: PackageModel): Map<string, Map<Named, Use['places']>> {
     }
   }
   for (const part of PART_NAMES) {
-    if (PACKAGE_PARTS[part].after === undefined) continue
+    // a note is about a workflow, and does not use it
+    if (PACKAGE_PARTS[part].after === undefined || part === 'notes') continue
     for (const [id, value] of Object.entries(model[part] as Record<string, Json>)) {
       add({ part, id, ...titleOf(value) }, value)
     }

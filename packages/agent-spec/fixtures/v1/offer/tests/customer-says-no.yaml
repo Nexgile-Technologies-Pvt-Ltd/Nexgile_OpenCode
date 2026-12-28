@@ -1,0 +1,14 @@
+id: customer-says-no
+title: After a no nothing is planned
+workflow: offer
+start:
+  sales:
+    offers:
+      - { number: "4711", contact: j.weber@partner.test, contact_name: Jonas Weber, language: de, first_count: 10, first_day: 2027-01-05, second_count: 2, second_day: 2027-01-19, total: "8400.00", state: sent }
+input: { number: "4711" }
+answers:
+  - { step: ask-customer, by: outside, value: { answer: "no" } }
+expect:
+  result: declined
+  actions:
+    - { action: accept-offer, times: 0 }

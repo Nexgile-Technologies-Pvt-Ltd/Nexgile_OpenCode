@@ -102,6 +102,12 @@ export default function AuditPage() {
   const actorOf = useCallback((event: AuditEventSummary) => {
     const name = event.actor.displayName?.trim()
     if (name) return name
+    // A program: what its token is called, and whose it is (OPN-1)
+    const { token } = event.actor
+    if (token) {
+      const owner = token.owner?.displayName?.trim() || (token.owner && names.get(token.owner.id))
+      return owner ? t('web.settings.audit.tokenOf', { token: token.name, name: owner }) : t('web.settings.audit.token', { token: token.name })
+    }
     // A member without a name: their address, as in the filter
     if (event.actor.type === 'user' && event.actor.isMember) return names.get(event.actor.id ?? '') ?? t('web.settings.members.unnamed')
     return t(ACTOR_TYPE_KEYS[event.actor.type] ?? 'web.settings.activity.actor.anonymous')

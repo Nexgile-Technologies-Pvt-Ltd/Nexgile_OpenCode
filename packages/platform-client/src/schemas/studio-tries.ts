@@ -21,6 +21,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 import { StudioTryFiles } from './studio-try-files.ts'
+import { studioRead, studioWrite } from './studio-rights.ts'
 
 const MiB = 1024 * 1024
 
@@ -142,17 +143,16 @@ export type StudioTryLook = z.infer<typeof StudioTryLook>
 const OrgParams = z.strictObject({ orgId: Id, projectId: Id })
 const TryParams = z.strictObject({ orgId: Id, projectId: Id, tryId: Id })
 const PATH = '/api/v1/orgs/:orgId/studio/projects/:projectId/tries'
-const session = { auth: 'session', scope: 'org' } as const
 
 export const STUDIO_TRIES_ROUTES = {
-  'studio.tries.list': defineRoute({ id: 'studio.tries.list', method: 'GET', path: PATH, params: OrgParams, query: StudioTryListQuery, response: StudioTryList, ...session }),
-  'studio.tries.start': defineRoute({ id: 'studio.tries.start', method: 'POST', path: PATH, params: OrgParams, body: StudioNewTry, response: z.strictObject({ tries: z.array(StudioTry).min(1).max(L.models) }), status: 201, maxBodyBytes: L.requestBytes, idempotency: 'supported', ...session }),
+  'studio.tries.list': defineRoute({ id: 'studio.tries.list', method: 'GET', path: PATH, params: OrgParams, query: StudioTryListQuery, response: StudioTryList, ...studioRead }),
+  'studio.tries.start': defineRoute({ id: 'studio.tries.start', method: 'POST', path: PATH, params: OrgParams, body: StudioNewTry, response: z.strictObject({ tries: z.array(StudioTry).min(1).max(L.models) }), status: 201, maxBodyBytes: L.requestBytes, idempotency: 'supported', ...studioWrite }),
   'studio.tries.look': defineRoute({
-    id: 'studio.tries.look', method: 'GET', path: `${PATH}/:tryId`, params: TryParams, query: z.strictObject({ after: z.coerce.number().int().min(0).max(2_147_483_647).default(0) }), response: StudioTryLook, ...session,
+    id: 'studio.tries.look', method: 'GET', path: `${PATH}/:tryId`, params: TryParams, query: z.strictObject({ after: z.coerce.number().int().min(0).max(2_147_483_647).default(0) }), response: StudioTryLook, ...studioRead,
   }),
-  'studio.tries.input': defineRoute({ id: 'studio.tries.input', method: 'GET', path: `${PATH}/:tryId/input`, params: TryParams, response: z.strictObject({ input: z.unknown(), files: StudioTryFiles }), ...session }),
+  'studio.tries.input': defineRoute({ id: 'studio.tries.input', method: 'GET', path: `${PATH}/:tryId/input`, params: TryParams, response: z.strictObject({ input: z.unknown(), files: StudioTryFiles }), ...studioRead }),
   'studio.tries.say': defineRoute({
-    id: 'studio.tries.say', method: 'POST', path: `${PATH}/:tryId/say`, params: TryParams, body: z.strictObject({ what: Told }), response: z.strictObject({ number: z.number().int().min(1) }), status: 201, maxBodyBytes: L.sayBytes, idempotency: 'supported', ...session,
+    id: 'studio.tries.say', method: 'POST', path: `${PATH}/:tryId/say`, params: TryParams, body: z.strictObject({ what: Told }), response: z.strictObject({ number: z.number().int().min(1) }), status: 201, maxBodyBytes: L.sayBytes, idempotency: 'supported', ...studioWrite,
   }),
-  'studio.tries.stop': defineRoute({ id: 'studio.tries.stop', method: 'POST', path: `${PATH}/:tryId/stop`, params: TryParams, response: StudioTry, ...session }),
+  'studio.tries.stop': defineRoute({ id: 'studio.tries.stop', method: 'POST', path: `${PATH}/:tryId/stop`, params: TryParams, response: StudioTry, ...studioWrite }),
 } as const

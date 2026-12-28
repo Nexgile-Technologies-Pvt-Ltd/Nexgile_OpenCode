@@ -1,6 +1,7 @@
 /** The business map in code: objects, links, reads, rules and actions (`ontology/` of a package). */
 import { dataOf, objectOf, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
+import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
 import { conditionText, describing, expressionText, passedOn, root, runRoot, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
 const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
@@ -22,7 +23,7 @@ export const MAP_FIELDS = {
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
-  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'own', 'together'],
+  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'own', 'together', 'mail', 'outside'],
   noApproval: ['when', 'reason'],
   together: ['maxAmount', 'reason'],
   httpCall: ['method', 'path', 'query', 'headers', 'body', 'isError'],
@@ -492,6 +493,10 @@ export interface NeededApproval<I extends Shape> {
   own?: { reason: string }
   /** Several equal ones up to this amount may be decided together. */
   together?: { maxAmount: Money; reason: string }
+  /** The email that says it waits, in your own words. Without it, the email says only that something waits, and where. */
+  mail?: MailSpec | ((values: { input: ObjectExpr<I>; run: RunExpr }) => MailSpec)
+  /** People outside the company who may answer, without an account. They need "mail". An action with the effect "final" needs a yes from inside too. */
+  outside?: OutsideSpec | ((values: { input: ObjectExpr<I>; run: RunExpr }) => OutsideSpec)
 }
 export interface NoApproval {
   when: 'never'
@@ -651,6 +656,7 @@ function approvalOf(approval: unknown, known: () => object): unknown {
     give_up: approval.giveUp,
     own: approval.own,
     together: together && said({ max_amount: together.maxAmount && { ...together.maxAmount }, reason: together.reason }),
+    ...askingOf(approval, false, known),
   })
 }
 

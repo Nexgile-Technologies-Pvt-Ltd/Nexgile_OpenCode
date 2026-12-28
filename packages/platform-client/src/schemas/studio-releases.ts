@@ -32,6 +32,7 @@ import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.t
 import { OrgRoleSchema } from './roles.ts'
 import { StudioFinding } from './studio-assistant.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
+import { studioPeople, studioRead, studioRelease, studioWrite } from './studio-rights.ts'
 
 const MiB = 1024 * 1024
 
@@ -400,19 +401,18 @@ const ReportParams = z.strictObject({ orgId: Id, projectId: Id, reportId: Id })
 const PROJECT = '/api/v1/orgs/:orgId/studio/projects/:projectId'
 const ONE = `${PROJECT}/releases/:releaseId`
 const SIGNING = '/api/v1/orgs/:orgId/studio/signing'
-const session = { auth: 'session', scope: 'org' } as const
 /** With a key, the same step again after a lost answer is that step, and not a refusal because it is done already. */
-const release = { params: ReleaseParams, response: StudioRelease, idempotency: 'supported', ...session } as const
+const step = { params: ReleaseParams, response: StudioRelease, idempotency: 'supported' } as const
 
 /** The address of the signed file, for a link that a browser loads by itself. */
 export const studioReleaseFilePath = ({ orgId, projectId, releaseId }: z.infer<typeof ReleaseParams>): string =>
   `${ONE}/file`.replace(':orgId', encodeURIComponent(orgId)).replace(':projectId', encodeURIComponent(projectId)).replace(':releaseId', encodeURIComponent(releaseId))
 
 export const STUDIO_RELEASE_ROUTES = {
-  'studio.releases.page': defineRoute({ id: 'studio.releases.page', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PROJECT}/release`, params: ProjectParams, response: StudioReleasePage, ...session }),
+  'studio.releases.page': defineRoute({ id: 'studio.releases.page', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PROJECT}/release`, params: ProjectParams, response: StudioReleasePage, ...studioRead }),
   'studio.releases.list': defineRoute({
     id: 'studio.releases.list', method: 'GET', path: `${PROJECT}/releases`, params: ProjectParams,
-    query: z.strictObject({ before: Id.optional(), limit: z.coerce.number().int().min(1).max(L.page).default(L.page) }), response: StudioReleaseList, ...session,
+    query: z.strictObject({ before: Id.optional(), limit: z.coerce.number().int().min(1).max(L.page).default(L.page) }), response: StudioReleaseList, ...studioRead,
   }),
   'studio.releases.ask': defineRoute({
     id: 'studio.releases.ask', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/releases`, params: ProjectParams,
@@ -420,39 +420,39 @@ export const STUDIO_RELEASE_ROUTES = {
      * `version`: the version of the project that the person saw. `words`: what is new, for the person who decides. `to`: only this person is
      * told, one of those who may approve it. Everybody else who may approve it still can.
      */
-    body: z.strictObject({ version: ProjectVersion, words: Words, forTests: z.boolean().default(false), to: Id.optional() }), response: StudioRelease, status: 201, idempotency: 'supported', ...session,
+    body: z.strictObject({ version: ProjectVersion, words: Words, forTests: z.boolean().default(false), to: Id.optional() }), response: StudioRelease, status: 201, idempotency: 'supported', ...studioRelease,
   }),
-  'studio.releases.get': defineRoute({ id: 'studio.releases.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: ONE, params: ReleaseParams, response: StudioReleaseDetails, ...session }),
+  'studio.releases.get': defineRoute({ id: 'studio.releases.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: ONE, params: ReleaseParams, response: StudioReleaseDetails, ...studioRead }),
   'studio.releases.approve': defineRoute({
     id: 'studio.releases.approve', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${ONE}/approve`,
     /** `report`: the test report that the person saw. `wroteNone`: they wrote none of the versions whose author nobody knows. */
-    body: z.strictObject({ words: Words, report: Id, wroteNone: z.boolean().default(false) }), ...release,
+    body: z.strictObject({ words: Words, report: Id, wroteNone: z.boolean().default(false) }), ...step, ...studioPeople('approve_release'),
   }),
-  'studio.releases.refuse': defineRoute({ id: 'studio.releases.refuse', method: 'POST', path: `${ONE}/refuse`, body: z.strictObject({ words: Words }), ...release }),
-  'studio.releases.withdraw': defineRoute({ id: 'studio.releases.withdraw', method: 'POST', path: `${ONE}/withdraw`, ...release }),
-  'studio.releases.statement': defineRoute({ id: 'studio.releases.statement', method: 'GET', path: `${ONE}/statement`, params: ReleaseParams, response: StudioReleaseStatement, ...session }),
+  'studio.releases.refuse': defineRoute({ id: 'studio.releases.refuse', method: 'POST', path: `${ONE}/refuse`, body: z.strictObject({ words: Words }), ...step, ...studioPeople('approve_release') }),
+  'studio.releases.withdraw': defineRoute({ id: 'studio.releases.withdraw', method: 'POST', path: `${ONE}/withdraw`, ...step, ...studioRelease }),
+  'studio.releases.statement': defineRoute({ id: 'studio.releases.statement', method: 'GET', path: `${ONE}/statement`, params: ReleaseParams, response: StudioReleaseStatement, ...studioPeople('approve_release') }),
   'studio.releases.sign': defineRoute({
     id: 'studio.releases.sign', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${ONE}/sign`,
     /** `keyId`: the key that the person saw. `signature`: 64 bytes, only for a key that stays with the customer. */
-    body: z.strictObject({ keyId: Id, signature: Base64(64).optional() }), ...release,
+    body: z.strictObject({ keyId: Id, signature: Base64(64).optional() }), ...step, ...studioPeople('approve_release'),
   }),
-  'studio.releases.takeBack': defineRoute({ id: 'studio.releases.takeBack', method: 'POST', path: `${ONE}/take-back`, body: z.strictObject({ words: Words }), ...release }),
-  'studio.releases.file': defineRoute({ id: 'studio.releases.file', method: 'GET', path: `${ONE}/file`, params: ReleaseParams, response: { kind: 'stream', contentTypes: ['application/gzip'] }, ...session }),
+  'studio.releases.takeBack': defineRoute({ id: 'studio.releases.takeBack', method: 'POST', path: `${ONE}/take-back`, body: z.strictObject({ words: Words }), ...step, ...studioPeople('approve_release') }),
+  'studio.releases.file': defineRoute({ id: 'studio.releases.file', method: 'GET', path: `${ONE}/file`, params: ReleaseParams, response: { kind: 'stream', contentTypes: ['application/gzip'] }, ...studioRead }),
   'studio.releases.addReport': defineRoute({
     id: 'studio.releases.addReport', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/test-reports`, params: ProjectParams, body: z.strictObject({ content: Base64(L.reportBytes) }), response: StudioTestReport, status: 201, idempotency: 'supported',
-    maxBodyBytes: L.requestBytes, ...session,
+    maxBodyBytes: L.requestBytes, ...studioWrite,
   }),
   'studio.releases.runTests': defineRoute({
     id: 'studio.releases.runTests', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/test-runs`, params: ProjectParams,
     /** `version`: the version of the project that the person saw. */
-    body: z.strictObject({ version: ProjectVersion, runtimeId: Id, area: z.string().min(1).max(63) }), response: StudioTestRun, status: 201, idempotency: 'supported', ...session,
+    body: z.strictObject({ version: ProjectVersion, runtimeId: Id, area: z.string().min(1).max(63) }), response: StudioTestRun, status: 201, idempotency: 'supported', ...studioWrite,
   }),
-  'studio.releases.stopTests': defineRoute({ id: 'studio.releases.stopTests', method: 'POST', path: `${PROJECT}/test-runs/:testRunId/stop`, params: z.strictObject({ orgId: Id, projectId: Id, testRunId: Id }), response: StudioTestRun, ...session }),
+  'studio.releases.stopTests': defineRoute({ id: 'studio.releases.stopTests', method: 'POST', path: `${PROJECT}/test-runs/:testRunId/stop`, params: z.strictObject({ orgId: Id, projectId: Id, testRunId: Id }), response: StudioTestRun, ...studioWrite }),
   'studio.releases.allow': defineRoute({
     id: 'studio.releases.allow', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/test-reports/:reportId/exceptions`, params: ReportParams,
-    body: z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), words: Words, until: z.iso.date() }), response: StudioTestReport, status: 201, idempotency: 'supported', ...session,
+    body: z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), words: Words, until: z.iso.date() }), response: StudioTestReport, status: 201, idempotency: 'supported', ...studioPeople('approve_release'),
   }),
-  'studio.signing.get': defineRoute({ id: 'studio.signing.get', method: 'GET', path: SIGNING, params: OrgParams, response: StudioSigning, ...session }),
-  'studio.signing.setKey': defineRoute({ id: 'studio.signing.setKey', method: 'POST', path: `${SIGNING}/key`, params: OrgParams, body: StudioSetKey, response: StudioSigning, idempotency: 'supported', ...session }),
-  'studio.signing.update': defineRoute({ id: 'studio.signing.update', method: 'PATCH', path: SIGNING, params: OrgParams, body: z.strictObject({ reportDays: ReportDays }), response: StudioSigning, ...session }),
+  'studio.signing.get': defineRoute({ id: 'studio.signing.get', method: 'GET', path: SIGNING, params: OrgParams, response: StudioSigning, ...studioRead }),
+  'studio.signing.setKey': defineRoute({ id: 'studio.signing.setKey', method: 'POST', path: `${SIGNING}/key`, params: OrgParams, body: StudioSetKey, response: StudioSigning, idempotency: 'supported', ...studioPeople('signing_key') }),
+  'studio.signing.update': defineRoute({ id: 'studio.signing.update', method: 'PATCH', path: SIGNING, params: OrgParams, body: z.strictObject({ reportDays: ReportDays }), response: StudioSigning, ...studioPeople('signing_key') }),
 } as const

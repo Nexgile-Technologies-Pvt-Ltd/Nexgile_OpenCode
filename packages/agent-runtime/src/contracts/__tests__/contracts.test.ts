@@ -75,7 +75,13 @@ describe('the events of a run', () => {
       case 'approval.decided':
       case 'question.asked':
       case 'question.answered':
+      case 'outside.asked':
+      case 'outside.sent':
+      case 'outside.opened':
+      case 'outside.answered':
+      case 'outside.ended':
       case 'content.checked':
+      case 'conversation.heard':
       case 'file.given':
       case 'run.stopped':
       case 'run.continued':
@@ -104,7 +110,7 @@ describe('the events of a run', () => {
   })
 
   test('each has a version', () => {
-    expect(Object.keys(RUN_EVENTS)).toHaveLength(27)
+    expect(Object.keys(RUN_EVENTS)).toHaveLength(33)
     for (const versions of Object.values(RUN_EVENTS)) expect(versions.at(-1)).toBe(versions.length as 1)
   })
 })

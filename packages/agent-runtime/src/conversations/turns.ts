@@ -1,28 +1,37 @@
 /** What a run hears of its conversation, and where it writes its answer. The other side of `interpreter/chat-turn.ts`. */
-import { type AnswerReader, type ChatAnswer, type ChatMessage, type InputFile, Sources, withSigns } from '../agent-step/index.ts'
-import type { Clock, Json, RunScope } from '../contracts/index.ts'
-import type { CancelRequest, ChatBefore, ChatTurn, ChatTurns } from '../interpreter/index.ts'
+import {
+  type AnswerReader, type ChatAnswer, type ChatMessage, type ChatSummary, type InputFile, inputInShort, inShort, type KeptAct, NOTHING_KEPT, type OlderMessage, oldestIn, Sources, withoutSigns, withSigns,
+} from '../agent-step/index.ts'
+import type { AttemptState, Clock, Json, RunScope } from '../contracts/index.ts'
+import type { CancelRequest, ChatBefore, ChatHistory, ChatTurn, ChatTurns, HeardTurn } from '../interpreter/index.ts'
 import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { answerTurn, getTurn, listTalkEvents, listTurns, listTurnTools, restsOfRun, sha256, type Store, type TurnRow } from '../store/index.ts'
+import {
+  addSummary, answerTurn, type AreaTx, countTurns, getApproval, getAttempt, getSummary, getTurn, type Kept, listKeptObservations, listTalkEvents, listTurnApprovals, listTurns, listTurnsNumbered, listTurnTools, newestSummary,
+  restsOfRun, sha256, statesOfActs, type Store, StoreError, type SummaryRow, type TurnApproval, type TurnRow,
+} from '../store/index.ts'
 import { beginWriting, StoredAnswerReader } from './answer-reader.ts'
 import type { LiveTalks } from './live-talks.ts'
 import { STOPPED } from './sentences.ts'
 import { eventsBetween, shownOf } from './shown.ts'
 import { stateOf } from './states.ts'
 import { TalkTexts } from './texts.ts'
+import { fitHistory, MOST_OF_A_MESSAGE, type PastTurn } from './window.ts'
 
-/** So many characters of earlier messages go to the model with each new one, the newest of them. The last one goes in any case. */
-const MOST_BEFORE = 40_000
 const PAGE = 50
 
 /** What the model reads in the place of an answer that is not there. */
-const NO_ANSWER: Record<Exclude<ChatBefore['turns'][number]['end'], 'answered'>, string> = {
+const NO_ANSWER: Record<Exclude<HeardTurn['end'], 'answered'>, string> = {
   waits: '[You have asked a person to decide something for this, and the decision had not come when the next message was written.]',
   stopped: '[This answer was stopped here. What you had begun to do for it may have happened.]',
   none: '[There was no answer to this message.]',
 }
 /** Behind the words of an answer that broke off. */
 const BROKE_OFF = '[This answer broke off here, because something went wrong.]'
+
+/** How an action stands from which nothing more is to be expected. */
+const ENDED: ReadonlySet<KeptAct['state']> = new Set(['done', 'failed', 'refused', 'over', 'withdrawn'])
+
+type Heard = PastTurn & { row: TurnRow; end: HeardTurn['end'] }
 
 export interface StoredChatTurnsOptions {
   store: Store
@@ -41,83 +50,154 @@ export class StoredChatTurns implements ChatTurns {
     this.texts = new TalkTexts(options.store.objects)
   }
 
-  async before(scope: RunScope, { conversation, turn }: ChatTurn): Promise<ChatBefore> {
+  async before(scope: RunScope, { conversation, turn }: ChatTurn, { last, older: becomes }: ChatHistory): Promise<ChatBefore> {
     const { store, keys } = this.options
     const { areaId } = scope
-    const chosen: Array<{ row: TurnRow; end: ChatBefore['turns'][number]['end'] }> = []
-    let [left, isCut] = [MOST_BEFORE, false]
-    const isForAll = !(await store.inArea(areaId, (tx) => getTurn(tx, conversation, { number: turn }), 'conversations.before'))?.isInTheirName
-    for (let before = turn; before > 1 && !isCut; ) {
-      const { key, rows } = await store.inArea(areaId, async (tx) => ({ key: await readCaseKey(keys, tx, scope), rows: await listTurns(tx, conversation, { before, limit: PAGE }) }), 'conversations.before')
-      if (rows.length === 0) break
-      for (const row of rows.toReversed()) {
-        // others read this answer too, and nothing may stand in it that only the person themselves may see
+    const isSummed = becomes === 'summary'
+    const { isForAll, key, summary } = await store.inArea(areaId, async (tx) => {
+      // others read this answer too, and nothing may stand in it that only the person themselves may see
+      const isForAll = !(await getTurn(tx, conversation, { number: turn }))?.isInTheirName
+      return { isForAll, key: await readCaseKey(keys, tx, scope), summary: isSummed ? await newestSummary(tx, conversation, isForAll) : null }
+    }, 'conversations.before')
+
+    const found: Heard[] = []
+    const hear = async (rows: readonly TurnRow[]): Promise<void> => {
+      for (const row of rows) {
         if (isForAll && row.isInTheirName) continue
         const { said, answer } = await this.read(areaId, key, row)
         if (said === null) continue
-        const size = said.text.length + (answer?.text.length ?? 0)
-        if (size > left && chosen.length > 0) {
-          isCut = true
-          break
-        }
-        left -= size
-        chosen.push({ row, end: answer ? 'answered' : stateOf(row) === 'stopped' ? 'stopped' : row.endedAt === null ? 'waits' : 'none' })
+        const end = answer ? 'answered' : stateOf(row) === 'stopped' ? 'stopped' : row.endedAt === null ? 'waits' : 'none'
+        found.push({ row, number: row.number, end, waits: end === 'waits', size: Math.min(said.text.length, MOST_OF_A_MESSAGE) + Math.min(answer?.text.length ?? 0, MOST_OF_A_MESSAGE) })
       }
+    }
+    const upTo = summary?.upTo ?? 0
+    // without a summary, one more than are heard says that something is left out
+    for (let before = turn; before > upTo + 1 && (isSummed || found.length <= last); ) {
+      const rows = await store.inArea(areaId, (tx) => listTurns(tx, conversation, { before, limit: PAGE }), 'conversations.before')
+      if (rows.length === 0) break
+      await hear(rows.filter(({ number }) => number > upTo).toReversed())
       before = rows[0]!.number
     }
-    chosen.reverse()
-    const rests = await store.inArea(areaId, async (tx) => {
-      const all: string[][] = []
-      for (const { row, end } of chosen) {
-        if (end === 'answered') all.push(await restsOfRun(tx, row.runId))
+    if (summary) await hear(await store.inArea(areaId, (tx) => listTurnsNumbered(tx, conversation, summary.waiting), 'conversations.before'))
+    found.sort((a, b) => a.number - b.number)
+
+    const { near, older } = fitHistory(found, { last, isSummed })
+    const summed = isSummed ? older : []
+    const open = summary ? await this.openActs(areaId, key, summary) : []
+    return store.inArea(areaId, async (tx) => {
+      const rests: Array<readonly string[]> = summary ? [summary.rests] : []
+      for (const { row, end } of [...summed, ...near]) {
+        if (end === 'answered') rests.push(await restsOfRun(tx, row.runId))
         // nobody wrote down on what its words rest: on all that it had read
-        else if (end !== 'waits') all.push((await listTurnTools(tx, [row.runId])).flatMap(({ id, state }) => (state === 'read' ? [id] : [])))
+        else if (end !== 'waits') rests.push((await listTurnTools(tx, [row.runId])).flatMap(({ id, state }) => (state === 'read' ? [id] : [])))
       }
-      return all
+      const { first } = await countTurns(tx, conversation)
+      return {
+        turns: near.map(({ number, end }) => ({ number, end })), isCut: false,
+        observationIds: await listKeptObservations(tx, [...new Set(rests.flat())]),
+        ...((summary || older.length > 0) && {
+          older: {
+            isForAll, summary: summary?.number ?? null, states: (await statesOfActs(tx, open)).map(({ id, state }) => ({ id, state: stateOfAct(state) })),
+            turns: summed.map(({ number, end }) => ({ number, end })), acts: await actsOf(tx, summed),
+            leftOut: isSummed ? null : ([first ?? older[0]!.number, older.at(-1)!.number] as [number, number]),
+          },
+        }),
+      }
     }, 'conversations.rests')
-    return { turns: chosen.map(({ row: { number }, end }) => ({ number, end })), isCut, observationIds: [...new Set(rests.flat())] }
   }
 
-  async words(scope: RunScope, { conversation, turn }: ChatTurn, { turns, isCut }: ChatBefore): Promise<{ message: ChatMessage; files: InputFile[] } | null> {
+  /** The actions in a summary of which nobody knew yet how they end. */
+  private async openActs(areaId: string, key: Uint8Array | null, summary: SummaryRow): Promise<string[]> {
+    const holds = await this.texts.openSummary({ areaId, runId: summary.runId }, key, summary.body)
+    return (holds?.acts ?? []).filter(({ state }) => !ENDED.has(state)).map(({ id }) => id)
+  }
+
+  async words(scope: RunScope, { conversation, turn }: ChatTurn, before: ChatBefore, { history: { model }, key: name }: { history: ChatHistory; key: string }): Promise<{ message: ChatMessage; files: InputFile[] } | null> {
     const { store, keys } = this.options
     const { areaId } = scope
+    const { turns, isCut, older } = before
+    const { key, rows, summary } = await store.inArea(areaId, async (tx) => ({
+      key: await readCaseKey(keys, tx, scope), rows: await listTurnsNumbered(tx, conversation, [...(older?.turns ?? []), ...turns, { number: turn }].map(({ number }) => number)),
+      summary: older?.summary ? await getSummary(tx, conversation, older.summary) : null,
+    }), 'conversations.words')
     const ends = new Map(turns.map(({ number, end }) => [number, end]))
-    const { key, rows } = await store.inArea(areaId, async (tx) => {
-      const found: TurnRow[] = []
-      for (let after = (turns[0]?.number ?? turn) - 1; after < turn; ) {
-        const page = (await listTurns(tx, conversation, { after, limit: PAGE })).filter(({ number }) => number <= turn)
-        if (page.length === 0) break
-        found.push(...page)
-        after = page.at(-1)!.number
-      }
-      return { key: await readCaseKey(keys, tx, scope), rows: found }
-    }, 'conversations.words')
+    const oldEnds = new Map(older?.turns.map(({ number, end }) => [number, end]))
     const sources = new Sources()
     const history: Array<ChatMessage['history'][number]> = []
+    const messages: OlderMessage[] = []
     let now: ChatMessage | null = null
     const files: { this: InputFile[]; earlier: InputFile[] } = { this: [], earlier: [] }
     for (const row of rows) {
-      const end = ends.get(row.number)
-      if (row.number !== turn && end === undefined) continue
       const { said, answer } = await this.read(areaId, key, row)
+      const end = ends.get(row.number) ?? oldEnds.get(row.number)
       // an answer that is there now stays there, and one that this run did not hear of is not told it now
       if (said === null || (end === 'answered' && answer === null)) return null
-      const isNow = row.number === turn
       const came = said.files ?? []
+      const sentAt = row.saidAt.toISOString()
+      if (oldEnds.has(row.number)) {
+        // the signs of its sources stand for nothing in a summary
+        const answered = withoutSigns(end === 'answered' ? answer!.text : await this.unfinished(areaId, conversation, key, row, end!, new Sources()))
+        messages.push({ turn: row.number, at: sentAt, said: said.text, ...(came.length > 0 && { files: came.map((file) => file.name) }), answer: answered })
+        continue
+      }
+      const isNow = row.number === turn
       if (isNow) files.this.push(...came.map(({ id }): InputFile => ({ field: { message: 'this' }, id })))
       // the newest first: there may be no room for all of them
       else files.earlier.unshift(...came.map(({ id }): InputFile => ({ field: { message: 'earlier' }, id })))
-      const one = { text: isNow || came.length === 0 ? said.text : [said.text, `[With this came: ${came.map(({ name }) => `"${name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n'), sentAt: row.saidAt.toISOString() }
-      if (isNow) now = { ...one, history, sources: [] }
-      else history.push({ by: 'person', ...one }, { by: 'agent', text: end === 'answered' ? withSigns(answer!, sources) : await this.unfinished(areaId, conversation, key, row, end!, sources) })
+      if (isNow) {
+        now = { text: said.text, sentAt, history, sources: [] }
+        continue
+      }
+      const text = came.length === 0 ? said.text : [said.text, `[With this came: ${came.map((file) => `"${file.name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n')
+      history.push(
+        { by: 'person', text: inShort(text, MOST_OF_A_MESSAGE), sentAt },
+        { by: 'agent', text: inShort(end === 'answered' ? withSigns(answer!, sources) : await this.unfinished(areaId, conversation, key, row, end!, sources), MOST_OF_A_MESSAGE) },
+      )
     }
     if (now === null) return null
     if (isCut && history[0]) history[0] = { ...history[0], text: `[Earlier messages of this conversation are left out here, because there is no room for them. When you need them, say so.]\n\n${history[0].text}` }
+    if (older) {
+      now.older = {
+        key: name, turn, from: turns[0]?.number ?? turn, messages, leftOut: older.leftOut, ...(model !== undefined && { model }),
+        summary: summary && { number: summary.number, digest: sha256(summary.body), upTo: summary.upTo, isCorrected: summary.isCorrected, holds: withStates((await this.texts.openSummary({ areaId, runId: summary.runId }, key, summary.body)) ?? NOTHING_KEPT, older.states) },
+        acts: await this.actsIn(areaId, older.acts),
+        keep: (holds, upTo) => this.keepSummary(scope, conversation, before, summary, holds, upTo),
+      }
+    }
     return { message: { ...now, sources: sources.all() }, files: [...files.this, ...files.earlier] }
   }
 
+  /** With their inputs, because a person asks later what it was that somebody has approved. */
+  private async actsIn(areaId: string, acts: NonNullable<ChatBefore['older']>['acts']): Promise<KeptAct[]> {
+    const { store } = this.options
+    const inputs = await store.inArea(areaId, async (tx) => {
+      const found: Array<Kept | undefined> = []
+      for (const { id, kind } of acts) found.push(kind === 'attempt' ? (await getAttempt(tx, id))?.input : (await getApproval(tx, id))?.request)
+      return found
+    }, 'conversations.acts')
+    return Promise.all(acts.map(async ({ kind, ...act }, index): Promise<KeptAct> => {
+      const kept = inputs[index]
+      const value = kept && (await store.load(areaId, kept).catch(nothingLeft))
+      const input = kind === 'attempt' ? value : (value as { input?: Json } | null | undefined)?.input
+      return { ...act, with: input === undefined || input === null ? null : inputInShort(input) }
+    }))
+  }
+
+  private async keepSummary({ areaId, caseId, runId }: RunScope, conversationId: string, { turns, older, observationIds }: ChatBefore, before: SummaryRow | null, holds: ChatSummary, upTo: number): Promise<{ number: number; digest: string } | null> {
+    const { store, keys, clock } = this.options
+    const key = await store.inArea(areaId, (tx) => readCaseKey(keys, tx, { areaId, caseId }), 'conversations.key')
+    if (!key) return null
+    const at = clock.now()
+    const body = await this.texts.closeSummary({ areaId, runId }, key, holds)
+    const kept = await store.inArea(areaId, (tx) => addSummary(tx, {
+      conversationId, isForAll: older!.isForAll, basedOn: before?.number ?? null, upTo, waiting: turns.flatMap(({ number }) => (number < upTo ? [number] : [])), messages: (before?.messages ?? 0) + older!.turns.filter(({ number }) => number <= upTo).length,
+      by: 'agent', isCorrected: before?.isCorrected ?? false, runId, body, rests: observationIds, at, oldestAt: new Date(oldestIn(holds) ?? at),
+    }), 'conversations.keep_summary')
+    return kept && { number: kept.number, digest: sha256(kept.body) }
+  }
+
   /** What there is of an answer that did not come to its end. The sources that it names count for the next answer too. */
-  private async unfinished(areaId: string, conversation: string, key: Uint8Array | null, row: TurnRow, end: Exclude<ChatBefore['turns'][number]['end'], 'answered'>, sources: Sources): Promise<string> {
+  private async unfinished(areaId: string, conversation: string, key: Uint8Array | null, row: TurnRow, end: Exclude<HeardTurn['end'], 'answered'>, sources: Sources): Promise<string> {
     // one that waits is written on, so this one would not find the same words after a restart
     if (end === 'waits') return NO_ANSWER.waits
     const shown = await this.shownOf(areaId, conversation, key, row)
@@ -155,4 +235,36 @@ export class StoredChatTurns implements ChatTurns {
     const place = { areaId, runId }
     return { said: await this.texts.openSaid(place, key, said), answer: answered && (await this.texts.openAnswer(place, key, answered)) }
   }
+}
+
+const stateOfAct = (state: AttemptState | TurnApproval['state']): KeptAct['state'] => {
+  switch (state) {
+    case 'given':
+    case 'used':
+      return 'approved'
+    // it was on its way when somebody ended the run
+    case 'claimed':
+    case 'sent':
+      return 'unknown'
+    default:
+      return state
+  }
+}
+
+async function actsOf(tx: AreaTx, turns: readonly Heard[]): Promise<NonNullable<ChatBefore['older']>['acts']> {
+  const of = new Map(turns.map(({ row }) => [row.runId, { turn: row.number, at: row.saidAt.toISOString() }]))
+  const runIds = [...of.keys()]
+  const approvals = (await listTurnApprovals(tx, runIds)).flatMap(({ id, runId, action, state }) => (action === null ? [] : [{ ...of.get(runId)!, id, kind: 'approval' as const, action, state: stateOfAct(state) }]))
+  const attempts = (await listTurnTools(tx, runIds)).flatMap(({ id, runId, tool, state }) => (state === 'read' ? [] : [{ ...of.get(runId)!, id, kind: 'attempt' as const, action: tool.id, state: stateOfAct(state) }]))
+  return [...approvals, ...attempts].sort((a, b) => a.turn - b.turn)
+}
+
+function withStates(summary: ChatSummary, states: ReadonlyArray<{ id: string; state: KeptAct['state'] }>): ChatSummary {
+  const now = new Map(states.map(({ id, state }) => [id, state]))
+  return { ...summary, acts: summary.acts.map((act) => ({ ...act, state: now.get(act.id) ?? act.state })) }
+}
+
+const nothingLeft = (error: unknown): null => {
+  if (error instanceof StoreError && error.code === 'value_lost') return null
+  throw error
 }

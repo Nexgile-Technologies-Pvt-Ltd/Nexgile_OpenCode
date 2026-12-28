@@ -49,6 +49,8 @@ export class TalkWorld {
   private rules: ContentPolicy = DEFAULT_CONTENT_POLICY
   releaseDays = 30
   recordDays: number | null = null
+  messageDays: number | null = null
+  summaryDays: number | null = null
   /** Null: the area takes no files. */
   fileRules: FileRules | null = USUAL_FILE_RULES
   readonly files: Files
@@ -86,7 +88,7 @@ export class TalkWorld {
       cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run), startSchedules: () => Promise.resolve(), pauseMs: 100,
     })
     const talks = new Conversations({
-      store, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args) }, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, shownToPeople: this.policy.shownToPeople }), passesOn: () => this.passesOn,
+      store, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args) }, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, messageDays: this.messageDays, summaryDays: this.summaryDays, shownToPeople: this.policy.shownToPeople }), passesOn: () => this.passesOn,
       files: { isOn: () => this.fileRules !== null, whenAllLookedAt: (...args) => this.files.whenAllLookedAt(...args) },
       onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run),
       goOn: async (_area, runId, { person, reason }) => {

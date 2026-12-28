@@ -43,6 +43,7 @@ export const TROUBLES = [
   'search.no_pgvector',
   'secret.line_break',
   'secret.unreadable',
+  'start.not_asked',
   'start.refused',
   'studio.clock',
   'studio.refused',

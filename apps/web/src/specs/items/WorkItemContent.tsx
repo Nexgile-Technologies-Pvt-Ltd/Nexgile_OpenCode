@@ -41,6 +41,8 @@ import { useConfirmDone } from './DoneWaitsDialog'
 import { RunInCloudDialog } from './RunInCloudDialog'
 import { activeRunOf, runButtonState, runInCloudRequest, RUN_IN_CLOUD_PARAM, CREATED_WORKSPACE_PARAM } from './cloud-run-model'
 import { CloudRunPanelView, RunStartedNotice, useCloudRuns } from './CloudRunPanel'
+import { CloudRunBox } from './run/CloudRunBox'
+import { hasSteps, pullRequestStateOf } from './run/run-model'
 import { ItemRequests } from '../requests/ItemRequests'
 import { AskProjectDialog } from '../requests/AskProject'
 import { RecordUrgentFixDialog, UrgentFixButton } from '../urgent/RecordUrgentFix'
@@ -398,10 +400,27 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       )}
     </div>
   )
+  const newest = cloudRuns.runs[0]
   const runs = (
     <>
       {startedPending && item && <RunStartedNotice itemKey={item.key} />}
-      {cloudRuns.runs.length > 0 && (
+      {newest && heading && hasSteps(newest) ? (
+        <CloudRunBox
+          ref={runPanel}
+          orgSlug={org.slug}
+          projectKey={project.key}
+          itemKey={itemKey}
+          runs={cloudRuns.runs}
+          me={session?.user.id ?? ''}
+          allowed={project.allowed}
+          pullRequest={pullRequestStateOf(item, newest)}
+          now={serverNow()}
+          isStopping={cloudRuns.stopping}
+          problem={cloudRuns.problem}
+          onStop={run => void cloudRuns.stop(run).then(() => load())}
+          onRetry={() => void cloudRuns.reload()}
+        />
+      ) : newest && (
         <CloudRunPanelView
           ref={runPanel}
           orgSlug={org.slug}

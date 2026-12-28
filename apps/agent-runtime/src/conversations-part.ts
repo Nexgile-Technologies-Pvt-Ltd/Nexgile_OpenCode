@@ -52,7 +52,7 @@ export function createConversations({ settings, areaSettings, store, releases, c
     store, releases, content, keys: settings.encryptionKeys, clock, engine, files, ...line,
     passesOn: headersPassedOn(settings),
     // an area that was closed keeps what it has until its time is over
-    settingsOf: (id) => ({ releaseDays: areas.get(id)?.conversations.releaseDays ?? CONVERSATION_DAYS, recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
+    settingsOf: (id) => ({ ...(areas.get(id)?.conversations ?? { releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null }), recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
     cancel: (run) => workflows.cancel(run),
     async goOn(area, runId, { person, reason }) {
       const { kind } = await letGoOn(runtime(), area, { runId, by: person, reason })

@@ -3,7 +3,7 @@
  * words of a refused request and of a run's end, and who sees Stop. `RunInCloudButton`, `RunInCloudDialog` and
  * `CloudRunPanel` draw it; `cloud-run-model.test.ts` checks it.
  */
-import { CLOUD_RUN_ERRORS, CLOUD_RUN_WAITING_LIMIT_KEY, isActiveCloudRunStatus, type CloudRun, type CloudRunHeldBy, type CloudRunOptions, type CloudRunStatus, type WorkItemStatus } from '@nexgile/platform-client'
+import { CLOUD_RUN_ERRORS, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, isActiveCloudRunStatus, type CloudRun, type CloudRunHeldBy, type CloudRunOptions, type CloudRunStatus, type WorkItemStatus } from '@nexgile/platform-client'
 import { codeOf, invalidFields, retryAfterOf, statusOf } from '../../shell/errors'
 import { newWorkspacePath, withReturnTo, workspacePath } from '../../cloud/agents/agents-model'
 import { workItemPath } from '../paths'
@@ -175,6 +175,30 @@ export function createProblem(error: unknown): CreateProblem {
       return { key: invalidFields(error).includes('baseBranch') ? 'specs.cloudRun.errors.branchInvalid' : 'specs.cloudRun.errors.repositoryNotInWorkspace' }
   }
   if (statusOf(error) === 429) return tooManyRuns(error)
+  return specsProblem(error)
+}
+
+/** Why **Ask for a change** was refused (CWK-2). */
+export function changeProblem(error: unknown): SpecsProblem {
+  const d = details(error)
+  switch (codeOf(error)) {
+    case 'run_active':
+      return { key: 'specs.cloudRun.change.runActive' }
+    case 'run_takes_no_change':
+      if (d.reason === 'merged') return { key: 'specs.cloudRun.change.merged' }
+      if (d.reason === 'rounds') return { key: 'specs.cloudRun.change.rounds', values: { max: CLOUD_RUN_STEP_LIMITS.rounds - 1 } }
+      return { key: d.reason === 'no_thread' ? 'specs.cloudRun.errors.threadGone' : 'specs.cloudRun.errors.takesNoChange' }
+    case 'item_closed':
+      return { key: 'specs.cloudRun.change.itemClosed' }
+    case 'secret_in_comment':
+      return { key: 'specs.cloudRun.change.secret' }
+    case 'not_found':
+      return { key: 'specs.cloudRun.change.gone', gone: true }
+    case 'forbidden':
+    case 'feature_disabled':
+    case 'quota_exceeded':
+      return createProblem(error)
+  }
   return specsProblem(error)
 }
 

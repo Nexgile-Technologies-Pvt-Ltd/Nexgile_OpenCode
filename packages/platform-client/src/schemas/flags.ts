@@ -216,6 +216,7 @@ export const FLAG_KEYS = [
   'specs.ai_features',
   'specs.old_specs',
   'specs.code_sorts',
+  'specs.rule_verdicts',
   // RPO-11: submodules and large files kept in Git LFS
   'specs.submodules',
   'specs.gitlab_code',

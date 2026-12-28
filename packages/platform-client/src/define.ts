@@ -85,6 +85,8 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   idempotency?: RouteIdempotency
   /** API token scopes (PLT-14) of a `session_or_token` route, or OAuth scopes (HND-06) of an `oauth` route or a `session_or_token` one. */
   scopes?: readonly string[]
+  /** Why no API token reaches a `session` route of Studio: one of `STUDIO_PEOPLE_ONLY` (schemas/studio-rights.ts, OPN-1). */
+  peopleOnly?: string
   /**
    * A route on its way out (PLT-14 step 12): answers carry `Deprecation: @<unix seconds of since>` (RFC 9745),
    * `Sunset: <HTTP date of sunset>` (RFC 8594) and `Link: <link>; rel="deprecation"`. `sunset` is never before

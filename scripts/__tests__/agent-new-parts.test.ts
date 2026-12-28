@@ -62,7 +62,7 @@ describe('every place that has to know a field', () => {
   })
 
   test('is named when a field is added and nothing else is written', () => {
-    for (const name of ['greeting', 'keep_for_days']) expect(forgotten(FIELD_PLACES, name, read)).toEqual([...FIELD_PLACES])
+    for (const name of ['ring_twice', 'keep_for_days']) expect(forgotten(FIELD_PLACES, name, read)).toEqual([...FIELD_PLACES])
   })
 })
 

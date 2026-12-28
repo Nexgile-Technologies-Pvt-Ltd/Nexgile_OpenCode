@@ -26,6 +26,7 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   difference: { weight: 'differs', action: 'decide' },
   suggestion: { weight: 'proposed', action: 'review' },
   status_proposal: { weight: 'proposed', action: 'review' },
+  skill_proposal: { weight: 'proposed', action: 'read' },
 }
 
 /** What makes one entry of a kind another than the rest of it. */

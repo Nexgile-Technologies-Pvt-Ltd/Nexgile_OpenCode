@@ -305,7 +305,7 @@ test('two people change the same judge: the second one is told, keeps the words,
   await page.locator('[data-save-judge]').click()
   await expect(said(page)).toContainText('is saved as version 3.')
   await part(page, 'judge').locator('[data-judge-versions="3"] summary').click()
-  await part(page, 'judge').getByRole('button', { name: 'Look at version 2' }).click()
+  await part(page, 'judge').getByRole('button', { name: 'Look at it: version 2' }).click()
   await expect(page.getByRole('dialog')).toContainText('The words of Adam.')
   await page.locator('[data-bring-back]').click()
   await expect(said(page)).toHaveText('Version 2 is back, as version 4.')

@@ -1,17 +1,18 @@
 /** The questions before a file is made or thrown away (STU-6). The kind and the name of a new file say which folder it lands in. */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { filePath, PACKAGE_PARTS, PART_NAMES, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
+import { filePath, PACKAGE_PARTS, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { newFile, whyNoNewFile } from '@nexgile/agent-spec/starters'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FOCUS } from '../changes/parts'
+import { LISTED_PARTS } from '../edit/new-things'
 
 const hasName = (part: PartName) => PACKAGE_PARTS[part].after !== undefined
 /** The kinds that a person can choose from: a file that exists once, only while it is missing. */
-const kindsFor = (files: PackageFiles): PartName[] => PART_NAMES.filter((part) => hasName(part) || !files.has(filePath(part)))
+const kindsFor = (files: PackageFiles): PartName[] => LISTED_PARTS.filter((part) => hasName(part) || !files.has(filePath(part)))
 
 /** `like` is the open file: the next one is often of the same kind. */
 export function NewFileDialog({ files, like, onClose, onMake }: { files: PackageFiles; like: string | null; onClose(): void; onMake(path: string, text: string): void }) {

@@ -160,6 +160,26 @@
   & > svg { color: var(--text-secondary); }
 }
 
+/* what is missing (LNK-3) */
+.connections-gap {
+  border-style: dashed;
+  border-color: var(--border-control);
+  background: var(--background);
+  color: var(--text-secondary);
+
+  &[aria-busy="true"] { opacity: .6; }
+}
+.connections-gap-make {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  color: var(--accent-text);
+
+  & > svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+}
+
+.connections-player { width: 100%; }
+
 .connections-row-line { color: var(--text-secondary); font-weight: 400; }
 
 .connections-detail {

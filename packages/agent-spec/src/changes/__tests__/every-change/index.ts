@@ -12,12 +12,12 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
-/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, and judges. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk', 'v1/judges', 'v1/servers', 'v1/tasks'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, and a system of the catalogue. */
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk', 'v1/judges', 'v1/offer', 'v1/servers', 'v1/tasks'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -55,11 +55,13 @@ function others(value: unknown): unknown[] {
 /** Fields that the examples do not have, or not everywhere. */
 const MORE: Record<string, unknown[]> = {
   team: [{ helpers: [{ agent: 'x' }], tools: ['action:y'], at_once: 2 }, { helpers: [{ agent: 'x' }], tools: ['read:y'] }], hands_over: [['x'], ['x', 'z']], budget: [{ money: { amount: '1.00', currency: 'EUR' }, tokens: 9 }],
+  mail: [{ texts: { en: { subject: 'Please look', text: 'It waits.' } } }], outside: [{ people: [{ email: 'audit@auditor.test' }] }], allow: [['person'], ['amount', 'text']], page: ['More to read.'],
   chat: [{ open_to: ['role:employee'], time_zone: 'UTC', keep: '30d', max_turns: 9, budget: { money: { amount: '1.00', currency: 'EUR' } } }],
+  history: [{ last: 3, older: 'left_out' }, { model: 'second' }, {}], last: [7], older: ['summary', 'left_out'],
   description: ['More words.'], when: ['true'], title: ['Another title'], limit: [{ at_once: 3, per_hour: 9 }, { max: 'none', reason: 'Because.' }, [{ count_of: 'actions', max: 3, per: 'day', for: 'agent' }, { count_of: 'actions', max: 9, per: 'month', for: 'area' }]],
   approval: [{ when: 'never', reason: 'Because.' }, { when: 'always', by: 'role:a', deadline: '1h', stand_in: 'role:b', people: 2, own: { reason: 'Few people.' }, together: { max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }, give_up: '9h' }],
   give_up: ['400h'], stand_in: ['role:b'], retry: [{ attempts: 2, wait: '1s' }], timeout: ['3m'], after: [[]], on_failure: ['continue', { steps: [{ id: 'new-end', title: 'New', kind: 'end', result: 'x' }], then: 'continue' }], otherwise: [{ steps: [] }],
-  nullable: [true], enum: [['a', 'b']], minLength: [2], maxLength: [9], minItems: [1], maxItems: [9], sent_as: ['number'], personal: [true], ignore_changes: [true], column: ['COL'], format: ['decimal', 'date'], currency_field: ['currency'], currency: ['EUR'], minimum: ['1.00', 1], maximum: ['9.00', 9],
+  nullable: [true], enum: [['a', 'b']], minLength: [2], maxLength: [9], minItems: [1], maxItems: [9], sent_as: ['number'], personal: [true], ignore_changes: [true], column: ['COL'], format: ['decimal', 'date'], database: ['postgres', 'oracle'], currency_field: ['currency'], currency: ['EUR'], minimum: ['1.00', 1], maximum: ['9.00', 9],
   by: ['role:z'], late: ['1h'], with: [{ id: 'x' }], depends_on: [['status']], note: ['A note.'], fits: ['first'], tokens: [5], max_tool_calls: [3], knows: [['object:x', 'rule:y']], skills: [['s']], proof: ['access_key'], open_to: [['role:employee']], case_key: ['${input.other}'], time_zone: ['UTC'], when_missed: ['never'], input: [{ id: 'x' }, { type: 'object', properties: { extra: { type: 'array', items: { type: 'string' } } } }],
   about: ['other_id'], keep: ['5d'], output: [{ refund: '${input.x}' }, { type: 'object', properties: { extra: { type: 'string' } } }, ['true']], person: ['row_rules', { column: 'OWNER' }], where: [[{ column: 'A', is: 'equals', value: 1 }]], order: [[{ column: 'A', direction: 'up' }]], behind: ['5m'], headers: [{ 'X-A': 'b' }], query: [{ a: 'b' }], body: [{ a: 1 }], is_error: ['true'], record: ['${input.id}'],
   help: ['Help.'], required: [true, ['id']], min: ['1', '2027-01-01'], max: ['2', '2028-01-01'], max_length: [7], max_bytes: [7], types: [['text/plain']], at_once: [3], key: ['${input.k}'], deadline: ['3h'], state: ['failed'], message: ['Done.'], must: [false], at: ['2027-01-01T10:00:00Z'], start: [{ shop: {} }], answers: [[{ step: 'ask', answer: 'yes' }]],
@@ -159,12 +161,17 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('a test of a rule', tested({ rule: 'r' }), tested({ action: 'a' }))
   yield pair('a test of another rule', tested({ rule: 'r' }), tested({ rule: 's' }))
   const field = (more: object) => versionOf({ agents: { a: { ...whole.agents.helper, output: { type: 'object', properties: { x: { type: 'string', format: 'decimal', ...more } } } } } as unknown as AgentPackage['agents'] })
+  const written = (more: object) => versionOf({ agents: { a: { ...whole.agents.helper, output: { type: 'object', properties: { x: { type: 'string', ...more } } } } } as unknown as AgentPackage['agents'] })
+  yield pair('a text has to be SQL', written({}), written({ format: 'sql', database: 'mysql' }))
+  yield pair('SQL can be any text', written({ format: 'sql', database: 'mysql' }), written({}))
   yield pair('another field names the currency', field({ currency_field: 'a' }), field({ currency_field: 'b' }))
   const manifest = (name: string) => versionOf({ manifest: { ...whole.manifest, name } })
   yield pair('another name of the package', manifest('a'), manifest('b'))
   yield pair('another reserve', versionOf({ models: { models: { a: { reserve: 'b' } } } }), versionOf({ models: { models: { a: { reserve: 'c' } } } }))
   const zone = (time_zone: string) => versionOf({ workflows: { w: { id: 'w', title: 'W', triggers: [{ id: 't', kind: 'schedule', cron: '0 6 * * *', time_zone }], steps: [] as Step[] } as unknown as Workflow } })
   yield pair('another time zone', zone('UTC'), zone('Europe/Berlin'))
+  const start = (version: string) => versionOf({ workflows: { w: { id: 'w', title: 'W', triggers: [{ id: 't', kind: 'app', connection: 'to-do', start: 'task-finished', version }], steps: [] as Step[] } as unknown as Workflow } })
+  yield pair('another version of a start', start('1'), start('2'))
   const policy = (id: string, text: string) => versionOf({ policies: { [id]: text } })
   yield pair('another statement', policy('p', 'permit (principal, action, resource);'), policy('p', 'forbid (principal, action, resource);'))
   yield pair('one more statement', policy('p', 'permit (principal, action, resource);'), policy('p', 'permit (principal, action, resource); forbid (principal, action, resource) when { true };'))

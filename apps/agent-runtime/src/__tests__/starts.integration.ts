@@ -89,7 +89,7 @@ test('the list shows what starts runs, with the address of its events, its next 
   await until('one of the three has begun', async () => (await list()).body.starts[0].line?.waiting === 2)
   const { status, body } = await list()
   expect(status).toBe(200)
-  const none = { workflowTitle: 'Take back an order', openTo: [], isForYou: false, limit: { atOnce: null, perHour: null }, line: null, event: null, schedule: null }
+  const none = { workflowTitle: 'Take back an order', openTo: [], isForYou: false, limit: { atOnce: null, perHour: null }, line: null, app: null, event: null, schedule: null }
   const { address } = program.runtime.settings
   const eventsAt = `${address.origin}${address.path}/api/v1/events/finance`
   expect(body.starts).toEqual([

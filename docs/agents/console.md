@@ -23,6 +23,7 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | The person goes back to a list with the button of the browser | It is at the place where they were, and the keyboard is at the link through which they went |
 | The session ends while a page is open | A dialog. The person signs in in another tab, and the page goes on with what was written into it. When it is another person, it starts anew |
 | The Runtime does not answer | A notice since when. What is shown stays, with its age. The page asks again after 1 second, then more and more seldom up to 15 seconds, and at once when the person comes back to the tab |
+| The Runtime makes a mistake while it looks for what a page shows (an answer from 500 on) | One sentence with the number under which its log has more, and **Try again**. The page asks again by itself after 30 seconds too. Where somebody fills in a form, the form stays |
 | No answer comes to a click that changes something | The page says that nobody knows whether it was done, asks the Runtime, and says it as soon as it knows. What was written stays until it was done ([how a new button does it](#a-new-button-that-changes-something)) |
 | **Sign out** gets no answer | A notice that it is not known whether the person is signed out, and not to leave the computer to others yet |
 | Something was done, or the page changes by itself, and the person does not see it | The screen reader reads out one sentence about it, once, after the place where the keyboard is then. It is not said again because time goes by or the language changes |
@@ -223,6 +224,8 @@ The page makes the form from the `form` of the step, in the order and with the w
 
 When a run waits for the [own account of a person](person-access.md), the question has the button **Connect your account**. It leads to the page where they agree, and back to the question. Nobody has to write an answer: with the account, the run goes on by itself.
 
+When a business system [asks something back](mcp.md#a-server-that-asks-back), the page names the system above its words, and has the button **Do not answer** beside **Send the answer**.
+
 ### A result that nobody knows
 
 When a system did not say whether an action happened, and the Runtime cannot ask it, a person has to look there (`inbox/unknown`). The page shows what was sent, with which number the system got it, and what the system said last. The person says "It happened", "It did not happen" or "I cannot tell", and writes where they looked and what they saw. After "I cannot tell" it stays open, and the next person reads the sentence. Operators answer, auditors read. When the system was asked with the own access of a person, only this person and auditors read what it said; the others read its code and whose access it was. What turned out otherwise later (it happened after all, or twice) stands in the same list until an operator has taken note of it.
@@ -275,6 +278,12 @@ The page **Memory** (`areas/<area>/memory`) shows operators and auditors [what a
 ## Channels
 
 The page **Channels** (`areas/<area>/channels`) is there when the area has the part [`channels`](channels.md). Administrators, operators and auditors see each chat program in which agents of the area answer: whether it works, how many people are linked, which agents answer, and when the last message came. Administrators and operators send themselves a test message. **Who is who** shows administrators and auditors which account belongs to each person who has written to a bot, 50 at a time and with a search; administrators undo a link. Everybody with a role sees and undoes their own.
+
+## People outside
+
+The page **People outside** (`areas/<area>/outside`) is there when the area has the part [`flows`](outside-answers.md). Administrators, operators and auditors see at which domains people without an account may be asked, by which packages, who allowed it, when and why, and which kinds of values an email may say. Administrators change both, each time with a reason. More than ten domains have a search. What is asked at the moment stands with its question or its approval in the [Inbox](#inbox).
+
+The page behind the link of an email (`answer/<area>`) is for whoever is asked. It belongs to the Console and has nothing of it: no menu, no sign-in, and no way to another page.
 
 ## Sealed box
 

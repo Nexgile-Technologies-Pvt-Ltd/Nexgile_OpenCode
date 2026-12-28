@@ -295,6 +295,14 @@ describe('a project made from it', () => {
     expect((await w.t.admin`select to_jsonb(written_by) as by from studio_versions where project_id = ${mine.id}`)[0]).toEqual({ by: [c.members.A.editor.userId] })
   })
 
+  test('gets no note of the people who built it', async () => {
+    const note = { path: 'notes/who-pays.yaml', content: 'id: who-pays\ntext: plum-7731 asks who pays\nat: { workflow: leave, x: 10, y: 10 }\nby: Olivia Owner\non: 2026-12-28\n' }
+    const { entry } = await approved([...(await filesWith()), note])
+    const mine = await made({ entryId: entry.id, number: 1 }, other, 'Leave without notes')
+    expect([...(await textsOf(mine.id, 1)).keys()].filter((path) => path.startsWith('notes/'))).toEqual([])
+    expect(await w.t.admin`select number from studio_store_versions where files::text like '%plum-7731%'`).toHaveLength(0)
+  })
+
   test('is made of a ready project of Nexgile too, each of them', async () => {
     for (const { id, title } of READY) {
       const mine = await made({ ready: id }, other, title)

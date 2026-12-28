@@ -28,6 +28,7 @@ import { Id, Timestamp } from './common.ts'
 import { AgentChatAnswers, AgentChatQuestions } from './specs-agent-chat.ts'
 import { AgentReadiness } from './specs-agent-jobs.ts'
 import { STUDIO_FILE_CHANGES, STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioComparison, StudioConflict, StudioMessage, StudioVersion } from './studio-projects.ts'
+import { studioPeople } from './studio-rights.ts'
 
 export const STUDIO_ASSISTANT_LIMITS = {
   /** Files that one draft changes, and their bytes together. */
@@ -269,33 +270,32 @@ const CHAT = `${ASSISTANT}/chats/:chatId` as const
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
 const ofChat = z.strictObject({ orgId: Id, projectId: Id, chatId: Id })
 const ofDocument = z.strictObject({ orgId: Id, projectId: Id, documentId: Id })
-const own = { auth: 'session', scope: 'org' } as const
 /** The largest message, when JSON writes each of its characters as six (`\u0001`). */
 const maxBodyBytes = 512 * 1024
 
 export const STUDIO_ASSISTANT_ROUTES = {
-  'studio.assistant.get': defineRoute({ ...own, id: 'studio.assistant.get', method: 'GET', path: ASSISTANT, params: ofProject, response: StudioAssistant }),
+  'studio.assistant.get': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.get', method: 'GET', path: ASSISTANT, params: ofProject, response: StudioAssistant }),
   'studio.assistant.start': defineRoute({
-    ...own, id: 'studio.assistant.start', method: 'POST', path: `${ASSISTANT}/chats`, params: ofProject, body: StudioChatStart, response: StudioChatSent, status: 201, idempotency: 'supported', maxBodyBytes,
+    ...studioPeople('assistant'), id: 'studio.assistant.start', method: 'POST', path: `${ASSISTANT}/chats`, params: ofProject, body: StudioChatStart, response: StudioChatSent, status: 201, idempotency: 'supported', maxBodyBytes,
   }),
   /** The bytes of the file. It is read at once and not kept: its text waits for the message that takes it. */
   'studio.assistant.addDocument': defineRoute({
-    ...own, id: 'studio.assistant.addDocument', method: 'POST', path: `${ASSISTANT}/documents`, params: ofProject, query: StudioDocumentQuery, response: StudioChatDocument, status: 201,
+    ...studioPeople('assistant'), id: 'studio.assistant.addDocument', method: 'POST', path: `${ASSISTANT}/documents`, params: ofProject, query: StudioDocumentQuery, response: StudioChatDocument, status: 201,
     idempotency: { refuse: 'a file that comes twice is two documents, of which a message takes one; the other goes after a day' }, maxBodyBytes: L.documentBytes,
     rawBody: { contentTypes: Object.values(STUDIO_DOCUMENT_TYPES), timeoutSeconds: 100 },
   }),
   /** Only one that no message took yet. The others go with their chat. */
-  'studio.assistant.removeDocument': defineRoute({ ...own, id: 'studio.assistant.removeDocument', method: 'DELETE', path: `${ASSISTANT}/documents/:documentId`, params: ofDocument, response: z.undefined(), status: 204 }),
-  'studio.assistant.chat': defineRoute({ ...own, id: 'studio.assistant.chat', method: 'GET', path: CHAT, params: ofChat, response: StudioChat }),
+  'studio.assistant.removeDocument': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.removeDocument', method: 'DELETE', path: `${ASSISTANT}/documents/:documentId`, params: ofDocument, response: z.undefined(), status: 204 }),
+  'studio.assistant.chat': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.chat', method: 'GET', path: CHAT, params: ofChat, response: StudioChat }),
   'studio.assistant.send': defineRoute({
-    ...own, id: 'studio.assistant.send', method: 'POST', path: `${CHAT}/messages`, params: ofChat, body: StudioChatSend, response: StudioChatSent, status: 201, idempotency: 'supported', maxBodyBytes,
+    ...studioPeople('assistant'), id: 'studio.assistant.send', method: 'POST', path: `${CHAT}/messages`, params: ofChat, body: StudioChatSend, response: StudioChatSent, status: 201, idempotency: 'supported', maxBodyBytes,
   }),
   'studio.assistant.events': defineRoute({
-    ...own, id: 'studio.assistant.events', method: 'GET', path: `${CHAT}/events`, params: ofChat, query: z.strictObject({ lastEventId: z.string().regex(/^[0-9a-fA-F-]{36}:[0-9]{1,9}$/).optional() }), response: { kind: 'sse' },
+    ...studioPeople('assistant'), id: 'studio.assistant.events', method: 'GET', path: `${CHAT}/events`, params: ofChat, query: z.strictObject({ lastEventId: z.string().regex(/^[0-9a-fA-F-]{36}:[0-9]{1,9}$/).optional() }), response: { kind: 'sse' },
   }),
-  'studio.assistant.stop': defineRoute({ ...own, id: 'studio.assistant.stop', method: 'POST', path: `${CHAT}/stop`, params: ofChat, response: StudioChatStopped }),
-  'studio.assistant.delete': defineRoute({ ...own, id: 'studio.assistant.delete', method: 'DELETE', path: CHAT, params: ofChat, response: z.undefined(), status: 204 }),
-  'studio.assistant.draft': defineRoute({ ...own, id: 'studio.assistant.draft', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${CHAT}/draft`, params: ofChat, response: StudioDraftAnswer }),
-  'studio.assistant.accept': defineRoute({ ...own, id: 'studio.assistant.accept', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${CHAT}/draft/accept`, params: ofChat, body: StudioDraftAccept, response: StudioDraftAccepted, idempotency: 'supported', maxBodyBytes }),
-  'studio.assistant.refuse': defineRoute({ ...own, id: 'studio.assistant.refuse', method: 'POST', path: `${CHAT}/draft/refuse`, params: ofChat, body: StudioDraftRefuse, response: StudioDraftRefused, idempotency: 'supported', maxBodyBytes }),
+  'studio.assistant.stop': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.stop', method: 'POST', path: `${CHAT}/stop`, params: ofChat, response: StudioChatStopped }),
+  'studio.assistant.delete': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.delete', method: 'DELETE', path: CHAT, params: ofChat, response: z.undefined(), status: 204 }),
+  'studio.assistant.draft': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.draft', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${CHAT}/draft`, params: ofChat, response: StudioDraftAnswer }),
+  'studio.assistant.accept': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.accept', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${CHAT}/draft/accept`, params: ofChat, body: StudioDraftAccept, response: StudioDraftAccepted, idempotency: 'supported', maxBodyBytes }),
+  'studio.assistant.refuse': defineRoute({ ...studioPeople('assistant'), id: 'studio.assistant.refuse', method: 'POST', path: `${CHAT}/draft/refuse`, params: ofChat, body: StudioDraftRefuse, response: StudioDraftRefused, idempotency: 'supported', maxBodyBytes }),
 } as const

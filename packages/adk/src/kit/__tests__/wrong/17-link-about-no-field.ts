@@ -6,7 +6,7 @@ export const wrong = link('wrong', {
   from: { object: invoice, fields: ['customerId'] },
   to: { object: invoice, fields: ['customerId'] },
   many: 'both',
-  // tsc: TS2322 Type '"kind"' is not assignable to type '"amount" | "invoiceId" | "customerId" | "status"'.
+  // tsc: TS2322 Type '"kind"' is not assignable to type '"amount" | "status" | "invoiceId" | "customerId"'.
   when: { field: 'kind', equals: 1 },
   state: 'approved',
   owner: role('finance-head'),

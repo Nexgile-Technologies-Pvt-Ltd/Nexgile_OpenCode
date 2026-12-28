@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf']
+const NO_QUERY = ['OUTSIDE', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -65,6 +65,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   deleteOldUnsent: 'as putReceivers',
   countUnsent: 'what waits is a matter of the installation',
   areasWithStarts: 'says in which areas a schedule or an event waits',
+  dueAppStarts: 'as areasWithStarts',
   getStudioLink: 'a Runtime is paired with Studio once, for all areas',
   addStudioLink: 'as getStudioLink',
   deleteStudioLink: 'as getStudioLink',
@@ -80,6 +81,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   endAllSessions: 'as holdInstallation',
   endActionsOfWorkers: 'as holdInstallation',
   endChannelWork: 'as holdInstallation',
+  closeOutsidePages: 'as holdInstallation',
   areasToTellOfRecovery: 'as areasWithStarts',
   listUntoldDays: 'the numbers of all areas go to Studio in one request',
   markDaysTold: 'as listUntoldDays',
@@ -127,6 +129,8 @@ const OTHER = { ciphertext: new Uint8Array([4]), keyId: 'k2' }
 const WAITS_AFTER_RESTORE: store.RecoveryQuestion = { questionId: 'question', recoveryId: 'recovery', saw: 'not_there', action: 'book-refund' }
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
 const PAGE = { connection: 'handbook', page: 'file/library/1', version: '1.0', title: 'Returns', address: 'https://acme.test/returns', owner: 'support-lead', from: '2027-01-01', until: '2027-12-31', holdsFor: {}, note: null, approvedBy: PERSON, approvedAt: at }
+const ASKS = { requestKey: 'read/1', retries: 0 }
+const ROUND = { requests: { floor: { method: 'elicitation/create' } }, digests: { floor: 'd' }, state: null }
 const ANSWER: store.SourceAnswerRow = {
   package: 'refunds', agent: 'refund-agent', field: 'days', between: [{ key: 'handbook:1', version: '1.0' }, { key: 'rule:days', version: 'a' }], right: null, note: 'since May', person: PERSON, at, runId: 'r',
   said: [{ title: 'Returns', address: null, owner: 'support-lead', quote: '14 days' }, { title: 'Days', address: null, owner: 'support-lead', quote: '30' }],
@@ -441,6 +445,12 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   changePersonAccess: { call: (tx) => store.changePersonAccess(tx, ACCESS.connection, PERSON, { end: 'over' }, at), answer: false },
   listPersonAccess: { call: (tx) => store.listPersonAccess(tx, PERSON), answer: [] },
   deleteAccessOfGone: { call: (tx) => store.deleteAccessOfGone(tx), answer: [] },
+  // asked-back.ts
+  addAskedRound: { call: (tx, ids) => store.addAskedRound(tx, { ...ASKS, runId: ids.runId }, { round: 2, asks: ROUND, at }), answer: 'refused' },
+  listAskedRounds: { call: (tx, ids) => store.listAskedRounds(tx, { ...ASKS, runId: ids.runId }), answer: [] },
+  noteAskedRead: { call: (tx, ids) => store.noteAskedRead(tx, { ...ASKS, runId: ids.runId }, 'another'), answer: undefined },
+  getAskedWork: { call: (tx) => store.getAskedWork(tx, 'asked-read'), answer: null },
+  forgetAsked: { call: (tx, ids) => store.forgetAsked(tx, [ids.runId]), answer: undefined },
   addAccessQuestion: { call: (tx) => store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' }), answer: 'refused' },
   connectionAskedFor: { call: (tx) => store.connectionAskedFor(tx, 'question'), answer: null },
   listAccessQuestions: { call: (tx) => store.listAccessQuestions(tx, ACCESS), answer: [] },
@@ -582,6 +592,16 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteTrouble: { call: (tx, ids) => store.noteTrouble(tx, ids.troubleId, { by: 'p', at, times: 1 }), answer: false },
   settleTroubles: { call: (tx) => store.settleTroubles(tx, TROUBLE.code, [], at), answer: undefined },
   deleteOldTroubles: { call: (tx) => store.deleteOldTroubles(tx, new Date('2030-01-01')), answer: 0 },
+  // app-starts.ts: the start "tasks" of the other area is not there
+  putAppStart: { call: (tx) => store.putAppStart(tx, { triggerId: 'daily', since: at }), answer: 'refused' },
+  goOnWithAppStart: { call: (tx) => store.goOnWithAppStart(tx, { triggerId: 'tasks', isNewVersion: true, at }), answer: 'refused' },
+  endAppStarts: { call: (tx) => store.endAppStarts(tx, 'refunds', []), answer: 0 },
+  listAppStarts: { call: (tx) => store.listAppStarts(tx), answer: [] },
+  takeAppStart: { call: (tx) => store.takeAppStart(tx, 'tasks', { now: new Date('2030-01-01'), until: new Date('2031-01-01') }), answer: null },
+  holdAppStart: { call: (tx) => store.holdAppStart(tx, { triggerId: 'tasks', since: at, nextAt: at }, new Date('2031-01-01')), answer: false },
+  endAppAsk: { call: (tx) => store.endAppAsk(tx, { triggerId: 'tasks', since: at, nextAt: at }, { nextAt: new Date('2031-01-01'), failed: 1, problem: null }), answer: false },
+  hurryAppStarts: { call: (tx) => store.hurryAppStarts(tx, ['tasks'], new Date('2001-01-01')), answer: undefined },
+  noteAppEvent: { call: (tx) => store.noteAppEvent(tx, ['tasks'], at), answer: undefined },
   // triggers.ts
   putTrigger: { call: (tx) => store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at }), answer: undefined },
   getTrigger: { call: (tx) => store.getTrigger(tx, 'daily'), answer: null },
@@ -591,6 +611,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listDueSchedules: { call: (tx) => store.listDueSchedules(tx, new Date('2030-01-01')), answer: [] },
   moveSchedule: { call: (tx) => store.moveSchedule(tx, 'daily', { from: at, lastAt: at, nextAt: null }), answer: false },
   keepTriggerEvent: { call: (tx) => store.keepTriggerEvent(tx, { id: 'new', triggerId: 'form', key: 'k', digest: null, at }), answer: 'refused' },
+  knownTriggerEvents: { call: (tx) => store.knownTriggerEvents(tx, 'form', ['k']), answer: new Set() },
+  refuseTriggerEvent: { call: (tx) => store.refuseTriggerEvent(tx, { id: 'refused', triggerId: 'form', key: 'other', at }), answer: 'refused' },
   getTriggerEvent: { call: (tx) => store.getTriggerEvent(tx, 'form', ['k']), answer: null },
   listNamedStarts: { call: (tx) => Promise.all([store.listNamedStarts(tx, { workflow: 'refund' }, ['k']), store.listNamedStarts(tx, { id: 'form' }, ['k'])]), answer: [[], []] },
   endTriggerEvent: { call: (tx) => store.endTriggerEvent(tx, 'event-of-sales', { runId: 'x', at }), answer: false },
@@ -642,6 +664,37 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   useApproval: { call: (tx) => store.useApproval(tx, 'given', { requestKey: 'refund/2', at }), answer: false },
   giveApprovalBack: { call: (tx, ids) => store.giveApprovalBack(tx, { id: 'used', runId: ids.runId, requestKey: 'refund/3' }), answer: false },
   addQuestion: { call: (tx, ids) => store.addQuestion(tx, questionIn(ids.runId, 'new')), answer: 'refused' },
+  // outside.ts
+  getOutside: { call: (tx) => store.getOutside(tx, 'jonas', { hold: true }), answer: null },
+  listOutside: { call: (tx) => store.listOutside(tx, 'question', 'question', { hold: true }), answer: [] },
+  addOutside: { call: (tx) => store.addOutside(tx, outsideOn('question', 'mine')), answer: 'refused' },
+  listOutsideDue: { call: (tx) => store.listOutsideDue(tx, new Date('2030-01-01')), answer: [] },
+  remindedOutside: { call: (tx) => store.remindedOutside(tx, 'jonas', at), answer: undefined },
+  endOutside: { call: (tx) => store.endOutside(tx, 'jonas', { state: 'taken_back', by: PERSON, at }), answer: undefined },
+  renewOutside: { call: (tx) => store.renewOutside(tx, 'jonas', { link: SEALED, at, remindAt: at, endsAt: at }), answer: undefined },
+  noteOutsideCode: { call: (tx) => store.noteOutsideCode(tx, 'jonas', { hash: 'mine', at, codes: 1, since: at }), answer: undefined },
+  dropOutsideCode: { call: (tx) => store.dropOutsideCode(tx, 'jonas', 'code of jonas'), answer: undefined },
+  countOutsideTry: { call: (tx) => store.countOutsideTry(tx, 'jonas', at), answer: undefined },
+  openOutside: { call: (tx) => store.openOutside(tx, 'jonas', { hash: 'mine', until: at, at }), answer: undefined },
+  addOutsideMail: { call: (tx) => store.addOutsideMail(tx, { outsideId: 'jonas', kind: 'remind', linkNumber: 1 }, at), answer: 'refused' },
+  takeOutsideMail: { call: (tx) => store.takeOutsideMail(tx, new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  listOutsideMails: { call: (tx) => store.listOutsideMails(tx, ['jonas']), answer: [] },
+  beginOutsideMail: { call: (tx) => store.beginOutsideMail(tx, OUTSIDE_MAIL), answer: undefined },
+  outsideMailArrived: { call: (tx) => store.outsideMailArrived(tx, { id: 'jonas', linkNumber: 1 }, at), answer: undefined },
+  endOutsideMail: { call: (tx) => store.endOutsideMail(tx, OUTSIDE_MAIL, 'sent', at), answer: false },
+  delayOutsideMail: { call: (tx) => store.delayOutsideMail(tx, OUTSIDE_MAIL, at, { counts: true }), answer: undefined },
+  hurryOutsideMails: { call: (tx) => store.hurryOutsideMails(tx, at, at), answer: 0 },
+  packageBehind: { call: (tx, ids) => store.packageBehind(tx, ids.runId), answer: '' },
+  isOfArea: { call: (tx) => store.isOfArea(tx, 'sam@example.com', []), answer: false },
+  listOutsideDomains: { call: (tx) => store.listOutsideDomains(tx), answer: [] },
+  getOutsideDomain: { call: (tx) => store.getOutsideDomain(tx, 'partner.test', { hold: true }), answer: null },
+  lockOutsideRules: { call: (tx) => store.lockOutsideRules(tx), answer: undefined },
+  putOutsideDomain: { call: (tx) => store.putOutsideDomain(tx, { ...PARTNER, packages: null }), answer: undefined },
+  deleteOutsideDomain: { call: (tx) => store.deleteOutsideDomain(tx, 'partner.test'), answer: false },
+  getOutsideRules: { call: (tx) => store.getOutsideRules(tx), answer: null },
+  putOutsideRules: { call: (tx) => store.putOutsideRules(tx, { ...PARTNER, kinds: ['text'] }), answer: undefined },
+  takeOutsideLinks: { call: (tx) => store.takeOutsideLinks(tx, { ...OLD_KEY, after: '' }), answer: [] },
+  putOutsideLink: { call: (tx) => store.putOutsideLink(tx, { id: 'jonas', ...SEALED }), answer: undefined },
   listSameQuestions: { call: (tx) => store.listSameQuestions(tx, 'question'), answer: [] },
   getQuestion: { call: async (tx, ids) => [await store.getQuestion(tx, { id: 'question' }), await store.getQuestion(tx, { runId: ids.runId, requestKey: 'ask' }), await store.getQuestion(tx, { id: 'question' }, 'skip')], answer: [null, null, null] },
   listQuestionsAbout: { call: (tx) => store.listQuestionsAbout(tx, 'approval'), answer: [] },
@@ -860,6 +913,9 @@ const fileOf = (id: string): store.QuestionFile => ({ id, questionId: 'question'
 const fileNumber = (n: number) => `file-0190a1b2-0000-7000-8000-00000000000${n}`
 const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6) }
 const givenFile = (id: string): store.NewFile => ({ id, name: 'a.jpg', type: 'image/jpeg', size: 1, digest: null, givenBy: { kind: 'person', id: PERSON }, addedAt: at, until: new Date('2030-01-01'), dataKey: SEALED })
+const PARTNER = { domain: 'partner.test', reason: 'r', by: PERSON, at }
+const OUTSIDE_MAIL = 'mail of jonas'
+const outsideOn = (questionId: string, id: string): store.NewOutside => ({ id, about: 'question', aboutId: questionId, place: 0, at, endsAt: at, is: { link: SEALED, remindAt: at } })
 const LOOKED = { digest: 'a'.repeat(64), type: 'image/jpeg', hasPassword: false, lookedBy: null, at }
 const decisionOn = (approvalId: string, id: string, answer: 'yes' | 'no'): store.NewDecision => ({ id, approvalId, person: PERSON, answer, reason: 'r', wanted: null, role: 'operator', ownReason: null, saw: 's', seenDigest: 'x', asStandIn: false, at })
 
@@ -948,6 +1004,8 @@ beforeAll(async () => {
     await store.addRecordList(tx, listWith(2), [{ runId, number: 1, digest: 'a'.repeat(64) }, { runId: 'lost', number: 1, digest: 'b'.repeat(64) }])
     await store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
     await store.keepTriggerEvent(tx, { id: 'event-of-sales', triggerId: 'form', key: 'k', digest: null, at })
+    await store.putTrigger(tx, { id: 'tasks', package: 'refunds', workflow: 'refund', kind: 'app', settings: {}, nextAt: null, at })
+    await store.putAppStart(tx, { triggerId: 'tasks', since: at })
     await store.addStart(tx, { runId, triggerId: 'form', forPerson: null, accessKey: 'key-of-sales', content: null, at, waits: true })
     await store.putChatAgents(tx, 'refunds', [{ agent: 'refund-agent', title: 'Refunds', description: null, openTo: ['operator'] }])
     await store.addConversation(tx, { ...TALK, caseId: theirCase, firstRunId: runId, releaseId })
@@ -969,6 +1027,11 @@ beforeAll(async () => {
     await store.endSignal(tx, 'approval', 'used')
     await store.addQuestion(tx, questionIn(runId, 'question'))
     await store.addQuestionFile(tx, fileOf('file'))
+    await store.addOutside(tx, outsideOn('question', 'jonas'))
+    await store.noteOutsideCode(tx, 'jonas', { hash: 'code of jonas', at, codes: 1, since: at })
+    await store.addOutsideMail(tx, { outsideId: 'jonas', kind: 'asked', linkNumber: 1 }, at)
+    await store.putOutsideDomain(tx, { ...PARTNER, packages: ['refunds'] })
+    await store.putOutsideRules(tx, { ...PARTNER, kinds: ['amount'] })
     for (const id of [FILE.coming, FILE.waiting, FILE.ready, FILE.given, FILE.gone]) {
       await store.addFile(tx, givenFile(id), { files: 9, bytes: 100 })
       if (id !== FILE.coming) await store.addFilePart(tx, { id, from: 0, part: { name: 'b'.repeat(64), size: 1 }, until: new Date('2030-01-01') })
@@ -982,6 +1045,8 @@ beforeAll(async () => {
     await store.putAreaAccess(tx, { connection: ACCESS.connection, agreedBy: PERSON, sealed: SEALED, at })
     await store.putConnectionLook(tx, LOOK)
     await store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' })
+    await store.addAskedRound(tx, { ...ASKS, runId }, { round: 1, asks: ROUND, at })
+    await store.noteAskedRead(tx, { ...ASKS, runId }, 'asked-read')
     // two people of a channel: one is linked and asked something, and has left the area since; the other has a link that nobody opened
     await store.setChannels(tx, ['teams'], at)
     await store.seeChannelPerson(tx, { id: 'sam-there', kind: 'teams', outsideId: 'T1/sam', name: 'Sam', privatePlace: 'dm', at })
@@ -1017,6 +1082,7 @@ beforeAll(async () => {
   await owner`update trigger_events set run_id = ${runId} where id = 'event-of-sales'`
   await owner`insert into run_facts_left (area_id, before_at, before_id) values ('sales', 'infinity', '')`
   await owner`update action_attempts set receipt = 'receipt-of-sales' where id = 'attempt'`
+  await owner`update outside_mails set id = ${OUTSIDE_MAIL}`
   ids = { releaseId, otherReleaseId, runId, goneId, caseId, attemptId: 'attempt', troubleId }
 })
 afterAll(async () => {
@@ -1056,7 +1122,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null, settings_number = 0 where id = 'finance'`
-      for (const table of ['area_setting_proposals', 'area_settings', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -1164,14 +1230,21 @@ describe('no function reaches a row of another area', () => {
       expect((await Promise.all(ofChannels)).map((list) => list.length)).toEqual([1, 1, 1, 1])
       expect([(await store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at))?.id, (await store.getChannelTalk(tx, THERE))?.conversation, (await store.findHeldEvent(tx, THERE))?.id]).toEqual(['offer', 'talk', 'held-event'])
       expect(await store.hasGoneOnFrom(tx, 'try-of-sales', 'try-before-of-sales')).toBe(true)
+      const outside = [store.listOutside(tx, 'question', 'question'), store.listOutsideDue(tx, at), store.listOutsideMails(tx, ['jonas']), store.listOutsideDomains(tx), store.takeOutsideLinks(tx, { ...OLD_KEY, after: '' })]
+      expect((await Promise.all(outside)).map((list) => list.length)).toEqual([1, 1, 1, 1, 1])
+      expect([await store.packageBehind(tx, ids.runId), await store.isOfArea(tx, 'SAM@example.com', []), await store.isOfArea(tx, 'lee@example.com', []), await store.isOfArea(tx, 'lee@example.com', [GONE])]).toEqual(['refunds', true, false, true])
+      expect([(await store.getOutsideDomain(tx, 'partner.test'))?.packages, (await store.getOutsideRules(tx))?.kinds]).toEqual([['refunds'], ['amount']])
+      expect(await store.takeOutsideMail(tx, at, new Date('2030-01-02'))).toMatchObject({ id: OUTSIDE_MAIL, tries: 1 })
+      expect(await store.hurryOutsideMails(tx, at, at)).toBe(1)
       expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4 + 3)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 4 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 4 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })
       expect((await store.readAreaStanding(tx, at)).sinceWatch).toBeNull()
       expect((await store.getHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }])).map((x) => x.tag)).toEqual(['ccccc'])
-      expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form'])
+      expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form', 'tasks'])
+      expect(await store.listAppStarts(tx)).toEqual([{ triggerId: 'tasks', since: at, askedUntil: at, nextAt: at, askedAt: null, eventAt: null, failed: 0, problem: null }])
       const operator = { personId: PERSON, who: ['operator'] }
       expect((await store.listInbox(tx, operator)).map((x) => x.id)).toEqual(['approval', 'question'])
       expect(await store.countInbox(tx, operator)).toBe(2)
@@ -1189,6 +1262,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listAreaAccess(tx)).toMatchObject([{ connection: ACCESS.connection, state: 'ready', agreedBy: PERSON }])
       expect((await store.getAreaAccess(tx, ACCESS.connection))?.sealed).toEqual(SEALED)
       expect(await store.listConnectionLooks(tx)).toEqual([LOOK])
+      expect([await store.listAskedRounds(tx, { ...ASKS, runId: ids.runId }), await store.getAskedWork(tx, 'asked-read')]).toEqual([[{ round: 1, asks: ROUND }], { ...ASKS, runId: ids.runId }])
       expect(await store.listAccessQuestionsOfGone(tx)).toEqual([])
       expect(await store.deleteAccessOfGone(tx)).toEqual([{ connection: 'service-desk', personId: GONE }])
       expect((await store.takeNotices(tx, at, at, new Date('2030-01-01')))?.notices).toHaveLength(1)

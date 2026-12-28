@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { ySyncPlugin } from '@tiptap/y-tiptap'
+import { applyUpdate, encodeStateAsUpdate, XmlElement, XmlText, type XmlFragment } from 'yjs'
 import { SPEC_COLLAB_FIELD, specSchema, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { SpecCommentThread } from '@nexgile/platform-client'
 import { fakeEditor } from '../../suggestions/__tests__/fake-editor'
@@ -158,6 +159,95 @@ describe('which threads are highlighted, and where', () => {
     store.upsert({ ...lock, status: 'open' })
     rebuild()
     expect(commentHighlightsKey.getState(view.state)!.placed.has(lock.id)).toBe(true)
+  })
+})
+
+describe('RVW-4: a change whose words are others by now', () => {
+  const offer = { change: 'replace' as const, text: 'warn the account', label: 'Warn first' }
+
+  /** What somebody types into the shared document in front of `words`, or `cut` letters that they take away there. */
+  function write(ydoc: CollabDoc, words: string, text: string, cut = 0): void {
+    const texts: XmlText[] = []
+    const walk = (node: XmlFragment | XmlElement) => {
+      for (const one of node.toArray()) if (one instanceof XmlText) texts.push(one)
+        else if (one instanceof XmlElement) walk(one)
+    }
+    walk(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))
+    const found = texts.find((one) => one.toString().includes(words))!
+    const at = found.toString().indexOf(words)
+    if (cut > 0) found.delete(at, cut)
+    if (text) found.insert(at, text)
+  }
+
+  test('a letter typed inside its words makes it old, one typed beside them does not; taken away again it fits again', () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account', { kind: 'unclear', offer })
+    const plain = anchored(ydoc, state, 'five failed', { kind: 'unclear' })
+    const settled = anchored(ydoc, state, 'Nothing else', { kind: 'unclear', offer, status: 'resolved' })
+    const store = storeWith([lock, plain, settled])
+    for (const one of [lock, plain, settled]) store.upsert(one)
+    const old = () => {
+      const now = EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(ydoc, KIND), plugins: [ySyncPlugin(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))] })
+      const { editor, view } = fakeEditor(now)
+      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null, kinds: true })
+      return [...commentHighlightsKey.getState(view.state)!.outdated]
+    }
+    expect(old()).toEqual([])
+    write(ydoc, 'the service must', 'then ')
+    write(ydoc, ' for 15 minutes', ' at once')
+    expect(old()).toEqual([])
+    write(ydoc, 'failed attempts', 'x')
+    write(ydoc, 'else here', 'x')
+    expect(old()).toEqual([])
+    write(ydoc, 'the account', 'x')
+    expect(old()).toEqual([lock.id])
+    write(ydoc, 'xthe account', '', 1)
+    expect(old()).toEqual([])
+    // words that are gone are no words to change
+    write(ydoc, 'lock the account', '', 'lock the account'.length)
+    expect(old()).toEqual([lock.id])
+  })
+
+  test('while the page still reads the text nothing is old: a passage that has not come yet, or half of it', () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account', { kind: 'unclear', offer })
+    const store = storeWith([lock])
+    store.upsert(lock)
+    const old = (doc: CollabDoc) => {
+      const now = EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(doc, KIND), plugins: [ySyncPlugin(doc.getXmlFragment(SPEC_COLLAB_FIELD))] })
+      const { editor, view } = fakeEditor(now)
+      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null, kinds: true })
+      return [...commentHighlightsKey.getState(view.state)!.outdated]
+    }
+    const page = yjsAdapter.createDoc()
+    expect(old(page), 'an empty page').toEqual([])
+    // another person's line comes before the text
+    const other = yjsAdapter.fromMarkdown('# Requirements\n\nA line.\n', KIND)
+    applyUpdate(page, encodeStateAsUpdate(other))
+    expect(old(page), 'a page with other text').toEqual([])
+    applyUpdate(page, encodeStateAsUpdate(ydoc))
+    expect(old(page), 'all of it').toEqual([])
+    write(ydoc, 'the account', 'x')
+    applyUpdate(page, encodeStateAsUpdate(ydoc))
+    expect(old(page), 'and a change of its words').toEqual([lock.id])
+  })
+
+  test('the page is told once, and without the new screens nothing is looked up', () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account', { kind: 'unclear', offer })
+    const store = storeWith([lock])
+    store.upsert(lock)
+    const { editor, view } = fakeEditor(state)
+    installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
+    write(ydoc, 'the account', 'x')
+    view.dispatch(view.state.tr.setMeta(commentHighlightsKey, true))
+    expect(commentHighlightsKey.getState(view.state)!.outdated.size).toBe(0)
+    let told = 0
+    store.subscribe(() => told++)
+    for (let i = 0; i < 3; i++) store.setPlaced(new Map(), new Set([lock.id]))
+    expect([told, [...store.outdated()]]).toEqual([1, [lock.id]])
+    store.setPlaced(new Map())
+    expect([told, store.outdated().size]).toEqual([2, 0])
   })
 })
 

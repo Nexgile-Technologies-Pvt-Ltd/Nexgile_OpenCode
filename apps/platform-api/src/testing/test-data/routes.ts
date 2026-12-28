@@ -123,7 +123,8 @@ export function testDataHandlers(deps: AppDeps): Handlers<typeof SPECS_TEST_DATA
       async handle(ctx, { params }): Promise<TestDataSetList> {
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
-        const mayWrite = (await allowedTestsActions(tx, ctx.principal, params.projectId)).includes('tests.write')
+        const allowed = await allowedTestsActions(tx, ctx.principal, params.projectId)
+        const mayWrite = allowed.includes('tests.write')
         const sets = await setsOfProject(tx, params.projectId, { all: mayWrite })
         const ids = sets.map((s) => s.id)
         const [tables, cases] = [await tablesOf(tx, ids), await caseCounts(tx, ids)]
@@ -131,6 +132,7 @@ export function testDataHandlers(deps: AppDeps): Handlers<typeof SPECS_TEST_DATA
           items: sets.map((s) => setJson(s, tables, cases.get(s.id) ?? 0)),
           enabled: deps.flags.isEnabled(TEST_DATA_FLAG, { orgId: params.orgId }),
           mayWrite,
+          mayManage: isPerson(ctx) && allowed.includes('tests.manage'),
           real: !(await realTestDataAllowed(tx)) ? 'off' : isOwner(ctx) ? 'allowed' : 'owners_only',
         }
       },

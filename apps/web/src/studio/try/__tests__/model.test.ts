@@ -155,6 +155,7 @@ describe('the input', () => {
   test('goes from the fields to JSON without what does not fit', () => {
     expect(JSON.parse(asJson(FORM, FIELDS, typed({ name: 'Lamp', count: 'three', 'customer.country': 'DE' })))).toEqual({ name: 'Lamp', customer: { country: 'DE' } })
     expect(asJson(FORM, FIELDS, { as: 'json', text: '{ not yet' })).toBe('{ not yet')
+    expect(JSON.parse(asJson(FORM, FIELDS, { as: 'file', name: 'before', bytes: 9, value: { name: 'Lamp' } }))).toEqual({ name: 'Lamp' })
   })
 })
 
@@ -193,6 +194,9 @@ describe('an input with files', () => {
     expect(readInput(schema, fields, typed({ letter: 'Broken.' }), 'texts')).toEqual({ ok: true, input: { letter: 'Broken.' }, files: [] })
     // only its name is known here
     expect(wrongIn(readInput(schema, fields, draft({ letter: [{ name: 'letter.pdf', file: OTHER }] }), 'texts'))).toEqual([{ letter: { why: 'missing' } }, []])
+    const asFile: InputDraft = { as: 'json', text: '{ "letter": { "name": "a.pdf", "text": "Broken." } }' }
+    expect(readInput(schema, fields, asFile, 'texts')).toEqual({ ok: true, input: { letter: 'Broken.' }, files: [] })
+    expect(readInput(schema, fields, asFile).ok).toBe(false)
     // the switch is off: a field for a file is one for a text
     expect(readInput(schema, fields, typed({ letter: 'Broken.' }))).toEqual({ ok: true, input: { letter: 'Broken.' }, files: [] })
   })
@@ -208,6 +212,11 @@ describe('an input with files', () => {
     const one = { name: 'a.pdf', text: 'Broken.' }
     const long = { ...one, text: 'x'.repeat(LONGEST_TYPED) }
     expect(draftOf(schema, fields, { subject: 'Broken', letter: long }, 'before')).toEqual(draft({ letter: [long] }, { subject: 'Broken' }))
+    // without the file, the rest is as long as a page can hold, or one letter longer
+    const subject = 'x'.repeat(LONGEST_TYPED - JSON.stringify({ subject: '' }).length)
+    expect([subject, `${subject}x`].map((words) => draftOf(schema, fields, { subject: words, letter: one }, 'before').as)).toEqual(['fields', 'file'])
+    // what looks like a file in a field for a text is none
+    expect(draftOf(schema, fields, { subject: { name: 'a.pdf' }, letter: one }, 'before').as).toBe('json')
     const value = { subject: 'Broken', letter: one, order: { photos: [{ name: 'a.jpg', file: OTHER }] } }
     const again = draftOf(schema, fields, value, 'before')
     expect(again).toEqual(draft({ letter: [one], 'order.photos': [{ name: 'a.jpg', file: OTHER }] }, { subject: 'Broken' }))
@@ -327,6 +336,8 @@ describe('a test case of a try', () => {
     }
     // three at once, the third one was answered first, and then the others come one by one
     expect(notes(asked('ask-finance/3', 0, 1), asked('ask-finance/10', 2, 3), asked('ask-finance/2', 0, 4), asked('ask-finance/1', 0, 5))).toEqual(['ask-finance/1', 'ask-finance/2', 'ask-finance/3', 'ask-finance/10'])
+    // one that is asked in the moment in which the first one was answered did not wait beside it
+    expect(notes(asked('ask-finance/2', 0, 1), asked('ask-finance/1', 1, 2))).toEqual(['ask-finance/2', 'ask-finance/1'])
     // in a run of its own each
     expect(notes(asked('pay/10>ask-finance', 0, 1), asked('pay/9>ask-finance', 0, 2))).toEqual(['pay/9>ask-finance', 'pay/10>ask-finance'])
     // the first item asks again, which it does in a test only after all items were answered once
@@ -376,7 +387,8 @@ describe('a test case of a try', () => {
     expect(handedInOf(all, [{ path: ['a'], name: 'proof.pdf', file: OTHER }, { path: ['b'], name: 'made.pdf', text: 'x' }])).toEqual([{ id: OTHER, name: 'proof.pdf' }])
     const answers = (kept: Parameters<typeof testOf>[4]) => { const { text } = testOf(REFUND.package, all, { input: INPUT, files: [] }, 'Paid later', kept); return text.ok ? text.text : text.problem }
     expect(answers(() => null)).not.toContain('proof')
-    expect(answers(() => ({ name: 'proof.pdf', text: 'Paid.' }))).toMatch(/proof:\s*\{?\s*name: proof\.pdf/)
+    expect(answers(() => ({ name: 'proof.pdf', text: 'Paid.' }))).toMatch(/proof:\s*\{?\s*name: proof\.pdf,?\s*text: Paid\./)
+    expect(answers(() => ({ name: 'proof.pdf' }))).toMatch(/proof:\s*\{?\s*name: proof\.pdf\s*(?!.*text:)/)
   })
   test('the end and the answers of a workflow inside do not count as its own without a word', () => {
     const inner = made({ steps: [step({ key: 'pay>book', id: 'book', asks: [approval({}, { state: 'given' })] }), step({ key: 'pay>booked', id: 'booked', kind: 'end' })] })

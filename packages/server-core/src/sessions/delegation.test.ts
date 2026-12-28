@@ -506,6 +506,26 @@ describe('what a chat\'s sub-tasks did and cost (CWK-2)', () => {
     expect(h.sm.subtasksOf('somebody')).toEqual([])
   })
 
+  it('one that reached its turn limit, or ended without a word, did not answer; it does when it is let go on', async () => {
+    const h = harness()
+    const answer = delegateNewParallelTasks.call(h.sm, 'parent', { tasks: [{ mode: 'explore', message: 'What is wanted?' }, { mode: 'explore', message: 'Where is it?' }] } as never)
+    await until(() => h.sent.length === 2)
+    const [cut, silent] = h.created.map(child => child.id)
+    for (let i = 0; i < 31; i++) noteDelegatedModelTurn(cut!)
+    await getDelegatedCompletionCallbacks(silent!)!.complete('  ')
+    h.complete(silent!)
+    expect((await answer).ok).toBe(true)
+    const states = () => h.sm.subtasksOf('parent').map(task => task.status)
+    expect(states()).toEqual(['stopped', 'stopped'])
+    const again = delegateMessageTask.call(h.sm, 'parent', { taskId: cut!, message: 'Finish it.' })
+    await until(() => h.sent.length === 3)
+    expect(states()).toEqual(['running', 'stopped'])
+    await getDelegatedCompletionCallbacks(cut!)!.complete('It is wanted.')
+    h.complete(cut!)
+    await again
+    expect(states()).toEqual(['completed', 'stopped'])
+  })
+
   it('one from before the program started again did not answer', () => {
     const h = harness()
     h.internals.sessions.set('old', createManagedSession({ id: 'old', parentSessionId: 'parent', modeSlug: 'explore' }, workspace as never))

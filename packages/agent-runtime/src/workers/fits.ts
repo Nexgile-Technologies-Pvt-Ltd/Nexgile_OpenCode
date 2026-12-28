@@ -8,7 +8,7 @@ export const offers = (offered: FunctionName, asked: FunctionName): boolean => o
 /** Whether a function that gives `offered` gives everything that `needed` asks for. How long a text or how large an amount is, only the answer itself shows. */
 export function gives(offered: DataSchema, needed: DataSchema): boolean {
   if (offered.type !== needed.type || (offered.nullable === true && needed.nullable !== true)) return false
-  if (offered.type === 'string' && needed.type === 'string') return needed.format === undefined || offered.format === needed.format
+  if (offered.type === 'string' && needed.type === 'string') return needed.format === undefined || (offered.format === needed.format && offered.database === needed.database)
   if (offered.type === 'array' && needed.type === 'array') return gives(offered.items, needed.items)
   if (offered.type !== 'object' || needed.type !== 'object') return true
   return Object.entries(needed.properties).every(([name, field]) => {

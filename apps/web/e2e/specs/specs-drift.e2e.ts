@@ -271,8 +271,7 @@ test.describe('drift checks with runner containers', () => {
     const model = await scriptedModel(body => {
       const job = driftAsked(body)
       if (!job) return undefined
-      const isFixed = !job.text.includes('KEEP_DAYS = 60')
-      return { content: fencedJson({ items: [{ key: job.keys[0], verdict: isFixed ? 'matches' : 'differs', evidence: BASKET_JOB }], specUpdates: [], unexpected: [], differences: isFixed ? [] : [difference, madeUp] }) }
+      return { content: fencedJson({ items: [{ key: job.keys[0], verdict: 'differs', evidence: BASKET_JOB }], specUpdates: [], unexpected: [], differences: [difference, madeUp] }) }
     }, { reply: 'ok' })
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
     await setNewScreens(team, true)

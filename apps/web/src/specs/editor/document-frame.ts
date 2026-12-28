@@ -52,12 +52,26 @@ export function onUncoverText(uncover: () => void): () => void {
   return () => uncoverers.delete(uncover)
 }
 
+const pageShowers = new Set<() => void>()
+
+/** Something outside of the document leads to a button on the tab This page (Get started, HLP-1): that tab shows, over the text too. */
+export function showThisPage(): void {
+  for (const show of [...pageShowers]) show()
+}
+
+/** The frame is told; returns the stop. */
+export function onShowThisPage(show: () => void): () => void {
+  pageShowers.add(show)
+  return () => pageShowers.delete(show)
+}
+
 /**
  * Who asked for something in the panel: the `person`, by a press; the `link` that led to the page and names it (a
  * comment), which is shown over the text too; or the `address`, which only chooses its tab. The last two are no choice
- * of the person: the agent is open again on the next page.
+ * of the person: the agent is open again on the next page. A `mark` is a press that shows a place in the text: the panel
+ * opens beside the text, and never lies over what the person wants to see.
  */
-export type RevealedBy = 'person' | 'link' | 'address'
+export type RevealedBy = 'person' | 'mark' | 'link' | 'address'
 
 /** `beside` the text, laid `over` it, folded to its `edge`, or not there but for a button in the bar (`away`). */
 export type PartPlace = 'beside' | 'over' | 'edge' | 'away'

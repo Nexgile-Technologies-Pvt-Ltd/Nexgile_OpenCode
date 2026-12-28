@@ -52,12 +52,16 @@ export function AreaSteps({ areas, place, mayDismiss, onStart, onChange, onDismi
   /** The row whose button takes the focus once it shows: the one pressed is gone. */
   const [focus, setFocus] = useState<{ key: string; on: 'undo' | 'start' } | null>(null)
   const list = useRef<HTMLUListElement>(null)
+  // after each render: the home that brings the row back can come later than the answer, when an event read it at the same time
   useEffect(() => {
     if (!focus) return
     const row = [...(list.current?.querySelectorAll<HTMLElement>('[data-area-row]') ?? [])].find(r => r.dataset.areaRow === focus.key)
-    row?.querySelector<HTMLElement>(focus.on === 'undo' ? '[data-area-undo]' : '[data-area-start]')?.focus()
-    setFocus(null)
-  }, [focus])
+    const button = row?.querySelector<HTMLElement>(focus.on === 'undo' ? '[data-area-undo]' : '[data-area-start]')
+    button?.focus()
+    // done, or the person went on to something else meanwhile
+    const at = document.activeElement
+    if (button || (at && at !== document.body && !row?.contains(at))) setFocus(null)
+  })
 
   const rows = areaRows(areas?.steps ?? [], dismissed)
   if (!areasShown(areas) && rows.length === 0) return null

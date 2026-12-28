@@ -24,6 +24,28 @@ there with the [new screens](feature-flags.md) (`specs.new_screens`).
 **Whole page** shows what is connected to the page. Press a requirement in the text, and **Only 1.3** shows what is connected to that one
 alone; it is marked in the text. While it is on, a press on another requirement of the text changes the map.
 
+## The line of one criterion
+
+Each acceptance criterion has its number in the margin of the text (`1.3`, `001.3`), and so has a rule of a feature. The number is a
+button: a press opens the map for that criterion alone, three steps to each side, from the sentence that was said to the test that passed.
+The criterion stays marked in the text while its map is open. The numbers are drawn beside the text and are not part of it.
+
+- **The meeting** opens at the words that were said, with who said them and at what time. **Play from 12:36** plays the recording from
+  there, for whoever may hear it. When the recording is no longer kept, the words stay and the sheet says so
+  ([knowledge.md](knowledge.md#recorded-meetings)).
+- **The code** opens at its lines, with what stands there now when a push changed them.
+- **The test** shows its last run: the result, who recorded it, what was found and the evidence. **Open the run** leads there.
+- **What is missing** is a box with a dashed border and one button, for whoever may do it:
+
+| Box | Button | What it opens |
+| --- | --- | --- |
+| No source | **Who said it?** | **Add source** at this criterion ([sources.md](sources.md#on-the-page)) |
+| Not built | **Make an item** | **New work item** with the spec and the criterion chosen. The map stays and shows the new item |
+| No test | **Draft one** | the agent with a request for test cases of this criterion, which you send. Without an agent, **New test case** with the criterion chosen |
+
+A wish of a customer for the whole page is not the source of one criterion, and work on its design counts as work on it. A part that could not be read, or
+that you cannot see, is never called missing.
+
 A press on a box opens the thing in the sheet: what it is, its words, its steps, how it is connected and in which places. **Open its
 page** goes there, a line of a meeting opens the file at that line, and **Show its connections** goes on from there. **Back** at the top
 leads to the map again, step by step.
@@ -60,4 +82,4 @@ that is opened reads the rest of its kind. What a connection is, and from where 
 The address has what is open (`?sheet=links:…`), so a copied link, a reload and a second tab show the same.
 
 For developers: `apps/web/src/specs/connections/` (`openConnections(of)` opens it from any page of a project; `map-layout.ts` says
-where a box stands), `apps/platform-api/src/specs/connections/` (the answer).
+where a box stands, `gapsOf` in `connections-model.ts` what is missing), `apps/platform-api/src/specs/connections/` (the answer).

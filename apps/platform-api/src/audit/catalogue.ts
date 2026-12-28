@@ -142,6 +142,7 @@ import {
   STUDIO_REPORT_SOURCES,
   STUDIO_TEST_RULES,
   STUDIO_WHO_WAS_RIGHT,
+  STUDIO_FILE_KINDS,
   STUDIO_MADE_BY,
   STUDIO_PROJECT_ACCESS,
   STUDIO_PROJECT_RIGHTS,
@@ -1876,7 +1877,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.old_system.changed': {
     targetType: 'old_system',
-    details: z.strictObject({ project_id: Uuid, change: z.enum(OLD_SYSTEM_CHANGES), repositories: Count.optional(), budget_usd: z.number().min(0).optional(), step: z.enum(['sort', 'write', 'compare']).optional() }),
+    details: z.strictObject({ project_id: Uuid, change: z.enum(OLD_SYSTEM_CHANGES), repositories: Count.optional(), budget_usd: z.number().min(0).optional(), step: z.enum(['sort', 'write', 'check', 'compare']).optional() }),
     description:
       'An old system of a project, a group of its repositories (OLD-1): somebody named it (`created`), changed its name, its repositories or what it is compared with (`changed`), or took the group away; let its paid steps go on by themselves for at most `budget_usd` from then on (`auto_on`), or no more (`auto_off`); or one of them did, as the person who allowed it (`auto_started`, with what the `step` may cost). The entry holds no name.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'auto_on', budget_usd: 200 },
@@ -1891,7 +1892,7 @@ export const AUDIT_ACTIONS = {
   'specs.recovery_run.changed': {
     targetType: 'recovery_run',
     details: z.strictObject({ project_id: Uuid, change: z.enum(RECOVERY_CHANGES), areas: Count.optional(), files: Count.optional(), budget_usd: z.number().min(0).optional() }),
-    description: 'A long recovery run was planned, started, paused, continued or ended, what it may cost was set, or an area of its plan was changed, by the person of the entry or by the service. `areas` and `files`: those the change was about. The entry holds no path, no name and no reason.',
+    description: 'A long recovery run was planned, started, paused, continued or ended, what it may cost was set, an area of its plan was changed, or a person said which text a rule keeps that agents checked (`rule_decided`), by the person of the entry or by the service. `areas` and `files`: those the change was about. The entry holds no path, no name and no reason.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'started', areas: 40, budget_usd: 60 },
   },
   'specs.parity.exported': {
@@ -6445,6 +6446,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ version: Count, restoredFrom: Count, changedFiles: Count }),
     description: 'A person took the files of an old version again, as a new version.',
     sample: { version: 9, restoredFrom: 5, changedFiles: 3 },
+  },
+  'studio.version.downloaded': {
+    targetType: 'studio_project',
+    details: z.strictObject({ version: Count, as: z.enum(STUDIO_FILE_KINDS), files: Count, sizeBytes: Count }),
+    description: 'A person saved a version of a project as one file on their own machine: which version, in which form, how many files are in it and how large it is. From there nobody knows where it goes.',
+    sample: { version: 9, as: 'zip', files: 14, sizeBytes: 21845 },
   },
   'studio.versions.put_together': {
     targetType: 'studio_project',

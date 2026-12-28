@@ -101,19 +101,20 @@ export async function lockOrgAgentJobs(tx: OrgTx): Promise<void> {
  * final yet (a reservation, so many jobs started at once cannot pass the limit together). SAG-09's Ask the agent turns
  * count the same way: the cost of the answers that finished that day, plus `max_cost_usd` of each answer streaming; and so do the answers of
  * Studio's assistant (STU-3).
- * RPO-7.2: but those that work on a long recovery run, which have a limit of their own; `withRecovery` counts them too
+ * RPO-7.2, OLD-3: but those that work on a long recovery run, or check its rules, which have a limit of their own; `withRecovery` counts them too
  * (Nexgile's own model has one limit for all of an organisation's agent work).
  */
 export async function agentSpendToday(tx: OrgTx, orgId: string, nowMs: number, opts: { withRecovery?: boolean } = {}): Promise<number> {
   if (tx.orgId !== orgId) throw new Error('agentSpendToday: the transaction is for another organisation')
   const { start, end } = utcDay(nowMs)
   const counted = opts.withRecovery ? tx.fragment`true` : tx.fragment`not exists (select 1 from recovery_jobs j where j.org_id = m.org_id and j.message_id = m.id)`
+  const jobs = opts.withRecovery ? tx.fragment`true` : tx.fragment`not exists (select 1 from rule_verdict_jobs v where v.agent_job_id = a.id)`
   const rows = await tx.named('specs.agent_jobs.spend_today')<{ finished: string | null; reserved: string | null; chatFinished: string | null; chatReserved: string | null; studio: string | null }>`
     select
-      (select coalesce(sum(coalesce(cost_usd, 0)), 0)::text from agent_jobs
-        where org_id = ${orgId} and finished_at >= ${start} and finished_at < ${end}) as finished,
-      (select coalesce(sum(max_cost_usd), 0)::text from agent_jobs
-        where org_id = ${orgId} and status in ('queued', 'dispatched', 'running')) as reserved,
+      (select coalesce(sum(coalesce(cost_usd, 0)), 0)::text from agent_jobs a
+        where org_id = ${orgId} and finished_at >= ${start} and finished_at < ${end} and ${jobs}) as finished,
+      (select coalesce(sum(max_cost_usd), 0)::text from agent_jobs a
+        where org_id = ${orgId} and status in ('queued', 'dispatched', 'running') and ${jobs}) as reserved,
       (select coalesce(sum(coalesce(cost_usd, 0)), 0)::text from spec_agent_chat_messages m
         where org_id = ${orgId} and role = 'agent' and finished_at >= ${start} and finished_at < ${end} and ${counted}) as "chatFinished",
       (select coalesce(sum(coalesce(max_cost_usd, 0)), 0)::text from spec_agent_chat_messages m

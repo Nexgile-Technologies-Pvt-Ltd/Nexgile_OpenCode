@@ -85,6 +85,7 @@ const IndexPage = lazy(() => import('./contents/IndexPage'))
 const FeaturesPage = lazy(() => import('./features/FeaturesPage'))
 const ProjectHistoryPage = lazy(() => import('./versions/ProjectHistoryPage'))
 const WorkItemPage = lazy(() => import('./items/WorkItemPage'))
+const CloudRunPage = lazy(() => import('./items/run/CloudRunPage'))
 const TestCasePage = lazy(() => import('./tests/TestCasePage'))
 const TestCasesPage = lazy(() => import('./tests/TestCasesPage'))
 const TestBugPage = lazy(() => import('./tests/TestBugPage'))
@@ -92,6 +93,8 @@ const TestBugsPage = lazy(() => import('./tests/TestBugsPage'))
 const TestLinksPage = lazy(() => import('./tests/TestLinksPage'))
 const AiTestSetsPage = lazy(() => import('./tests/ai/AiTestSetsPage'))
 const AiTestSetPage = lazy(() => import('./tests/ai/AiTestSetPage'))
+const TestDataPage = lazy(() => import('./tests/data/TestDataPage'))
+const TestDataSetPage = lazy(() => import('./tests/data/TestDataSetPage'))
 const TestRunPage = lazy(() => import('./tests/TestRunPage'))
 const TestRunsPage = lazy(() => import('./tests/TestRunsPage'))
 const DocumentFilePage = lazy(() => import('./doc-files/DocumentFilePage'))
@@ -297,6 +300,9 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <EpicsPage key={`${route.key}/epics`} projectKey={route.key} />
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+    case 'itemRun':
+      // The screens of before have no page for a run: its item shows it
+      return newScreens ? <CloudRunPage key={`${route.key}/${route.itemKey}/${route.runId}`} projectKey={route.key} itemKey={route.itemKey} runId={route.runId} /> : <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'tests':
       return <TestCasesPage key={`${route.key}/tests`} projectKey={route.key} />
     case 'testCase':
@@ -313,6 +319,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <AiTestSetsPage key={`${route.key}/tests/ai`} projectKey={route.key} />
     case 'aiTestSet':
       return <AiTestSetPage key={`${route.key}/tests/ai/${route.setId}`} projectKey={route.key} setId={route.setId} />
+    case 'testData':
+      return <TestDataPage key={`${route.key}/tests/data`} projectKey={route.key} />
+    case 'testDataSet':
+      return <TestDataSetPage key={`${route.key}/tests/data/${route.setId}`} projectKey={route.key} setId={route.setId} />
     case 'testLinks':
       return <TestLinksPage key={`${route.key}/tests/links`} projectKey={route.key} />
     case 'documentFile':

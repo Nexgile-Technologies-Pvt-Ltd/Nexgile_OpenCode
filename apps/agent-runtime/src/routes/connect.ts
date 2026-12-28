@@ -143,6 +143,8 @@ export const connectRoutes = [
 /** Whose account it is and what it may do is asked at once, so that the administrator reads it now and not when the first run fails. */
 async function afterConnecting(runtime: Runtime, area: string, connection: string): Promise<Lacking | null> {
   try {
+    // what waited for this account is asked for now
+    await runtime.appAsker.hurryConnection(area, connection)
     return (await runtime.readyConnections.look(area, connection, AbortSignal.timeout(LOOK_MS)))?.lacks ?? null
   } catch (error) {
     // the account is connected all the same, and the watch asks again

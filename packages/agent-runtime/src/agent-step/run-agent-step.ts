@@ -43,13 +43,14 @@ import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './h
 import { MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, textOfFile } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
-import { callModel, type ModelStepResult, type Watch } from './model-step.ts'
+import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from './model-step.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
 import { askRule, readSkill, type StepRule } from './own-tools.ts'
 import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, type ServerPrompt, type SourceText } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { SameQuestions } from './same-questions.ts'
 import { signOf, Sources } from './sources.ts'
+import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, StepTool } from './types.ts'
@@ -66,6 +67,8 @@ const MOST_CIRCLES = 3
 const NAME = /^[A-Za-z0-9_:.-]{1,100}$/
 /** What a model may write about one source, also when the answers of the agent are short. */
 const SOURCE_TOKENS = 2_048
+/** So long a person waits for the summary of the older messages at most. Then the answer does without. */
+const LONGEST_SUMMARY_MS = 60_000
 /** What was asked, behind the name of a source. */
 const LONGEST_ASKED = 80
 /** The tool that reads the text of a skill. */
@@ -184,20 +187,24 @@ class AgentStep {
   }
 
   /** The first messages, with the text of the files that the input names. */
-  private first(parts: PromptParts, files: readonly SourceText[]): ModelMessage[] {
+  private first(parts: PromptParts, files: readonly SourceText[], older: string): ModelMessage[] {
     const { chat, time: { timeZone } } = this.request
     if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] }) }]
     const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
-    return [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, files }) }]
+    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, files }) }]
+    // the first message is always one of the person
+    if (older !== '') messages[0] = { role: 'user', text: `${older}\n\n${messages[0]!.text}` }
+    return messages
   }
 
   async run(): Promise<AgentStepResult> {
     const serverPrompts = await this.readPrompts()
     const files = serverPrompts && (await this.readFiles())
-    if (serverPrompts && files) {
+    const older = files && (await this.hearOlder())
+    if (serverPrompts && files && older !== null) {
       const parts = { ...this.parts, serverPrompts }
       this.system = buildInstructions(parts)
-      this.messages.push(...this.first(parts, files))
+      this.messages.push(...this.first(parts, files, older))
       await this.work()
     }
     if (this.escaped) throw this.escaped.error
@@ -268,6 +275,20 @@ class AgentStep {
       texts.push(text)
     }
     return texts
+  }
+
+  /** In a long conversation: what the model hears of the messages that it does not read. Null: the step is over. */
+  private async hearOlder(): Promise<string | null> {
+    const { chat, key, scope } = this.request
+    const { ctx, content, record } = this.services
+    if (!chat?.older) return ''
+    const { model = this.request.agent.model } = chat.older
+    const use = emptyUse()
+    return hearOlder(chat.older, {
+      ctx, content, record, scope, actor: this.actor, step: key,
+      ask: (callKey, instructions, messages) => this.askForSummary(callKey, { ...this.modelRequest(), role: model, instructions, messages, tools: [], maxOutputTokens: SUMMARY_TOKENS }, use),
+      write: (name, events) => this.write(name, events),
+    })
   }
 
   private async work(): Promise<void> {
@@ -376,11 +397,42 @@ class AgentStep {
     return answered && { text: answered.message.text, isCut: answered.ended === 'length' }
   }
 
-  /** One call of the model with everything around it. Null: the step is over, and `ending` says why. */
+  /**
+   * A question for the summary of a conversation. It is asked once, and takes at most a half of what the step may spend and a third of its time: a
+   * person waits for the answer, which can do without. `use`: what all of them have used.
+   */
+  private async askForSummary(key: string, request: ModelRequest, use: StepUse): Promise<{ text: string; isCut: boolean } | { problem: string } | null> {
+    const { limits } = this.request.agent
+    const before = { ...use }
+    const result = await this.call(key, request, { messages: 0, tokens: 0 }, {
+      use, isAskedOnce: true, ask: async () => false,
+      limits: {
+        ...limits, modelCalls: Number.MAX_SAFE_INTEGER, activeMs: Math.min(LONGEST_SUMMARY_MS, Math.floor(limits.activeMs / 3)),
+        costUsd: limits.costUsd === null ? null : asMoney(Math.floor(moneyToBillionths(limits.costUsd) / 2)), tokens: limits.tokens === null ? null : Math.floor(limits.tokens / 2),
+      },
+    })
+    for (const field of ['cost', 'tokens', 'modelCalls', 'activeMs', 'unsaid'] as const) this.use[field] += use[field] - before[field]
+    this.readingCalls += use.modelCalls - before.modelCalls
+    if (result.kind === 'answered') return { text: result.answer.message.text, isCut: result.answer.ended === 'length' }
+    if (result.kind === 'not_wanted' || result.kind === 'overdue') return this.endWith(result)
+    return { problem: result.kind === 'limit' ? result.hit.code : result.kind === 'held' ? 'content_refused' : result.answer.code }
+  }
+
+  /** One call of the model for the work of the agent. Null: the step is over, and `ending` says why. */
   private async ask(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, mostCalls: number, isAnswer = false): Promise<Extract<ModelStepResult, { kind: 'answered' }>['answer'] | null> {
+    const { chat, reader } = this.request
+    const result = await this.call(key, request, counted, {
+      limits: { ...this.request.agent.limits, modelCalls: mostCalls },
+      ...(reader && isAnswer && chat && { watch: () => this.watch(reader) }),
+    })
+    return result.kind === 'answered' ? result.answer : this.endWith(result)
+  }
+
+  /** With everything that is around every call: the stops, the content checks, the limits and budgets, and the record. */
+  private call(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, more: Pick<ModelStepInput, 'limits'> & Partial<Pick<ModelStepInput, 'use' | 'ask' | 'isAskedOnce' | 'watch'>>): Promise<ModelStepResult> {
     const { ctx, models, stops, content, questions, budgets } = this.services
-    const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], calledBy, chat, reader } = this.request
-    const result = await callModel({
+    const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], calledBy, reader } = this.request
+    return callModel({
       ctx,
       models,
       stops,
@@ -394,19 +446,24 @@ class AgentStep {
         if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))
         return isAllowed
       },
-      limits: { ...agent.limits, modelCalls: mostCalls },
       budgets,
       shared: this.budgets,
       until,
       waitsForModel,
       waitsForRepair,
       isWatched: this.request.isWatched === true,
-      ...(reader && { watch: () => (isAnswer && chat ? this.watch(reader) : quietWatch(reader)) }),
+      ...(reader && { watch: () => quietWatch(reader) }),
       use: this.use,
       counted,
-      report: (callKey, answer, note) => this.recordCall(callKey, answer, note),
+      report: (callKey, answer, note) => this.recordCall(callKey, request.role, answer, note),
+      ...more,
     })
-    if (result.kind === 'answered') return result.answer
+  }
+
+  /** The step is over without an answer of the model. */
+  private endWith(result: Exclude<ModelStepResult, { kind: 'answered' }>): null {
+    const { ctx } = this.services
+    const { until = null } = this.request
     if (result.kind === 'limit') return this.end(result.hit)
     if (result.kind === 'not_wanted') {
       this.ending = NOT_WANTED
@@ -789,8 +846,8 @@ class AgentStep {
     }
   }
 
-  private async recordCall(callKey: string, answer: ModelAnswer | null, note: ContentNote): Promise<void> {
-    const { key, agent } = this.request
+  private async recordCall(callKey: string, role: string, answer: ModelAnswer | null, note: ContentNote): Promise<void> {
+    const { key } = this.request
     const events: RunEvent[] = []
     const { verdict, found, marks, gaps, raisesApproval } = note
     const noted = JSON.stringify([verdict, found, marks, gaps, raisesApproval])
@@ -802,7 +859,7 @@ class AgentStep {
     if (answer) {
       const failure = answer.kind === 'failed' ? answer.code : null
       const { model, usage, costUsd } = answer
-      events.push({ type: 'model.called', v: 1, step: key, role: agent.model, model, usage, costUsd, failure })
+      events.push({ type: 'model.called', v: 1, step: key, role, model, usage, costUsd, failure })
     }
     if (events.length > 0) await this.write(`${callKey}/event`, events)
   }

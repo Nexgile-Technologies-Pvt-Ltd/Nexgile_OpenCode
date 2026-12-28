@@ -30,6 +30,7 @@ function toolsOfCheck(check: JudgeCheck, add: (id: string, path: ValuePath) => v
 const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: string | undefined | null, path: ValuePath, step?: FileReference['step']) => void) => void } = {
   agents(agent: Model['agents'][string], add) {
     add('models', agent.model, ['model'])
+    add('models', agent.chat?.history?.model, ['chat', 'history', 'model'])
     agent.tools.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['tools', index]))
     agent.knows?.forEach((ref, index) => add(PART_OF[ref.slice(0, ref.indexOf(':')) as 'object' | 'rule'], ref.slice(ref.indexOf(':') + 1), ['knows', index]))
     agent.skills?.forEach((skill, index) => add('skills', skill, ['skills', index]))
@@ -41,6 +42,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     agent.team?.tools?.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['team', 'tools', index]))
   },
   workflows(workflow: Model['workflows'][string], add) {
+    workflow.triggers?.forEach((trigger, index) => trigger.kind === 'app' && add('connections', trigger.connection, ['triggers', index, 'connection']))
     walkSteps(workflow, (step, path) => {
       const here = { id: step.id, title: step.title }
       if (step.kind === 'agent') add('agents', step.agent, [...path, 'agent'], here)
@@ -98,6 +100,9 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   judges(judge: Model['judges'][string], add) {
     add('models', judge.model, ['model'])
     if (judge.check) toolsOfCheck(judge.check, (id, path) => TOOL_PARTS.forEach((part) => add(part, id, ['check', ...path])))
+  },
+  notes({ at }: Model['notes'][string], add) {
+    add('workflows', at.workflow, ['at', 'workflow'])
   },
   policies(text: string, add) {
     for (const [part, id] of policyNames(text)) add(part, id, [])

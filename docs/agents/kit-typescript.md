@@ -45,7 +45,7 @@ export const getOrder = read('get-order', {
 })
 ```
 
-A field is one of the words `'text'`, `'integer'`, `'decimal'`, `'boolean'`, `'date'`, `'date-time'`, `'time'`, `'email'`, `'uri'`, `'file'`, or a function that says more: `text({ maxLength: 40 })`, `decimal(…)`, `oneOf(…)`, `list(…)`, `optional(…)`. Completion shows them.
+A field is one of the words `'text'`, `'integer'`, `'decimal'`, `'boolean'`, `'date'`, `'date-time'`, `'time'`, `'email'`, `'uri'`, `'file'`, `'openapi'`, or a function that says more: `text({ maxLength: 40 })`, `decimal(…)`, `oneOf(…)`, `list(…)`, `optional(…)`. Completion shows them.
 
 **2. The agent** has a role, instructions, the tools it may use and a limit for what one step may cost. With `mode: 'read'` it can only look: an action among its tools does not compile. `tools` can be an empty list, for an agent that only writes. `model: 'main'` is a name too: step 5 lists the names, and the area in which the package runs says which model stands behind each.
 

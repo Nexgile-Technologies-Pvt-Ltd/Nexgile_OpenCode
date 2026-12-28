@@ -3,12 +3,14 @@
  * of its areas holds the run's row.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { RecoveryAreaState, RecoveryError, RecoveryPath, RecoveryPause, RecoveryRepository, RecoveryRunState } from '@nexgile/platform-client'
+import type { RecoveryAreaState, RecoveryError, RecoveryPath, RecoveryPause, RecoveryRepository, RecoveryRunKind, RecoveryRunState } from '@nexgile/platform-client'
 import { uuidArray } from '../work-items/rules.ts'
 
 export interface RunRow {
   id: string
   projectId: string
+  /** OLD-3: `check` writes nothing, and checks rules that are there. */
+  kind: RecoveryRunKind
   state: RecoveryRunState
   pause: RecoveryPause | null
   error: RecoveryError | null
@@ -57,7 +59,7 @@ export interface AreaRow {
 }
 
 const RUN = (tx: OrgTx) => tx.fragment`
-  id, project_id as "projectId", state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", repository_ids::text[] as "repositoryIds",
+  id, project_id as "projectId", kind, state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", repository_ids::text[] as "repositoryIds",
   budget_usd::float8 as "budgetUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", created_at as "createdAt", started_at as "startedAt", ended_at as "endedAt"`
 
 /** The runs of a project, the newest first. */
@@ -82,10 +84,10 @@ export async function readRun(tx: OrgTx, runId: string, opts: { projectId?: stri
 }
 
 /** Adds the run unless the project has one that has not ended. */
-export async function insertRun(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId' | 'filesPerArea' | 'withCovered' | 'withTests' | 'withUnused' | 'repositoryIds' | 'budgetUsd' | 'createdAt'> & { createdBy: string }): Promise<boolean> {
+export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 'state'>> & Pick<RunRow, 'id' | 'projectId' | 'filesPerArea' | 'withCovered' | 'withTests' | 'withUnused' | 'repositoryIds' | 'budgetUsd' | 'createdAt'> & { createdBy: string }): Promise<boolean> {
   const rows = await tx.named('specs.recovery.run_insert')<{ id: string }>`
-    insert into recovery_runs (id, org_id, project_id, state, files_per_area, with_covered, with_tests, with_unused, repository_ids, budget_usd, created_by, created_at, updated_at)
-    values (${run.id}, ${tx.orgId}, ${run.projectId}, 'planning', ${run.filesPerArea}, ${run.withCovered}, ${run.withTests}, ${run.withUnused}, ${run.repositoryIds === null ? null : uuidArray(run.repositoryIds)}::uuid[], ${run.budgetUsd}, ${run.createdBy}, ${run.createdAt}, ${run.createdAt})
+    insert into recovery_runs (id, org_id, project_id, kind, state, files_per_area, with_covered, with_tests, with_unused, repository_ids, budget_usd, created_by, created_at, updated_at)
+    values (${run.id}, ${tx.orgId}, ${run.projectId}, ${run.kind ?? 'write'}, ${run.state ?? 'planning'}, ${run.filesPerArea}, ${run.withCovered}, ${run.withTests}, ${run.withUnused}, ${run.repositoryIds === null ? null : uuidArray(run.repositoryIds)}::uuid[], ${run.budgetUsd}, ${run.createdBy}, ${run.createdAt}, ${run.createdAt})
     on conflict (org_id, project_id) where ended_at is null do nothing
     returning id`
   return rows.length > 0

@@ -56,6 +56,13 @@ answers:
   - { step: hand-over, by: role:accounts-lead, answer: "yes", after: 3h }    # or "no", or "none" when nobody else answers
 ```
 
+**When somebody [outside the company](outside-answers.md) answers,** write `by: outside` in place of a role. Nobody gets an email or a code in a test, and the area does not have to allow anything. A test cannot say which of several people outside it was, because one answer is enough:
+
+```yaml
+answers:
+  - { step: ask-customer, by: outside, value: { answer: "yes", note: The first part has to come by Friday. }, after: 3h }
+```
+
 **When the first one does not answer and the [stand-in](approvals.md#time) does**, write the answer of the stand-in with its role. The time goes on to the deadline by itself, and `after`
 counts from the moment when the stand-in is asked. You may say before it, in the role that was asked first, that nobody answers there:
 
@@ -86,6 +93,8 @@ answers:
 **What an agent remembers** at the start stands in `memory`: `{ agent: letter-reader, about: cus-1, text: Wants letters on paper. }`. Without it every test begins with an empty memory: [What agents remember](memory.md#tests-and-tries).
 
 **A question** gets `value`, with the fields of its form: `{ step: ask-finance, value: { note: We told them. } }`. For a rule with `decided_by` it is the output of the rule. `answer: none` says of a question too that nobody answers it in time. The [check of the package](checks.md) says when the answer does not fit the form.
+
+**What a business system asks** ([a server that asks back](mcp.md#a-server-that-asks-back)) gets its answer at the step that calls it: `{ step: book, value: { floor: first, people: 4 } }`. `answer: "no"` says that the person does not want to answer.
 
 What can fail, the weightiest first:
 

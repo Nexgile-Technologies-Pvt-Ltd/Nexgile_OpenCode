@@ -178,3 +178,65 @@ export function withSpeakerNames(markdown: string, names: ReadonlyMap<string, st
   close()
   return lines.join('\n')
 }
+
+// ── the way back, to say who said a sentence and when ───────────────────
+
+/** Whether a heading is one of a transcript's blocks, as an SQL pattern: the time, and who speaks. */
+export const BLOCK_HEADING_SQL = '^[0-9]{2,}:[0-9]{2}:[0-9]{2}( |$)'
+/** So much of a sentence finds the turn it begins in, where it goes on in the next one. */
+const BEGINNING_CHARS = 40
+
+/** The same as a source has it that names the whole line: its words are without the marks of Markdown. */
+const TURN_IN_WORDS = /^(?:\*\*)?(\S.{0,119}?)(?:\*\*)? \((\d{2,}:\d{2}:\d{2})\): ([\s\S]*)$/
+
+const comparable = (text: string) => oneLine(text.replace(/[\\*_`]/g, '')).toLowerCase()
+const secondsOf = (time: string) => time.split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
+const known = (label: string | undefined) => (label === undefined || label === '' || label === UNKNOWN_SPEAKER ? null : label)
+
+/** Who speaks in a block with more than one voice, when, and the words; a turn that was cut in two goes on in a line of its own. */
+function turnsIn(text: string): Array<{ speaker: string; time: string; words: string }> {
+  const turns: Array<{ speaker: string; time: string; words: string }> = []
+  for (const line of text.split('\n')) {
+    const turn = TURN.exec(line)
+    if (turn) turns.push({ speaker: turn[1]!, time: turn[2]!, words: comparable(turn[3]!) })
+    else if (turns.length > 0 && line.trim() !== '') turns.at(-1)!.words += ` ${comparable(line)}`
+  }
+  return turns
+}
+
+/** Whether `words` begin with the end of what `turn` says and go on after it. */
+const goesOnAfter = (turn: { words: string } | undefined, words: string): boolean => turn !== undefined && turn.words.split(' ').some((_, at, all) => words.startsWith(`${all.slice(at).join(' ')} `))
+
+export interface Said {
+  speaker: string | null
+  second: number
+  /** The sentence without the name and the time that stand before it in the text. */
+  words: string
+}
+
+/**
+ * Who says `quote` in a block of a transcript, and how many seconds after the beginning their turn begins. `heading` is the
+ * block's, without its marks; `text` is what stands under it, null when that is not there any more. Null for a heading of any
+ * other text. Who says words that are not found in the block is not known, and they are as late as the block.
+ */
+export function saidIn(heading: string, text: string | null, quote: string): Said | null {
+  const block = HEADING.exec(`## ${heading}`)
+  if (!block) return null
+  const second = secondsOf(block[1]!)
+  const turns = turnsIn(text ?? '')
+  // one voice alone stands in the heading; without the text, two names look like one with a comma
+  if (turns.length === 0) return { speaker: text === null && block[2]?.includes(',') ? null : known(block[2]), second, words: quote }
+  const by = (turn: (typeof turns)[number], words = quote): Said => ({ speaker: known(turn.speaker), second: secondsOf(turn.time), words })
+  const inTurn = (words: string) => (t: (typeof turns)[number]) => t.words.includes(words.slice(0, BEGINNING_CHARS)) || words.startsWith(t.words)
+  const line = TURN_IN_WORDS.exec(quote)
+  if (line) {
+    // the time finds the turn: the name may be another one today
+    const at = turns.findIndex((t) => t.time === line[2] && inTurn(comparable(line[3]!))(t))
+    const before = comparable(line[1]!)
+    if (at > 0 && before !== comparable(turns[at]!.speaker) && goesOnAfter(turns[at - 1], before)) return by(turns[at - 1]!)
+    if (at !== -1) return by(turns[at]!, line[3])
+  }
+  const words = comparable(quote)
+  const found = turns.find((t) => t.words.includes(words)) ?? turns.find((t) => t.words.includes(words.slice(0, BEGINNING_CHARS))) ?? turns.find((t) => words.startsWith(t.words))
+  return found ? by(found) : { speaker: null, second, words: quote }
+}

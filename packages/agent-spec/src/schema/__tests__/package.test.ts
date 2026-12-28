@@ -16,7 +16,7 @@ const problemsOf = (value: AgentPackage) => {
 
 describe('the example packages', () => {
   test('each one is valid', () => {
-    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'everything', 'helpdesk', 'judges', 'refund', 'servers', 'smallest', 'tasks'])
+    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'everything', 'helpdesk', 'judges', 'notes', 'offer', 'refund', 'servers', 'smallest', 'tasks'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
   })
 
@@ -150,6 +150,6 @@ describe('paths', () => {
 })
 
 test('the list of parts names the kinds of the type', () => {
-  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, policies: true, connections: true, models: true, skills: true, documents: true, facts: true, tests: true, judges: true }
+  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, policies: true, connections: true, models: true, skills: true, documents: true, facts: true, tests: true, judges: true, notes: true }
   expect(PART_NAMES).toEqual(Object.keys(names) as PartName[])
 })

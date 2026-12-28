@@ -1,5 +1,5 @@
 /**
- * SHL-3 without a browser: "Waits for you". The words, the chip, the verb and the way of each of the thirteen kinds; the lines and the
+ * SHL-3 without a browser: "Waits for you". The words, the chip, the verb and the way of each of the fourteen kinds; the lines and the
  * card in each state (nothing yet, nothing, one, five of more, put off, a kind that is missing, an error), and the page of the whole
  * list. The order is the server's (home-waits/__tests__/order.test.ts); each button is pressed in `e2e/specs/specs-home-waits.e2e.ts`.
  */
@@ -36,6 +36,7 @@ const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
   difference: { ...every('difference'), kind: 'difference', weight: 'differs', action: 'decide', title: 'How long is a basket kept?', person: null, byAgent: true, number: 41, sides: [{ kind: 'requirement', value: '90 days' }, { kind: 'code', value: '60 days' }], document: inSpec('requirements', 'Requirements'), anchor: '1.1', threadId: ID(9), pullRequest: 214 },
   suggestion: { ...every('suggestion'), kind: 'suggestion', weight: 'proposed', action: 'review', title: 'Saved baskets', byAgent: true, document: inSpec('design', 'Design'), suggestionId: ID(9), pending: 1 },
   status_proposal: { ...every('status_proposal'), kind: 'status_proposal', weight: 'proposed', action: 'review', title: 'Keep the basket', byAgent: true, proposalId: ID(9), jobId: ID(7), key: 'NEX-3', verdict: 'done' },
+  skill_proposal: { ...every('skill_proposal'), kind: 'skill_proposal', weight: 'proposed', action: 'read', title: 'Write requirements', person: null, byAgent: true, proposalId: ID(9), change: 'change_skill', saw: 'People asked for the case that it fails.', seen: [{ kind: 'chat', places: 8, of: 11 }] },
 }
 const said = (wait: ProjectWait) => waitDetails(wait, en, NOW, 'en').map((p) => p.text).join(' · ')
 
@@ -54,6 +55,7 @@ describe('the words of a line', () => {
     difference: ['Code differs', 'How long is a basket kept?', 'The requirement says 90 days, the code says 60 days · Found in pull request 214 3 hours ago', 'Decide'],
     suggestion: ['Suggestion', 'Saved baskets › Design', 'The agent proposed 1 change 3 hours ago', 'Review'],
     status_proposal: ['Status', 'NEX-3 Keep the basket', '3 hours ago', 'Review'],
+    skill_proposal: ['Improve', 'The agent proposes a better skill: Write requirements', 'People asked for the case that it fails. Seen in 8 of 11 shared chats. · 3 hours ago', 'Read'],
   }
   for (const kind of PROJECT_WAIT_KINDS) {
     test(`${kind}: the chip, its name, why it waits and one verb`, () => {
@@ -89,6 +91,12 @@ describe('the words of a line', () => {
     expect(said({ ...WAITS.suggestion, byAgent: false, person: null, pending: 2 })).toBe('2 changes were proposed, the first 3 hours ago')
   })
 
+  test('what the agents learned: the title says what it would do; without a count the sentence stands alone', () => {
+    const titles = (['new_skill', 'new_automation', 'remove_skill', 'remove_automation'] as const).map((change) => waitTitle({ ...WAITS.skill_proposal, change, title: 'Weekly list' }, en))
+    expect(titles).toEqual(['The agent proposes a new skill: Weekly list', 'The agent proposes an automation: Weekly list', 'The agent proposes to remove a skill: Weekly list', 'The agent proposes to switch off an automation: Weekly list'])
+    expect(said({ ...WAITS.skill_proposal, seen: [] })).toBe('People asked for the case that it fails. · 3 hours ago')
+  })
+
   test('what is late is marked: its last day was yesterday, and not today', () => {
     const late = (wait: ProjectWait) => waitDetails(wait, en, NOW, 'en').some((p) => p.late)
     expect([late({ ...WAITS.contract_clause, dueOn: '2026-12-18' }), late({ ...WAITS.contract_clause, dueOn: '2026-12-19' }), late({ ...WAITS.contract_clause, dueOn: null })]).toEqual([true, false, false])
@@ -116,6 +124,7 @@ describe('where a button leads', () => {
     difference: '/o/acme/specs/NEX/differences/41',
     suggestion: `/o/acme/specs/NEX/s/saved-baskets/design?suggestion=${ID(9)}`,
     status_proposal: `/o/acme/specs/NEX/items?check=${ID(7)}&proposal=${ID(9)}`,
+    skill_proposal: `/o/acme/specs/NEX/automations?sheet=proposal:${ID(9)}`,
   }
   for (const kind of PROJECT_WAIT_KINDS) {
     test(`${kind}: to the thing itself, on a page there is`, () => {

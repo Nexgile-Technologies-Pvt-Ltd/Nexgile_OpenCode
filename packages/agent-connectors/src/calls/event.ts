@@ -1,0 +1,97 @@
+/**
+ * Something that has happened in a system, as it tells it by itself or as an answer has it: whether an event means a start, which bytes are
+ * signed, and how an entry is called, so that an event and an answer about the same thing give one run. Whether the signature is right, the
+ * Runtime says: it has the secrets and the clock.
+ */
+import { type Json, type JsonObject, isObject } from '../json.ts'
+import type { AppDescription, AppEvent, StartDescription } from '../schema/index.ts'
+import { entryFrom, valueAt } from './answer.ts'
+
+/** The start in the version that a package was tested with. */
+export function startIn(app: Pick<AppDescription, 'starts' | 'older_starts'>, { start, version }: { start: string; version: string }): StartDescription | null {
+  const now = Object.hasOwn(app.starts ?? {}, start) ? app.starts![start]! : null
+  const before = now && Object.hasOwn(app.older_starts ?? {}, start) ? app.older_starts![start]! : []
+  return (now ? [now, ...before] : []).find((one) => one.version === version) ?? null
+}
+
+/** The bytes under a signature. Null: a header is missing that is signed too. */
+export function signedBytes({ of }: Pick<AppEvent['signature'], 'of'>, headerOf: (name: string) => string | null, body: Uint8Array): Uint8Array | null {
+  const parts: Uint8Array[] = []
+  for (const piece of of.split(/(\{body\}|\{header:[^{}]+\})/)) {
+    if (piece === '{body}') parts.push(body)
+    else if (!piece.startsWith('{header:')) parts.push(new TextEncoder().encode(piece))
+    else {
+      const value = headerOf(piece.slice('{header:'.length, -1))
+      if (value === null) return null
+      parts.push(new TextEncoder().encode(value))
+    }
+  }
+  const all = new Uint8Array(parts.reduce((size, part) => size + part.length, 0))
+  let at = 0
+  for (const part of parts) {
+    all.set(part, at)
+    at += part.length
+  }
+  return all
+}
+
+/** Whether this event is about what a start waits for. */
+export function isMeant({ is }: Pick<AppEvent, 'is'>, event: Json): boolean {
+  const found = valueAt(event, is.at)
+  return (typeof found === 'string' || typeof found === 'number') && is.one_of.includes(String(found))
+}
+
+/** Whose event it is, as the system calls the account. Null: it does not say so, and `undefined`: this system never does. */
+export function accountIn({ account }: Pick<AppEvent, 'account'>, event: Json): string | null | undefined {
+  if (account === undefined) return undefined
+  const found = valueAt(event, account)
+  return (typeof found === 'string' && found !== '') || typeof found === 'number' ? String(found) : null
+}
+
+/** The entry that stands in an event, in our words. Null: it holds none, so the system has to be asked. */
+export function entryInEvent({ event, output, fields, codes }: Pick<StartDescription, 'event' | 'output' | 'fields' | 'codes'>, value: Json): JsonObject | null {
+  if (!event || event.tells_only) return null
+  const found = event.value === undefined ? value : valueAt(value, event.value)
+  return isObject(found) ? (entryFrom(found, { fields, codes }, Object.keys(output.properties)) as JsonObject) : null
+}
+
+/** When it happened. Null: that is no time. */
+export function timeOfEntry({ ask }: Pick<StartDescription, 'ask'>, entry: JsonObject): Date | null {
+  const value = Object.hasOwn(entry, ask.time) ? entry[ask.time] : null
+  const at = typeof value === 'string' ? new Date(value) : null
+  return at === null || Number.isNaN(at.getTime()) ? null : at
+}
+
+/**
+ * The name of an entry: the same each time that we hear of it. A system may write the same time in two ways, with parts of a second and without,
+ * so a time is written in ours. Null: a field of the name is missing.
+ */
+export function nameOfEntry({ ask, output }: Pick<StartDescription, 'ask' | 'output'>, entry: JsonObject): string | null {
+  let isWhole = true
+  const name = ask.id.replace(/\{([^{}]*)\}/g, (_, field: string) => {
+    const value = Object.hasOwn(entry, field) ? entry[field] : null
+    if (value === undefined || value === null || value === '' || typeof value === 'object') {
+      isWhole = false
+      return ''
+    }
+    const type = output.properties[field]
+    const time = type?.type === 'string' && type.format === 'date-time' && typeof value === 'string' ? new Date(value) : null
+    // a "/" in a value must not move the border to the next one
+    return encodeURIComponent(time && !Number.isNaN(time.getTime()) ? time.toISOString() : String(value))
+  })
+  return isWhole ? name : null
+}
+
+/**
+ * Whether an entry is one that somebody chose, such as one of this project. `chosen`: by the names of the input. A list: one of them has to fit.
+ * An answer is held against it too: a system may give more than what it was asked for.
+ */
+export function isChosen({ only = {} }: Pick<StartDescription, 'only'>, chosen: Readonly<Record<string, Json>>, entry: JsonObject): boolean {
+  return Object.entries(only).every(([name, field]) => {
+    if (!Object.hasOwn(chosen, name)) return true
+    const wanted = chosen[name]!
+    const value = Object.hasOwn(entry, field) ? entry[field] : null
+    return Array.isArray(wanted) ? wanted.some((one) => same(one, value)) : same(wanted, value)
+  })
+}
+const same = (wanted: Json | undefined, value: Json | undefined): boolean => value !== undefined && value !== null && typeof value !== 'object' && String(wanted) === String(value)

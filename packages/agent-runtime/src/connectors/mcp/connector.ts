@@ -251,7 +251,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
       for (let attempt = 1; ; attempt++) {
         const at = now()
         try {
-          const given = await done(server, call, operation, { signal, extra: passedOn(server.settings, call), rounds: call.answers, hasLeft: () => { hasLeft = true } }, { isNew: way === 'write' || attempt > 1 })
+          const given = await done(server, call, operation, { signal, extra: passedOn(server.settings, call), rounds: call.answers, isAskedAnew: call.isAskedAnew, hasLeft: () => { hasLeft = true } }, { isNew: way === 'write' || attempt > 1 })
           roomFor(given.value)
           const turns = new Turns()
           const { value, notes } = numbersFor(schema, given.value)
@@ -282,7 +282,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
       if (error instanceof AsksBack) {
         const outcome = await clean(outcomeOf(error, way))
         // its words go to a person, and its own text back to it: only the first ones are looked at here
-        return outcome.kind === 'refused' || outcome.kind === 'not_known' ? { ...outcome, asks: { state: error.asked.state, requests: cleanedValue(error.asked.requests, secretCleaner(secrets)) as unknown as typeof error.asked.requests } } : outcome
+        return outcome.kind === 'refused' || outcome.kind === 'not_known' ? { ...outcome, asks: { ...error.asked, requests: cleanedValue(error.asked.requests, secretCleaner(secrets)) as unknown as typeof error.asked.requests } } : outcome
       }
       if (error instanceof CallFailure) return await clean(outcomeOf(error, way))
       const over = deadline.outcomeOf(error, system, { hasLeft, call: way })

@@ -9,6 +9,7 @@ import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
 import { usePress, type Press, type ProblemOf } from '../meanwhile'
+import type { Who } from '../who'
 import { releaseProblem } from './problems'
 import { nameOr } from './words'
 
@@ -50,7 +51,7 @@ export function Marks({ release: { state, isOutdated, forTests } }: { release: S
 }
 
 /** Who did a step and when, with what they wrote. */
-export function Step({ name, words, said }: { name: string; words: string; said: { by: { name: string | null } | null; at: string; words?: string } }) {
+export function Step({ name, words, said }: { name: string; words: string; said: { by: Who | null; at: string; words?: string } }) {
   const { t } = useTranslation()
   return (
     <li className="min-w-0" data-release-step={name}>

@@ -81,6 +81,7 @@ export function checkNames(known: Known, add: Add): void {
   for (const [id, agent] of Object.entries(pkg.agents)) {
     const from = filePath('agents', id)
     inside(from, ['model'], 'models', agent.model)
+    if (agent.chat?.history?.model !== undefined) inside(from, ['chat', 'history', 'model'], 'models', agent.chat.history.model)
     for (const list of ['tools', 'knows'] as const) {
       agent[list]?.forEach((ref, index) => {
         const { kind, id: name } = toolOf(ref) as { kind: keyof typeof OF_TOOL; id: string }
@@ -101,6 +102,12 @@ export function checkNames(known: Known, add: Add): void {
 
   for (const [id, workflow] of Object.entries(pkg.workflows)) {
     const from = filePath('workflows', id)
+    for (const [index, trigger] of workflow.triggers.entries()) {
+      if (trigger.kind !== 'app') continue
+      const kind = inside(from, ['triggers', index, 'connection'], 'connections', trigger.connection)
+      if (kind === null || kind === 'app') continue
+      add({ code: 'WRONG_CONNECTION', file: from, path: ['triggers', index, 'connection'], message: `A start of the kind "app" needs a ready connection, and "${trigger.connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "app" ${HERE}, or let the other system start the workflow with "kind: event".` })
+    }
     for (const { step, path } of known.stepsOf(workflow)) {
       const used = usedBy(step)
       if (used) file(from, [...path, step.kind], used.part, used.id)
@@ -225,8 +232,9 @@ const PARTS_ALONE = { workflow: 'workflows', agent: 'agents', rule: 'rules', act
 /** Whether a person decides this rule. One that cannot be read may be such a rule. */
 const canDecide = (known: Known, id: string): boolean => known.rule(id)?.decided_by !== undefined || known.is('rules', id) === 'broken'
 
-/** Whether a run can wait for a person at this step. An agent waits when one of its tools has to be approved, or for a rule that a person decides. */
+/** Whether a run can wait for a person at this step. An agent waits when one of its tools has to be approved, or for a rule that a person decides. An MCP server can ask something before it answers a read. */
 const canAsk = (known: Known, step: Step): boolean =>
+  (step.kind === 'read' && known.connection(known.pkg.reads[step.read]?.connection ?? '')?.kind === 'mcp') ||
   step.kind === 'ask' || step.kind === 'action' || step.kind === 'agent' || (step.kind === 'rule' && (canDecide(known, step.rule) || known.is('rules', step.rule) === 'absent'))
 
 /** What a step uses by its name. Its field is called like its kind. */

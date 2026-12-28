@@ -1,6 +1,6 @@
 # How a run begins
 
-A person, a program, an event of another system or the clock starts a workflow. The file of the workflow names its starts under [`triggers`](package-format.md#starting-a-workflow), and what is not there does not start it. All of them go through the same checks. The code is `packages/agent-runtime/src/triggers`.
+A person, a program, an event of another system, something that happens in a [ready connection](ready-connections.md) or the clock starts a workflow. The file of the workflow names its starts under [`triggers`](package-format.md#starting-a-workflow), and what is not there does not start it. All of them go through the same checks. The code is `packages/agent-runtime/src/triggers`.
 
 ## What happens at every start
 
@@ -188,6 +188,59 @@ The operators of the area see each of these but the last two in their [list](run
 
 A step of the kind `wait` can wait for an event of a name and a key. A program with an access key, or a person, brings it with `POST /api/v1/areas/<area>/events` and `{ "event": "parcel-came", "key": "A-17", "value": { … } }`. It needs the role `operator` or `builder`. The answer is `{ "heard": 1 }`: so many steps waited for it. With `heard: 0` nobody did, and nobody keeps the event: send it again later. With `Idempotency-Key`, a request that is sent again is heard once. The value is [looked at](content-checks.md) before anything of it is kept, and only the fields are kept that the step names in its `output`.
 
+## Something that happens in a ready connection
+
+A new mail, an issue that was moved, a task that was finished: what a system can tell stands in its [description](ready-connections.md#a-start). The workflow names the connection, the start and its version:
+
+```yaml
+triggers:
+  - id: task-done
+    kind: app
+    connection: to-do
+    start: task-finished
+    version: "1"
+    with: { project: 6XGgm6PHrGgMpCFX }      # only what happens there
+    input: { order: "${output.title}" }      # without it, the fields with the same names are taken
+```
+
+It needs the [switch](new-parts.md) `connections` of the area. **The Runtime asks** the system for what is new, as often as the description says, and most often every five minutes. Nothing has to be set up for that. Many systems can also **tell it at once**, and then the run begins a moment later.
+
+- **Each thing starts one run.** The name of an entry is made from what the description says, such as the id of the task and the time when it was finished. An event and an answer about the same thing give the same name. So it does not matter how often the system sends an event, in which order, and whether the Runtime had found it already. The names are kept for 30 days.
+- **Nothing is lost.** The Runtime notes how far it has asked only when everything before has its run. When a program stops in the middle, the next one asks for the same time again. Each look also goes ten minutes behind the last one, because some systems show a change late. When a program was off for weeks, it asks for one week after the other.
+- **What was there before starts nothing.** The start begins when the release is activated. A new release with the same start goes on without a gap. With another `with`, another connection or another start, it begins anew.
+- **While a [stop](stops.md) holds** the workflow, the release, the connection or the area, nobody asks. When it is lifted, everything that happened meanwhile starts its run.
+- **When nobody can ask**, the Runtime tries again after a rest that doubles each time, up to an hour. After the second time, the operators have the entry `start.not_asked`. When the reason is the account, they have `connection.account` in its place. As soon as an administrator has connected the account, the Runtime asks at once.
+- **An entry that cannot start a run**, because it does not fit the workflow, is told once (`start.refused`), and the others go on.
+- **A change that nobody sees.** Some systems tell only the last state. What was changed twice between two looks is then one entry, unless the system sends events.
+
+`case.key`, `limit` and the [content checks](content-checks.md) work as at every start.
+
+### Let the system send its events
+
+The page **Starts** of the [Console](console.md#starts) shows the address, `POST /api/v1/connection-events/<area>.<connection>`, and a link to the page of the system where somebody writes it down. It is one address for each connection. An event that no workflow waits for is taken and forgotten.
+
+The system signs each event, and the description says how. Most sign with the secret of the program that signs in, and that is there already. When the system has a secret only for its events, or the connection signs in with a key, write where it lies. It has at least 24 bytes:
+
+```yaml
+connections:
+  to-do:
+    kind: app
+    settings: { app: todoist, sign_in: key }
+    secret: { env: TODOIST_KEY }
+    events:
+      secret: { env: TODOIST_EVENTS }
+      oldSecret: { env: TODOIST_EVENTS_OLD }   # only while the secret is changed
+```
+
+| Status | Means |
+| --- | --- |
+| 200 | The event is proven, and `runs` says how many runs there are for it: 0 when nothing waits for it, or when it is about another account |
+| 400 | It is proven, and is no JSON |
+| 401 | Unknown address, wrong signature, old time, no secret. It is one answer for all |
+| 503 | A run cannot begin at the moment, for example because an operator has to look at the release. The system sends it again, and the Runtime also finds it when it asks |
+
+For a wrong signature the operators have the entry `event.refused`, at most once a minute. Nothing of the event is in it.
+
 ## The clock
 
 ```yaml
@@ -225,4 +278,4 @@ Measured on 25 December 2026 with 10,000 signed events in one minute, a workflow
 
 ## In the log
 
-`starts.schedule_late` names a schedule that comes more than a minute after its time, and `starts.schedule_failed` one that could not be started just now and is tried again. `starts.run_not_given` names a run that the engine did not take, and `starts.round_failed` or `starts.area_failed` says that the database was away. The program tries again every second. Nothing is lost in between.
+`starts.schedule_late` names a schedule that comes more than a minute after its time, and `starts.schedule_failed` one that could not be started just now and is tried again. `app_starts.look_failed` names a start whose system could not be asked because of a mistake of the program or a database that was away. `starts.run_not_given` names a run that the engine did not take, and `starts.round_failed` or `starts.area_failed` says that the database was away. The program tries again every second. Nothing is lost in between.

@@ -22887,10 +22887,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     ],
                     "type": "string",
                   },
-                  "passage": {
-                    "format": "uuid",
-                    "type": "string",
-                  },
                   "places": {
                     "items": {
                       "maxLength": 200,
@@ -22906,6 +22902,43 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "to": {
                     "maxLength": 600,
                     "type": "string",
+                  },
+                  "words": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "passage": {
+                          "format": "uuid",
+                          "type": "string",
+                        },
+                        "quote": {
+                          "maxLength": 1000,
+                          "type": "string",
+                        },
+                        "second": {
+                          "minimum": 0,
+                          "type": "integer",
+                        },
+                        "speaker": {
+                          "anyOf": [
+                            {
+                              "maxLength": 200,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                        },
+                      },
+                      "required": [
+                        "passage",
+                        "quote",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 20,
+                    "type": "array",
                   },
                 },
                 "required": [
@@ -23204,6 +23237,24 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "code",
                                   "name",
                                   "at",
+                                ],
+                                "type": "object",
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "code": {
+                                    "const": "minute",
+                                    "type": "string",
+                                  },
+                                  "second": {
+                                    "minimum": 0,
+                                    "type": "integer",
+                                  },
+                                },
+                                "required": [
+                                  "code",
+                                  "second",
                                 ],
                                 "type": "object",
                               },
@@ -31004,6 +31055,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "difference",
             "suggestion",
             "status_proposal",
+            "skill_proposal",
           ],
           "type": "string",
         },
@@ -31055,6 +31107,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "difference",
                       "suggestion",
                       "status_proposal",
+                      "skill_proposal",
                     ],
                     "type": "string",
                   },
@@ -31065,7 +31118,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "object",
               },
-              "maxItems": 13,
+              "maxItems": 14,
               "type": "array",
             },
             "keptByLabel": {
@@ -31092,10 +31145,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "difference",
                   "suggestion",
                   "status_proposal",
+                  "skill_proposal",
                 ],
                 "type": "string",
               },
-              "maxItems": 13,
+              "maxItems": 14,
               "type": "array",
             },
             "next": {
@@ -31130,7 +31184,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "id": {
                       "maxLength": 80,
-                      "pattern": "^(?:urgent_fix|approval|comment|blocked_item|automation_call|question_set|rule_check|expert_question|restricted_text|contract_clause|difference|suggestion|status_proposal):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "pattern": "^(?:urgent_fix|approval|comment|blocked_item|automation_call|question_set|rule_check|expert_question|restricted_text|contract_clause|difference|suggestion|status_proposal|skill_proposal):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                       "type": "string",
                     },
                     "kind": {
@@ -31148,6 +31202,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "difference",
                         "suggestion",
                         "status_proposal",
+                        "skill_proposal",
                       ],
                       "type": "string",
                     },

@@ -30,6 +30,7 @@ const ROUTES = [
   'specs.projects.wait',
   'specs.projects.putOff',
   'specs.projects.menuCounts',
+  'specs.projects.firstSteps',
   'specs.members.list',
   'specs.activity.list',
   'specs.events.stream',

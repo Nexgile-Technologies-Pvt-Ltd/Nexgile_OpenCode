@@ -4,7 +4,7 @@
  * Two things differ from the YAML on purpose, and the test that compares both names them: the kit takes an entry where the format takes a
  * name, so the object "person" that the link names is here although the YAML does not have it, and what the types rightly refuse is marked.
  */
-import { action, agent, agentPackage, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, testCase, text, uri, workflow, type ActionEntry, type WorkflowEntry } from '@nexgile/adk'
+import { action, agent, agentPackage, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, sql, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
 
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
@@ -27,6 +27,8 @@ export const order = object('order', {
     currency: 'text',
     line: integer({ title: 'Line', description: 'Its place.', nullable: false, oneOf: [1, 2], minimum: 1, maximum: 2 }),
     open: boolean({ title: 'Open', description: 'Still open.', nullable: false }),
+    asked: sql({ database: 'postgres', maxLength: 4_000 }),
+    contract: 'openapi',
     tags: list('text', { title: 'Tags', description: 'Words.', nullable: true, minItems: 0, maxItems: 5 }),
     scan: file({ title: 'Scan', description: 'On paper.', nullable: true, types: ['application/pdf', 'image/*'], maxBytes: 5_000_000 }),
     buyer: fields({ name: 'text' }, { title: 'Buyer', description: 'Who ordered.', nullable: true }),
@@ -270,6 +272,7 @@ export const helper = agent('helper', {
       kind: optional(oneOf('a', 'b')),
       price: optional(decimal({ minimum: '0.00', maximum: '99.99', currencyField: 'currency', sentAs: 'number' })),
       fee: optional(decimal({ currency: 'EUR' })),
+      query: optional(sql({ database: 'sqlserver' })),
       currency: optional('text'),
       count: optional(integer({ title: 'Count', description: 'How many.', nullable: true, oneOf: [1, 2, 3], minimum: 1, maximum: 3 })),
       ready: optional(boolean({ title: 'Ready', description: 'Whether it is ready.', nullable: true })),

@@ -6,6 +6,7 @@
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import type { RecordListRun } from './record-lists.ts'
 import { forgetMemoryOf } from './agent-memory.ts'
+import { forgetAsked } from './asked-back.ts'
 import { forgetTurns, holdConversationOfCase } from './conversations.ts'
 import { forgetNotes } from './source-answers.ts'
 import { endTeams } from './teams.ts'
@@ -44,6 +45,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await sqlOf(tx)`select delete_run_records(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
   await endTeams(tx, runIds)
   await forgetHeaders(tx, runIds)
+  await forgetAsked(tx, runIds)
   await forgetNotes(tx, runIds)
   await forgetTurns(tx, runIds)
 }
@@ -82,16 +84,36 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   if (row!.runs === null) return 'open'
   const runs = JSON.parse(row!.runs) as string[]
   await forgetHeaders(tx, runs)
+  await forgetAsked(tx, runs)
   await forgetNotes(tx, runs)
   await forgetTurns(tx, runs)
   await forgetMemoryOf(tx, caseId, runs)
   return { runs, wasForgotten: before.was }
 }
 
-/** Whether the record of this run or the personal data of its case was deleted. Then it never goes on: what it would write, nobody deletes. */
+/**
+ * Deletes the values of some runs of a case that goes on, such as the oldest messages of a conversation. The key of the case stays for the others.
+ * False: one of them is not over, and nothing was deleted. The caller holds the conversation.
+ */
+export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly string[]): Promise<boolean> {
+  const sql = sqlOf(tx)
+  const ids = JSON.stringify(runIds)
+  await sql`select id from action_attempts where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${ids}::text::jsonb)) order by id for update`
+  const [row] = await sql<{ gone: boolean }>`select forget_runs(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId} and id in (select jsonb_array_elements_text(${ids}::text::jsonb)))) as gone`
+  if (!row!.gone) return false
+  await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${ids}::text::jsonb))`
+  await forgetHeaders(tx, runIds)
+  await forgetAsked(tx, runIds)
+  await forgetNotes(tx, runIds)
+  await forgetTurns(tx, runIds)
+  await forgetMemoryOf(tx, caseId, runIds)
+  return true
+}
+
+/** Whether the record of this run, its values or the personal data of its case were deleted. Then it never goes on: what it would write, nobody deletes. */
 export async function isRunDeleted(tx: AreaTx, runId: string): Promise<boolean> {
   const [row] = await sqlOf(tx)<{ is: boolean }>`
-    select r.record_deleted_by is not null or c.data_key_destroyed_at is not null as is from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
+    select r.record_deleted_by is not null or c.data_key_destroyed_at is not null or r.input = 'null'::jsonb and r.input_digest is null as is from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area} and r.id = ${runId}`
   return row?.is ?? false
 }

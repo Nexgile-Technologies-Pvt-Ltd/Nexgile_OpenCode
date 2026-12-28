@@ -1,5 +1,5 @@
 /** From what a server answered to what is known about the call. */
-import { type AskedBack, SYSTEM_AWAY, TOO_MANY_CALLS } from '../../contracts/index.ts'
+import { type AskedBack, ASKS_BACK, SYSTEM_AWAY, TOO_MANY_CALLS } from '../../contracts/index.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { CallFailure } from '../failure.ts'
 import { type Challenge, challengeOf } from './sign-in/challenge.ts'
@@ -13,7 +13,7 @@ const PAGE_NEEDED = -32042
 /** Parse error, invalid request, unknown method, wrong parameters, resource not found: the server says that it did nothing with it. */
 const REFUSALS = new Set([-32700, -32600, -32601, -32602, -32002, HEADER_MISMATCH, VERSION_NOT_SUPPORTED])
 
-export const asksBack = (system: string, kind: 'refused' | 'unusable' = 'refused'): CallFailure => new CallFailure(kind, 'asks_back', `${system} asks something back before it answers. Here nobody can answer that, so the call ends.`)
+export const asksBack = (system: string, kind: 'refused' | 'unusable' = 'refused'): CallFailure => new CallFailure(kind, ASKS_BACK, `${system} asks something back before it answers. Here nobody can answer that, so the call ends.`)
 
 /** The server asks something that a person can answer. The same call is sent once more, with the answers. */
 export class AsksBack extends CallFailure {
@@ -22,7 +22,7 @@ export class AsksBack extends CallFailure {
     readonly asked: AskedBack,
     kind: 'refused' | 'unusable',
   ) {
-    super(kind, 'asks_back', `${system} asks something back before it answers.`)
+    super(kind, ASKS_BACK, `${system} asks something back before it answers.`)
   }
 }
 

@@ -816,6 +816,17 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
   person starts it again; that also reads what was pushed meanwhile. Guide:
   [../specs/business-or-technical.md](../specs/business-or-technical.md).
 
+### specs.rule_verdicts
+
+- **When**: checking rules against the code (OLD-3) misbehaves: the agents cost more than they should, call right rules wrong or wrong
+  ones right, or write words that nobody wants.
+- **What stops**: nobody starts a run that checks rules or says which words a rule keeps (403 `feature_disabled`). A long recovery run
+  goes on and writes documents as it did before, without checking them. What an agent at work answers then is not used, although it was
+  paid for. The rules in a document show no mark.
+- **What stays**: what was found can be read on the page of the run. Suggestions and open points that came of it stay.
+- **Command and back on**: `kill specs.rule_verdicts`, then `set specs.rule_verdicts --enabled true`. The rules that were left are
+  checked by the next run. Guide: [../specs/rule-verdicts.md](../specs/rule-verdicts.md).
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their
@@ -2764,6 +2775,10 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   ([files to try a draft with](../agents/try-a-draft.md#files)), and a try or an answer to one that has a file. Take it away when the files
   that people hand in fill the storage or harm somebody. The page then has a field for text in the place of a file, as before. **Keeps working**: a
   try that runs already still gets its files, and those that are here are deleted 30 days after they came.
+- **`studio.gaps.opn`** (epic OPN, #1973) lets programs into Studio ([Studio for programs](../agents/studio-for-programs.md)): while it is off, every
+  route of Studio refuses an API token, and no token is made with a right for Studio. Take it away when a script harms data or fills Studio. To stop one
+  token alone, revoke it instead (Settings, **API tokens**). **Keeps working**: people in their browser, every other route that takes a token, and the
+  tokens themselves, which reach Studio again when it is back on.
 - **`studio.gaps.lib`** (epic LIB, #1976) gates every route whose id begins with `studio.registry.`
   ([the list of all agents](../agents/agents-list.md)), the rule that a release needs somebody who answers for each agent, the
   notice that somebody who answered for agents has left, and the hourly question to agents of other platforms. Take it away when

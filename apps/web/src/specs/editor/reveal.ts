@@ -47,12 +47,12 @@ export const ACTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
 /**
  * Keeps the caret in sight while the page is still being opened: what comes above the text later (the approvals, the
  * toolbar) moves the place away, and the text takes the focus only once it can be edited. Ends as soon as the person does
- * something.
+ * something. With `placeOf` it is that place in place of the caret, and the caret and the focus stay where they are.
  */
-export function keepInSight(editor: RevealEditor & Pick<Editor, 'isDestroyed'>, ms = OPENING_MS, options: RevealOptions = {}): void {
+export function keepInSight(editor: RevealEditor & Pick<Editor, 'isDestroyed'>, ms = OPENING_MS, { placeOf, ...options }: RevealOptions & { placeOf?: () => number | null } = {}): void {
   const { view } = editor
   const page = view.dom.ownerDocument
-  let focused = view.editable || options.keepsFocus === true
+  let focused = view.editable || options.keepsFocus === true || placeOf !== undefined
   const stop = () => {
     clearInterval(timer)
     clearTimeout(end)
@@ -60,7 +60,8 @@ export function keepInSight(editor: RevealEditor & Pick<Editor, 'isDestroyed'>, 
   }
   const timer = setInterval(() => {
     if (editor.isDestroyed) return stop()
-    const { from } = editor.state.selection
+    const from = placeOf ? placeOf() : editor.state.selection.from
+    if (from === null) return
     if (!focused && view.editable) {
       focused = true
       revealRange(editor, { from, to: from }, options)

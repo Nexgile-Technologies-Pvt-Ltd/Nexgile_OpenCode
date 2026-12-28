@@ -20,6 +20,7 @@ import {
   endCleanUp,
   followAreaEvents,
   forgetCase,
+  forgetRuns,
   getRecordTime,
   holdArea,
   listAreaEvents,
@@ -151,6 +152,16 @@ export async function deletePersonalData(options: DeletionOptions & { engine?: F
   if (answer === 'open') throw new CaseIsOpen(`A run of the case ${JSON.stringify(caseId)} is not over. End it first.`)
   if (answer && engine) await cleanUp({ store, clock, engine }, areaId)
   return answer
+}
+
+/**
+ * Deletes the values of runs of a case that goes on, such as the oldest messages of a conversation. Their events stay, and the chain holds. What lies in
+ * the object store and in the engine goes with the next `cleanUp`. False: one of them is not over, or nobody knows yet what became of an action.
+ */
+export async function deleteValuesOfRuns(tx: AreaTx, keys: RuntimeKeys, caseId: string, runIds: readonly string[]): Promise<boolean> {
+  if (!(await forgetRuns(tx, caseId, runIds))) return false
+  await hideKeys(tx, keys, runIds)
+  return true
 }
 
 /**

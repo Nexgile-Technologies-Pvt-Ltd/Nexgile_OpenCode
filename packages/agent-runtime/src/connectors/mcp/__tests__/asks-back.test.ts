@@ -29,7 +29,7 @@ async function use(server: string, tool: string, input: JsonObject, answers: Ans
   return connector[tool === 'book_room' ? 'write' : 'read']({ areaId: 'finance', connection: server, operation: { tool, digest }, input, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs, ...(answers.length > 0 && { answers }) })
 }
 /** What a person writes into the form. */
-const answered = ({ requests, state }: AskedBack, content: JsonObject, action = 'accept'): AnsweredBack => ({ requests, state, responses: Object.fromEntries(Object.keys(requests).map((name): [string, JsonObject] => [name, action === 'accept' ? { action, content } : { action }])) })
+const answered = (asks: AskedBack, content: JsonObject, action = 'accept'): AnsweredBack => ({ ...asks, responses: Object.fromEntries(Object.keys(asks.requests).map((name): [string, JsonObject] => [name, action === 'accept' ? { action, content } : { action }])) })
 const asksOf = (outcome: ToolOutcome): AskedBack => {
   if (!('asks' in outcome) || !outcome.asks) throw new Error(`It asks nothing: ${JSON.stringify(outcome)}`)
   return outcome.asks

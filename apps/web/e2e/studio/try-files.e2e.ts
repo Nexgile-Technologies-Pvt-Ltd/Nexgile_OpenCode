@@ -118,7 +118,11 @@ test('a try that begins with files, again with the same ones, and a test case th
   await expect(photos.locator('[data-no-text]')).toHaveText(en('studio.files.noText'))
   await photos.locator('[data-write-file]').click()
   await expect.poll(() => given(photos)).toEqual(['made-up damage.jpg', 'made-up photos.jpg'])
-  await photos.getByRole('button', { name: 'Take out photos.jpg' }).click()
+  // a change of the second one leaves the first as it is
+  await photos.getByLabel(en('studio.files.name')).fill('crack.jpg')
+  await photos.getByLabel(en('studio.files.name')).press('Enter')
+  await expect.poll(() => given(photos)).toEqual(['made-up damage.jpg', 'made-up crack.jpg'])
+  await photos.getByRole('button', { name: 'Take out crack.jpg' }).click()
   await expect(photos.locator('[data-write-file]')).toBeFocused()
 
   await expectAccessible(page)

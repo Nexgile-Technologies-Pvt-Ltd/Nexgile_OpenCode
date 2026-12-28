@@ -11,11 +11,13 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { contentDisposition } from '../../modules/storage/object-store.ts'
 import { compareProject } from '../comparison/service.ts'
 import { studioEnv } from '../env.ts'
 import { locksNow } from '../locks/check.ts'
 import { lockJson } from '../locks/store.ts'
 import { copyProject } from './copy.ts'
+import { downloadVersion } from './download.ts'
 import { bringBackProject, createProject, deleteProject, knownVersion, openProject, restoreVersion, saveVersion, updateProject, type StudioActor } from './service.ts'
 import { keepVersions, listSittings } from './sittings.ts'
 import { changesOf, filesOf, goneBefore, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
@@ -32,9 +34,12 @@ const CREATE = { action: 'studio.project.create', orgFrom: 'params.orgId' } as c
 const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
-/** The person of the request: every route of a project takes a browser session. */
+/**
+ * The person of the request: signed in, or the one to whom the API token belongs (OPN-1). What a token does counts as theirs, so they do not
+ * approve it either. The record names the token.
+ */
 export function actorOf(ctx: RequestContext): StudioActor & { userId: string } {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
+  if (ctx.principal.kind !== 'user' && !(ctx.principal.kind === 'api_token' && ctx.principal.tokenKind === 'personal')) throw new ApiError('unauthenticated')
   const actor = auditActor(ctx.principal)
   return {
     userId: ctx.principal.userId,
@@ -154,7 +159,7 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       audit: null,
       async handle(ctx, { params }) {
         const { tx } = await readable(ctx, params.projectId, params.version)
-        return { version: params.version, files: await filesOf(tx, params.projectId, params.version) }
+        return { version: params.version, files: await filesOf(tx, params.projectId, params.version, { notes: true }) }
       },
     },
     'studio.versions.file': {
@@ -163,7 +168,7 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       audit: null,
       async handle(ctx, { params, query }) {
         const { tx } = await readable(ctx, params.projectId, params.version)
-        const [file] = await readFiles(tx, params.projectId, params.version, [query.path])
+        const [file] = await readFiles(tx, params.projectId, params.version, [query.path], { notes: true })
         if (!file) throw new ApiError('not_found', 'This version has no such file.')
         return file
       },
@@ -174,7 +179,18 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       audit: null,
       async handle(ctx, { params }) {
         const { tx } = await readable(ctx, params.projectId, params.version)
-        return { version: params.version, files: await readFiles(tx, params.projectId, params.version) }
+        return { version: params.version, files: await readFiles(tx, params.projectId, params.version, null, { notes: true }) }
+      },
+    },
+    'studio.versions.download': {
+      authz: { ...VIEW, transaction: 'authz-only' },
+      rateLimit: PACKAGES,
+      audit: { none: 'writes its own studio.version.downloaded row before the file is sent' },
+      async handle(ctx, { params, query }) {
+        const { name, file } = await downloadVersion(env, deps.db, actorOf(ctx), params, query.as)
+        ctx.responseHeaders.set('Content-Disposition', contentDisposition(name))
+        ctx.responseHeaders.set('Cache-Control', 'private, no-store')
+        return { body: new Response(file as Uint8Array<ArrayBuffer>).body!, contentType: query.as === 'zip' ? 'application/zip' : 'application/gzip' }
       },
     },
     'studio.versions.restore': {

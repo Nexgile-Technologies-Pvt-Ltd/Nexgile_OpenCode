@@ -24,7 +24,7 @@ import type { SessionActivityEvent, SessionSubtask } from '../handlers/session-m
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadGitHub, type CommandRunner } from './github'
 import { ThreadsService } from './service'
-import type { WorkItemThreadStepsChanged } from './work-item-events'
+import type { WorkItemThreadChanged, WorkItemThreadStepsChanged } from './work-item-events'
 import { ThreadWorktrees } from './worktrees'
 
 setDefaultTimeout(process.platform === 'win32' ? 60_000 : 20_000)
@@ -103,6 +103,7 @@ let chats: Chats
 let github: GitHub
 let service: ThreadsService
 let told: WorkItemThreadStepsChanged[]
+let heard: WorkItemThreadChanged[]
 
 function makeService(): ThreadsService {
   return new ThreadsService({
@@ -115,7 +116,7 @@ function makeService(): ThreadsService {
     github: new ThreadGitHub(github.run),
     idleSweepMs: 0,
     retries: false,
-    workItemChanged: () => {},
+    workItemChanged: (change: WorkItemThreadChanged) => { heard.push(change) },
     workItemStepsChanged: (steps: WorkItemThreadStepsChanged) => { told.push(steps) },
   } as never)
 }
@@ -153,6 +154,7 @@ beforeEach(() => {
   chats = new Chats()
   github = new GitHub()
   told = []
+  heard = []
   service = makeService()
   addTrustedFolder(folder)
 })
@@ -538,6 +540,20 @@ describe('another round', () => {
     await agent.finish()
     expect(states()).toEqual({ build: 'done', tests: 'done', pull_request: 'done' })
     expect(thread().runSteps!.steps.reduce((sum, s) => sum + s.costUsd, 0)).toBeCloseTo(0.3, 5)
+  })
+
+  it('that the thread had finished is never said of the round that begins', async () => {
+    await goodRun()
+    // the platform hears of a thread at most every two seconds: what is new after them is said at once
+    for (let i = 0; i < 100 && heard.at(-1)?.state !== 'finished'; i++) await Bun.sleep(50)
+    expect(heard.at(-1)).toMatchObject({ state: 'finished' })
+    await Bun.sleep(2_100)
+    const before = heard.length
+    await ask(2)
+    await Bun.sleep(2_100)
+    const said = heard.slice(before).map(({ round = 1, state }) => `${round} ${state}`)
+    expect(said).not.toContain('2 finished')
+    expect(said.at(-1)).toBe('2 working')
   })
 
   it('a second round that changes nothing says so, and tests of the first do not count for it', async () => {

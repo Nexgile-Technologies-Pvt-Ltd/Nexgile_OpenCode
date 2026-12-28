@@ -14,12 +14,14 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_REGISTRY_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_REGISTRY_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
   /** Route ids of `ROUTES`: 403 `feature_disabled` with `{ flag }` while off for the caller. */
   routes?: readonly string[]
+  /** Route ids that take API tokens: 403 `feature_disabled` for a token while off, and as ever for a person who is signed in. */
+  tokenRoutes?: readonly string[]
   /** RPC channels: the gateway answers `FEATURE_DISABLED` and does not forward the call to the runner. */
   rpcChannels?: readonly string[]
 }
@@ -58,11 +60,14 @@ export const STUDIO_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((i
 /** Who sees a project of Studio, the groups of the organisation (ORG-1), and what is locked in a project (ORG-4). */
 const STUDIO_ORG_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => ['studio.access.', 'studio.groups.', 'studio.locks.'].some((start) => id.startsWith(start)))
 
+/** The routes of Studio that a program reaches with an API token (OPN-1). */
+const STUDIO_TOKEN_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => (ROUTES as RouteTable)[id]!.auth === 'session_or_token')
+
 /**
  * The new parts of Studio, a switch for each group (BAS-1; docs/agents/new-parts.md). A route that a group adds stands in `routes` here:
  * while the group is off, the platform refuses it. Work that begins in another place asks `flags.isEnabled('studio.gaps.<group>', …)`.
  */
-const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly string[]; enforcedIn?: string }> = {
+const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly string[]; tokenRoutes?: readonly string[]; enforcedIn?: string }> = {
   cht: { about: 'Talk with an agent: a chat beside the cases: writing to an agent on the canvas, and what a package says about a chat.', routes: [] },
   chn: { about: 'Where people already are: agents that answer in Teams, Slack and Telegram, as far as Studio sets them up.', routes: [] },
   kbs: { about: 'Knowledge bases: collections of documents that agents search, and the pages that show what a search finds.', routes: [] },
@@ -89,8 +94,13 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     routes: STUDIO_ORG_ROUTE_IDS,
     enforcedIn: 'studio/projects/routes.ts (who sees a new project), studio/locks/check.ts (what a lock refuses)',
   },
-  opn: { about: 'Open for others: interfaces for programs, pipelines and agents of other makers.', routes: [] },
-  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow.', routes: [] },
+  opn: {
+    about: 'Open for others: interfaces for programs, pipelines and agents of other makers. While it is off, no API token reaches Studio, and none is made with a right for it.',
+    routes: [],
+    tokenRoutes: STUDIO_TOKEN_ROUTE_IDS,
+    enforcedIn: 'modules/api-tokens/handlers.ts (a new token with a right for Studio)',
+  },
+  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, and notes on the picture.', routes: ['studio.versions.download'] },
   sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
   lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms.', routes: Object.keys(STUDIO_REGISTRY_ROUTES) },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
@@ -2496,6 +2506,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/code-sorts/service.ts (what the answers let a person do), specs/code-sorts/read.ts and pushes.ts (the reading), specs/code-sorts/work.ts (each job) and specs/code-sorts/kind.ts (the agent job and its answer)',
   },
   {
+    key: 'specs.rule_verdicts',
+    description:
+      'Each rule read beside its code, and written again when it does not say what the code does (OLD-3): while off, a long recovery run writes documents as before and checks none of their rules, nobody starts a run that checks rules or says which words one keeps (403 feature_disabled), and what an agent at work answers then is not used. What was found can be read.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.ruleVerdicts.decide'] },
+    enforcedIn: 'the route gate above, specs/recovery/service.ts (a run that checks rules), specs/rule-verdicts/work.ts (each job) and specs/rule-verdicts/kind.ts (the agent job and its answer)',
+  },
+  {
     key: 'specs.submodules',
     description:
       'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',
@@ -2652,7 +2673,7 @@ export const FLAGS = [
     defaultOn: false,
     created: '2026-12-28',
     expires: '2027-06-20',
-    gates: { routes: STUDIO_GAPS[group].routes },
+    gates: { routes: STUDIO_GAPS[group].routes, ...(STUDIO_GAPS[group].tokenRoutes && { tokenRoutes: STUDIO_GAPS[group].tokenRoutes }) },
     ...(STUDIO_GAPS[group].enforcedIn && { enforcedIn: STUDIO_GAPS[group].enforcedIn }),
   })),
 ] as const satisfies readonly FlagDefinition[]
@@ -2672,6 +2693,13 @@ export const REGISTERED_KEYS: readonly FlagKey[] = FLAG_KEYS.filter((k) => BY_KE
 export function routeGates(flags: readonly FlagDefinition[] = FLAGS): ReadonlyMap<string, readonly FlagKey[]> {
   const out = new Map<string, FlagKey[]>()
   for (const f of flags) for (const r of f.gates?.routes ?? []) out.set(r, [...(out.get(r) ?? []), f.key])
+  return out
+}
+
+/** Route id → the flags that gate it for an API token only. */
+export function tokenRouteGates(flags: readonly FlagDefinition[] = FLAGS): ReadonlyMap<string, readonly FlagKey[]> {
+  const out = new Map<string, FlagKey[]>()
+  for (const f of flags) for (const r of f.gates?.tokenRoutes ?? []) out.set(r, [...(out.get(r) ?? []), f.key])
   return out
 }
 

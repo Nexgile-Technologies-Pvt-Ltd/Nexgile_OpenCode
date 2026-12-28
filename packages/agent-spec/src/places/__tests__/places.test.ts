@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse } from 'yaml'
+import { EXAMPLE_APPS } from '../../check/examples/index.ts'
 import { evaluate, evaluateTemplate, evaluateValue } from '../../expr/index.ts'
 import { fixture, fixtureNames, fixtureRoot } from '../../schema/__tests__/fixtures.ts'
 import { ActionSchema, ReadSchema, readPackageParts } from '../../schema/index.ts'
@@ -38,6 +39,10 @@ const problems = (steps: string, more = '') =>
 const look = (id: string, more = '') => `{ id: ${id}, title: Look, kind: read, read: get-invoice, with: { invoiceId: "\${input.invoiceId}" }${more} }`
 const say = (id: string, message: string, more = '') => `{ id: ${id}, title: Say, kind: ask, to: role:lead, question: '${message}', form: [{ id: ok, label: Ok, kind: text, required: true }], deadline: 1h, stand_in: role:head${more} }`
 
+/** Where a test writes a file, a case has its number, and nobody knows which. */
+const withoutFiles = (value: unknown): unknown =>
+  typeof value !== 'object' || value === null || Array.isArray(value) ? value : Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, typeof inner === 'object' && inner !== null && 'text' in inner && 'name' in inner ? '' : inner]))
+
 describe('the example packages', () => {
   test('each of them is valid and has no error in an expression', () => {
     for (const name of fixtureNames) {
@@ -52,9 +57,9 @@ describe('the example packages', () => {
     for (const name of fixtureNames) {
       const value = fixture(name)
       const listed = new Set<string>()
-      for (const place of placesOf(value)) {
+      for (const place of placesOf(value, EXAMPLE_APPS)) {
         const found = at(value, place.file, place.path)
-        expect(found === undefined ? {} : found).toEqual(place.form === 'value' ? place.value : place.text)
+        expect(found === undefined ? {} : withoutFiles(found)).toEqual(place.form === 'value' ? place.value : place.text)
         listed.add(`${place.file} ${place.path.join('.')}`)
       }
       const missing: string[] = []

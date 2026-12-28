@@ -83,6 +83,11 @@ export const AuditEventItem = z.strictObject({
     displayName: z.string().max(200).nullable(),
     /** Whether the person is a member now: without a name, this tells them from somebody who left. */
     isMember: z.boolean(),
+    /**
+     * For an API token: what it is called, and to whom it belongs (null: a service token, which belongs to nobody). Left out for everybody else,
+     * and for a token that nobody knows any more: what somebody called theirs goes with the person (OPN-1).
+     */
+    token: z.strictObject({ name: z.string().max(80), owner: z.strictObject({ id: Id, displayName: z.string().max(200).nullable() }).nullable() }).optional(),
   }),
   action: z.string().max(100),
   target: z.strictObject({ type: z.string().max(100), id: z.string().max(200) }).nullable(),

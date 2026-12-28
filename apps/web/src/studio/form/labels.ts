@@ -38,7 +38,7 @@ const wordOf = (t: TFunction, key: string): string | null => capital(said(t, key
 
 /** The words of STU-7 that say the same, by the name of the field. */
 const SAID_ALREADY: Readonly<Record<string, string>> = {
-  access: 'access', answer: 'answer', call_by: 'searchBy', change: 'change', connections_kind: 'connection', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', is: 'is',
+  access: 'access', answer: 'answer', call_by: 'searchBy', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', is: 'is',
   many: 'many', mode: 'mode', person: 'person', proof: 'proof', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', then: 'failure', when_missed: 'missed',
 }
 
@@ -65,6 +65,12 @@ export function wayWord(t: TFunction, ids: readonly string[], id: string, path: 
   if (first === 'string') return wordOf(t, `studio.changes.word.type.${id}`) ?? id
   if (first === 'choice') return wordOf(t, `studio.changes.word.form.${id}`) ?? id
   if (first === 'agent') return wordOf(t, `studio.canvas.kind.${id}`) ?? id
-  const group = WAYS[first] ?? (ids.includes('expr') ? 'cell' : path.at(-1) === 'undo' ? 'undo' : 'until')
-  return wordOf(t, `studio.form.way.${group}.${id}`) ?? id
+  return wordOf(t, `studio.form.way.${groupOf(ids, path)}.${id}`) ?? id
 }
+const groupOf = ([first = '', ...more]: readonly string[], path: StepPath): string => WAYS[first] ?? ([first, ...more].includes('expr') ? 'cell' : path.at(-1) === 'undo' ? 'undo' : 'until')
+
+/** What comes with the ready connections (CNX-3): a form offers it only where they are switched on. */
+const OF_CONNECTIONS: ReadonlySet<string> = new Set(['call.action', 'key.connection', 'start.app'])
+export const isOfConnections = (ids: readonly string[], id: string, path: StepPath): boolean => OF_CONNECTIONS.has(`${groupOf(ids, path)}.${id}`)
+/** The same for the kind of a connection, which is one word. */
+export const isKindOfConnections = (part: PartName, path: StepPath, kind: unknown): boolean => part === 'connections' && path.at(-1) === 'kind' && kind === 'app'

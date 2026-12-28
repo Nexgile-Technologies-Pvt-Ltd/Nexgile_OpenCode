@@ -104,6 +104,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
 | `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
 | `judges/<id>.yaml` | [One judge](#judges): how it is decided whether what an agent wrote is good |
+| `notes/<id>.yaml` | [One note](#notes) of a person on the picture of a workflow. No release has them |
 
 The five folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
 
@@ -243,6 +244,10 @@ timeout: 5m
 | `chat.budget.money.amount` | yes | text | How much, in quotes: "0.10". |
 | `chat.budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
 | `chat.budget.tokens` |  | whole number | Tokens of one conversation, read and written. |
+| `chat.history` |  | fields | What the agent hears of what was said before in the conversation. Without it, the last 8 messages word for word and a summary of the older ones. |
+| `chat.history.last` |  | whole number | So many of the last messages of the person, with their answers, the model reads word for word. 8 when nothing is written. |
+| `chat.history.older` |  | `summary`, `left_out` | What becomes of the older ones. "summary": a model puts them into a summary, which the person can read and correct. "left_out": the agent hears nothing of them. A summary when nothing is written. |
+| `chat.history.model` |  | text | The role of the model that writes the summary, such as "small". Without it, the model of the agent does. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
 | `team.helpers[].agent` | yes | text | Another agent of the package. What it is for stands in its own file: the title, the description and the input. |
@@ -288,7 +293,7 @@ required: [invoiceId, amount]
 
 | Type | For | May also say |
 | --- | --- | --- |
-| `string` | A text, a day, an amount | `format`, `enum`, `minLength`, `maxLength`. For an amount: `minimum`, `maximum`, `currency` or `currency_field`, `sent_as`. For a file: `types`, `max_bytes` |
+| `string` | A text, a day, an amount | `format`, `enum`, `minLength`, `maxLength`. For an amount: `minimum`, `maximum`, `currency` or `currency_field`, `sent_as`. For a file: `types`, `max_bytes`. For SQL: `database` |
 | `integer` | A whole number | `enum`, `minimum`, `maximum` |
 | `boolean` | `true` or `false` | |
 | `array` | A list | `items` (needed), `minItems`, `maxItems` |
@@ -296,18 +301,56 @@ required: [invoiceId, amount]
 
 Each of them may have `title`, `description` and `nullable`.
 
-- `format` is one of `decimal`, `date`, `date-time`, `time`, `email`, `uri` and `file`.
+- `format` is one of `decimal`, `date`, `date-time`, `time`, `email`, `uri`, `file`, `sql` and `openapi`.
 - `format: file` holds the number of a file: one with which the run begins, or one that a person gave with an answer. An agent
   with such a field in its `input` [reads the text of the file](agent-step.md#a-file-in-the-input). Everybody else gets the
   number alone, and the check [says so](checks.md#files-that-people-give) when a field does not say that it holds a file.
   `types` says which kinds are taken, as media types such as `application/pdf` and `image/*`, and `max_bytes` how large one may be
   (at most 50 MB). What a file is, is found out by looking into it, not by its name.
+- `format: sql` with `database` (`postgres`, `sqlserver`, `mysql`, `mariadb` or `oracle`), and `format: openapi`: see
+  [What the text holds](#what-the-text-holds).
 - There is no type `number`. An amount is `type: string` with `format: decimal`. When the business system wants a JSON
   number, add `sent_as: number`: then it is changed on the way out and on the way in. An amount has at most 18 digits before the point
   and 6 behind it. For a number of an answer with more of them, such as a coordinate, leave `format` out: then it is a text with every digit.
 - A field that is not in `required` may be missing. A field that is not in `properties` is refused in an input, and left
   out of an output.
 - `currency_field: currency` says that the field `currency` beside this one holds the currency.
+
+### What the text holds
+
+An agent often writes something that another program has to read. Two formats look at it as that program does. When it is wrong, the agent
+hears the line, the place and what belongs there, and answers again, as after [any answer that does not fit](agent-step.md#the-answer).
+
+```yaml
+# a shape
+type: object
+properties:
+  query: { type: string, format: sql, database: postgres, maxLength: 4000 }
+  contract: { type: string, format: openapi }
+required: [query]
+```
+
+**`format: sql`** takes one or more statements in the words of the database that `database` names.
+
+- `select`, `insert`, `update`, `delete`, `merge` and `with` are read word by word, with the reserved words and the own words of each kind:
+  `LIMIT` is wrong for SQL Server, `TOP` for PostgreSQL. Of every other statement (`create table`, `alter`, `grant`) only the
+  form is looked at: the word that begins it, the kind of thing that it makes or changes, and brackets and quotes that end.
+- It says nothing about whether the tables and columns exist, what the statement does or whether it may run. **It is no protection:** a right
+  `delete from customers` is right SQL. What an agent may read or change, its reads, actions and policies say, and nothing here
+  runs SQL that an agent wrote.
+- Tried with 60 texts, and 100 rarer ones, for each kind on PostgreSQL 16, SQL Server 2022, MySQL 8, MariaDB 10.6 and 11.8 and Oracle 23ai:
+  the database and the check say the same about each (`bun run test:databases`). The words are those of these versions.
+- At most 200,000 characters. Marks such as ` ``` ` around it are wrong.
+
+**`format: openapi`** takes a document of OpenAPI 3.0, 3.1 or 3.2 as YAML or JSON.
+
+- Every object and field of the standard is looked at, and what the published schemas do not see: a reference that leads nowhere, a part of a path
+  without its parameter, an operation id that stands there twice, a way to sign in that is nowhere described. A reference into
+  another file is not followed.
+- Swagger 2.0 is wrong. At most 500,000 characters of YAML, or 5,000,000 of JSON.
+
+A value that [the area hides](content-checks.md) stands in such a text as a sign, for example `'[email 1 kfzqt]'`. The check takes the sign for a
+value. When the text goes to a system, it is looked at once more with the true value in it.
 
 ## Workflows
 
@@ -486,6 +529,16 @@ Every start has `kind` and these fields:
 | --- | --- | --- | --- |
 | `proof` | yes | `signature`, `access_key` | How the sender shows who it is: a signature over time and body, or an access key. |
 
+**`kind: app`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `connection` | yes | text | A ready connection of connections.yaml, of the kind "app". |
+| `start` | yes | text | What has to happen over there, by its id in the catalogue: "task-finished". |
+| `version` | yes | text | The version of it with which the package was tested, in quotes. |
+| `with` |  | by name: any value | What is chosen there, as fixed values: only this project. The catalogue says what can be chosen. |
+| `input` |  | by name: any value | The input of the run, made of what has happened: "${output.title}". A field of the input that has the same name there goes in by itself. |
+
 **`kind: schedule`**
 
 | Field | Needed | What stands there | Meaning |
@@ -581,6 +634,31 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `deadline` | yes | text | After this time the stand-in is asked too. |
 | `stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
+| `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
+| `mail.texts.en` |  | fields | In English. |
+| `mail.texts.en.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
+| `mail.texts.en.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.en.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
+| `mail.texts.en.fields` |  | by name: fields | The words of the form in this language, by the name of the field. What is not here stands as in the form. |
+| `mail.texts.en.fields.<name>.label` |  | text | What stands above the field, in this language. |
+| `mail.texts.en.fields.<name>.help` |  | text | The sentence below the field, in this language. |
+| `mail.texts.en.fields.<name>.options` |  | by name: text | What the person reads for each choice, by its value. |
+| `mail.texts.de` |  | fields | In German. |
+| `mail.texts.de.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
+| `mail.texts.de.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.de.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
+| `mail.texts.de.fields` |  | by name: fields | The words of the form in this language, by the name of the field. What is not here stands as in the form. |
+| `mail.texts.de.fields.<name>.label` |  | text | What stands above the field, in this language. |
+| `mail.texts.de.fields.<name>.help` |  | text | The sentence below the field, in this language. |
+| `mail.texts.de.fields.<name>.options` |  | by name: text | What the person reads for each choice, by its value. |
+| `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
+| `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
+| `outside.people` | yes | list: fields | Who is asked. The answer of one of them is enough. |
+| `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
+| `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
+| `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
+| `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
 
 **`kind: choose`**
 
@@ -1133,6 +1211,23 @@ reason: The rule decides, and the amount is below 500 euros.
 | `together.max_amount.amount` | yes | text | How much, in quotes: "0.10". |
 | `together.max_amount.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
 | `together.reason` | yes | text | Why this was decided. A person reads it at the release. |
+| `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
+| `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
+| `mail.texts.en` |  | fields | In English. |
+| `mail.texts.en.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
+| `mail.texts.en.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.en.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
+| `mail.texts.de` |  | fields | In German. |
+| `mail.texts.de.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
+| `mail.texts.de.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.de.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
+| `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
+| `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
+| `outside.people` | yes | list: fields | Who is asked. The answer of one of them is enough. |
+| `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
+| `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
+| `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
+| `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
 
 <!-- end -->
 
@@ -1541,8 +1636,8 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |
-| `answers[].by` |  | text | In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. |
-| `answers[].answer` |  | `yes`, `no`, `none` | For an approval. "none", for a question too: nobody answers. |
+| `answers[].by` |  | text | In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. "outside": one of the people outside the company whom the package asks. |
+| `answers[].answer` |  | `yes`, `no`, `none` | For an approval. "none", for a question too: nobody answers. "no", also for what a business system asks: the person does not want to answer it. |
 | `answers[].value` |  | by name: any value | For a question: the filled form. For a file, its name and its text: { name: letter.pdf, text: "..." }. |
 | `answers[].reason` |  | text | Why this was decided. A person reads it at the release. |
 | `answers[].after` |  | text | How long the person takes, counted from the moment when they are asked. A stand-in is asked at the deadline. |
@@ -1777,6 +1872,62 @@ Every check has `kind`.
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `tools` | yes | list: text | Tools in the order in which they have to be used for the first time. Others may stand between them. |
+
+<!-- end -->
+
+## Notes
+
+<!-- example: notes/notes/who-pays.yaml -->
+
+```yaml
+id: who-pays
+text: |
+  **@[Olivia Owner](user:0193f1a0-0000-7000-8000-000000000001):** does the question say who pays for the part?
+
+  - In the first year: we do.
+  - After it: the customer.
+colour: blue
+at: { workflow: spare-part, step: look }
+by: Eddie Editor
+on: 2026-12-28
+answers:
+  - text: Not yet. I add it to the question.
+    by: Olivia Owner
+    on: 2026-12-29
+closed: { by: Olivia Owner, on: 2026-12-30 }
+```
+
+<!-- end -->
+
+What people who build a package write to each other on the picture of a workflow. A note is part of the project, of its files and of its
+Git repository, and of nothing else: the digest does not count it, no release has it and no Runtime gets it, so no agent and no customer ever
+reads one. An archive with a note is refused, because nobody would have signed that note. [Notes](notes.md) says how to use them.
+
+`at` names a step, or a free place on the picture, counted from its upper left corner. A step that gets another id takes its notes along. A
+note whose step or workflow is gone stays, and says so.
+
+<!-- fields: notes -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The same as the name of the file. |
+| `text` | yes | text | What it says, in Markdown. "@[Olivia Owner](user:…)" tells this person. |
+| `colour` |  | `yellow`, `green`, `blue`, `red`, `grey` | "yellow" when nothing is written. |
+| `at` | yes | fields | The step that it is about, or a free place on the picture. |
+| `at.workflow` | yes | text | A file in workflows/. |
+| `at.step` | yes | text | The step that it is about. |
+| `at.workflow` | yes | text | A file in workflows/. |
+| `at.x` | yes | whole number | How far from the left edge of the picture. |
+| `at.y` | yes | whole number | How far from its upper edge. |
+| `by` | yes | text | Who wrote it. |
+| `on` | yes | day | The day on which it was written. |
+| `answers` |  | list: fields | What others wrote to it, the oldest first. |
+| `answers[].text` | yes | text | What it says, in Markdown. |
+| `answers[].by` | yes | text | Who wrote it. |
+| `answers[].on` | yes | day | The day on which it was written. |
+| `closed` |  | fields | Nothing is open any more. Without it, the note is open. |
+| `closed.by` | yes | text | Who closed it. |
+| `closed.on` | yes | day | The day on which it was closed. |
 
 <!-- end -->
 

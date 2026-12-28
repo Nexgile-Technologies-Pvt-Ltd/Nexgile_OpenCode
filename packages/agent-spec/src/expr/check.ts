@@ -302,6 +302,7 @@ class Checker {
     }
     switch (reference.root) {
       case 'run': return this.types.hasNoRun ? unknown('What the run is called is not known in the call of a business system. Only the input is.') : { type: reference.field === 'startedAt' ? TIME : TEXT, optional: [] }
+      case 'deadline': return this.types.hasDeadline ? { type: TEXT, optional: [] } : unknown(`"\${deadline.${reference.field}}" is only known in the words of an email that says something waits ("mail").`)
       case 'index': return this.types.item ? { type: WHOLE, optional: [] } : unknown('"${index}" is only known inside "each".')
       case 'item': return this.types.item ? this.inside({ type: this.types.item, optional: this.types.optional?.item }, '${item', reference.path, at) : unknown('"${item}" is only known inside "each".')
       case 'input': return this.types.input ? this.inside({ type: this.types.input }, '${input', reference.path, at) : unknown('There is no input here, because no input schema is written.')
@@ -391,7 +392,7 @@ function knownOfLength({ op, left, right }: Extract<Expr, { kind: 'compare' }>):
 
 /** `${input.a.b}` is there only when `${input.a}` and `${input}` are. */
 function prefixesOf(reference: Reference): string[] {
-  if (reference.root === 'run' || reference.root === 'index') return [writeReference(reference)]
+  if (reference.root === 'run' || reference.root === 'index' || reference.root === 'deadline') return [writeReference(reference)]
   return Array.from({ length: reference.path.length + 1 }, (_, length) => writeReference({ ...reference, path: reference.path.slice(0, length) }))
 }
 

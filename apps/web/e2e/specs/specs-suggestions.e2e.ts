@@ -374,3 +374,41 @@ test('bulk: "Accept all from" one author accepts only theirs; a bulk that cannot
   expect(stored).toBe(REQUIREMENTS.replace('15 minutes', '30 minutes').replace('password', 'secret'))
   await expect(decidedItems(panel)).toHaveCount(2, { timeout: 10_000 })
 })
+
+test('RVW-4: a link to a suggestion that is decided marks it in the Decided list, also an old one; one of another document or a wrong one does nothing', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor' })
+  const client = clientOf(team, team.people[EDITOR])
+  const decided: Suggestion[] = []
+  for (let i = 0; i < 23; i++) {
+    const made = await client.call('specs.suggestions.create', { params: { orgId: team.orgId, documentId }, body: { kind: 'insert', anchor: { quote: { exact: 'without a password', prefix: '', suffix: '' } }, text: ` (${i})` } })
+    decided.push(await client.call('specs.suggestions.reject', { params: { orgId: team.orgId, suggestionId: made.id }, body: {} }))
+  }
+  const page = team.people[EDITOR]!.page
+  const list = page.locator('[data-suggestions-decided]')
+  const [oldest, newest] = [decided[0]!, decided.at(-1)!]
+  await openDocument(page, team, target, 'requirements', `?suggestion=${oldest.id}`)
+  await expect(page.locator('[data-side-panel-tab="suggestions"]')).toHaveAttribute('aria-selected', 'true')
+  const marked = list.locator('[aria-current="true"]')
+  await expect(marked).toHaveAttribute('data-suggestion-id', oldest.id, { timeout: 30_000 })
+  await expect(marked).toContainText('(0)')
+  await expect(marked).toBeInViewport()
+  const shown = await list.locator('[data-suggestion-id]').count()
+
+  // one that is in the list is marked where it stands
+  await openDocument(page, team, target, 'requirements', `?suggestion=${newest.id}`)
+  await expect(marked).toHaveAttribute('data-suggestion-id', newest.id, { timeout: 30_000 })
+  await expect(list.locator('[data-suggestion-id]')).toHaveCount(shown - 1)
+
+  // of another document, and one that does not exist: the tab as it always is
+  team.people[EDITOR]!.consoleGuard.allow('404')
+  const design = target.documents.design!
+  await seedDocument(team, design, '# Design\n\nOne page.\n')
+  const elsewhere = await client.call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: design }, body: { kind: 'insert', anchor: { quote: { exact: 'One page', prefix: '', suffix: '' } }, text: ' only' } })
+  await client.call('specs.suggestions.reject', { params: { orgId: team.orgId, suggestionId: elsewhere.id }, body: {} })
+  for (const id of [elsewhere.id, '01a2273d-97a2-7000-9e62-000000000099']) {
+    await openDocument(page, team, target, 'requirements', `?suggestion=${id}`)
+    await expect(list.locator('[data-suggestion-id]').first()).toBeVisible({ timeout: 30_000 })
+    await expect(marked).toHaveCount(0)
+  }
+})

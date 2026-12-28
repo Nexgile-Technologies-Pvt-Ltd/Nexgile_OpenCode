@@ -1,0 +1,84 @@
+/** The email and the people outside, with the values of a case, in the words of the example "offer" (FLW-9). */
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
+import type { CheckedTemplate } from '@nexgile/agent-spec/expr'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { checkPlace, placesOfAction, placesOfWorkflow } from '@nexgile/agent-spec/places'
+import type { AskMail, NeededApproval, Outside } from '@nexgile/agent-spec/schema'
+import { askedWords } from '../asked-words.ts'
+
+const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/offer')
+const files = readdirSync(FOLDER, { recursive: true, encoding: 'utf8' }).map((path) => join(FOLDER, path)).filter((path) => statSync(path).isFile())
+const read = readPackage(new Map(files.map((path) => [relative(FOLDER, path).replaceAll('\\', '/'), readFileSync(path)])))
+if (!read.ok) throw new Error('The example cannot be read')
+const pkg = read.package.model
+
+type Asks = { mail?: AskMail; outside?: Outside }
+const ask = structuredClone(pkg.workflows.offer!.steps.find(({ id }) => id === 'ask-customer')) as unknown as Asks & { question: string }
+const publish = pkg.actions['publish-report']!
+/** The checked words of the question, as the workflow has them. */
+const atQuestion = (path: string): CheckedTemplate => {
+  const place = placesOfWorkflow(pkg.workflows.offer!, pkg).find((one) => one.path.join('.') === `steps.1.${path}`)!
+  const { checked } = checkPlace(place)
+  if (checked?.form !== 'template') throw new Error(path)
+  return checked.checked
+}
+const atApproval = (path: string): CheckedTemplate => {
+  const { checked } = checkPlace(placesOfAction(publish, pkg).find((one) => one.path.join('.') === `approval.${path}`)!)
+  if (checked?.form !== 'template') throw new Error(path)
+  return checked.checked
+}
+const offer = { number: '4711', contact: 'j.weber@partner.test', contact_name: 'Jonas Weber', language: 'de', first_count: 10, first_day: '2027-01-05', second_count: 2, second_day: '2027-01-19', total: '8400.00', state: 'sent' }
+const run = { id: 'run', caseId: 'case', startedAt: '2026-12-28T09:00:00Z', timeZone: 'Europe/Berlin' }
+const words = (change: Record<string, unknown> = {}, asks: Asks = ask) => {
+  const filled = askedWords({
+    asks, at: atQuestion, values: { input: { number: '4711' }, steps: { offer: { output: { ...offer, ...change } } } as never, run }, deadline: new Date('2026-12-30T16:00:00Z'), timeZone: 'Europe/Berlin', page: 'Is it all right?', from: 'Offers',
+  })
+  if (!filled.ok) throw new Error(`${filled.path}: ${filled.problem.message}`)
+  return filled.words
+}
+
+describe('the words of a question', () => {
+  test('in the language of the person, with days and amounts as they read them, and for people here in the first one', () => {
+    const { mail, outside } = words()
+    expect(mail).toEqual({ subject: 'Please look at our offer 4711 until Wednesday, 30 December 2026', text: 'we want to deliver order 4711 in two parts: 10 pumps on 5 January 2027, 2 pumps on 19 January 2027.\nIs that all right for you?', kinds: [] })
+    expect(outside).toMatchObject({ from: 'Offers', kinds: [], files: [], people: [{ email: 'j.weber@partner.test', name: 'Jonas Weber', language: 'de', subject: 'Bitte sehen Sie sich unser Angebot 4711 bis Mittwoch, 30. Dezember 2026 an' }] })
+    expect(outside!.people[0]!.text).toContain('10 Pumpen am 5. Januar 2027')
+    expect(outside!.people[0]!.page).toContain('Der Preis bleibt 8.400,00\u00a0€')
+    expect(outside!.people[0]!.fields!.answer!.options).toEqual({ yes: 'Ja, das ist in Ordnung', no: 'Nein' })
+  })
+
+  test('a language that the email does not have, or none, is the first one; no name is no name; no address stays empty', () => {
+    expect(words({ language: 'fr' }).outside!.people[0]!.language).toBe('en')
+    expect(words({ language: undefined }).outside!.people[0]!.language).toBe('en')
+    expect(words({ contact_name: undefined }).outside!.people[0]!.name).toBeNull()
+    expect(words({ contact: undefined }).outside!.people[0]!.email).toBe('')
+  })
+
+  test('without a page of their own they read the question', () => {
+    const asks = structuredClone(ask)
+    delete asks.mail!.texts.de!.page
+    expect(words({}, asks).outside!.people[0]!.page).toBe('Is it all right?')
+  })
+
+  test('a subject is one line, whatever a value holds, and never longer than a title', () => {
+    const { subject } = words({ number: `47\r\nBcc: all@partner.test ${'x'.repeat(500)}` }).mail!
+    expect(subject).not.toMatch(/[\r\n]/)
+    expect([...subject].length).toBeLessThanOrEqual(200)
+  })
+
+  test('nothing of the package, nothing asked; a value that is not there is named with its place', () => {
+    expect(words({}, {})).toEqual({})
+    expect(() => words({ first_count: undefined })).toThrow(/^mail\.texts\.en\.text: /)
+  })
+})
+
+test('the words of an approval: the page, the files and the kinds that the area has to allow', () => {
+  const filled = askedWords({
+    asks: publish.approval as NeededApproval, at: atApproval, values: { input: { month: '2026-12', approvals: 41, total: '18200.00', report: 'file-1' }, run }, deadline: new Date('2027-01-05T09:00:00Z'), timeZone: 'Europe/Berlin', page: null, from: 'Offers',
+  })
+  if (!filled.ok) throw new Error(filled.problem.message)
+  expect(filled.words.outside).toMatchObject({ kinds: ['amount'], files: ['file-1'], people: [{ email: 'audit@auditor.test', name: 'Audit Office', language: 'de', subject: 'Der Bericht für 2026-12 wartet bis Dienstag, 5. Januar 2027 auf Sie' }] })
+  expect(filled.words.outside!.people[0]!.text).toContain('zusammen 18.200,00\u00a0€')
+})

@@ -9,6 +9,7 @@ const WORDS: Record<string, TextKey> = {
   forbidden: 'shell.error.forbidden',
   conflict: 'shell.error.conflict',
   not_signed_in: 'shell.error.notSignedIn',
+  page_closed: 'shell.error.pageClosed',
   too_large: 'shell.error.tooLarge',
   too_large_on_the_way: 'shell.error.tooLargeOnTheWay',
 }

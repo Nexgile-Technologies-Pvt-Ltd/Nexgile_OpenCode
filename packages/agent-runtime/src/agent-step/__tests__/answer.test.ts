@@ -115,7 +115,7 @@ describe('what fits the schema of a package', () => {
   test('is an answer, in every form that a text can have', () => {
     const texts = [
       '14:30', '14:30:05', '14:30:05.5', '24:00', '9:15', '14:30:00Z', '14:30+01:00', '2027-03-31', '2027-02-30', '0001-01-01', '2027-03-31T09:30Z', '2027-03-31T09:30:00+02:00', '2027-03-31T09:30:00.123456789Z', '2027-03-31T09:30:00',
-      'mia@example.com', 'mia@münchen.example', 'müller@example.com', 'mia@example', 'mia', 'https://acme.test/a', 'https://acme.test/größe', 'https://acme.test/a b', 'urn:isbn:1', '/a', '12.50', '-0.10', '1.', '1e3', 'file-1', '',
+      'select 1', 'select 1 from', '{"openapi":"3.1.0","info":{"title":"T","version":"1"},"paths":{}}', 'mia@example.com', 'mia@münchen.example', 'müller@example.com', 'mia@example', 'mia', 'https://acme.test/a', 'https://acme.test/größe', 'https://acme.test/a b', 'urn:isbn:1', '/a', '12.50', '-0.10', '1.', '1e3', 'file-1', '',
     ]
     let fitting = 0
     for (const format of TEXT_FORMATS)
@@ -126,6 +126,17 @@ describe('what fits the schema of a package', () => {
       }
     expect(fitting).toBeGreaterThan(30)
     expect(both({ type: 'string', format: 'time' }, '14:30')).toEqual([true, true])
+  })
+
+  test('SQL and a document are wrong around a sign too, and right with one in them', () => {
+    const shape: DataSchema = { type: 'object', properties: { list: { type: 'array', items: { type: 'string', format: 'sql', database: 'postgres' } }, contract: { type: 'string', format: 'openapi' }, mail: { type: 'string', format: 'email' } } }
+    const read = (value: object) => { const reading = readAnswer(JSON.stringify(value), compileSchema(jsonSchemaOf(shape)), shape); return reading.ok ? null : reading.message.split('\n').slice(1) }
+    expect(read({ list: ["select id from t where mail = '[email 1 kfzqt]' and iban = [iban 2 kfzqt]"], contract: 'openapi: 3.1.0\ninfo: { title: "[name 1 kfzqt]", version: "1" }\npaths: {}', mail: '[email 1 kfzqt]' })).toBeNull()
+    expect(read({ list: ['select 1', "select id form t where mail = '[email 1 kfzqt]'"], contract: 'openapi: 3.1.0\ninfo: { title: "[name 1 kfzqt]" }\npaths: {}' })).toEqual([
+      '- contract: info: The field "version" is missing.',
+      '- list.1: Line 1, place 16: Here has to be the end of the statement, and there is a name.',
+    ])
+    expect(read({ list: ['select id from t limit'] })).toHaveLength(1)
   })
 
   test('is an answer, for made-up schemas and values', () => {

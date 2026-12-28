@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: spare-part
+version: "1.0.0"
+title: Send a spare part
+description: Somebody looks at a wish for a spare part and says whether it goes out. The people who build it wrote notes to each other.
+owner: role:service-head

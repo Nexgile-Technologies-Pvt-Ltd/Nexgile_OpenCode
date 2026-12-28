@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert, X } from 'lucide-react'
 import { createIdempotencyKey, FEEDBACK_LIMITS, type FeedbackStatus, type FeedbackSummary, type Theme, type ThemeReport, type UpdateFeedbackBody } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_LINK_ACTION } from '../../components/specs-styles'
@@ -118,7 +119,7 @@ export function MoveNotice({ moves }: { moves: Moves }) {
   const place = useRef<HTMLDivElement>(null)
   // the row that was moved is gone, and the focus with it
   useEffect(() => {
-    if (result && (!document.activeElement || document.activeElement === document.body)) place.current?.focus({ preventScroll: true })
+    if (result && isFocusLost()) place.current?.focus({ preventScroll: true })
   }, [result])
   if (!result) return null
   const { moved, conflicts, failed, to, what } = result

@@ -97,6 +97,7 @@ import {
   suggestionsFor,
   urgentFixesFor,
 } from './home-lists.ts'
+import { firstStepsHandlers } from './first-steps.ts'
 import { homeStageHandlers, projectStages, stageReader } from './home-stages.ts'
 import { homeWaits, waitHandlers, waitsOn } from './home-waits/handlers.ts'
 import { waitReader } from './home-waits/read.ts'
@@ -336,6 +337,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
     },
     ...homeStageHandlers(deps),
     ...menuCountHandlers(deps),
+    ...firstStepsHandlers(deps),
     ...waitHandlers(deps),
     ...areaStepHandlers(deps),
   }

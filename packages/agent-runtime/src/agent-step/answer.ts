@@ -83,8 +83,23 @@ export function readAnswer(text: string, validator: Validator, shape?: DataSchem
 }
 
 function shapeErrors(shape: DataSchema, value: Json): string[] {
-  const problems = checkData(shape, value).filter(({ path }) => !holdsSign(path.reduce<unknown>((at, part) => (at as Record<string, unknown>)[part], value)))
+  const at = (path: (string | number)[]) => path.reduce<unknown>((inside, part) => (inside as Record<string, unknown>)[part], value)
+  // a sign cannot have the form of its value. In SQL and in an OpenAPI document it is one value inside the whole, and the rest has its form all the same
+  const problems = [...checkData(shape, value).filter(({ path }) => !holdsSign(at(path))), ...checkData(shape, withoutSigns(value)).filter(({ path }) => holdsSign(at(path)) && isWritten(shape, path))]
   return problems.slice(0, MAX_ERRORS_SHOWN).map(({ path, message }) => `${path.length === 0 ? 'the value' : path.join('.')}: ${message}`)
+}
+
+const withoutSigns = (value: Json): Json => {
+  if (typeof value === 'string') return signsIn(value).reduceRight((text, { start, end }) => `${text.slice(0, start)}1${text.slice(end)}`, value)
+  if (Array.isArray(value)) return value.map(withoutSigns)
+  return typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, withoutSigns(one)])) : value
+}
+/** Whether the text at this place is SQL or an OpenAPI document. */
+function isWritten(shape: DataSchema, path: (string | number)[]): boolean {
+  const [part, ...rest] = path
+  if (part === undefined) return shape.type === 'string' && (shape.format === 'sql' || shape.format === 'openapi')
+  const inside = shape.type === 'array' ? shape.items : shape.type === 'object' && Object.hasOwn(shape.properties, part) ? shape.properties[part] : undefined
+  return inside !== undefined && isWritten(inside, rest)
 }
 
 /** Models often put the value into one Markdown fence. A fence around the whole answer changes nothing about it. */

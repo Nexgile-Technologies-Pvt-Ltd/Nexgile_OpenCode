@@ -2,6 +2,8 @@
 import { copy, swap, write, type Example } from './example.ts'
 
 const REFUND = 'workflows/refund.yaml'
+const OFFER = 'workflows/offer.yaml'
+const PUBLISH = 'ontology/actions/publish-report.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
@@ -628,5 +630,26 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'PROMPT_DOES_NOT_FIT', name: 'a-value-that-is-missing', base: 'servers', at: { file: 'agents/answers.yaml', path: 'prompts[0]' },
     changes: [swap('agents/answers.yaml', '{ read: house-style, with: { language: "${input.language}" } }', '{ read: house-style }')],
+  },
+  {
+    code: 'MAIL_VALUE', name: 'the-price-in-the-mailbox', base: 'offer', at: { file: OFFER, path: 'steps[1].mail.texts.en.text' },
+    changes: [swap(OFFER, '            Is that all right for you?\n          page: |-\n            We', '            The price stays ${steps.offer.output.total}. Is that all right for you?\n          page: |-\n            We')],
+  },
+  {
+    code: 'OUTSIDE_ALONE', name: 'the-auditor-alone', base: 'offer', at: { file: PUBLISH, path: 'approval.outside' },
+    changes: [swap(PUBLISH, '  people: 2\n', '')],
+  },
+  {
+    code: 'OUTSIDE_ADDRESS', name: 'a-name-in-place-of-an-address', base: 'offer', at: { file: PUBLISH, path: 'approval.outside.people[0].email' },
+    changes: [swap(PUBLISH, 'email: audit@auditor.test,', 'email: Audit Office,')],
+  },
+  {
+    code: 'OUTSIDE_LANGUAGE', name: 'a-customer-who-reads-german', base: 'offer', at: { file: PUBLISH, path: 'approval.outside.people[0].language' },
+    changes: [swap(PUBLISH, '      de:\n        subject: Der Bericht für ${input.month} wartet bis ${deadline.day} auf Sie\n        text: |-\n          der Bericht für ${input.month} ist fertig: ${input.approvals} Freigaben, zusammen ${input.total}.\n          Bitte lesen Sie ihn und sagen Sie, ob er veröffentlicht werden darf.\n        page: Das ist der Bericht für ${input.month}, mit ${input.approvals} Freigaben und ${input.total}. Mit Ihrem Ja und dem unserer Finanzleitung wird er veröffentlicht.\n', '')],
+    repair: [swap(PUBLISH, 'language: de', 'language: en')],
+  },
+  {
+    code: 'OUTSIDE_NO_FILE', name: 'the-month-in-place-of-the-report', base: 'offer', at: { file: PUBLISH, path: 'approval.outside.files[0]' },
+    changes: [swap(PUBLISH, 'files: ["${input.report}"]', 'files: ["${input.month}"]')],
   },
 ]

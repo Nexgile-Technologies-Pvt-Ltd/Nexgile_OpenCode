@@ -8,17 +8,17 @@ import { type ChatAgent, chatWorkflowId } from '@nexgile/agent-spec/chats'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import { signsIn } from '../content-checks/signs.ts'
-import type { Json } from '../contracts/index.ts'
+import type { Json, JsonObject } from '../contracts/index.ts'
 import { CannotRun, type ChatTurn, inputOfTurn } from '../interpreter/index.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import { newCaseKey, wrapCaseKey } from '../record/case-keys.ts'
-import { addAreaEvent, CaseIsOpen, deletePersonalData, readCaseKey } from '../record/index.ts'
+import { addAreaEvent, CaseIsOpen, cleanUp, deletePersonalData, readCaseKey } from '../record/index.ts'
 import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
-  addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, emptyConversation, endConversation, findBegun, foldTurn, forgetHiddenValues, getConversation, getTurn,
-  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTurnApprovals, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, countTurns, emptyConversation, endConversation, findBegun, foldTurn, forgetHiddenValues, getConversation, getTurn,
+  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isNothingLeft, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTurnApprovals, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
   renameConversation, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, type TalkEventRow, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
@@ -30,10 +30,13 @@ import { problemOfAnswer, STOPPED } from './sentences.ts'
 import { shownOf } from './shown.ts'
 import { mayTryAgain, stateOf } from './states.ts'
 import { type SaidFile, type SaidText, TalkTexts } from './texts.ts'
+import { deleteOldMessages, deleteOldSummaries } from './old-messages.ts'
+import { Summaries, TOO_LONG } from './summaries.ts'
+import { refused } from './talking.ts'
 import { titleOf } from './title.ts'
 import {
   type AnswerState, type BeginRequest, type ConversationsOptions, type ConversationView, LONGEST_TITLE, type MessagePart, type MessagesPage, type MessagesView, type MessageTaken, type MessageView, MOST_CHARACTERS, type SendRequest,
-  type TalkAgentView, type Talker, type TalkRefusal, type TalkRefused, type TalkRequest, type TextReader,
+  type SummaryView, type TalkAgentView, type Talker, type TalkRefused, type TalkRequest, type TextReader, type WholeSummaryView,
 } from './types.ts'
 
 const DAY_MS = 86_400_000
@@ -70,11 +73,13 @@ export class Conversations {
   private readonly texts: TalkTexts
   private readonly same: SameInput
   private readonly nameDigests: ReturnType<typeof keyedDigests>
+  private readonly summaries: Summaries
 
   constructor(private readonly options: ConversationsOptions) {
     this.texts = new TalkTexts(options.store.objects)
     this.same = sameInput(options.keys)
     this.nameDigests = keyedDigests(options.keys, 'names of messages: digest')
+    this.summaries = new Summaries({ store: options.store, clock: options.clock, keys: options.keys, texts: this.texts, releases: options.releases })
   }
 
   // --- Agents -----------------------------------------------------------------------------------------------------------------------------
@@ -372,14 +377,51 @@ export class Conversations {
    * record of the area before anybody reads a word. What the area hides stays hidden.
    */
   async messagesFor(areaId: string, reader: TextReader, id: string, page: MessagesPage = {}): Promise<MessagesView | null> {
+    const row = await this.lookedAt(areaId, reader, id, 'after' in page ? { after: page.after } : page.before === undefined ? {} : { before: page.before })
+    return row && this.read(areaId, row, page, false)
+  }
+
+  /** Writes down who reads the words of whose conversation. */
+  private lookedAt(areaId: string, reader: TextReader, id: string, what: JsonObject): Promise<ConversationRow | null> {
     const { store, clock } = this.options
-    const row = await store.inArea(areaId, async (tx) => {
+    return store.inArea(areaId, async (tx) => {
       const found = await getConversation(tx, id)
       if (!found || found.state === 'deleting') return null
-      await addAreaEvent(tx, clock, { type: 'conversation.read', v: 1, actor: reader, details: { conversation: id, person: found.personId, package: found.package, agent: found.agent, ...('after' in page ? { after: page.after } : page.before !== undefined && { before: page.before }) } })
+      await addAreaEvent(tx, clock, { type: 'conversation.read', v: 1, actor: reader, details: { conversation: id, person: found.personId, package: found.package, agent: found.agent, ...what } })
       return found
     }, 'conversations.read')
-    return row && this.read(areaId, row, page, false)
+  }
+
+  // --- The summary of the older messages --------------------------------------------------------------------------------------------------
+
+  /** What the agent hears in the place of the older messages of this person's conversation. `number`: one from before. Null: there is none. */
+  async summary(areaId: string, personId: string, id: string, number?: number): Promise<WholeSummaryView | null> {
+    const { row, key } = await this.options.store.inArea(areaId, async (tx) => {
+      const found = await getConversation(tx, id)
+      return { row: found && isOf(found, personId) ? found : null, key: found && (await readCaseKey(this.options.keys, tx, { areaId, caseId: found.caseId })) }
+    }, 'conversations.get')
+    if (!row) return null
+    const eyes = this.eyesOf(row, key, areaId)
+    return this.summaries.read(areaId, row, number, (text) => eyes.read(text))
+  }
+
+  /** The same for somebody else, by the rules of `messagesFor`. */
+  async summaryFor(areaId: string, reader: TextReader, id: string, number?: number): Promise<WholeSummaryView | null> {
+    const row = await this.lookedAt(areaId, reader, id, { summary: number ?? 'newest' })
+    return row && this.summaries.read(areaId, row, number, async (text) => text)
+  }
+
+  /**
+   * The person writes the summary with this number anew, and the next answer goes on from theirs. What was there before stays, and the record of
+   * the area names both. The same again gives the same.
+   */
+  async correctSummary(areaId: string, personId: string, id: string, { text, instead }: { text: string; instead: number }): Promise<SummaryView | TalkRefused> {
+    const row = await this.options.store.inArea(areaId, (tx) => getConversation(tx, id), 'conversations.look')
+    if (!row || !isOf(row, personId)) return NO_SUCH_CONVERSATION
+    if (row.state === 'ended') return ENDED
+    if (text.length > MOST_CHARACTERS) return TOO_LONG
+    const checked = await this.check(areaId, row.caseId, text)
+    return 'refusal' in checked ? checked.refusal : this.summaries.correct(areaId, row, checked.text, instead)
   }
 
   /** The answer to one message, for a chat program that brings it to whoever may read it. Null: there is no such message any more. */
@@ -393,7 +435,7 @@ export class Conversations {
   }
 
   /** All of it, for a file that the person takes along. */
-  async whole(areaId: string, personId: string, id: string): Promise<{ conversation: ConversationView; messages: MessageView[] } | null> {
+  async whole(areaId: string, personId: string, id: string): Promise<{ conversation: ConversationView; messages: MessageView[]; summary: WholeSummaryView | null } | null> {
     const conversation = await this.get(areaId, personId, id)
     if (!conversation) return null
     const messages: MessageView[] = []
@@ -401,7 +443,7 @@ export class Conversations {
       const page = await this.messages(areaId, personId, id, { after, limit: PAGE })
       if (!page) return null
       messages.push(...page.messages)
-      if (!page.hasLater) return { conversation, messages }
+      if (!page.hasLater) return { conversation, messages, summary: await this.summary(areaId, personId, id) }
       after = messages.at(-1)!.turn
     }
   }
@@ -424,14 +466,14 @@ export class Conversations {
   private async read(areaId: string, row: ConversationRow, page: MessagesPage, isOwn: boolean): Promise<MessagesView> {
     const { store, keys, releases } = this.options
     const { caseId } = row
-    const { key, turns, tools, approvals, events, came } = await store.inArea(areaId, async (tx) => {
+    const { key, turns, tools, approvals, events, came, summary, there } = await store.inArea(areaId, async (tx) => {
       // first how far the events are: what comes while this reads, the window hears once more
       const [standing] = await standingsOfTalks(tx, [row.id])
       const found = await listTurns(tx, row.id, page)
       const runIds = found.map(({ runId }) => runId)
       const pieces: TalkEventRow[] = []
       for (const { number, answered } of found) if (answered === null) pieces.push(...(await listTalkEvents(tx, row.id, { turn: number, upTo: standing?.events ?? 0, limit: null })))
-      return { key: await readCaseKey(keys, tx, { areaId, caseId }), turns: found, tools: await listTurnTools(tx, runIds), approvals: await listTurnApprovals(tx, runIds), events: standing?.events ?? 0, came: pieces }
+      return { key: await readCaseKey(keys, tx, { areaId, caseId }), turns: found, tools: await listTurnTools(tx, runIds), approvals: await listTurnApprovals(tx, runIds), events: standing?.events ?? 0, came: pieces, summary: await this.summaries.newest(tx, row.id), there: await countTurns(tx, row.id) }
     }, 'conversations.messages')
     const eyes = this.eyesOf(row, key, areaId)
     const messages: MessageView[] = []
@@ -455,7 +497,7 @@ export class Conversations {
       })
     }
     const [first, last] = [turns[0]?.number, turns.at(-1)?.number]
-    return { messages, hasEarlier: first !== undefined && first > 1, hasLater: last !== undefined && last < row.turns, events }
+    return { messages, summary, deleted: there.first === null ? row.turns : there.first - 1, hasEarlier: first !== undefined && first > there.first!, hasLater: last !== undefined && last < row.turns, events }
   }
 
   private eyesOf({ id, caseId }: ConversationRow, key: Uint8Array | null, areaId: string): Eyes {
@@ -518,7 +560,21 @@ export class Conversations {
     return true
   }
 
-  /** Deletes the conversations whose time is over, and goes on with those whose deletion could not come to its end. Gives how many are gone. */
+  /** Deletes the messages whose time is over, by the days of the area, and what a summary says of them. A conversation of which nothing is left goes with the next `deleteOld`. */
+  async deleteOldMessages(areaId: string): Promise<{ messages: number; summaries: number }> {
+    const { store, clock, keys, engine, settingsOf } = this.options
+    const { recordDays, messageDays, summaryDays } = settingsOf(areaId)
+    const options = { store, clock, keys, texts: this.texts, engine }
+    const ago = (days: number): Date => new Date(clock.now().getTime() - days * DAY_MS)
+    const messages = messageDays === null ? 0 : await deleteOldMessages(options, areaId, ago(messageDays))
+    // nothing of a run stays longer than its record
+    const days = Math.min(summaryDays ?? Infinity, recordDays ?? Infinity)
+    const summaries = days === Infinity ? 0 : await deleteOldSummaries(options, areaId, ago(days))
+    if (messages > 0 && engine) await cleanUp({ store, clock, engine }, areaId)
+    return { messages, summaries }
+  }
+
+  /** Deletes the conversations whose time is over or of which nothing is left, and goes on with those whose deletion could not come to its end. Gives how many are gone. */
   async deleteOld(areaId: string): Promise<number> {
     const { store, clock } = this.options
     let gone = 0
@@ -530,7 +586,7 @@ export class Conversations {
         const row = state === 'deleting'
           ? await store.inArea(areaId, (tx) => getConversation(tx, id), 'conversations.get')
           // a message that came a moment ago keeps it
-          : await this.empty(areaId, id, { kind: 'system' }, TIME_IS_OVER, async (held, tx) => held.until <= clock.now() && (await listOpenRunsOfCase(tx, held.caseId)).length === 0)
+          : await this.empty(areaId, id, { kind: 'system' }, TIME_IS_OVER, async (held, tx) => (held.until <= clock.now() || (await isNothingLeft(tx, id))) && (await listOpenRunsOfCase(tx, held.caseId)).length === 0)
         if (row && (await this.finish(areaId, row, TIME_IS_OVER))) gone++
         else failed.add(id)
       }
@@ -569,7 +625,6 @@ const untilOf = ({ until, lastAt }: ConversationRow, recordDays: number | null):
 
 const TIME_IS_OVER = 'The time is over for which the agent keeps a conversation after its last message.'
 
-const refused = (reason: TalkRefusal, message: string): TalkRefused => ({ kind: 'refused', reason, message })
 const NO_SUCH_AGENT = refused('no_such_agent', 'There is no such agent with which you can talk here.')
 const NO_MORE_TALKS = refused('no_such_agent', 'You cannot talk with this agent any more. What was said stays here, and you can take it along.')
 const NO_SUCH_CONVERSATION = refused('no_such_conversation', 'There is no such conversation.')

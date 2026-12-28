@@ -7,7 +7,7 @@
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, largest, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, smallest, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
+import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, largest, link, list, money, not, object, oneOf, openapi, optional, person, policy, read, role, rule, skill, smallest, sql, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -154,6 +154,16 @@ export const fieldExamples = [
   {
     // @example data.ts uri
     output: { receipt: uri() },
+    // @end
+  },
+  {
+    // @example data.ts sql
+    output: { query: sql({ database: 'postgres', maxLength: 4000 }) },
+    // @end
+  },
+  {
+    // @example data.ts openapi
+    output: { contract: openapi({ maxLength: 100_000 }) },
     // @end
   },
   {

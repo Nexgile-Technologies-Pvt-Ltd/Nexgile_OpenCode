@@ -324,7 +324,7 @@ describe('an object', () => {
     expect(messages([object('a', { ...base, ignore_changes: ['id'] } as never)])).toEqual(['The object "a": An object has no field "ignore_changes". Write "ignoreChanges".'])
     expect(messages([object('a', { ...base, Table: 'x' } as never)])).toEqual(['The object "a": An object has no field "Table". Write "table".'])
     expect(messages([object('a', undefined as never)])).toEqual(['The object "a": The second argument is an object with the fields of the entry.'])
-    expect(messages([object('a', { ...base, fields: { id: 'number' as never } })])).toEqual(["The object \"a\": id: 'number' is no kind of field. Write 'integer' for a whole number, or 'decimal' for an amount. The words are: 'text', 'integer', 'decimal', 'boolean', 'date', 'date-time', 'time', 'email', 'uri', 'file'."])
+    expect(messages([object('a', { ...base, fields: { id: 'number' as never } })])).toEqual(["The object \"a\": id: 'number' is no kind of field. Write 'integer' for a whole number, or 'decimal' for an amount. The words are: 'text', 'integer', 'decimal', 'boolean', 'date', 'date-time', 'time', 'email', 'uri', 'file', 'openapi'."])
     expect(() => object(5 as never, base)).toThrow('The first argument is the id of the entry, a text such as "book-refund". This is number.')
   })
 })

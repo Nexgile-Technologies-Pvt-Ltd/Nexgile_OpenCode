@@ -7,6 +7,7 @@ import { companyScript, draftsAndChecks } from '../../ontology-checks/__tests__/
 import { startSqlServer, type TestSqlServer } from '../../testing/sqlserver.ts'
 import { openSqlServer, WrongAddress, type OpenedDatabase } from '../index.ts'
 import { openDatabase } from '../../connectors/sql/index.ts'
+import { rightSqlTests, sqlServerProblem } from './right-sql.ts'
 
 const suffix = Bun.randomUUIDv7().slice(-10).replaceAll('-', '')
 const database = `drafts_${suffix}`
@@ -342,6 +343,12 @@ describe('drafts from this database', () => {
     const again = await drafts({ ...victim.reader, matches: async (question) => { asked.push(linkName(question)); return await victim.reader.matches(question) } }, { progress })
     expect(asked.filter((one) => before.includes(one))).toEqual([])
     expect(again.map).toEqual(whole.map)
+  })
+})
+
+describe('SQL that somebody else wrote', () => {
+  rightSqlTests('sqlserver', () => async (text) => {
+    try { await server.script('master', `set parseonly on\nGO\n${text}`); return null } catch (error) { return sqlServerProblem(error) }
   })
 })
 

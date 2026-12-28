@@ -42,6 +42,7 @@ import { testBugPath, testCasePath } from '../paths'
 import { BugFields, BugStatusBadge, NewBugDialog, useBugList, type BugValues } from './bug-parts'
 import { bugNumberOf, fileBugFaults, NO_BUG_FILTERS } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
+import { CaseTestData } from './data/CaseTestData'
 import { faultOf, testsRights } from './model'
 import { AgentMark, AREA, FIELD, FieldFault, LABEL, ResultBadge, TestsProblemNotice } from './parts'
 import { COMMENTED_RESULTS, RESULT_KEYS, resultFaults } from './runs-model'
@@ -236,6 +237,8 @@ export interface ExecutionViewProps {
   form: ReactNode
   /** The evidence section when the form is closed. */
   evidence: ReactNode
+  /** The rows that the case uses (OLD-8). */
+  testData?: ReactNode
   /** The note above the panel ("Saved TC-1: Pass. Next: TC-2"). */
   flash?: ReactNode
   /** The execution's bugs (TST-5.2). */
@@ -371,6 +374,7 @@ export function ExecutionView(props: ExecutionViewProps) {
           <CommentMarkdown body={e.casePreconditions} mentionLabel={(name) => name} />
         </section>
       )}
+      {props.testData}
       <section aria-labelledby={`${id}-steps-h`} className="flex flex-col gap-2" data-execution-steps="">
         <h3 id={`${id}-steps-h`} className="text-label font-semibold">{t('specs.tests.field.steps')}</h3>
         <ol className="flex flex-col gap-2">
@@ -649,6 +653,7 @@ export function ExecutionPanel({
           ) : null
         }
         evidence={<ItemAttachmentsView {...evidence.view} canWrite={answer.mayRecord} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" failureKey={evidenceFailureKey} preview />}
+        testData={e.caseDeleted ? null : <CaseTestData orgId={orgId} projectId={projectId} caseId={e.caseId} at={{ orgSlug, projectKey }} place="run" client={client} />}
         onClose={onClose}
         onPass={() => void send({ result: 'pass' })}
         onOpenForm={openForm}

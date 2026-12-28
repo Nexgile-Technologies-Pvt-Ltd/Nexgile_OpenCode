@@ -85,6 +85,10 @@ export const PACKAGE_LIMITS = {
   toolCalls: 1_000,
   tokens: 100_000_000,
 
+  /** People outside the company whom one approval or one question asks, and the files that they may open. */
+  outsidePeople: 5,
+  outsideFiles: 20,
+
   /** Fields of one object, one input or one output. */
   fields: 200,
   /** Values of one list of choices. */
@@ -114,11 +118,17 @@ export const PACKAGE_LIMITS = {
   judgeExamples: 20,
   judgeWords: 100,
   judgePattern: 500,
+  /** Notes that people write to each other on the pictures of a package, the characters of one, its answers, and how far it can lie from the corner. */
+  notes: 500,
+  noteText: 4_000,
+  noteAnswers: 100,
+  notePlace: 100_000,
   /** The longest text that an agent remembers as one entry, and the most entries about one subject. */
   memoryText: 2_000,
   memoryEntries: 200,
   /** Messages of a person in one conversation with an agent. */
   chatTurns: 1_000,
+  chatHistory: 50,
   /** Characters of the question that an agent is asked from time to time. It goes to the model each time, so it is short. */
   signOfLife: 500,
   /** The longest duration, in days. */

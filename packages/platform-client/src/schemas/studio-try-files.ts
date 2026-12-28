@@ -15,6 +15,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { StudioPerson } from './studio-projects.ts'
+import { studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_TRY_FILE_LIMITS = {
   /** Bytes of one file. A Runtime fetches it for a try. */
@@ -58,15 +59,14 @@ export type StudioKeptFile = z.infer<typeof StudioKeptFile>
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const FileParams = z.strictObject({ orgId: Id, projectId: Id, fileId: Id })
 const PATH = '/api/v1/orgs/:orgId/studio/projects/:projectId/try-files'
-const session = { auth: 'session', scope: 'org' } as const
 
 export const STUDIO_TRY_FILE_ROUTES = {
-  'studio.tryFiles.list': defineRoute({ id: 'studio.tryFiles.list', method: 'GET', path: PATH, params: ProjectParams, response: z.strictObject({ files: z.array(StudioKeptFile).max(L.files) }), ...session }),
+  'studio.tryFiles.list': defineRoute({ id: 'studio.tryFiles.list', method: 'GET', path: PATH, params: ProjectParams, response: z.strictObject({ files: z.array(StudioKeptFile).max(L.files) }), ...studioRead }),
   'studio.tryFiles.add': defineRoute({
     id: 'studio.tryFiles.add', method: 'POST', path: PATH, params: ProjectParams, query: z.strictObject({ name: z.string().min(1).max(300) }), response: StudioKeptFile, status: 201,
     // whatever the browser takes it for: its name says the kind, and the Runtime looks into it
-    rawBody: { contentTypes: ['application/octet-stream'], timeoutSeconds: 100 }, maxBodyBytes: L.fileBytes, idempotency: { refuse: 'the same file twice is two files, and each can be deleted' }, ...session,
+    rawBody: { contentTypes: ['application/octet-stream'], timeoutSeconds: 100 }, maxBodyBytes: L.fileBytes, idempotency: { refuse: 'the same file twice is two files, and each can be deleted' }, ...studioWrite,
   }),
-  'studio.tryFiles.delete': defineRoute({ id: 'studio.tryFiles.delete', method: 'DELETE', path: `${PATH}/:fileId`, params: FileParams, response: z.strictObject({}), ...session }),
-  'studio.tryFiles.text': defineRoute({ id: 'studio.tryFiles.text', method: 'GET', path: `${PATH}/:fileId/text`, params: FileParams, response: z.strictObject({ name: z.string(), text: z.string() }), answerSeconds: 100, ...session }),
+  'studio.tryFiles.delete': defineRoute({ id: 'studio.tryFiles.delete', method: 'DELETE', path: `${PATH}/:fileId`, params: FileParams, response: z.strictObject({}), ...studioWrite }),
+  'studio.tryFiles.text': defineRoute({ id: 'studio.tryFiles.text', method: 'GET', path: `${PATH}/:fileId/text`, params: FileParams, response: z.strictObject({ name: z.string(), text: z.string() }), answerSeconds: 100, ...studioWrite }),
 } as const

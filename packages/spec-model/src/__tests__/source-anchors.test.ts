@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { changedPlaces, citedPlaces, compareAnchorIds, exactAnchorId, findSourceAnchor, followRememberedAnchors, followSourceAnchors, isAmbiguousAnchor, kindOfAnchorId, partWithAnchor, placeAcceptedSource, resolveSourceAnchor, sourceAnchorsOf, writtenAnchorId } from '../source-anchors.ts'
+import { changedPlaces, citedPlaces, compareAnchorIds, exactAnchorId, findSourceAnchor, followRememberedAnchors, followSourceAnchors, isAmbiguousAnchor, kindOfAnchorId, partWithAnchor, placeAcceptedSource, resolveSourceAnchor, sourceAnchorsOf, splitSourceAnchors, writtenAnchorId } from '../source-anchors.ts'
 
 const REQ = (one: string[], two: string[]) => `# Requirements: Refunds
 
@@ -324,5 +324,35 @@ describe('the rules of a feature document (RUL-1)', () => {
   test('accepted with other words, it is still the rule with that id', () => {
     const before = of(LIMIT)
     expect(placeAcceptedSource('REQ-BIL-002', 'Late fees are 5 % a month.', before, of(LIMIT, 'REQ-BIL-002: Whoever pays late pays more.'))?.id).toBe('REQ-BIL-002')
+  })
+})
+
+describe('a criterion that was split (LNK-3)', () => {
+  const of = (...criteria: string[]) => sourceAnchorsOf(`# Requirements: Basket\n\n## Requirements\n\n### Requirement 1: Keep\n\n#### Acceptance Criteria\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n`, 'requirements')
+  const BOTH = 'WHEN the same item is in both baskets THE SYSTEM SHALL keep the higher number and tell the customer about the change.'
+  const [HEAD, TAIL] = ['WHEN the same item is in both baskets THE SYSTEM SHALL keep the higher number', 'and tell the customer about the change.']
+  const [A, B, NEW] = ['WHEN a customer signs in THE SYSTEM SHALL keep every item.', 'WHEN a basket is 90 days old THE SYSTEM SHALL empty it.', 'WHEN the shop is closed THE SYSTEM SHALL say when it opens.']
+  const split = (before: string[], after: string[]) => Object.fromEntries([...splitSourceAnchors(of(...before), of(...after))].map(([id, to]) => [id, to.map((a) => a.id)]))
+
+  test('Enter in the middle, two sentences of one, and three', () => {
+    expect(split([A, BOTH, B], [A, HEAD, TAIL, B])).toEqual({ '1.2': ['1.3'] })
+    expect(split([A, BOTH], [A, HEAD, 'THE SYSTEM SHALL tell the customer about the change.'])).toEqual({ '1.2': ['1.3'] })
+    expect(split([BOTH, B], ['WHEN an item is in both baskets THE SYSTEM SHALL keep it once.', 'THE SYSTEM SHALL take the higher number.', 'THE SYSTEM SHALL tell the customer about the change.', B])).toEqual({ '1.1': ['1.2', '1.3'] })
+    // the half that keeps the number is the old one
+    expect(split([A, BOTH], [A, 'THE SYSTEM SHALL tell the customer about the change.', HEAD])).toEqual({ '1.2': ['1.3'] })
+  })
+  test('the other way round, it says which ones became one', () => {
+    expect(split([A, HEAD, TAIL, B], [A, BOTH, B])).toEqual({})
+    expect(Object.fromEntries([...splitSourceAnchors(of(A, BOTH, B), of(A, HEAD, TAIL, B))].map(([into, from]) => [into, from.map((a) => a.id)]))).toEqual({ '1.2': ['1.3'] })
+  })
+  test('a new one beside it, one written anew, one that moved and one that is gone are no halves', () => {
+    for (const after of [
+      [A, BOTH, NEW, B], [A, NEW, BOTH, B], [A, B], [A, BOTH.replace('higher', 'lower'), B], [A, BOTH.replace('higher', 'lower'), NEW, B], [A, B, BOTH],
+      // the same word at the end of both says nothing
+      [A, BOTH.replace(' about the change', ''), 'WHEN the shop is closed THE SYSTEM SHALL say so with a change of the sign.', B],
+      [A, NEW, B], [],
+    ]) expect({ after, split: split([A, BOTH, B], after) }).toEqual({ after, split: {} })
+    // the half that stands somewhere else is another criterion
+    expect(split([A, BOTH, B], [TAIL, A, HEAD, B])).toEqual({})
   })
 })

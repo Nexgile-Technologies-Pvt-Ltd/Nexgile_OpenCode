@@ -536,6 +536,19 @@ describe('an answer that cannot be used', () => {
     expect(repaired.requests[1]!.messages.at(-1)).toMatchObject({ role: 'user', text: expect.stringContaining('nswer') })
   })
 
+  test('SQL that its database cannot read: the model gets the place of the mistake and answers again', async () => {
+    const output: ObjectData = { type: 'object', properties: { query: { type: 'string', format: 'sql', database: 'oracle' } }, required: ['query'] }
+    const base = stepRequest()
+    const request = { ...base, agent: { ...base.agent, output, outputSchema: jsonSchemaOf(output) } }
+    const model = new PlayedModel([says('{"query":"select id from orders limit 5"}'), says('{"query":"select id from orders fetch first 5 rows only"}')])
+    const { result } = await runOnce(model, undefined, request)
+    expect(result).toMatchObject({ kind: 'done', output: { query: 'select id from orders fetch first 5 rows only' } })
+    expect(model.requests[1]!.messages.at(-1)).toMatchObject({ role: 'user', text: expect.stringMatching(/query: Line 1, place \d+: .*This is Oracle\. .*FETCH/) })
+
+    const never = await runOnce(new PlayedModel([says('{"query":"drop it all"}')]), undefined, request)
+    expect(failure(never.result)).toBe('answer_invalid')
+  })
+
   test('a cut answer never counts, also when what is there fits', async () => {
     const { result } = await runOnce(new PlayedModel([says(GOOD, [], { cut: true })]))
     expect(failure(result)).toBe('answer_cut')

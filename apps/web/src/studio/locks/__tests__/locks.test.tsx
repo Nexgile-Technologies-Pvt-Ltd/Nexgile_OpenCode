@@ -3,6 +3,8 @@
  * save. In the browser: apps/web/e2e/studio/members.e2e.ts.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { edit, type Command } from '@nexgile/agent-spec/edit'
@@ -48,6 +50,20 @@ describe('the words', () => {
     expect(said([{ path: 'until', message: 'must be a time' }], 'validation_failed', 400)).toContain('This time is over')
     expect(lockedOf(error('conflict', 409, refusal()))?.lock.version).toBe(12)
     for (const other of [null, undefined, error('conflict', 409, { reason: 'same_place_changed' }), new Error('locked')]) expect(lockedOf(other)).toBeNull()
+  })
+  test('each part of Studio that has words of its own for what was refused says the lock, and not that somebody was faster', async () => {
+    const studio = join(import.meta.dir, '../..')
+    const said: Record<string, string> = {}
+    for (const path of new Bun.Glob('**/*.{ts,tsx}').scanSync(studio)) {
+      for (const [, name, first, returns] of readFileSync(join(studio, path), 'utf8').matchAll(/export function (\w+Problem)\((\w+: TFunction[^,]*, )?error: unknown[^)]*(?:\[\])?\): ([^\n]+) \{\n/g)) {
+        if (returns!.endsWith('| null')) continue
+        const tell = (await import(join(studio, path)))[name!] as (...all: unknown[]) => { key: string; values?: Record<string, string> } | { text: string }
+        const problem = tell(...(first ? [t] : []), error('conflict', 409, refusal()))
+        said[name!] = 'text' in problem ? problem.text : t(problem.key, problem.values)
+      }
+    }
+    expect(Object.keys(said).length).toBeGreaterThanOrEqual(12)
+    for (const [name, words] of Object.entries(said)) expect(`${name}: ${words}`).toBe(`${name}: Not done, because the project is locked: “The audit looks at version 12.”`)
   })
   test('what the person asked for is theirs, and not what others asked', () => {
     const asks = [{ by: { id: IDS.acme, name: 'Mia' }, words: '', at: AT }, { by: OLIVIA, words: 'A price is wrong', at: AT }]

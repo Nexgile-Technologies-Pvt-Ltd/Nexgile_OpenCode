@@ -247,6 +247,7 @@ describe('the cards', () => {
         placeAt: (position) => (position === undefined ? null : { id: `1.${position / 10}`, kind: 'criterion', text: '', line: 1, endLine: 1 }),
         mayReply: true,
         mayDecide: () => true,
+        offers: null,
         hasSheet: true,
         onView: () => {},
         onOpen: () => {},

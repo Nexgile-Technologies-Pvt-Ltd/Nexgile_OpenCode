@@ -184,8 +184,10 @@ describe('the record', () => {
   test('stays for ever and has no copies, unless the settings say something else', () => {
     const plain = read(SOUND)
     expect([plain.record, plain.areas.map((area) => area.recordDays), plain.areas.map((area) => area.observationDays)]).toEqual([{ copies: null }, [null, null], [90, 90]])
-    expect(plain.areas.map((area) => area.conversations)).toEqual([{ textsFor: [], releaseDays: 30 }, { textsFor: [], releaseDays: 30 }])
-    expect(read(but('areas:\n  finance:\n', 'areas:\n  finance:\n    conversations: { textsFor: [auditor, operator, auditor] }\n')).areas.map((area) => area.conversations)).toEqual([{ textsFor: ['operator', 'auditor'], releaseDays: 30 }, { textsFor: [], releaseDays: 30 }])
+    expect(plain.areas.map((area) => area.conversations)).toEqual([{ textsFor: [], releaseDays: 30, messageDays: null, summaryDays: null }, { textsFor: [], releaseDays: 30, messageDays: null, summaryDays: null }])
+    expect(read(but('areas:\n  finance:\n', 'areas:\n  finance:\n    conversations: { textsFor: [auditor, operator, auditor] }\n')).areas.map((area) => area.conversations)).toEqual([{ textsFor: ['operator', 'auditor'], releaseDays: 30, messageDays: null, summaryDays: null }, { textsFor: [], releaseDays: 30, messageDays: null, summaryDays: null }])
+    const daysWith = (more: string) => { const { messageDays, summaryDays } = read(but('    name: Sales', `    name: Sales\n    conversations: { ${more} }`)).areas.find(({ id }) => id === 'sales')!.conversations; return [messageDays, summaryDays] }
+    expect([daysWith('messageDays: 30'), daysWith('messageDays: 30, summaryDays: 90'), daysWith('messageDays: 30, summaryDays: 30'), daysWith('releaseDays: 7')]).toEqual([[30, 30], [30, 90], [30, 30], [null, null]])
     const set = read(but('areas:\n  finance:\n', 'record:\n  copies: { folder: ./lists }\nareas:\n  finance:\n    recordDays: 3650\n    observationDays: 7\n'))
     expect(set.record).toEqual({ copies: { kind: 'folder', folder: join(folder, 'lists') } })
     expect(set.areas.map((area) => [area.recordDays, area.observationDays])).toEqual([[3650, 7], [null, 90]])
@@ -382,6 +384,9 @@ describe('one wrong setting', () => {
     ['no day for what was read', '    name: Sales', '    name: Sales\n    observationDays: 0', 'areas.sales.observationDays', 'has to be 1 or more'],
     ['conversations that a role of a package may read', '    name: Sales', '    name: Sales\n    conversations: { textsFor: [finance-lead] }', 'areas.sales.conversations.textsFor.0', 'is not one of'],
     ['a conversation that keeps its release for ever', '    name: Sales', '    name: Sales\n    conversations: { releaseDays: 366 }', 'areas.sales.conversations.releaseDays', 'has to be 365 or less'],
+    ['no day for messages', '    name: Sales', '    name: Sales\n    conversations: { messageDays: 0 }', 'areas.sales.conversations.messageDays', 'has to be 1 or more'],
+    ['days for summaries alone', '    name: Sales', '    name: Sales\n    conversations: { summaryDays: 90 }', 'areas.sales.conversations.summaryDays', 'needs "messageDays" beside it'],
+    ['a summary that goes before its messages', '    name: Sales', '    name: Sales\n    conversations: { messageDays: 30, summaryDays: 7 }', 'areas.sales.conversations.summaryDays', 'is shorter than "messageDays" (30)'],
     ['a word that nobody knows about conversations', '    name: Sales', '    name: Sales\n    conversations: { text: [auditor] }', 'areas.sales.conversations.text', 'is not a setting'],
     ['a time zone that does not exist', 'Europe/Berlin', 'Europe/Berlinn', 'areas.finance.timeZone', 'is not a time zone'],
     ['a shift for a time zone', 'Europe/Berlin', "'+01:00'", 'areas.finance.timeZone', 'is not a time zone'],
@@ -561,12 +566,21 @@ describe('a ready connection of an area', () => {
     ['a sign-in that the system does not have', 'sign_in: key', 'sign_in: { program: { client_id: x } }', `${field}.settings.sign_in`, 'does not sign in like this'],
     ['an address that somebody writes down', 'app: todoist,', 'app: todoist, url: https://example.com,', `${field}.settings.url`, 'is not a setting'],
     ['no secret', '        secret: { env: TASKS_KEY }\n', '', `${field}.secret`, 'is missing'],
+    ['a start that the system does not have', 'sign_in: key,', 'sign_in: key, starts: [task-lost],', `${field}.settings.starts.0`, 'Todoist has no start "task-lost"'],
+    ['a bound of a start that nobody can hold', 'make-task: { project: [p-1] }', 'task-finished: { title: [x] }', `${field}.settings.only.task-finished.title`, 'Nobody can hold "title"'],
+    ['the secret of the events itself', '{ env: TASKS_KEY }\n', '{ env: TASKS_KEY }\n        events: { secret: hidden-word }\n', `${field}.events.secret`, 'is a secret'],
+    ['events without their secret', '{ env: TASKS_KEY }\n', '{ env: TASKS_KEY }\n        events: { oldSecret: { env: X } }\n', `${field}.events.secret`, 'write { env: NAME }'],
     ['the secret itself', '{ env: TASKS_KEY }', 'hidden-word', `${field}.secret`, 'is a secret'],
     ['a made-up copy that is not marked as one', 'app: todoist,', 'app: todoist, made_up: "http://127.0.0.1:4154",', `${field}.settings.made_up`, 'Write "test: true" beside "settings"'],
     ['a made-up copy without encryption on another machine', own, `{ app: todoist, sign_in: key, made_up: "http://copy.example.com" }\n        test: true`, `${field}.settings.made_up`, 'is not encrypted'],
   ])('%s', (_, from, to, at, says) => {
     expect(TASKS).toContain(from)
     expect(problems(withThem((text) => text.replace(from, to)))).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
+  })
+
+  test('says where the secrets of its events lie, and what may start a run', () => {
+    const [found] = read(withThem((text) => text.replace('sign_in: key,', 'sign_in: key, starts: [task-finished],').replace('{ env: TASKS_KEY }\n', '{ env: TASKS_KEY }\n        events: { secret: { env: NEW }, oldSecret: { file: ./old } }\n'))).areas[0]!.connections
+    expect(found).toMatchObject({ settings: { starts: ['task-finished'] }, secret: { env: 'TASKS_KEY' }, events: { places: [{ env: 'NEW' }, { file: './old' }] } })
   })
 
   test('may lead to a made-up copy for tests, and to one that is made for each test', () => {

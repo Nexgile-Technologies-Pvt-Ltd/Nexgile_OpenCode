@@ -60,7 +60,14 @@ of the token's scopes.
 | `skills:write` | `POST …/skills` publishes one for review; `…/me/skills/:skillId/install` installs and removes one for whoever the token acts as. Reviewing is session only | editor |
 | `knowledge:read` | Knowledge files of a spec project (`…/spec-projects/:projectId/knowledge`) and of the organisation (`…/knowledge`; SRC-1): `GET` of the lists, a file with its versions, the folders (`…/knowledge-folders`), one level of the pages inside pages (`…/knowledge-places`; KNW-2) and the sources (`…/knowledge-sources`), search, and a version's download. Also what the token's person keeps for themselves in a project (`…/private-area`; KNW-3) | viewer (the spec project's role decides) |
 | `knowledge:write` | The same places, `…/knowledge`, `…/knowledge-folders`, `…/knowledge-places` (KNW-2) and `…/knowledge-sources` (SRC-1): upload and push, complete an upload, notes, rename, describe, file, move, retry and delete; folders; sources and their full run; opening the area of the token's person (`…/private-area`; KNW-3). Also the lists it needs (files, a file, folders, sources), but not search or a download | viewer (the spec project's role decides) |
+| `studio:read` | `GET` of [Studio](../agents/projects.md): the projects (`…/studio`) that its person sees, with their versions, files, map, tests, tries, reports and releases, the company's library, its texts, its store and its Runtimes (OPN-1; personal tokens only) | viewer (the project's own rights decide) |
+| `studio:write` | `…/studio`: make a project, save a version, draw a branch, make and start tests and tries, bring files in, comment (OPN-1; personal tokens only) | editor (the project's own rights decide) |
+| `studio:release` | `…/studio/projects/:projectId/releases`: ask for a release and withdraw what was asked for (OPN-1; personal tokens only). Approving, refusing and signing are session only | editor (the project's own rights decide) |
 | `directory:sync` | `…/scim/v2/…`: the people and groups of the company's directory ([directory.md](directory.md)), and nothing else. Only an owner makes such a token, under Settings, **Single sign-on**; it is always a service token | admin |
+
+**Studio** ([studio-for-programs.md](../agents/studio-for-programs.md)) takes only the token of a person: what is done there counts as
+somebody's, who then may not approve it. A service token cannot be made with a right for Studio (400) and is refused there (403). While
+`studio.gaps.opn` is off for the organisation, no token reaches Studio (403 `feature_disabled`) and none is made for it.
 
 In a spec project (its tests, releases, feedback and knowledge) a service token's own role counts, as an organisation role
 without a role on any project, and never the rights of the person who made it: an `admin` token is an Admin of every

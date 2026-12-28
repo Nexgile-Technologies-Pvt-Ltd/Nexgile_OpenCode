@@ -12,7 +12,7 @@ A server can change its tools tomorrow, and the description of a tool is text th
 
 Only servers over Streamable HTTP work, in the versions `2026-07-28` and `2025-11-25` of the protocol and the older ones with the same messages. A server that wants to use our model (sampling) or to look into our folders (roots) gets a no, and the call ends with `wants_model`.
 
-These parts are new and need `features: [mcp]` in the area ([new-parts.md](new-parts.md)): the sign-in of the program itself (`oauth`), `issuer`, `resource`, `tells_issuer` the values `none` and `signed` of `client_in` for a person, and `pass_on`. Without the switch, the settings with one of them are refused with its place.
+These parts are new and need `features: [mcp]` in the area ([new-parts.md](new-parts.md)): the sign-in of the program itself (`oauth`), `issuer`, `resource`, `tells_issuer` the values `none` and `signed` of `client_in` for a person, and `pass_on`. Without the switch, the settings with one of them are refused with its place. The switch also lets [a question of a server](#a-server-that-asks-back) go to a person.
 
 ## Settings of a connection
 
@@ -176,19 +176,42 @@ A Runtime from before does not know `resource`, `prompt` and `prompts`, and refu
 - With `structuredContent`, this is the answer. Without it, the answer is the text: as JSON when it is JSON and the package wants more than a text.
 - A picture, a sound or a file is left out with a note. A link is given as text and never followed.
 - An answer that does not fit the output of the package is no answer.
-- A server that asks a person back in the middle of a call gets no answer: the call is refused with `asks_back`. Nobody is ever sent to an address that a server names.
+- A server that asks something in the middle of a call gets [the answer of a person](#a-server-that-asks-back).
 
 How a call can end:
 
 | Outcome | When | What the Runtime does |
 | --- | --- | --- |
 | done | The tool answered, and the answer fits | |
-| refused | The server or the Runtime said no, and nothing was done: `tool_changed`, `no_tool`, `tool_twice`, `sign_in_needed`, `not_allowed`, `not_there`, `server_refused`, `asks_back`, `wants_model` | The step ends with this reason |
+| refused | The server, a person or the Runtime said no, and nothing was done: `not_answered`, `tool_changed`, `no_tool`, `tool_twice`, `sign_in_needed`, `not_allowed`, `not_there`, `server_refused`, `asks_back`, `wants_model` | The step ends with this reason |
 | too many calls | The server takes no more calls for now: `too_many_calls`. Nothing was done | A read is tried again, up to three times, and so is a write whose tool takes our key. Then [the case waits](gateway.md#when-a-system-takes-no-more-calls) |
 | not sent | The call never left: `not_reachable`, `no_secret`, `no_settings`. `settings_away`: the settings or the secret cannot be read at the moment | It can be tried again without a risk. After `settings_away` the Runtime [does so by itself](gateway.md#when-our-own-database-is-away) |
 | not known | The call left, and nobody knows what became of it: `connection_lost`, `no_answer`, `server_error`, `system_away` (502, 503 and 504), and after a write also `tool_error` and `bad_answer` | A read is tried again. A write is looked up with the check of the action, or a person decides. It is never repeated blindly |
 
 A tool that answers with `isError` after a write is "not known". The official libraries send this for a refusal and for a crash in the middle alike.
+
+## A server that asks back
+
+A tool may need something that the call did not say, such as the floor of a room, and ask for it before it does the work (elicitation). With `features: [mcp]` this goes to a person:
+
+1. The call ends with the question. The server has done nothing, nothing counts against a limit, and no connection stays open while a person thinks.
+2. The question comes to the **inbox**, with a field for each value that the server wants. It goes to the person for whom the work is done, and after a day also to the operators. When there is no such person, it goes to the operators. The page says that the words come from the system and that nobody here has checked them.
+3. The run waits. A server that signs in with the account of the person asks only this person.
+4. With the answer, the same call is sent once more, and the run goes on. The server may ask again, at most ten times for the same work.
+
+- **Do not answer**: the server is told that the person declined. The call ends with `not_answered`, and the step fails or the agent looks for another way.
+- After 14 days without an answer it is `not_answered` as well. Whoever lets the step go again asks anew.
+- The name of the step or of the tool stands in the question, so a person sees what the answer is for. The question and the answer are in the record of the run, and are deleted with the values of its case.
+- [Values that are hidden](content-checks.md) stay hidden in the question. The server gets the true ones back.
+- An approval is asked after the questions, so whoever approves decides about a call that can be made.
+- Whoever takes something back is not asked: the undo ends with `asks_back`, and the page says why.
+- A look right before a write (the check of the data) sends the answers of the read again and asks nobody.
+- A form that has a field which we cannot show, more than five questions at once, and a question that wants the person to open an address end the call with `asks_back`. Nobody is ever sent to an address that a server names.
+- Without the switch, each question ends the call with `asks_back`.
+
+An older server (`2025-11-25`) keeps the call open while it asks. We answer that nobody can say it now, the call ends, and it is made again with the answer when the server asks the same. When such a server does the work anyway, the check of the action shows it, and nothing is done twice.
+
+A program that is ended while it calls does not know whether the server was only asking. The check looks, and says `not_there`. So give a step that writes `retry: { attempts: 3, wait: 10s, errors: before_effect }`, as for every other system.
 
 ## When a tool changes
 

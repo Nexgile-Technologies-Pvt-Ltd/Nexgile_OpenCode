@@ -76,6 +76,23 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
     },
     'add-file': { ...changes('Add a file'), repeat: 'key', input: { type: 'object', properties: { name: text, text }, required: ['name', 'text'] }, output: { type: 'object', properties: { id: text }, required: ['id'] }, code: 'add-file', answer: { fields: { id: 'file.id' } } },
   },
+  starts: {
+    'record-changed': {
+      ...about('A record was changed'), right: 'records.read', input: { type: 'object', properties: { state: { type: 'string', enum: ['open', 'closed'] } } }, output: { type: 'object', properties: { ...entry.properties, changedAt: { type: 'string', format: 'date-time' } }, required: ['id', 'changedAt'] },
+      codes, only: { state: 'state' }, fields: { changedAt: 'changed.at' },
+      event: { signature: { header: 'X-Odd-Signature', form: 'hex', before: 'v1=', of: 'v1:{header:X-Odd-Time}:{body}', time: 'X-Odd-Time', secret: 'own' }, page: docs, is: { at: 'type', one_of: ['record.changed', 'record.closed'] }, value: 'data.record' },
+      ask: { every: '1m', id: '{id}/{changedAt}', time: 'changedAt', request: { method: 'POST', path: '/changes', body: { after: '${run.since}', state: '${input.state}' } }, answer: { list: 'items', next: { cursor: 'next', as: 'next', in: 'body' } } },
+    },
+    'mail-came': {
+      ...about('A mail came'), right: ['mail.send'], input: { type: 'object', properties: {} }, output: { type: 'object', properties: { id: text, cameAt: { type: 'string', format: 'date-time' } }, required: ['id', 'cameAt'] },
+      event: { signature: { header: 'X-Odd-Signature', form: 'base64', of: '{body}', secret: 'client_secret' }, page: docs, is: { at: 'type', one_of: ['mail.came'] }, account: 'user', tells_only: true },
+      ask: { every: '5m', id: '{id}', time: 'cameAt', request: { method: 'GET', at: 'files', path: '/mails', query: { since: '${run.since}', until: '${run.until}' } }, answer: { list: 'items' } },
+    },
+    'note-came': {
+      ...about('A note came'), right: [], input: { type: 'object', properties: {} }, output: { type: 'object', properties: { id: text, cameAt: { type: 'string', format: 'date-time' } }, required: ['id', 'cameAt'] },
+      ask: { every: '1h', id: '{id}', time: 'cameAt', request: { method: 'GET', path: '/notes', query: { since: '${run.since}' } }, answer: { next: { link_header: true } } },
+    },
+  },
   older: { 'delete-record': [{ ...changes('Delete a record'), version: '2', repeat: 'never', input: { type: 'object', properties: { id: text }, required: ['id'] }, output: { type: 'object', properties: {} }, request: { method: 'POST', path: '/records/{id}/delete' } }] },
 })
 
@@ -124,6 +141,14 @@ export const ODD_EXAMPLES: Examples = ExamplesSchema.parse({
     }],
     'note-once': [{ input: { text: 'Hello' }, request: { method: 'PUT', path: '/notes', headers: { 'X-Mark': '${run.attempt}' }, body: 'Hello' }, answer: { id: 'n-1' }, output: { id: 'n-1' }, look: { request: { method: 'GET', path: '/notes/found', query: { mark: '${run.attempt}' } }, answer: { note: { id: 'n-1' } }, output: { id: 'n-1' } } }],
     'add-file': [{ input: { name: 'a.txt', text: 'Hello' }, request: { method: 'POST', path: '/files', body: { name: 'a.txt' } }, answer: { file: { id: 'f-1' }, place: 'p-1' }, then: [{ request: { method: 'PUT', path: '/content/p-1', body: 'Hello' }, status: 204 }], output: { id: 'f-1' } }],
+  },
+  starts: {
+    'record-changed': [{
+      input: { state: 'open' }, event: { headers: { 'X-Odd-Event': '1' }, body: { type: 'record.changed', data: { record: { ...record, changed: { at: '2027-03-30T10:20:00+00:00' } } } } },
+      ask: { request: { method: 'POST', path: '/changes', body: { after: '${run.since}', state: 1 } }, answer: { items: [{ ...record, changed: { at: '2027-03-30T10:20:00+00:00' } }], next: null } }, output: { ...own, changedAt: '2027-03-30T10:20:00+00:00' },
+    }],
+    'mail-came': [{ input: {}, event: { body: { type: 'mail.came', user: 7 } }, ask: { request: { method: 'GET', path: '/mails', query: { since: '${run.since}', until: '${run.until}' } }, answer: { items: [{ id: 'm-1', cameAt: '2027-03-30T10:20:00Z' }] } }, output: { id: 'm-1', cameAt: '2027-03-30T10:20:00Z' } }],
+    'note-came': [{ input: {}, ask: { request: { method: 'GET', path: '/notes', query: { since: '${run.since}' } }, answer: [{ id: 'n-1', cameAt: '2027-03-30T10:20:00Z' }] }, output: { id: 'n-1', cameAt: '2027-03-30T10:20:00Z' } }],
   },
   tasks: [{ language: 'en', text: 'x', finds: 'read-record' }, { language: 'de', text: 'x', finds: 'read-record' }],
 })

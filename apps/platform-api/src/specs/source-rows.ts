@@ -7,7 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { followRememberedAnchors, kindOfAnchorId, placeAcceptedSource, sameAnchorWords, sourceAnchorsOf } from '@nexgile/spec-model'
+import { followRememberedAnchors, kindOfAnchorId, placeAcceptedSource, sameAnchorWords, sourceAnchorsOf, splitSourceAnchors, type RememberedAnchor } from '@nexgile/spec-model'
 import { enqueueIfBehind } from './shared-requirements/queue.ts'
 import { rememberTurnedDown } from './lost-programs/store.ts'
 import { closeTakenOver } from './source-changes/rows.ts'
@@ -34,7 +34,7 @@ export async function lockSourceDocument(tx: OrgTx, documentId: string): Promise
  * The document's sources follow their places from the text `previous` to `markdown` (`materializeInTx`, the document's
  * row locked): one whose place is gone keeps its last ID and words with `anchor_gone_at`, and comes back with its
  * words. A source that waits with a suggestion is placed when the suggestion is accepted: its place may not be in the
- * text yet.
+ * text yet. A criterion that was split in two has its sources at both (LNK-3), and once again when the two become one.
  */
 export async function followSourcesInTx(tx: OrgTx, input: { documentId: string; kind: SpecDocumentKind; previous: string; markdown: string }): Promise<void> {
   const rows = await tx.named('specs.sources.places')<{ anchor: string; text: string; gone: boolean }>`
@@ -42,12 +42,15 @@ export async function followSourcesInTx(tx: OrgTx, input: { documentId: string; 
     where org_id = ${tx.orgId} and document_id = ${input.documentId} and removed_at is null and activated_at is not null
     group by 1, 2, 3`
   if (rows.length === 0) return
-  const moved = followRememberedAnchors(rows, sourceAnchorsOf(input.previous, input.kind), sourceAnchorsOf(input.markdown, input.kind))
+  const [before, after] = [sourceAnchorsOf(input.previous, input.kind), sourceAnchorsOf(input.markdown, input.kind)]
+  const moved = followRememberedAnchors(rows, before, after)
   const changes = rows.flatMap((from, i) => {
     const to = moved[i]!
     return from.anchor === to.anchor && from.text === to.text && from.gone === to.gone ? [] : [{ from, to }]
   })
   if (changes.length === 0) return
+  // before the rows move: the copies are of what stands at the old place
+  if (changes.some(({ from, to }) => !from.gone && !to.gone && from.text !== to.text)) await splitSourcesInTx(tx, input.documentId, changes.map((c) => c.from), splitSourceAnchors(before, after))
   // all at once: 1.2 may become 1.3 while 1.3 becomes 1.4
   await tx.named('specs.sources.follow')`
     update requirement_sources r set anchor = c.anchor, anchor_text = c.text, anchor_gone_at = case when c.gone then coalesce(r.anchor_gone_at, now()) end
@@ -55,6 +58,58 @@ export async function followSourcesInTx(tx: OrgTx, input: { documentId: string; 
       as c (was text, was_text text, was_gone boolean, anchor text, text text, gone boolean)
     where r.org_id = ${tx.orgId} and r.document_id = ${input.documentId} and r.removed_at is null and r.activated_at is not null
       and r.anchor = c.was and r.anchor_text = c.was_text and (r.anchor_gone_at is not null) = c.was_gone`
+  if (changes.some(({ from, to }) => !from.gone && to.gone)) await joinSourcesInTx(tx, input.documentId, splitSourceAnchors(after, before))
+}
+
+/** Sources that speak of one place: a question that is open there, why the agent concluded it, and a text it shares with another project. */
+const OF_ONE_PLACE = '{open_point,conclusion,shared}'
+
+/**
+ * The sources of a criterion that was split stand at each of its pieces too, with all that is known of them: named by the same person at
+ * the same time, which is also what tells the copies of one source.
+ */
+async function splitSourcesInTx(tx: OrgTx, documentId: string, places: readonly RememberedAnchor[], split: ReturnType<typeof splitSourceAnchors>): Promise<void> {
+  const pieces = places.flatMap((from) => (from.gone ? [] : (split.get(from.anchor) ?? []).map(({ id, text }) => ({ was: from.anchor, was_text: from.text, anchor: id, text }))))
+  if (pieces.length === 0) return
+  await tx.named('specs.sources.split')`
+    with copies as materialized (
+      select r.id as old, gen_random_uuid() as id, c.anchor, c.text
+      from jsonb_to_recordset((${{ v: pieces }}::jsonb) -> 'v') as c (was text, was_text text, anchor text, text text)
+      join requirement_sources r on r.org_id = ${tx.orgId} and r.document_id = ${documentId} and r.anchor = c.was and r.anchor_text = c.was_text
+      where r.removed_at is null and r.activated_at is not null and r.anchor_gone_at is null and r.kind <> all(${OF_ONE_PLACE}::text[])
+    ), sources as (
+      insert into requirement_sources select (jsonb_populate_record(r, jsonb_build_object('id', c.id, 'anchor', c.anchor, 'anchor_text', c.text))).*
+      from copies c join requirement_sources r on r.org_id = ${tx.orgId} and r.id = c.old
+    ), files as (
+      insert into requirement_source_files select (jsonb_populate_record(x, jsonb_build_object('source_id', c.id))).*
+      from copies c join requirement_source_files x on x.org_id = ${tx.orgId} and x.source_id = c.old
+    ), code as (
+      insert into requirement_source_code select (jsonb_populate_record(x, jsonb_build_object('source_id', c.id))).*
+      from copies c join requirement_source_code x on x.org_id = ${tx.orgId} and x.source_id = c.old
+    ), frames as (
+      insert into requirement_source_frames select (jsonb_populate_record(x, jsonb_build_object('source_id', c.id))).*
+      from copies c join requirement_source_frames x on x.org_id = ${tx.orgId} and x.source_id = c.old
+    ), config_rows as (
+      insert into requirement_source_config_rows select (jsonb_populate_record(x, jsonb_build_object('source_id', c.id))).*
+      from copies c join requirement_source_config_rows x on x.org_id = ${tx.orgId} and x.source_id = c.old
+    )
+    insert into requirement_source_measurements select (jsonb_populate_record(x, jsonb_build_object('source_id', c.id))).*
+    from copies c join requirement_source_measurements x on x.org_id = ${tx.orgId} and x.source_id = c.old`
+}
+
+/** The other way: of a criterion that became one with its neighbour, a source that the neighbour has as well is not kept as one whose place is gone. */
+async function joinSourcesInTx(tx: OrgTx, documentId: string, joined: ReturnType<typeof splitSourceAnchors>): Promise<void> {
+  const pieces = [...joined].flatMap(([into, gone]) => gone.map(({ id, text }) => ({ was: id, was_text: text, into })))
+  if (pieces.length === 0) return
+  await tx.named('specs.sources.join')`
+    update requirement_sources r set removed_at = now()
+    from jsonb_to_recordset((${{ v: pieces }}::jsonb) -> 'v') as c (was text, was_text text, "into" text)
+    where r.org_id = ${tx.orgId} and r.document_id = ${documentId} and r.anchor = c.was and r.anchor_text = c.was_text
+      and r.removed_at is null and r.activated_at is not null and r.anchor_gone_at is not null
+      and exists (select 1 from requirement_sources o where o.org_id = r.org_id and o.document_id = r.document_id and o.anchor = c."into" and o.id <> r.id
+        and o.removed_at is null and o.activated_at is not null and o.anchor_gone_at is null
+        and (o.kind, o.created_at, o.activated_at) = (r.kind, r.created_at, r.activated_at)
+        and (o.created_by, o.file_id, o.quote_sha256, o.url, o.ref_id) is not distinct from (r.created_by, r.file_id, r.quote_sha256, r.url, r.ref_id))`
 }
 
 /** The sources that count in a document now, as a version keeps them: `[{ id, a: the place }]`. `documentId`: an id, or a column of the caller's statement. */

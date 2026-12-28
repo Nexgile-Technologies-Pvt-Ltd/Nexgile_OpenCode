@@ -53,66 +53,39 @@
  * HTML. The page never decides access: the server answers every request, and its error is worded with
  * `knowledgeProblem`.
  */
-import { LoadingStatus } from '../../shell/LoadingState'
-import { SPECS_LINK } from '../components/specs-styles'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
+import { FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, isChatKind, isKnowledgeRecordingType, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLabelList, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeTrustLevel, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
-import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
-import { formatLanguageName, formatList } from '../../format'
-import { formatShortDateTime } from '../../settings/format'
+import { Id, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useFlag } from '../../shell/flags'
-import { knowledgeFileHref, knowledgeNotePath, orgKnowledgePath, type KnowledgePlace } from '../paths'
-import { navigateShell, useShellPath } from '../../shell/router'
-import { loadOrgPeople, loadProjectPeople } from '../org-people'
+import { knowledgeFileHref, orgKnowledgePath } from '../paths'
+import { useShellPath } from '../../shell/router'
 import { codeOf, detailString } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useProjectEvents } from '../hooks/useSpecsProject'
-import { DRAG_FILE, folderPath, orderFolders } from './folders-model'
+import { folderPath, orderFolders } from './folders-model'
 import { useAnnouncement } from './announcements'
-import { AttachedFiles } from './AttachedFiles'
-import { FileReadersLine } from './FileReaders'
-import { FileRecording } from './FileRecording'
-import { FileSource, HitSource } from './FileSource'
-import { FileLanguage } from './FileLanguage'
-import { FileName } from './FileName'
-import { FilePassword } from './FilePassword'
-import { FileState, StateBadge, type FindFiles } from './FileState'
-import { FileLabels, type FileLabelsProps, type LabelGiven } from './FileLabels'
-import { FileTrust, TrustBadge } from './FileTrust'
-import { FileOwner, type FileOwnerProps } from './FileOwner'
-import { FileValidity, ValidityBadge } from './FileValidity'
-import { FileWithdrawn } from './FileWithdrawn'
-import { FolderActions, FolderTree, MoveToFolder, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
+import { FileRow, StatusBadge } from './FileRow'
+import { askedName, NamedFiles, NotChecked, SearchHits, type TextHref } from './SearchHits'
+import { useFileActions } from './useFileActions'
+import { useKnowledgeUpload } from './useKnowledgeUpload'
+import { usePeopleNames } from './usePeopleNames'
+import type { FindFiles } from './FileState'
+import { FolderActions, FolderTree, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
 import { hidePersonalData } from '../personal-data/finder'
 import { foundOf, foundWords } from '../personal-data/model'
-import { PersonalDataDialog } from '../personal-data/PersonalDataDialog'
-import { PersonalDataLine } from '../personal-data/PersonalDataLine'
-import { FilePicturesDialog } from './FilePictures'
-import { alsoChanged, olderFirst, othersOf, questionsOf, replacedIf, type CopyQuestion } from './copies-model'
-import { CompareVersionsDialog, CopyQuestionLine, ReplacedLine, SimilarFilesDialog, SimilarFilesLine, useCopies } from './SimilarFiles'
-import { LegalDeletionDialog } from './LegalDeletionDialog'
-import { canRename } from './name-model'
-import { erasable, REMOVED_ANCHOR } from './removal-model'
-import { DONE_KEYS, KNOWLEDGE_STATES_FLAG } from './state-model'
-import { KNOWLEDGE_LABELS_FLAG, labelProblem, takesContents } from './label-model'
-import { KNOWLEDGE_TRUST_FLAG, LEVELS } from './trust-model'
+import { SimilarFilesLine, useCopies } from './SimilarFiles'
+import { REMOVED_ANCHOR } from './removal-model'
 import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
-import { hasOwner, KNOWLEDGE_OWNERS_FLAG, ownerRefused } from './owner-model'
-import { KNOWLEDGE_VALIDITY_FLAG } from './validity-model'
-import { KNOWLEDGE_WITHDRAWALS_FLAG } from './withdrawn-model'
-import { KnowledgePreview, previewOffered } from './KnowledgePreview'
-import { OpenAtSource } from './OpenAtSource'
-import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, arrivals, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, onLaterPages, passageWords, readAgain, readingWords, reasonWords, rereadEach, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
-import { isBeingWrittenDown, KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingStatus, recordingTypeOf, recordingUploadProblem, refusedFileProblem, speakersProblem } from './recordings-model'
-import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
-import { SpeakersDialog } from './SpeakersDialog'
-import { KnowledgePickError, PICK_KEYS, sortPick, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
+import { hasOwner, KNOWLEDGE_OWNERS_FLAG } from './owner-model'
+import { readingNoteKeys } from './ReadingNotes'
+import { arrivals, isLocked, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeProblem, onLaterPages, readAgain, reasonWords, rereadEach, statusWords, stillReading, stillWorking, type KnowledgeScope } from './model'
+import { isBeingWrittenDown } from './recordings-model'
+import type { KnowledgeUploadDeps } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
 
@@ -165,510 +138,6 @@ export function AddedWithoutText({ files, onShow }: { files: readonly KnowledgeF
 
 /** Whether a file is stored or read to its end and still cannot be searched. */
 const isWithoutText = (file: Pick<KnowledgeFile, 'status'>) => file.status === 'refused' || file.status === 'failed' || file.status === 'held'
-
-export function StatusBadge({ file }: { file: Pick<KnowledgeFile, 'status' | 'contentType'> & Partial<Pick<KnowledgeFile, 'reading' | 'recording'>> }) {
-  const { t } = useTranslation()
-  const words = statusWords(file.status)
-  const reading = recordingStatus(file) ?? readingWords(file)
-  return (
-    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm tabular-nums ${TONES[words.tone]}`} data-knowledge-status={file.status}>
-      {reading ? t(reading.key, reading.values) : t(words.key)}
-    </span>
-  )
-}
-
-export interface FileRowProps {
-  file: KnowledgeFile
-  orgId: string
-  canManage: boolean
-  locale: string
-  /** Who added it ("Deleted user" for null). */
-  addedBy: string
-  expanded: boolean
-  versions: KnowledgeVersion[] | null
-  confirmingDelete: boolean
-  busy: boolean
-  /** An image's description form is open (KB-1). */
-  describing?: boolean
-  /** Why the last save of the description failed, in words. */
-  describeError?: string | null
-  onDescribe?(): void
-  /** Saves the text (empty takes the description away). */
-  onSaveDescription?(text: string): void
-  onCancelDescribe?(): void
-  onToggleVersions(): void
-  /** TRC-2: shows an earlier version beside the one of now; absent while `specs.source_changes` is off. */
-  onCompareVersion?(version: number): void
-  onRetry(): void
-  onAskDelete(): void
-  onDelete(): void
-  onCancelDelete(): void
-  /** SRC-19: opens the deletion for legal reasons; for the organisation's Owners and Admins only. */
-  onEraseAsk?(): void
-  /** DOC-4: the file a mention leads to (`?file=<id>` in the address), and DRD-11's a person went to: marked. */
-  highlighted?: boolean
-  /** KB-3: the organisation's slug, for a note's page in the editor; without it a note has no Open. */
-  orgSlug?: string
-  /** TRC-6: where its text is read; null while that is off. */
-  textHref?: string | null
-  /** KB-3: opens a note that has no document yet (its document is made first). */
-  onOpen?(): void
-  /** KB-3: that open is on its way. */
-  opening?: boolean
-  /** KB-2: the names of the folders it is in (shown in All files); null or empty: none shown. */
-  folderPath?: string[] | null
-  /** KB-2: the place's folders, for Move… and dragging the row (people who may change files). */
-  folders?: readonly KnowledgeFolder[]
-  /** KB-2: its Move… form is open, and why the last move failed. */
-  movingOpen?: boolean
-  moveError?: string | null
-  onAskMove?(): void
-  onMove?(folderId: string | null): void
-  onCancelMove?(): void
-  /** KB-3: gives the file another name; answers why it failed, or null. */
-  onRename?(name: string): Promise<string | null>
-  /** LNG-2: saves the language the file is searched in (null: as found); answers why it failed, or null. */
-  onLanguage?(language: KnowledgeLanguage | null): Promise<string | null>
-  /** REG-3: says what the file is; absent while that is switched off. */
-  onState?(body: KnowledgeStateBody): Promise<string | null>
-  findFiles?: FindFiles
-  /** SRC-15: reads the labels, and gives the file one; absent while that is switched off. */
-  label?: Required<Pick<FileLabelsProps, 'load' | 'onSet'>>
-  /** SRC-16: says how much the file counts (null: as its source); absent while that is switched off. */
-  onTrust?(level: KnowledgeTrustLevel | null): Promise<string | null>
-  /** SRC-16: an Owner or Admin of the organisation, who gives Approved. */
-  canApprove?: boolean
-  /** TRC-3: says that an uploaded file does not count any more, or counts again; absent while that is switched off. */
-  onWithdraw?(body: KnowledgeMarkWithdrawnBody): Promise<string | null>
-  /** TRC-4: says from which and until which day the file holds; absent while that is switched off. */
-  onDays?(body: KnowledgeValidityBody): Promise<string | null>
-  /** TRC-5: says who keeps the file, and where the people are read whom somebody may name; absent while that is switched off. */
-  owners?: Pick<FileOwnerProps, 'client' | 'orgId'> & { onSet: NonNullable<FileOwnerProps['onSet']> }
-  /** DSI-6: opens the decision about the personal data in the file. */
-  onDecide?(): void
-  /** DRD-13: reads a locked file with its password; answers why it was not taken, or null. */
-  onPassword?(password: string): Promise<string | null>
-  /** DRD-14: opens the names of the speakers of a meeting that was written down, and deletes its recording. */
-  onNameSpeakers?(): void
-  onDeleteRecording?(): void
-  /** DRD-8: opens the pictures in the file; without it a file with pictures has no button. */
-  onPictures?(): void
-  /** DRD-11: the files attached to it, and the way to one of them or to the email it was attached to. */
-  loadAttached?(): Promise<KnowledgeFileRef[]>
-  onShowFile?(file: KnowledgeFileRef): void
-  /** SRC-6: who can read a file that a connection copied. */
-  loadReaders?(): Promise<KnowledgeFileReaders | null>
-  /** DRD-5.3: the name of who corrected a scanned page, and that a correction is in the file's text now. */
-  person?(userId: string | null): string
-  onCorrected?(): void
-  /** DSI-6: takes away an earlier version whose personal data nobody decided about. */
-  onDiscardVersion?(version: number): void
-  /** REG-2: a file replaced by another counts again; without it the row only says what replaced it. */
-  onCountAgain?(): void
-  /** REG-2: whether it replaces the one a person chose before it came. */
-  question?: CopyQuestion
-  onAnswer?(replaces: boolean): void
-  onCompareCopies?(): void
-}
-
-/** KB-3's Open as a link: the look of a primary button. */
-const OPEN_LINK = 'inline-flex items-center justify-center rounded-md bg-accent-solid px-4 py-1.5 text-label font-medium text-on-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background'
-
-/** The description of an image (KB-1): what it shows, at most 2,000 characters; empty takes it away. */
-export function DescriptionForm(p: { name: string; initial: string | null; busy: boolean; error: string | null; onSave(text: string): void; onCancel(): void }) {
-  const { t } = useTranslation()
-  const id = useId()
-  const [text, setText] = useState(p.initial ?? '')
-  const over = text.length > KNOWLEDGE_DESCRIPTION_MAX_CHARS
-  return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!over && !p.busy) p.onSave(text.trim())
-      }}
-      aria-label={t('specs.knowledge.describe.formOf', { name: p.name })}
-      data-knowledge-describe-form=""
-    >
-      <label htmlFor={`${id}-text`} className="text-label-sm font-medium">{t('specs.knowledge.describe.label')}</label>
-      <textarea
-        id={`${id}-text`}
-        className="min-h-20 rounded-md border border-border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault()
-            p.onCancel()
-          }
-        }}
-        aria-describedby={`${id}-hint${over || p.error ? ` ${id}-error` : ''}`}
-        aria-invalid={over || p.error ? true : undefined}
-        autoFocus
-        data-knowledge-describe-text=""
-      />
-      <p id={`${id}-hint`} className="text-label-sm text-foreground/65">
-        {t('specs.knowledge.describe.hint', { used: text.length, max: KNOWLEDGE_DESCRIPTION_MAX_CHARS })}
-      </p>
-      {(over || p.error) && (
-        <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive" data-knowledge-describe-error="">
-          {over ? t('specs.knowledge.describe.tooLong', { max: KNOWLEDGE_DESCRIPTION_MAX_CHARS }) : p.error}
-        </p>
-      )}
-      <div className="flex flex-wrap justify-end gap-2">
-        <SecondaryButton onClick={p.onCancel} disabled={p.busy}>{t('specs.knowledge.cancel')}</SecondaryButton>
-        <PrimaryButton type="submit" disabled={p.busy || over} data-knowledge-describe-save="">
-          {p.busy ? t('specs.knowledge.describe.saving') : t('specs.knowledge.describe.save')}
-        </PrimaryButton>
-      </div>
-    </form>
-  )
-}
-
-/**
- * Of a thread that was saved from a chat only the newest version is kept (SRC-13). Of any other file as many as the server
- * says are left: past the deployment's limit the oldest go, so version 22 can be one of 20. An older server does not say.
- */
-const keptVersions = (file: KnowledgeFile) => (file.source && isChatKind(file.source.kind) ? 1 : (file.keptVersions ?? file.currentVersion))
-
-/** One file of the list. */
-export function FileRow(p: FileRowProps) {
-  const { t } = useTranslation()
-  const id = useId()
-  const reason = reasonWords(p.file)
-  const image = isImageFile(p.file)
-  // when its version was added, as the list of versions says: a file that only went to another folder has no new date
-  const when = formatShortDateTime(p.file.documentId === null ? (p.file.added?.at ?? p.file.updatedAt) : p.file.updatedAt, p.locale) ?? ''
-  // KB-1.3: the preview opens under the row; it is read again when the file gets a new version
-  const [previewing, setPreviewing] = useState(false)
-  // KB-3: a note written in the editor is read there, with its history
-  const inEditor = p.file.kind === 'note' && p.file.documentId !== null
-  const preview = previewOffered(p.file) && !inEditor
-  // DSI-6: the version about to be deleted, asked once more
-  const [discarding, setDiscarding] = useState<number | null>(null)
-  // KB-2: people who may change files file it in a folder
-  const movable = p.canManage && (p.folders?.length ?? 0) > 0 && p.onMove !== undefined
-  return (
-    <li
-      className={`flex flex-col gap-2 px-3 py-3 ${p.highlighted ? 'bg-accent/10' : ''}`}
-      data-knowledge-file={p.file.id}
-      data-knowledge-file-status={p.file.status}
-      {...(movable
-        ? {
-            draggable: true,
-            onDragStart: (event: DragEvent<HTMLLIElement>) => {
-              // KB-2: dropped on a folder of the tree, the file goes in it
-              event.dataTransfer.setData(DRAG_FILE, p.file.id)
-              event.dataTransfer.effectAllowed = 'move'
-            },
-          }
-        : {})}
-      {...(p.highlighted ? { 'data-knowledge-highlighted': '', tabIndex: -1 } : {})}
-    >
-      <FileName file={p.file} busy={p.busy} {...(p.canManage && p.onRename && canRename(p.file) ? { onRename: p.onRename } : {})}>
-        <StatusBadge file={p.file} />
-        {p.file.kind === 'note' && <span className="text-label-sm text-foreground/65">{t('specs.knowledge.note')}</span>}
-      </FileName>
-      {p.folderPath && p.folderPath.length > 0 && (
-        <p className="break-words text-label-sm text-foreground/70" data-knowledge-file-folder="">
-          {t('specs.knowledge.folders.in', { path: p.folderPath.join(' / ') })}
-        </p>
-      )}
-      <p className="text-label-sm text-foreground/70" data-knowledge-meta="">
-        {inEditor ? t('specs.knowledge.noteMeta', { person: p.addedBy, when }) : t('specs.knowledge.meta', { size: sizeWords(p.file.sizeBytes, p.locale), version: p.file.currentVersion, person: p.addedBy, when })}
-      </p>
-      <FileSource name={p.file.name} source={p.file.source} withdrawn={p.file.withdrawn !== null} canManage={p.canManage} locale={p.locale} openedElsewhere={p.file.atSource !== undefined} />
-      {p.loadReaders && <FileReadersLine file={p.file} load={p.loadReaders} />}
-      {p.loadAttached && p.onShowFile && <AttachedFiles file={p.file} load={p.loadAttached} onShow={p.onShowFile} />}
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-5 gap-y-2 empty:hidden" data-knowledge-said="">
-        <FileWithdrawn file={p.file} busy={p.busy} {...(p.canManage && p.onWithdraw && (p.file.withdrawn || p.file.status === 'ready') ? { onSet: p.onWithdraw } : {})} />
-        <FileValidity file={p.file} busy={p.busy} {...(p.canManage && p.onDays && p.file.status === 'ready' ? { onSet: p.onDays } : {})} />
-        {p.owners && <FileOwner file={p.file} busy={p.busy} client={p.owners.client} orgId={p.owners.orgId} {...(p.canManage ? { onSet: p.owners.onSet } : {})} />}
-        <FileState file={p.file} busy={p.busy} {...(p.canManage && p.onState && p.file.status === 'ready' ? { onSet: p.onState } : {})} {...(p.findFiles ? { findFiles: p.findFiles } : {})} />
-        <FileLabels file={p.file} busy={p.busy} locale={p.locale} {...(p.canManage ? p.label : {})} />
-        <FileTrust file={p.file} busy={p.busy} locale={p.locale} isAdmin={p.canApprove ?? false} {...(p.canManage && p.onTrust && p.file.status === 'ready' ? { onSet: p.onTrust } : {})} />
-      </div>
-      <ReplacedLine file={p.file} canManage={p.canManage} busy={p.busy} {...(p.onCountAgain ? { onCountAgain: p.onCountAgain } : {})} />
-      {p.question && p.onAnswer && p.onCompareCopies && <CopyQuestionLine question={p.question} busy={p.busy} onAnswer={p.onAnswer} onCompare={p.onCompareCopies} />}
-      {reason && (
-        <p className="text-label-sm text-destructive" data-knowledge-reason="">
-          {t(reason.key, reason.values)}
-        </p>
-      )}
-      {p.file.recording && (
-        <FileRecording
-          orgId={p.orgId}
-          file={p.file}
-          canManage={p.canManage}
-          busy={p.busy}
-          locale={p.locale}
-          person={p.person ?? (() => t('specs.knowledge.someone'))}
-          {...(p.onNameSpeakers ? { onName: p.onNameSpeakers } : {})}
-          {...(p.onDeleteRecording ? { onDelete: p.onDeleteRecording } : {})}
-        />
-      )}
-      {p.canManage && p.onPassword && knowledgePasswordAsked(p.file) && <FilePassword file={p.file} busy={p.busy} onSend={p.onPassword} />}
-      <PersonalDataLine file={p.file} canManage={p.canManage} locale={p.locale} busy={p.busy} {...(p.onDecide ? { onDecide: p.onDecide } : {})} />
-      <ReadingNotes name={p.file.name} report={p.file.readingReport} />
-      {p.file.status === 'ready' && <FileLanguage file={p.file} locale={p.locale} busy={p.busy} {...(p.canManage && p.onLanguage ? { onChange: p.onLanguage } : {})} />}
-      {image && !p.describing && p.file.description && (
-        <p className="whitespace-pre-line break-words text-label-sm" data-knowledge-description="">
-          <span className="font-medium">{t('specs.knowledge.describe.shown')}</span> {p.file.description}
-        </p>
-      )}
-      {image && !p.describing && !p.file.description && p.canManage && (
-        <p className="text-label-sm text-foreground/70" data-knowledge-description-none="">{t('specs.knowledge.describe.none')}</p>
-      )}
-      {image && p.describing && (
-        <DescriptionForm
-          name={p.file.name}
-          initial={p.file.description}
-          busy={p.busy}
-          error={p.describeError ?? null}
-          onSave={(text) => p.onSaveDescription?.(text)}
-          onCancel={() => p.onCancelDescribe?.()}
-        />
-      )}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {p.file.kind === 'note' && p.orgSlug && p.file.documentId !== null && (
-          <ShellLink href={knowledgeNotePath(p.orgSlug, p.file.documentId)} className={OPEN_LINK} aria-label={t('specs.knowledge.openOf', { name: p.file.name })} data-knowledge-open="">
-            {t('specs.knowledge.open')}
-          </ShellLink>
-        )}
-        {p.file.kind === 'note' && p.orgSlug && p.file.documentId === null && p.onOpen && (
-          <PrimaryButton onClick={() => p.onOpen?.()} disabled={p.busy || p.opening} aria-label={t('specs.knowledge.openOf', { name: p.file.name })} data-knowledge-open="">
-            {p.opening ? t('specs.knowledge.opening') : t('specs.knowledge.open')}
-          </PrimaryButton>
-        )}
-        {image && p.canManage && !p.describing && (
-          <SecondaryButton onClick={() => p.onDescribe?.()} disabled={p.busy} aria-label={t(p.file.description ? 'specs.knowledge.describe.editOf' : 'specs.knowledge.describe.addOf', { name: p.file.name })} data-knowledge-describe="">
-            {t(p.file.description ? 'specs.knowledge.describe.edit' : 'specs.knowledge.describe.add')}
-          </SecondaryButton>
-        )}
-        {p.textHref && p.file.kind === 'file' && p.file.status === 'ready' && (
-          <ShellLink href={p.textHref} className={OPEN_LINK} aria-label={t('specs.knowledge.file.readOf', { name: p.file.name })} data-knowledge-read="">
-            {t('specs.knowledge.file.read')}
-          </ShellLink>
-        )}
-        <OpenAtSource file={p.file} className={OPEN_LINK} />
-        {preview && (
-          <SecondaryButton
-            onClick={() => setPreviewing((v) => !v)}
-            aria-expanded={previewing}
-            aria-controls={`${id}-preview`}
-            aria-label={t(previewing ? 'specs.knowledge.preview.hideOf' : 'specs.knowledge.preview.showOf', { name: p.file.name })}
-            data-knowledge-preview-toggle=""
-          >
-            {t(previewing ? 'specs.knowledge.preview.hide' : 'specs.knowledge.preview.show')}
-          </SecondaryButton>
-        )}
-        {p.file.pictures > 0 && p.onPictures && (
-          <SecondaryButton onClick={p.onPictures} aria-haspopup="dialog" aria-label={t('specs.knowledge.pictures.openOf', { name: p.file.name, count: p.file.pictures })} data-knowledge-pictures="">
-            {t('specs.knowledge.pictures.open', { count: p.file.pictures })}
-          </SecondaryButton>
-        )}
-        {!inEditor && (
-          <SecondaryButton className="gap-1.5" onClick={p.onToggleVersions} aria-expanded={p.expanded} aria-controls={`${id}-versions`} data-knowledge-versions-toggle="">
-            {t('specs.knowledge.versions.show', { count: keptVersions(p.file) })}
-            <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-muted-foreground ${p.expanded ? 'rotate-180' : ''}`} />
-          </SecondaryButton>
-        )}
-        {movable && !p.movingOpen && (
-          <SecondaryButton onClick={() => p.onAskMove?.()} disabled={p.busy} aria-label={t('specs.knowledge.folders.fileMoveOf', { name: p.file.name })} data-knowledge-file-move="">
-            {t('specs.knowledge.folders.move')}
-          </SecondaryButton>
-        )}
-        {p.canManage && canRetry(p.file) && (
-          <SecondaryButton onClick={p.onRetry} disabled={p.busy} data-knowledge-retry="">
-            {t('specs.knowledge.retry')}
-          </SecondaryButton>
-        )}
-        {p.canManage && !p.confirmingDelete && (
-          <DangerButton onClick={p.onAskDelete} disabled={p.busy} aria-label={t('specs.knowledge.deleteOf', { name: p.file.name })} data-knowledge-delete="">
-            {t('specs.knowledge.delete')}
-          </DangerButton>
-        )}
-        {p.canManage && p.confirmingDelete && (
-          <span className="flex flex-wrap items-center justify-end gap-2" role="group" aria-label={t('specs.knowledge.deleteConfirm', { name: p.file.name })}>
-            <span className="text-label-sm">{t('specs.knowledge.deleteConfirm', { name: p.file.name })}</span>
-            <SecondaryButton onClick={p.onCancelDelete} disabled={p.busy}>
-              {t('specs.knowledge.cancel')}
-            </SecondaryButton>
-            <DangerButton onClick={p.onDelete} disabled={p.busy} data-knowledge-delete-confirm="">
-              {t('specs.knowledge.deleteYes')}
-            </DangerButton>
-          </span>
-        )}
-      </div>
-      {p.canManage && p.confirmingDelete && p.onEraseAsk && (
-        <p className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-end text-label-sm" data-knowledge-erase-offer="">
-          <span className="min-w-0 break-words text-foreground/70">{t('specs.knowledge.removal.legal.offer')}</span>
-          <button type="button" className="inline-flex min-h-6 items-center rounded font-medium text-destructive underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={p.onEraseAsk} disabled={p.busy} aria-haspopup="dialog" aria-label={t('specs.knowledge.removal.legal.openOf', { name: p.file.name })} data-knowledge-erase="">
-            {t('specs.knowledge.removal.legal.open')}
-          </button>
-        </p>
-      )}
-      {movable && p.movingOpen && (
-        <MoveToFolder
-          folders={p.folders ?? []}
-          fileName={p.file.name}
-          current={p.file.folderId}
-          busy={p.busy}
-          error={p.moveError ?? null}
-          onMove={(folderId) => p.onMove?.(folderId)}
-          onCancel={() => p.onCancelMove?.()}
-        />
-      )}
-      {preview && previewing && (
-        <div id={`${id}-preview`}>
-          <KnowledgePreview
-            key={p.file.currentVersion}
-            orgId={p.orgId}
-            file={p.file}
-            downloadHref={knowledgeDownloadPath(p.orgId, p.file.id, p.file.currentVersion)}
-            locale={p.locale}
-            canManage={p.canManage}
-            {...(p.person ? { person: p.person } : {})}
-            {...(p.onCorrected ? { onCorrected: p.onCorrected } : {})}
-          />
-        </div>
-      )}
-      {p.expanded && !inEditor && (
-        <div id={`${id}-versions`} data-knowledge-versions="">
-          {p.versions === null ? (
-            <LoadingStatus>{t('specs.knowledge.loading')}</LoadingStatus>
-          ) : (
-            <ul className="flex flex-col gap-1 text-label-sm">
-              {p.versions.map((v) => (
-                <li key={v.version} className="flex flex-wrap items-center gap-2" data-knowledge-version={v.version}>
-                  <span className="font-medium tabular-nums">{t('specs.knowledge.versions.version', { version: v.version })}</span>
-                  <span className="text-foreground/70">{sizeWords(v.sizeBytes, p.locale)}</span>
-                  <span className="text-foreground/70">{formatShortDateTime(v.uploadedAt, p.locale) ?? ''}</span>
-                  {v.downloadable ? (
-                    <a
-                      href={knowledgeDownloadPath(p.orgId, p.file.id, v.version)}
-                      className="underline underline-offset-2"
-                      aria-label={t('specs.knowledge.versions.downloadOf', { name: p.file.name, version: v.version })}
-                      data-knowledge-download={v.version}
-                    >
-                      {t('specs.knowledge.versions.download')}
-                    </a>
-                  ) : (
-                    <span className="text-foreground/65">{t(v.personalData?.state === 'held' ? 'specs.personalData.versions.held' : p.file.atSource || v.atSource ? 'specs.knowledge.originals.file.textKept' : isKnowledgeRecordingType(v.contentType) ? 'specs.knowledge.recordings.notWritten' : 'specs.knowledge.versions.notStored')}</span>
-                  )}
-                  {p.onCompareVersion && v.comparable && v.version !== p.file.currentVersion && (
-                    <button
-                      type="button"
-                      className={SPECS_LINK}
-                      onClick={() => p.onCompareVersion?.(v.version)}
-                      aria-haspopup="dialog"
-                      aria-label={t('specs.knowledge.versions.compareOf', { name: p.file.name, version: v.version })}
-                      data-knowledge-version-compare={v.version}
-                    >
-                      {t('specs.knowledge.versions.compare')}
-                    </button>
-                  )}
-                  {v.personalData?.state === 'listed' && <span className="text-foreground/70">{t('specs.personalData.versions.listed', { found: foundWords(t, v.personalData.found, p.locale) })}</span>}
-                  {p.canManage && p.onDiscardVersion && v.version !== p.file.currentVersion && (v.personalData?.state === 'listed' || v.personalData?.state === 'held') &&
-                    (discarding === v.version ? (
-                      <span className="flex flex-wrap items-center gap-2" role="group" aria-label={t('specs.personalData.versions.deleteAsk', { version: v.version })}>
-                        <span>{t('specs.personalData.versions.deleteAsk', { version: v.version })}</span>
-                        <SecondaryButton onClick={() => setDiscarding(null)} disabled={p.busy}>{t('specs.knowledge.cancel')}</SecondaryButton>
-                        <DangerButton onClick={() => p.onDiscardVersion?.(v.version)} disabled={p.busy} data-knowledge-version-delete-confirm={v.version}>{t('specs.knowledge.deleteYes')}</DangerButton>
-                      </span>
-                    ) : (
-                      <DangerButton onClick={() => setDiscarding(v.version)} disabled={p.busy} aria-label={t('specs.personalData.versions.deleteOf', { name: p.file.name, version: v.version })} data-knowledge-version-delete={v.version}>
-                        {t('specs.personalData.versions.delete')}
-                      </DangerButton>
-                    ))}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </li>
-  )
-}
-
-/** TRC-6: where the text of a file is read; null while its kill switch is off. */
-type TextHref = (fileId: string, place?: KnowledgePlace) => string | null
-
-function HitName({ hit, href }: { hit: { name: string }; href: string | null }) {
-  if (!href) return <span className="break-all font-medium">{hit.name}</span>
-  return (
-    <ShellLink href={href} className="break-all font-medium underline underline-offset-2" data-knowledge-hit-open="">
-      {hit.name}
-    </ShellLink>
-  )
-}
-
-/** SRC-6.3: files that match and are not among the hits, because their source did not say in time who may open them. */
-export function NotChecked({ sources }: { sources: readonly string[] }) {
-  const { t, i18n } = useTranslation()
-  if (sources.length === 0) return null
-  return <p role="status" className="text-label-sm text-foreground/70 [overflow-wrap:anywhere]" data-knowledge-not-checked="">{t('specs.knowledge.search.notChecked', { sources: formatList(sources, { locale: i18n.language }) })}</p>
-}
-
-/** The search's answer: each hit's file, heading path and snippet. TRC-6: the name opens the file at the passage. */
-export function SearchHits({ hits, query, hrefOf }: { hits: readonly KnowledgeHit[]; query: string; hrefOf?: TextHref | null }) {
-  const { t } = useTranslation()
-  if (hits.length === 0) return <p className="text-label-sm text-foreground/70" data-knowledge-no-hits="">{t('specs.knowledge.search.none', { query })}</p>
-  return (
-    <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.knowledge.search.results', { count: hits.length })} data-knowledge-hits="">
-      {hits.map((h, i) => (
-        <li key={`${h.fileId}:${i}`} className="flex flex-col gap-1 px-3 py-2" data-knowledge-hit={h.fileId}>
-          <span className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
-            <HitName hit={h} href={hrefOf?.(h.fileId, h) ?? null} />
-            {h.projectId === null && <span className="text-label-sm text-foreground/65">{t('specs.knowledge.search.orgFile')}</span>}
-            {h.replacedBy && <span className="min-w-0 break-words rounded-full border border-border px-2 py-0.5 text-label-sm" data-knowledge-hit-replaced="">{t('specs.knowledge.copies.replacedBy', { name: h.replacedBy.name })}</span>}
-            {h.documentState && !h.replacedBy && <StateBadge mark={h.documentState} />}
-            {h.trust && h.trust !== 'working' && <TrustBadge level={h.trust} />}
-            {h.validity && <ValidityBadge mark={h.validity} />}
-            {h.match === 'meaning' && <span className="text-label-sm text-foreground/65" data-knowledge-hit-meaning="">{t('specs.knowledge.search.byMeaning')}</span>}
-          </span>
-          {h.folderPath.length > 0 && (
-            <span className="break-words text-label-sm text-foreground/70" data-knowledge-hit-folder="">
-              {t('specs.knowledge.folders.in', { path: h.folderPath.join(' / ') })}
-            </span>
-          )}
-          {h.headingPath.length > 0 && (
-            <span className="break-words text-label-sm text-foreground/70" data-knowledge-hit-path="">
-              {h.headingPath.join(' › ')}
-            </span>
-          )}
-          <p className="whitespace-pre-line break-words text-label-sm" data-knowledge-hit-snippet="">{passageWords(h)}</p>
-          <ReadingNoteLine name={h.name} report={h.readingReport} />
-          <HitSource hit={h} />
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-/** A question that can stand in a file's name: `Budget 2026`, `"Tariffs 2026.xlsx"`; the empty string when it is too long for one. */
-export function askedName(query: string): string {
-  const name = query.trim().replace(/^["“„]+|["”“]+$/g, '').trim()
-  return name.length > KNOWLEDGE_NAME_MAX_CHARS ? '' : name
-}
-
-/** The files whose name has the words of the question. The search itself reads what is in the files, not what they are called. */
-export function NamedFiles({ files, hrefOf }: { files: ReadonlyArray<{ id: string; name: string }>; hrefOf?: TextHref | null }) {
-  const { t } = useTranslation()
-  if (files.length === 0) return null
-  return (
-    <section className="flex flex-col gap-1 text-label-sm" aria-label={t('specs.knowledge.search.named')} data-knowledge-named="">
-      <p className="text-foreground/70">{t('specs.knowledge.search.named')}</p>
-      <ul className="flex flex-col gap-1">
-        {files.map((f) => (
-          <li key={f.id} data-knowledge-named-file={f.id}>
-            <HitName hit={f} href={hrefOf?.(f.id) ?? null} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
 
 /** DSI-6: the 422 is about the reason a person gave, not about the note. */
 const reasonHasPersonalData = (error: unknown) => detailString(error, 'field') === 'reason'
@@ -730,21 +199,14 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const id = useId()
   const [list, setList] = useState<ListState>({ status: 'loading' })
   const [round, setRound] = useState(0)
-  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map())
-  const [progress, setProgress] = useState<KnowledgeUploadProgress | null>(null)
+  const names = usePeopleNames(client, scope, guest)
   const { announcement, setAnnouncement, announceNews } = useAnnouncement()
   const [actionProblem, setActionProblem] = useState<SpecsProblem | null>(null)
-  const [leftOut, setLeftOut] = useState<{ problems: SpecsProblem[]; others: boolean }>({ problems: [], others: false })
   /** The files of the last upload. */
   const [addedIds, setAddedIds] = useState<ReadonlySet<string>>(new Set())
-  const [erasing, setErasing] = useState<KnowledgeFile | null>(null)
   const [erasedName, setErasedName] = useState<string | null>(null)
   const erasedNote = useRef<HTMLParagraphElement>(null)
   const [expanded, setExpanded] = useState<{ fileId: string; versions: KnowledgeVersion[] | null } | null>(null)
-  const [confirming, setConfirming] = useState<string | null>(null)
-  const [busyFile, setBusyFile] = useState<string | null>(null)
-  const [openingFile, setOpeningFile] = useState<string | null>(null)
-  const [describing, setDescribing] = useState<{ fileId: string; error: string | null } | null>(null)
   const [dragging, setDragging] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteName, setNoteName] = useState('')
@@ -762,15 +224,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const [noteRefused, setNoteRefused] = useState(false)
   const [noteKept, setNoteKept] = useState(false)
   const [noteReason, setNoteReason] = useState('')
-  // DSI-6: the file a person decides about, how many wait, and whether only those are listed
-  const [deciding, setDeciding] = useState<KnowledgeFile | null>(null)
-  // DRD-8: the file whose pictures are open
-  const [looking, setLooking] = useState<KnowledgeFile | null>(null)
-  // DRD-14: the picked files that wait for the word that everyone agreed, and the meeting whose speakers are named
-  const [agreeing, setAgreeing] = useState<PickedFile[] | null>(null)
-  const [namingSpeakers, setNamingSpeakers] = useState<KnowledgeFile | null>(null)
-  // REG-2: the groups of near-copies are open, with the two files to compare when a row's question asked for that
-  const [copiesOpen, setCopiesOpen] = useState<{ comparing: { from: KnowledgeCopy; to: KnowledgeCopy } | null } | null>(null)
+  // DSI-6: how many files wait for a decision, and whether only those are listed
   const [undecided, setUndecided] = useState<{ count: number; more: boolean }>({ count: 0, more: false })
   const [undecidedOnly, setUndecidedOnly] = useState(false)
   /** TRC-5: only the files that nobody is known to keep, of the folder shown. */
@@ -793,7 +247,6 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const [moving, setMoving] = useState<{ fileId: string; error: string | null } | null>(null)
   /** KB-2: a folder just made or moved, which the tree opens its parents to show. */
   const [reveal, setReveal] = useState<{ folderId: string } | null>(null)
-  const picker = useRef<HTMLInputElement>(null)
   const filesList = useRef<HTMLUListElement>(null)
   const filesRef = useRef<KnowledgeFile[]>([])
   /** What stays in the list when it is read again: the files of the last upload, and the one that somebody asked to see. */
@@ -910,20 +363,6 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     }
   }, [listQuery, round])
 
-  useEffect(() => {
-    let live = true
-    const named = guest && projectId !== null
-      ? loadProjectPeople(client, orgId, projectId).then((people) => people.map((p) => [p.userId, p.displayName ?? ''] as const))
-      : loadOrgPeople(client, orgId).then(({ people }) => people.map((p) => [p.userId, p.displayName || p.email || ''] as const))
-    named.then(
-      (people) => live && setNames(new Map(people)),
-      () => undefined,
-    )
-    return () => {
-      live = false
-    }
-  }, [client, orgId, projectId, guest])
-
   const files = list.status === 'ready' ? list.files : []
   filesRef.current = files
   keptRef.current = shown ? new Set([...addedIds, shown.fileId]) : addedIds
@@ -932,19 +371,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const onlyMeetings = working && files.every((f) => !stillWorking([f]) || isBeingWrittenDown(f))
   // REG-2: read again when a file came, went, was read again or stopped counting
   const { data: copies, reload: reloadCopies, decide: decideCopies } = useCopies(client, orgId, projectId, !part)
-  const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, orgId)
-  const labelsOn = useFlag(KNOWLEDGE_LABELS_FLAG, orgId)
-  const trustOn = useFlag(KNOWLEDGE_TRUST_FLAG, orgId)
-  const recordingsOn = useFlag(KNOWLEDGE_RECORDINGS_FLAG, orgId)
-  const eraseOn = useFlag('specs.knowledge_removals', orgId) && canErase
-  const withdrawalsOn = useFlag(KNOWLEDGE_WITHDRAWALS_FLAG, orgId)
-  const validityOn = useFlag(KNOWLEDGE_VALIDITY_FLAG, orgId)
   const ownersOn = useFlag(KNOWLEDGE_OWNERS_FLAG, orgId)
-  // TRC-2: an earlier version beside the one of now
-  const changesOn = useFlag('specs.source_changes', orgId)
   const path = useShellPath()
   const hrefOf: TextHref | null = useFlag(KNOWLEDGE_PASSAGES_FLAG, orgId) ? (fileId, place) => knowledgeFileHref(path, fileId, place) : null
-  const [comparedVersion, setComparedVersion] = useState<{ file: KnowledgeFile; version: number } | null>(null)
   const filesKey = files.map((f) => `${f.id}:${f.status}:${f.currentVersion}:${f.replacedBy?.id ?? ''}`).join(' ')
   const filesRead = useRef<string | null>(null)
   useEffect(() => {
@@ -952,8 +381,6 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     if (filesRead.current !== null && filesRead.current !== filesKey) void reloadCopies()
     filesRead.current = filesKey
   }, [list.status, filesKey, reloadCopies])
-  const questions = useMemo(() => (canManage ? questionsOf(copies) : new Map<string, CopyQuestion>()), [copies, canManage])
-
   const shownIsHere = shown !== null && files.some((f) => f.id === shown.fileId)
   useEffect(() => {
     if (!shown || !shownIsHere) return
@@ -997,6 +424,65 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     if ([...done.arrived, ...read.arrived].some((f) => f.personalData)) void loadUndecided()
   }, [listed, t, loadUndecided, announceNews])
 
+  const show = (change: (files: KnowledgeFile[]) => KnowledgeFile[]) => setList((l) => (l.status === 'ready' ? { ...l, files: change(l.files) } : l))
+  /** A file that a person decided about, or found an owner for, is none of those that only such a list shows. */
+  const belongsHere = (file: KnowledgeFile) =>
+    !(unownedOnly && file.owner !== undefined && hasOwner(file.owner)) && !(undecidedOnly && file.personalData?.state !== 'held' && file.personalData?.state !== 'listed')
+  const uploads = useKnowledgeUpload({
+    client,
+    uploadDeps,
+    scope,
+    folderId,
+    locale,
+    onSay: setAnnouncement,
+    onProblem: setActionProblem,
+    onAdded: (added) => {
+      setAddedIds(new Set(added.map((f) => f.id)))
+      // a new version of a file of another folder keeps its folder: only the files of the folder shown join the list
+      show((files) => merged(files, added.filter((f) => folderId === null || f.folderId === folderId)))
+      if (folderId !== null) void loadFolders()
+    },
+  })
+  const { progress, leftOut, recordingsOn } = uploads
+  const actions = useFileActions({
+    client,
+    scope,
+    orgSlug,
+    canManage,
+    canErase,
+    canApprove,
+    locale,
+    names,
+    shelf: {
+      shown: () => filesRef.current,
+      put: (file) => show((files) => (belongsHere(file) ? merged(files, [file]) : files.filter((f) => f.id !== file.id))),
+      drop: (fileIds) => show((files) => files.filter((f) => !fileIds.includes(f.id))),
+      reread: rereadFiles,
+      refresh: refreshQuietly,
+    },
+    copies: { data: copies, decide: decideCopies, reload: reloadCopies },
+    hrefOf,
+    onSay: setAnnouncement,
+    onProblem: setActionProblem,
+    onShow: (file) => void showFile(file),
+    onPickAgain: () => progress === null && uploads.choose(),
+    // the form is gone: its row has the focus
+    onUnlocked: (file) => setShown({ fileId: file.id }),
+    onGone: (file, isErased) => {
+      if (isErased) {
+        setErasedName(file.name)
+        onErased?.()
+      }
+      if (isErased || file.folderId !== null) void loadFolders()
+      if (expanded?.fileId === file.id) setExpanded(null)
+    },
+    onDecided: (fileId) => {
+      if (expanded?.fileId === fileId) setExpanded(null)
+      void loadUndecided()
+    },
+  })
+  const { busyFile, findFiles } = actions
+
   async function loadMore() {
     if (list.status !== 'ready' || !list.nextCursor || list.loadingMore) return
     const before = list
@@ -1010,82 +496,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     }
   }
 
-  /** The same file can be picked again. */
-  function forgetPick() {
-    if (picker.current) picker.current.value = ''
-  }
-
-  function pickProblem(reason: KnowledgePickReason, name: string): SpecsProblem {
-    const key = reason === 'type' && recordingsOn ? 'specs.knowledge.recordings.errors.type' : PICK_KEYS[reason]
-    return { key, values: { name, max: KNOWLEDGE_FILES_PER_REQUEST, size: sizeWords(KNOWLEDGE_IMAGE_MAX_BYTES, locale) } }
-  }
-
-  /** What cannot be sent is named and the rest goes on. DRD-14: a pick with a recording waits until the person said that everyone in it agreed. */
-  function pick(picked: PickedFile[]) {
-    if (picked.length === 0) return
-    setActionProblem(null)
-    // files dropped while others are on their way: what is said of those stays, and these are refused with a sentence
-    if (!progress) setLeftOut({ problems: [], others: false })
-    let taken: PickedFile[] = []
-    try {
-      const sorted = sortPick(picked, { recordings: recordingsOn, uploading: progress !== null })
-      taken = sorted.taken
-      setLeftOut({ problems: sorted.refused.map(({ file, reason }) => pickProblem(reason, file.name)), others: taken.length > 0 })
-    } catch (error) {
-      if (!(error instanceof KnowledgePickError)) throw error
-      setActionProblem(pickProblem(error.reason, ''))
-      if (error.reason === 'busy') {
-        // the upload that runs goes on, so it did not fail: only these files were not taken
-        setAnnouncement(t(PICK_KEYS.busy))
-        return
-      }
-    }
-    if (taken.length === 0) {
-      setAnnouncement(t('specs.knowledge.announce.uploadFailed'))
-      forgetPick()
-    } else if (recordingsOn && taken.some((f) => recordingTypeOf(f))) setAgreeing(taken)
-    else void upload(taken)
-  }
-
-  async function upload(picked: PickedFile[], recordingsAgreed = false) {
-    if (picked.length === 0 || progress) return
-    setActionProblem(null)
-    setAnnouncement(t('specs.knowledge.announce.uploading', { count: picked.length }))
-    try {
-      const unconfirmed: KnowledgeFile[] = []
-      const added = await uploadKnowledgeFiles({ client, ...uploadDeps }, scope, picked, {
-        onProgress: setProgress,
-        onRefused: (file, error) => setLeftOut((l) => ({ ...l, problems: [...l.problems, refusedFileProblem(error, file, locale)] })),
-        onUnconfirmed: (file) => unconfirmed.push(file),
-        folderId,
-        recordingsAgreed,
-      })
-      setLeftOut((l) => ({ ...l, others: added.length > 0 }))
-      const reserved = [...added, ...unconfirmed]
-      setAddedIds(new Set(reserved.map((f) => f.id)))
-      // a new version of a file of another folder keeps its folder: only the files of the folder shown join the list
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, reserved.filter((f) => folderId === null || f.folderId === folderId)) } : l))
-      if (folderId !== null) void loadFolders()
-      if (unconfirmed.length) {
-        const values = { names: unconfirmed.map((f) => f.name).join(', ') }
-        setActionProblem({ key: 'specs.knowledge.errors.uploadUnconfirmed', values })
-        setAnnouncement(t('specs.knowledge.errors.uploadUnconfirmed', values))
-      } else setAnnouncement(added.length > 0 ? t('specs.knowledge.announce.uploaded', { count: added.length }) : t('specs.knowledge.announce.uploadFailed'))
-    } catch (error) {
-      if (error instanceof KnowledgePickError) setActionProblem(pickProblem(error.reason, picked[error.index]?.name ?? ''))
-      else setActionProblem(recordingUploadProblem(error, picked, locale))
-      setAnnouncement(t('specs.knowledge.announce.uploadFailed'))
-    } finally {
-      setProgress(null)
-      forgetPick()
-    }
-  }
-
   function onDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault()
     setDragging(false)
     if (!canManage) return
-    pick([...event.dataTransfer.files])
+    uploads.pick([...event.dataTransfer.files])
   }
 
   async function toggleVersions(file: KnowledgeFile) {
@@ -1125,402 +540,10 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     setAnnouncement(t('specs.knowledge.announce.shown', { name }))
   }
 
-  /** KB-3: a note written before KB-3 gets its document, then its page opens (once: a second press waits). */
-  async function open(file: KnowledgeFile) {
-    if (openingFile || !orgSlug) return
-    setOpeningFile(file.id)
-    setActionProblem(null)
-    try {
-      const answer = await client.call('specs.knowledge.document', { params: { orgId, fileId: file.id } })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
-      navigateShell(knowledgeNotePath(orgSlug, answer.document.id))
-    } catch (error) {
-      setActionProblem(knowledgeProblem(error))
-    } finally {
-      setOpeningFile(null)
-    }
-  }
-
-  async function retry(file: KnowledgeFile) {
-    // Conversion retry needs stored bytes. A rejected manual upload needs a fresh file pick.
-    if (file.failedReason === 'upload_rejected' && !file.source && file.kind === 'file') {
-      if (!progress) picker.current?.click()
-      return
-    }
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      const answer = await client.call('specs.knowledge.retry', { params: { orgId, fileId: file.id } })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
-      setAnnouncement(t('specs.knowledge.announce.retried', { name: file.name }))
-    } catch (error) {
-      setActionProblem(knowledgeProblem(error))
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  async function describe(file: KnowledgeFile, text: string) {
-    if (busyFile) return
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      const answer = await client.call('specs.knowledge.update', { params: { orgId, fileId: file.id }, body: { description: text === '' ? null : text } })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
-      setDescribing(null)
-      setAnnouncement(t(text === '' ? 'specs.knowledge.announce.descriptionRemoved' : 'specs.knowledge.announce.described', { name: file.name }))
-    } catch (error) {
-      const problem = knowledgeProblem(error)
-      if (problem.gone) {
-        setDescribing(null)
-        setActionProblem(problem)
-      } else {
-        setDescribing({ fileId: file.id, error: t(problem.key, problem.values) })
-      }
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  /** KB-3: another name for a file or a note; a note's title in the editor follows. */
-  async function rename(file: KnowledgeFile, name: string): Promise<string | null> {
-    if (busyFile) return null
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      const answer = await client.call('specs.knowledge.update', { params: { orgId, fileId: file.id }, body: { name } })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
-      setAnnouncement(t('specs.knowledge.announce.renamed', { before: file.name, name: answer.file.name }))
-      return null
-    } catch (error) {
-      const problem = knowledgeProblem(error)
-      if (problem.gone) {
-        setActionProblem(problem)
-        refreshQuietly()
-      }
-      return t(problem.key, problem.values)
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  /** LNG-2: the language the file is searched in, or null for the languages found. */
-  async function chooseLanguage(file: KnowledgeFile, language: KnowledgeLanguage | null): Promise<string | null> {
-    if (busyFile) return null
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      const answer = await client.call('specs.knowledge.update', { params: { orgId, fileId: file.id }, body: { language } })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
-      setAnnouncement(language === null ? t('specs.knowledge.announce.languageFound', { name: file.name }) : t('specs.knowledge.announce.language', { name: file.name, language: formatLanguageName(language, { locale }) }))
-      return null
-    } catch (error) {
-      const problem = knowledgeProblem(error)
-      if (problem.gone) {
-        setActionProblem(problem)
-        refreshQuietly()
-      }
-      return t(problem.key, problem.values)
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  /** REG-3: what a person says the file is. */
-  async function sayState(file: KnowledgeFile, body: KnowledgeStateBody): Promise<string | null> {
-    if (busyFile) return null
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      const answer = await client.call('specs.knowledge.state.set', { params: { orgId, fileId: file.id }, body })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
-      // the groups of near-copies say which file counts, too; and the one that counts now is not replaced any more
-      if (answer.file.replacedBy?.id !== file.replacedBy?.id) void reloadCopies()
-      const also = alsoChanged(filesRef.current, answer.file)
-      if (also.length > 0) await rereadFiles(also)
-      setAnnouncement(t(DONE_KEYS[body.state ?? 'undone'], { name: file.name }))
-      return null
-    } catch (error) {
-      const problem = knowledgeProblem(error)
-      if (problem.gone) {
-        setActionProblem(problem)
-        refreshQuietly()
-      }
-      return t(problem.key, problem.values)
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  /** SRC-15: the labels a person can give a file. */
-  async function readLabels(): Promise<KnowledgeLabelList | { problem: string }> {
-    try {
-      return await client.call('specs.knowledgeLabels.list', { params: { orgId } })
-    } catch (error) {
-      const problem = labelProblem(error)
-      return { problem: t(problem.key, problem.values) }
-    }
-  }
-
-  /** SRC-15: gives a file a label, or takes away the one a person gave it. */
-  async function sayLabel(file: KnowledgeFile, labelId: string | null, takesContentsOf?: number): Promise<LabelGiven> {
-    if (busyFile) return 'done'
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      const { file: now } = await client.call('specs.knowledgeLabels.setOnFile', { params: { orgId, fileId: file.id }, body: { labelId, ...(takesContentsOf !== undefined ? { takesContentsOf } : {}) } })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [now]) } : l))
-      setAnnouncement(t(labelId === null ? 'specs.knowledge.labels.done.taken' : 'specs.knowledge.labels.done.given', { name: file.name }))
-      // its text and the files attached to it go in a moment
-      if (takesContentsOf !== undefined) setTimeout(refreshQuietly, KNOWLEDGE_POLL_MS)
-      return 'done'
-    } catch (error) {
-      const takes = takesContents(error)
-      if (takes !== null) return { takes }
-      const problem = labelProblem(error)
-      if (problem.gone) {
-        setActionProblem(problem)
-        refreshQuietly()
-      }
-      return { problem: t(problem.key, problem.values) }
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  /** SRC-16: how much a file counts; null: as its source has it. */
-  async function sayTrust(file: KnowledgeFile, level: KnowledgeTrustLevel | null): Promise<string | null> {
-    if (busyFile) return null
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      const answer = await client.call('specs.knowledge.trust.set', { params: { orgId, fileId: file.id }, body: { level } })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
-      setAnnouncement(t('specs.knowledge.trust.done.file', { name: file.name, level: t(LEVELS[answer.file.trust?.level ?? 'working'].name) }))
-      return null
-    } catch (error) {
-      const problem = knowledgeProblem(error)
-      // the form goes when the file is gone or no longer theirs to change: the words stay above the list
-      if (problem.gone || problem.key === 'specs.knowledge.trust.refused') {
-        setActionProblem(problem)
-        refreshQuietly()
-      }
-      return t(problem.key, problem.values)
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  /** TRC-5: who keeps a file, or that what a person said does not count any more. */
-  async function sayOwner(file: KnowledgeFile, body: KnowledgeOwnerBody): Promise<string | null> {
-    if (busyFile) return null
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      const { file: now } = await client.call('specs.knowledge.owner.set', { params: { orgId, fileId: file.id }, body })
-      const goes = unownedOnly && now.owner !== undefined && hasOwner(now.owner)
-      setList((l) => (l.status === 'ready' ? { ...l, files: goes ? l.files.filter((f) => f.id !== now.id) : merged(l.files, [now]) } : l))
-      setAnnouncement(t(body.owner ? 'specs.knowledge.owner.done.saved' : 'specs.knowledge.owner.done.undone', { name: file.name }))
-      return null
-    } catch (error) {
-      if (ownerRefused(error)) return t('specs.knowledge.owner.noRole')
-      const problem = knowledgeProblem(error)
-      if (problem.gone) {
-        setActionProblem(problem)
-        refreshQuietly()
-      }
-      return t(problem.key, problem.values)
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  /** TRC-4: from which and until which day a file holds, or that what a person said does not count any more. */
-  async function sayDays(file: KnowledgeFile, body: KnowledgeValidityBody): Promise<string | null> {
-    if (busyFile) return null
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      const answer = await client.call('specs.knowledge.validity.set', { params: { orgId, fileId: file.id }, body })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
-      setAnnouncement(t(body.validity ? 'specs.knowledge.validity.done.saved' : 'specs.knowledge.validity.done.undone', { name: file.name }))
-      return null
-    } catch (error) {
-      const problem = knowledgeProblem(error)
-      if (problem.gone) {
-        setActionProblem(problem)
-        refreshQuietly()
-      }
-      return t(problem.key, problem.values)
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  /** TRC-3: what a person says of an uploaded file: it is withdrawn, or counts again. */
-  async function sayWithdrawn(file: KnowledgeFile, body: KnowledgeMarkWithdrawnBody): Promise<string | null> {
-    if (busyFile) return null
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      const answer = await client.call('specs.knowledge.withdrawal.set', { params: { orgId, fileId: file.id }, body })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
-      setAnnouncement(t(body.withdrawn ? 'specs.knowledge.withdrawn.done.withdrawn' : 'specs.knowledge.withdrawn.done.countsAgain', { name: file.name }))
-      return null
-    } catch (error) {
-      const problem = knowledgeProblem(error)
-      if (problem.gone) {
-        setActionProblem(problem)
-        refreshQuietly()
-      }
-      return t(problem.key, problem.values)
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  /** The files of this page's list by a part of their name: a project's file is replaced by one of the project or of the organisation. */
-  const findFiles = useCallback<FindFiles>(
-    async (query) => {
-      const page = { query, limit: 8 }
-      const lists = await Promise.all([
-        client.call('specs.knowledge.org.list', { params: { orgId }, query: projectId === null ? page : { ...page, inProject: projectId } }),
-        ...(projectId === null ? [] : [client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query: page })]),
-      ])
-      return lists.reverse().flatMap((l) => l.items.filter((f) => f.status === 'ready').map((f) => ({ id: f.id, name: f.name })))
-    },
-    [client, orgId, projectId],
-  )
-
-  /** DRD-13: the file is read with its password; the list is read again until it is known what became of it. */
-  async function unlock(file: KnowledgeFile, password: string): Promise<string | null> {
-    if (busyFile) return null
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      const answer = await client.call('specs.knowledge.unlock', { params: { orgId, fileId: file.id }, body: { version: file.currentVersion, password } })
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
-      setAnnouncement(t('specs.knowledge.announce.unlocking', { name: file.name }))
-      // the form is gone: its row has the focus
-      setShown({ fileId: file.id })
-      return null
-    } catch (error) {
-      const problem = knowledgeProblem(error)
-      if (problem.gone) setActionProblem(problem)
-      if (problem.gone || codeOf(error) === 'conflict') refreshQuietly()
-      return t(problem.key, problem.values)
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  /** DSI-6: a decision was made: the file as it is now, or gone. */
-  function decided(name: string, file: KnowledgeFile | null, fileId: string, words: string) {
-    setDeciding(null)
-    setList((l) => {
-      if (l.status !== 'ready') return l
-      const waits = file?.personalData?.state === 'held' || file?.personalData?.state === 'listed'
-      return { ...l, files: file && (!undecidedOnly || waits) ? merged(l.files, [file]) : l.files.filter((f) => f.id !== fileId) }
-    })
-    if (expanded?.fileId === fileId) setExpanded(null)
-    setAnnouncement(t(words, { name }))
-    void loadUndecided()
-  }
-
-  async function discardVersion(file: KnowledgeFile, version: number) {
-    if (busyFile) return
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      const answer = await client.call('specs.knowledge.personalData.decide', { params: { orgId, fileId: file.id }, body: { decision: 'discard', version } })
-      decided(file.name, answer.file, file.id, 'specs.personalData.announce.versionDeleted')
-    } catch (error) {
-      setActionProblem(knowledgeProblem(error))
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  /** DRD-14: the recording goes, and its text stays. */
-  async function deleteRecording(file: KnowledgeFile) {
-    if (busyFile) return
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      await client.call('specs.knowledge.recording.delete', { params: { orgId, fileId: file.id } })
-      setAnnouncement(t('specs.knowledge.recordings.announce.deleted', { name: file.name }))
-    } catch (error) {
-      setActionProblem(speakersProblem(error))
-    } finally {
-      setBusyFile(null)
-    }
-    await rereadFiles([file])
-  }
-
-  async function remove(file: KnowledgeFile) {
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      await client.call('specs.knowledge.delete', { params: { orgId, fileId: file.id } })
-      setList((l) => (l.status === 'ready' ? { ...l, files: l.files.filter((f) => f.id !== file.id) } : l))
-      if (file.folderId !== null) void loadFolders()
-      if (expanded?.fileId === file.id) setExpanded(null)
-      setAnnouncement(t('specs.knowledge.announce.deleted', { name: file.name }))
-      if (file.personalData) void loadUndecided()
-    } catch (error) {
-      setActionProblem(knowledgeProblem(error))
-    } finally {
-      setBusyFile(null)
-      setConfirming(null)
-    }
-  }
-
-  /** SRC-19: the file is gone with everything that went with it; the list of removed files says where its words still stand. */
-  function erased(file: KnowledgeFile, fileIds: readonly string[]) {
-    setErasing(null)
-    setConfirming(null)
-    setActionProblem(null)
-    setList((l) => (l.status === 'ready' ? { ...l, files: l.files.filter((f) => !fileIds.includes(f.id)) } : l))
-    if (expanded && fileIds.includes(expanded.fileId)) setExpanded(null)
-    setErasedName(file.name)
-    void loadFolders()
-    void loadUndecided()
-    onErased?.()
-  }
   // the row with the focus is gone: the message with the way to the list has it
   useEffect(() => {
     if (erasedName !== null) erasedNote.current?.focus()
   }, [erasedName])
-
-  /** REG-2: says which near-copy counts, and shows it on the rows of the files it is about. */
-  async function decideCopy(file: Pick<KnowledgeFile, 'id'>, body: KnowledgeCopiesBody) {
-    const group = copies?.groups.find((g) => g.files.some((f) => f.id === file.id))
-    await decideCopies(file, body)
-    const about = new Set([file.id, ...(group?.files.map((f) => f.id) ?? [])])
-    const listed = filesRef.current.filter((f) => about.has(f.id)).slice(0, KNOWLEDGE_COPY_FILES_MAX)
-    if (listed.length > 0) await rereadFiles(listed)
-  }
-
-  /** The same from a file's own row, which says what became of it. */
-  async function decideOnRow(file: KnowledgeFile, body: KnowledgeCopiesBody, words: string) {
-    if (busyFile) return
-    setBusyFile(file.id)
-    setActionProblem(null)
-    try {
-      await decideCopy(file, body)
-      setAnnouncement(t(words, { name: file.name }))
-    } catch (error) {
-      setActionProblem(knowledgeProblem(error))
-    } finally {
-      setBusyFile(null)
-    }
-  }
-
-  function answerCopy(file: KnowledgeFile, { group, file: copy }: CopyQuestion, replaces: boolean) {
-    void (replaces
-      ? decideOnRow(file, { decision: 'only_this', others: replacedIf(group, copy) }, 'specs.knowledge.copies.done.chosen')
-      : decideOnRow(file, { decision: 'this_too', others: othersOf(group, copy) }, 'specs.knowledge.copies.done.both'))
-  }
 
   function closeNote() {
     setNoteOpen(false)
@@ -1589,27 +612,26 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   async function fileInto(fileId: string, to: string | null): Promise<FolderOutcome> {
     const file = filesRef.current.find((f) => f.id === fileId)
     if (file?.folderId === to || busyFile) return { ok: true }
-    setBusyFile(fileId)
-    setActionProblem(null)
-    try {
-      const answer = await client.call('specs.knowledge.update', { params: { orgId, fileId }, body: { folderId: to } })
-      // in a folder's view a file filed elsewhere leaves the list
-      setList((l) => (l.status === 'ready' ? { ...l, files: folderId === null || answer.file.folderId === folderId ? merged(l.files, [answer.file]) : l.files.filter((f) => f.id !== fileId) } : l))
-      setMoving(null)
-      const path = folderPath(folders ?? [], to).join(' / ')
-      setAnnouncement(to === null ? t('specs.knowledge.folders.announce.unfiled', { name: answer.file.name }) : t('specs.knowledge.folders.announce.filed', { name: answer.file.name, folder: path }))
-      void loadFolders()
-      return { ok: true }
-    } catch (error) {
-      const outcome = refused(error)
-      if (moving?.fileId === fileId) setMoving({ fileId, error: outcome.ok ? null : outcome.message })
-      else setActionProblem(knowledgeProblem(error))
-      // the folder or the file may be gone: read them again
-      refreshQuietly()
-      return outcome
-    } finally {
-      setBusyFile(null)
-    }
+    let outcome: FolderOutcome = { ok: true }
+    await actions.hold(fileId, async () => {
+      try {
+        const answer = await client.call('specs.knowledge.update', { params: { orgId, fileId }, body: { folderId: to } })
+        // in a folder's view a file filed elsewhere leaves the list
+        show((files) => (folderId === null || answer.file.folderId === folderId ? merged(files, [answer.file]) : files.filter((f) => f.id !== fileId)))
+        setMoving(null)
+        const path = folderPath(folders ?? [], to).join(' / ')
+        setAnnouncement(to === null ? t('specs.knowledge.folders.announce.unfiled', { name: answer.file.name }) : t('specs.knowledge.folders.announce.filed', { name: answer.file.name, folder: path }))
+        void loadFolders()
+      } catch (error) {
+        const refusal = refused(error)
+        outcome = refusal
+        if (moving?.fileId === fileId) setMoving({ fileId, error: refusal.ok ? null : refusal.message })
+        else setActionProblem(knowledgeProblem(error))
+        // the folder or the file may be gone: read them again
+        refreshQuietly()
+      }
+    })
+    return outcome
   }
 
   async function createFolder(name: string, parentId: string | null): Promise<FolderOutcome> {
@@ -1704,18 +726,6 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     }
   }
 
-  const openComparison = (question: CopyQuestion) => {
-    const [from, to] = olderFirst(question.file, question.chosen)
-    setCopiesOpen({ comparing: { from, to } })
-  }
-  const rowQuestion = (file: KnowledgeFile) => {
-    const question = questions.get(file.id)
-    if (!question) return {}
-    return { question, onAnswer: (replaces: boolean) => answerCopy(file, question, replaces), onCompareCopies: () => openComparison(question) }
-  }
-
-  const addedBy = useMemo(() => (file: KnowledgeFile) => addedByWords(file, names, t), [names, t])
-  const person = useCallback((userId: string | null) => (userId === null ? t('specs.knowledge.deletedUser') : names.get(userId) || t('specs.knowledge.someone')), [names, t])
   const field = 'h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
   // KB-2: the folder shown, and whether the folders show at all (a reader sees them once there are some)
   const shownFolder = folderId === null ? null : (folders?.find((f) => f.id === folderId) ?? null)
@@ -1732,7 +742,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     setFolderId(next)
     setUndecidedOnly(false)
     setMoving(null)
-    setConfirming(null)
+    actions.forgetQuestions()
     setExpanded(null)
   }
   const renderFolderTree = (renderActions?: FolderTreeProps['renderActions']) => (
@@ -1809,19 +819,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                 {t('specs.knowledge.folders.addingTo', { folder: folderPath(folders ?? [], shownFolder.id).join(' / ') })}
               </p>
             )}
-            <input
-              ref={picker}
-              type="file"
-              multiple
-              accept={recordingsOn ? `${KNOWLEDGE_ACCEPT},${RECORDINGS_ACCEPT}` : KNOWLEDGE_ACCEPT}
-              className="sr-only"
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(e) => pick([...(e.target.files ?? [])])}
-              data-knowledge-file-input=""
-            />
+            {uploads.field}
             <div className={orgSettings ? 'mt-2 flex flex-wrap justify-center gap-2 max-sm:w-full max-sm:[&>button]:w-full' : 'flex flex-wrap gap-2'}>
-              <PrimaryButton onClick={() => picker.current?.click()} disabled={progress !== null} aria-describedby={`${id}-drop-hint`} data-knowledge-choose="">
+              <PrimaryButton onClick={() => uploads.choose()} disabled={progress !== null} aria-describedby={`${id}-drop-hint`} data-knowledge-choose="">
                 {t('specs.knowledge.add.choose')}
               </PrimaryButton>
               <SecondaryButton onClick={() => setNoteOpen((o) => !o)} aria-expanded={noteOpen} aria-controls={`${id}-note`} data-knowledge-note-toggle="">
@@ -1895,7 +895,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
         </section>
       )}
 
-      <SpecsProblemNotice problem={actionProblem} {...(canManage && actionProblem?.key === 'specs.knowledge.errors.uploadUnconfirmed' ? { onRetry: () => picker.current?.click() } : {})} />
+      <SpecsProblemNotice problem={actionProblem} {...(canManage && actionProblem?.key === 'specs.knowledge.errors.uploadUnconfirmed' ? { onRetry: () => uploads.choose() } : {})} />
       <LeftOutFiles problems={leftOut.problems} others={leftOut.others && !actionProblem} />
       <AddedWithoutText files={files.filter((f) => addedIds.has(f.id) && isWithoutText(f))} onShow={(file) => void showFile(file)} />
       {erasedName !== null && (
@@ -1952,7 +952,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                 {t('specs.knowledge.owner.only')}
               </SecondaryButton>
             )}
-            <SimilarFilesLine copies={copies} onOpen={() => setCopiesOpen({ comparing: null })} />
+            <SimilarFilesLine copies={copies} onOpen={actions.openCopies} />
             {list.status === 'loading' && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
             {list.status === 'error' && <SpecsProblemNotice problem={list.problem} onRetry={() => setRound((r) => r + 1)} />}
             {list.status === 'ready' && files.length === 0 && (
@@ -1961,7 +961,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                   <Files aria-hidden="true" className="size-9 rounded-lg bg-accent-tint p-2 text-accent" />
                   <p className="text-label-sm font-medium">{emptyLabel}</p>
                   {canManage && (
-                    <SecondaryButton className="min-h-9 gap-2 !px-3 text-label-sm" onClick={() => picker.current?.click()} disabled={progress !== null} aria-describedby={`${id}-drop-hint`} data-knowledge-empty-choose="">
+                    <SecondaryButton className="min-h-9 gap-2 !px-3 text-label-sm" onClick={() => uploads.choose()} disabled={progress !== null} aria-describedby={`${id}-drop-hint`} data-knowledge-empty-choose="">
                       <UploadCloud aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                       {t('specs.knowledge.add.choose')}
                     </SecondaryButton>
@@ -1975,36 +975,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                   <FileRow
                     key={file.id}
                     file={file}
+                    {...actions.of(file)}
                     highlighted={file.id === shown?.fileId}
-                    loadAttached={async () => (await client.call('specs.knowledge.get', { params: { orgId, fileId: file.id } })).attachments}
-                    onShowFile={(ref) => void showFile(ref)}
-                    loadReaders={async () => (await client.call('specs.knowledge.get', { params: { orgId, fileId: file.id } })).readers}
-                    orgId={orgId}
-                    {...(orgSlug ? { orgSlug } : {})}
-                    textHref={hrefOf?.(file.id) ?? null}
-                    onOpen={() => void open(file)}
-                    opening={openingFile === file.id}
-                    canManage={canManage}
-                    locale={locale}
-                    addedBy={addedBy(file)}
-                    person={person}
-                    onCorrected={() => void rereadFiles([file])}
                     expanded={expanded?.fileId === file.id}
                     versions={expanded?.fileId === file.id ? expanded.versions : null}
-                    confirmingDelete={confirming === file.id}
-                    busy={busyFile === file.id}
-                    describing={describing?.fileId === file.id}
-                    describeError={describing?.fileId === file.id ? describing.error : null}
-                    onDescribe={() => setDescribing({ fileId: file.id, error: null })}
-                    onSaveDescription={(text) => void describe(file, text)}
-                    onCancelDescribe={() => setDescribing(null)}
                     onToggleVersions={() => void toggleVersions(file)}
-                    {...(changesOn ? { onCompareVersion: (version: number) => setComparedVersion({ file, version }) } : {})}
-                    onRetry={() => void retry(file)}
-                    onAskDelete={() => setConfirming(file.id)}
-                    onDelete={() => void remove(file)}
-                    onCancelDelete={() => setConfirming(null)}
-                    {...(eraseOn && erasable(file) ? { onEraseAsk: () => setErasing(file) } : {})}
                     folderPath={folderId === null && folders ? folderPath(folders, file.folderId) : null}
                     {...(folders ? { folders } : {})}
                     movingOpen={moving?.fileId === file.id}
@@ -2012,23 +987,6 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                     onAskMove={() => setMoving({ fileId: file.id, error: null })}
                     onMove={(to) => void fileInto(file.id, to)}
                     onCancelMove={() => setMoving(null)}
-                    onRename={(name) => rename(file, name)}
-                    onLanguage={(language) => chooseLanguage(file, language)}
-                    {...(statesOn ? { onState: (body: KnowledgeStateBody) => sayState(file, body), findFiles } : {})}
-                    canApprove={canApprove}
-                    {...(labelsOn ? { label: { load: readLabels, onSet: (labelId: string | null, takesContentsOf?: number) => sayLabel(file, labelId, takesContentsOf) } } : {})}
-                    {...(trustOn ? { onTrust: (level: KnowledgeTrustLevel | null) => sayTrust(file, level) } : {})}
-                    {...(ownersOn ? { owners: { client, orgId, onSet: (body: KnowledgeOwnerBody) => sayOwner(file, body) } } : {})}
-                    {...(validityOn ? { onDays: (body: KnowledgeValidityBody) => sayDays(file, body) } : {})}
-                    {...(withdrawalsOn ? { onWithdraw: (body: KnowledgeMarkWithdrawnBody) => sayWithdrawn(file, body) } : {})}
-                    onPassword={(password) => unlock(file, password)}
-                    onNameSpeakers={() => setNamingSpeakers(file)}
-                    onDeleteRecording={() => void deleteRecording(file)}
-                    onDecide={() => setDeciding(file)}
-                    {...(orgSlug ? { onPictures: () => setLooking(file) } : {})}
-                    onDiscardVersion={(version) => void discardVersion(file, version)}
-                    onCountAgain={() => void decideOnRow(file, { decision: 'counts' }, 'specs.knowledge.copies.done.counts')}
-                    {...rowQuestion(file)}
                   />
                 ))}
               </ul>
@@ -2041,101 +999,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
           </div>
         </section>
       </div>
-      {agreeing && (
-        <RecordingsAgreedDialog
-          orgId={orgId}
-          picked={agreeing}
-          client={client}
-          onAgreed={() => {
-            const picked = agreeing
-            setAgreeing(null)
-            void upload(picked, true)
-          }}
-          onClose={() => {
-            setAgreeing(null)
-            forgetPick()
-          }}
-        />
-      )}
-      {namingSpeakers && (
-        <SpeakersDialog
-          orgId={orgId}
-          file={namingSpeakers}
-          client={client}
-          people={[...new Set(names.values())]}
-          onNamed={(file) => {
-            setNamingSpeakers(null)
-            setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [file]) } : l))
-            setAnnouncement(t('specs.knowledge.recordings.announce.named', { name: file.name }))
-          }}
-          onClose={() => setNamingSpeakers(null)}
-        />
-      )}
-      {looking && orgSlug && (
-        <FilePicturesDialog
-          orgId={orgId}
-          orgSlug={orgSlug}
-          file={looking}
-          canManage={canManage}
-          client={client}
-          problemOf={knowledgeProblem}
-          onClose={() => {
-            setLooking(null)
-            // its note counts the pictures that nobody described
-            refreshQuietly()
-          }}
-          onGone={(problem) => {
-            setLooking(null)
-            setActionProblem(problem)
-            refreshQuietly()
-          }}
-        />
-      )}
-      {copiesOpen && copies && (
-        <SimilarFilesDialog
-          client={client}
-          orgId={orgId}
-          projectId={projectId}
-          copies={copies}
-          locale={locale}
-          decide={decideCopy}
-          problemOf={knowledgeProblem}
-          comparing={copiesOpen.comparing}
-          onClose={() => setCopiesOpen(null)}
-        />
-      )}
-      {erasing && (
-        <LegalDeletionDialog
-          orgId={orgId}
-          file={erasing}
-          client={client}
-          onDeleted={(fileIds) => erased(erasing, fileIds)}
-          onGone={(problem) => {
-            setErasing(null)
-            setConfirming(null)
-            setActionProblem(problem)
-            refreshQuietly()
-          }}
-          onClose={() => setErasing(null)}
-        />
-      )}
-      {comparedVersion && <CompareVersionsDialog client={client} orgId={orgId} file={comparedVersion.file} version={comparedVersion.version} problemOf={knowledgeProblem} onClose={() => setComparedVersion(null)} />}
-      {deciding && (
-        <PersonalDataDialog
-          orgId={orgId}
-          file={deciding}
-          client={client}
-          locale={locale}
-          problemOf={knowledgeProblem}
-          onClose={() => setDeciding(null)}
-          onDecided={(file, body) => decided(deciding.name, file, deciding.id, body.decision === 'discard' ? 'specs.personalData.announce.discarded' : body.hide.length > 0 ? 'specs.personalData.announce.hiding' : 'specs.personalData.announce.kept')}
-          onGone={(problem) => {
-            setDeciding(null)
-            setActionProblem(problem)
-            refreshQuietly()
-          }}
-        />
-      )}
+      {uploads.dialog}
+      {actions.dialogs}
     </div>
   )
 }

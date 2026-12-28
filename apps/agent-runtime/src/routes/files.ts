@@ -145,22 +145,23 @@ export const fileRoutes = [
     params: FilePath,
     answer: { own: 'The bytes of the file, as `application/octet-stream` with its name' },
     errors: ['conflict'],
-    async handle(ctx) {
-      const found = await fileOf(ctx, ctx.params.file)
-      // of one that somebody made up for a try, its text is here, and no program for a PDF opens that
-      const name = found.file.told === null ? found.file.name : `${found.file.name}.txt`
-      const body = found.kind === 'start' ? await contentOf(ctx, found.file) : await loadFile(ctx.runtime.store.objects, ctx.area, found.file)
-      if (body === null) {
-        ctx.runtime.log.error('given_file_lost', { area: ctx.area, run: found.file.runId, file: found.file.id })
-        throw new HttpError('not_found', 'This file is not there any more as it was given. Whoever runs the Runtime can look for it in the backup of its object store.', { reason: 'file_lost' })
-      }
-      return new Response(body as Uint8Array<ArrayBuffer> | ReadableStream, { headers: savedAs(name) })
-    },
+    handle: async (ctx) => await fileAnswer(ctx.runtime, ctx.area, await fileOf(ctx, ctx.params.file)),
   }),
 ]
 
+/** The file itself, for whoever may have it: that is asked before. */
+export async function fileAnswer(runtime: Runtime, area: string, { kind, file }: Found): Promise<Response> {
+  const body = kind === 'start' ? await contentOf(runtime, area, file) : await loadFile(runtime.store.objects, area, file)
+  if (body === null) {
+    runtime.log.error('given_file_lost', { area, run: file.runId, file: file.id })
+    throw new HttpError('not_found', 'This file is not there any more as it was given. Whoever runs the Runtime can look for it in the backup of its object store.', { reason: 'file_lost' })
+  }
+  // of one that somebody made up for a try, its text is here, and no program for a PDF opens that
+  return new Response(body as Uint8Array<ArrayBuffer> | ReadableStream, { headers: savedAs(file.told === null ? file.name : `${file.name}.txt`) })
+}
+
 /** The bytes as they are read. Null: they are lost. When a later part is lost, the connection breaks, so that nobody takes the beginning for the whole. */
-async function contentOf({ runtime, area }: Context, file: FileRow): Promise<ReadableStream<Uint8Array> | null> {
+async function contentOf(runtime: Runtime, area: string, file: FileRow): Promise<ReadableStream<Uint8Array> | null> {
   // before somebody has looked into it, it goes to nobody, also not back
   if (file.state !== 'ready') throw new HttpError('conflict', 'Nobody has looked into this file yet, or it was refused. Nobody gets it.', { reason: 'file_not_ready' })
   const parts = runtime.files.read(area, file)

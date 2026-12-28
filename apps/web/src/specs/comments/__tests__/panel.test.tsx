@@ -190,6 +190,57 @@ describe('the store the panel and the highlights share', () => {
     expect(store.selected()).toBe('t')
   })
 
+  test('RVW-4: a suggestion is news only where an open finding offers a change: in this document, or in the other one it contradicts', async () => {
+    const OTHER = '01a2273d-97a2-7000-9e62-0000000000d2'
+    const offer = { change: 'replace' as const, text: 'x', label: 'y' }
+    const place = { readable: true as const, type: 'document' as const, name: 'Saved', document: { id: OTHER, projectKey: 'SC', specSlug: 'saved', kind: 'requirements' as const, docName: null }, anchor: null, fileId: null, code: null, quote: 'q', offer }
+    const readsAfter = async (threads: ReturnType<typeof thread>[], changed: string): Promise<number> => {
+      let reads = 0
+      let tell: ((e: ProjectEvent) => void) | null = null
+      const client = { call: async () => (reads++, { items: threads, nextCursor: null }) }
+      const store = createCommentStore({ client: client as never, orgId: 'o', documentId: DOCUMENT, subscribe: ((_org: string, _project: string, fn: typeof tell) => ((tell = fn), { close: noop })) as never })
+      await store.refresh()
+      const stop = store.watch('p')
+      tell!({ type: 'suggestion.changed', documentId: changed } as unknown as ProjectEvent)
+      await Bun.sleep(200)
+      stop()
+      return reads - 1
+    }
+    const here = thread({ kind: 'missing', offer })
+    const there = thread({ kind: 'contradicts', other: place })
+    const answers = await Promise.all([
+      readsAfter([here], DOCUMENT),
+      readsAfter([there], OTHER),
+      readsAfter([here], OTHER),
+      readsAfter([there], DOCUMENT),
+      readsAfter([thread({ kind: 'missing' })], DOCUMENT),
+      readsAfter([{ ...here, status: 'resolved' }], DOCUMENT),
+    ])
+    expect(answers).toEqual([1, 1, 0, 0, 0, 0])
+  })
+
+  test('RVW-4: what this page changed is not drawn over by an answer that was on its way, and it is read again', async () => {
+    const answers: ((threads: ReturnType<typeof thread>[]) => void)[] = []
+    const client = { call: () => new Promise((answer) => answers.push((items) => answer({ items, nextCursor: null }))) }
+    const store = createCommentStore({ client: client as never, orgId: 'o', documentId: DOCUMENT, subscribe: (() => ({ close: noop })) as never })
+    const [open, other] = [thread({ id: 't', kind: 'missing' }), thread({ id: 'u' })]
+    const read = store.refresh()
+    answers[0]!([open, other])
+    await read
+    const again = store.refresh()
+    const revision = store.revision()
+    store.change([{ ...open, status: 'resolved' }])
+    expect([store.get('t')?.status, store.get('u')?.status, store.revision() > revision]).toEqual(['resolved', 'open', true])
+    // this one was asked before the change
+    answers[1]!([open, other])
+    await Bun.sleep(0)
+    expect(store.get('t')?.status).toBe('resolved')
+    expect(answers).toHaveLength(3)
+    answers[2]!([{ ...open, status: 'resolved', resolvedByName: 'Ana Silva' }, other])
+    await again
+    expect(store.get('t')).toMatchObject({ status: 'resolved', resolvedByName: 'Ana Silva' })
+  })
+
   test('a failed read is kept for Retry; the next good read clears it', async () => {
     let fail = true
     const store = createCommentStore({

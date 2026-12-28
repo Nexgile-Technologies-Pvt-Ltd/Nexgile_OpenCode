@@ -1,6 +1,6 @@
 /**
  * LRN-1: a project's automations on the new screens (docs/specs/automations.md): the numbers of the month, the six lines **From idea to live
- * code** with their switches, the other automations of the team as rows, and the rest of the Recommended ones.
+ * code** with their switches, beside them what **Improve our skills** proposes (LRN-5, `ProposalsBox.tsx`), the other automations of the team as rows, and the rest of the Recommended ones.
  *
  * It is read as one: the numbers and lines (`specs.automations.overview`) with the list, again when the person comes back and every so often. A
  * press changes nothing on the page before its answer is there; what a refusal says stands at the line. The server decides every change.
@@ -29,10 +29,12 @@ import { automationPath, automationRunsPath, searchPath } from '../paths'
 import { searchShortcutLabel } from '../search/model'
 import { useSearchShortcut } from '../search/search-shortcut'
 import { specsProblem } from '../specs-errors'
+import { LEARNING_ENTRY } from './learning-model'
 import { automationProblem, AUTOMATIONS_REFRESH_MS, runReasonWords, triggersOf, triggersText } from './model'
 import { costWords, doneWords, LINE_KEYS, lineProblem, otherEntries, ownAutomations } from './overview-model'
 import { FailingOnes, Figures, Lines, MiniBars, type LinesProps } from './OverviewParts'
 import { orgAutomationsSettingsPath, PauseBanner, StateBadge } from './parts'
+import { ProposalsBox, type ProposalsBoxProps } from './ProposalsBox'
 import { RecommendedSection, UpdateBadge } from './RecommendedParts'
 import { useRecommended } from './use-recommended'
 
@@ -187,6 +189,19 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
   const ready = state.status === 'ready' ? state : null
   const others = ready ? ownAutomations(ready.items, ready.overview.lines) : []
   const catalogue = recommended.parts.state
+  const learning = ready?.items.find((a) => a.recommended?.entryId === LEARNING_ENTRY)
+  const learns: ProposalsBoxProps['learns'] = {
+    automationId: learning?.id ?? null,
+    isOn: learning !== undefined && learning.enabled && learning.pausedReason === null,
+    onSetUp:
+      ready?.overview.canSetRisky && catalogue.status === 'ready' && catalogue.items.some((e) => e.id === LEARNING_ENTRY)
+        ? () => {
+            const entry = document.querySelector<HTMLElement>(`[data-recommended="${LEARNING_ENTRY}"]`)
+            entry?.scrollIntoView({ block: 'center' })
+            entry?.querySelector<HTMLElement>('[data-recommended-add]')?.focus({ preventScroll: true })
+          }
+        : null,
+  }
   return (
     <ProjectFrame
       orgSlug={org.slug}
@@ -222,23 +237,28 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5" data-automations="" data-automations-home="">
           <PauseBanner pause={ready.orgPause} orgSlug={org.slug} />
           <Figures overview={ready.overview} orgSlug={org.slug} projectKey={project.key} />
-          <Lines
-            orgSlug={org.slug}
-            projectKey={project.key}
-            overview={ready.overview}
-            automations={ready.items}
-            repositories={repositories}
-            busy={busy}
-            asking={asking}
-            problem={problem}
-            said={said}
-            onAsk={(line) => {
-              setAsking(line)
-              setProblem(null)
-              setSaid(null)
-            }}
-            onSwitch={(line, body) => void onSwitch(line, body)}
-          />
+          <div className="@container min-w-0">
+            <div className="grid min-w-0 items-start gap-4 sm:gap-5 @4xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+              <Lines
+                orgSlug={org.slug}
+                projectKey={project.key}
+                overview={ready.overview}
+                automations={ready.items}
+                repositories={repositories}
+                busy={busy}
+                asking={asking}
+                problem={problem}
+                said={said}
+                onAsk={(line) => {
+                  setAsking(line)
+                  setProblem(null)
+                  setSaid(null)
+                }}
+                onSwitch={(line, body) => void onSwitch(line, body)}
+              />
+              <ProposalsBox org={org} project={project} client={client} learns={learns} onDecided={() => void load()} />
+            </div>
+          </div>
           <section aria-labelledby="other-automations-heading" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 px-4 py-4 sm:px-5`} data-automation-others="">
             <h2 id="other-automations-heading" className="text-label-lg font-semibold">{t('specs.automations.home.others')}</h2>
             <FailingOnes automations={others} facts={ready.overview.facts} orgSlug={org.slug} projectKey={project.key} />

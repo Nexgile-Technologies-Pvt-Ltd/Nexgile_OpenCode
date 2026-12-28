@@ -1,0 +1,175 @@
+# People outside the company who answer, and emails in your own words
+
+A customer knows whether a delivery in two parts is all right. An auditor knows whether a report may be published. Neither of them has an account here, and neither should need one. They get an email in the words of the package, open one page with a code, and answer one question. This page says how that works, what it can never do, and what an area has to allow first.
+
+Nobody outside is asked until an administrator allows it. The settings name `flows` in [`features`](runtime.md#new-parts-of-an-area) of the area, and the page **People outside** names the domain. Without either, people of the area are asked, as always, and an email says only that something waits.
+
+## For whoever gets the email
+
+1. **Read the email.** It says who asks, what about, and until when. It asks for no password and has no button that decides.
+2. **Open the page** behind the link. It shows the first letter of the address that was asked, and nothing about the case.
+3. **Send me the code.** Six digits come to that same address. They are good for 15 minutes, and only the newest ones count.
+4. **Type the code.** The page opens in this browser for an hour. It shows the question, the files that belong to it, and the form.
+5. **Answer.** The thanks show what was said. After that the link opens nothing any more.
+
+An email that was passed on to a colleague does not help the colleague: the code goes to the address that was asked. The same holds for every program that opens links in emails to look at them. It sees the door and nothing else, and it answers nothing.
+
+| You see | It means |
+| --- | --- |
+| The link is not complete | A mail program has cut it off. Copy it whole |
+| There is a newer link | Somebody has sent you another one. Take the newest email |
+| It is not needed any more | Somebody else has answered, or the case has ended |
+| The time is over | The people who asked go on without the answer. Write to them if you still have something to say |
+| The link is closed | Ten wrong codes were typed. The people who asked can send you a new one |
+
+## For whoever makes the package
+
+An [approval](package-format.md) and a step of the kind `ask` can have two fields: `mail` with the words, and `outside` with the people.
+
+```yaml
+- id: ask-customer
+  title: Ask the customer whether two parts are all right
+  kind: ask
+  to: role:sales
+  question: Is it all right that we deliver order ${steps.offer.output.number} in two parts?
+  form:
+    - id: answer
+      label: Your answer
+      kind: choice
+      options: [{ value: "yes", label: "Yes, that is all right" }, { value: "no", label: "No" }]
+      required: true
+  deadline: 48h
+  mail:
+    texts:
+      en:
+        subject: Please look at our offer ${steps.offer.output.number} until ${deadline.day}
+        text: We want to deliver order ${steps.offer.output.number} in two parts. Is that all right for you?
+        page: |-
+          We want to deliver order ${steps.offer.output.number} in two parts.
+          The price stays ${steps.offer.output.total}. Is that all right for you?
+  outside:
+    people:
+      - { email: "${steps.offer.output.contact}", name: "${steps.offer.output.contact_name}", language: "${steps.offer.output.language}" }
+    files: ["${input.offer}"]
+```
+
+The whole example is the package [`offer`](../../packages/agent-spec/fixtures/v1/offer). The same fields are in both kits: `mail`, `outside` and `deadline` in TypeScript, and the same names in Python.
+
+### An email in your own words
+
+- **The Runtime writes around your words:** the greeting with the name, the button, until when the link is good and for whom, and that a program has sent it. So write neither a greeting nor a link.
+- **`${deadline.day}` and `${deadline.time}`** say until when, in the language and in the time zone of the area. The day alone has the weekday.
+- **Languages** are English and German. Somebody outside gets the language that `language` says, and the first one when it says nothing. People of the area get the first one.
+- **`page`** stands above the answer on the page. Every value may stand there, because a code opens it. Without it, the question stands there, or the text of the email for an approval.
+- **`fields`** has the words of the form in this language: the label, the help and the choices.
+- **Without `outside`**, the words are for the people of the area. The link in their email leads to the inbox as before and asks for the sign-in.
+- **As plain text too.** Each email has the same words twice, once with a button and once without HTML. It loads nothing from anywhere and does not notice that somebody reads it.
+
+**The preview** stands in Studio below the words, with values of the first test. It is there when the part [Forms, flows and emails](new-parts.md) is on for your organisation. It shows the languages one by one, and names the values that an area has to allow.
+
+### What an email may say
+
+A mailbox is read by many: by colleagues, by a program that looks for viruses, by whoever finds the phone. So three kinds of values stand in no email at first:
+
+| Kind | Is |
+| --- | --- |
+| `amount` | Money, and every number with digits after the point |
+| `person` | What a business object marks as personal: a name, an address, a number of a phone |
+| `text` | Every other text of the case, because it can hold a name too |
+
+Days, whole numbers, choices and the number of a thing are of no kind, and may stand in every email. A package that wants more writes `allow: [amount]` beside `texts`. Without it, the check of the package refuses the value ([MAIL_VALUE](checks.md#mail_value)), before there is a release. The area has to allow the kind as well. When it does not, the email goes out without your words and says only that something waits. The page behind the code still says everything.
+
+### Who is asked
+
+- **Up to 5 people, and the answer of one is enough.** The others hear that it is not needed any more.
+- **Their address** comes from the case or stands in the package. An address that is none asks nobody ([OUTSIDE_ADDRESS](checks.md#outside_address)).
+- **Who has a role in the area** is not asked from outside. They answer in the inbox, with their role.
+- **Up to 20 files** of the case, which they may open on the page. They see no others, and nothing else of the case.
+- **In a test,** `by: outside` answers for them ([tests.md](tests.md#what-a-test-says)). In a try and in a test nobody gets an email.
+
+### What somebody outside can never do
+
+- **Approve alone what cannot be taken back.** For an action with `effect: final` their yes counts as one, and one of the area has to say yes too. The people of the area are asked at the same moment. The check wants `people: 2` there ([OUTSIDE_ALONE](checks.md#outside_alone)), and the Runtime holds to it also when a package of before does not say it.
+- **Be both of two people.** Where two have to agree, one of them has a role in the area, however many outside say yes.
+- **Say yes to something else.** They ask nothing back and want no other amount. They say yes, or no with a reason. Everything else that holds for an approval holds for theirs: it is bound to one action with one input, the [gateway](gateway.md) checks limits, policies and stops once more, and what they write goes through the [content checks](content-checks.md).
+
+## For whoever looks after the area
+
+### Allow it
+
+The page **People outside** (`areas/<area>/outside`) is for administrators. Operators and auditors read it.
+
+- **Allow a domain:** `weber.test`, for the questions of every package or of some. A domain below it, `mail.weber.test`, is another one. Everything that a package asks at another domain is asked people of the area.
+- **What an email may say:** the three kinds above, none at first.
+- **Allow no more:** whoever was asked at this domain and has not answered cannot answer from that moment on, and people of the area are asked in their place.
+
+Each change has a reason and stands in the record of the area. When somebody else has changed the same line meanwhile, the page says so and writes nothing over it.
+
+The page of a release says before it is activated what the area does not allow yet: the domains that stand in the package, the kinds that its emails want to say, and whether the part is off.
+
+There is no switch that opens the page without a code. A link alone is read by programs, passed on and found in old mailboxes, so an answer behind it would prove nothing.
+
+### While somebody is asked
+
+The page of the question or of the approval in the inbox shows **Asked outside the company**: who, until when, whether the page was opened with a code, what became of each email, and what was written to them.
+
+- **Half of the time later** they get a reminder with the same link, and the people of the area are asked too. Whoever answers first counts.
+- **When nobody answers,** it goes on as with everybody else: the stand-in, and then the end ([Time](approvals.md#time)). The link is good until the deadline.
+- **Send a new link** when an email was lost or the link was closed. The one before opens nothing any more.
+- **Take back** what they do not need to answer any more. They hear it by email, when the first one went out. People of the area are asked in their place.
+
+Who may decide the question or the approval, and operators, can do both.
+
+| What happens | What the Runtime does |
+| --- | --- |
+| The mail server refuses for an hour | It tries again, 8 times in about ten hours, and sends the email once. The operators read it under **Problems** |
+| The server does not know the address, or all tries are over | It writes "The email did not arrive", asks people of the area at once, and tells the operators |
+| A domain is not allowed, or the case has no address | It asks people of the area at once, and tells the operators which package wanted what |
+| A stop holds | Nobody outside can say yes, and no email goes out. After the stop it goes on |
+| Somebody guesses codes | After five wrong ones each try waits longer. After ten the link is closed, and people of the area are asked |
+| The program ends in the middle of an email | See below |
+
+An email that comes back an hour later because a mailbox is full comes to the address in `mail.from`. The Runtime does not read that mailbox. The reminder and the people of the area who are asked at half of the time are there for that.
+
+**A program that ends in the middle of an email.** Between the moment in which the mail server takes an email and the moment in which this is written down, nobody can say whether it went out. The next program waits five minutes. When the person has asked for a code meanwhile, the email has arrived, and nothing is sent again. Otherwise it goes out once more with the same `Message-ID`, so that many mail programs show it once. When the email is not needed any more by then, the record says that it may have been sent.
+
+### Settings
+
+Beside `flows` in `features`, the Runtime needs a mail server: `mail` in [runtime.md](runtime.md#settings). Without one nobody outside is asked, and the page says so. The addresses under `/answer` and `/api/v1/outside` have to be reachable from outside your network. All others can stay inside: a proxy in front of the Runtime can let these two through and nothing else, together with the files of the Console under `/assets`.
+
+After a [restore](restore.md) every page that was open is closed, and each link asks for a new code. A link that was taken back since the backup is good again, so look at what is asked outside and take it back once more.
+
+## What the record keeps
+
+Each step is an event of the run, with its time:
+
+| Event | Has |
+| --- | --- |
+| `outside.asked` | Who was asked: address, name, language, until when. Or why not |
+| `outside.sent` | An email, with its subject and its text word for word. The link and the code are not in it |
+| `outside.opened` | The page was opened with a code, and when that code was sent |
+| `outside.answered` | At which address, when the page was opened, and what stood on it, word for word |
+| `outside.ended` | They can answer no more and have not: taken back and by whom, over, closed, not needed, or the email did not arrive |
+| `approval.said`, `question.answered` | The answer, as for everybody. The person is `outside:` with the number of the invitation |
+
+Addresses, names and words are encrypted with the key of the case, as everything that a person wrote ([record.md](record.md)). They go with the [personal data of the case](record.md#delete-the-personal-data-of-one-case). Links and codes are nowhere in the clear: a code is kept as a digest and the secret of a link encrypted, because the reminder needs it. Neither stands in a log.
+
+## For developers
+
+Everything is in `packages/agent-runtime/src/people/outside`:
+
+| File | Does |
+| --- | --- |
+| `invite.ts` | Who is asked, and when nobody of them can answer any more. Works in the transaction of the question or the approval |
+| `steps.ts` | What comes by itself: the reminder, the end, and that people of the area are asked in their place |
+| `outbox.ts` | Sends the emails. A row of `outside_mails` stands in the same transaction as what it tells |
+| `desk.ts` | `runtime.outside.desk`: the link, the code, the page, the answer, the files, a new link, taking back |
+| `rules.ts` | `runtime.outside.rules`: which domains and which kinds |
+| `words.ts` | What stands around the words of the package. Studio shows the same (`@nexgile/agent-spec/mails`) |
+
+- **Routes for a stranger:** `POST /api/v1/outside/{area}/{invitation}/look`, `…/code`, `…/open`, `…/answer`, `…/files`, and `GET …` with the cookie that the right code gives. The secret of the link stands behind the `#` of the address, which no browser sends to a server. It travels in the body of a request. A link that nobody has made, one of another area and one with a wrong secret get the same answer.
+- **Routes for people of the area:** `GET /api/v1/areas/{area}/outside`, `PUT …/domains/{domain}`, `POST …/domains/{domain}/forbid`, `PUT …/kinds`, and `POST …/people/{invitation}/renew` and `…/take-back`.
+- **Locks:** always the question or the approval first, then the invitation.
+- `sampleMail` of `@nexgile/agent-spec/mails` makes a preview out of a package and a test, without a server.
+
+Measured on 28 December 2026 on a virtual machine with 4 processors, with 1,000 people asked in one area: the page behind the code opens in 0.2 s, the page of the question in the inbox in 0.2 s, and 1,000 allowed domains show in 0.4 s.

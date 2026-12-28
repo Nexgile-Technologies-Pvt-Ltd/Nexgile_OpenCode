@@ -12,14 +12,22 @@ import { MARK_EVERY, readTable, writeTable } from './table-csv.ts'
 type Reader = Pick<ObjectsService, 'read'>
 
 /** What each row of a made-up table is for, by its number. */
-export function casesOfTable(made: MadeRows, position: number): Array<TestDataCase | null> {
+export function casesOfTable(made: MadeRows, plan: TestDataPlan, position: number): Array<TestDataCase | null> {
   const table = made.tables[position]!
   const byId = new Map(made.cases.filter((c) => c.table === table.name).map((c) => [c.id, c]))
+  const linked = made.tables.flatMap((other, at) =>
+    plan.tables[at]!.columns.flatMap((column, cell) => {
+      if (column.type !== 'link' || !sameName(column.table ?? '', table.name)) return []
+      const count = new Map<string, number>()
+      for (const row of other.rows) count.set(row[cell]!, (count.get(row[cell]!) ?? 0) + 1)
+      return [{ table: other.name, count }]
+    }),
+  )
   return table.rows.map((row) => {
     const own = byId.get(row[table.id]!)
     if (!own) return null
-    const { table: _table, id: _id, ...rest } = own
-    return rest
+    const { table: _table, id, ...rest } = own
+    return linked.length === 0 ? rest : { ...rest, related: linked.map((l) => ({ table: l.table, rows: l.count.get(id) ?? 0 })) }
   })
 }
 
@@ -45,7 +53,7 @@ const rowJson = (cells: readonly string[], number: number, own: TestDataCase | n
 export async function pageOf(tx: OrgTx, objects: Reader, set: SetRow, table: TableRow, from: number, count: number): Promise<TestDataRow[]> {
   if (!table.objectId) {
     const made = madeRows(set)
-    const cases = casesOfTable(made, table.position)
+    const cases = casesOfTable(made, set.plan as TestDataPlan, table.position)
     return made.tables[table.position]!.rows.slice(from, from + count).map((cells, i) => rowJson(cells, from + i, cases[from + i]))
   }
   const rows = await storedRows(objects, tx.orgId, table, from, count)

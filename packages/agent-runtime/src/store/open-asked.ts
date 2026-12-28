@@ -25,6 +25,10 @@ export interface OpenAsked {
   standIn: string | null
   standInAskedAt: Date | null
   peopleNeeded: number
+  /** Null for a question. */
+  effect: 'reversible' | 'compensated' | 'final' | null
+  /** Somebody outside the company can still answer it. */
+  isOutsideOpen: boolean
   notBy: string[]
   ownAllowed: string | null
   wantedBy: string[]
@@ -33,19 +37,26 @@ export interface OpenAsked {
   heard: Array<{ person: string; kind: NoticeKind }>
 }
 
-/** Everything that is open, but not what is asked for `without`, nor a question that only its person can answer: to connect their own account. */
+/**
+ * Everything that is open, but not what is asked for `without`, nor a question that only its person can answer: to connect their own account. Nor
+ * what waits for somebody outside alone: people of the area hear of that when half of the time is over.
+ */
 export async function listOpenAsked(tx: AreaTx, without: string): Promise<OpenAsked[]> {
   const sql = sqlOf(tx)
   type Raw = Omit<OpenAsked, 'heard' | 'notBy' | 'wantedBy' | 'saidYes'> & { notBy: string[] | null; wantedBy: string[] | null; saidYes: string[] | null }
   const rows = await sql<Raw>`
-    select 'approval' as kind, id, role, null::text[] as "toPeople", stand_in_role as "standIn", stand_in_asked_at as "standInAskedAt", people_needed as "peopleNeeded",
+    select 'approval' as kind, id, role, null::text[] as "toPeople", stand_in_role as "standIn", stand_in_asked_at as "standInAskedAt", people_needed as "peopleNeeded", effect,
+      exists (select 1 from outside_people o where o.area_id = a.area_id and o.approval_id = a.id and o.state = 'asked') as "isOutsideOpen",
       not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy",
-      case when people_needed > 1 then (select array_agg(d.person_id) from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.answer = 'yes') end as "saidYes"
+      case when people_needed > 1 then (select array_agg(coalesce('outside:' || d.outside_id, d.person_id)) from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.answer = 'yes') end as "saidYes"
     from approvals a where area_id = ${tx.area} and state = 'open' and role <> ${without}
+      and (effect = 'final' or people_needed > 1 or not exists (select 1 from outside_people o where o.area_id = a.area_id and o.approval_id = a.id and o.state = 'asked' and o.reminded_at is null))
     union all
-    select 'question', id, role, to_people, stand_in_role, stand_in_asked_at, 1, null, null, null, null
+    select 'question', id, role, to_people, stand_in_role, stand_in_asked_at, 1, null,
+      exists (select 1 from outside_people o where o.area_id = q.area_id and o.question_id = q.id and o.state = 'asked'), null, null, null, null
     from questions q where area_id = ${tx.area} and state = 'open' and role is distinct from ${without}
-      and not exists (select 1 from access_questions x where x.area_id = q.area_id and x.question_id = q.id)`
+      and not exists (select 1 from access_questions x where x.area_id = q.area_id and x.question_id = q.id)
+      and not exists (select 1 from outside_people o where o.area_id = q.area_id and o.question_id = q.id and o.state = 'asked' and o.reminded_at is null)`
   if (rows.length === 0) return []
   const heard = await sql<{ id: string; person: string; kind: NoticeKind }>`
     select about_id as id, person_id as person, kind from notices

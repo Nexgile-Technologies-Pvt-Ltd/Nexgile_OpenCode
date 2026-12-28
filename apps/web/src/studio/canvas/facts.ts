@@ -2,8 +2,8 @@
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import { ApprovalSchema, filePath, LimitSchema, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
-import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, roleWords, scheduleWords, templateWords } from '../words'
+import { ApprovalSchema, filePath, LimitSchema, needsApproval, OutsideSchema, QuestionMailSchema, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
 import type { Speaker } from '../changes/values'
 import { formLine, limitLines, shapeLines, speakerOf } from '../data-words'
 import { isError, isFields, textOf, type Fields, type Picture, type PictureLane, type PictureStep } from './picture'
@@ -73,7 +73,8 @@ export function whatWords(context: Context, step: PictureStep): string {
       return t('studio.canvas.what.action', { object: usedTitle(context, 'objects', action.object), system: action.connection })
     }
     case 'ask': {
-      const [who, standIn, time] = [roleWords(given('to')), roleWords(field('stand_in')), durationWords(t, given('deadline'))]
+      const [role, standIn, time] = [roleWords(given('to')), roleWords(field('stand_in')), durationWords(t, given('deadline'))]
+      const who = isFields(value.outside) ? t('studio.canvas.what.andOutside', { who: role }) : role
       return standIn ? t('studio.canvas.what.askStandIn', { who, time, standIn }) : t('studio.canvas.what.ask', { who, time })
     }
     case 'choose': return t('studio.canvas.what.choose')
@@ -146,6 +147,7 @@ export function startWords(t: TFunction, workflow: Fields): string[] {
       trigger.kind === 'manual' ? t('studio.canvas.start.manual')
       : trigger.kind === 'api' ? t('studio.canvas.start.api')
       : trigger.kind === 'event' ? t('studio.canvas.start.event')
+      : trigger.kind === 'app' ? t('studio.canvas.start.app', { connection: textOf(trigger.connection) })
       : trigger.kind === 'schedule' ? scheduleWords(t, textOf(trigger.cron), zone)
       : textOf(trigger.kind)
     return title && title !== how ? t('studio.canvas.start.titled', { title, how }) : how
@@ -190,6 +192,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
       { label: t('studio.canvas.row.limit'), text: limitLines(action.limit as Json, speakerOf(t, 'action')) },
       { label: t('studio.canvas.row.approval'), text: approvalWords(t, action.approval) },
     )
+    if (needsApproval(action.approval) && action.approval.mail) rows.push({ label: t('studio.canvas.row.mail'), text: mailWords(t, action.approval.mail, 'action') })
     if (action.undo) rows.push({ label: t('studio.canvas.row.undo'), text: usedTitle(context, 'actions', action.undo) })
   }
   const agent = step.known === 'agent' && Object.hasOwn(model.agents, textOf(value.agent)) ? model.agents[textOf(value.agent)]! : null
@@ -203,6 +206,10 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   }
   say('question', t('studio.canvas.row.question'), templateWords(t, textOf(value.question), titles))
   if (Array.isArray(value.form)) say('form', t('studio.canvas.row.form'), value.form.filter(isFields).map((field) => formLine(field as Json, saying)))
+  const mail = QuestionMailSchema.safeParse(value.mail).data
+  if (mail) say('mail', t('studio.canvas.row.mail'), mailWords(t, mail, titles))
+  const outside = OutsideSchema.safeParse(value.outside).data
+  if (outside) say('outside', t('studio.canvas.row.outside'), [...outsideWords(t, outside, titles), ...outsideFiles(t, outside, titles)])
   if (value.give_up) say('give_up', t('studio.canvas.row.giveUp'), durationWords(t, textOf(value.give_up)))
   say('when', t('studio.canvas.row.when'), step.when && whenWords(context, step.when))
   if (Array.isArray(value.after)) say('after', t('studio.canvas.row.after'), value.after.length > 0 ? value.after.map((id) => titles.get(textOf(id)) ?? textOf(id)) : t('studio.canvas.afterNothing'))

@@ -13,6 +13,9 @@ import { digestOf } from './digest.ts'
 /** What the first byte of the part says. */
 const HERE = 0
 const IN_OBJECT_STORE = 1
+/** The part was deleted, and its digest stands in its place (`forget_runs` in 0086_conversation_summaries.sql). */
+const DELETED = 2
+const DIGEST_BYTES = 32
 const REFERENCE_BYTES = 1 + 32 + 8
 
 type Place = Pick<RunScope, 'areaId' | 'runId'>
@@ -38,8 +41,15 @@ export class PrivatePartLost extends Error {
   override readonly name = 'PrivatePartLost'
 }
 
+/** Whether nothing is left of the part but its digest. */
+export const isDeletedPart = (part: Uint8Array): boolean => part[0] === DELETED && part.length === 1 + DIGEST_BYTES
+
+/** The digest that counts in the chain of the run: that of the part as it was written. */
+export const digestOfPart = (part: Uint8Array): string => (isDeletedPart(part) ? Buffer.from(part.subarray(1)).toString('hex') : digestOf(part))
+
 /** How many bytes the personal fields have, without reading them from the object store. */
 export function sizeOfPrivate(part: Uint8Array): number {
+  if (isDeletedPart(part)) return 0
   const bytes = Buffer.from(part.buffer, part.byteOffset, part.length)
   return bytes[0] === IN_OBJECT_STORE && bytes.length === REFERENCE_BYTES ? Number(bytes.readBigUInt64BE(33)) : bytes.length
 }

@@ -34,6 +34,8 @@ export interface ScriptedModelServer {
   calls: number
   /** How much text it was given in all calls together, in tokens of four characters. */
   heard: number
+  /** Every request as it came, for a test that sets a list. */
+  requests: string[] | null
   stop(): Promise<void>
 }
 
@@ -68,6 +70,7 @@ export function startScriptedModel(): ScriptedModelServer {
     async fetch(request) {
       const text = await request.text()
       const number = ++model.calls
+      model.requests?.push(text)
       if (model.refuses !== null) return Response.json({ error: { message: 'Not now' } }, { status: model.refuses })
       const { model: name, messages, tools = [] } = JSON.parse(text) as { model: string; messages: Said[]; tools?: Array<{ function: { name: string } }> }
       const system = messages.filter(({ role }) => role === 'system' || role === 'developer').map(textOf).join('\n')
@@ -87,6 +90,6 @@ export function startScriptedModel(): ScriptedModelServer {
       )
     },
   })
-  const model: ScriptedModelServer = { url: `http://127.0.0.1:${server.port}/v1`, script: readsLetters, refuses: null, calls: 0, heard: 0, stop: () => server.stop(true) }
+  const model: ScriptedModelServer = { url: `http://127.0.0.1:${server.port}/v1`, script: readsLetters, refuses: null, calls: 0, heard: 0, requests: null, stop: () => server.stop(true) }
   return model
 }

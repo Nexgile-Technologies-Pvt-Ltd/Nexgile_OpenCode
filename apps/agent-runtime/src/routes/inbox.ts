@@ -35,8 +35,8 @@ const QuestionPath = z.object({ area: z.string(), question: Id })
 const UnknownPath = z.object({ area: z.string(), attempt: Id })
 
 /** `late`: somebody was first, or it is over. `refused`: `problem` says why. Nothing was changed then. */
-const Outcome = z.enum(['taken', 'late', 'refused'])
-const Problem = z.object({
+export const Outcome = z.enum(['taken', 'late', 'refused'])
+export const Problem = z.object({
   code: z.enum(INBOX_REFUSALS),
   message: z.string(),
   /** What does not fit in an answer to a question, by its field. */
@@ -89,7 +89,7 @@ async function questionOf({ runtime, area, caller }: Context, id: string): Promi
   return view
 }
 
-const problemOf = ({ problem: { code, message, details } }: Refused): z.input<typeof Problem> => {
+export const problemOf = ({ problem: { code, message, details } }: Refused): z.input<typeof Problem> => {
   const fields = (details as { problems?: AnswerProblem[] } | undefined)?.problems
   return { code: code satisfies InboxRefusal, message, ...(fields ? { fields } : {}) }
 }
@@ -319,9 +319,9 @@ export const inboxRoutes = [
     method: 'POST',
     path: `${AREA}/questions/:question/answer`,
     who: PEOPLE,
-    summary: 'Answers. The first answer that fits the form counts; what does not fit is said for each field, and the question stays open.',
+    summary: 'Answers. The first answer that fits the form counts; what does not fit is said for each field, and the question stays open. Null: the person does not answer what a business system asks.',
     params: QuestionPath,
-    body: z.strictObject({ answer: z.record(z.string(), z.unknown()) }),
+    body: z.strictObject({ answer: z.record(z.string(), z.unknown()).nullable() }),
     anyText: 'what the person wrote is refused with words for the page, and stays in its field',
     answer: z.object({ outcome: Outcome, problem: Problem.nullable(), question: QuestionView }),
     async handle(ctx) {

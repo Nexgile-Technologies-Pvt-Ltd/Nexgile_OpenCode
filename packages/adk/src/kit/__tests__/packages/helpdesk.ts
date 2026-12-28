@@ -95,7 +95,7 @@ one action:book-large-refund. Never promise a refund that is not booked.
   tools: [getInvoice, findRules, bookRefund, bookLargeRefund],
   knows: [invoice],
   output: { answer: text({ maxLength: 5000 }) },
-  chat: { openTo: [EMPLOYEE], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 100, budget: { money: money('2.00', 'EUR'), tokens: 400_000 } },
+  chat: { openTo: [EMPLOYEE], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 100, budget: { money: money('2.00', 'EUR'), tokens: 400_000 }, history: { last: 8, older: 'summary', model: 'main' } },
   budget: { money: money('0.20', 'EUR') },
   maxModelCalls: 12,
 })

@@ -4,8 +4,9 @@ import { DEFAULT_CONTENT_POLICY, parseContentPolicy } from '../../content-checks
 import { MemoryGateway, type ScriptedAnswer } from '../../testing/index.ts'
 import { StoredAnswerReader } from '../answer-reader.ts'
 import type { LiveTalks, MessageTaken, TalkFrame } from '../index.ts'
-import { exportCase } from '../../record/index.ts'
-import { addTalkEvents, holdTurnOfRun, turnIsOver } from '../../store/index.ts'
+import { TalkTexts } from '../texts.ts'
+import { exportCase, readCaseKey } from '../../record/index.ts'
+import { addTalkEvents, answerTurn, holdTurnOfRun, turnIsOver } from '../../store/index.ts'
 import { KEYS } from '../../runs/__tests__/world.ts'
 import { MIA, TalkWorld, textOf, TOM } from './world.ts'
 
@@ -282,6 +283,21 @@ describe('stopped by the person', () => {
       await over(runId)
       expect((await t.w.row(runId)).state).toBe('canceled')
     }
+  })
+
+  test('when the answer is there already and only its run is still open, it stays', async () => {
+    const end = gate()
+    t.says([{ pieces: ['It is paid.', end.wait] }])
+    const taken = await t.begin('One')
+    const { caseId } = await t.w.row(taken.runId)
+    const place = { areaId: 'finance', runId: taken.runId }
+    const caseKey = await t.w.t.store.inArea('finance', (tx) => readCaseKey(KEYS, tx, { areaId: 'finance', caseId }), 'test')
+    const answered = await new TalkTexts(t.w.t.store.objects).closeAnswer(place, caseKey!, { text: 'It is paid.', sources: [] })
+    await t.w.t.store.inArea('finance', (tx) => answerTurn(tx, { runId: taken.runId, answered, tokens: 7, at: t.w.clock.now() }), 'test')
+    expect(await stop(taken)).toEqual([])
+    end.open()
+    const answer = await t.answer(taken)
+    expect([answer.state, textOf(answer)]).toEqual(['answered', 'It is paid.'])
   })
 
   test('by nobody else, and not in another conversation', async () => {

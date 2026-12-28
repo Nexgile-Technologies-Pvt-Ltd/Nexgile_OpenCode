@@ -164,10 +164,11 @@ describe('handing in', () => {
     expect(refusal(await handIn('one-more.txt', 'x', { project }))).toEqual([422, 'limit_reached', 'studio_try_file_bytes'])
     await w.call(editor, 'DELETE', at(`/try-files/${largest.id}`, project))
 
-    const more = Array.from({ length: L.files - 1 }, () => Bun.randomUUIDv7())
+    const more = Array.from({ length: L.files - 2 }, () => Bun.randomUUIDv7())
     await w.t.admin`
       insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, state, created_at, ready_at, expires_at)
       select id::uuid, ${A}, 'studio_try_file', 'objects', 'orgs/' || id, ${`studio_project:${project}`}, 'many.txt', 'application/octet-stream', 1, 'ready', now(), now(), now() + interval '30 days' from unnest(${w.t.admin.array(more)}::text[]) as id`
+    await kept('last.txt', 'x', project)
     expect(refusal(await handIn('one-more.txt', 'x', { project }))).toEqual([422, 'limit_reached', 'studio_try_files'])
     expect(await list(project)).toHaveLength(L.files)
   })
@@ -280,6 +281,10 @@ describe('the text of one, for a test', () => {
   })
   test('a photo has none, and one that is too long is no text of a test', async () => {
     expect(refusal(await text('damage.jpg', new Uint8Array([255, 216, 255, 224])))).toEqual([422, 'document_unreadable', 'convert_error'])
-    expect(refusal(await text('long.txt', 'x'.repeat(L.textChars + 1)))).toEqual([422, 'limit_reached', 'studio_try_file_chars'])
+    // of a file that is text already, and of one that is read
+    for (const [name, page] of [['long.txt', (chars: number) => 'x'.repeat(chars)], ['long.html', (chars: number) => `<p>${'x'.repeat(chars)}</p>`]] as const) {
+      expect((await text(name, page(L.textChars))).body.text.trim()).toHaveLength(L.textChars)
+      expect(refusal(await text(name, page(L.textChars + 1)))).toEqual([422, 'limit_reached', 'studio_try_file_chars'])
+    }
   })
 })

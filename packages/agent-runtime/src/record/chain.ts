@@ -6,7 +6,7 @@
 import type { Json } from '../contracts/index.ts'
 import { type AreaEventRow, followAreaEvents, getCaseKey, hasNewerColumns, listRunEvents, type RunEventRow, type Store, StoreError } from '../store/index.ts'
 import { areaEventDigest, digestOf, jsonDigest, runEventDigest } from './digest.ts'
-import { loadPrivate, PrivatePartLost } from './private-part.ts'
+import { digestOfPart, isDeletedPart, loadPrivate, PrivatePartLost } from './private-part.ts'
 
 const PAGE = 500
 
@@ -144,8 +144,8 @@ export function followRun(store: Store, run: { areaId: string; runId: string; ca
         try {
           const details = row.details ? await store.load(areaId, row.details) : {}
           onEvent?.(row, details)
-          if (row.private) await checkPrivate(row.private)
-          return runEventDigest({ ...run, ...row, detailsDigest: jsonDigest(details), privateDigest: row.private ? digestOf(row.private) : null })
+          if (row.private && !isDeletedPart(row.private)) await checkPrivate(row.private)
+          return runEventDigest({ ...run, ...row, detailsDigest: jsonDigest(details), privateDigest: row.private ? digestOfPart(row.private) : null })
         } catch (err) {
           return lostBytes(err)
         }

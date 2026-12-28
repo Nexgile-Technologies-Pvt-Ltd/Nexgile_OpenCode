@@ -5,9 +5,9 @@
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import type { ConnectionKind, OpenConnectionNode } from '@nexgile/platform-client'
-import { groupId, groupWords, isUnproved, KINDS_KEYS, lineWords, titleOf, wholeTitle, type ShownConnections, type ShownGroup, type WordsAt } from './connections-model'
+import { GAP_KEYS, gapId, groupId, groupWords, isUnproved, KINDS_KEYS, lineWords, titleOf, wholeTitle, type Gap, type ShownConnections, type ShownGroup, type WordsAt } from './connections-model'
 import { KIND_ICONS } from './kind-icons'
 import { isMapKey, layoutMap, linePath, nextBox, type PlacedBox } from './map-layout'
 
@@ -20,13 +20,24 @@ export interface ConnectionsMapProps {
   focus: string | null
   onOpen(node: OpenConnectionNode): void
   onUnfold(kind: ConnectionKind): void
+  gaps: GapsAt
   /** It is drawn. */
   onShown?(): void
 }
 
+/** Leads to what fills a gap; `from` is the box that was pressed. */
+export type Maker = (from: HTMLElement) => void
+/** What makes the things that are missing. */
+export interface GapsAt {
+  /** Null where this person may not make it. */
+  makerOf(gap: Gap): Maker | null
+  /** The one that was pressed and is on its way. */
+  busy: Gap | null
+}
+
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
-export function ConnectionsMap({ shown, width, words, focus, onOpen, onUnfold, onShown }: ConnectionsMapProps) {
+export function ConnectionsMap({ shown, width, words, focus, onOpen, onUnfold, gaps, onShown }: ConnectionsMapProps) {
   const { t } = words
   const id = useId()
   const layout = useMemo(() => layoutMap({ things: shown.things, ties: shown.ties, start: shown.start.ref, width }), [shown.things, shown.ties, shown.start.ref, width])
@@ -75,7 +86,8 @@ export function ConnectionsMap({ shown, width, words, focus, onOpen, onUnfold, o
         </svg>
         {layout.boxes.map((box) => {
           const node = nodes.get(box.id)
-          const group = node ? undefined : shown.groups.find((g) => groupId(g.kind) === box.id)
+          const gap = shown.gaps.find((one) => gapId(one) === box.id)
+          const group = node || gap ? undefined : shown.groups.find((g) => groupId(g.kind) === box.id)
           const shared = {
             tabIndex: box.id === current ? 0 : -1,
             onFocus: () => {
@@ -87,6 +99,7 @@ export function ConnectionsMap({ shown, width, words, focus, onOpen, onUnfold, o
             onPointerLeave: () => setNear(null),
           }
           if (node) return <Box key={box.id} box={box} node={node} isStart={box.id === shown.start.ref} words={words} onOpen={() => onOpen(node)} {...shared} />
+          if (gap) return <GapBox key={box.id} box={box} gap={gap} words={words} onMake={gaps.makerOf(gap)} isBusy={gaps.busy === gap} {...shared} />
           return group ? <GroupBox key={box.id} box={box} group={group} words={words} onUnfold={() => onUnfold(group.kind)} {...shared} /> : null
         })}
       </div>
@@ -128,6 +141,26 @@ function Box({ box, node, isStart, words, onOpen, ...rest }: BoxProps & { node: 
         <span>{line} </span>
       </span>
       <span className="connections-box-title" dir="auto">{title}</span>
+    </button>
+  )
+}
+
+/** What is missing, as a dashed box that leads to making it. Where the person may not, it only says that it is missing. */
+function GapBox({ box, gap, words, onMake, isBusy, ...rest }: BoxProps & { gap: Gap; onMake: Maker | null; isBusy: boolean }) {
+  const Icon = KIND_ICONS[gap]
+  const [missing, make] = [words.t(GAP_KEYS[gap].missing), words.t(GAP_KEYS[gap].make)]
+  const shared = { ...rest, className: 'connections-box connections-gap', style: placeOfBox(box), 'data-map-box': box.id, 'data-map-gap': gap }
+  const line = (
+    <span className="connections-box-line">
+      <Icon aria-hidden="true" />
+      <span>{missing} </span>
+    </span>
+  )
+  if (!onMake) return <div role="note" aria-label={missing} {...shared}>{line}</div>
+  return (
+    <button type="button" {...shared} onClick={(event) => onMake(event.currentTarget)} aria-busy={isBusy || undefined} aria-label={words.t('specs.connections.box', { kind: missing, fact: make })}>
+      {line}
+      <span className="connections-box-title connections-gap-make"><Plus aria-hidden="true" />{make}</span>
     </button>
   )
 }

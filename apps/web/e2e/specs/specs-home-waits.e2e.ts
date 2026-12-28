@@ -1,7 +1,7 @@
 /**
  * SHL-3 (#1873): "Waits for you" on a project's home, on the local stack.
  *
- * - One of each of the 13 kinds: the button of the first line is pressed again and again. Each opens the place where the thing is
+ * - One of each of the 14 kinds: the button of the first line is pressed again and again. Each opens the place where the thing is
  *   done with one press, the thing is done there, and coming back its line is gone, without a reload, until nothing waits.
  * - In real documents: the open comment, the passage of a difference, the suggestion and the approval stand in view, two of them in
  *   the same document.
@@ -154,8 +154,8 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     },
   },
   difference: {
-    opens: (page) => page.locator('[data-spec-editor-content]').getByText(REQUIREMENT),
-    // the screen where it is decided is DFT-3's (#1911); until then the person's client answers it
+    opens: (page) => page.locator('[data-difference-page] [data-difference-question]'),
+    // what each answer does there is for `specs-differences.e2e.ts`; here the person's client gives one
     does: async () => {},
   },
   status_proposal: {
@@ -163,6 +163,15 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     async does(page) {
       await page.locator('[data-proposal-reject]').click()
       await expect(page.locator('[data-proposal-reject]')).toHaveCount(0)
+    },
+  },
+  skill_proposal: {
+    opens: (page) => page.locator('[data-side-sheet^="proposal"]').getByText('Name the case that it fails.'),
+    async does(page) {
+      const sheet = page.locator('[data-side-sheet^="proposal"]')
+      await sheet.getByRole('button', { name: en('specs.automations.learned.reject.open') }).click()
+      await sheet.getByRole('button', { name: en('specs.automations.learned.reject.do') }).click()
+      await expect(sheet.locator('[data-proposal-decided]')).toBeVisible()
     },
   },
   suggestion: {
@@ -174,7 +183,7 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'status_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'status_proposal', 'skill_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
 test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
@@ -570,13 +579,13 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   await suggestHourly(team, real.design)
   for (const [width, height] of [[1440, 900], [1280, 800], [720, 450], [640, 400], [390, 844], [320, 700]] as const) {
     await page.setViewportSize({ width, height })
-    await openShown(page, team, url, read(page, 14))
+    await openShown(page, team, url, read(page, 15))
     expect(await wrongIn(card(page), width < 640), `the home at ${width} pixels`).toEqual([])
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await expectNoSeriousViolations(page, { include: 'section[data-waits]' })
     }
-    await openShown(page, team, `${url}/waits`, rows(page).nth(13))
+    await openShown(page, team, `${url}/waits`, rows(page).nth(14))
     expect(await wrongIn(page.locator('[data-waits-page]'), false), `the list at ${width} pixels`).toEqual([])
     expect(await sideways(page)).toBeLessThanOrEqual(0)
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -588,7 +597,7 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   expect(new Set(await kinds(page)), 'every kind is on it').toEqual(new Set(PROJECT_WAIT_KINDS))
 
   await page.setViewportSize({ width: 1280, height: 800 })
-  await openShown(page, team, url, read(page, 14))
+  await openShown(page, team, url, read(page, 15))
   // by keyboard: the two buttons of each line, in their order
   await rows(page).first().locator('[data-wait-put]').focus()
   for (let i = 0; i < 5; i++) {
@@ -609,5 +618,5 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   await expect.poll(async () => (await chats()).length, soon).toBe(1)
   await expect(page.locator('[data-agent-drawer]')).toContainText(w('walk.prompt_other', { count: 5 }))
   // the list is there beside it, as it was: the agent decides nothing
-  await expect(read(page, 14)).toBeVisible()
+  await expect(read(page, 15)).toBeVisible()
 })

@@ -163,12 +163,16 @@ export interface NewTestCaseDialogProps {
   onClose(): void
   /** SCP-10: the variants of the project; none in a project without them. */
   variants?: ProjectVariants
+  /** What is known already of the case. */
+  first?: Partial<CaseValues>
+  /** The criteria it tests, such as `cart:2.3` (LNK-3). */
+  criteria?: readonly string[]
   onCreated(answer: TestCaseAnswer): void
 }
 
-export function NewTestCaseDialog({ orgId, projectId, client, people, variants = [], onClose, onCreated }: NewTestCaseDialogProps) {
+export function NewTestCaseDialog({ orgId, projectId, client, people, variants = [], first, criteria = [], onClose, onCreated }: NewTestCaseDialogProps) {
   const { t } = useTranslation()
-  const [values, setValues] = useState<CaseValues>(emptyCase)
+  const [values, setValues] = useState<CaseValues>(() => ({ ...emptyCase(), ...first }))
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<TestsProblem | null>(null)
@@ -195,7 +199,7 @@ export function NewTestCaseDialog({ orgId, projectId, client, people, variants =
     }
     setBusy(true)
     setProblem(null)
-    const outcome = await submitter.submit(createBody(values))
+    const outcome = await submitter.submit({ ...createBody(values), ...(criteria.length > 0 ? { criteria: [...criteria] } : {}) })
     if (!open.current) return
     setBusy(false)
     if (outcome.kind === 'done') onCreated(outcome.value)

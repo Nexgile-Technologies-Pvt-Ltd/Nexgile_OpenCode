@@ -44,7 +44,9 @@ function kindOf(schema: FieldSchema): FieldKind {
   if (schema.type === 'boolean') return 'yes_no'
   if ('enum' in schema && schema.enum) return 'choice'
   if (schema.type === 'integer') return 'integer'
-  return (schema.type === 'string' && schema.format) || 'text'
+  // what is wrong with these two, the Runtime says
+  if (schema.type !== 'string' || schema.format === 'sql' || schema.format === 'openapi') return 'text'
+  return schema.format ?? 'text'
 }
 
 /** The fields in their order. What the form does not say is left out, never guessed. */

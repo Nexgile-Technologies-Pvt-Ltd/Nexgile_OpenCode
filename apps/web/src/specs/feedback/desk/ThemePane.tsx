@@ -182,13 +182,16 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   // **Link something** of the sheet of connections, which is closed by then
   useEffect(() => {
     if (!isThere || !canTriage) return
-    return offerLinking(() => {
-      setMore(true)
-      setTimeout(() => {
-        const links = moreRef.current?.querySelector('[data-feedback-section="links"]')
-        links?.scrollIntoView({ block: 'center' })
-        links?.querySelector<HTMLElement>('select, input')?.focus({ preventScroll: true })
-      }, 100)
+    return offerLinking({
+      documentId: null,
+      link: () => {
+        setMore(true)
+        setTimeout(() => {
+          const links = moreRef.current?.querySelector('[data-feedback-section="links"]')
+          links?.scrollIntoView({ block: 'center' })
+          links?.querySelector<HTMLElement>('select, input')?.focus({ preventScroll: true })
+        }, 100)
+      },
     })
   }, [isThere, canTriage])
 

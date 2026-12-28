@@ -406,11 +406,14 @@ describe('workItemThreadChange (step 3: what the runner tells the platform)', ()
   })
 
   it('CWK-2: from the second round of a run on it names the round, and a new round is a change by itself', () => {
-    const round = (n: number) => workItemThreadChange({ ...base, runSteps: beginRunRound({ round: n, at: at.toISOString(), opensPullRequest: true }) }, at)!
+    const round = (n: number, asked = true) => workItemThreadChange({ ...base, runSteps: { ...beginRunRound({ round: n, at: at.toISOString(), opensPullRequest: true }), ...(asked ? { asked } : {}) } }, at)!
     expect(round(1)).not.toHaveProperty('round')
     expect(round(2).round).toBe(2)
     expect(workItemThreadChangeKey(round(1))).toBe(workItemThreadChangeKey(workItemThreadChange(base, at)!))
     expect(workItemThreadChangeKey(round(3))).not.toBe(workItemThreadChangeKey(round(2)))
+    // until the words of the change are in the chat, how the thread stands is the end of the round before
+    expect(round(2, false)).not.toHaveProperty('round')
+    expect(round(3, false).round).toBe(2)
   })
 
   it('a working thread with its branch and cost, rounded to 4 places', () => {

@@ -89,6 +89,7 @@ const STATE_KEYS: Readonly<Record<string, string>> = {
   deleted: 'specs.connections.state.deleted',
   removed: 'specs.connections.state.removed',
   not_in_project: 'specs.connections.state.notInProject',
+  withdrawn: 'specs.connections.state.withdrawn',
 }
 const PULL_REQUEST_KEYS: Readonly<Record<string, string>> = {
   open: 'specs.workItems.pr.open',
@@ -97,11 +98,17 @@ const PULL_REQUEST_KEYS: Readonly<Record<string, string>> = {
   closed: 'specs.workItems.pr.closed',
 }
 /** A state that says more than the fact beside it: what is wrong with the thing. */
-const COMES_FIRST = new Set(['was_proved', 'changed', 'gone', 'deleted', 'removed', 'not_in_project', 'retired', 'empty'])
+const COMES_FIRST = new Set(['was_proved', 'changed', 'gone', 'deleted', 'removed', 'not_in_project', 'withdrawn', 'retired', 'empty'])
 
-const PROOF_KINDS: ReadonlySet<ConnectionKind> = new Set(['requirement', 'criterion', 'test'])
-/** Whether nothing proves it today: no test, one that never ran or failed, or one that ran on what it said before. */
-export const isUnproved = (node: Pick<OpenConnectionNode, 'kind' | 'state'>): boolean => PROOF_KINDS.has(node.kind) && node.state !== null && node.state !== 'proved'
+const PLACES: ReadonlySet<ConnectionKind> = new Set(['requirement', 'criterion'])
+/** What something rested on, and that is not as it was. */
+const DOUBTFUL = new Set(['changed', 'gone', 'withdrawn', 'deleted', 'removed', 'not_in_project'])
+const isDoubt = (kind: ConnectionKind, state: string): boolean => (PLACES.has(kind) || kind === 'test' ? state !== 'proved' : (kind === 'code' || kind === 'knowledge') && DOUBTFUL.has(state))
+/**
+ * Whether nothing proves it today: no test, one that never ran or failed, or one that ran on what it said before; code or a file that it
+ * rests on and that is not as it was.
+ */
+export const isUnproved = (node: Pick<OpenConnectionNode, 'kind' | 'state'>): boolean => node.state !== null && isDoubt(node.kind, node.state)
 
 // ── the words ───────────────────────────────────────────────────────────────
 
@@ -123,7 +130,14 @@ export function dayWords(at: string, { t, locale, now }: WordsAt): string {
   return t('specs.connections.day.on', { date: formatDate(time, { locale }) })
 }
 
-const RESULT_KEYS = { pass: 'specs.connections.fact.passed', fail: 'specs.connections.fact.failed', blocked: 'specs.connections.fact.blocked' } as const
+/** A time of a recording: `12:36`, and `1:02:03` after the first hour. */
+export function clockOf(second: number): string {
+  const [hours, minutes, seconds] = [Math.floor(second / 3600), Math.floor((second % 3600) / 60), second % 60]
+  const two = (n: number) => String(n).padStart(2, '0')
+  return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds)}` : `${minutes}:${two(seconds)}`
+}
+
+export const RESULT_KEYS = { pass: 'specs.connections.fact.passed', fail: 'specs.connections.fact.failed', blocked: 'specs.connections.fact.blocked' } as const
 
 function stateWords(node: OpenConnectionNode, { t, locale }: WordsAt): string | null {
   const { kind, state } = node
@@ -155,6 +169,8 @@ export function factWords(node: OpenConnectionNode, at: WordsAt): string | null 
       return t('specs.connections.fact.places', { count: fact.count })
     case 'heading':
       return fact.text
+    case 'minute':
+      return t('specs.connections.fact.minute', { time: clockOf(fact.second) })
     case 'lines':
       return fact.to === null || fact.to === fact.from ? t('specs.connections.fact.line', { from: formatNumber(fact.from, { locale }) }) : t('specs.connections.fact.lines', { from: formatNumber(fact.from, { locale }), to: formatNumber(fact.to, { locale }) })
     case 'said':
@@ -227,8 +243,43 @@ export interface ShownConnections {
   hidden: number
   /** Everything connected, hidden things too. */
   count: number
+  /** What is missing in the line of a requirement (LNK-3); not among the things that are counted. */
+  gaps: readonly Gap[]
   things: MapThing[]
   ties: (MapTie & { isUnproved: boolean })[]
+}
+
+/** What a requirement has not: nobody said where it comes from, nothing was made for it, nothing tests it. */
+export const GAPS = ['source', 'work_item', 'test'] as const
+export type Gap = (typeof GAPS)[number]
+export const gapId = (gap: Gap): string => `gap:${gap}`
+export const GAP_KEYS: Readonly<Record<Gap, { missing: string; make: string }>> = {
+  source: { missing: 'specs.connections.gap.source', make: 'specs.connections.gap.sourceMake' },
+  work_item: { missing: 'specs.connections.gap.workItem', make: 'specs.connections.gap.workItemMake' },
+  test: { missing: 'specs.connections.gap.test', make: 'specs.connections.gap.testMake' },
+}
+/** What fills a gap, and which part of an answer would say so: one that could not be read, or is not for this person, says nothing. */
+const FILLED_BY: Readonly<Record<Gap, { meanings: readonly ConnectionMeaning[]; parts: readonly ConnectionPart[] }>> = {
+  // a theme that asks for the whole page does not say who decided this line of it
+  source: { meanings: ['decided_in'], parts: ['sources'] },
+  work_item: { meanings: ['built_by'], parts: ['work', 'code', 'sources'] },
+  test: { meanings: ['proved_by'], parts: ['tests'] },
+}
+
+/** What is missing around the one requirement that the answer is about; nothing for a page, and for a heading. */
+export function gapsOf(answer: Connections): Gap[] {
+  const start = answer.nodes.find((n) => n.ref === answer.of)
+  if (!start || 'hidden' in start || !PLACES.has(start.kind) || start.place.anchor?.startsWith('#')) return []
+  const unread = new Set<ConnectionPart>([...answer.missing, ...answer.closed])
+  // work on its design is work on it
+  const designs = answer.edges.flatMap((e) => (e.from === start.ref && e.meaning === 'designed_in' ? [e.to] : []))
+  return GAPS.filter((gap) => {
+    const { meanings, parts } = FILLED_BY[gap]
+    const from = new Set([start.ref, ...(gap === 'work_item' ? designs : [])])
+    // the work is for the criteria of a spec; a rule of a feature is what is there already
+    if (gap === 'work_item' && start.place.spec === undefined) return false
+    return !parts.some((part) => unread.has(part)) && !answer.edges.some((e) => from.has(e.from) && meanings.includes(e.meaning))
+  })
 }
 
 export const groupId = (kind: ConnectionKind): string => `group:${kind}`
@@ -261,11 +312,12 @@ export function shownConnections(answer: Connections, opened: readonly Connectio
     const count = Math.max(nodes.length, (said?.count ?? 0) - (mine.length - nodes.length))
     if (count === 0) return []
     const isOpen = count < GROUP_FROM ? null : opened.includes(kind)
-    return [{ kind, count, nodes: isOpen === false ? [] : nodes, isOpen, worst: worstOf(said), isUnproved: PROOF_KINDS.has(kind) && Object.keys(said?.states ?? {}).some((s) => s !== 'proved') }]
+    return [{ kind, count, nodes: isOpen === false ? [] : nodes, isOpen, worst: worstOf(said), isUnproved: Object.keys(said?.states ?? {}).some((state) => isDoubt(kind, state)) }]
   })
   const hidden = others.filter((n) => !isOpenNode(n)).length
 
-  const things: MapThing[] = [{ id: start.ref, kind: start.kind }]
+  const gaps = gapsOf(answer)
+  const things: MapThing[] = [{ id: start.ref, kind: start.kind }, ...gaps.map((gap) => ({ id: gapId(gap), kind: gap }))]
   const idOf = new Map<string, string>([[start.ref, start.ref]])
   const unproved = new Set<string>(isUnproved(start) ? [start.ref] : [])
   for (const group of groups) {
@@ -286,12 +338,13 @@ export function shownConnections(answer: Connections, opened: readonly Connectio
     if (from === undefined || to === undefined || from === to) continue
     const key = [from, to].sort().join('\n')
     // what hangs on a test that proves nothing is not proved either
-    const dashed = [from, to].some((id) => kindOf.get(id) === 'test' && unproved.has(id))
+    const dashed = [from, to].some((id) => !PLACES.has(kindOf.get(id)!) && unproved.has(id))
     const known = ties.get(key)
     if (known) known.isUnproved ||= dashed
     else ties.set(key, { from, to, isUnproved: dashed })
   }
-  return { start, groups, hidden, count: hidden + groups.reduce((sum, g) => sum + g.count, 0), things, ties: withoutShortcuts([...ties.values()], kindOf) }
+  const missing = gaps.map((gap) => ({ from: start.ref, to: gapId(gap), isUnproved: true }))
+  return { start, groups, hidden, gaps, count: hidden + groups.reduce((sum, g) => sum + g.count, 0), things, ties: [...withoutShortcuts([...ties.values()], kindOf), ...missing] }
 }
 
 /**
@@ -333,7 +386,7 @@ export function relationsOf(answer: Connections, ref: string): Relation[] {
 
 // ── where a thing opens ─────────────────────────────────────────────────────
 
-const idOfRef = (ref: string): string => ref.slice(ref.indexOf(':') + 1)
+export const idOfRef = (ref: string): string => ref.slice(ref.indexOf(':') + 1)
 
 /** Its page in the app (`isOutside`: in another system), or null when it has none. `passage` is the sentence of a knowledge file that is meant. */
 export function hrefOfNode(node: OpenConnectionNode, at: { orgSlug: string; projectKey: string }, passage: string | null = null): { href: string; isOutside: boolean } | null {
@@ -342,7 +395,8 @@ export function hrefOfNode(node: OpenConnectionNode, at: { orgSlug: string; proj
   const page = () => (place.spec ? (specPartPath(at.orgSlug, at.projectKey, place.spec, { kind: place.documentKind ?? '', documentId: place.documentId ?? '' }) ?? specPath(at.orgSlug, at.projectKey, place.spec)) : place.name && place.documentKind ? ownDocPath(at.orgSlug, at.projectKey, { kind: place.documentKind, name: place.name }) : null)
   switch (kind) {
     case 'knowledge':
-      return state === 'here' ? inside(knowledgeFilePath(at.orgSlug, at.projectKey, idOfRef(ref), { passage })) : null
+      // a file that was withdrawn is still there to be read, and says so on its page
+      return state === 'here' || state === 'withdrawn' ? inside(knowledgeFilePath(at.orgSlug, at.projectKey, idOfRef(ref), { passage })) : null
     case 'theme':
       return key === null ? null : inside(themePath(at.orgSlug, at.projectKey, key))
     case 'feedback':

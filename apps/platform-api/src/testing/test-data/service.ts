@@ -34,6 +34,7 @@ import { askForWork, TEST_DATA_CLASS, TEST_DATA_CONTENT_TYPE, TEST_DATA_UPLOAD_C
 import { casesOfTable, madeRows } from './rows.ts'
 import {
   countSets,
+  dataOfCase,
   deleteSet,
   filesOf,
   insertFile,
@@ -44,6 +45,7 @@ import {
   requireSet,
   tablesOf,
   takeFiles,
+  type CaseDataItem,
   type NewTable,
   type SetRow,
 } from './store.ts'
@@ -346,7 +348,7 @@ export async function keepSet(env: TestDataEnv, actor: TestsActor, orgId: string
   expect(set, version, ['draft', 'checked'])
   const made = set.way === 'made_up' ? madeRows(set) : null
   const tables = made
-    ? await store(env, orgId, { id: setId, createdBy: actor.userId }, made.tables.map((t, i) => ({ name: t.name, columns: t.columns, rows: t.rows.length, cases: casesOfTable(made, i), ...writeTable(t.columns, t.rows) })))
+    ? await store(env, orgId, { id: setId, createdBy: actor.userId }, made.tables.map((t, i) => ({ name: t.name, columns: t.columns, rows: t.rows.length, cases: casesOfTable(made, set.plan as TestDataPlan, i), ...writeTable(t.columns, t.rows) })))
     : []
   try {
     await env.db.withOrg(
@@ -432,8 +434,12 @@ export async function sweepTestData(env: TestDataEnv, log: JobContext['log']): P
 
 // ---- the rows of a test case ----
 
+/** The rows that a case names, in one order, to see whether two lists name the same. */
+const namedRows = (items: readonly CaseDataItem[]): string => items.flatMap((i) => i.rows.map((row) => `${i.setId} ${i.table} ${row}`)).sort().join('\n')
+
 export async function setDataOfCase(tx: OrgTx, env: TestDataEnv, actor: TestsActor, target: { caseId: string; projectId: string }, body: z.output<typeof TestCaseDataBody>): Promise<void> {
   await tx.named('test_data.lock_case')`select id from test_cases where org_id = ${tx.orgId} and id = ${target.caseId} for update`
+  if (body.was && namedRows(body.was) !== namedRows(await dataOfCase(tx, target.caseId))) throw new ApiError('conflict', 'Somebody changed the test data of this case a moment ago. Look at it again.', { details: { reason: 'version' } })
   const ids = [...new Set(body.items.map((i) => i.setId))]
   for (const [i, item] of body.items.entries()) {
     if (body.items.slice(0, i).some((other) => other.setId === item.setId && other.table === item.table)) throw invalid(`items.${i}`, 'twice')

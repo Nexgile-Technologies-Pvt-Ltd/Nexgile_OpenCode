@@ -27,6 +27,21 @@ describe('the list', () => {
     await kept.read()
     expect(requests).toHaveLength(2)
   })
+  test('is read when the first one asks for it', async () => {
+    const { kept } = made(() => ({ status: 200, body: { files: [FIRST] } }))
+    kept.open()
+    await settled()
+    expect(kept.getSnapshot().files).toEqual([FIRST])
+  })
+  test('has a new one in front of the others, and the same file once', async () => {
+    const { kept } = made(({ method }) => (method === 'POST' ? { status: 201, body: SECOND } : { status: 200, body: { files: [FIRST] } }))
+    await kept.read()
+    for (const name of ['letter.pdf', 'again.pdf']) {
+      kept.send('letter', file(name), () => {})
+      await settled()
+      expect(kept.getSnapshot().files).toEqual([SECOND, FIRST])
+    }
+  })
   test('that could not be read says so and can be read later', async () => {
     let isWell = false
     const { kept } = made(() => (isWell ? { status: 200, body: { files: [] } } : errorAnswer(503, 'unavailable')))

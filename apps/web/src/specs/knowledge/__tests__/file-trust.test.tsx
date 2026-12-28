@@ -9,7 +9,7 @@ import type { KnowledgeText, KnowledgeTextPart } from '@nexgile/platform-client/
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { BASIS_FILES, basisOf, SuggestionBasis } from '../../suggestions/SuggestionBasis'
 import { FileTrust, SourceTrust, TrustBadge, TrustForm, type FileTrustProps } from '../FileTrust'
-import { SearchHits } from '../KnowledgePanel'
+import { SearchHits } from '../SearchHits'
 import { KnowledgeTextView } from '../KnowledgeText'
 import { readingNoteKeys } from '../ReadingNotes'
 import { knowledgeProblem } from '../model'

@@ -7,6 +7,8 @@ import type { ConnectionMeaning, ConnectionNode, Connections, OpenConnectionNode
 import { Connections as ConnectionsSchema } from '@nexgile/platform-client'
 import { expect } from 'bun:test'
 import { guestRows } from '../../../../test/helpers/guests.ts'
+import { chunkMarkdown } from '../../../knowledge/chunker.ts'
+import { transcriptMarkdown, type SpokenLine } from '../../../knowledge/convert/transcript-text.ts'
 import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
@@ -146,6 +148,10 @@ export async function connectionsWorld(name: string, options: Parameters<typeof 
       if (o.only) await readByOnly(w.t.admin, { orgId: A, projectId, fileId: id, people: o.only.map((who) => who.userId) })
       return id
     },
+
+    /** The transcript of a meeting, as its `.vtt` file becomes text. */
+    meeting: (projectId: string, fileName: string, lines: readonly SpokenLine[], contentType = 'text/vtt'): Promise<string> =>
+      addKnowledgeFile(w.t.admin, { orgId: A, projectId, name: fileName, createdBy: P.owner.userId, contentType, chunks: chunkMarkdown(transcriptMarkdown(lines)).map((c) => ({ path: c.headingPath, text: c.text })) }),
 
     source: async (documentId: string, anchor: string, target: Record<string, unknown>, by = P.editor): Promise<{ id: string }> => ok(by, 'POST', `/documents/${documentId}/sources`, { anchor, target }),
 

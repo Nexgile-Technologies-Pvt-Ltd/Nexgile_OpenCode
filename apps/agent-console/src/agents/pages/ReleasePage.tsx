@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { mayGiveAccess, nameOf } from '../../identities/draft.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -68,6 +68,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
           <Missing release={release} />
           <NoAccess area={area} release={release} />
           <NoAccount release={release} />
+          <NotAsked area={area} release={release} />
           {mayChange && others.data && (
             <div className="flex flex-wrap gap-3">
               {!release.isActive && release.state !== 'revoked' && (
@@ -207,6 +208,32 @@ function NoAccount({ release }: { release: OneRelease }) {
   )
 }
 const ACCOUNT_IS = { none: 'agents.release.accounts.none', over: 'agents.release.accounts.over', taken_back: 'agents.release.accounts.taken_back' } as const
+
+/** What the area does not allow of its emails and of the people outside whom it asks. It works all the same: then people here are asked, by the usual email. */
+function NotAsked({ area, release: { missingAsks: missing } }: { area: AreaOfMe; release: OneRelease }) {
+  const { t, language } = useTexts()
+  if (missing === null) return null
+  const list = new Intl.ListFormat(language)
+  return (
+    <Notice title={t('agents.release.asks')}>
+      {missing.isOff ? (
+        <p>{t('agents.release.asks.off')}</p>
+      ) : (
+        <ul className="ms-4 list-disc break-words">
+          {missing.hasNoDomain && <li>{t('agents.release.asks.noDomain')}</li>}
+          {missing.domains.length > 0 && <li>{t('agents.release.asks.domains', { domains: list.format(missing.domains.map(visible)) })}</li>}
+          {missing.kinds.length > 0 && <li>{t('agents.release.asks.kinds', { kinds: list.format(missing.kinds.map((kind) => t(`outside.kind.${kind}`))) })}</li>}
+        </ul>
+      )}
+      <p>{t('agents.release.asks.more')}</p>
+      {!missing.isOff && maySee({ needs: 'outside_rules.allow_domain' }, area.roles) && (
+        <Link to={areaPath(area.id, 'outside')} className="font-medium underline underline-offset-2">
+          {t('agents.release.asks.go')}
+        </Link>
+      )}
+    </Notice>
+  )
+}
 
 /** Loaded when somebody asks for it: it can be long. */
 function Report({ area, release }: { area: string; release: string }) {

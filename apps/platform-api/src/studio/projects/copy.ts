@@ -18,7 +18,7 @@ import { copyUses } from '../texts/store.ts'
 export async function copyProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, from: { projectId: string; version: number }, { access, ...about }: { title: string; description: string; message: string; access?: StudioProjectAccessKind | undefined }): Promise<StudioProject> {
   const first = await openProject(tx, from.projectId)
   await knownVersion(tx, from.projectId, from.version)
-  const files = (await readFiles(tx, from.projectId, from.version)).map(({ path, content }) => ({ path, content }))
+  const files = (await readFiles(tx, from.projectId, from.version, null, { notes: true })).map(({ path, content }) => ({ path, content }))
   const writtenBy = await writersSinceRelease(tx, from.projectId, from.version)
   const copy = await createProject(env, tx, actor, { ...about, files }, { writtenBy, copiedFrom: from, access: first.access === 'people' ? 'people' : access })
   // a newer version in the app store is news for the copy too

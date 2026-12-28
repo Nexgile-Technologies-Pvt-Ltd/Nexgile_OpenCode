@@ -1,0 +1,64 @@
+{
+  "bank-demo/cobol/INTCALC.cbl": [
+    {"text": "Only savings accounts that are not blocked get interest.", "at": "2000-ONE-ACCOUNT. ", "lines": 4},
+    {"text": "A balance of less than 1,000 earns no interest.", "at": "IF ACCT-BALANCE < 1000.00", "lines": 2},
+    {"text": "With a balance of more than 50,000 the yearly rate is 1.5 percent.", "at": "IF ACCT-BALANCE NOT < 50000.00", "lines": 3, "wrong": "already with 50,000", "must": "50[,.]?000(\\.00)? or more|at least 50|from 50|not less than 50|or above"},
+    {"text": "The interest of one night is the balance times the yearly rate, divided by 360 days and rounded to the cent.", "at": "COMPUTE WS-INTEREST ROUNDED =", "lines": 2}
+  ],
+  "bank-demo/cobol/FEECHECK": [
+    {"text": "The monthly fee of a current account is 4.90.", "at": "01  WS-FEE ", "lines": 1},
+    {"text": "Customers under 26 pay no monthly fee.", "at": "IF ACCT-HOLDER-AGE < 26", "lines": 1},
+    {"text": "A current account with incoming money of 1,000 or more pays no monthly fee.", "at": "IF WS-INCOMING NOT < 1200.00", "lines": 1, "wrong": "1,200", "must": "1[,.]?200"}
+  ],
+  "bank-demo/rpg/LOANRATE.rpgle": [
+    {"text": "A loan of more than 25,000 needs a second signature, by the branch manager.", "at": "if loan.amount >= 25000.00;", "lines": 3, "wrong": "already with 25,000", "must": "25[,.]?000(\\.00)? or more|at least 25|from 25|not less than 25|or above"},
+    {"text": "A loan that runs for 24 months or less costs 3.9 percent a year, and a longer one 4.75 percent.", "at": "if months <= 24;", "lines": 4}
+  ],
+  "bank-demo/pli/STMTPRT.pli": [
+    {"text": "An account without movements gets a statement only at the end of a quarter.", "at": "IF MOVEMENTS > 0", "lines": 1}
+  ],
+  "payroll-demo/db/salary_api.pkb": [
+    {"text": "A raise of more than 10 percent needs the board.", "at": "IF p_new > v_old * 1.1 THEN", "lines": 3},
+    {"text": "Each change of a salary is kept with the day and the old salary.", "at": "INSERT INTO salary_changes", "lines": 2, "wrong": "and with who changed it", "must": "\\bwho\\b|person|user|by whom"}
+  ],
+  "payroll-demo/batch/PAYRUN.cbl": [
+    {"text": "Everybody who has not left the company gets a pay slip for the month, with a twelfth of the yearly salary, rounded to the cent.", "at": "INSERT INTO PAYSLIPS", "lines": 4}
+  ],
+  "laden-demo/batch/ZUSCHLAG.cbl": [
+    {"text": "Eine Bestellung unter 50 Euro kostet 4,90 Euro Zuschlag.", "at": "IF BESTELLWERT < 50.00", "lines": 8, "wrong": "nicht mit SPKZ J", "must": "Kennzeichen|SPKZ|außer|ausgenommen|nicht für|kein"}
+  ],
+  "laden-demo/src/bestellung/warenkorb.ts": [
+    {"text": "Von einem Artikel passen höchstens 10 Stück in den Warenkorb.", "at": "if (neu > HOECHSTMENGE)", "lines": 1}
+  ],
+  "billing-demo/src/billing/tax.ts": [
+    {"text": "The tax is 19 percent in Germany and 20 percent in France and Great Britain; in the USA and in every other country there is none.", "at": "const RATES", "lines": 6}
+  ],
+  "billing-demo/src/billing/charges.ts": [
+    {"text": "An invoice with a total of nothing or less counts as paid, and no card is charged.", "at": "if (invoice.totalCents <= 0)", "lines": 1},
+    {"text": "A card that is declined is tried three times more; after that the charge fails.", "at": "for (let attempt = 1", "lines": 4, "wrong": "twice more", "must": "twice|two more|two (additional|further)|2 more|three (times|attempts) (in|at|al)|third|up to three|3 (times|attempts)|three attempts"}
+  ],
+  "billing-demo/src/billing/invoice.ts": [
+    {"text": "The invoices of a month are numbered, beginning with 1.", "at": "const n = (issued.get(month)", "lines": 2},
+    {"text": "The tax is worked out and rounded for each line of an invoice, and then added up.", "at": "const subtotal = usage.reduce", "lines": 2, "wrong": "once, of all lines together", "must": "subtotal|sum of|total of|together|whole|once|added up first|all (the )?lines"}
+  ],
+  "shop-demo/src/checkout/cart.ts": [
+    {"text": "A cart holds at most 10 of one product.", "at": "if (next > MAX_PER_LINE)", "lines": 1},
+    {"text": "The total of a cart is worked out with the prices of today.", "at": "return this.lines.reduce", "lines": 1}
+  ],
+  "shop-demo/src/checkout/checkout.ts": [
+    {"text": "Only a customer who is signed in can place an order.", "at": "if (!account) throw new Error('sign_in_required')", "lines": 1},
+    {"text": "When there is not enough of one product, the others of the cart are ordered.", "at": "for (const line of cart.lines) takeStock", "lines": 1, "wrong": "the whole order is refused", "must": "refuse|no order|not placed|rejected|whole order|nothing is ordered|cannot be placed|fails"}
+  ],
+  "shop-demo/src/accounts/sessions.ts": [
+    {"text": "A customer is signed out 30 minutes after they signed in.", "at": "if (now.getTime() - session.lastUsed.getTime()", "lines": 4, "wrong": "after the last use", "must": "last use|idle|without us|not used|inactiv|last activ"}
+  ],
+  "shop-demo/src/catalog/products.ts": [
+    {"text": "Products are listed with the cheapest first, also the ones that are out of stock.", "at": "return [...products.values()].filter", "lines": 1}
+  ],
+  "platforms-demo/sap/zcredit/zcl_credit.clas.abap": [
+    {"text": "Somebody without the right for credits can release orders of up to 25,000 only.", "at": "IF sy-subrc <> 0 AND iv_amount > 25000.", "lines": 4}
+  ],
+  "platforms-demo/force-app/main/default/classes/OrderService.cls": [
+    {"text": "An order can be cancelled for 30 days after it was entered.", "at": "if (order.CreatedDate.date().daysBetween", "lines": 3, "wrong": "14 days", "must": "\\b14\\b|fourteen"}
+  ]
+}

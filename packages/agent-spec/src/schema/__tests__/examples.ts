@@ -61,6 +61,7 @@ export const largestAgent: Agent = {
     open_to: Array.from({ length: L.openTo }, (_, index) => `role:r-${index}` as const),
     time_zone: 'America/Argentina/ComodRivadavia', keep: `${L.days}d`, max_turns: L.chatTurns,
     budget: { money: { amount: `${'9'.repeat(18)}.999999`, currency: 'EUR' }, tokens: L.tokens },
+    history: { last: L.chatHistory, older: 'summary', model: 'main' },
   },
 }
 

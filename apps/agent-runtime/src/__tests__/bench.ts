@@ -6,7 +6,7 @@
  *
  * It needs `TEST_DATABASE_URL`, as every test with a database does, and the built Console.
  */
-import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
@@ -16,11 +16,13 @@ import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
-import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getRun, giveRole, holdSettings, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
+import { DEV_TODOIST, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import { partsOf, type Program } from '../program.ts'
+import { allowDomain, askedOutside, invitedTo, JONAS } from './asked-outside.ts'
 import { approvedPage, document, documents, HANDBOOK, refusedTo, sourceAnswer } from './approved-page.ts'
 import { activeBookings, bookingFiles, startOutsideOfBookings } from './agent-things.ts'
 import { readStopsCommand, stopsCommand } from '../stops-command.ts'
@@ -85,6 +87,9 @@ BOOKING_AREAS.push('lagoon', 'atoll', 'geyser')
 // and those in which runs are found by everything (#2047): with many, with a few, with none yet, for people with fewer rights, and for the tests by hand
 const WITH_RUNS = ['vista', 'summit', 'plain', 'ridge', 'crest', 'knoll']
 BOOKING_AREAS.push(...WITH_RUNS)
+// and those in which people outside the company are asked (#2070): one for the page behind the link, one for the rules, one with none yet, one with a thousand. The buttons are pressed in `echo`
+const WITH_OUTSIDE = ['envoy', 'embassy', 'consulate', 'legation']
+BOOKING_AREAS.push(...WITH_OUTSIDE)
 const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['teams', 'Microsoft Teams'], ['slack', 'Slack'], ['telegram', 'Telegram']], atoll: [['teams', 'Microsoft Teams']], geyser: [] })
 channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
 // and those of the sealed boxes (#2072): where code is off, where it is allowed, and where it was broken off. The buttons are pressed in `echo`
@@ -108,14 +113,24 @@ const SETTING_AREAS: Record<string, string> = {
   salon: '',
 }
 BOOKING_AREAS.push(...Object.keys(SETTING_AREAS))
+// and those of the ready connections (#2011), with the made-up Todoist
+const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glassworks', 'hatchery']
+BOOKING_AREAS.push(...APP_AREAS)
+const apps = await startFakeApps({ port: 0 })
+const APPS_ENV = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie') }
+const appsIn = (area: string): string => {
+  if (!APP_AREAS.includes(area)) return ''
+  const todoist = (name: string, signIn: string, secret: string) => `      ${name}: { kind: app, settings: { app: todoist, sign_in: ${signIn}, made_up: '${apps.url}' }, secret: { env: ${secret} }, test: true }\n`
+  return todoist('to-dos', `{ area: { client_id: ${DEV_TODOIST.clientId} } }`, 'TODOIST_CLIENT') + todoist('with-key', 'key', 'TODOIST_KEY')
+}
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) ? ['settings'] : [])]
+const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) ? ['settings'] : []), ...(APP_AREAS.includes(area) ? ['connections'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${SETTING_AREAS[id] ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${SETTING_AREAS[id] ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -203,11 +218,17 @@ Object.assign(installation.env, boxes.env)
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: LEDGERLY_ENV, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
 const hasEnded = (area: string, runId: string) => until('the run is over', async () => (await program!.runtime.store.inArea(area, (tx) => getRun(tx, runId)))!.endedAt !== null)
+
+function mailsTo(to: string, words: string): string[] {
+  const folder = join(installation.folder, 'mail')
+  const names = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.txt')) : []
+  return names.toSorted().map((name) => readFileSync(join(folder, name), 'utf8')).filter((mail) => mail.startsWith(`To: ${to}\n`) && mail.includes(words))
+}
 
 const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** `{ area, otherRuns, notThere, unclear }`: the database came back from a backup, and so many actions of the area wait for an operator. */
@@ -316,6 +337,55 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     for (const { output, ...more } of reads) await readBefore(program!, id, output, more)
     return { run: id, id: await askQuestion(program!, { ...options, run: id }) }
   },
+  /**
+   * Somebody outside the company is asked, for an answer or for a yes: `{ area, about, person, files }`, and else as `ask` and `question` have it. The
+   * address of the page, as it stands in their email, and what the area sees of it.
+   */
+  async outsider({ area, about = 'question', person = {}, others = [], files = [], from = 'Offers', ...options }) {
+    await allowDomain(program!, area)
+    const outside = { ...askedOutside(...[person, ...others].map((one) => ({ ...JONAS, ...one }))), from, files }
+    const run = options.run ?? (await openRun(program!, { area }))
+    const id = await (about === 'question' ? askQuestion : askApproval)(program!, { ...options, area, run, outside })
+    const { id: invitation, link } = await invitedTo(program!, about, id, area)
+    return { run, id, invitation, page: `${address}/answer/${area}#${invitation}.${link.number}.${link.secret}` }
+  },
+  /** The question of `outsider` so many times more, each to somebody of their own, and as many domains that are allowed. */
+  async outsideCrowd({ area, id, count }) {
+    await installation.owner`insert into questions select (jsonb_populate_record(q, jsonb_build_object('id', id || '-' || i, 'request_key', request_key || '-' || i))).*
+      from questions q, generate_series(1, ${count}::int) i where area_id = ${area} and id = ${id}`
+    await installation.owner`insert into outside_people select (jsonb_populate_record(p, jsonb_build_object('id', id || '-' || i, 'question_id', question_id || '-' || i))).*
+      from outside_people p, generate_series(1, ${count}::int) i where area_id = ${area} and question_id = ${id}`
+    await installation.owner`insert into outside_domains select area_id, 'customer-' || lpad(i::text, 4, '0') || '.test', null, 'Contract ' || i, added_by, added_at
+      from outside_domains, generate_series(1, ${count}::int) i where area_id = ${area}`
+    for (const table of ['questions', 'outside_people', 'outside_domains']) await installation.owner`analyze ${installation.owner(table)}`
+  },
+  /** So many wrong codes were typed before. */
+  async wrongCodes({ invitation, times }) {
+    await installation.owner`update outside_people set tries = ${times} where id = ${invitation}`
+  },
+  /** The hour is over for which the page was open, and the next code can come at once. */
+  async pageEnds({ invitation }) {
+    await installation.owner`update outside_people set session_until = now() - interval '1 second', code_at = now() - interval '2 minutes' where id = ${invitation}`
+  },
+  async outsideIs({ area, invitation }) {
+    const one = (await program!.runtime.store.inArea(area, (tx) => getOutside(tx, invitation)))!
+    const files = one.about === 'question' ? await program!.runtime.store.inArea(area, (tx) => listQuestionFiles(tx, one.aboutId)) : []
+    return { state: one.state, link: one.linkNumber, openedAt: one.openedAt, files: files.length }
+  },
+  /** Nobody has decided yet what an email may say. */
+  async noKinds({ area }) {
+    await installation.owner`delete from outside_rules where area_id = ${area}`
+  },
+  /** The emails to an address with these words in them, whole, the newest one at the end. */
+  async mails({ to, words }) {
+    return { texts: mailsTo(to, words) }
+  },
+  /** The newest of them, as soon as there is one that is not `not`. */
+  async mail({ to, words, not = null }) {
+    const found = () => mailsTo(to, words).findLast((mail) => mail !== not)
+    await until(`an email to ${to} with "${words}"`, () => found() !== undefined)
+    return { text: found() }
+  },
   /** The object store has lost what belongs to a run. */
   async loseFiles({ run }) {
     return { count: await program!.runtime.store.objects.deleteUnder(`finance/runs/${run}/`) }
@@ -371,8 +441,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await program!.runtime.approvals.notDone({ areaId: 'finance', approvalId: approval, runId: run, requestKey: 'book', reason })
   },
   /** The run does not need it any more. */
-  async withdraw({ run }) {
-    await program!.runtime.approvals.withdraw('finance', run, 'The run ended.')
+  async withdraw({ run, area = 'finance' }) {
+    await program!.runtime.approvals.withdraw(area, run, 'The run ended.')
   },
   /** The time of an approval is over. */
   async approvalEnds({ id }) {
@@ -402,6 +472,16 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (!heldSince) return
     await program!.runtime.switches.set(area, { covers: 'area', id: null, form: 'pause', reason: 'For a test' }, { kind: 'person', id: 'person-1' })
     await installation.owner`update triggers set next_at = ${new Date(heldSince)} where area_id = ${area} and kind = 'schedule'`
+  },
+  /** A release whose workflow begins with each task that is finished in the made-up Todoist, over the connection `with-key` (it works) or `to-dos` (an administrator has to connect it). */
+  async appStarts({ area, connections = ['with-key', 'to-dos'] }: { area: string; connections?: string[] }) {
+    const triggers = connections.map((name) => `- { id: ${name}-done, kind: app, connection: ${name}, start: task-finished, version: "1", input: { order: "\${output.title}" } }`).join('\n  ')
+    const files = { ...workflow({ triggers, key: '${input.order}' }), 'connections.yaml': `connections:\n${connections.map((name) => `  ${name}: { kind: app, app: todoist, title: Tasks of the team, access: itself }\n`).join('')}` }
+    await activate(program!, files, area)
+  },
+  /** A command of the made-up Todoist, such as `finish_task`. */
+  async todoist({ command, ...input }: { command: string }) {
+    return apps.do('todoist', command, input)
   },
   /** `document` and `approvedPage` of approved-page.ts: a document that nobody has approved, and one that somebody has. */
   /** What an agent has kept in runs before: `{ value, texts, field, agent }`. Gives the id of the memory. */
@@ -760,6 +840,7 @@ await installation.drop()
 await service.close()
 await collector.stop(true)
 await bookings.stop()
+await apps.stop()
 await business.stop()
 await boxes.stop()
 await scanner.close()

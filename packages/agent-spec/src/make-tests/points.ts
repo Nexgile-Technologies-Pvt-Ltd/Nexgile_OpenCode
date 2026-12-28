@@ -349,6 +349,8 @@ function exampleText(schema: TextData, at: string): string {
     case 'time': return '09:30'
     case 'email': return 'person@example.test'
     case 'uri': return 'https://example.test/'
+    case 'sql': return schema.database === 'oracle' ? 'select 1 from dual' : 'select 1'
+    case 'openapi': return '{"openapi":"3.1.0","info":{"title":"Example","version":"1"},"paths":{}}'
     default: {
       const count = characterCount(SOME_TEXT)
       const [least, most] = [schema.minLength ?? 0, schema.maxLength ?? Infinity]

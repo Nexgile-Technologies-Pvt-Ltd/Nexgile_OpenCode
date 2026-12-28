@@ -210,6 +210,7 @@ All of them are under `/api/v1/orgs/:orgId/studio/projects` and need a session. 
 | `GET /:projectId/versions/:version/files` | the names, sizes and SHA-256 of its files |
 | `GET /:projectId/versions/:version/file?path=` | one file |
 | `GET /:projectId/versions/:version/package` | all files with their content |
+| `GET /:projectId/versions/:version/download?as=zip` | the version as [one file](package-as-file.md), a `zip` or a `tar.gz` (switch `studio.gaps.flw`) |
 | `POST /:projectId/versions/:version/restore` | a new version with the files of this one; `base` is the newest version that the person saw |
 | `GET /:projectId/compare?from=&to=` | what is different between two versions |
 
@@ -272,6 +273,8 @@ an organisation is deleted, the step `studio.org` empties its Studio in the same
 The audit log has a row for each of these changes, with numbers only: never a title, a path or a text of the package.
 
 ## Taking everything along
+
+One project goes along as [a file](package-as-file.md).
 
 An Owner or an Admin makes a zip file of the whole organisation under **Settings → Data → Export data**. All of Studio is in it, as one
 file for each table with one row a line (`tables/studio_….jsonl`), and nothing else is needed to go on without Studio:

@@ -199,10 +199,13 @@ export const RecordActionCallSchema = z
     if (value.change === 'create' && value.record !== undefined) ctx.addIssue({ code: 'custom', message: 'A new record has no id yet. Take "record" out.', path: ['record'] })
   })
 
+/** Which version of something in the catalogue of ready connections. A number would lose what "1" and "1.0" are. */
+export const AppVersionSchema = z.string({ error: 'Write the version in quotes: "1".' }).regex(/^[1-9][0-9]{0,3}$/, { error: 'A version is a whole number in quotes: "1".' })
+
 /** What a ready connection does (`kind: app`). Its catalogue knows the request, the right that it needs, and what comes back. */
 const appCall = {
   action: IdSchema.describe('What the ready connection does, by its id in the catalogue: "find-tasks".'),
-  version: z.string({ error: 'Write the version in quotes: "1".' }).regex(/^[1-9][0-9]{0,3}$/, { error: 'A version is a whole number in quotes: "1".' }).describe('The version of it with which the package was tested, in quotes. A newer one can ask for something else.'),
+  version: AppVersionSchema.describe('The version of it with which the package was tested, in quotes. A newer one can ask for something else.'),
   values: z
     .record(FieldNameSchema, JsonSchema)
     .describe('What it gets, where the input has no field of the same name: a fixed value, or "${input.orderId}". A field of the input that has the same name goes in by itself.')

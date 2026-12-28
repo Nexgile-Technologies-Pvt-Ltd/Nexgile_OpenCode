@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id } from './common.ts'
 import { STUDIO_DOCUMENT_TYPES, StudioDocumentQuery } from './studio-assistant.ts'
+import { studioWrite } from './studio-rights.ts'
 
 export const STUDIO_DOCUMENT_LIMITS = {
   fileBytes: 20 * 1024 * 1024,
@@ -39,7 +40,7 @@ export type StudioReadDocument = z.infer<typeof StudioReadDocument>
 
 export const STUDIO_DOCUMENT_ROUTES = {
   'studio.documents.read': defineRoute({
-    id: 'studio.documents.read', auth: 'session', scope: 'org', method: 'POST', path: '/api/v1/orgs/:orgId/studio/projects/:projectId/documents/read',
+    id: 'studio.documents.read', ...studioWrite, method: 'POST', path: '/api/v1/orgs/:orgId/studio/projects/:projectId/documents/read',
     params: z.strictObject({ orgId: Id, projectId: Id }), query: StudioDocumentQuery, response: StudioReadDocument,
     idempotency: { refuse: 'nothing is kept: the same file gives the same text again' }, maxBodyBytes: STUDIO_DOCUMENT_LIMITS.fileBytes,
     rawBody: { contentTypes: Object.values(STUDIO_DOCUMENT_TYPES), timeoutSeconds: 100 },

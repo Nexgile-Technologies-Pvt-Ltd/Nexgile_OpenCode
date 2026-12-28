@@ -67,6 +67,8 @@ export const ConnectionFact = z.discriminatedUnion('code', [
   z.strictObject({ code: z.literal('lines'), from: z.number().int().min(1), to: z.number().int().min(1).nullable() }),
   /** Who said it, and when. */
   z.strictObject({ code: z.literal('said'), name: z.string().max(200).nullable(), at: Timestamp }),
+  /** In a recorded meeting: so many seconds after its beginning. */
+  z.strictObject({ code: z.literal('minute'), second: z.number().int().min(0) }),
   /** The project's own name of a status. */
   z.strictObject({ code: z.literal('status'), name: z.string().max(40) }),
 ])
@@ -103,7 +105,7 @@ export const ConnectionNode = z.union([
     /**
      * A proof (`PROOF_STATES`) for a requirement, a criterion and a test; the status of a work item, a theme, a feedback item
      * and a pull request; `open`, `approved`, `empty` (nothing is written yet) or `retired` for a document, `open` or `finished` for a
-     * spec; `ok`, `unchecked`, `changed` or `gone` for code; `here`, `deleted`, `removed` or `not_in_project` for a knowledge file.
+     * spec; `ok`, `unchecked`, `changed` or `gone` for code; `here`, `withdrawn`, `deleted`, `removed` or `not_in_project` for a knowledge file.
      */
     state: z.string().max(40).nullable(),
     fact: ConnectionFact.nullable(),
@@ -115,16 +117,28 @@ export const ConnectionNode = z.union([
 export type ConnectionNode = z.infer<typeof ConnectionNode>
 export type OpenConnectionNode = Exclude<ConnectionNode, { hidden: true }>
 
+/** Words of a knowledge file. In the text of a recorded meeting they have a minute, and somebody who says them. */
+export const ConnectionWords = z.strictObject({
+  /** The sentence in the file's text, as the `passage` of the file's page and of `specs.knowledge.text` names it. */
+  passage: Id,
+  quote: z.string().max(1000),
+  /** Null: nobody knows who. Only with `second`. */
+  speaker: z.string().max(200).nullable().optional(),
+  /** So many seconds after the beginning of the meeting. */
+  second: z.number().int().min(0).optional(),
+})
+export type ConnectionWords = z.infer<typeof ConnectionWords>
+
 export const ConnectionEdge = z.strictObject({
   from: Ref,
   to: Ref,
   meaning: z.enum(CONNECTION_MEANINGS),
   /** Which places of a whole document it is about, in the order they were found; left out where the thing itself is the place. */
   places: z.array(z.string().max(200)).max(CONNECTION_PLACES_MAX).optional(),
-  /** The words it rests on. */
+  /** The words it rests on; the first of `words`, where it has them. */
   quote: z.string().max(1000).optional(),
-  /** Of words in a knowledge file: the sentence in its text, as the `passage` of the file's page and of `specs.knowledge.text` names it. */
-  passage: Id.optional(),
+  /** Every sentence of the knowledge file that it rests on, a meeting's in the order they were said. */
+  words: z.array(ConnectionWords).min(1).max(CONNECTION_PLACES_MAX).optional(),
 })
 export type ConnectionEdge = z.infer<typeof ConnectionEdge>
 

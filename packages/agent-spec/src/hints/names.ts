@@ -93,6 +93,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'team.helpers.*.agent') return things(here, 'agents').filter(({ name }) => name !== here.id)
       return where === 'team.helpers.*.hands_over.*' ? things(here, 'objects') : null
     case 'workflows': {
+      if (where === 'triggers.*.connection') return connections(here, 'app')
       if (!/(?:^|\.)steps\.\*\.[a-z_]+(?:\.\*)?$/.test(where)) return null
       if (path.at(-2) === 'after') {
         const own = at(file, path.slice(0, -2))
@@ -146,6 +147,9 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
     case 'judges':
       if (where === 'model') return models(here)
       return where === 'check.tool' || where === 'check.tools.*' ? usable(here) : null
+    case 'notes':
+      if (where === 'at.workflow') return things(here, 'workflows')
+      return where === 'at.step' ? stepsOf(here.value('workflows', textAt(file, ['at', 'workflow']))).flatMap(named) : null
     default: return null
   }
 }

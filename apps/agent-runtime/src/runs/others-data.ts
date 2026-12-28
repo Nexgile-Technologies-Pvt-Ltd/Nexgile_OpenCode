@@ -71,6 +71,10 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     // whoever is asked reads the question in the inbox
     case 'question.asked':
     case 'question.answered':
+    // who outside was asked can stand in what was said, and the words of the email and of the page are written from it
+    case 'outside.asked':
+    case 'outside.sent':
+    case 'outside.answered':
     case 'file.given':
     case 'helper.asked':
     case 'code.asked':
@@ -89,7 +93,10 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'approval.asked':
     case 'approval.said':
     case 'approval.decided':
+    case 'outside.opened':
+    case 'outside.ended':
     case 'content.checked':
+    case 'conversation.heard':
     case 'run.stopped':
     case 'run.continued':
       return false

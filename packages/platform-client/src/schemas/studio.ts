@@ -11,6 +11,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id } from './common.ts'
+import { studioRead } from './studio-rights.ts'
 
 /** What a person may do in Studio, sorted. Owners and Admins all of it; Editors create, view and edit; Viewers view. */
 export const STUDIO_ACTIONS = [
@@ -55,7 +56,6 @@ export const STUDIO_ROUTES = {
     path: '/api/v1/orgs/:orgId/studio',
     params: z.strictObject({ orgId: Id }),
     response: StudioHome,
-    auth: 'session',
-    scope: 'org',
+    ...studioRead,
   }),
 } as const

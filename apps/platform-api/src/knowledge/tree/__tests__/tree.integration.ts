@@ -62,7 +62,7 @@ describe('the normal way', () => {
     expect(await t.names(research)).toEqual(['Interview 2', 'Interview 10.md'])
     const top = await t.level('vic')
     expect(KnowledgeTreeLevel.parse(top).items.find((i) => i.folderId === research)).toEqual({
-      kind: 'page', fileId: page.file.id, folderId: research, documentId: page.documentId, name: 'Research', contentType: page.file.contentType, status: 'processing', below: 2, connected: false,
+      kind: 'page', fileId: page.file.id, folderId: research, documentId: page.documentId, name: 'Research', contentType: page.file.contentType, status: 'processing', needs: null, below: 2, connected: false,
     })
 
     const moved = await t.move(at(page.file.id), inside(archive))

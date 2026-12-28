@@ -94,8 +94,20 @@ const fieldList = (value: Json | undefined, say: Speaker): string => {
 export const who: Phrase = (value, say) => {
   if (!has(value)) return say.t('studio.changes.value.nobody')
   const text = raw(value)
+  if (text === 'outside') return say.t('studio.changes.value.somebodyOutside')
   if (text.startsWith('role:')) return say.t('studio.changes.value.role', { name: text.slice(5) })
   return text.startsWith('person:') ? text.slice(7) : text
+}
+/** One person outside the company: the address, with the name for the greeting. */
+export const outsidePerson: Phrase = (value, say) => {
+  const { email, name } = fieldsOf(value)
+  return has(name) ? say.t('studio.changes.value.outsidePerson', { name: any(name, say), email: any(email, say) }) : any(email, say)
+}
+export const outside: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).people).map((one) => outsidePerson(one, say))) || MISSING
+/** The subject of an email in the first of its languages. */
+export const mail: Phrase = (value, say) => {
+  const texts = fieldsOf(fieldsOf(value).texts)
+  return any(fieldsOf(texts.en ?? texts.de).subject, say)
 }
 /** `action:book-refund` is "the action book-refund, which can change something". */
 export const named: Phrase = (value, say) => {
@@ -122,6 +134,11 @@ export const prompt: Phrase = (value, say) => {
 export const chat: Phrase = (value, say) => {
   const { open_to: people, budget } = fieldsOf(value)
   return say.t('studio.changes.value.chat', { who: formatList(itemsOf(people).map((one) => who(one, say))) || MISSING, money: money(fieldsOf(budget).money, say) })
+}
+/** What an agent hears of what was said before in a conversation. */
+export const history: Phrase = (value, say) => {
+  const { last = 8, older = 'summary' } = fieldsOf(value)
+  return say.t('studio.changes.value.history', { last: count('messages')(last, say), older: word('older')(older, say) })
 }
 /** The question that an agent is asked from time to time. */
 export const question: Phrase = (value) => raw(fieldsOf(value).question)

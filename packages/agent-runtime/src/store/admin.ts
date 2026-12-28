@@ -309,6 +309,13 @@ export async function areasWithStarts(tx: AdminTx, now: Date): Promise<string[]>
     order by a.id`).map((row) => row.id)
 }
 
+/** Whose time to ask has come, in all areas that are open. Those that wait longest come first. */
+export async function dueAppStarts(tx: AdminTx, now: Date, limit: number): Promise<Array<{ areaId: string; triggerId: string }>> {
+  return all(await sqlOf(tx)<{ areaId: string; triggerId: string }>`
+    select s.area_id as "areaId", s.trigger_id as "triggerId" from app_starts s join areas a on a.id = s.area_id
+    where s.next_at <= ${now} and a.closed_at is null order by s.next_at, s.area_id, s.trigger_id limit ${limit}`)
+}
+
 /**
  * Who hears of new events from now on (CNS-5). One that was there goes on where it stood; what was noted for one that is left out is
  * deleted. Gives the salt of each, and since when it is there.
@@ -668,6 +675,14 @@ export async function endChannelWork(tx: AdminTx, at: Date): Promise<number> {
   const messages = await sql`update channel_messages set state = 'ended', result = 'restored', content = null, key_id = null, next_at = null, ended_at = ${at} where state in ('waits', 'sending') returning 1 as ok`
   await sql`update channel_offers set ended_at = ${at} where ended_at is null`
   return events.length + messages.length
+}
+
+/**
+ * What people outside have open in a browser is closed, and no code of that time counts: a link that somebody took back since the backup would
+ * be good again. Whoever has a link asks for a new code.
+ */
+export async function closeOutsidePages(tx: AdminTx): Promise<number> {
+  return (await sqlOf(tx)`update outside_people set code_hash = null, session_hash = null, session_until = null where code_hash is not null or session_hash is not null returning 1 as ok`).length
 }
 
 /**
