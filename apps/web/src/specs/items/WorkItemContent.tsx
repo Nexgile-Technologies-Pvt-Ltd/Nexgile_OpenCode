@@ -1,0 +1,478 @@
+/**
+ * A work item with everything a person can do with it. It does not know where it stands: what is around it gets its parts and puts
+ * them into a page (`WorkItemPage`) or into the sheet beside a list. How an item is drawn is in `WorkItemView`.
+ *
+ * - Each save sends the `version` that was read. A `version_conflict` keeps the person's change and offers "Reload and
+ *   apply my change again" (the change sent again on top of the item as it is now); any other failure keeps the edit,
+ *   with Retry.
+ * - The item is read again when SPC-02's project event stream says something changed (`work_item.changed`),
+ *   and every 10 s while the tab is visible and a linked pull request is open, a draft or not read yet (checks and
+ *   reviews change a link without an activity event).
+ * - Run in cloud (HND-02): the button (`RunInCloudButton`; **View run** while a run is
+ *   active), its dialog (`RunInCloudDialog`, also opened by `?runInCloud=1`: the way back from a new workspace) and the run panel above the fields (`CloudRunPanel`), read again with the item.
+ * - Attachments (SPC-17): `ItemAttachments.tsx`, after the links; then "Mentioned in" (DOC-4): the documents whose
+ *   text mentions the item.
+ * - Context (WI-3): `ItemContext.tsx`, before the links: documents (and headings), knowledge files, feedback and
+ *   themes of the project; read again with the item's history when the project's events say something changed.
+ * - Agent chats (AGT-6): `ItemSharedChats.tsx`, after "Mentioned in": the chats their owners shared on the item,
+ *   read-only. **Start agent chat** beside **Work on this** opens the agent drawer on a new chat about the item.
+ * - **Urgent fix** (IMP-5, `urgent/RecordUrgentFix.tsx`): records that the item went live before its spec.
+ */
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { SecondaryButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { usePagedList } from '../../settings/components/use-paged-list'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useSession } from '../../shell/session'
+import { useFlag } from '../../shell/flags'
+import { ShellLink } from '../components/parts'
+import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
+import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { seesLess } from '../permissions'
+import { connectAgentPath, specPath, workItemPath } from '../paths'
+import { RunInCloudButton } from './RunInCloudButton'
+import { readOpenWaits } from './done-waits'
+import { useConfirmDone } from './DoneWaitsDialog'
+import { RunInCloudDialog } from './RunInCloudDialog'
+import { activeRunOf, runButtonState, runInCloudRequest, RUN_IN_CLOUD_PARAM, CREATED_WORKSPACE_PARAM } from './cloud-run-model'
+import { CloudRunPanelView, RunStartedNotice, useCloudRuns } from './CloudRunPanel'
+import { ItemRequests } from '../requests/ItemRequests'
+import { UrgentFixButton } from '../urgent/RecordUrgentFix'
+import { workItemProblem, type WorkItemProblem } from './errors'
+import { ItemAttachments } from './ItemAttachments'
+import { MentionedIn } from '../design-docs/MentionedIn'
+import { ItemContext } from './ItemContext'
+import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
+import { useProjectPeople } from '../project-people'
+import { ItemSharedChats } from './ItemSharedChats'
+import { forgetRecentHref, useRecordOpened } from '../home/recent'
+import { MakeTicket } from './MakeTicket'
+import { useProjectStatuses } from './use-statuses'
+import { usePhases } from '../views/use-phases'
+import { serverNow } from '../../server-clock'
+import { itemRights, reapply, runWords, type ItemChange } from './model'
+import { WorkItemView } from './WorkItemView'
+
+/** How often an open item page reads the item again while a linked pull request is open (SPC-12). */
+export const PR_FOLLOW_MS = 10_000
+
+interface ItemState {
+  status: 'loading' | 'ready' | 'notFound' | 'error'
+  item: WorkItemDetail | null
+  error: unknown
+}
+
+/** What stands around an item gets this, and puts it where it belongs: a page (`WorkItemPage`) or a sheet beside a list. */
+export interface ItemParts {
+  /** Null until it is read. */
+  item: WorkItemDetail | null
+  /** 'missing': it does not exist, or this person may not see it. */
+  is: 'loading' | 'ready' | 'missing' | { problem: WorkItemProblem; onRetry(): void }
+  /** What can be done with the item as a whole: Work on this, Start agent chat, Urgent fix, Run in cloud. */
+  buttons: ReactNode
+  /** Its runs, its fields, its text and all that belongs to it. */
+  body: ReactNode
+}
+
+export interface WorkItemContentProps {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  itemKey: string
+  client: SpecsClient
+  /** It was deleted for good. */
+  onDeleted(): void
+  children(parts: ItemParts): ReactNode
+}
+
+/** An item and everything a person can do with it: reads, saves with the version, and the conflict's "apply again". */
+export function WorkItemContent({ org, project, itemKey, client, onDeleted, children }: WorkItemContentProps) {
+  const { t, i18n } = useTranslation()
+  const { session } = useSession()
+  const [state, setState] = useState<ItemState>({ status: 'loading', item: null, error: null })
+  const [saving, setSaving] = useState(false)
+  const turns = useSaveTurns<ItemChange, WorkItemProblem>([['status', 'statusId', 'blockedReason']])
+  const [problem, setProblem] = useState<WorkItemProblem | null>(null)
+  /** What failed and sets no field, such as a link: Retry does it again. */
+  const [failed, setFailed] = useState<(() => Promise<unknown>) | null>(null)
+  /** What the change that failed asked to be told once it is stored. */
+  const [told, setTold] = useState<(() => void) | null>(null)
+  const [drawn, drawAnew] = useDrawnAnew('[data-item-field="title"]')
+  const params = { orgId: org.orgId, key: itemKey }
+  const [events, eventList] = usePagedList<WorkItemEvent>(`work-item-events:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.events', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
+  const [comments, commentList] = usePagedList<WorkItemComment>(`work-item-comments:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.comments', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
+  const { people, assignees } = useProjectPeople(client, org.orgId, project)
+  const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  // SGN-7: the code, tickets, urgent fixes and other projects are for people with a role on the whole project
+  const part = seesLess(project)
+  const cloudRuns = useCloudRuns(client, org.orgId, itemKey, !part)
+  // the dialog: open with the workspace to prefer (one just created for it), from the address once
+  const [runDialog, setRunDialog] = useState<{ preferWorkspaceId: string | null } | null>(() => {
+    if (typeof window === 'undefined') return null
+    const request = runInCloudRequest(window.location.search)
+    return request.open ? { preferWorkspaceId: request.workspaceId } : null
+  })
+  /** The run this page just started: its notice shows until the run is past starting. */
+  const [started, setStarted] = useState<string | null>(null)
+  const runButton = useRef<HTMLButtonElement>(null)
+  const runPanel = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    // the address's request is taken once: a reload does not open the dialog again
+    if (typeof window === 'undefined') return
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has(RUN_IN_CLOUD_PARAM) && !url.searchParams.has(CREATED_WORKSPACE_PARAM)) return
+    url.searchParams.delete(RUN_IN_CLOUD_PARAM)
+    url.searchParams.delete(CREATED_WORKSPACE_PARAM)
+    window.history.replaceState(window.history.state, '', url.toString())
+  }, [])
+
+  const load = useCallback(async () => {
+    try {
+      const item = await client.call('specs.workItems.get', { params: { orgId: org.orgId, key: itemKey } })
+      setState({ status: 'ready', item, error: null })
+      return item
+    } catch (error) {
+      const p = workItemProblem(error)
+      setState(s => ({ status: p.gone || p.notAllowed ? 'notFound' : s.item ? 'ready' : 'error', item: s.item, error }))
+      return null
+    }
+  }, [client, itemKey, org.orgId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  // WI-3: the Context section reads its links again when this changes
+  const [contextTick, setContextTick] = useState(0)
+  // WI-4: the project's statuses (read again with everything else: a rename shows at once)
+  const [statuses, reloadStatuses] = useProjectStatuses(client, org.orgId, project.id)
+  const [phases] = usePhases(client, org.orgId, project.id)
+  const refreshAll = () => {
+    reloadStatuses()
+    void load()
+    setContextTick(n => n + 1)
+    void eventList.refresh()
+    void commentList.refresh()
+    void cloudRuns.reload()
+  }
+  useProjectEvents(org.orgId, project.id, refreshAll)
+  // checks and reviews of a linked pull request change it without an activity event: read again while one is open
+  const following = state.item?.links.some(l => l.kind === 'pull_request' && (l.ref.state === null || l.ref.state === 'open' || l.ref.state === 'draft')) ?? false
+  useEffect(() => {
+    if (!following) return
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') void load()
+    }, PR_FOLLOW_MS)
+    return () => clearInterval(timer)
+  }, [following, load])
+
+  /** Each `op` in its turn. `change`: the fields that it sets, kept (`turns.unstored`) when they are not stored. */
+  const run = async (op: () => Promise<WorkItemDetail | unknown>, change: { fields: ItemChange; version: number } | null = null, saved: (() => void) | null = null) => {
+    if (!turns.busy && !turns.unstored) setProblem(null)
+    setSaving(true)
+    await turns.take(async () => {
+      try {
+        const out = await op()
+        if (out && typeof out === 'object' && 'key' in out && 'version' in out) {
+          // IMP-10: a change's answer does not name the finding; the read did
+          setState(s => ({ status: 'ready', item: { ...(s.item?.securityFinding ? { securityFinding: s.item.securityFinding } : {}), ...(out as WorkItemDetail) }, error: null }))
+        }
+        if (change) turns.settled(change.fields)
+        if (!turns.failed && !turns.unstored) nothingFailed()
+        else if (!turns.failed) {
+          setProblem(toAnswer(turns.reasons))
+          setFailed(null)
+        }
+        saved?.()
+        void eventList.refresh()
+        return true
+      } catch (error) {
+        const refused = workItemProblem(error)
+        const isSecond = turns.failed || turns.unstored !== null
+        // a conflict before it is still to be answered, and its answer sends this one too
+        setProblem(before => (change && isSecond && before?.conflict ? before : refused))
+        // what somebody else wrote is shown beside the person's own words, before they decide
+        if (refused.conflict) void load()
+        if (change) {
+          turns.refused(change.fields, change.version, refused)
+          setTold((before: (() => void) | null) => (isSecond && before && before !== saved ? () => { before(); saved?.() } : saved))
+        } else setFailed((before: (() => Promise<unknown>) | null) => (isSecond && before ? async () => { await before(); return op() } : op))
+        return false
+      }
+    })
+    if (!turns.busy) setSaving(false)
+  }
+  const nothingFailed = () => {
+    setProblem(null)
+    setFailed(null)
+    setTold(null)
+  }
+  const send = (fields: ItemChange, version: number, saved: (() => void) | null = null) =>
+    run(async () => {
+      const named = turns.version(version)
+      const stored = await client.call('specs.workItems.update', { params, body: { ...fields, version: named } })
+      turns.stored(named, stored.version)
+      return stored
+    }, { fields, version }, saved)
+
+  const item = state.item
+  const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
+  const [deleting, setDeleting] = useState(false)
+  /** A change of fields; Done is asked first while something the item waits for is open. */
+  const change = async (now: WorkItemDetail, fields: ItemChange, version = now.version, saved: (() => void) | null = null) => {
+    const toDone = fields.status === 'done' || (!!fields.statusId && !!statuses?.items.some(s => s.id === fields.statusId && s.category === 'done'))
+    if (toDone && now.status !== 'done') {
+      setSaving(true)
+      const openRequests = now.requests?.asked.filter(r => r.state === 'sent' || r.state === 'accepted').length ?? 0
+      const waits = await readOpenWaits(client, { orgId: org.orgId, projectId: project.id }, [{ id: now.id, key: now.key, waitsFor: now.waitsFor, openRequests }], AbortSignal.timeout(10_000))
+      if (!turns.busy) setSaving(false)
+      if (waits.length > 0 && !(await confirmDone(waits))) return
+    }
+    await send(fields, version, saved)
+  }
+  // AGT-6: Start agent chat while Ask the agent is on
+  const agentChatOn = useFlag('specs.agent_chat', org.orgId)
+  // JSY-2: with one of the two switches off, what is changed here waits
+  const [syncOn, sendingOn] = [useFlag('specs.tracker_sync', org.orgId), useFlag('specs.tracker_sending', org.orgId)]
+  // AGT-1: the agent drawer's chip names this item
+  useAgentContext(item ? { context: { kind: 'workItem', itemId: item.id }, label: `${item.key} ${item.title}`, itemKey: item.key } : null)
+  // ACC-3: the project home's Continue where you left off (this browser's list); an item that is gone leaves it
+  const recentScope = session ? { userId: session.user.id, orgId: org.orgId, projectId: project.id } : null
+  useRecordOpened(recentScope, item ? { kind: 'workItem', id: item.id, label: `${item.key} ${item.title}`, href: workItemPath(org.slug, project.key, item.key) } : null)
+  const gone = state.status === 'notFound'
+  useEffect(() => {
+    if (gone && recentScope) forgetRecentHref(recentScope, workItemPath(org.slug, project.key, itemKey))
+    // the scope's parts say when it changed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gone, recentScope?.userId, recentScope?.orgId, recentScope?.projectId])
+  const slug = item?.specId ? specs.items.find(s => s.id === item.specId)?.slug : undefined
+  const tasksHref = item?.taskRef && slug ? specPath(org.slug, project.key, slug, 'tasks') : null
+  const activeRun = activeRunOf(cloudRuns.runs)
+  const startedRun = started ? cloudRuns.runs.find(r => r.id === started) : undefined
+  const startedPending = started !== null && (!startedRun || startedRun.status === 'queued' || startedRun.status === 'starting')
+  const buttonState = item && !part ? runButtonState({ status: item.status, canWrite: itemRights(project.allowed).edit, activeRunId: activeRun?.id ?? null }) : null
+  const viewRun = () => {
+    setRunDialog(null)
+    void cloudRuns.reload()
+    // the panel's heading takes the focus (after the dialog gave it back to the button)
+    setTimeout(() => {
+      runPanel.current?.focus()
+      runPanel.current?.scrollIntoView?.({ block: 'start' })
+    }, 0)
+  }
+
+  const buttons = (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+      {/* HND-04: how to connect a coding agent that then works on this item through the MCP endpoint */}
+      {item && <ShellLink href={connectAgentPath(org.slug)} className="text-label-sm underline underline-offset-2" data-item-connect-agent="">{t('specs.connectAgent.workOnThis')}</ShellLink>}
+      {/* AGT-6: a new chat in the agent drawer, about this item */}
+      {item && agentChatOn && (
+        <SecondaryButton className="h-8 px-2.5 text-label-sm" onClick={(e) => startAgentChat({ from: e.currentTarget })} data-item-start-chat="">
+          {t('specs.workItems.page.startAgentChat')}
+        </SecondaryButton>
+      )}
+      {/* IMP-5: this item went live before its spec */}
+      {item && !part && <UrgentFixButton org={org} project={project} client={client} item={item} className="h-8 !px-2.5 text-label-sm" />}
+      {buttonState && (
+        <RunInCloudButton
+          ref={runButton}
+          state={buttonState}
+          onRun={() => {
+            setStarted(null)
+            setRunDialog({ preferWorkspaceId: null })
+          }}
+          onView={viewRun}
+        />
+      )}
+    </div>
+  )
+  const body = (
+    <>
+      {/* a link can open it for a person or an item whose button is off: the button says why then */}
+      {item && runDialog && !part && !buttonState?.disabled && (
+        <RunInCloudDialog
+          client={client}
+          orgId={org.orgId}
+          orgSlug={org.slug}
+          projectKey={project.key}
+          itemKey={item.key}
+          about={runWords(item)}
+          assumptions={item.assumptions}
+          oddities={item.oddities}
+          preferWorkspaceId={runDialog.preferWorkspaceId}
+          onClose={() => {
+            setRunDialog(null)
+            // opened from the address, the dialog had no button to give the focus back to
+            setTimeout(() => {
+              if (isFocusLost()) runButton.current?.focus()
+            }, 0)
+          }}
+          onStarted={run => {
+            setRunDialog(null)
+            setStarted(run.id)
+            void cloudRuns.reload()
+            void load()
+            void eventList.refresh()
+          }}
+          onView={viewRun}
+        />
+      )}
+      {startedPending && item && <RunStartedNotice itemKey={item.key} />}
+      {cloudRuns.runs.length > 0 && (
+        <CloudRunPanelView
+          ref={runPanel}
+          orgSlug={org.slug}
+          projectKey={project.key}
+          runs={cloudRuns.runs}
+          me={session?.user.id ?? ''}
+          inReview={item?.status === 'in_review'}
+          allowed={project.allowed}
+          now={serverNow()}
+          locale={i18n.language || 'en'}
+          stopping={cloudRuns.stopping}
+          problem={cloudRuns.problem}
+          onStop={run => void cloudRuns.stop(run).then(() => load())}
+          onRetry={() => void cloudRuns.reload()}
+        />
+      )}
+      {doneDialog}
+      {item && deleting && (
+        <ConfirmDialog
+          name="delete-item"
+          danger
+          title={t('specs.workItems.deleteItem.title', { key: item.key })}
+          description={t('specs.workItems.deleteItem.body')}
+          confirmLabel={t('specs.workItems.page.deleteItem')}
+          busyLabel={t('specs.workItems.deleteItem.busy')}
+          describe={workItemProblem}
+          onConfirm={async () => {
+            await client.call('specs.workItems.delete', { params })
+            if (recentScope) forgetRecentHref(recentScope, workItemPath(org.slug, project.key, item.key))
+            onDeleted()
+          }}
+          onClose={() => setDeleting(false)}
+        />
+      )}
+      {item && (
+        <WorkItemView
+          key={drawn}
+          orgSlug={org.slug}
+          project={project}
+          statuses={statuses}
+          phases={phases}
+          item={item}
+          events={events.items}
+          comments={comments.items}
+          people={people}
+          assignees={assignees}
+          me={session?.user.id ?? ''}
+          now={serverNow()}
+          saving={saving}
+          problem={problem}
+          tasksHref={tasksHref}
+          attachments={
+            <>
+              <ItemAttachments orgId={org.orgId} projectId={project.id} itemId={item.id} itemKey={item.key} canWrite={itemRights(project.allowed).edit} client={client} panel />
+              <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="work_item" itemRef={item.key} client={client} />
+              {!part && <ItemSharedChats client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} itemKey={item.key} now={serverNow()} locale={i18n.language || 'en'} reload={contextTick} />}
+            </>
+          }
+          requests={part ? null : <ItemRequests org={org} project={project} item={item} client={client} onSent={() => void load()} />}
+          context={
+            <ItemContext
+              orgId={org.orgId}
+              orgSlug={org.slug}
+              projectId={project.id}
+              projectKey={project.key}
+              itemKey={item.key}
+              canWrite={itemRights(project.allowed).edit}
+              feedback={!part}
+              assumptions={item.assumptions}
+              oddities={item.oddities}
+              client={client}
+              reload={contextTick}
+              onChanged={() => void eventList.refresh()}
+            />
+          }
+          onChange={(fields, version, saved) => void change(item, fields, version, saved)}
+          onRetry={() => {
+            const open = turns.unstored
+            setProblem(null)
+            setFailed(null)
+            if (failed) void run(failed)
+            if (open) void send(open.change, open.version, told)
+          }}
+          onReloadAndApply={() => {
+            const open = turns.unstored
+            setProblem(null)
+            void (async () => {
+              const fresh = await load()
+              if (!open) return
+              if (!fresh) return setProblem(problem)
+              const { version, ...fields } = reapply(open.change, fresh)
+              await send(fields, version, told)
+            })()
+          }}
+          onDiscard={turns.unstored ? () => {
+            turns.forget()
+            nothingFailed()
+            drawAnew()
+          } : undefined}
+          onCancel={children => void run(() => client.call('specs.workItems.cancel', { params, body: { version: item.version, ...(children ? { children: true } : {}) } }))}
+          onRestore={() => void run(() => client.call('specs.workItems.restore', { params, body: { version: item.version } }))}
+          onDelete={() => setDeleting(true)}
+          onAddDependency={(key, done) => void run(async () => {
+            const changed = await client.call('specs.workItems.addDependency', { params, body: { waitsFor: key } })
+            done()
+            return changed
+          })}
+          onRemoveDependency={key => void run(() => client.call('specs.workItems.removeDependency', { params: { ...params, otherKey: key } }))}
+          onAddLink={(url, done) => void run(async () => {
+            await client.call('specs.workItems.addLink', { params, body: { kind: 'pull_request', url } })
+            done()
+            return load()
+          })}
+          onAddExternalLink={(url, title, done) => void run(async () => {
+            await client.call('specs.workItems.addLink', { params, body: { kind: 'external', url, ...(title ? { title } : {}) } })
+            done()
+            return load()
+          })}
+          onUnlink={linkId => void run(async () => {
+            await client.call('specs.workItems.removeLink', { params: { ...params, linkId } })
+            return load()
+          })}
+          ticketsSent={syncOn && sendingOn}
+          onRetryTicket={() => void run(async () => {
+            await client.call('specs.workItems.retryTicket', { params })
+            return load()
+          })}
+          makeTicket={part ? null : (
+            <MakeTicket
+              key={item.key}
+              orgId={org.orgId}
+              itemKey={item.key}
+              client={client}
+              onMade={() => {
+                void load()
+                void eventList.refresh()
+              }}
+            />
+          )}
+          onComment={(body, done) => void run(async () => {
+            await client.call('specs.workItems.comment', { params, body: { body } })
+            done()
+            await commentList.refresh()
+            return null
+          })}
+        />
+      )}
+    </>
+  )
+  let is: ItemParts['is'] = 'ready'
+  if (gone) is = 'missing'
+  else if (state.status === 'loading') is = 'loading'
+  else if (state.status === 'error') is = { problem: workItemProblem(state.error), onRetry: () => void load() }
+  return <>{children({ item, is, buttons, body })}</>
+}

@@ -134,14 +134,15 @@ function currentPath(): string | null {
 
 /**
  * A page that shows one document or work item records it once it is in (and again when it changes). `entry` is
- * compared by its kind, id and label, so a new object each render costs nothing; null records nothing.
+ * compared by its kind, id and label, so a new object each render costs nothing; null records nothing. `href`: where it is as a
+ * page, for one that stands beside a list.
  */
-export function useRecordOpened(scope: RecentScope | null, entry: Omit<RecentEntry, 'at' | 'href'> | null): void {
+export function useRecordOpened(scope: RecentScope | null, entry: (Omit<RecentEntry, 'at' | 'href'> & { href?: string }) | null): void {
   const key = scope && entry ? `${recentKey(scope)}\u0000${entry.kind}\u0000${entry.id}\u0000${entry.label}` : ''
   useEffect(() => {
     if (!scope || !entry) return
     // the thread or chat a link opened (`?thread=`, `?chat=`) is not part of what the person opened: only the path is kept
-    const href = currentPath()
+    const href = entry.href ?? currentPath()
     if (href) recordRecent(scope, { ...entry, href }, Date.now())
     // the key says when the entry changed; the objects themselves change every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
