@@ -222,12 +222,19 @@ export const knowledgeQuestionRoutes = [
     feature,
     summary: 'Changes the words of a question or the places in which its answer stands, or says that a draft is good. What is left out stays as it is.',
     params: QuestionPath,
-    body: z.strictObject({ question: Question.optional(), /** In place of all right places that it has. Marks of wrong parts stay. */ right: z.array(Right.omit({ isWrong: true })).max(50).optional(), isGood: z.literal(true).optional() }).refine((body) => Object.values(body).some((value) => value !== undefined), 'says nothing that shall change'),
+    body: z.strictObject({
+      question: Question.optional(),
+      /** In place of all right places that it has. Marks of wrong parts stay. */
+      right: z.array(Right.omit({ isWrong: true })).max(50).optional(),
+      isGood: z.literal(true).optional(),
+      /** `changedAt` of the question that the caller has read. When somebody else has changed it since then, nothing is changed. */
+      seen: z.iso.datetime().optional(),
+    }).refine(({ seen: _, ...body }) => Object.values(body).some((value) => value !== undefined), 'says nothing that shall change'),
     answer: KnownQuestion,
     errors: ['conflict'],
     async handle(ctx) {
-      const { question, right, isGood } = ctx.body
-      return questionOf(ctx, await asked(ctx.runtime.questionsOfBases.set(...at(ctx), ctx.params.question, { ...(question !== undefined && { question }), ...(right && { right }), ...(isGood && { isGood }) })))
+      const { question, right, isGood, seen } = ctx.body
+      return questionOf(ctx, await asked(ctx.runtime.questionsOfBases.set(...at(ctx), ctx.params.question, { ...(question !== undefined && { question }), ...(right && { right }), ...(isGood && { isGood }), ...(seen !== undefined && { seen: new Date(seen) }) })))
     },
   }),
   route({

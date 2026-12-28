@@ -17,7 +17,7 @@ import { momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { basePath } from '../address.ts'
 import { type HowSearched as How, writtenOf } from '../searching.ts'
-import { type Answered, asOfRun, bodyOf, LONGEST_QUESTION, type OfRun, type SearchAs, type Sent, type Tries, triesOf } from '../testing.ts'
+import { type Answered, asOfRun, bodyOf, isSame, isSomething, LONGEST_QUESTION, type OfRun, type SearchAs, type Sent, type Tries, triesOf } from '../testing.ts'
 import { listOf } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { FoundParts } from './FoundParts.tsx'
@@ -122,6 +122,9 @@ function Tester({ settings, ...of }: TesterProps) {
   }
 
   const found = state?.answer?.found
+  /** Whoever changes a setting and sees the same parts must not think that it does nothing. When another version answers since then, the list says itself in which one it was found. */
+  const shown = state?.isBusy === false && run === null ? state.answer : null
+  const isStale = shown !== null && shown.of.run === null && (JSON.stringify(shown.of.as) !== JSON.stringify(as) || (!isSame(shown.of.tries, tries) && (isSomething(tries) || shown.found.version === base.inUse)))
   useHeard(() => (found ? (found.parts.length === 0 ? t('bases.test.nothing') : t('bases.test.heard', { count: found.parts.length })) : null), { when: state?.answer, isAnswer: true })
   const form = useRef<HTMLDivElement>(null)
   const howId = useId()
@@ -176,6 +179,14 @@ function Tester({ settings, ...of }: TesterProps) {
               {state.failure === 'lost' ? <Notice kind="bad">{t('bases.test.lost')}</Notice> : <Refused failure={{ error: state.failure, isHeard: true }} />}
               <Button className="mt-2" onClick={() => void ask(state.sent)}>
                 {t('shell.again')}
+              </Button>
+            </div>
+          )}
+          {isStale && (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="min-w-0 text-label font-medium">{t('bases.test.stale')}</p>
+              <Button disabled={isWrongHow} onClick={() => void ask({ question: shown.of.question, as, tries, run: null })}>
+                {t('bases.test.stale.go')}
               </Button>
             </div>
           )}

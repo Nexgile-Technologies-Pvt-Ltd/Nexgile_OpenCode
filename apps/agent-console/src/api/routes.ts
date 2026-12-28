@@ -6357,6 +6357,7 @@ export interface ApiRoutes {
         text?: string | null
       }>
       isGood?: true
+      seen?: string
     }
     answer: {
       id: string

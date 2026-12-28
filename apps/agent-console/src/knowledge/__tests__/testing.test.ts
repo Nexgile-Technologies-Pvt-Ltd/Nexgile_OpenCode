@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { LANGUAGES, textsOf } from '../../i18n/all.ts'
 import {
-  type Answered, asOfRun, bodyOf, countBy, draftingEnd, type Found, inOrder, isOnly, isSame, lacksOf, type Measurement, msText, ONLY, ownWayText, ROW_PROBLEMS, scoreText, type Sent, shareText, triesOf, type Way, WHY_NOT, whyText,
+  type Answered, asOfRun, bodyOf, countBy, draftingEnd, type Found, inOrder, isInOwnOrder, isOnly, isSame, lacksOf, type Measurement, msText, ONLY, ownWayText, ROW_PROBLEMS, scoreText, type Sent, shareText, triesOf, type Way, WHY_NOT, whyText,
 } from '../testing.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
@@ -41,6 +41,12 @@ describe('numbers', () => {
     expect(countBy(found('meaning', 'both', 'meaning', 'words', 'both', 'meaning', 'meaning', 'meaning'))).toEqual([{ by: 'meaning', count: 5 }, { by: 'words', count: 1 }, { by: 'both', count: 2 }])
     expect(countBy(found('words'))).toEqual([{ by: 'words', count: 1 }])
     expect(countBy([])).toEqual([])
+  })
+
+  test('an order that is not the one of the scores is said only where words alone have made it', () => {
+    const order = (by: Found['by'][], scores: number[], sortedBy: string | null = null) => isInOwnOrder({ sortedBy, parts: scores.map((score, at) => ({ by: by[at] ?? by[0]!, score })) })
+    expect([order(['words'], [0.3, 0.1, 0.2]), order(['words'], [0.3, 0.2, 0.2]), order(['words'], [0.3]), order(['words'], [])]).toEqual([true, false, false, false])
+    expect([order(['words', 'both', 'words'], [0.3, 0.1, 0.2]), order(['words'], [0.1, 0.2], 'a model')]).toEqual([false, false])
   })
 
   test('a score is never said higher than it is', () => {

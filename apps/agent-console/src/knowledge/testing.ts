@@ -58,6 +58,10 @@ export function asOfRun({ person }: Pick<OfRun, 'person'>, me: string, mayBeOthe
 
 export const FOUND_BY = ['meaning', 'words', 'both'] as const satisfies ReadonlyArray<Found['by']>
 export const BY_TONES: Record<Found['by'], PillTone> = { meaning: 'none', words: 'info', both: 'good' }
+/** Whether a part stands above one with a higher score, because only words were compared: their order says more than their score. */
+export const isInOwnOrder = ({ parts, sortedBy }: Pick<Answered, 'sortedBy'> & { parts: ReadonlyArray<Pick<Found, 'by' | 'score'>> }): boolean =>
+  sortedBy === null && parts.every(({ by }) => by === 'words') && parts.some(({ score }, place) => place > 0 && score > parts[place - 1]!.score)
+
 export const countBy = (parts: readonly Found[]): Array<{ by: Found['by']; count: number }> => FOUND_BY.map((by) => ({ by, count: parts.filter((one) => one.by === by).length })).filter(({ count }) => count > 0)
 
 /** `by meaning, by words: network` */

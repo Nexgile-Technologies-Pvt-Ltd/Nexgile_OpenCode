@@ -134,6 +134,33 @@ test('nothing is found, the version is empty, and a question without a word', as
   await expect(main(page)).toContainText('There is no document in it yet.')
 })
 
+test('after another setting or another person the page says that the list is the one from before, and asks again with one press', async ({ page, context, bench }) => {
+  const { search } = await testOf(bench, context, page, { area: MEANING_AREA })
+  const old = 'This is what was found before.'
+  await search('When do I get the whole price back?')
+  await expect(main(page)).toContainText('by meaning')
+  await expect(main(page)).not.toContainText(old)
+  const count = await main(page).locator('[data-part]').count()
+  await main(page).getByLabel('Parts for the agent').fill('1')
+  await expect(main(page)).toContainText(old)
+  // somebody writes the next question meanwhile, and gets the answer to the one that is shown
+  await main(page).getByLabel('Question', { exact: true }).fill('something else')
+  await button(page, 'Search again').click()
+  await expect(main(page).locator('[data-part]')).toHaveCount(1)
+  expect(count).toBeGreaterThan(1)
+  await expect(main(page)).toContainText('Cancelling a trip')
+  await expect(main(page)).not.toContainText(old)
+  // back to what the base does itself
+  await main(page).getByLabel('Parts for the agent').fill('5')
+  await expect(main(page)).toContainText(old)
+  await main(page).getByLabel('Parts for the agent').fill('1')
+  await expect(main(page)).not.toContainText(old)
+  await main(page).getByLabel('Search as').selectOption('nobody')
+  await expect(main(page)).toContainText(old)
+  await button(page, 'Search again').click()
+  await expect(main(page)).not.toContainText(old)
+})
+
 test('other settings are tried beside those of the base: the table counts both, and what somebody keeps answers from then on', async ({ page, context, bench }) => {
   const { send, get } = await testOf(bench, context, page, { area: MEANING_AREA, path: '/how' })
   for (const [question, document] of [['How much may a hotel cost?', 'travel/hotel'], ['When do I get the whole price back?', 'travel/cancel'], ['first class', 'travel/train']]) await send('POST', '/questions', { question, right: [{ document }] })
@@ -287,6 +314,32 @@ test('questions are written by hand, changed and deleted, and what cannot be is 
   await dialog(page).getByRole('button', { name: 'Delete' }).click()
   await expect(first).toHaveCount(0)
   await expect(main(page)).toContainText('There is no known question yet.')
+})
+
+test('two people change the same question: the second one reads what the first one has made of it, and nothing is lost without a word', async ({ page, context, bench }) => {
+  const { get, send } = await testOf(bench, context, page, { path: '/test/questions' })
+  const { id } = await send('POST', '/questions', { question: 'What may a hotel cost?', right: [{ document: 'travel/hotel' }] })
+  await page.reload()
+  const first = main(page).locator('[data-question]')
+  const [question, place, keep] = [dialog(page).getByRole('textbox', { name: 'Question' }), dialog(page).getByLabel('Document', { exact: true }), dialog(page).getByRole('button', { name: 'Keep the question' })]
+  await first.getByRole('button', { name: 'Change' }).click()
+  await question.fill('What may a room cost?')
+  await place.fill('travel/train')
+  const theirs = await send('PATCH', `/questions/${id}`, { question: 'What may a night cost?', right: [{ document: 'travel/hotel' }, { document: 'travel/cancel' }] })
+  await keep.click()
+  await expect(dialog(page).getByRole('alert')).toContainText('Somebody else has changed this question while you had it open. Keep yours once more, and it takes the place of this one:')
+  await expect(dialog(page).getByRole('alert')).toContainText('What may a night cost?')
+  await expect(dialog(page).getByRole('alert')).toContainText('The answer stands in Hotels or Cancelling a trip.')
+  await expect(question).toHaveValue('What may a room cost?')
+  expect((await get('/questions')).questions).toMatchObject([{ question: 'What may a night cost?', changedAt: theirs.changedAt }])
+  await expectAccessible(page)
+  // and once more before the second press: again nothing is written over that this person has not read
+  await send('PATCH', `/questions/${id}`, { question: 'What may one night cost?' })
+  await keep.click()
+  await expect(dialog(page).getByRole('alert')).toContainText('What may one night cost?')
+  await keep.click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect((await get('/questions')).questions).toMatchObject([{ question: 'What may a room cost?', marks: [{ name: 'travel/train' }] }])
 })
 
 test('a table of questions says first what would come and which rows have a mistake, and comes out again as it went in', async ({ page, context, bench }) => {

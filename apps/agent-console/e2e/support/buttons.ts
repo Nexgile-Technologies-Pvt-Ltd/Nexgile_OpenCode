@@ -2496,7 +2496,6 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'other words of a known question': {
     route: 'knowledge_bases.set_question',
-    isToldBySecond: true,
     hears: /^The question is kept\./,
     async open(bench, context) {
       const { page, confirm, its } = await withQuestion(bench, context)

@@ -8,7 +8,7 @@ import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { type KnownQuestion, LONGEST_QUESTION } from '../testing.ts'
-import type { OneBase } from '../words.ts'
+import { listOf, type OneBase } from '../words.ts'
 import { Refused } from './Refused.tsx'
 
 interface Place {
@@ -22,6 +22,12 @@ const OFFERED = 50
 
 const placesOf = (question: KnownQuestion | null): Place[] => question?.marks.filter(({ isRight }) => isRight).map(({ name, text }) => ({ document: name, text: text ?? '' })) ?? []
 
+/** Whether the question is by now what this person has written. Of the text of a place, the whole part is kept in which it stands. `right`: null when they left the places as they were. */
+const isWritten = ({ question, marks }: KnownQuestion, words: string, right: ReadonlyArray<{ document: string; text: string | null }> | null): boolean => {
+  const those = marks.filter(({ isRight }) => isRight)
+  return question === words && (right === null || (right.length === those.length && right.every(({ document, text }) => those.some((mark) => [mark.name, mark.title].includes(document) && (mark.text === null) === (text === null)))))
+}
+
 /** `question`: null for a new one. */
 export function QuestionDialog({ area, base, question, at, refresh }: { area: string; base: OneBase; question: KnownQuestion | null; at: number | null; refresh(): void }) {
   const { t } = useTexts()
@@ -30,14 +36,19 @@ export function QuestionDialog({ area, base, question, at, refresh }: { area: st
   const [words, setWords] = useState('')
   const [places, setPlaces] = useState<Place[]>([NO_PLACE])
   const [wrong, setWrong] = useState<'question' | 'document' | null>(null)
+  /** As this person has read it. Once it was not kept, the dialog shows what the others have made of it, and the next press puts this one in its place. */
+  const [opened, setOpened] = useState(question)
+  const [wasRefused, setRefused] = useState(false)
+  const read = wasRefused ? question : opened
   const box = useRef<HTMLDivElement>(null)
   const focusOn = useFocusAfterDrawing()
   const params = { area, base: base.id }
   // a text that this person may not read cannot be sent back, and without it the whole document would count
-  const isLocked = question !== null && question.marks.some(({ isRight, isHidden }) => isRight && isHidden)
+  const isLocked = read !== null && read.marks.some(({ isRight, isHidden }) => isRight && isHidden)
   const right = places.map(({ document, text }) => ({ document: document.trim(), text: text.trim() || null })).filter(({ document, text }) => document !== '' || text !== null)
-  const before = placesOf(question)
+  const before = placesOf(read)
   const hasOtherPlaces = !isLocked && JSON.stringify(right) !== JSON.stringify(before.map(({ document, text }) => ({ document, text: text.trim() || null })))
+  const isOther = question !== null && question.changedAt !== opened?.changedAt
   const change = (which: number, more: Partial<Place>): void => setPlaces(places.map((one, index) => (index === which ? { ...one, ...more } : one)))
   return (
     <ReasonDialog
@@ -49,8 +60,11 @@ export function QuestionDialog({ area, base, question, at, refresh }: { area: st
       reasonLabel={null}
       isForm
       onOpen={() => {
+        const places = placesOf(question)
+        setOpened(question)
+        setRefused(false)
         setWords(question?.question ?? '')
-        setPlaces(before.length > 0 ? before : [NO_PLACE])
+        setPlaces(places.length > 0 ? places : [NO_PLACE])
         setWrong(null)
       }}
       isReady={() => {
@@ -60,13 +74,23 @@ export function QuestionDialog({ area, base, question, at, refresh }: { area: st
         return missing === null
       }}
       send={() =>
-        question
-          ? client('knowledge_bases.set_question', { params: { ...params, question: question.id }, body: { question: words.trim(), ...(hasOtherPlaces && { right }) } })
+        (read
+          ? client('knowledge_bases.set_question', { params: { ...params, question: read.id }, body: { question: words.trim(), ...(hasOtherPlaces && { right }), seen: read.changedAt } })
           : client('knowledge_bases.add_question', { params, body: { question: words.trim(), right } })
+        ).catch((error: unknown) => {
+          setRefused(true)
+          throw error
+        })
       }
-      failed={(failure) => (failure.error === null ? <Notice kind="bad">{t('bases.known.unsure')}</Notice> : failure.error.reason === 'exists' ? <Notice kind="bad">{t('bases.known.exists')}</Notice> : <Refused failure={failure} />)}
+      failed={(failure) => (
+        <>
+          {failure.error === null && question === null ? <Notice kind="bad">{t('bases.known.unsure')}</Notice> : failure.error?.reason === 'exists' ? <Notice kind="bad">{t('bases.known.exists')}</Notice> : failure.error?.reason !== 'changed' && <Refused failure={failure} />}
+          {isOther ? <Changed question={question} /> : failure.error?.reason === 'changed' && <Refused failure={failure} />}
+        </>
+      )}
       refresh={refresh}
       at={at}
+      hasArrived={() => isOther && isWritten(question, words.trim(), hasOtherPlaces ? right : null)}
       said={() => t('bases.known.kept')}
       onDone={refresh}
     >
@@ -108,6 +132,20 @@ export function QuestionDialog({ area, base, question, at, refresh }: { area: st
         )}
       </div>
     </ReasonDialog>
+  )
+}
+
+/** What the question is by now, before somebody puts their own in its place. */
+function Changed({ question: { question, marks } }: { question: KnownQuestion }) {
+  const { t, language } = useTexts()
+  const names = [...new Set(marks.filter(({ isRight }) => isRight).map(({ title }) => visible(title)))]
+  return (
+    <Notice kind="bad" title={t('bases.known.changed')}>
+      <p dir="auto" className="wrap-anywhere">
+        {visible(question)}
+      </p>
+      {names.length > 0 && <p className="wrap-anywhere">{t('bases.known.changed.places', { names: listOf(language, names) })}</p>}
+    </Notice>
   )
 }
 
