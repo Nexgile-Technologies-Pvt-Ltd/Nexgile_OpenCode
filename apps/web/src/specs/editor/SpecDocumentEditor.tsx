@@ -501,7 +501,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     <>
       {underTitle && underName && createPortal(underTitle.children, underName)}
       <CheckAtCaret editor={editor} />
-      {!outside && !source && <PlaceFollower editor={editor} ctx={ctx} />}
+      {!outside && !source && <PlaceFollower editor={editor} ctx={ctx} isOpen={checkedEditor === editor} />}
       {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
       {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
       {!outside && !source && documentInfo.kind === 'requirements' && <AiBehaviorHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}

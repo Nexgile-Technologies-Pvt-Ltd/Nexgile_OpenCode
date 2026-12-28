@@ -26,8 +26,29 @@ import { offerLinking, offerText, placeWasPressed } from './pressed-place'
 
 /** After the last change of the text the mark is put at its place again. */
 const FOLLOW_MS = 400
+/** A text of more blocks than this opens first, and gets its numbers once the page has nothing else to do: they take as long as the text. */
+const LONG_BLOCKS = 1_000
+/** They come after this time also where the page is busy. */
+const IDLE_MAX_MS = 2_000
 
-export function PlaceFollower({ editor, ctx }: { editor: Editor | null; ctx: Pick<SpecDocumentContext, 'orgId' | 'documentId' | 'kind' | 'allowed' | 'locked' | 'shared' | 'guest' | 'part'> }) {
+/** Calls `then` when the browser has time, soon where it cannot say so (Safari). Returns the way to call it off. */
+function whenIdle(then: () => void): () => void {
+  if (typeof window.requestIdleCallback === 'function') {
+    const idle = window.requestIdleCallback(then, { timeout: IDLE_MAX_MS })
+    return () => window.cancelIdleCallback(idle)
+  }
+  const timer = setTimeout(then, 200)
+  return () => clearTimeout(timer)
+}
+
+export interface PlaceFollowerProps {
+  editor: Editor | null
+  ctx: Pick<SpecDocumentContext, 'orgId' | 'documentId' | 'kind' | 'allowed' | 'locked' | 'shared' | 'guest' | 'part'>
+  /** The document is open: what this device kept of it is brought up to date, or it is offline. */
+  isOpen: boolean
+}
+
+export function PlaceFollower({ editor, ctx, isOpen }: PlaceFollowerProps) {
   const { t, i18n } = useTranslation()
   // the sheet is there for people of the whole project
   const isOn = useNewScreens() && !ctx.shared && !ctx.guest && !ctx.part
@@ -69,9 +90,18 @@ export function PlaceFollower({ editor, ctx }: { editor: Editor | null; ctx: Pic
     }
   }, [isOn, editor, documentId, hasRequirements, kind])
 
+  const opened = useRef(isOpen)
+  /** The drawing of a long text that is not open yet. */
+  const waits = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    opened.current = isOpen
+    if (isOpen) waits.current?.()
+  }, [isOpen])
+
   useEffect(() => {
     if (!isOn || !hasRequirements || !editor || editor.isDestroyed) return
     let timer: ReturnType<typeof setTimeout> | null = null
+    let callOff: (() => void) | null = null
     const open = (anchor: string) => {
       const place = placesIn(editor, kind).find((p) => p.anchor.id === anchor)
       if (!place) return
@@ -80,8 +110,8 @@ export function PlaceFollower({ editor, ctx }: { editor: Editor | null; ctx: Pic
     }
     let isOver = false
     const draw = () => {
-      timer = null
-      if (isOver || editor.isDestroyed) return
+      callOff = null
+      if (editor.isDestroyed) return
       try {
         const numbers = numbersOfPlaces(editor.state.doc, placesIn(editor, kind))
         if (!showsNumbers(editor.state, numbers)) editor.view.dispatch(setPlaceNumbers(editor.state.tr, { numbers, open, label: (place) => t('specs.connections.number', { place }) }))
@@ -90,20 +120,32 @@ export function PlaceFollower({ editor, ctx }: { editor: Editor | null; ctx: Pic
         reportEditorProblem(error, 'sources', documentId)
       }
     }
+    const drawSoon = () => {
+      timer = null
+      waits.current = null
+      if (isOver || editor.isDestroyed) return
+      if (editor.state.doc.childCount <= LONG_BLOCKS) draw()
+      else if (opened.current) callOff = whenIdle(draw)
+      else waits.current = drawSoon
+    }
+    const wait = () => {
+      if (timer !== null) clearTimeout(timer)
+      callOff?.()
+      timer = callOff = waits.current = null
+    }
     const onUpdate = ({ transaction }: { transaction: Transaction }) => {
       if (!transaction.docChanged) return
-      if (timer !== null) clearTimeout(timer)
-      timer = null
-      // the first time before the text is painted
-      if (isFirstText(transaction)) queueMicrotask(draw)
-      else timer = setTimeout(draw, FOLLOW_MS)
+      wait()
+      // the first time before the text is painted, where that takes no time
+      if (isFirstText(transaction)) queueMicrotask(() => timer === null && drawSoon())
+      else timer = setTimeout(drawSoon, FOLLOW_MS)
     }
     editor.on('transaction', onUpdate)
-    draw()
+    drawSoon()
     return () => {
       isOver = true
       editor.off('transaction', onUpdate)
-      if (timer !== null) clearTimeout(timer)
+      wait()
       if (!editor.isDestroyed) editor.view.dispatch(setPlaceNumbers(editor.state.tr, null))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the words change with the language
