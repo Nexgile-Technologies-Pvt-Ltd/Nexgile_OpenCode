@@ -22,6 +22,7 @@ import { InDocumentMenu, type DocumentMenuEntry } from '../editor/document-menu'
 import { InFrame, useDocumentFrame, useFrameTabs } from '../editor/DocumentFrame'
 import { useOpenAtText } from '../editor/open-at-text'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useAgentContext } from '../agent/chat/drawer-state'
 import { FileDecisions } from '../old-specs/FileDecisions'
 import { knowledgePath, type KnowledgePlace } from '../paths'
 import { specsProblem } from '../specs-errors'
@@ -247,6 +248,8 @@ function FileView(p: KnowledgeFileViewProps) {
   const bar = useFileBar(p, meeting)
   const row: FileRowProps = { ...actions, file, expanded: true, versions: detail.versions, onToggleVersions: NOTHING }
   const { onOpen } = actions
+  // what is asked beside a file is about it, as beside a page. A label that keeps it from the model is told with the answer
+  useAgentContext(file.status === 'ready' ? { context: { kind: 'knowledgeFile', fileId: file.id }, label: file.name } : null)
   // KB-3: a note from before the editor gets its document when somebody opens it, and is written here from then on
   const isOldNote = file.kind === 'note' && file.status !== 'uploading' && !p.isPart
   const asked = useRef<string | null>(null)
