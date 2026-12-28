@@ -31,6 +31,8 @@ const WITHOUT: Record<string, string> = {
   git_token_credentials: 'the organisation\'s connections to a Git host; Owners and Admins',
   knowledge_never_copied: 'keys of files that must not come back from a source; read by jobs',
   library_skill_versions: 'skills of the organisation\'s library',
+  meeting_arrivals: 'the meetings of one person, which nobody else reads (KNW-6): the policy own_rows',
+  meeting_choices: 'the same: which of their meetings a person lets into a project',
   org_word_templates: 'the organisation\'s Word template',
   published_page_edits: 'ids and sums of changes on published pages (SRC-18): written and read by the job that publishes, and counted together with `published_pages`, which has the filter',
   relay_orders: 'encrypted orders to a relay and their answers (SRC-10): read by the relay and by the job that waits; its Admins see how many wait',
