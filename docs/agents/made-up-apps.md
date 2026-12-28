@@ -637,6 +637,34 @@ It follows these documents, read on 2026-12-28: [developers.freshdesk.com/api](h
 | `POST /_dev/freshdesk/role` | { "person": "mia", "only_reads": true }: whether the role of this person lets them only read |
 | `POST /_dev/freshdesk/revoke` | { "person": "mia" }: the person takes their key back |
 
+### Intercom: conversations, notes, tickets and customers
+
+`intercom`, at `/api.intercom.io`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that is unknown or was taken back | 401 unauthorized | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/errors/error-codes) |
+| A change with a token whose app may only read | 401 token_unauthorized | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/createcontact) |
+| A call without the version 2.19 of the API | 400 intercom_version_invalid | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/errors/error-codes) |
+| An attribute that nobody has made, or a value of another kind | 400 parameter_invalid, with its name | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/createcontact) |
+| A second customer with the same mail address | 409 conflict, with the number of the first one | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/createcontact) |
+| An answer to the customer on a ticket that only colleagues see | 400 parameter_mismatch | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/replyticket) |
+| Somebody has the conversation already | 422 conversation_already_assigned_to_assignee | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/manageconversation) |
+| A search for a field that it does not know | 400 invalid_field | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/searchtickets) |
+| A search for a customer who is less than three minutes old | 200, without them | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/searchcontacts) |
+| More than 1,000 calls in a minute | 429 with X-RateLimit-Reset, and without Retry-After | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/errors/rate-limiting) |
+
+It does not play: the hosts of Europe and Australia; OAuth: it is for programs that reach the workspaces of others; files, side conversations, ratings, merged and archived contacts, custom objects, calls, news and Fin; webhooks: whoever wants news asks for them; the other versions of the API.
+
+It follows these documents, read on 2026-12-28: [developers.intercom.com/docs/references/rest-api/errors/error-codes](https://developers.intercom.com/docs/references/rest-api/errors/error-codes), [developers.intercom.com/docs/references/rest-api/errors/rate-limiting](https://developers.intercom.com/docs/references/rest-api/errors/rate-limiting), [developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations), [developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets), [developers.intercom.com/docs/references/rest-api/api.intercom.io/ticket-types](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/ticket-types), [developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts), [developers.intercom.com/docs/references/rest-api/api.intercom.io/companies](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/companies), [developers.intercom.com/docs/references/rest-api/api.intercom.io/data-attributes](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/data-attributes), [developers.intercom.com/docs/references/rest-api/api.intercom.io/articles](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/articles), [developers.intercom.com/docs/references/rest-api/api.intercom.io/macros](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/macros).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/intercom/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "conversation"?: "<number or subject>", "ticket"?: "<number or title>" }: the customer writes, a new conversation or once more in one |
+| `POST /_dev/intercom/change` | { "person": "mia", "conversation"?: "<number or subject>", "ticket"?: "<number or title>", "state"?: "closed" or "Resolved", "answer"?: "…", "note"?: "…" }: a colleague works in Intercom |
+| `POST /_dev/intercom/scopes` | { "person": "mia", "only_reads": true }: whether the app of this person has only the scopes for reading |
+| `POST /_dev/intercom/revoke` | { "person": "mia" }: the person makes a new token, and the old one ends |
+
 <!-- end of services -->
 
 ## What this does not prove

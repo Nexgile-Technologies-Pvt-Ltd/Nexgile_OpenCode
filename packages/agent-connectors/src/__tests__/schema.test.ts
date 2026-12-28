@@ -53,6 +53,8 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a function whose work nobody takes', (a) => { a.actions['read-task'].prepare = 'question' }, 'Nothing in the request takes what it makes.'],
   ['two functions', (a) => { delete a.actions['read-task'].request; Object.assign(a.actions['read-task'], { code: 'read', prepare: 'question' }) }, 'It makes values for a request.'],
   ['something made in a header', (a) => { a.actions['read-task'].prepare = 'question'; a.actions['read-task'].request.headers = { 'X-Task': '${made.question}' } }, 'cannot stand in a header'],
+  ['a header of every request that signs in', (a) => { a.headers = { Authorization: 'Bearer x' } }, 'headers.Authorization'],
+  ['a header of every request with two lines', (a) => { a.headers = { 'Example-Version': '2\nX: 1' } }, 'headers.Example-Version'],
   ['own fields that nobody can name', (a) => { withOwnFields(a); delete a.fields_of }, 'Nobody can say which fields there are.'],
   ['own fields of a kind that is not there', (a) => { withOwnFields(a); a.actions['read-task'].own_fields.of = { kind: 'boat' } }, '"fields_of" has no kind "boat".'],
   ['own fields of a kind that nobody has to name', (a) => { withOwnFields(a); a.actions['read-task'].own_fields.of = { field: 'kind' } }, 'The input needs a text "kind" that has to be there'],

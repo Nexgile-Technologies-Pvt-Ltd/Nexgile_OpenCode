@@ -14,6 +14,9 @@ export function attemptAt({ attempt }: { attempt?: string | null }): string {
 /** The clock over there may be a little behind ours. */
 export const CLOCKS_MS = 60_000
 
+/** `behindMs`: so long a search may not know yet what is new. "Not found" says nothing until then. */
+export const isTooEarly = ({ run, now }: { run: { attempt?: string | null }; now(): Date }, behindMs: number): boolean => now().getTime() - Date.parse(attemptAt(run)) < behindMs
+
 /** What somebody wrote, for a system that shows it as HTML: every sign stays what it is, with its line breaks. */
 export const asHtml = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/\r?\n/g, '<br>')
 export const squeezed = (text: string): string => text.replace(/\s+/g, ' ').trim()

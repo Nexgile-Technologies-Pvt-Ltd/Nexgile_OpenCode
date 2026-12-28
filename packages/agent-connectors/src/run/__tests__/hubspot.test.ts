@@ -19,7 +19,7 @@ const KIND: RecordKind = {
 function parts(input: JsonObject, { answers = [], run = {}, fields = KIND }: { answers?: Json[]; run?: FunctionParts['run']; fields?: RecordKind } = {}): FunctionParts & { asked: Array<AppRequest & { values?: JsonObject }> } {
   const asked: Array<AppRequest & { values?: JsonObject }> = []
   return {
-    asked, input, run: { attempt: attemptOf(1, AT), ...run }, own: [], note: () => {}, fields: async () => fields,
+    asked, input, run: { attempt: attemptOf(1, AT), ...run }, now: () => new Date(AT), own: [], note: () => {}, fields: async () => fields,
     ask: async (request, values) => {
       asked.push({ ...request, ...(values && { values }) })
       const value = answers[asked.length - 1]

@@ -118,3 +118,35 @@ desk:
 - A deleted ticket or customer can be brought back, also by an action. A deleted company cannot.
 - **Starts** ask every five minutes. The automations of Freshdesk can call an address, but they sign nothing, so nobody could tell who has called.
 - Freshdesk takes 100 to 700 calls in a minute, by the plan, for all programs of the account together.
+
+## Intercom
+
+```yaml
+desk:
+  kind: app
+  settings:
+    app: intercom
+    sign_in: key
+    fields: { region: api.eu }                             # api (USA), api.eu (Europe) or api.au (Australia)
+  secret: { env: DESK_SECRET }
+```
+
+**Signing in.** Make an app of your own in the [Developer Hub](https://app.intercom.com/a/apps/_/developer-hub) of your workspace and take its access token. Intercom's sign-in on a page is for programs that reach the workspaces of other companies, so it is not here. The token belongs to the colleague who installed the app or who last made a new token: it reaches the conversations that this colleague may see, and answers go out in this name. Give the agents a colleague of their own.
+
+**Another name.** An answer, a note and a change take `colleague`, the number of another colleague. The package says which, so whoever checks it sees it.
+
+**Its rights** are chosen in the app under "Authentication". The page of the connection lists what each action needs.
+
+**What to know**
+
+- **The search needs minutes.** Intercom says so for customers, and does not say it for conversations and tickets. "Find …" may not know what was made a moment ago. "Read …" always does.
+- **An answer that was lost.** Intercom takes no number of ours. A message is found by its text, a ticket by its kind, its words and the second in which the attempt began, and a customer by the mail address. A ticket and a customer without a number of your own are looked for with the search: for ten minutes after the attempt nobody can say that they were not made, so the step waits. When the account has written another text into the same conversation since then, a person is asked.
+- **Two tickets of the same kind with the same title and the same text**, begun in the same second, look like one. Write something into the title that tells them apart, such as the number of the case.
+- **Every kind of ticket has fields and states of its own.** "List the kinds of tickets" gives the numbers of both. "Read a ticket" and "Change a ticket" need the number of the kind, and refuse another one before anything is changed.
+- **Words of a conversation.** Every word has to stand in the first message, as a whole word. At most 15 conditions fit into one question.
+- **An answer opens a closed conversation again.** A note does not, and neither does assigning it.
+- **Prepared answers have gaps**, such as `{{user.name}}`. Intercom fills them in only on its own pages. An answer that still has one in it is refused before it goes out.
+- **Making a company that is there** would change it over there, without a word. So the action looks first and refuses. Intercom's search and its pages show a company only once a customer belongs to it. "Read a company by your own number" always finds it.
+- **Two people at once.** Intercom has no way to change a record only when nobody else has changed it. So a change writes its fields, whatever a colleague wrote into the same ones a moment before.
+- A deleted customer, company or ticket cannot be brought back.
+- **Starts** ask every five minutes. Intercom can call an address too, but signs its calls with SHA-1 only. An answer or a note of an agent changes a conversation as well: a workflow that starts with "A conversation was changed" and writes into the same conversation would start itself again. Let it start only for a state, a team or a colleague that its own work changes.

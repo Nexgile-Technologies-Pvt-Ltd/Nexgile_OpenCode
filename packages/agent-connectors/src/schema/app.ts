@@ -90,7 +90,7 @@ const goesOn = {
   while: PlaceSchema.describe('Where the answer says true when another page comes.').optional(),
   until: PlaceSchema.describe('Where the answer says true when this was the last page.').optional(),
 }
-const inBody = z.literal('body').describe('It is a field of the body, and not a name behind "?".').optional()
+const inBody = z.literal('body').describe('It is a field of the body, and not a name behind "?". A point leads inside: "pagination.per_page".').optional()
 /** How the next page is asked for. */
 const NextSchema = z.union(
   [
@@ -250,6 +250,13 @@ export const AppDescriptionSchema = z
     tried_with: z.enum(['made_up_service', 'real_account']).describe('With what somebody has seen it work. The pages say so.'),
     addresses: z.record(IdSchema, address).refine((value) => 'api' in value, { error: 'One address has the name "api".' }),
     settings: z.record(FieldNameSchema, SettingSchema).optional(),
+    headers: z
+      .record(z.string(), line(200))
+      .superRefine((value, ctx) => {
+        for (const name of Object.keys(value)) for (const { message } of HeaderNameSchema.safeParse(name).error?.issues ?? []) ctx.addIssue({ code: 'custom', path: [name], message })
+      })
+      .describe('What stands in every request, such as the version of the API: { Example-Version: "2" }. A request that says the same header itself counts.')
+      .optional(),
     pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
     sign_in: z.strictObject({ key: KeySignInSchema.optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent" or "program".' }),
     rights: z.record(line(500), RightSchema),

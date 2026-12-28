@@ -8,6 +8,7 @@ import type { AppRequest, RunName } from '../schema/index.ts'
 import type { KindName, RecordKind } from './fields.ts'
 import * as freshdesk from './freshdesk.ts'
 import * as hubspot from './hubspot.ts'
+import * as intercom from './intercom.ts'
 import * as zendesk from './zendesk.ts'
 
 export { fieldNameOf } from '../names.ts'
@@ -24,6 +25,8 @@ export interface FunctionParts {
   /** The input of the action, with the signs of the system in place of our words (`codes`). */
   input: JsonObject
   run: Partial<Record<RunName, string | null>>
+  /** For a system whose search is behind: soon after a call, "not found" does not say that it is not there. */
+  now(): Date
   /** One request, written as in a description. `${input.…}` is the input of the action, or `values` when they are given. */
   ask(request: AppRequest, values?: JsonObject): Promise<AskedAnswer>
   /** The fields of the company that the package wants back, by our names for them. It gets no others. */
@@ -58,6 +61,6 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { freshdesk: freshdesk.RUN, hubspot: hubspot.RUN }
-export const PREPARES: AppPrepares = { freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, zendesk: zendesk.PREPARE }
-export const FIELD_READERS: FieldReaders = { freshdesk: freshdesk.FIELDS, hubspot: hubspot.FIELDS, zendesk: zendesk.FIELDS }
+export const FUNCTIONS: AppFunctions = { freshdesk: freshdesk.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN }
+export const PREPARES: AppPrepares = { freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, zendesk: zendesk.PREPARE }
+export const FIELD_READERS: FieldReaders = { freshdesk: freshdesk.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, zendesk: zendesk.FIELDS }

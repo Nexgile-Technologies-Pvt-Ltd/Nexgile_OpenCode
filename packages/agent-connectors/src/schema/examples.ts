@@ -23,7 +23,9 @@ const SentSchema = z.strictObject({
 })
 export type SentExample = z.infer<typeof SentSchema>
 
-const AskedSchema = z.strictObject({ request: SentSchema, status: z.int().min(200).max(299).optional(), answer: wire.optional() })
+const GoodSchema = z.int().min(200).max(299)
+/** 404 for what a function has to know is not there. */
+const AskedSchema = z.strictObject({ request: SentSchema, status: z.union([GoodSchema, z.literal(404)]).optional(), answer: wire.optional() })
 
 const ActionExampleSchema = z.strictObject({
   title: line.optional(),
@@ -33,7 +35,7 @@ const ActionExampleSchema = z.strictObject({
   /** What a function in `prepare` asks before the request, and what comes back. */
   before: z.array(AskedSchema).min(1).optional(),
   request: SentSchema,
-  status: z.int().min(200).max(299).optional(),
+  status: GoodSchema.optional(),
   answer: wire.optional(),
   output: JsonSchema,
   /** For a function in `code`, which asks more than once: what it sends after the first request, and what comes back. */

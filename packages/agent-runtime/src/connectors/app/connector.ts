@@ -119,7 +119,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
   /** One request as the description writes it, to its answer. A refusal behind a good status is a failure here. */
   function asked(system: System, request: AppRequest, given: Given, answer: AppAnswer | undefined, { page = {}, isRead, hasKey = false }: { page?: PageAsk; isRead: boolean; hasKey?: boolean }): Promise<Answered> {
-    const { at, path, query, headers, body, method } = madeOf(() => requestOf(request, { ...given, settings: system.settings.fields }, page), isRead ? 'read' : 'write')
+    const { at, path, query, headers, body, method } = madeOf(() => requestOf(system.settings.app, request, { ...given, settings: system.settings.fields }, page), isRead ? 'read' : 'write')
     const base = system.settings.addresses[at]!
     const search = new URLSearchParams(query).toString()
     return sent(system, { method, url: checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base), headers: headersOf(headers), body }, given.run, answer, { isRead, hasKey })
@@ -150,7 +150,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     let at: PageAsk | { link: string } = {}
     for (let page = 1; ; page++) {
       const got: Answered = await ('link' in at
-        ? sent(system, { method: 'GET', url: linkIn(system, action.request!, at.link), headers: headersOf({ accept: 'application/json' }), body: null }, given.run, answer, { isRead: true, hasKey: false })
+        ? sent(system, { method: 'GET', url: linkIn(system, action.request!, at.link), headers: headersOf({ accept: 'application/json', ...system.settings.app.headers }), body: null }, given.run, answer, { isRead: true, hasKey: false })
         : asked(system, action.request!, given, answer, { page: both(sizeAsk, at), isRead: true }))
       first ??= got.at
       for (const note of got.notes) notes.add(note)
@@ -169,7 +169,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
   /** What a function of the catalogue gets beside its way to ask. */
   function partsFor(system: System, call: Asker, { input, run }: Given, own: ObjectData['properties'], notes: Set<string>): Omit<FunctionParts, 'ask'> {
-    return { input, run, own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, readsOnly(system, { input: {}, run: {} }), names) }
+    return { input, run, now, own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, readsOnly(system, { input: {}, run: {} }), names) }
   }
   /** Asks the system and changes nothing. */
   const readsOnly = (system: System, given: Given): FunctionParts['ask'] => async (request, values = given.input) => {

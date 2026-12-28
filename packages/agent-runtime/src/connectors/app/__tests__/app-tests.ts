@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { listIn, nextPage, valueAt, withSettings } from '@nexgile/agent-connectors/calls'
+import { listIn, nextPage, valueAt, withPage, withSettings } from '@nexgile/agent-connectors/calls'
 import { fieldNameOf } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type Examples, isList, type Place, rightsOf, type SentExample } from '@nexgile/agent-connectors/schema'
 import { attemptOf, bodyRead, difference, withAt, withRun } from '@nexgile/agent-connectors/testing'
@@ -129,8 +129,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     own === undefined ? null : (withOwn(output, about?.output, { ...own, ...more }) as unknown as JsonObject)
   /** Whether a request goes to the system for this. */
   const isAsked = (seen: Seen, { request }: { request: SentExample }): boolean => Object.keys(addresses).some((at) => strict(app, addresses, at, seen, request) === null)
-  /** What only looks which fields there are. */
-  const early = (example: Pick<ActionExample, 'before'>, seen: Seen) => [...(example.before ?? []), ...(examples.fields_of?.asks ?? []), ...(examples.fields_of?.others ?? [])].find((one) => isAsked(seen, one))
+  /** What is asked before `mine`, such as which fields there are. */
+  const early = (example: Pick<ActionExample, 'before'>, seen: Seen, mine: readonly SentExample[] = []) => (mine.some((request) => isAsked(seen, { request })) ? undefined : [...(example.before ?? []), ...(examples.fields_of?.asks ?? []), ...(examples.fields_of?.others ?? [])].find((one) => isAsked(seen, one)))
 
   /** The example with the number of entries that this limit asks for. */
   const exampleOf = (action: ActionDescription, raw: ActionExample): ActionExample => {
@@ -139,7 +139,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     if (!size) return example
     const entries = Math.min(size.most, LIMIT + 1)
     const { request } = example
-    return { ...example, request: size.in === 'body' ? { ...request, body: { ...(request.body as JsonObject), [size.as]: entries } } : { ...request, query: { ...request.query, [size.as]: String(entries) } } }
+    return { ...example, request: size.in === 'body' ? { ...request, body: withPage(request.body, { [size.as]: entries }) } : { ...request, query: { ...request.query, [size.as]: String(entries) } } }
   }
   /** Plays the example, request by request. */
   const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
@@ -168,10 +168,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     const example = exampleOf(action, examples.actions[id]!.find((one) => !isList(action) || (one.output as Json[]).length > 0) ?? examples.actions[id]![0]!)
     const input = example.input as JsonObject
     /** The system answers what is asked first. `play` gets the rest. */
-    const connect = (play: Play, one = example) => {
+    const connect = (play: Play, one = example, mine: readonly SentExample[] = [one.request]) => {
       let count = 0
       return connected((seen) => {
-        const first = early(one, seen)
+        const first = early(one, seen, mine)
         return first ? { status: first.status, body: first.answer } : play(seen, ++count)
       })
     }
@@ -180,7 +180,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     const reads = action.changes && action.code !== undefined ? Math.max(0, [example.request, ...(example.then ?? []).map((one) => one.request)].findIndex(({ method }) => method !== 'GET')) : 0
     const call = (more: Partial<ToolCall> = {}) => callOf(id, action, input, { outputSchema: schemaOf(action, example.own), ...more })
     const signsIn = ({ body }: Seen) => body?.includes('grant_type=client_credentials') === true
-    const requests = (seen: Seen[]) => seen.filter((one) => !signsIn(one) && !early(example, one))
+    const requests = (seen: Seen[]) => seen.filter((one) => !signsIn(one) && !early(example, one, [example.request]))
 
     test.concurrent('a good answer gives what the examples say, for exactly their requests', async () => {
       for (const raw of examples.actions[id]!) {
@@ -238,7 +238,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           if (index === 0 || next === undefined) continue
           const wanted = nextPage(next, { answer: 'cursor' in next ? withAt({}, next.cursor, `page-${index + 1}`) : {}, link: null, page: index, count: each, had: each * index, size: each })
           if ('link' in next || 'link_header' in next) expect(Object.fromEntries(one.query)).toEqual({ page: String(index + 1) })
-          else if (next.in === 'body') expect(bodyRead(one.body, one.headers['content-type'] ?? '')).toMatchObject((wanted as { body: JsonObject }).body)
+          else if (next.in === 'body') expect(bodyRead(one.body, one.headers['content-type'] ?? '')).toMatchObject(withPage({}, (wanted as { body: JsonObject }).body) as JsonObject)
           else expect(Object.fromEntries(one.query)).toMatchObject(Object.fromEntries(Object.entries((wanted as { query: JsonObject }).query).map(([name, value]) => [name, String(value)])))
         }
         // a small limit asks for one entry more than it needs, and gives no more than it says
@@ -426,9 +426,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           return wrong === null ? { status, body: count % parts.length === 0 ? answer : usual } : { status: 400, body: { message: wrong } }
         }
         if (look.code !== undefined) {
-          expect(await connect(play(parts.at(-1)!.answer)).connector.findWrite!(call())).toMatchObject({ kind: 'found', times: 1, output: shown.output })
+          expect(await connect(play(parts.at(-1)!.answer), example, parts.map(({ request }) => request)).connector.findWrite!(call())).toMatchObject({ kind: 'found', times: 1, output: shown.output })
           // what a deletion took away is not there: then it was done
-          for (const status of [404, 500]) expect(['not_known', ...(status === 404 ? ['not_found', ...(action.request?.method === 'DELETE' ? ['found'] : [])] : [])]).toContain((await connect(() => ({ status })).connector.findWrite!(call()))!.kind)
+          for (const status of [404, 500]) expect(['not_known', ...(status === 404 ? ['not_found', ...(action.request?.method === 'DELETE' ? ['found'] : [])] : [])]).toContain((await connect(() => ({ status }), example, parts.map(({ request }) => request)).connector.findWrite!(call()))!.kind)
           return
         }
         if (shown.answer === undefined) throw new Error(`"${id}" needs an answer in "look".`)

@@ -24,7 +24,7 @@ function parts(input: JsonObject, { answers = [], fields = KIND }: { answers?: A
   const asked: Array<AppRequest & { values?: JsonObject }> = []
   const notes: string[] = []
   return {
-    asked, notes, input, run: { attempt: OURS }, own: [], note: (text) => void notes.push(text), fields: async () => fields,
+    asked, notes, input, run: { attempt: OURS }, now: () => new Date(), own: [], note: (text) => void notes.push(text), fields: async () => fields,
     ask: async (request, values) => {
       asked.push({ ...request, ...(values && { values }) })
       const value = answers[asked.length - 1]

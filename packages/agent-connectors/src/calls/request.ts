@@ -3,7 +3,7 @@
  * sign-in and within which limits, is the business of the Runtime.
  */
 import { isObject, type Json, type JsonObject } from '../json.ts'
-import type { ActionDescription, AppRequest } from '../schema/index.ts'
+import type { ActionDescription, AppDescription, AppRequest } from '../schema/index.ts'
 import { BadInput, filled, filledLine, type CallValues } from './fill.ts'
 
 export interface MadeRequest {
@@ -27,9 +27,10 @@ export function withCodes(codes: ActionDescription['codes'], input: JsonObject):
   }))
 }
 
-/** Throws `BadInput` when the input does not make a request. `more`: names behind "?" or in the body that ask for a page. */
-export function requestOf(request: AppRequest, values: CallValues, more: PageAsk = {}): MadeRequest {
-  const { method, at = 'api', path, query = {}, headers = {}, body, as = 'json' } = request
+/** Throws `BadInput` when the input does not make a request. `app`: what the system wants in every request. `more`: names behind "?" or in the body that ask for a page. */
+export function requestOf({ headers: always }: Pick<AppDescription, 'headers'>, request: AppRequest, values: CallValues, more: PageAsk = {}): MadeRequest {
+  const { method, at = 'api', path, query = {}, body, as = 'json' } = request
+  const headers = { ...always, ...request.headers }
   const asked = { ...(filled(query, values) as JsonObject | undefined), ...more.query }
   const made = body === undefined && more.body === undefined ? undefined : withPage(filled(body ?? {}, values), more.body)
   const written = made === undefined ? null : bodyOf(made, as)
@@ -56,7 +57,15 @@ export interface PageAsk {
   body?: Record<string, Json>
 }
 
-const withPage = (body: Json | undefined, page: Record<string, Json> | undefined): Json | undefined => (page === undefined ? body : { ...(isObject(body) ? body : {}), ...page })
+/** A point in a name leads inside: "pagination.per_page" is the field "per_page" of "pagination". */
+export function withPage(body: Json | undefined, page: Record<string, Json> = {}): Json | undefined {
+  if (Object.keys(page).length === 0) return body
+  const put = (place: Json | undefined, [name, ...inner]: string[], value: Json): JsonObject => {
+    const there = isObject(place) ? place : {}
+    return { ...there, [name!]: inner.length === 0 ? value : put(Object.hasOwn(there, name!) ? there[name!] : undefined, inner, value) }
+  }
+  return Object.entries(page).reduce<Json | undefined>((made, [name, value]) => put(made, name.split('.'), value), body)
+}
 
 const TYPES = { json: 'application/json', form: 'application/x-www-form-urlencoded', form_with_json: 'application/x-www-form-urlencoded', text: 'text/plain; charset=utf-8' } as const
 

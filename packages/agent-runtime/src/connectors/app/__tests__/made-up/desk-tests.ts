@@ -28,6 +28,8 @@ export interface DeskSystem {
   account: string
   /** After so long the search knows what is new. */
   searchKnowsMs: number
+  /** Until then nobody can say after a lost answer that nothing is there. Without it, that is known at once. */
+  missingKnownMs?: number
   /** Looks for records with this text in them, and what they are called. */
   find: (words: string) => Asked
   named: (record: JsonObject) => string
@@ -67,7 +69,9 @@ export function deskTests(system: DeskSystem): void {
   let secret: string
   let connector: AppConnector
   const state = () => apps.state(service)
-  const attempt = (index: number) => attemptOf(index, time)
+  /** Two that begin in the same second are not told apart by a system that keeps no mark of ours. */
+  const attempt = (index: number) => attemptOf(index, new Date(time.getTime() - (1 - index) * 1_000))
+  const later = (ms = 0) => { time = new Date(time.getTime() + ms) }
   const callOf = ([action, input]: Asked, more: Partial<ToolCall> = {}): ToolCall => ({
     areaId: 'office', connection: 'mine', operation: { app: id, action, version: app.actions[action]!.version }, input, outputSchema: null, forPerson: null,
     attemptId: app.actions[action]!.changes ? attempt(1) : null, key: app.actions[action]!.repeat === 'key' ? 'run-1/one' : null, expectVersion: null, timeoutMs: 20_000, ...more,
@@ -87,7 +91,7 @@ export function deskTests(system: DeskSystem): void {
     time = START
     secret = system.secret
     apps.reset()
-    connector = createAppConnector({ connectionOf: async () => ({ settings: { app: id, sign_in: 'key', made_up: apps.url, ...(system.fields && { fields: system.fields }) }, secret }) })
+    connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: 'key', made_up: apps.url, ...(system.fields && { fields: system.fields }) }, secret }) })
   })
 
   test('the connection says whose account it is', async () => {
@@ -101,6 +105,10 @@ export function deskTests(system: DeskSystem): void {
       const first = await connector.write(wants)
       if (app.actions[system.make('x')[0]]!.repeat === 'look') {
         expect(first.kind).toBe('not_known')
+        if (system.missingKnownMs) {
+          expect((await connector.findWrite!(wants))!.kind).toBe('not_known')
+          later(system.searchKnowsMs)
+        }
         const found = await connector.findWrite!(wants)
         expect(found).toMatchObject({ kind: 'found', times: 1 })
         expect((found as { output: JsonObject }).output[system.number]).toBeString()
@@ -112,13 +120,16 @@ export function deskTests(system: DeskSystem): void {
       if (app.actions[system.make('x')[0]]!.repeat !== 'look') return
       apps.fault({ fault: 'error_500', service, method: 'POST' })
       expect((await connector.write(wants)).kind).toBe('not_known')
+      later(system.missingKnownMs)
       expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
       expect(await connector.write(wants)).toMatchObject({ kind: 'done' })
       expect(system.count(state(), 'One case')).toBe(1)
     })
     test('another attempt is another case, and is not taken for this one', async () => {
+      const wants = callOf(system.make('One case'))
       await good(system.make('One case'), { attemptId: attempt(0), key: 'run-1/zero' })
-      if (app.actions[system.make('x')[0]]!.repeat === 'look') expect(await connector.findWrite!(callOf(system.make('One case')))).toMatchObject({ kind: 'not_found' })
+      later(system.missingKnownMs)
+      if (app.actions[system.make('x')[0]]!.repeat === 'look') expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
       await good(system.make('One case'))
       expect(system.count(state(), 'One case')).toBe(2)
     })

@@ -17,8 +17,9 @@ export const stepsOf = (place: Place): Array<string | number> => (typeof place =
 /**
  * `text` puts values of the entry into a text: "https://app.example.com/task/{id}". `each` makes a list of objects, `fields` one object. `once`
  * leaves out what a system says twice. `time` writes a time as we do, when the system counts seconds since 1970 or writes the zone without a colon.
+ * `plain` is the text that a person sees where the system writes HTML. `nothing` is the text with which a system says that there is nothing: "0".
  */
-export type Source = Place | { text: string } | { time: Place } | { each: Place; fields: Fields; once?: true | undefined } | { fields: Fields }
+export type Source = Place | { text: string; nothing?: string | undefined } | { time: Place } | { plain: Place } | { each: Place; fields: Fields; once?: true | undefined } | { fields: Fields }
 export type Fields = { [field: string]: Source }
 
 export const FieldsSchema: z.ZodType<Fields> = z.record(
@@ -27,12 +28,13 @@ export const FieldsSchema: z.ZodType<Fields> = z.record(
     z.union(
       [
         PlaceSchema,
-        z.strictObject({ text: text({ max: 2_000, lines: 'one' }).refine((value) => /\{[^{}]+\}/.test(value), 'Name at least one value in braces: "https://app.example.com/task/{id}".') }),
+        z.strictObject({ text: text({ max: 2_000, lines: 'one' }).refine((value) => /\{[^{}]+\}/.test(value), 'Name at least one value in braces: "https://app.example.com/task/{id}".'), nothing: text({ max: 200, lines: 'one' }).describe('The text that says over there that nothing is there, such as "0" for nobody. It becomes null.').optional() }),
         z.strictObject({ time: PlaceSchema }),
+        z.strictObject({ plain: PlaceSchema.describe('Where the HTML stands of which a person sees the text.') }),
         z.strictObject({ each: PlaceSchema, fields: FieldsSchema, once: z.literal(true).describe('One that is the same as another is left out.').optional() }),
         z.strictObject({ fields: FieldsSchema }),
       ],
-      { error: 'Write the way to the value ("due.date"), { text: "https://…/{id}" }, { time: created_at }, or { each: attendees, fields: { … } } for a list.' },
+      { error: 'Write the way to the value ("due.date"), { text: "https://…/{id}" }, { time: created_at }, { plain: body }, or { each: attendees, fields: { … } } for a list.' },
     ),
   ),
 )
