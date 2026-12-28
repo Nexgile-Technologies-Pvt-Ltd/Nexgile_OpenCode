@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { BUDGET_ID, type Budgets, budgetSchema } from '@nexgile/agent-runtime/budgets'
 import { HARM_ANSWERS, harmLevels, isInOrder, LONGEST_READABLE, parseContentPolicy, READABLE_MOST, SHAPES_FOR_PEOPLE, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
+import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
 import { labelProblems, labelsOfModels, modelSettings, type ModelSettings, PART_MODELS } from '@nexgile/agent-runtime/models'
@@ -17,6 +18,7 @@ import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { QUALITY_ID, type QualityOfArea, qualitySchema, twiceIn } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { azureAccess, azureSignIn, secretServicesSettings, type AzureAccess, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
+import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
@@ -64,6 +66,8 @@ export interface AreaSettings {
   observationDays: number
   /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
   content: ContentPolicy
+  /** Which of the servers of `checks` are asked about its texts and its actions, where, and what follows while one is away. */
+  checks: AreaChecks
   /** The business systems that its agents and workflows may call, by the names that packages use. */
   connections: ConnectionSettings[]
   /** Which MCP servers an administrator may add on a page. */
@@ -215,6 +219,8 @@ export interface Settings {
   models: ModelSettings
   /** The key services of the customer, where secrets of connections can lie. */
   secrets: SecretServicesSettings
+  /** Servers of the company that check texts and actions. An area asks those that it names. */
+  checks: CheckServer[]
   areas: AreaSettings[]
 }
 
@@ -379,6 +385,10 @@ export const contentSchema = z
   .nullish()
   .transform(parseContentPolicy)
 
+const CHECK_ID = /^[a-z0-9][a-z0-9-]{0,62}$/
+const NO_CHECK_ID = 'is not the id of a check: small letters, digits and "-", at most 63'
+const MOST_CHECKS = 50
+
 /** The fields of an area that a page of the Console can change too: each reads what the file has, and what comes from a page. */
 export const AREA_VALUES = {
   observationDays: z.int().min(1).max(36_500),
@@ -389,6 +399,18 @@ export const AREA_VALUES = {
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
   }),
+  checks: z
+    .record(
+      z.string().regex(CHECK_ID, NO_CHECK_ID),
+      z
+        .strictObject({
+          places: z.array(z.enum(CONTENT_PLACES)).refine((places) => places.length > 0, 'names no place').refine((places) => new Set(places).size === places.length, 'names a place twice').optional(),
+          away: z.enum(AWAY_RULES).default('stop'),
+        })
+        .nullable()
+        .transform((check): AreaCheck => ({ places: CONTENT_PLACES.filter((place) => (check?.places ?? USUAL_PLACES).includes(place)), away: check?.away ?? 'stop' })),
+    )
+    .refine((checks) => Object.keys(checks).length <= MOST_CHECKS, `has more than ${MOST_CHECKS}`),
 }
 
 function schemas({ folder, env }: SettingsSource) {
@@ -468,6 +490,32 @@ function schemas({ folder, env }: SettingsSource) {
     .refine(isPair, NO_PAIR)
     .transform((v) => ({ target: targetOf(v), traces: v.traces, metrics: v.metrics, logs: v.logs }))
 
+  const seconds = z.number().min(0.1).max(30).default(3)
+  const checkServer = z
+    .discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('http'), name: ownName.optional(), ...target, url: target.url.unwrap(), seconds, secret: secret((value) => (keyOfSecret(value) ? null : 'has fewer than 24 bytes: make it with "openssl rand -hex 32"')) }),
+      z.strictObject({
+        kind: z.literal('opa'), name: ownName.optional(), ...target, url: target.url.unwrap(), seconds,
+        path: z.string().max(500).regex(/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/, 'is not the path of a rule, such as nexgile/agents/decision for the rule "decision" of the package nexgile.agents'),
+        /** For an OPA that wants to know who asks: `--authentication=token`. */
+        token: secret((value) => (/^[\x21-\x7e]+$/.test(value) ? null : 'has a character that a header cannot have')).optional(),
+      }),
+    ], { error: (issue) => (issue.code === 'invalid_union' ? '"kind" has to be http for a server of your own, or opa for an Open Policy Agent' : undefined) })
+    .refine(isAddress, { path: ['url'], message: NO_WEB_TARGET })
+    .refine(isPair, NO_PAIR)
+  const checks = z
+    .record(z.string().regex(CHECK_ID, NO_CHECK_ID), checkServer)
+    .refine((servers) => Object.keys(servers).length <= MOST_CHECKS, `has more than ${MOST_CHECKS}`)
+    .nullish()
+    .refine((servers) => new Set(Object.entries(servers ?? {}).map(([id, { name = id }]) => name)).size === Object.keys(servers ?? {}).length, 'has two servers with the same name')
+    .transform((servers): CheckServer[] =>
+      Object.entries(servers ?? {}).map(([id, server]) => {
+        const all = { id, name: server.name ?? id, timeoutMs: Math.round(server.seconds * 1000), target: targetOf(server) }
+        if (server.kind === 'http') return { kind: 'http', ...all, key: keyOfSecret(server.secret)! }
+        return { kind: 'opa', ...all, target: { ...all.target, headers: { ...all.target.headers, ...(server.token && { authorization: `Bearer ${server.token}` }) } }, path: server.path }
+      }),
+    )
+
   const publicKey = z
     .union([z.string(), z.strictObject({ file: z.string().min(1) })], { error: (issue) => (issue.input === undefined ? 'is missing' : 'is the text of a public key, or { file: /path }') })
     .transform((value, ctx): string => {
@@ -516,6 +564,7 @@ function schemas({ folder, env }: SettingsSource) {
     recordDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
     observationDays: AREA_VALUES.observationDays.nullish().transform((v) => v ?? DEFAULT_OBSERVATION_DAYS),
     content: contentSchema,
+    checks: AREA_VALUES.checks.nullish().transform((v): AreaChecks => v ?? NO_CHECKS),
     connections: connectionsSchema,
     mcpServers,
     events: eventsSchema,
@@ -643,6 +692,7 @@ function schemas({ folder, env }: SettingsSource) {
     network: networkSettings.nullish().transform((v) => v ?? networkSettings.parse({})),
     models: modelSettings.nullish().transform((v): ModelSettings => v ?? modelSettings.parse({ connections: {}, areas: {} })),
     secrets: secretServicesSettings.nullish().transform((v): SecretServicesSettings => v ?? {}),
+    checks,
     areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): Omit<AreaSettings, 'written'> => ({ id, ...v }))),
   }
 }
@@ -701,9 +751,18 @@ const placeOf = (place: ObjectSettings): string =>
 /** Of a group of settings for objects. */
 const isOnePlace = (group: Record<string, unknown>): boolean => ['folder', 's3', 'azure'].filter((kind) => kind in group).length === 1
 
+/** What an area names has to be a server of the file, and only one that is asked about texts has places. `kindOf`: null for no such server. */
+export function problemsOfChecks(checks: Readonly<Record<string, unknown>>, kindOf: (id: string) => string | null): Array<{ path: string[]; message: string }> {
+  return Object.entries(checks).flatMap(([id, check]) => {
+    const kind = kindOf(id)
+    if (kind === null) return [{ path: [id], message: 'is no server of "checks", beside "areas" in the settings file' }]
+    return kind === 'opa' && isGroup(check) && 'places' in check ? [{ path: [id, 'places'], message: 'cannot be chosen: an OPA server is asked about every read and every action' }] : []
+  })
+}
+
 /** What the schemas cannot say beside other mistakes: the names that somebody chose, and fields that belong together. */
 function checkNames(given: Record<string, unknown>, problem: (path: string[], message: string) => void): void {
-  const { objects, record, mail, models, secrets, areas } = given
+  const { objects, record, mail, models, secrets, checks, areas } = given
   const ONE_PLACE = 'needs one of "folder", "s3" and "azure"'
   if (isGroup(objects) && !isOnePlace(objects)) problem(['objects'], ONE_PLACE)
   if (isGroup(record) && isGroup(record.copies) && !isOnePlace(record.copies)) problem(['record', 'copies'], ONE_PLACE)
@@ -731,6 +790,7 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
     const topics = isGroup(area.content) ? area.content.topics : undefined
     const roles = isGroup(models) && isGroup(models.areas) ? models.areas[id] : undefined
     if (Array.isArray(topics) && topics.length > 0 && !(isGroup(roles) && 'judge' in roles)) problem(['areas', id, 'content', 'topics'], `needs a model that says whether a text is about them: "models.areas.${id}.judge"`)
+    for (const { path, message } of problemsOfChecks(isGroup(area.checks) ? area.checks : {}, (check) => (isGroup(checks) && isGroup(checks[check]) ? String(checks[check].kind) : null))) problem(['areas', id, 'checks', ...path], message)
     if (!isGroup(area.roles)) continue
     for (const role of Object.keys(area.roles)) if (!ROLE.test(role)) problem(['areas', id, 'roles', role], 'is not a role: small letters, digits and "-", at most 64')
     if (!('administrator' in area.roles)) problem(['areas', id, 'roles', 'administrator'], 'is missing: without an administrator nobody could give a role in this area')

@@ -53,6 +53,7 @@ nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-k
 | `stop <what> [id]` | [Stops](stops.md) a `run`, an `agent`, a `workflow`, a `tool`, a `connection`, a `model` or the whole `area`, from this moment on. Prints the id of the stop | `--reason <text>`: why, needed<br>`--end`: also cancel the open runs, which cannot be undone; in a terminal it asks before<br>`--allow-reserve`: for a model or a connection, the reserve model answers in its place<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
 | `stops` | The stops that hold now, who set them and why | `--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
 | `stops lift <stop>` | Takes a stop away, so that what waited goes on | `--reason <text>`: why, needed<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
+| `check-server <address>` | Asks a server of your company, which [checks texts or actions](company-checks.md), as the Runtime does, and also what it has to refuse, such as a wrong signature. See [Try your server first](company-checks.md#try-your-server-first) | `--secret-file <file>`: the secret with which the Runtime signs; without it, the variable `NEXGILE_CHECK_SECRET`<br>`--opa <path>`: the server is an Open Policy Agent, and this is the path of the rule<br>`--token-file <file>`: the token for it; without it, the variable `NEXGILE_OPA_TOKEN`, when it is there<br>`--header <name: value>`: sent with each request, once or several times<br>`--seconds <number>`: how long the Runtime waits, 3 without it<br>`--value <file>`: JSON to ask about, too<br>`--place <place>`: where this value goes, `to_system` without it |
 | `version` | The version of the command and the format of packages that it reads | |
 
 Every command has these options too:
@@ -261,10 +262,10 @@ after/ontology/actions/book-refund.yaml:22:8 riskier action.limit changed in boo
 | Code | Means |
 | --- | --- |
 | 0 | Good |
-| 1 | The package, or what you asked for, has a problem. `verify` refuses a release with this code. Or a person was asked, and did not say yes |
+| 1 | The package, or what you asked for, has a problem. `verify` refuses a release with this code, and `check-server` names a wrong answer. Or a person was asked, and did not say yes |
 | 2 | Wrong use: a command, an option or a folder that does not exist |
 | 3 | The Runtime or the database does not know you, or does not let you |
-| 4 | The Runtime or the database cannot be reached, or cannot answer now |
+| 4 | The Runtime, the database or the server cannot be reached, or cannot answer now |
 | 130 | Stopped with Ctrl+C |
 
 A file is written whole or not at all. After Ctrl+C, on a full disk or without the right to write, the old file is there as it was, and nothing lies beside it.

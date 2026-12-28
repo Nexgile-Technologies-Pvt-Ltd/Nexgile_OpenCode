@@ -166,6 +166,28 @@ async function rules(bench: Bench, context: BrowserContext, isAsked = false) {
   return { page, change, waits: async (): Promise<boolean> => (await get('settings/proposals')).proposals.length > 0 }
 }
 
+/** The checks of the company on the overview of an area of its own, where one server is asked. `isAsked`: another administrator wants none any more. */
+async function checks(bench: Bench, context: BrowserContext, isAsked = false) {
+  const area = 'turnpike'
+  const { page, get } = await at(bench, context, area, 'overview', ['administrator'], {
+    async first() {
+      const waiting = await context.request.get(`${bench.address}/api/v1/areas/${area}/settings/proposals`)
+      const { proposals } = await waiting.json()
+      for (const { id } of proposals) await context.request.post(`${bench.address}/api/v1/areas/${area}/settings/proposals/${id}/refuse`, { headers: { origin: new URL(bench.address).origin }, data: { reason: 'For a test' } })
+      const value = { prices: { away: 'ask' } }
+      const settings = await (await context.request.get(`${bench.address}/api/v1/areas/${area}/settings`)).json()
+      const now = settings.settings.find(({ name }: { name: string }) => name === 'checks').value
+      if (JSON.stringify(now) !== JSON.stringify(value)) await bench.tell('settings', { area, by: 'person-1', agreedBy: 'person-2', changes: [{ name: 'checks', value, reason: 'For a test' }] })
+      if (isAsked) await bench.tell('settings', { area, by: 'person-1', changes: [{ name: 'checks', value: {}, reason: 'For a test' }] })
+    },
+  })
+  const card = main(page).getByRole('region', { name: 'Checks of your own' })
+  await expect(card).toBeVisible()
+  await page.waitForTimeout(800)
+  const change = async (): Promise<number> => (await get('settings')).settings.find(({ name }: { name: string }) => name === 'checks').change?.number ?? 0
+  return { page, card, change, waits: async (): Promise<boolean> => (await get('settings/proposals')).proposals.length > 0 }
+}
+
 const saw = (what: string): PressedButton['open'] => async (bench, context) => {
   const { page, view } = await unknown(bench, context)
   const answer = page.getByRole('region', { name: 'What did you see?' })
@@ -1207,6 +1229,40 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, waits } = await rules(bench, context, true)
       const button = (): Locator => main(page).getByRole('button', { name: 'Refuse' })
+      await button().click()
+      const written = (): Locator => dialog(page).getByLabel('Why? It stands in the record.')
+      await written().fill('We need it')
+      return { page, written, words: 'We need it', button: () => dialog(page).getByRole('button', { name: 'Refuse' }), shows: isGone(button), count: async () => ((await waits()) ? 0 : 1) }
+    },
+  },
+  'the checks of the company that are saved': {
+    route: 'settings.set',
+    hears: /^Saved\. It holds within five seconds\.$/,
+    async open(bench, context) {
+      const { page, card, change } = await checks(bench, context)
+      await card.getByRole('switch', { name: 'Export control' }).check()
+      await card.getByRole('button', { name: 'Save' }).click()
+      const written = (): Locator => dialog(page).getByLabel('Why? It stands in the record.')
+      await written().fill('The new server is there')
+      return { page, written, words: 'The new server is there', button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: says(page, 'Saved. It holds within five seconds.'), count: change }
+    },
+  },
+  'a change of the checks of the company that another administrator agrees to': {
+    route: 'settings.approve',
+    hears: /^Saved\. It holds within five seconds\.$/,
+    async open(bench, context) {
+      const { page, card, change } = await checks(bench, context, true)
+      const button = (): Locator => card.getByRole('button', { name: 'Agree' })
+      await button().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Agree' }), shows: isGone(button), count: change }
+    },
+  },
+  'a change of the checks of the company that another administrator refuses': {
+    route: 'settings.refuse',
+    hears: /^Everything stays as it is\.$/,
+    async open(bench, context) {
+      const { page, card, waits } = await checks(bench, context, true)
+      const button = (): Locator => card.getByRole('button', { name: 'Refuse' })
       await button().click()
       const written = (): Locator => dialog(page).getByLabel('Why? It stands in the record.')
       await written().fill('We need it')

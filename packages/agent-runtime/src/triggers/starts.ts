@@ -459,7 +459,7 @@ export class Starts {
     const { content } = this.options
     const { areaId } = asked
     // the number of a file says nothing about anybody. What stands in the file is checked when an agent reads it
-    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', value: withFiles(workflow.input, input, files, () => 'file') })
+    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', value: withFiles(workflow.input, input, files, () => 'file'), about: { workflow: row.workflow } })
     const value = withNumbers(workflow.input, checked, files)
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
@@ -473,7 +473,7 @@ export class Starts {
       return { hides, refusal: { ...refusal, say: harm.answer(areaId, harms, JSON.stringify(input)) } }
     }
     // Lists, logs and searches show the key of a case to people who may not see its values
-    if ((await content.check({ areaId, caseId, place: 'input', value: key })).value !== key) {
+    if ((await content.check({ areaId, caseId, place: 'input', value: key, onlyHere: true })).value !== key) {
       return { hides: true, refusal: await this.refuse(asked, row.id, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
     }
     const hidden = asked.passOn ? await hiddenHeader(content, { areaId, caseId }, asked.passOn) : null

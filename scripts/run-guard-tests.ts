@@ -53,6 +53,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/agent-packages-scope.test.ts', keeps: 'the agent Runtime never loads the coding agent: what each folder may import (scripts/ci/agent-packages-scope.ts)' },
   { path: 'scripts/__tests__/agent-gateway.test.ts', keeps: 'nothing in the agent Runtime calls a business system but the gateway' },
   { path: 'scripts/__tests__/harm-page.test.ts', keeps: 'the choices of the page "Harmful content" of the agents mean the same as the rules of the Runtime' },
+  { path: 'scripts/__tests__/checks-page.test.ts', keeps: 'what the page "Checks of your own" of the agents sends and asks a second administrator for is what the Runtime means' },
   { path: 'scripts/__tests__/agents-guide.test.ts', keeps: 'docs/agents/guide names buttons and pages by the words that stand on them, and no link in docs/agents leads nowhere' },
   { path: 'scripts/__tests__/agents-threat-model.test.ts', keeps: 'docs/security/agents-threat-model.md names tests that exist, by their name' },
   { path: 'scripts/__tests__/python-kit-packages.test.ts', keeps: 'the kit for Python writes every field of the package format (sdks/python), with the same bytes' },

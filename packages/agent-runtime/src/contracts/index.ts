@@ -22,6 +22,9 @@ export { continueSignal, type Stop, type StopPlace, type StopQuestion, type Stop
 export { MOST_OBSERVATIONS, type Change, type Comparison, type Counts, type Observation, type Observations } from './observations.ts'
 export {
   CONTENT_GAPS,
+  CHECK_SAYS,
+  type CheckFinding,
+  type ContentAbout,
   CONTENT_HARMS,
   CONTENT_KINDS,
   CONTENT_MARKS,

@@ -70,6 +70,8 @@ export const ApprovalView = z.object({
   seenLeftOut: z.int(),
   /** The rule or the action of the package that asks for people, and its condition. */
   askedBy: z.string(),
+  /** The servers of the company that want a person to look, or that did not answer. `reason`: in the words of the server, null when it gave none or when the values are not `shown`. */
+  checks: z.array(z.object({ name: z.string(), reason: z.string().nullable(), isAway: z.boolean() })),
   /** It rests on documents, and nobody has held what is done to what approved ones say. */
   hasOpenDocuments: z.boolean(),
   /** The same was done before, and this person has taken it back. A yes does it once more. */
@@ -195,7 +197,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
     files: shows ? found.files : [],
-    askedBy: row.rule, hasOpenDocuments: request?.hasOpenDocuments ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), hasOpenDocuments: request?.hasOpenDocuments ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,

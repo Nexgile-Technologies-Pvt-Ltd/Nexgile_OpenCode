@@ -6,6 +6,7 @@ import { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
+import { createCompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import { asksForHarm, asksForMeanings, type ContentPolicy, createContentChecks, harmDesk, hidesInNames, type MeaningFinder, processMeaningFinder, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
 import { pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
@@ -349,12 +350,13 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
     // the models come later, and nobody asks one before the Runtime is ready
     const askModel: ModelClient['call'] = (...args) => models.call(...args)
-    const contentRules = { policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf, labelsOf: (area) => labelsOfAgents(releases)(area) })], meanings }
+    const companyChecks = createCompanyChecks({ servers: settings.checks, checksOf: (area) => areaSettings.of(area, 'checks'), send: network.fetch, store, clock: machineClock, log })
+    const contentRules = { policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf, labelsOf: (area) => labelsOfAgents(releases)(area) }), ...companyChecks.outside], meanings }
     const content = createContentChecks({ ...contentRules, values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }) })
     const hidesInName = hidesInNames(policyOf, meanings)
     await lookAtMeanings(settings.areas.map(({ id }) => id), areaSettings, meanings, log)
     areaSettings.onChange(({ areaId, names }) => void (names.includes('content') && lookAtMeanings([areaId], areaSettings, meanings, log)))
-    const { part: filesPart, files } = createFiles({ settings, store, record, clock, log, policyOf, fetchFile: (...args) => connectors.fetchFile(...args) })
+    const { part: filesPart, files } = createFiles({ settings, store, record, clock, log, policyOf, companyLooks: (area, place) => companyChecks.outside.some((one) => one.isFor?.(area, place)), fetchFile: (...args) => connectors.fetchFile(...args) })
     const { part: inbox, approvals, questions, outside } = createInbox({ settings, store, record, engine, content, harm, files, isInTests: options.inTest !== undefined, log, clock })
     const stops = new StoredStops({ store, record, clock })
     const code = new CodeDesk({ store, clock, record, content, stops, boxes: settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch }), isHere: (area) => hasFeature(settings, area, 'sealed_box') })
@@ -363,7 +365,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const vendors = await createModels({ settings, areaSettings, env, network, store, stops, releases, clock, machineClock, log })
     const modelTests = createModelTests({ settings, areaSettings, env, network, store, stops, clock, machineClock, log })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
-    const search = createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, labelsOf: labelsOfAgents(releases), clock, machineClock, log }, options.search)
+    const search = createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, labelsOf: labelsOfAgents(releases), outside: companyChecks.outside, clock, machineClock, log }, options.search)
     const knowledge = createKnowledge({ settings, store, files, search, releases, stops, clock, log })
     const secrets = createSecrets({ settings, store, network, env, clock: machineClock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
@@ -381,7 +383,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       descriptionOf: (area, connection, signal) => connectors.descriptionOf(area, connection, signal),
     })
     const { part: recovery, installation, recoveries } = createRecovery({ isDevelopment: settings.development !== null, store, objects, questions, signer: currentSigner(settings.encryptionKeys), copies, clock, log })
-    const { part: actions, gateway, facts, ledger } = await createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys, daysOf: (area) => areaSettings.of(area, 'observationDays') }), connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, questions, operators: recoveries, documents: search.documents, log, time })
+    const { part: actions, gateway, facts, ledger } = await createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys, daysOf: (area) => areaSettings.of(area, 'observationDays') }), connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, questions, operators: recoveries, documents: search.documents, log, time })
     const approvedPages = new StoredPages({ store, clock })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: approvedPages, ownersOf: (area) => areaSettings.of(area, 'pageOwners') })
     const live = createLiveTalks({ settings, areaSettings, store, content, log })

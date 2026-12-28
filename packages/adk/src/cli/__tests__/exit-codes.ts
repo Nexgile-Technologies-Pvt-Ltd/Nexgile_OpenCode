@@ -6,6 +6,7 @@ import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { generateKeys, keySigner, signRelease } from '@nexgile/agent-spec/release'
 import { openFiles } from '../folder.ts'
+import { CHECK_SECRET, type CompanyDouble, startCompany, startExample } from './company-double.ts'
 import { RUN, STOP, type Mode } from './runtime-double.ts'
 
 export interface ExitCase {
@@ -16,6 +17,8 @@ export interface ExitCase {
   make?(folder: string): void | Promise<void>
   /** The Runtime that is asked. */
   runtime?: Mode
+  /** The server of a company that is asked. Its address follows the other arguments. */
+  company?(): Promise<CompanyDouble>
   /** The variables of the shell. `database` gives the address of a database that lets nobody in. */
   env?(database: string): Record<string, string>
   /** What a person types into the terminal, one after the other; null is Ctrl+C. Without it, there is no terminal. */
@@ -195,6 +198,10 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'runs', exit: 2, says: 'no Runtime', args: ['runs'], reads: 'Say which Runtime: --runtime' },
   { command: 'runs', exit: 3, says: 'a role that may not', args: ['runs'], runtime: 'forbids', reads: 'This needs the role operator in this area.' },
   { command: 'runs', exit: 4, says: 'its database is away', args: ['runs'], runtime: 'busy', reads: 'The Runtime cannot reach its database now.' },
+  { command: 'check-server', exit: 0, says: 'the example server', args: ['check-server'], company: startExample, env: () => ({ NEXGILE_CHECK_SECRET: CHECK_SECRET }), reads: 'The server answers as it should. Its slowest answer took ' },
+  { command: 'check-server', exit: 1, says: 'a server that looks at no signature', args: ['check-server'], company: () => startCompany(() => ({ decision: 'go_on' })), env: () => ({ NEXGILE_CHECK_SECRET: CHECK_SECRET }), reads: /^WRONG {2}a request without a signature .*\n[\s\S]*\n4 of 14 answers are wrong\.$/m },
+  { command: 'check-server', exit: 2, says: 'no secret', args: ['check-server', 'http://127.0.0.1:9/'], reads: 'Give the secret with which the Runtime signs' },
+  { command: 'check-server', exit: 4, says: 'nobody there', args: ['check-server', 'http://127.0.0.1:9/'], env: () => ({ NEXGILE_CHECK_SECRET: CHECK_SECRET }), reads: 'Cannot reach the server' },
   { command: 'version', exit: 0, says: 'the version', args: ['version'], reads: 'nexgile.agents/v1' },
   { command: 'version', exit: 2, says: 'a word too many', args: ['version', 'x'], reads: '"version" takes nothing after its name' },
 ]

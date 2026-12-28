@@ -266,7 +266,7 @@ async function script(run: WorkflowRun, work: Work<ScriptStep>): Promise<Done> {
 /** What a function says about its failure stands in the record and on pages, so it is looked at as everything from outside. */
 async function wordsOfFunction(run: WorkflowRun, message: string, signal: AbortSignal): Promise<string> {
   const { areaId, caseId } = run.scope
-  const { verdict, value } = await run.services.content.check({ areaId, caseId, place: 'from_outside', value: message }, signal)
+  const { verdict, value } = await run.services.content.check({ areaId, caseId, place: 'from_outside', value: message, about: { run: run.scope.runId, workflow: run.start.workflow } }, signal)
   return verdict === 'refuse' ? 'The words of the function are left out.' : value
 }
 
@@ -419,7 +419,7 @@ async function shownSubject({ checked, scope: { areaId, caseId }, services }: Wo
   const subject = subjectOf(checked.pkg, workflow, input)
   if (subject === null || holdsSigns(subject)) return null
   try {
-    const { verdict, value } = await services.content.check({ areaId, caseId, place: 'input', value: subject })
+    const { verdict, value } = await services.content.check({ areaId, caseId, place: 'input', value: subject, onlyHere: true })
     return verdict === 'pass' && value === subject ? subject : null
   } catch {
     // a check of the area that is away stops what it has to look at, and not a run for the sake of its name

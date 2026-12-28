@@ -5,7 +5,7 @@
  */
 import type { CasePictures, ShownFile } from '../agent-step/index.ts'
 import { SIGN } from '../content-checks/index.ts'
-import type { Clock, ContentAllowed, ContentChecks, ModelPicture, RunScope } from '../contracts/index.ts'
+import type { Clock, ContentAbout, ContentAllowed, ContentChecks, ModelPicture, RunScope } from '../contracts/index.ts'
 import { FileParts } from '../files/index.ts'
 import { formOfFile, isUnclear, type KeptPage, linesOf, type PageOfFile, type PageShower, type ReadPages, wordsOf } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
@@ -44,7 +44,7 @@ export class StoredCasePictures implements CasePictures {
     this.parts = new FileParts({ objects: options.store.objects, keys: options.keys })
   }
 
-  async forModel(scope: Pick<RunScope, 'areaId' | 'caseId'>, named: readonly ModelPicture[], checkedFor: { allowed: readonly ContentAllowed[]; modelLabels?: readonly string[] }, signal: AbortSignal): Promise<{ pictures: ModelPicture[]; shown: ShownFile[] }> {
+  async forModel(scope: Pick<RunScope, 'areaId' | 'caseId'>, named: readonly ModelPicture[], checkedFor: { allowed: readonly ContentAllowed[]; about?: ContentAbout; modelLabels?: readonly string[] }, signal: AbortSignal): Promise<{ pictures: ModelPicture[]; shown: ShownFile[] }> {
     const { areaId } = scope
     const may = this.options.shownToModels(areaId)
     if (!may.read) return { pictures: [], shown: [] }
@@ -83,10 +83,10 @@ export class StoredCasePictures implements CasePictures {
   }
 
   /** The words of each page that the area hides from its models. Null: it does not let one of the pages go to a model. */
-  private async hiddenIn({ areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, pages: ReadonlyArray<KeptPage | null>, { allowed, modelLabels }: { allowed: readonly ContentAllowed[]; modelLabels?: readonly string[] }, signal: AbortSignal): Promise<Array<ReadonlySet<string>> | null> {
+  private async hiddenIn({ areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, pages: ReadonlyArray<KeptPage | null>, { allowed, about, modelLabels }: { allowed: readonly ContentAllowed[]; about?: ContentAbout; modelLabels?: readonly string[] }, signal: AbortSignal): Promise<Array<ReadonlySet<string>> | null> {
     const texts = pages.map((page) => (page ? linesOf(page, { saysUnsure: false }).join('\n') : ''))
     if (texts.every((text) => text === '')) return texts.map(() => new Set())
-    const { verdict, value } = await this.options.content.check({ areaId, caseId, place: 'to_model', value: { pages: texts }, allowed, ...(modelLabels && { modelLabels }) }, signal)
+    const { verdict, value } = await this.options.content.check({ areaId, caseId, place: 'to_model', value: { pages: texts }, allowed, about, ...(modelLabels && { modelLabels }) }, signal)
     return verdict === 'pass' ? texts.map((text, index) => takenOut(text, String((value.pages as unknown[])[index]))) : null
   }
 

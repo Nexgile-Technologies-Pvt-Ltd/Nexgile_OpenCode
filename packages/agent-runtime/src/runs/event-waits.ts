@@ -62,7 +62,7 @@ export class StoredEventWaits implements EventWaits {
     let heard = 0
     for (const { runId, caseId, step, takes } of waits) {
       // The signal stays in the tables of the engine as long as the run
-      const kept = takes === null ? value : await lookAtEvent(content, { areaId, caseId }, takes, value)
+      const kept = takes === null ? value : await lookAtEvent(content, { areaId, caseId, runId }, takes, value)
       const said = await engine.signal({ runId, name: eventSignal(step), signalId: `event:${signal}:${step}`, value: kept }).catch(error => {
         // Its row is there and the engine has forgotten it. The others still hear the event
         if (error instanceof UnknownRun) return 'run_over' as const

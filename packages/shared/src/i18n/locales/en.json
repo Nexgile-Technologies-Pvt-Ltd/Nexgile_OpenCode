@@ -39795,6 +39795,7 @@
   "studio.runtimes.trouble.area.recovering": "Actions wait after a restore",
   "studio.runtimes.trouble.budget.near": "A budget is nearly used up",
   "studio.runtimes.trouble.budget.used_up": "A budget is used up",
+  "studio.runtimes.trouble.check.away": "A check of the company does not answer",
   "studio.runtimes.trouble.connection.account": "The account of a business system is missing, or may not do enough",
   "studio.runtimes.trouble.connection.certificate_ends": "A certificate for a business system ends soon, or has ended",
   "studio.runtimes.trouble.connection.refused": "A business system refuses the sign-in of its connection",

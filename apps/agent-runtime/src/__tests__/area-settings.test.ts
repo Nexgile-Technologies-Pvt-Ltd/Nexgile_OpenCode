@@ -16,8 +16,12 @@ const MODELS = `models:
       main: { connection: house, model: large }
       reserve: { connection: other, model: large }
 `
-const withLines = (...lines: string[]) => SOUND.replace(/^( {4})timeZone: /m, `${lines.map((line) => `$1${line}\n`).join('')}$1timeZone: `) + MODELS
-const read = (...lines: string[]) => parseSettings(withLines(...lines), { folder: '/tmp', env: ENV })
+const CHECKS = `checks:
+  export-control: { kind: http, name: Export control, url: https://checks.example.com/nexgile, secret: { env: CHECK_SECRET } }
+  prices: { kind: opa, url: https://opa.example.com, path: nexgile/prices/allow }
+`
+const withLines = (...lines: string[]) => SOUND.replace(/^( {4})timeZone: /m, `${lines.map((line) => `$1${line}\n`).join('')}$1timeZone: `) + MODELS + CHECKS
+const read = (...lines: string[]) => parseSettings(withLines(...lines), { folder: '/tmp', env: { ...ENV, CHECK_SECRET: 'a'.repeat(40) } })
 const problemsOf = (...lines: string[]): string[] => {
   try {
     read(...lines)
@@ -59,6 +63,7 @@ describe('the settings file', () => {
 describe('the kinds', () => {
   const samples: Record<keyof typeof SETTINGS_OF_PAGES, Json[]> = {
     budgets: [{ for: 'area', per: 'day', money: '20.00', atEnd: 'wait' }, { for: 'agent', package: 'help-desk', agent: 'clerk', per: 'month', tokens: 1_000_000, atEnd: 'refuse' }, { for: 'person', per: 'week', runs: 1, atEnd: 'warn' }],
+    checks: [{}, { 'export-control': null, prices: { away: 'ask' } }, { 'export-control': { places: ['to_system', 'input'], away: 'go_on' } }],
     confirmWithinDays: [1, 365],
     connections: [
       { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' } },
@@ -128,6 +133,31 @@ describe('the kinds', () => {
     if (!law.ok) throw new Error('not read')
     expect(content.needs!('finance', law.value, now(0, { main }))).toEqual([{ path: ['topics'], message: expect.stringContaining('models.judge') }])
     expect(content.needs!('finance', law.value, now(0, { main, judge: main }))).toEqual([])
+  })
+
+  test('servers of the company: a page asks one more, in more places, and is stricter while it is away. Less needs the file or a second person', () => {
+    const { checks } = kinds('checks: { export-control: { places: [to_system], away: ask } }')
+    const file = checks.ofFile('finance')
+    expect(file).toEqual({ 'export-control': { places: ['to_system'], away: 'ask' } })
+    const join = (own: Json) => {
+      const reading = checks.read('finance', own, null)
+      if (!reading.ok || checks.console.how !== 'stricter') throw new Error('not read')
+      return checks.console.join(file, reading.value)
+    }
+    expect(join({})).toEqual(file)
+    expect(join({ 'export-control': { places: ['input'], away: 'go_on' }, prices: null })).toEqual({ 'export-control': { places: ['input', 'to_system'], away: 'ask' }, prices: { places: ['to_system'], away: 'stop' } })
+    const looser = (from: Json, to: Json) => {
+      const [a, b] = [checks.read('finance', from, null), checks.read('finance', to, null)]
+      if (!a.ok || !b.ok) throw new Error('not read')
+      return checks.looser!(a.value, b.value).map(({ path }) => path.join('.'))
+    }
+    const all = { 'export-control': { places: ['input', 'to_system'], away: 'stop' }, prices: { away: 'ask' } }
+    expect(looser(all, all)).toEqual([])
+    expect(looser({}, all)).toEqual([])
+    expect(looser(all, { 'export-control': { places: ['to_system'], away: 'ask' } })).toEqual(['export-control.places', 'export-control.away', 'prices'])
+    const needs = (own: Json) => checks.needs!('finance', join(own), () => undefined)
+    expect(needs({ prices: null })).toEqual([])
+    expect(needs({ unknown: null })).toEqual([{ path: ['unknown'], message: expect.stringContaining('is no server of "checks"') }])
   })
 
   test('an area that the settings do not name any more has the values of the program', () => {

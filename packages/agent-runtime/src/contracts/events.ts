@@ -1,6 +1,6 @@
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
-import type { ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
+import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage } from './model.ts'
@@ -616,6 +616,8 @@ interface ContentChecked {
   found: ContentFinding[]
   /** What can hurt people, by subject, with its worst level. Never a word of it. */
   harms?: HarmFinding[]
+  /** What servers of the company said, with their reasons. */
+  checks?: CheckFinding[]
   marks: ContentMark[]
   gaps: ContentGap[]
   /** From here on, an action of the run that changes something waits for a person. */

@@ -163,6 +163,9 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
       <Section title={t('inbox.why')}>
         <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>
         {view.hasOpenDocuments && view.askedBy !== 'documents-check' && <p className="mt-1 break-words">{t('inbox.why.documents')}</p>}
+        {view.checks.map((check) => (
+          <CompanyCheck key={check.name} {...check} />
+        ))}
         {view.because && (
           <p className="mt-1 text-label break-words">
             {t('inbox.why.when')} <code className="font-mono text-mono-ui">{visible(view.because)}</code>
@@ -170,6 +173,21 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
         )}
       </Section>
     </>
+  )
+}
+
+/** What a server of the company said, in its words. They come from outside of the Runtime. */
+function CompanyCheck({ name, reason, isAway }: Approval['checks'][number]) {
+  const { t } = useTexts()
+  if (reason === null) return <p className="mt-1 text-label break-words">{t(isAway ? 'inbox.why.company.away' : 'inbox.why.company.silent', { name: visible(name) })}</p>
+  return (
+    <div className="mt-2">
+      <OutsideBox source={t('inbox.why.company.says', { name: visible(name) })}>
+        <p className="break-words">
+          <bdi>{visible(reason)}</bdi>
+        </p>
+      </OutsideBox>
+    </div>
   )
 }
 

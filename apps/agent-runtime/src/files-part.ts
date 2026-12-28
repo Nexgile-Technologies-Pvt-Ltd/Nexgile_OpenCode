@@ -2,7 +2,7 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { type ContentPolicy, keepsFromModels } from '@nexgile/agent-runtime/content-checks'
-import type { Clock } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ContentPlace } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
 import type { ShownToModels } from '@nexgile/agent-runtime/people'
 import { createPageShower, type PageShower, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
@@ -31,7 +31,7 @@ export type FileDesk = Files & {
 }
 
 /** `fetchFile`: that of the connectors. */
-export function createFiles({ settings, store, record, clock, log, policyOf, fetchFile }: { settings: Pick<Settings, 'areas' | 'encryptionKeys'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf(areaId: string): ContentPolicy; fetchFile: Connectors['fetchFile'] }): { part: Part; files: FileDesk } {
+export function createFiles({ settings, store, record, clock, log, policyOf, companyLooks, fetchFile }: { settings: Pick<Settings, 'areas' | 'encryptionKeys'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf(areaId: string): ContentPolicy; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile'] }): { part: Part; files: FileDesk } {
   const rules = new Map<string, FileRules>(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
@@ -45,7 +45,9 @@ export function createFiles({ settings, store, record, clock, log, policyOf, fet
     shower: createPageShower(),
     shownToModels: (areaId: string): ShownToModels => {
       const { toModels } = picturesIn(areaId)
-      return { read: toModels !== 'off', unread: toModels === 'all' || (toModels === 'checked' && !keepsFromModels(policyOf(areaId))) }
+      // what the company hides in what comes from outside is not black in a picture, unless its server is asked about the words for the model too
+      const isCovered = companyLooks(areaId, 'to_model') || !companyLooks(areaId, 'from_outside')
+      return { read: toModels !== 'off' && isCovered, unread: isCovered && (toModels === 'all' || (toModels === 'checked' && !keepsFromModels(policyOf(areaId)) && !companyLooks(areaId, 'to_model'))) }
     },
   })
   const stopped = new AbortController()

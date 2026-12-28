@@ -13,6 +13,7 @@
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, writeInto } from '@nexgile/agent-spec/expr'
 import { type AskStep, type DataSchema, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
 import { wordsForHarms } from '../content-checks/harm/held.ts'
+import { withReason } from '../agent-step/content-step.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import {
@@ -573,7 +574,7 @@ export class WorkflowRun {
    */
   async looked(work: Work, place: 'input' | 'from_outside' | 'to_system', value: Json, signal: AbortSignal): Promise<Json> {
     const { areaId, caseId } = this.scope
-    const { value: checked, ...note } = await this.services.content.check({ areaId, caseId, place, value }, signal)
+    const { value: checked, ...note } = await this.services.content.check({ areaId, caseId, place, value, about: { run: this.scope.runId, workflow: this.start.workflow } }, signal)
     return this.noted(work, place, checked, note)
   }
 
@@ -583,7 +584,7 @@ export class WorkflowRun {
     await writeNote(this.start, this.services, this.actor, work.name.key, place, note)
     const harmful = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
     if (note.verdict === 'ask' && place === 'to_system') throw new StepProblem('content_refused', 'A person has to allow that this leaves, and nobody is asked for it here.')
-    if (note.verdict === 'refuse') throw new StepProblem('content_refused', refusedBy ? `The check "${refusedBy.name}" does not let this go on: ${refusedBy.reason}` : `The rules of the area do not let this go on${harmful.length > 0 ? `, because it has ${wordsForHarms(harmful)}` : ''}.`)
+    if (note.verdict === 'refuse') throw new StepProblem('content_refused', refusedBy ? `The check "${refusedBy.name}" does not let this go on${withReason(refusedBy)}` : `The rules of the area do not let this go on${harmful.length > 0 ? `, because it has ${wordsForHarms(harmful)}` : ''}.`)
     return checked
   }
 

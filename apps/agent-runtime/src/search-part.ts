@@ -3,7 +3,7 @@
  * search that the gateway asks for the documents of a release. An area that has the part `knowledge` switched off has nothing of it: no model
  * runs for it, nothing is read, and its agents compare words as before. docs/agents/search.md is the page.
  */
-import { type ContentPolicy, createContentChecks, forgottenValues, type MeaningFinder, MeaningsAway } from '@nexgile/agent-runtime/content-checks'
+import { asksPerson, CheckAway, type ContentPolicy, createContentChecks, forgottenValues, heldHarms, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
 import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
@@ -33,6 +33,8 @@ interface Base {
   /** Finds the names and addresses that an area hides. */
   meanings: MeaningFinder
   labelsOf: LabelsOfAgents
+  /** The servers of the company, which look at what goes to any model. */
+  outside: readonly OutsideCheck[]
   clock: Clock
   /** For the signatures that a vendor checks. */
   machineClock: Clock
@@ -59,22 +61,25 @@ export interface SearchInProgram {
   part: Part | null
 }
 
-export function createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, labelsOf, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+export function createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, labelsOf, outside, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = settings.areas.map(({ id }) => id).filter(isOn)
   const models = given ?? createVectorModels({ connections: settings.models.connections, choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], secrets: localSecrets(env, settings.folder), network, clock: machineClock, ...(here && { here }) })
-  const checks = createContentChecks({ values: forgottenValues, policyOf, meanings })
+  const checks = createContentChecks({ values: forgottenValues, policyOf, meanings, outside })
 
   /** A text of the index belongs to no case. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */
   const forVendor = async (areaId: string, text: string, model: Pick<VectorModel, 'labels'>): Promise<string | null> => {
     const lacks = (await labelsOf(areaId)).filter((label) => !model.labels.includes(label))
     if (lacks.length > 0) throw new VectorProblem('not_allowed', `The connection of the model for the search lacks ${labelsInWords(lacks)}, which an agent of this area asks for. So nothing is sent to it, and the documents are found by their words.`)
     try {
-      const { verdict, value } = await checks.check({ areaId, caseId: 'search', place: 'to_model', value: text })
-      return verdict === 'refuse' ? null : value
+      const { verdict, value, ...note } = await checks.check({ areaId, caseId: 'search', place: 'to_model', value: text })
+      const away = note.checks?.find(({ isAway }) => isAway)
+      if (away) throw new VectorProblem('away', `The check "${away.check}" does not answer.`)
+      // nobody is asked about a search. A value that a person would have to allow is hidden in it, and a whole sentence cannot be
+      return verdict === 'refuse' || heldHarms(note).length > 0 || asksPerson(note) ? null : value
     } catch (err) {
       // the index waits as for a model that is away, and a question is answered by its words
-      throw err instanceof MeaningsAway ? new VectorProblem('away', err.message) : err
+      throw err instanceof MeaningsAway || err instanceof CheckAway ? new VectorProblem('away', err.message) : err
     }
   }
 

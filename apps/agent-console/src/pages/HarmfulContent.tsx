@@ -3,25 +3,20 @@
  * it. Administrators change it here where the part `settings` is on: with a reason, and with a second administrator when more would go through.
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
-import { areaPath } from '../state/address.ts'
-import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
+import { useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
-import { ErrorNotice, ErrorWords } from '../ui/ErrorNotice.tsx'
+import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
-import { Link } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
-import { type Failure, ReasonDialog } from '../ui/ReasonDialog.tsx'
-import { momentIn } from '../ui/time.ts'
 import {
   AT_FIRST, changesOf, type Choice, choiceOf, CHOICES, contentWith, type Harm, type HarmChange, harmIn, type HarmPlaces, type HarmSetting, isTooLoose, letsMoreThrough, type Levels, LEVELS, levelsOf, looksAtAll,
   type HarmRule, placesOf, problemOfText, RULES, type Subject, SUBJECTS, withLevel, withLevels,
 } from './harm.ts'
 import type { AreaOfMe } from './index.ts'
+import { SaveDraft, useSettingDraft, WaitingChange } from './SettingDraft.tsx'
 
-type Proposal = Answer<'settings.proposals'>['proposals'][number]
 type AnswerName = keyof Harm['says']
 /** What the program says until an area writes words of its own. */
 export type Words = Harm['says']
@@ -161,43 +156,26 @@ function ByPlace({ places }: { places: HarmPlaces }) {
   )
 }
 
-interface Draft {
-  harm: HarmSetting
-  /** The newest change that the person has seen. */
-  replaces: number | null
-}
-
 function HarmForm({ area, me, harm, words, refresh }: Props) {
   const texts = useTexts()
   const { t } = texts
-  const { client } = useConsole()
-  const params = { area: area.id }
-  const settings = useAnswer('settings.list', { params })
-  const proposals = useAnswer('settings.proposals', { params })
-  const [draft, setDraft] = useState<Draft | null>(null)
-  const [wasSaved, setSaved] = useState(false)
+  const { form, isLocked, error } = useSettingDraft<HarmSetting | null>({ area: area.id, me: me.id, name: 'content', read: harmIn, isSame: (a, b) => (a === null || b === null ? a === b : changesOf(a, b).length === 0), refresh })
   const [isOpen, setOpen] = useState(false)
   /** How often somebody wanted to save what cannot be saved. */
   const [tries, setTries] = useState(0)
-  const outcome = useRef<'changed' | 'waits' | null>(null)
-  const form = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (tries > 0) form.current?.querySelector<HTMLElement>('fieldset[aria-invalid=true] input:enabled, textarea[aria-invalid=true]')?.focus()
+    if (tries > 0) box.current?.querySelector<HTMLElement>('fieldset[aria-invalid=true] input:enabled, textarea[aria-invalid=true]')?.focus()
   }, [tries])
-  const setting = settings.data?.settings.find(({ name }) => name === 'content')
-  if (!setting) return <HarmFacts harm={harm} words={words}>{settings.error && <ErrorNotice error={settings.error} />}</HarmFacts>
-  if (setting.may === 'locked' || setting.may === 'unknown') return <HarmFacts harm={harm} words={words}><p className="mt-1 text-label text-secondary">{t('content.harm.locked')}</p></HarmFacts>
+  if (form === null) return <HarmFacts harm={harm} words={words}>{isLocked ? <p className="mt-1 text-label text-secondary">{t('content.change.locked')}</p> : error && <ErrorNotice error={error} />}</HarmFacts>
 
-  const number = setting.change?.number ?? null
-  const [now, file] = [harmIn(setting.value), harmIn(setting.file)]
-  const waiting = proposals.data?.proposals.find(({ name }) => name === 'content') ?? null
-  const all = (): void => void Promise.all([settings.refresh(), proposals.refresh()]).then(refresh)
-  const shown = draft?.harm ?? now
+  const { now, file, draft, setting, change } = form
+  const shown = draft ?? now
   // nothing can be saved until somebody has said yes or no to it, so nothing can be chosen either
-  if (waiting) {
+  if (form.waiting) {
     return (
       <HarmFacts harm={harm} words={words}>
-        <Waiting area={area} me={me} proposal={waiting} now={now} file={file} at={proposals.at} refresh={all} />
+        <WaitingChange form={form} isHere={([first]) => first === 'harm'} changes={(is) => <Changes was={now} is={is} />} />
       </HarmFacts>
     )
   }
@@ -205,25 +183,15 @@ function HarmForm({ area, me, harm, words, refresh }: Props) {
     return (
       <>
         <p className="text-secondary">{t('content.harm.off')}</p>
-        <Button className="mt-3" onClick={() => setDraft({ harm: AT_FIRST, replaces: number })}>
+        <Button className="mt-3" onClick={() => change(AT_FIRST)}>
           {t('content.harm.start')}
         </Button>
       </>
     )
   }
-  const change = (next: HarmSetting): void => {
-    setSaved(false)
-    setDraft(now !== null && changesOf(now, next).length === 0 ? null : { harm: next, replaces: draft?.replaces ?? number })
-  }
-  const wasOvertaken = draft !== null && draft.replaces !== number
   const isWrong = ANSWERS.some((answer) => Object.values(shown.says[answer] ?? {}).some((text) => problemOfText(text) !== null)) || shown.tell.length === 0
-  const send = async (reason: string): Promise<void> => {
-    outcome.current = null
-    outcome.current = (await client('settings.set', { params: { area: area.id, name: 'content' }, body: { value: contentWith(setting.value, draft!.harm), replaces: draft!.replaces, reason } })).state
-  }
-  const hasArrived = (): boolean => draft !== null && number !== draft.replaces && now !== null && changesOf(now, draft.harm).length === 0
   return (
-    <div ref={form}>
+    <div ref={box}>
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
         {SUBJECTS.map((subject) => (
           <OneSubject key={subject} subject={subject} harm={shown} file={file} onChange={(levels) => change(withLevels(shown, subject, levels, file))} />
@@ -236,59 +204,23 @@ function HarmForm({ area, me, harm, words, refresh }: Props) {
         <summary className={SMALL_SUMMARY}>{t('content.harm.more')}</summary>
         <Details harm={shown} file={file} words={words} showsProblems={tries > 0} change={change} />
       </details>
-      {draft !== null && (
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-subtle pt-4">
-          {isWrong ? (
-            <Button
-              look="main"
-              onClick={() => {
+      <SaveDraft
+        form={form}
+        title={t('content.harm.save.title')}
+        valueWith={(harm) => contentWith(setting.value, harm!)}
+        needsSecond={draft !== null && letsMoreThrough(now, draft)}
+        onWrong={
+          isWrong
+            ? () => {
                 setOpen(true)
                 setTries(tries + 1)
-              }}
-            >
-              {t('content.harm.save')}
-            </Button>
-          ) : (
-            <ReasonDialog
-              label={t('content.harm.save')}
-              look="main"
-              title={t('content.harm.save.title')}
-              confirm={t('content.harm.save')}
-              reasonLabel={t('content.harm.reason')}
-              send={send}
-              failed={(failure) => <NotSaved failure={failure} />}
-              refresh={all}
-              at={settings.at === null || proposals.at === null ? null : Math.min(settings.at, proposals.at)}
-              hasArrived={hasArrived}
-              said={() => t(outcome.current === 'waits' ? 'content.harm.waits' : 'content.harm.saved')}
-              onDone={() => {
-                setDraft(null)
-                setTries(0)
-                setSaved(outcome.current !== 'waits')
-                all()
-              }}
-            >
-              <Changes was={now} is={draft.harm} />
-              <p className="text-label text-secondary">{t(letsMoreThrough(now, draft.harm) ? 'content.harm.save.second' : 'content.harm.save.atOnce')}</p>
-            </ReasonDialog>
-          )}
-          <Button
-            onClick={() => {
-              setDraft(null)
-              setTries(0)
-            }}
-          >
-            {t('content.harm.undo')}
-          </Button>
-          {wasOvertaken && (
-            <div role="alert" className="basis-full">
-              <Notice kind="bad">{t('content.harm.behind')}</Notice>
-            </div>
-          )}
-        </div>
-      )}
-      {/* the dialog has said it aloud already */}
-      {wasSaved && draft === null && <p className="mt-2 text-label font-medium text-success">{t('content.harm.saved')}</p>}
+              }
+            : undefined
+        }
+        onDone={() => setTries(0)}
+      >
+        <Changes was={now} is={draft} />
+      </SaveDraft>
     </div>
   )
 }
@@ -457,87 +389,3 @@ function Changes({ was, is }: { was: HarmSetting | null; is: HarmSetting | null 
 }
 const withNothing = (places: HarmPlaces): HarmPlaces =>
   Object.fromEntries(Object.keys(places).map((place) => [place, Object.fromEntries(SUBJECTS.map((subject) => [subject, CHOICES.let_through]))])) as unknown as HarmPlaces
-
-/** A change that more would go through with. Another administrator agrees or refuses, and whoever made it can take it back. */
-function Waiting({ area, me, proposal, now, file, at, refresh }: { area: AreaOfMe; me: { id: string }; proposal: Proposal; now: HarmSetting | null; file: HarmSetting | null; at: number | null; refresh(): void }) {
-  const { t, language } = useTexts()
-  const { client } = useConsole()
-  const params = { area: area.id, proposal: proposal.id }
-  const others = proposal.differences.filter(({ path }) => path[0] !== 'harm')
-  const isAboutHarm = others.length < proposal.differences.length
-  const isMine = me.id === proposal.by.id
-  const back = proposal.value === null ? file : harmIn(proposal.value)
-  const shared = { failed: (failure: Failure) => <NotSaved failure={failure} />, refresh, at, onDone: refresh, goesAway: true }
-  if (!isAboutHarm) {
-    return (
-      <p className="mt-4 text-label">
-        {t('content.harm.waits.other')}{' '}
-        <Link to={areaPath(area.id, 'changes')} className="underline underline-offset-2">
-          {t('content.harm.waits.look')}
-        </Link>
-      </p>
-    )
-  }
-  return (
-    <div className="mt-4">
-      <Notice title={t('content.harm.waits')}>
-        <p>{t('content.harm.waits.by', { who: proposal.by.name === null ? t('undo.somebody') : visible(proposal.by.name), at: momentIn(language, Date.parse(proposal.at)) })}</p>
-        <blockquote className="my-2 border-s-2 border-control ps-3 break-words whitespace-pre-line">
-          <bdi>{visible(proposal.reason)}</bdi>
-        </blockquote>
-        <Changes was={now} is={back} />
-        {others.length > 0 && (
-          <>
-            <p className="mt-2">{t('content.harm.waits.more')}</p>
-            <ul className="ms-4 list-disc font-mono text-mono-ui break-all">
-              {others.map(({ path, before, after }) => (
-                <li key={path.join('.')}>{`${visible(path.join('.'))}: ${visible(JSON.stringify(before) ?? '–')} → ${visible(JSON.stringify(after) ?? '–')}`}</li>
-              ))}
-            </ul>
-          </>
-        )}
-        <div className="mt-3 flex flex-wrap gap-2">
-          {!isMine && !proposal.more && (
-            <ReasonDialog
-              label={t('content.harm.agree')}
-              look="main"
-              title={t('content.harm.agree.title')}
-              confirm={t('content.harm.agree')}
-              reasonLabel={null}
-              send={() => client('settings.approve', { params, body: { digest: proposal.digest } })}
-              said={() => t('content.harm.saved')}
-              {...shared}
-            >
-              <Changes was={now} is={back} />
-              <p className="text-label text-secondary">{t('content.harm.save.atOnce')}</p>
-            </ReasonDialog>
-          )}
-          <ReasonDialog
-            label={t(isMine ? 'content.harm.takeBack' : 'content.harm.refuse')}
-            title={t(isMine ? 'content.harm.takeBack.title' : 'content.harm.refuse.title')}
-            confirm={t(isMine ? 'content.harm.takeBack' : 'content.harm.refuse')}
-            reasonLabel={t('content.harm.reason')}
-            send={(reason) => client('settings.refuse', { params, body: { reason } })}
-            said={() => t('content.harm.stays')}
-            {...shared}
-          >
-            <p className="text-label">{t('content.harm.stays')}</p>
-          </ReasonDialog>
-        </div>
-      </Notice>
-    </div>
-  )
-}
-
-const REFUSED: Record<string, TextKey> = {
-  behind: 'content.harm.behind', waits_already: 'content.harm.waitsAlready', unchanged: 'content.harm.unchanged', looser: 'content.harm.looser', locked: 'content.harm.locked', other_value: 'content.harm.otherValue', own: 'content.harm.own',
-  not_there: 'content.harm.notThere',
-}
-
-function NotSaved({ failure: { error, isHeard } }: { failure: Failure }) {
-  const { t } = useTexts()
-  if (error === null) return <Notice kind="bad">{t(isHeard ? 'shell.notDone' : 'content.harm.unsure')}</Notice>
-  const words = error.reason === null ? undefined : REFUSED[error.reason]
-  if (words === undefined) return <ErrorWords error={error} />
-  return <Notice kind="bad" title={t(words)} />
-}

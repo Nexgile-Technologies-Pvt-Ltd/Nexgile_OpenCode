@@ -4,6 +4,7 @@
  */
 export const SETTINGS_OF_PAGES = {
   budgets: 'many',
+  checks: 'one',
   confirmWithinDays: 'one',
   connections: 'many',
   content: 'one',

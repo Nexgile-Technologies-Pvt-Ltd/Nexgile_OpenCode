@@ -9,6 +9,7 @@ export const TROUBLES = [
   'area.recovering',
   'budget.near',
   'budget.used_up',
+  'check.away',
   'connection.account',
   'connection.certificate_ends',
   'connection.refused',

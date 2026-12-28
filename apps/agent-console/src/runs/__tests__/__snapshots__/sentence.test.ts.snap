@@ -845,6 +845,23 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: in what came back from outside"
 ,
   
+"content.checked: The check of the company “Export control” stopped it. The check of the company “Second” noted something and let it through.
+    (bad)
+    Details: on the way to another system
+    What the company's check says: Export control We send nothing to Atlantis"
+,
+  
+"content.checked: The check of the company “Export control” wants that a person decides. The check of the company “Second” did not answer.
+    (waiting)
+    Details: on the way to another system
+    What the company's check says: Export control 101 pieces"
+,
+  
+"content.checked: The check of the company “Export control” did not answer. The text did not go on.
+    (bad)
+    Details: on the way to another system"
+,
+  
 "content.checked: The check of the content held a text with self-harm (high) back until a person decides. Also noted: a text with hate or insults (low).
     (waiting)
     Details: in what a person or the start gave"
@@ -886,6 +903,33 @@ exports[`every event has a sentence in every language en 1`] = `
     (bad)
     With: customer Ada Example · amount 300.00
     Details: The account of Ada Example is closed."
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. A check of the content does not let it through.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    What the company's check says: Export control We send nothing to Atlantis"
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. A check of the content does not let it through.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: The check "Export control" refuses this input.
+    Details: found 1.kind iban · found 1.count 2 · by Export control"
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. The policies do not allow it.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    What the company's check says: Who may see prices Only for the board
+    Details: principal agent:payer · decidedBy pay · errors nothing"
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. A check of the content does not let it through.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: The input holds something that must not leave.
+    Details: found 1.kind iban · found 1.count 2 · by nothing"
 ,
   
 "action.failed: “Refund to the customer” failed, and nothing happened. (no_answer)
@@ -1845,6 +1889,23 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
+"content.checked: Die Prüfung des Unternehmens „Export control“ hat es gestoppt. Die Prüfung des Unternehmens „Second“ hat etwas vermerkt und es durchgelassen.
+    (bad)
+    Einzelheiten: auf dem Weg zu einem anderen System
+    Was die Prüfung des Unternehmens sagt: Export control We send nothing to Atlantis"
+,
+  
+"content.checked: Die Prüfung des Unternehmens „Export control“ verlangt, dass ein Mensch entscheidet. Die Prüfung des Unternehmens „Second“ hat nicht geantwortet.
+    (waiting)
+    Einzelheiten: auf dem Weg zu einem anderen System
+    Was die Prüfung des Unternehmens sagt: Export control 101 pieces"
+,
+  
+"content.checked: Die Prüfung des Unternehmens „Export control“ hat nicht geantwortet. Der Text ging nicht weiter.
+    (bad)
+    Einzelheiten: auf dem Weg zu einem anderen System"
+,
+  
 "content.checked: Die Prüfung des Inhalts hat einen Text mit Selbstverletzung (schwer) zurückgehalten, bis eine Person entscheidet. Auch vermerkt: ein Text mit Hass oder Beleidigungen (leicht).
     (waiting)
     Einzelheiten: in dem, was eine Person oder der Start angegeben hat"
@@ -1886,6 +1947,33 @@ exports[`every event has a sentence in every language de 1`] = `
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: The account of Ada Example is closed."
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Eine Prüfung des Inhalts lässt es nicht durch.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Was die Prüfung des Unternehmens sagt: Export control We send nothing to Atlantis"
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Eine Prüfung des Inhalts lässt es nicht durch.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The check "Export control" refuses this input.
+    Einzelheiten: found 1.kind iban · found 1.count 2 · by Export control"
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Die Richtlinien erlauben es nicht.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Was die Prüfung des Unternehmens sagt: Who may see prices Only for the board
+    Einzelheiten: principal agent:payer · decidedBy pay · errors nichts"
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Eine Prüfung des Inhalts lässt es nicht durch.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The input holds something that must not leave.
+    Einzelheiten: found 1.kind iban · found 1.count 2 · by nichts"
 ,
   
 "action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. (no_answer)

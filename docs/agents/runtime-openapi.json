@@ -2487,6 +2487,59 @@
                           ],
                           "additionalProperties": false
                         },
+                        "checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "http",
+                                  "opa"
+                                ]
+                              },
+                              "isAsked": {
+                                "type": "boolean"
+                              },
+                              "places": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "input",
+                                    "from_outside",
+                                    "to_model",
+                                    "to_system"
+                                  ]
+                                }
+                              },
+                              "away": {
+                                "type": "string",
+                                "enum": [
+                                  "go_on",
+                                  "ask",
+                                  "stop"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "kind",
+                              "isAsked",
+                              "places",
+                              "away"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "limits": {
                           "type": "array",
                           "items": {
@@ -2513,6 +2566,7 @@
                         "namesNotPossible",
                         "harm",
                         "harmWords",
+                        "checks",
                         "limits"
                       ],
                       "additionalProperties": false
@@ -54355,6 +54409,32 @@
                     "askedBy": {
                       "type": "string"
                     },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "isAway": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "reason",
+                          "isAway"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "hasOpenDocuments": {
                       "type": "boolean"
                     },
@@ -55256,6 +55336,7 @@
                     "files",
                     "seenLeftOut",
                     "askedBy",
+                    "checks",
                     "hasOpenDocuments",
                     "takenBack",
                     "because",
@@ -56225,6 +56306,32 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "isAway": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "reason",
+                              "isAway"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "hasOpenDocuments": {
                           "type": "boolean"
                         },
@@ -57126,6 +57233,7 @@
                         "files",
                         "seenLeftOut",
                         "askedBy",
+                        "checks",
                         "hasOpenDocuments",
                         "takenBack",
                         "because",
@@ -57894,6 +58002,32 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "isAway": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "reason",
+                              "isAway"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "hasOpenDocuments": {
                           "type": "boolean"
                         },
@@ -58795,6 +58929,7 @@
                         "files",
                         "seenLeftOut",
                         "askedBy",
+                        "checks",
                         "hasOpenDocuments",
                         "takenBack",
                         "because",
@@ -59544,6 +59679,32 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "isAway": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "reason",
+                              "isAway"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "hasOpenDocuments": {
                           "type": "boolean"
                         },
@@ -60445,6 +60606,7 @@
                         "files",
                         "seenLeftOut",
                         "askedBy",
+                        "checks",
                         "hasOpenDocuments",
                         "takenBack",
                         "because",

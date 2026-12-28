@@ -268,7 +268,7 @@ export class Conversations {
 
   /** The names of files are words of the person too. What stands in a file is checked when the agent reads it. `by`: it is a message, and not the name that somebody gives to a conversation. */
   private async check(areaId: string, caseId: string, said: string, { files = [], by, passOn = {} }: { files?: readonly SaidFile[]; by?: { person: string; agent: string }; passOn?: PassedOn } = {}): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
-    const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: files.length === 0 ? said : { text: said, files: files.map(({ name }) => name) } })
+    const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: files.length === 0 ? said : { text: said, files: files.map(({ name }) => name) }, ...(by && { about: { agent: by.agent } }) })
     const hides = note.found.length > 0
     const harms = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
     if (harms.length > 0) {

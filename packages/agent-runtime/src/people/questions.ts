@@ -4,7 +4,7 @@
  */
 import { takesType } from '@nexgile/agent-spec/file-kinds'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject, Question, QuestionRequest, Questions } from '../contracts/index.ts'
 import { fileName, ScannerAway, whyRefused } from '../files/index.ts'
 import {
@@ -119,7 +119,7 @@ export class PostgresQuestions implements Questions {
     const fits = asked.system !== undefined && input.answer === null ? { ok: true as const, answer: null } : checkAnswer(asked.form as unknown as ObjectData, input.answer, files, asked.details)
     if (!fits.ok) return refusedAnswer(fits.problems)
     // Only what the area lets in is kept: the answer goes into its row, into the record and to the engine (SHP-3)
-    const { value: answer, ...note } = await content.check({ areaId, caseId: seen.row.caseId, place: 'input', value: fits.answer })
+    const { value: answer, ...note } = await content.check({ areaId, caseId: seen.row.caseId, place: 'input', value: fits.answer, about: { run: seen.row.runId } })
     if (note.verdict === 'refuse') {
       const words = await harmRefused(this.deps, areaId, seen.row, note, fits.answer)
       return refusedContent(note, words, 'outsideId' in who)
@@ -138,7 +138,7 @@ export class PostgresQuestions implements Questions {
       })
       if (may.one) await answeredOutside(this.deps, tx, row, may.one, asked.outside!.people[may.one.place]!.email, saw, now)
       const after = await finishQuestion(this.deps, tx, row, { state: 'answered', reason: null, answer: kept, value: answer, person: may.person }, now)
-      if (saysSomething(note)) await record.appendIn(tx, { scope: scopeOf(tx, row), actor: { kind: 'system' }, ...noteEvent(row.requestKey, 'input', note) })
+      if (saysSomething(note)) await record.appendIn(tx, { scope: scopeOf(tx, row), actor: { kind: 'system' }, ...noteEvent(row.requestKey, 'input', ofAnswer(note)) })
       // Who asked back hears that they can go on, after each answer: so it is about the question, and the email leads to the approval
       if (row.about) await addNotices(tx, { about: 'question', id: row.id }, 'answered', [row.about.askedBy], now)
       return { row: after, no: null }

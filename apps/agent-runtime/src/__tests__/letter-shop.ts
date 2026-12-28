@@ -116,8 +116,8 @@ export interface LetterShop {
   close(): Promise<void>
 }
 
-/** `ofModel`: what the settings say of the model beside its price. `inSettings`: changes the rest of them. */
-export async function openLetterShop({ ofModel = '', inSettings = (text) => text }: { ofModel?: string; inSettings?: (text: string) => string } = {}): Promise<LetterShop> {
+/** `ofModel`: what the settings say of the model beside its price. `inSettings`: changes the rest of them. `company`: a server of it that the program asks, and what stands in the environment for it. */
+export async function openLetterShop({ ofModel = '', inSettings = (text) => text, company }: { ofModel?: string; inSettings?: (text: string) => string; company?: { url: string; env: Record<string, string> } } = {}): Promise<LetterShop> {
   const model = startScriptedModel()
   const heard: Asked[] = []
   model.script = (asked) => {
@@ -135,8 +135,9 @@ export async function openLetterShop({ ofModel = '', inSettings = (text) => text
   areas:
     finance: { main: { connection: own, model: made-up, prices: { input: "3.00", output: "15.00" }${ofModel} } }
 `)
+  Object.assign(t.env, company?.env)
   const settings = t.settings()
-  const program = await t.start({ connectionsIn: 'database', fetch: (url, init) => (String(url).startsWith(model.url) ? fetch(url, init) : quietSignInService(url, init)) }, settings)
+  const program = await t.start({ connectionsIn: 'database', fetch: (url, init) => ([model.url, company?.url].some((one) => one !== undefined && String(url).startsWith(one)) ? fetch(url, init) : quietSignInService(url, init)) }, settings)
   const { connectors, store, clock, identities } = program.runtime
   const of = connectors.of.bind(connectors)
   connectors.of = async (area, name) => (name === 'till' ? till : of(area, name))

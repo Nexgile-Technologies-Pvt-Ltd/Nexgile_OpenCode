@@ -312,6 +312,14 @@ export interface ApiRoutes {
           self_harm: Record<string, string>
           refused: Record<string, string>
         }
+        checks: Array<{
+          id: string
+          name: string
+          kind: "http" | "opa"
+          isAsked: boolean
+          places: Array<"input" | "from_outside" | "to_model" | "to_system">
+          away: "go_on" | "ask" | "stop"
+        }>
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
       features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
@@ -6730,6 +6738,11 @@ export interface ApiRoutes {
       }>
       seenLeftOut: number
       askedBy: string
+      checks: Array<{
+        name: string
+        reason: string | null
+        isAway: boolean
+      }>
       hasOpenDocuments: boolean
       takenBack: {
         person: string | null
@@ -6989,6 +7002,11 @@ export interface ApiRoutes {
         }>
         seenLeftOut: number
         askedBy: string
+        checks: Array<{
+          name: string
+          reason: string | null
+          isAway: boolean
+        }>
         hasOpenDocuments: boolean
         takenBack: {
           person: string | null
@@ -7223,6 +7241,11 @@ export interface ApiRoutes {
         }>
         seenLeftOut: number
         askedBy: string
+        checks: Array<{
+          name: string
+          reason: string | null
+          isAway: boolean
+        }>
         hasOpenDocuments: boolean
         takenBack: {
           person: string | null
@@ -7455,6 +7478,11 @@ export interface ApiRoutes {
         }>
         seenLeftOut: number
         askedBy: string
+        checks: Array<{
+          name: string
+          reason: string | null
+          isAway: boolean
+        }>
         hasOpenDocuments: boolean
         takenBack: {
           person: string | null
