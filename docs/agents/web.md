@@ -128,6 +128,8 @@ start:
 
 The search finds these pages by their words, a line with `#` is a heading, and a browser can click a link that is written as in Markdown. A page of a test has no field and no button. Faults are `slow`, `error_500`, `limit_429` and `wrong_shape`, without `tool`.
 
+Beside the packages, the local stack has a [made-up web](local-stack.md#the-made-up-web): `bun run agents:dev --features=web` starts four searches and three sites on your machine, and shows what was asked of them.
+
 ## What is not there
 
 - **No sign-in and no payment.** Work in a portal of a customer goes over a [connection](connections.md) with an account of its own, which somebody has approved.

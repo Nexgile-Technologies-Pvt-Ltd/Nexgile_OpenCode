@@ -20,6 +20,7 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Sign-in | http://127.0.0.1:4153 | The development sign-in of the cloud stack (`apps/platform-api/scripts/dev-oidc.ts`): a page that lists the test people, without a password |
 | Made-up outside services | http://127.0.0.1:4154 | `infra/dev/fake-apps.ts`: chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company, all made up ([made-up-apps.md](made-up-apps.md)). `/_dev` is a page |
 | Made-up MCP servers | http://127.0.0.1:4156/servers | `infra/dev/fake-oauth-mcp.ts`: servers with tools, texts and prompts, one for each way to sign in. The address lists them, with what to enter. With `--features=mcp,settings` an administrator of `finance` adds them on the page **Connections** ([mcp.md](mcp.md#add-a-server-on-the-page)) |
+| Made-up web, with `--features=web` | http://127.0.0.1:4158/_dev | `infra/dev/fake-web.ts`: four searches, and sites whose names end in `.example.test`, for which it is the proxy ([below](#the-made-up-web)) |
 | Made-up warehouses, with `--features=connections` | http://127.0.0.1:4160/_dev | `infra/dev/fake-warehouses.ts`: a Snowflake, a Databricks, a BigQuery and a Redshift on the five ports after it, each with the same small shop. The page says what to type into the form of a database ([databases.md](databases.md)). With `--features=connections,settings` an administrator of `finance` connects them |
 | Made-up website, with `--features=knowledge` | http://127.0.0.1:4166 | `infra/dev/fake-website.ts`: a help site with guides, circles, odd addresses and a part behind a sign-in, which a knowledge base reads ([websites as a source](knowledge-bases.md#websites-as-a-source)). http://127.0.0.1:4166/_dev lists what to change on it, or how to switch it off |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
@@ -312,6 +313,15 @@ curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/jso
 
 A second program, on port 4154, plays the services of other companies that an agent works with: people write to it in a chat, it answers there, sends mail, looks into a calendar. http://127.0.0.1:4154/_dev shows what arrived and lets you say something as a made-up person. Its faults, its worlds and what each service refuses are in [made-up outside services](made-up-apps.md).
 
+## The made-up web
+
+`bun run agents:dev --features=web` starts `infra/dev/fake-web.ts` on port 4158 and gives the area `finance` the connection `the-web` ([web.md](web.md)): a search, and the pages of a customs office and of a post. No page of the internet is asked.
+
+- **The sites** are `customs.example.test`, `post.example.test`, everything below it, and `collect.example.test`, which the area does not allow. No machine on the internet has such a name, so the program is the proxy for them (`otherProxies` of the [network](runtime.md)), and it opens each line with a certificate of an authority of its own. That one lies in `infra/.data/agents-web` and stays the same until a `reset`.
+- **The searches** are at `/brave`, `/tavily`, `/anthropic/v1` and `/openai/v1`. Each takes its made-up key, and refuses what the real one refuses. A connection to another one of them has this address as its `url`.
+- **http://127.0.0.1:4158/_dev** is a page with the keys, the sites and the last requests. `GET /_dev/requests` gives the same to a program: what was asked, which other hosts somebody wanted, and in `outside` how often anything went past the list. `DELETE /_dev/requests` forgets them.
+- **When a search fails:** `POST /_dev/faults` with `{ "service": "brave", "fault": "busy", "times": 2 }`. The faults are `busy`, `used_up`, `away`, `inside` and `paused`; `DELETE /_dev/faults` ends them.
+
 ## Stockly, a made-up database
 
 Stockly is the database of a made-up company that keeps tools in four warehouses, as a customer's own database looks after twenty years: tables with keys and comments, tables that point to others without saying so, names that nobody explains, rights for each row, and data that is wrong on purpose. It is the database `stockly` in the cluster of the command. Nothing in it is a real company, person or account.
@@ -394,6 +404,7 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4155 | `NEXGILE_DEV_AGENTS_BOXES_PORT` |
 | 4156 | `NEXGILE_DEV_AGENTS_MCP_PORT` |
 | 4157 | `NEXGILE_DEV_BUSINESS_TLS_PORT` |
+| 4158 | `NEXGILE_DEV_MADE_UP_WEB_PORT` |
 | 4160 | `NEXGILE_DEV_WAREHOUSES_PORT` |
 | 4166 | `NEXGILE_DEV_WEBSITE_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
@@ -402,7 +413,7 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.

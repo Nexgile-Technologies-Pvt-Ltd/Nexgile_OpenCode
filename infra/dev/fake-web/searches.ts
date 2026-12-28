@@ -13,6 +13,8 @@ export type SearchName = (typeof SEARCH_NAMES)[number]
 export const HOSTS: Readonly<Record<SearchName, string>> = { brave: 'api.search.brave.com', tavily: 'api.tavily.com', anthropic: 'api.anthropic.com', openai: 'api.openai.com' }
 /** Made up, and good for nothing else. */
 export const KEYS: Readonly<Record<SearchName, string>> = { brave: 'made-up-key-of-brave', tavily: 'made-up-key-of-tavily', anthropic: 'made-up-key-of-anthropic', openai: 'made-up-key-of-openai' }
+/** The "url" of a connection to each of them, behind the address of the made-up web. */
+export const SEARCH_AT: Readonly<Record<SearchName, string>> = { brave: '/brave', tavily: '/tavily', anthropic: '/anthropic/v1', openai: '/openai/v1' }
 export const MODELS = { anthropic: 'made-up-claude', openai: 'made-up-gpt' } as const
 
 /** `used_up`: the plan has no more searches. `busy`: too many in this second. `away`: the service does not work. `inside`: the search in the model failed. */
