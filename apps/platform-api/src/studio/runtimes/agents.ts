@@ -4,6 +4,7 @@
  */
 import { STUDIO_LINK_LIMITS as L, type StudioLinkAgentDay, type StudioLinkAgents } from '@nexgile/agent-spec/studio-link'
 import type { OrgTx } from '@nexgile/db'
+import { textList } from '../lists.ts'
 
 /** Two requests at once would both find room. */
 const alone = (tx: OrgTx, runtimeId: string) => tx.named('studio.runtimes.agents_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-agents:${runtimeId}`}, 0))`
@@ -53,7 +54,7 @@ export async function storeAgents(tx: OrgTx, runtimeId: string, areas: StudioLin
   await tx.named('studio.runtimes.agents_gone')`
     delete from studio_runtime_agents a where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and (
       told_at < ${new Date(at.getTime() - FORGOTTEN_DAYS * 86_400_000)}
-      or area in (select jsonb_array_elements_text(${JSON.stringify([...lists.keys()])}::text::jsonb))
+      or area = any(${textList(tx, [...lists.keys()])})
         and not exists (select 1 from jsonb_to_recordset(${JSON.stringify(agents)}::text::jsonb) as n(area text, package text, agent text) where n.area = a.area and n.package = a.package and n.agent = a.agent))`
   if (agents.length === 0) return 0
   const written = await tx.named('studio.runtimes.agents')`
