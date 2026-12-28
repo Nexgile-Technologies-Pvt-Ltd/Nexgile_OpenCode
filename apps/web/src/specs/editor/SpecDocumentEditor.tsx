@@ -511,7 +511,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     </>
   )
   const refused = refusal && <Notice>{refusal.words}</Notice>
-  const said = <div className="sr-only" role="status" data-editor-announcement="">{announcement}</div>
+  // Whoever approved the document hears that, and not also that it can be read only now
+  const said = <div className="sr-only" role="status" data-aside={shownReason && announcement === t(shownReason) ? '' : undefined} data-editor-announcement="">{announcement}</div>
 
   if (frame) return (
     <div className="flex min-w-0 flex-col gap-3" data-spec-editor={documentInfo.kind} data-editor-mode={mode}>

@@ -46,6 +46,9 @@ afterAll(async () => {
   if (typeof browser !== 'string') await Promise.race([browser.close().catch(() => {}), Bun.sleep(15_000)])
 })
 
+/** The dialog closes, and the page has been told: that comes by itself, and not with the time that goes by for the test. */
+const closed = `new Promise((done) => { by('dialog').addEventListener('close', () => done(), { once: true }); by('dialog').close() })`
+
 describe.skipIf(typeof browser === 'string')('what is read out', () => {
   /** Runs pieces of code in the page, and lets the milliseconds go by that stand between them. What was read out by then. */
   async function heard(...steps: (string | number)[]): Promise<string[]> {
@@ -135,13 +138,27 @@ describe.skipIf(typeof browser === 'string')('what is read out', () => {
 
   test('a dialog reads out its own places, and what is behind it comes after it', async () => {
     expect(await heard(`by('dialog').showModal()`, say('in-dialog', 'Checked.'), say('done', 'Saved.'), 5_000)).toEqual([])
-    expect(await heard(`by('dialog').showModal()`, say('done', 'Saved.'), 5_000, `by('dialog').close()`, 400)).toEqual(['Saved.'])
+    expect(await heard(`by('dialog').showModal()`, say('done', 'Saved.'), 5_000, closed, 400)).toEqual(['Saved.'])
     // what was said before it opens does not come again when it closes
     const wordsLeft = `said.push('left: ' + box.textContent.trim())`
     expect(await heard(say('done', 'Saved.'), 400, wordsLeft)).toEqual(['Saved.', 'left: Saved.'])
     expect(await heard(say('done', 'Saved.'), 400, `by('dialog').showModal()`, wordsLeft)).toEqual(['Saved.', 'left: '])
     // outside of the area nothing is ours, and in it neither a place that the browser reads out sentence by sentence nor what is in an editor
     expect(await heard(say('outside', 'You are offline.'), say('streams', 'The first sentence.'), say('written', 'Saved.'), 400)).toEqual([])
+  }, 30_000)
+
+  test('after a dialog the box is a new one, for a screen reader that still knows the old one as gone, and it is there before its first sentence', async () => {
+    const isNew = `said.push(document.querySelector('[data-voice]') === before ? 'the old box' : 'a new box')`
+    const remember = `var before = document.querySelector('[data-voice]')`
+    const open = [remember, `by('dialog').showModal()`]
+    // it closes, and a moment later the sentence comes
+    expect(await heard(...open, 1_000, closed, isNew, say('done', 'Saved.'), 300, 100)).toEqual(['a new box', 'Saved.'])
+    // it is taken off the page with its sentence waiting: the box is there first, and nothing is said for a moment
+    expect(await heard(...open, say('done', 'Saved.'), 1_000, `by('dialog').remove()`, 100, isNew, 290, `said.push('now')`, 20)).toEqual(['a new box', 'now', 'Saved.'])
+    // one that stands over another one has closed: the first is still there
+    expect(await heard(...open, `document.body.append(document.createElement('dialog')); document.body.lastChild.showModal()`, say('done', 'Saved.'), 100, `document.body.lastChild.close()`, 2_000, isNew)).toEqual(['the old box'])
+    // without a dialog it stays
+    expect(await heard(remember, say('done', 'Saved.'), 400, `by('one').focus()`, isNew)).toEqual(['Saved.', 'the old box'])
   }, 30_000)
 
   test('a menu that hides the page around it is a dialog too', async () => {
@@ -191,6 +208,26 @@ describe.skipIf(typeof browser === 'string')('what is read out', () => {
       }
       expect(given.map((words) => words.trim())).toEqual(['Sent.', 'Sent.', 'Sent.'])
       expect(given.every((words, index) => words !== 'Sent.' && words !== given[index - 1])).toBe(true)
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
+  test('a sentence still stands when the next one comes, for a screen reader that is busy: each in a place of its own', async () => {
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent(PAGE)
+      const stand = () => page.evaluate<string[]>(`[...box.querySelectorAll('[role="status"]')].map((place) => place.textContent.trim())`)
+      expect(await stand()).toEqual(['', ''])
+      const stood: string[][] = []
+      for (const [index, words] of ['Approved.', '2 criteria have no test', 'Saved.', 'Saved.'].entries()) {
+        await page.evaluate(say('done', ''))
+        await page.evaluate(say('done', words))
+        await page.waitForFunction(`said.length === ${index + 1}`)
+        stood.push((await stand()).sort())
+      }
+      // The same words are in one place, or they would be read out twice
+      expect(stood).toEqual([['', 'Approved.'], ['2 criteria have no test', 'Approved.'], ['2 criteria have no test', 'Saved.'], ['', 'Saved.']])
     } finally {
       await page.close()
     }

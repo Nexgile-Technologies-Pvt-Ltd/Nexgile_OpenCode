@@ -65,7 +65,7 @@ function ThemeRow({ theme, place, isOpen, canTriage, now }: { theme: Theme; plac
   return (
     <li ref={drop.setNodeRef} className={`${ROW} ${drop.isOver ? 'bg-accent-tint ring-2 ring-accent' : isOpen ? OPEN : 'hover:bg-fill-hover'}`} data-desk-theme={theme.key} data-desk-over={drop.isOver ? '' : undefined}>
       <ShellLink href={themePath(place.orgSlug, place.projectKey, theme.key)} aria-current={isOpen ? 'page' : undefined} className="flex min-w-0 flex-1 flex-col gap-1 rounded-lg px-3 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent">
-        <span className="line-clamp-2 text-label font-medium wrap-anywhere" dir="auto">{theme.title}</span>
+        <span className="line-clamp-2 text-label font-medium wrap-anywhere" dir="auto" title={theme.title}>{theme.title}</span>
         <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-label-sm text-secondary">
           <span className="shrink-0" data-desk-people="">{peopleWords(theme, t)}</span>
           <DeskChip chip={themeChip(theme, now)} data-desk-cover="" />
@@ -112,7 +112,7 @@ function NewRow({ item, props }: { item: FeedbackSummary; props: DeskListProps }
         )}
       </span>
       <ShellLink href={feedbackItemPath(place.orgSlug, place.projectKey, item.key)} aria-current={props.openKey === item.key ? 'page' : undefined} className="flex min-w-0 flex-1 flex-col rounded-lg px-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent">
-        <span className="line-clamp-2 text-label wrap-anywhere" dir="auto">{item.title}</span>
+        <span className="line-clamp-2 text-label wrap-anywhere" dir="auto" title={item.title}>{item.title}</span>
         <span className="text-label-sm text-secondary" data-desk-way={item.source}>
           {canTriage && <Icon aria-hidden="true" className="me-1 hidden size-3.5 align-[-0.125em] pointer-coarse:inline" />}
           {item.source === 'alarm' ? <>{alarmLine(item, now, i18n.language, t)} {item.alarm && <HourLine lastHour={item.alarm.lastHour} />}</> : (

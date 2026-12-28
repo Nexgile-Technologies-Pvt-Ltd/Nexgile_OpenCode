@@ -73,6 +73,15 @@ describe('activityWords', () => {
     expect(rowsOf([suggested('8', 90), suggested('6', 1)])).toEqual([['8', 2]])
   })
 
+  test('a long name is cut, and the whole one can be asked for: it is the tip of the sentence', () => {
+    const long = 'Refunds for customers who send a parcel back from abroad and wait for their money since the end of the holidays'
+    const names: ActivityLookup = { ...lookup, spec: () => long, person: () => `${long} (Alice)` }
+    const words = (cut?: (name: string) => string) => activityWords(entry({ verb: 'specs.suggestion.created', objectType: 'spec_suggestion', specId: SPEC }), names, (key, values) => en(key, values), cut)
+    expect(en(words().key, words().values)).toBe(`${long.slice(0, 79)}… suggested a change to ${long.slice(0, 79)}…`)
+    const whole = words((name) => name)
+    expect(en(whole.key, whole.values)).toBe(`${long} (Alice) suggested a change to ${long}`)
+  })
+
   test('SGN-2: somebody in no list of the project (a guest, a person who left) reads by the name in the entry; a guest as one', () => {
     const approved = { verb: 'specs.phase.approval_added', objectType: 'spec', objectId: SPEC, data: { phase: 'requirements' }, actorUserId: '00000000-0000-4000-8000-0000000000e9' }
     expect(say(entry({ ...approved, actorName: 'Cora Customer', guest: { domain: 'client.test' } }))).toBe('Cora Customer (guest, client.test) approved requirements.md of Dark mode toggle')

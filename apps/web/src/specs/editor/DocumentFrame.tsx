@@ -54,7 +54,7 @@ const PARTS_OF_TAB = {
   connections: ['connected', 'work', 'connections', 'about'],
   history: ['steps', 'aside', 'history', 'published'],
 } as const satisfies Record<SideTab, readonly string[]>
-const FRAME_SLOTS = ['tree', 'outline', 'bar', 'phases', 'margin', 'foot', ...Object.values(PARTS_OF_TAB).flat()] as const
+const FRAME_SLOTS = ['tree', 'outline', 'bar', 'phases', 'margin', 'foot', 'said', ...Object.values(PARTS_OF_TAB).flat()] as const
 export type FrameSlot = (typeof FRAME_SLOTS)[number]
 /** The heading that the tree writes into its head (`tree`) names that part of the page. */
 export const TREE_TITLE_ID = 'document-tree-title'
@@ -98,6 +98,13 @@ export function InFrame({ part, isLazy = false, children }: { part: FrameSlot; i
   const tab = SIDE_TABS.find((one) => (PARTS_OF_TAB[one] as readonly string[]).includes(part))
   if (isLazy && tab && !isDrawn(tab)) return null
   return slot ? createPortal(children, slot) : null
+}
+
+/** What became of a press, for who only hears the page. It stands beside the parts, so that it is heard whichever tab is open, or none. */
+export function Said({ children }: { children: string }) {
+  const isInFrame = useContext(FrameContext) !== null
+  const said = <p role="status" className="sr-only">{children}</p>
+  return isInFrame ? <InFrame part="said">{said}</InFrame> : said
 }
 
 // ── the frame ─────────────────────────────────────────────────────────────────
@@ -319,10 +326,16 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     else if (next === 'treeToggle') focusFirst(frame.current, ['[data-frame-open-tree]'])
     else focusPart(frame.current, next)
   })
-  /** On a phone the open part is the page: what lies behind it cannot be reached. Who pressed a mark in the text goes on in the part. */
+  /**
+   * On a phone the open part is the page: what lies behind it cannot be reached. Who pressed a mark in the text goes on in the part, and who
+   * asked for a new comment in its field.
+   */
   const isTextBehind = isPhone && over !== null
   useBeforePaint(() => {
-    if (isTextBehind && frame.current && (isFocusLost() || document.activeElement?.closest('[data-frame-part="text"]'))) focusPart(frame.current, now.current.over!)
+    if (isTextBehind && frame.current && (isFocusLost() || document.activeElement?.closest('[data-frame-part="text"]'))) {
+      if (now.current.over === 'tree') focusPart(frame.current, 'tree')
+      else focusFirst(frame.current, ['[data-wants-focus]', OPEN_TAB])
+    }
   }, [isTextBehind])
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -456,7 +469,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     const isPressed = pressed.current === shownTab
     pressed.current = null
     if (before === undefined || before === shownTab) return
-    setSaid(shownTab === null || isPressed || document.activeElement?.closest('[data-agent-drawer]') ? '' : t('specs.frame.tabShown', { tab: t(TAB_LOOK[shownTab].words) }))
+    setSaid(shownTab === null || isPressed || document.activeElement?.closest('[data-agent-drawer]') ? '' : t(now.current.fit.panel.place === 'over' ? 'specs.frame.tabShownOver' : 'specs.frame.tabShown', { tab: t(TAB_LOOK[shownTab].words) }))
   }, [shownTab, t])
 
   return (
@@ -568,6 +581,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
           ))}
         </aside>
         <p role="status" className="sr-only" data-frame-said="">{said}</p>
+        <div ref={slotRefs.said} className="contents" />
       </div>
     </DocumentAlertsContext.Provider>
     </DocumentMenuContext.Provider>
