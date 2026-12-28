@@ -33,6 +33,8 @@ export const BY_HAND: Actor = { kind: 'person', id: 'person:by-hand', roles: [] 
 export interface Said {
   owner?: string
   valid?: Validity
+  /** For a database: the connection through which people may ask questions about its tables. */
+  ask?: string
 }
 
 export interface MapOnDisk {

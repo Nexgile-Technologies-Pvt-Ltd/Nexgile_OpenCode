@@ -29,6 +29,21 @@ test('Stockly: the list, the same drafts as the Runtime makes, and the second ti
   await expectNothingNew(command, reader)
 })
 
+test('--connection for a database: people may ask about its tables. It is remembered, and a file that a person changed is not written into', async () => {
+  const some = ['--name', 'asked', '--choose', 'public.warehouses', '--choose', 'public.suppliers']
+  const orders = () => Object.entries(command.files()).filter(([path]) => /objects\/(warehouse|supplier)s?(-\d)?\.yaml$/.test(path))
+  const wrong = await draft(reader, ...some, '--connection', 'my warehouse')
+  expect([wrong.exit, wrong.error]).toEqual([2, expect.stringContaining('--connection: ')])
+  const { exit, error } = await draft(reader, ...some, '--connection', 'warehouse')
+  expect([exit, error]).toEqual([0, expect.stringContaining('People may ask questions about these 2 tables over the connection "warehouse", as soon as somebody says which rows each role sees, and approves it.')])
+  const asked = orders().filter(([, text]) => String(text).includes('questions:'))
+  expect(asked).toHaveLength(2)
+  for (const [, text] of asked) expect(String(text)).toMatch(/connection: warehouse[\s\S]*rows: \[\]/)
+  const before = command.files()
+  expect((await draft(reader, ...some)).error).toContain('2 as before')
+  expect(command.files()).toEqual(before)
+})
+
 test('an account that may change something is told so, and a view that would write when somebody reads it writes nothing', async () => {
   const admin = new SQL(database.url, { max: 1 })
   try {

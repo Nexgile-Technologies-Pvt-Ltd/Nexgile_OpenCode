@@ -90,6 +90,7 @@ nexgile-agents map draft shop --from-openapi ledgerly.json --choose 'GET *' --co
 
 export ORDERS_DATABASE_URL=postgres://...                                        # or sqlserver://...
 nexgile-agents map draft shop --from-sql ORDERS_DATABASE_URL --choose 'sales.*'  # one schema: its tables, and the links between them
+nexgile-agents map draft shop --from-sql ORDERS_DATABASE_URL --choose 'sales.*' --connection warehouse   # the same, for tables that people may ask questions about
 
 export ANTHROPIC_API_KEY=...
 nexgile-agents map draft shop --from-document refunds.txt --from-document suppliers.md --model claude-haiku-5-5 --model-service https://api.anthropic.com/v1 --model-key ANTHROPIC_API_KEY
@@ -105,9 +106,11 @@ Run it again whenever the service or the database changes:
 - **A file that you have changed**, if only by a comment, is yours. The command never writes into it. When the source says something new, it shows the difference, each time, until you write it into your file or say `--keep-mine`.
 - **A file that you have deleted** stays away. To have it back, take it from Git.
 
-What the command has to remember for this is in `.nexgile-map.json` beside `agent-package.yaml`: put it into Git too. It is no part of a release, and it holds no secret. `--owner` and `--from-day` are remembered there for each source.
+What the command has to remember for this is in `.nexgile-map.json` beside `agent-package.yaml`: put it into Git too. It is no part of a release, and it holds no secret. `--owner`, `--from-day` and the `--connection` of a database are remembered there for each source.
 
 **The address of a database** is a secret, so the command takes only the name of the variable that holds it, and prints it nowhere. It reads PostgreSQL, SQL Server, Oracle, MySQL and MariaDB ([their addresses](business-map.md#drafts-from-a-database)), only in transactions that change nothing, with a limit of 10 seconds for each query; use an account that can only read all the same. What is read, and how the links are found, is in [The business map](business-map.md#drafts-from-a-database). No model is asked for a database or a service. For an encrypted connection to PostgreSQL, end the address with `?sslmode=require`; the others are always asked for one. When the certificate comes from your company, set `NODE_EXTRA_CA_CERTS` to its PEM file.
+
+**`--connection` for a database** says that people may [ask questions about these tables](questions.md) through this connection. Each column then also says what agents may do with it, by its kind and by what the database tells: a column that looks like personal data is `never`. Which rows a role sees is not guessed. Until you write it, nobody sees any.
 
 A database of a thousand tables takes about half a minute, and the command says meanwhile how far it is. A package holds at most 1,000 objects: more tables are refused as soon as they are described, so choose the schemas that the agents need.
 

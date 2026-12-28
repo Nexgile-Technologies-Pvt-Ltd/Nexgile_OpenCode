@@ -66,6 +66,7 @@ One command drafts objects and links from the tables that a person chose (ONT-2,
 export ORDERS_DATABASE_URL='postgres://reader:…@db.example.com/orders'
 bun run apps/agent-runtime/src/main.ts draft-map --database ORDERS_DATABASE_URL
 bun run apps/agent-runtime/src/main.ts draft-map --database ORDERS_DATABASE_URL --tables 'sales.*' --out map.json
+bun run apps/agent-runtime/src/main.ts draft-map --database ORDERS_DATABASE_URL --tables 'sales.*' --ask warehouse --out map.json   # people may ask questions about them
 ```
 
 The first line lists the tables and reads nothing else. The second writes the map as JSON. When the file is there, the drafts join it, and what a person wrote stays. An address as an argument is refused, because it would stay in the history of the shell. It reads these databases:
