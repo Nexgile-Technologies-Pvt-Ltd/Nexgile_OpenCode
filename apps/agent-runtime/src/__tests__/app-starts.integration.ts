@@ -3,6 +3,7 @@
  * is asked. What is lost, sent twice or signed wrongly over there starts neither too much nor too little here.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { listConnections } from '@nexgile/agent-runtime/store'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { DEV_TODOIST, todoistSignature } from '../../../../infra/dev/fake-apps.ts'
 import { AccountsWorld, pageOf } from './accounts-world.ts'
@@ -104,6 +105,15 @@ test('an event that is lost or signed wrongly is found by asking', async () => {
   await world.apps.do('todoist', 'add_task', { person: 'nora', title: 'still open' })
   await askNow()
   expect(await runs()).toEqual(['between', 'by event', 'sent twice', 'lost', 'signed wrongly'])
+})
+
+test('a connection whose secret for events nobody has given yet has none, and one that is given on its page has', async () => {
+  const { store, appEvents } = world.program.runtime
+  const rows = await store.inArea('finance', (tx) => listConnections(tx))
+  const have = (kept: string[]) => Object.fromEntries(rows.map((row) => [row.name, appEvents.hasSecret('finance', row, new Set(kept))]))
+  // what the settings name is there as far as they know: that it cannot be read is a trouble of its own
+  expect(have([])).toEqual({ 'to-dos': true, 'own-secret': true, 'no-secret': false, lost: true, short: true })
+  expect(have(['events:no-secret'])['no-secret']).toBe(true)
 })
 
 test('nobody hears more than that their event is not proven, and a stranger starts nothing', async () => {

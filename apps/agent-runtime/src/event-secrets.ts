@@ -57,12 +57,12 @@ const EFFECT = 'its events are refused'
  * The same for the ready connections of an area, those of a page included: the secrets that are only for their events. Many have none, because the
  * system signs with the one of the program.
  */
-export function connectionEventSecrets(now: Pick<ConnectionsNow, 'of'>, { folder }: Pick<Settings, 'folder'>, secrets: Pick<AreaSecrets, 'readPlace' | 'given'>): (areaId: string, connection: string) => ReadonlyArray<() => Promise<string[]>> {
-  return (areaId, connection) => {
+export function connectionEventSecrets(now: Pick<ConnectionsNow, 'of'>, { folder }: Pick<Settings, 'folder'>, secrets: Pick<AreaSecrets, 'readPlace' | 'given'>): (areaId: string, connection: string, kept?: ReadonlySet<string>) => ReadonlyArray<() => Promise<string[]>> {
+  return (areaId, connection, kept) => {
     const { events, moreSecrets = [] } = now.of(areaId).all.find(({ name, kind }) => name === connection && kind === 'app') ?? {}
     const own = moreSecrets[0]
     if (!own) return []
-    if (own.place === 'stored') return [async () => (await secrets.given(areaId, own.name, EFFECT)) ?? []]
+    if (own.place === 'stored') return kept && !kept.has(own.name) ? [] : [async () => (await secrets.given(areaId, own.name, EFFECT)) ?? []]
     return (events?.places ?? []).flatMap((place, at) => {
       if (place === 'stored') return []
       const where = referenceOf(place, folder)
