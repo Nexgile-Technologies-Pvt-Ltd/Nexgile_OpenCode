@@ -11,7 +11,7 @@ import type { Json, JsonObject, ToolOutcome } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 
 /** What a test holds itself, in `start` or in the package: these documents are searched as in every test. */
-const DOCUMENTS: ReadonlySet<string> = new Set(['documents', 'knowledge', 'sharepoint'])
+export const DOCUMENTS: ReadonlySet<string> = new Set(['documents', 'knowledge', 'sharepoint'])
 
 /** The kind of connection that stands in place of each of them: the simplest one, because no call is ever sent. */
 export const RECORDED_AS = 'http' as const

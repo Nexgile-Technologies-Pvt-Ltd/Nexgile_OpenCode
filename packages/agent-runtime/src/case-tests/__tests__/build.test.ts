@@ -1,0 +1,139 @@
+import { describe, expect, test } from 'bun:test'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { RunEvent } from '../../contracts/index.ts'
+import { buildCase } from '../build.ts'
+import { PackageTexts } from '../package-texts.ts'
+import type { SeenAsk, SeenCase, SeenRun, SeenStep } from '../seen.ts'
+
+const T0 = Date.parse('2026-11-02T08:00:00Z')
+const at = (minutes: number): Date => new Date(T0 + minutes * 60_000)
+
+const PACKAGE = {
+  manifest: { package: 'letters' },
+  workflows: {
+    letter: {
+      name: 'Letter',
+      input: { letter: { type: 'text' } },
+      steps: [
+        { id: 'look', kind: 'action', action: 'send-letter' },
+        { id: 'paid', kind: 'wait', event: { on: 'paid' } },
+        { id: 'decide', kind: 'approval', title: 'Decide', role: 'boss', stand_in: { role: 'deputy' } },
+        { id: 'end', kind: 'end', result: 'sent' },
+      ],
+    },
+  },
+  reads: { customer: { connection: 'crm' } },
+  actions: { 'send-letter': { connection: 'crm' } },
+  connections: { connections: { crm: { kind: 'http' } } },
+  agents: { writer: { instructions: 'We sit in Rosenweg 12. Ask the Klein family of products about AB-1200 until 3 January 2027.' } },
+  documents: {},
+  policies: { base: 'permit(principal in Role::"clerk", action, resource);' },
+  facts: { hours: 'Open until 24 December 2026.' },
+  tests: { one: { description: 'Petra Haferkamp has AB-9999.' } },
+} as unknown as AgentPackage
+
+const run = (own: Partial<SeenRun> = {}): SeenRun => ({ id: 'run-1', workflow: 'letter', place: '', state: 'done', startedAt: at(0), startedBy: { kind: 'person', id: 'person-9' } as never, input: { letter: 'Hello' }, output: null, steps: [], events: [], asks: [], kept: [], done: [], ...own })
+const seen = (...runs: [SeenRun, ...SeenRun[]]): SeenCase => ({ key: 'c-1', package: 'letters', releaseId: 'r-1', runs, files: new Map() })
+const ask = (own: Partial<SeenAsk> = {}): SeenAsk => ({ id: 'a-1', kind: 'approval', requestKey: 'decide', role: 'role:boss', standIn: null, askedAt: at(1), deadlineAt: at(60), standInAskedAt: null, endedAt: at(9), end: 'answered', said: [], answer: null, ...own }) as SeenAsk
+const said = (own: object = {}) => ({ person: 'person-1', role: 'role:boss', answer: 'yes', asStandIn: false, at: at(5), reason: null, wanted: null, ...own }) as unknown as SeenAsk['said'][number]
+const step = (own: Partial<SeenStep>): SeenStep => ({ key: 'end', step: 'end', kind: 'end', state: 'done', input: null, output: null, startedAt: at(2), endedAt: at(3), ...own })
+const asked = (requestKey: string, input: object, minute: number, kind: 'read' | 'action' = 'read') =>
+  ({ at: at(minute), event: { type: 'action.asked', requestKey, agentId: null, forPerson: null, tool: { kind, id: kind === 'read' ? 'customer' : 'send-letter' }, input } as unknown as RunEvent })
+const done = (requestKey: string, output: unknown, minute: number) => ({ at: at(minute), event: { type: 'action.done', requestKey, output } as unknown as RunEvent })
+const failed = (requestKey: string, by: string, minute: number, type = 'action.failed') => ({ at: at(minute), event: { type, requestKey, problem: { code: 'rejected', message: 'Petra Haferkamp is locked', by } } as unknown as RunEvent })
+
+const built = (one: SeenCase, rolesOfStarter: string[] = []) => {
+  const made = buildCase(PACKAGE, one, { rolesOfStarter })
+  if ('problem' in made) throw new Error(made.problem)
+  return made
+}
+
+describe('which run can be a test', () => {
+  test.each([
+    ['conversation', { workflow: 'chat:writer' }], ['canceled', { state: 'canceled' }], ['not_over', { state: 'running' }], ['not_over', { state: 'waiting' }], ['no_workflow', { workflow: 'gone' }], ['no_workflow', { workflow: 'toString' }],
+  ] as const)('%s', (problem, own) => {
+    expect(buildCase(PACKAGE, seen(run(own as Partial<SeenRun>)), { rolesOfStarter: [] })).toEqual({ problem })
+  })
+
+  test('one that asked for more than a test can hold is refused, and not cut', () => {
+    const events = Array.from({ length: 3000 }, (_, index) => [asked(`r${index}`, { no: `K-${index}` }, index), done(`r${index}`, { name: `N${index}` }, index)]).flat()
+    expect(buildCase(PACKAGE, seen(run({ events })), { rolesOfStarter: [] })).toEqual({ problem: 'too_much' })
+  })
+})
+
+describe('what a person has to know of it', () => {
+  test('that it waited for an event', () => {
+    expect(built(seen(run({ steps: [step({ key: 'paid', step: 'paid', kind: 'wait' })] }))).notes).toEqual(['waited_for_event'])
+    expect(built(seen(run({ steps: [step({ key: 'paid', step: 'paid', kind: 'wait', state: 'skipped' as never })] }))).notes).toEqual([])
+  })
+  test('that nobody knows how an action ended', () => {
+    const { notes, shape } = built(seen(run({ events: [asked('s1', { to: 'x' }, 1, 'action')] })))
+    expect([notes, shape.recorded]).toEqual([['no_known_end'], []])
+  })
+})
+
+describe('what the systems answered', () => {
+  test('the refusal of a system is in the test, and that of the Runtime itself is not', () => {
+    const { shape, data } = built(seen(run({ events: [asked('a', { no: 'K-1' }, 1), failed('a', 'system', 2), asked('b', { no: 'K-2' }, 3), failed('b', 'runtime', 4, 'action.refused')] })))
+    expect(shape.recorded).toEqual([{ kind: 'read', id: 'customer', code: 'rejected' }])
+    expect(data.recorded).toEqual([{ with: { no: 'K-1' }, message: 'Petra Haferkamp is locked' }])
+  })
+  test('a system that was away for a moment is no part of the case', () => {
+    const { shape, data } = built(seen(run({ events: [asked('a', { no: 'K-1' }, 1), failed('a', 'system', 2), asked('a2', { no: 'K-1' }, 3), done('a2', { name: 'Petra' }, 4)] })))
+    expect([shape.recorded, data.recorded]).toEqual([[{ kind: 'read', id: 'customer' }], [{ with: { no: 'K-1' }, gave: { name: 'Petra' } }]])
+  })
+  test('the same answer to the same question stands once, and another one later says from when on', () => {
+    const { shape, data } = built(seen(run({ events: [asked('a', { no: 'K-1' }, 1), done('a', { open: 5 }, 1), asked('b', { no: 'K-1' }, 2), done('b', { open: 5 }, 2), asked('c', { no: 'K-1' }, 90), done('c', { open: 0 }, 90)] })))
+    expect(data.recorded.map(({ gave }) => gave)).toEqual([{ open: 5 }, { open: 0 }])
+    expect(shape.recorded.map(({ after }) => after === undefined)).toEqual([true, true])
+    // time passes in a test only while it waits for a person
+    const waited = built(seen(run({ asks: [ask({ askedAt: at(3), endedAt: at(80), said: [said({ at: at(80) })] })], events: [asked('a', { no: 'K-1' }, 1), done('a', { open: 5 }, 1), asked('c', { no: 'K-1' }, 90), done('c', { open: 0 }, 90)] })))
+    expect(waited.shape.recorded[1]!.after).toBeDefined()
+  })
+  test('the number of the run itself is not what a system has to be asked with', () => {
+    expect(built(seen(run({ events: [asked('a', { no: 'K-1', trace: 'run-1' }, 1), done('a', null, 1)] }))).data.recorded).toEqual([{ with: { no: 'K-1' }, gave: null }])
+  })
+})
+
+describe('the one for whom it worked', () => {
+  test('has the roles that a policy asks for, and no others', () => {
+    expect(built(seen(run()), ['role:clerk', 'role:boss']).shape.person).toEqual({ roles: ['role:clerk'] })
+    expect(built(seen(run()), ['role:boss']).shape.person).toBeNull()
+    expect(built(seen(run({ startedBy: { kind: 'trigger', id: 'mail' } as never })), ['role:clerk']).shape.person).toBeNull()
+  })
+})
+
+describe('what people said', () => {
+  const answersOf = (own: Partial<SeenAsk>) => built(seen(run({ asks: [ask(own)] })))
+  test('yes and no, with the reason beside what is looked through', () => {
+    const { shape, data } = answersOf({ said: [said({ answer: 'no', reason: 'Ask Petra' })] })
+    expect(shape.answers).toEqual([{ step: 'decide', by: 'role:boss', answer: 'no', after: '4m' }])
+    expect(data.answers).toEqual([{ reason: 'Ask Petra' }])
+  })
+  test('nobody, also not the stand-in', () => {
+    expect(answersOf({ end: 'over' }).shape.answers).toEqual([{ step: 'decide', by: 'role:boss', answer: 'none' }])
+    expect(answersOf({ end: 'over', standIn: 'role:deputy', standInAskedAt: at(30) }).shape.answers).toEqual([{ step: 'decide', by: 'role:boss', answer: 'none' }, { step: 'decide', by: 'role:deputy', answer: 'none' }])
+  })
+  test('the stand-in, after the one who was asked said nothing', () => {
+    expect(answersOf({ standIn: 'role:deputy', standInAskedAt: at(30), said: [said({ asStandIn: true, at: at(32), role: 'role:deputy' })] }).shape.answers).toEqual([
+      { step: 'decide', by: 'role:boss', answer: 'none' }, { step: 'decide', by: 'role:deputy', answer: 'yes', after: '2m' },
+    ])
+  })
+  test('nothing of a question for which the run did not wait any more', () => {
+    expect(answersOf({ end: 'withdrawn' }).shape.answers).toEqual([])
+  })
+})
+
+describe('what stands in the package itself', () => {
+  const texts = new PackageTexts(PACKAGE)
+  test('is no secret, but only as a whole value', () => {
+    expect([texts.has('AB-1200'), texts.has('Rosenweg 12'), texts.has('sent')]).toEqual([true, true, true])
+    // a piece of another value, a word of a sentence, and what only a test of it says
+    expect([texts.has('AB-120'), texts.has('Rosenweg 1'), texts.has('Klein'), texts.has('AB-9999'), texts.has('Petra Haferkamp')]).toEqual([false, false, false, false, false])
+  })
+  test('the words of its sentences are no names, and its dates are known', () => {
+    expect([texts.hasWord('family'), texts.hasWord('klein')]).toEqual([true, false])
+    const { all, withoutDocuments } = texts.days('day_first', { y: 2026, m: 11, d: 2 })
+    expect([all.length, withoutDocuments.length]).toEqual([2, 1])
+  })
+})

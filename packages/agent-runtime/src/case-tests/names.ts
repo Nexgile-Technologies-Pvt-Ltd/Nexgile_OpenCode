@@ -12,6 +12,8 @@ const PARTICLE = /^(?:von|van|vom|zu|zum|zur|der|den|de|del|della|du|des|ter|ten
 /** The same between two words, or in small letters: `Ben` and `Al` in front are people. */
 const PERHAPS_PARTICLE = /^(?:di|da|dos|das|do|la|le|les|los|el|al|bin|ibn|ben|af|av|y|e)$/i
 const TITLE = /^(?:dr|prof|dipl|ing|mr|mrs|ms|miss|herrn?|frau|jr|sr|md|phd|med|jur|mag|llm|mba|ii|iii|sir|madam|mme|señora?|sra?|sig|signora?|dhr|mevr)$/i
+/** With a capital, because a sentence begins with them: `Ask Petra Klein`. */
+const BEGINS = /^(?:ask|call|contact|email|tell|thanks?|dear|hello|hallo|hi|hey|please|regards|sincerely|bitte|fragen?|rufen|liebe[rs]?|sehr|geehrte[rs]?)$/i
 const WORD = /[\p{L}\p{M}'’]+/gu
 /** A word before a single name that says that it is a family name. */
 const BEFORE_FAMILY = /(?<!\p{L})(?:Herrn?|Frau|Familie|family|Mrs?|Ms|Miss|Dr|Prof|Señora?|Sra?|Signora?|Sig|Madame|Mme|Monsieur|Dhr|Mevr)\.?\s*$/iu
@@ -136,7 +138,7 @@ function partsOf(name: string): Part[] {
     if (!/^[-‐‑]$/.test(between)) block++
     const [word] = match
     const isInitial = [...word].length === 1 && !/\p{Script=Han}/u.test(word)
-    const isSmall = PARTICLE.test(word) || TITLE.test(word) || (PERHAPS_PARTICLE.test(word) && (block > 1 || /^\p{Ll}/u.test(word)))
+    const isSmall = PARTICLE.test(word) || TITLE.test(word) || (BEGINS.test(word) && !parts.some(({ is }) => is === 'word') && at + word.length < name.trimEnd().length) || (PERHAPS_PARTICLE.test(word) && (block > 1 || /^\p{Ll}/u.test(word)))
     parts.push({ word, is: isSmall ? 'other' : isInitial ? 'initial' : 'word', block, at: match.index })
     at = match.index + word.length
   }

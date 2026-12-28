@@ -97,6 +97,12 @@ export async function findKeptChangeOf(tx: AreaTx, runId: string, requestKey: st
     select value_id as "valueId", does, before, after, was_there as "wasThere" from kept_changes where area_id = ${tx.area} and run_id = ${runId} and request_key = ${requestKey}`)
 }
 
+/** What the steps of a run have changed. `version`: of the value, so that the changes of several runs stand in one order. */
+export async function listKeptChangesOfRun(tx: AreaTx, runId: string): Promise<Array<Pick<KeptChange, 'version' | 'before' | 'after' | 'at'> & { requestKey: string }>> {
+  return all(await sqlOf(tx)<Pick<KeptChange, 'version' | 'before' | 'after' | 'at'> & { requestKey: string }>`
+    select version, before, after, at, request_key as "requestKey" from kept_changes where area_id = ${tx.area} and run_id = ${runId} order by at, version`)
+}
+
 export interface NewKeptChange {
   does: KeptWay
   /** What stands there from now on. Null: nothing. */
