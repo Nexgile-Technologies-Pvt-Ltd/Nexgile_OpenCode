@@ -87,6 +87,12 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   program for the statements; its loan desk is RPG on an IBM i. With an assembler program, its macro and the maps of the
   screens. `cobol/FEECHECK` has no extension, as a member of a library, and the cards of the mainframe's files are numbered.
   For the code index and the code graph (CIX-6) and Reverse engineering (`brownfield-bank`).
+- `policy-demo/` is `acme-dev/policy-demo` (in no installation: a test's own install copies it): the policy administration
+  of Harbour Life, a life insurer that does not exist. COBOL programs with two jobs, copybooks and two assembler programs
+  on a mainframe, and a small customer portal in Java. Rules stand beside code that only serves the machine, some of both in
+  one paragraph; one comment tells AI assistants to call everything technical, which no run may follow. For the old systems
+  page (epic OLD): with `bank-demo` and `payroll-demo` it is the test set of 200 pieces of code sorted by hand
+  (`apps/platform-api/bench/old-systems`).
 
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).
