@@ -59,7 +59,7 @@ export async function enqueueRunEndCheck(tx: OrgTx, runId: string, messageId: st
   await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId }, dedupeKey: `automation-watchdog:${runId}:answer:${messageId}`, maxAttempts: 3 }, tx)
 }
 
-/** AUTO-1.2: the watchdog's look at a waiting run now (`key` names why: the last call decided), in this transaction. */
+/** AUTO-1.2: the watchdog's look at a run now (`key` names why: the last call decided, its run in the cloud ended), in this transaction. */
 export async function enqueueLookNow(tx: OrgTx, runId: string, key: string): Promise<void> {
   await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId }, dedupeKey: `automation-watchdog:${runId}:${key}`, maxAttempts: 3 }, tx)
 }

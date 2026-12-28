@@ -592,6 +592,7 @@ describe('bun run db:migrate', () => {
       'work_item_dependencies',
       'work_item_events',
       'work_item_label_links',
+      'work_item_label_starts',
       'work_item_labels',
       'work_item_links',
       'work_item_run_changes',

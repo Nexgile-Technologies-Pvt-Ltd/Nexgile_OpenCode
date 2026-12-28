@@ -214,8 +214,8 @@ export const RecommendedAutomation = z.strictObject({
   action: AutomationAction,
   /** The restrictions an added automation starts with. */
   restrictions: AutomationRestrictions,
-  /** This project's automations made from it (with whether each has an update). */
-  added: z.array(z.strictObject({ automationId: Id, name: z.string(), version: z.number().int().positive(), updateAvailable: z.boolean() })).max(100),
+  /** This project's automations made from it: whether each has an update, and whether that changes what starts it, too (CWK-6: only what nobody changed). */
+  added: z.array(z.strictObject({ automationId: Id, name: z.string(), version: z.number().int().positive(), updateAvailable: z.boolean(), changesTrigger: z.boolean() })).max(100),
   /** SYNC-1.2: the first run Add may start, with its estimate for this project (null: the entry has none). */
   firstRun: RecommendedFirstRun.nullable(),
   /**
@@ -336,6 +336,7 @@ export function testRecordTypeOf(trigger: Pick<z.output<typeof AutomationTrigger
     case 'phase_reopened':
       return 'document'
     case 'work_item_created':
+    case 'work_item_labeled':
     case 'work_item_status':
       return 'work_item'
     case 'feedback_created':

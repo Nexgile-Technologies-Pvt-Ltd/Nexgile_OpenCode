@@ -17,8 +17,8 @@
  * - SYNC-5: an entry that checks against a knowledge file (`knowledgeFileRequired`) takes one at Add
  *   (`knowledgeFileId`): a file of the project or of its organisation that the caller may read; 400 when it is missing,
  *   not such a file, or given for another entry. The added automation's action names it.
- * - Update: the action becomes the entry's newer version's, which the person confirmed (`version`); the name, trigger,
- *   restrictions, run-as person and (SYNC-5) knowledge file stay, and every check of an edit applies (updateAutomation: an Allow the run-as
+ * - Update: the action becomes the entry's newer version's, which the person confirmed (`version`), and so does a trigger that
+ *   is still the entry's former one (CWK-6); the name, any other trigger, restrictions, run-as person and (SYNC-5) knowledge file stay, and every check of an edit applies (updateAutomation: an Allow the run-as
  *   person may not use is refused). 409 `not_recommended`, `not_offered`, `up_to_date` or `version_changed` (with
  *   the entry's `latestVersion`).
  */
@@ -31,7 +31,7 @@ import { addBuiltinSkill, shippedSkills } from '../specs/builtin-skills.ts'
 import { documentsWithCodeLinksByRepository } from '../specs/design-docs/linking.ts'
 import { isProgramme } from '../specs/programmes/store.ts'
 import { projectSkillBody } from './actions/run.ts'
-import { entryCreateBody, entryUpdateBody, listedOf, type RecommendedCatalogue } from './recommended-catalogue.ts'
+import { entryCreateBody, entryUpdateBody, hasFormerTrigger, listedOf, type RecommendedCatalogue } from './recommended-catalogue.ts'
 import { audit, checkKnowledgeFile, createAutomation, lockedAutomation, personActor, refuseUnlessAdmin, refuseWhileDisabled, startRun, updateAutomation, type AutomationsEnv } from './service.ts'
 import { countForCreate, listRecommendedAutomations, repositoryOfProject, saveAutomation, type AutomationRow, type RunRow } from './store.ts'
 
@@ -114,7 +114,7 @@ export async function listRecommended(
       added: rows
         .filter((r) => r.recommendedId === e.id && r.recommendedVersion !== null)
         .slice(0, 100)
-        .map((r) => ({ automationId: r.id, name: r.name, version: r.recommendedVersion!, updateAvailable: e.version > r.recommendedVersion! })),
+        .map((r) => ({ automationId: r.id, name: r.name, version: r.recommendedVersion!, updateAvailable: e.version > r.recommendedVersion!, changesTrigger: e.version > r.recommendedVersion! && hasFormerTrigger(e, r.triggers) })),
       firstRun: firstRuns.get(e.id) ?? null,
       knowledgeFileRequired: entryNeedsKnowledgeFile(e),
       adminsOnly: e.adminsOnly === true,
@@ -220,7 +220,7 @@ export async function updateRecommended(
   if (body.version !== entry.version) {
     throw conflict('version_changed', 'The recommended automation changed since you looked at it; review its latest version first.', { latestVersion: entry.version })
   }
-  const updated = await updateAutomation(tx, env, callerId, row.id, entryUpdateBody(entry, row.action.type === 'agent_prompt' ? (row.action.knowledgeFileId ?? null) : null))
+  const updated = await updateAutomation(tx, env, callerId, row.id, entryUpdateBody(entry, { knowledgeFileId: row.action.type === 'agent_prompt' ? (row.action.knowledgeFileId ?? null) : null, triggers: row.triggers }))
   const saved = await saveAutomation(tx, updated, { recommendedVersion: entry.version, updatedBy: callerId, updatedAt: new Date(env.now()) })
   await audit(tx, env, 'automations.recommended_updated', personActor(callerId), { type: 'automation', id: row.id }, {
     project_id: row.projectId,

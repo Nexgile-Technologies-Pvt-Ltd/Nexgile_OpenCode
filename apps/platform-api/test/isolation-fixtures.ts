@@ -2677,7 +2677,7 @@ async function anAutomation(ctx: TwoOrgContext): Promise<{ projectId: string; au
     notifier: ctx.world.deps.notifier,
     now: () => ctx.world.clock.now,
     log: ctx.world.deps.logger,
-    limits: { projectMax: 100, orgRunsPerHour: 120, disabled: false, jobMaxCostUsd: 1 },
+    limits: { projectMax: 100, orgRunsPerHour: 120, disabled: false, jobMaxCostUsd: 1, cloudRunMaxCostUsd: 50 },
     featureEnabled: () => true,
   }
   return ctx.world.t.db.withOrg(

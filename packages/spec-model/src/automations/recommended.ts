@@ -18,7 +18,7 @@
  * and **Build it**; six of the entries are the lines "From idea to live code" of lines.ts. LRN-4 ships **Improve our skills**.
  * Each adds its file, `automations/recommended/<id>.ts` beside this one, and its line to `RECOMMENDED_AUTOMATIONS`. To
  * change an entry, change its file and raise its `version`: the projects that added it are offered the update; the
- * people's own trigger and restrictions stay.
+ * people's own trigger and restrictions stay (CWK-6: a trigger that nobody changed gets the entry's new one, `formerTrigger`).
  *
  * Pure and browser-safe: platform-api checks each entry against `CreateAutomationBody` (its unit test) and adds from
  * it; the web app shows the catalogue the API lists.
@@ -55,6 +55,11 @@ export interface RecommendedAutomationEntry {
    * `repositoryId`: the person picks the project's repository when they add the entry.
    */
   readonly trigger: Readonly<{ type: string } & Record<string, unknown>>;
+  /**
+   * CWK-6: the trigger of its earlier versions. An update replaces it with `trigger` in an automation that still starts by
+   * exactly this; a trigger that people changed stays theirs.
+   */
+  readonly formerTrigger?: Readonly<{ type: string } & Record<string, unknown>>;
   /** The first message's instructions (at most 8,000 characters). */
   readonly instructions: string;
   /** Each tool's setting; a tool left out gets the default (reads Allow, writes Confirm). */

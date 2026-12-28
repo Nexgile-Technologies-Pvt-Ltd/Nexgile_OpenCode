@@ -55,6 +55,7 @@ const DOCUMENT_TEXTS: Readonly<Record<string, string>> = {
 }
 const RECORD_TEXTS: Readonly<Record<string, string>> = {
   work_item_created: 'specs.automations.message.workItemCreated',
+  work_item_labeled: 'specs.automations.message.workItemLabeled',
   feedback_created: 'specs.automations.message.feedbackCreated',
   test_case_created: 'specs.automations.message.testCaseCreated',
   test_case_edited: 'specs.automations.message.testCaseEdited',

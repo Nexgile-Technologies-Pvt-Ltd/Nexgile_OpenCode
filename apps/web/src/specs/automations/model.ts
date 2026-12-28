@@ -31,7 +31,9 @@ import {
   BranchGlob,
   AUTOMATION_PERMISSION_MODES,
   AUTOMATION_RUN_ERROR_CODES,
+  AGENT_WORKS_LABEL,
   AUTOMATION_APPROVAL_TRIGGER_TYPES,
+  AUTOMATION_LABEL_STARTER_ROLES,
   AUTOMATION_PHASES,
   AUTOMATION_TESTS_TRIGGER_TYPES,
   AUTOMATION_TRIGGER_TYPES,
@@ -52,6 +54,8 @@ import {
   webhookHostNotAllowed,
   webhookHostUnnamed,
   WebhookUrl,
+  buildsLabeledItems,
+  labelWords,
   testRecordTypeOf,
   type AgentPromptToolPolicy,
   type Automation,
@@ -71,12 +75,13 @@ import {
   type RecommendedAutomation,
   type SpecsRole,
   type PlatformClient,
+  type WorkItemType,
 } from '@nexgile/platform-client'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { dateTimeFormat, listFormat } from '../../format'
 import { serverNow } from '../../server-clock'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
-import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
+import { ITEM_TYPE_KEYS, STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import { BUG_STATUS_KEYS } from '../tests/bugs-model'
 import { STATUS_KEYS as TEST_CASE_STATUS_KEYS } from '../tests/model'
 import { isDocumentKind, ownDocPath, releasePath, specPath, testBugPath, testCasePath, testRunPath } from '../paths'
@@ -89,6 +94,7 @@ export interface Words {
 
 type DocumentKind = (typeof AUTOMATION_DOCUMENT_KINDS)[number]
 type WorkItemStatus = (typeof AUTOMATION_WORK_ITEM_STATUSES)[number]
+export type LabelStarterRole = (typeof AUTOMATION_LABEL_STARTER_ROLES)[number]
 
 /** Runs read per page of an automation's history. */
 export const RUNS_PAGE_SIZE = 25
@@ -139,6 +145,7 @@ export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> 
   document_created: 'specs.automations.triggerType.documentCreated',
   document_edited: 'specs.automations.triggerType.documentEdited',
   work_item_created: 'specs.automations.triggerType.workItemCreated',
+  work_item_labeled: 'specs.automations.triggerType.workItemLabeled',
   work_item_status: 'specs.automations.triggerType.workItemStatus',
   knowledge_file_added: 'specs.automations.triggerType.knowledgeFileAdded',
   knowledge_file_changed: 'specs.automations.triggerType.knowledgeFileChanged',
@@ -532,6 +539,12 @@ export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key
         : { key: 'specs.automations.trigger.documentEdited', values: { minutes: trigger.quietMinutes } }
     case 'work_item_created':
       return trigger.labels?.length ? { key: 'specs.automations.trigger.workItemCreatedLabels', values: { labels: trigger.labels.join(', ') } } : { key: TRIGGER_TYPE_KEYS.work_item_created }
+    case 'work_item_labeled': {
+      const labels = trigger.labels.map((name) => `“${name}”`).join(', ')
+      const added: Words = trigger.labels.length > 1 ? { key: 'specs.automations.trigger.workItemLabeledAny', values: { labels } } : { key: 'specs.automations.trigger.workItemLabeled', values: { labels } }
+      if (!trigger.itemTypes?.length) return added
+      return { key: 'specs.automations.trigger.workItemLabeledTypes', values: { added: t(added.key, added.values), types: joined(trigger.itemTypes.map((x) => ITEM_TYPE_KEYS[x]), t) } }
+    }
     case 'work_item_status': {
       const to = joined(trigger.to.map((s) => WORK_ITEM_STATUS_KEYS[s]), t)
       return trigger.from?.length
@@ -865,7 +878,7 @@ export function pendingTakeOver(a: Pick<Automation, 'pendingRunAs' | 'runAs' | '
 
 /** The triggers that come with a work item (a cloud task may work on it). */
 export function hasTriggerWorkItem(type: AutomationTriggerType): boolean {
-  return type === 'work_item_created' || type === 'work_item_status'
+  return type === 'work_item_created' || type === 'work_item_labeled' || type === 'work_item_status'
 }
 
 /**
@@ -917,6 +930,12 @@ export interface TriggerDraft {
   specId: string
   /** One per line. */
   labels: string
+  /** CWK-6: a label trigger's phase ('' any) and the items' types (none: any). */
+  phaseId: string
+  itemTypes: WorkItemType[]
+  /** CWK-6: who may start the agent with the label: the project's roles, and members by id. */
+  starterRoles: LabelStarterRole[]
+  starterPeople: string[]
   statusFrom: WorkItemStatus[]
   statusTo: WorkItemStatus[]
   /** A feedback trigger's theme, kept as it was ('' any). */
@@ -955,6 +974,14 @@ export interface AutomationDraft extends TriggerDraft {
   maxRunsPerDay: string
   /** LRN-1: what all its runs of a month may cost ('' no limit). */
   maxCostUsdPerMonth: string
+  /** CWK-6: of an automation that builds the items its label is put on: what a day may cost, and how many items at once ('' no limit). */
+  maxCostUsdPerDay: string
+  maxAtOnce: string
+  /** CWK-6: items start only between two times of the day (`HH:mm`) in a time zone. */
+  hoursOn: boolean
+  hoursFrom: string
+  hoursTo: string
+  hoursTimezone: string
   cloudTaskPermissionMode: AutomationPermissionMode
   mayChangeWorkItemStatus: boolean
   mayOpenPullRequests: boolean
@@ -978,6 +1005,7 @@ export const DRAFT_FIELDS = [
   'kinds',
   'quietMinutes',
   'labels',
+  'starterRoles',
   'statusTo',
   'jobKind',
   'jobSpecId',
@@ -993,7 +1021,12 @@ export const DRAFT_FIELDS = [
   'agentTools',
   'maxCostUsdPerRun',
   'maxRunsPerDay',
+  'maxCostUsdPerDay',
   'maxCostUsdPerMonth',
+  'maxAtOnce',
+  'hoursFrom',
+  'hoursTo',
+  'hoursTimezone',
   'webhookAllowedHosts',
   'allowedSourceSlugs',
   'runAsUserId',
@@ -1001,7 +1034,7 @@ export const DRAFT_FIELDS = [
 export type DraftField = (typeof DRAFT_FIELDS)[number]
 
 /** The fields of a trigger, in the form's order. */
-export const TRIGGER_FIELDS = ['triggerType', 'cron', 'timezone', 'runAt', 'repositoryId', 'branches', 'releasePatterns', 'kinds', 'quietMinutes', 'labels', 'statusTo'] as const satisfies readonly DraftField[]
+export const TRIGGER_FIELDS = ['triggerType', 'cron', 'timezone', 'runAt', 'repositoryId', 'branches', 'releasePatterns', 'kinds', 'quietMinutes', 'labels', 'starterRoles', 'statusTo'] as const satisfies readonly DraftField[]
 export type TriggerField = (typeof TRIGGER_FIELDS)[number]
 
 /** AUTO-3: a field of the trigger at `n` (1 to 4: the first trigger's fields are named alone). */
@@ -1031,6 +1064,7 @@ export const FIELD_LABEL_KEYS: Readonly<Record<DraftField, string>> = {
   kinds: 'specs.automations.editor.kinds',
   quietMinutes: 'specs.automations.editor.quietMinutes',
   labels: 'specs.automations.editor.labels',
+  starterRoles: 'specs.automations.editor.startedBy',
   statusTo: 'specs.automations.editor.statusTo',
   jobKind: 'specs.automations.editor.jobKind',
   jobSpecId: 'specs.automations.editor.jobSpec',
@@ -1046,7 +1080,12 @@ export const FIELD_LABEL_KEYS: Readonly<Record<DraftField, string>> = {
   agentTools: 'specs.automations.editor.agentTools',
   maxCostUsdPerRun: 'specs.automations.editor.maxCost',
   maxRunsPerDay: 'specs.automations.editor.maxRuns',
+  maxCostUsdPerDay: 'specs.automations.editor.maxDay',
   maxCostUsdPerMonth: 'specs.automations.editor.maxMonth',
+  maxAtOnce: 'specs.automations.editor.maxAtOnce',
+  hoursFrom: 'specs.automations.editor.hoursFrom',
+  hoursTo: 'specs.automations.editor.hoursTo',
+  hoursTimezone: 'specs.automations.editor.timezone',
   webhookAllowedHosts: 'specs.automations.editor.hosts',
   allowedSourceSlugs: 'specs.automations.editor.sources',
   runAsUserId: 'specs.automations.editor.runAs',
@@ -1101,8 +1140,12 @@ export function triggerDraftOf(t: AutomationTrigger | undefined, timezone: strin
     releasePatterns: t?.type === 'code_push' ? (t.releaseBranches?.patterns ?? []).join('\n') : '',
     kinds: t?.type === 'document_created' || t?.type === 'document_edited' ? [...(t.kinds ?? [])] : t && 'phases' in t ? [...(t.phases ?? [])] : [],
     quietMinutes: String(t?.type === 'document_edited' || t?.type === 'test_case_edited' ? t.quietMinutes : AUTOMATION_LIMITS.defaultQuietMinutes),
-    specId: t?.type === 'work_item_created' ? (t.specId ?? '') : '',
-    labels: t?.type === 'work_item_created' ? (t.labels ?? []).join('\n') : '',
+    specId: t?.type === 'work_item_created' || t?.type === 'work_item_labeled' ? (t.specId ?? '') : '',
+    labels: t?.type === 'work_item_created' || t?.type === 'work_item_labeled' ? (t.labels ?? []).join('\n') : '',
+    phaseId: t?.type === 'work_item_labeled' ? (t.phaseId ?? '') : '',
+    itemTypes: t?.type === 'work_item_labeled' ? [...(t.itemTypes ?? [])] : [],
+    starterRoles: t?.type === 'work_item_labeled' && t.startedBy ? [...t.startedBy.roles] : [...AUTOMATION_LABEL_STARTER_ROLES],
+    starterPeople: t?.type === 'work_item_labeled' ? [...(t.startedBy?.people ?? [])] : [],
     statusFrom: t?.type === 'work_item_status' ? [...(t.from ?? [])] : [],
     statusTo: t?.type === 'work_item_status' ? [...t.to] : ['in_progress'],
     themeId: t?.type === 'feedback_created' ? (t.themeId ?? '') : '',
@@ -1148,6 +1191,12 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
     maxCostUsdPerRun: String(r.maxCostUsdPerRun),
     maxRunsPerDay: String(r.maxRunsPerDay),
     maxCostUsdPerMonth: r.maxCostUsdPerMonth === undefined ? '' : String(r.maxCostUsdPerMonth),
+    maxCostUsdPerDay: r.maxCostUsdPerDay === undefined ? '' : String(r.maxCostUsdPerDay),
+    maxAtOnce: r.maxAtOnce === undefined ? '' : String(r.maxAtOnce),
+    hoursOn: r.hours !== undefined,
+    hoursFrom: r.hours?.from ?? '08:00',
+    hoursTo: r.hours?.to ?? '18:00',
+    hoursTimezone: r.hours?.timezone ?? timezone,
     cloudTaskPermissionMode: r.cloudTaskPermissionMode,
     mayChangeWorkItemStatus: r.mayChangeWorkItemStatus,
     mayOpenPullRequests: r.mayOpenPullRequests,
@@ -1181,8 +1230,12 @@ export function formAfterRead(form: AutomationFormState | null, read: Automation
   return { from: JSON.stringify(fresh.draft) === before ? read : form.from, draft: form.draft }
 }
 
-/** The trigger a trigger's fields describe (not yet checked). */
-function triggerInput(d: TriggerDraft): unknown {
+/** CWK-6: whether the draft builds the items its label is put on (`buildsLabeledItems`): then it says who may start it, and has the limits of a day. */
+export const draftBuildsLabeledItems = (d: AutomationDraft): boolean =>
+  buildsLabeledItems({ triggers: [d, ...d.moreTriggers].map((x) => ({ type: x.triggerType })), action: { type: d.actionType, useTriggerWorkItem: d.useTriggerWorkItem } })
+
+/** The trigger a trigger's fields describe (not yet checked). `builds`: the automation builds the items its label is put on. */
+function triggerInput(d: TriggerDraft, builds: boolean): unknown {
   switch (d.triggerType) {
     case 'schedule':
       return { type: 'schedule', cron: d.cron.trim(), timezone: d.timezone.trim() }
@@ -1205,6 +1258,18 @@ function triggerInput(d: TriggerDraft): unknown {
     case 'work_item_created': {
       const labels = lines(d.labels)
       return { type: 'work_item_created', ...(d.specId ? { specId: d.specId } : {}), ...(labels.length > 0 ? { labels } : {}) }
+    }
+    case 'work_item_labeled': {
+      // everybody who may put a label on an item is what the service does without `startedBy`
+      const everybody = d.starterPeople.length === 0 && AUTOMATION_LABEL_STARTER_ROLES.every((r) => d.starterRoles.includes(r))
+      return {
+        type: 'work_item_labeled',
+        labels: lines(d.labels),
+        ...(d.specId ? { specId: d.specId } : {}),
+        ...(d.phaseId ? { phaseId: d.phaseId } : {}),
+        ...(d.itemTypes.length > 0 ? { itemTypes: d.itemTypes } : {}),
+        ...(builds && !everybody ? { startedBy: { roles: AUTOMATION_LABEL_STARTER_ROLES.filter((r) => d.starterRoles.includes(r)), people: d.starterPeople } } : {}),
+      }
     }
     case 'work_item_status':
       return { type: 'work_item_status', ...(d.statusFrom.length > 0 ? { from: d.statusFrom } : {}), to: d.statusTo }
@@ -1263,7 +1328,7 @@ function actionInput(d: AutomationDraft): unknown {
   }
 }
 
-const TRIGGER_PATH_FIELDS: Readonly<Record<string, TriggerField>> = { cron: 'cron', timezone: 'timezone', runAt: 'runAt', repositoryId: 'repositoryId', branches: 'branches', releaseBranches: 'releasePatterns', kinds: 'kinds', phases: 'kinds', quietMinutes: 'quietMinutes', labels: 'labels', to: 'statusTo', from: 'statusTo' }
+const TRIGGER_PATH_FIELDS: Readonly<Record<string, TriggerField>> = { cron: 'cron', timezone: 'timezone', runAt: 'runAt', repositoryId: 'repositoryId', branches: 'branches', releaseBranches: 'releasePatterns', kinds: 'kinds', phases: 'kinds', quietMinutes: 'quietMinutes', labels: 'labels', startedBy: 'starterRoles', to: 'statusTo', from: 'statusTo' }
 
 /** Which form field a path of the shapes (or of a server's 400) belongs to; AUTO-3: `triggers.<n>.<field>`. */
 export function fieldOfPath(path: readonly (string | number)[]): FieldKey | null {
@@ -1296,7 +1361,8 @@ export function fieldOfPath(path: readonly (string | number)[]): FieldKey | null
     return (second && map[second]) || null
   }
   if (head === 'restrictions') {
-    const map: Record<string, DraftField> = { maxCostUsdPerRun: 'maxCostUsdPerRun', maxRunsPerDay: 'maxRunsPerDay', maxCostUsdPerMonth: 'maxCostUsdPerMonth', webhookAllowedHosts: 'webhookAllowedHosts', allowedSourceSlugs: 'allowedSourceSlugs' }
+    if (second === 'hours') return third === 'from' ? 'hoursFrom' : third === 'timezone' ? 'hoursTimezone' : 'hoursTo'
+    const map: Record<string, DraftField> = { maxCostUsdPerRun: 'maxCostUsdPerRun', maxRunsPerDay: 'maxRunsPerDay', maxCostUsdPerDay: 'maxCostUsdPerDay', maxCostUsdPerMonth: 'maxCostUsdPerMonth', maxAtOnce: 'maxAtOnce', webhookAllowedHosts: 'webhookAllowedHosts', allowedSourceSlugs: 'allowedSourceSlugs' }
     return (second && map[second]) || null
   }
   return null
@@ -1311,9 +1377,12 @@ export type DraftBody = {
 
 export type DraftCheck = { ok: true; body: DraftBody } | { ok: false; fields: FieldKey[] }
 
+/** Whether the label that an item has while the agent works on it is among `labels`. */
+const namesAgentWorks = (labels: string): boolean => lines(labels).some((name) => labelWords(name) === labelWords(AGENT_WORKS_LABEL))
+
 /** The trigger fields of one trigger's shape problems (AUTO-3: at `index`). */
-function triggerProblems(td: TriggerDraft, index: number, bad: Set<FieldKey>): AutomationTrigger | null {
-  const parsed = AutomationTrigger.safeParse(triggerInput(td))
+function triggerProblems(td: TriggerDraft, index: number, builds: boolean, bad: Set<FieldKey>): AutomationTrigger | null {
+  const parsed = AutomationTrigger.safeParse(triggerInput(td, builds))
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const field = (issue.path[0] !== undefined && TRIGGER_PATH_FIELDS[String(issue.path[0])]) || (td.triggerType === 'schedule' ? 'cron' : 'runAt')
@@ -1322,6 +1391,8 @@ function triggerProblems(td: TriggerDraft, index: number, bad: Set<FieldKey>): A
   }
   // platform-api checks that the name exists (`scheduleProblem`); the browser knows the same IANA names
   if (td.triggerType === 'schedule' && !knownTimezone(td.timezone.trim())) bad.add(triggerFieldKey(index, 'timezone'))
+  // CWK-6: the label of an item that is being built cannot be the one that starts it (platform-api's `checkLabelSettings`)
+  if (builds && td.triggerType === 'work_item_labeled' && namesAgentWorks(td.labels)) bad.add(triggerFieldKey(index, 'labels'))
   return parsed.success ? parsed.data : null
 }
 
@@ -1412,6 +1483,14 @@ export function fieldReason(d: AutomationDraft, key: FieldKey): { key: string; v
       return { key: 'specs.automations.editor.cronBad', values: { value: td.cron.trim() } }
     case 'timezone':
       return { key: 'specs.automations.editor.timezoneBad', values: { value: td.timezone.trim() } }
+    case 'labels':
+      return namesAgentWorks(td.labels) ? { key: 'specs.automations.editor.labelIsAgents', values: { label: AGENT_WORKS_LABEL } } : null
+    case 'starterRoles':
+      return { key: 'specs.automations.editor.startedByNobody' }
+    case 'hoursTo':
+      return d.hoursTo !== '' && d.hoursFrom === d.hoursTo ? { key: 'specs.automations.editor.hoursSame' } : null
+    case 'hoursTimezone':
+      return { key: 'specs.automations.editor.timezoneBad', values: { value: d.hoursTimezone.trim() } }
     case 'url':
       if (d.urlSecret) return SecretRef.safeParse({ secretRef: d.url.trim() }).success ? null : { key: 'specs.automations.editor.urlSecretBad' }
       return WebhookUrl.safeParse(d.url.trim()).success ? null : { key: 'specs.automations.editor.urlBad' }
@@ -1425,6 +1504,8 @@ export function isEmptyField(d: AutomationDraft, key: FieldKey): boolean {
   const { index, field } = fieldKeyParts(key)
   // empty while the branches that the releases name are ticked, too: then no pattern is needed
   if (field === 'releasePatterns') return false
+  // CWK-6: nobody may start it: said in its own words
+  if (field === 'starterRoles') return false
   const value = { ...d, ...(index > 0 ? d.moreTriggers[index - 1] : {}) }[field as keyof AutomationDraft]
   return typeof value === 'string' ? value.trim() === '' : Array.isArray(value) && value.length === 0
 }
@@ -1435,7 +1516,8 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
   const name = AutomationName.safeParse(d.name.trim())
   if (!name.success) bad.add('name')
   const drafts: TriggerDraft[] = [d, ...d.moreTriggers]
-  const parsedTriggers = drafts.map((td, i) => triggerProblems(td, i, bad))
+  const builds = draftBuildsLabeledItems(d)
+  const parsedTriggers = drafts.map((td, i) => triggerProblems(td, i, builds, bad))
   // AUTO-3: the same trigger twice is refused (the second is named)
   const triggerList = parsedTriggers.every((x): x is AutomationTrigger => x !== null) ? AutomationTriggers.safeParse(parsedTriggers) : null
   if (triggerList && !triggerList.success) {
@@ -1455,6 +1537,10 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
     maxCostUsdPerRun: Number(d.maxCostUsdPerRun),
     maxRunsPerDay: Number(d.maxRunsPerDay),
     ...(d.actionType !== 'webhook' && d.maxCostUsdPerMonth.trim() ? { maxCostUsdPerMonth: Number(d.maxCostUsdPerMonth) } : {}),
+    // CWK-6: limits that only an automation that builds labelled items has
+    ...(builds && d.maxCostUsdPerDay.trim() ? { maxCostUsdPerDay: Number(d.maxCostUsdPerDay) } : {}),
+    ...(builds && d.maxAtOnce.trim() ? { maxAtOnce: Number(d.maxAtOnce) } : {}),
+    ...(builds && d.hoursOn ? { hours: { from: d.hoursFrom, to: d.hoursTo, timezone: d.hoursTimezone.trim() } } : {}),
     cloudTaskPermissionMode: d.cloudTaskPermissionMode,
     mayChangeWorkItemStatus: d.mayChangeWorkItemStatus,
     mayOpenPullRequests: d.mayOpenPullRequests,
@@ -1464,8 +1550,11 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
   if (!restrictions.success) for (const issue of restrictions.error.issues) bad.add(fieldOfPath(['restrictions', ...issue.path.map(String)]) ?? 'maxCostUsdPerRun')
   // a webhook to a host that is not in the list could only be refused in each run (platform-api's `checkWebhookHost`)
   else if (action.success && (webhookHostNotAllowed(action.data, restrictions.data) !== null || webhookHostUnnamed(action.data, restrictions.data))) bad.add('webhookAllowedHosts')
-  // LRN-1: a month that holds less than one run would start none (platform-api's `checkRestrictions`)
-  if (restrictions.success && (restrictions.data.maxCostUsdPerMonth ?? Infinity) < restrictions.data.maxCostUsdPerRun) bad.add('maxCostUsdPerMonth')
+  // LRN-1: a month, and CWK-6: a day, that holds less than one run would start none (platform-api's `checkRestrictions`). Said with the
+  // other mistakes, not after them
+  if (d.actionType !== 'webhook' && d.maxCostUsdPerMonth.trim() && Number(d.maxCostUsdPerMonth) < Number(d.maxCostUsdPerRun)) bad.add('maxCostUsdPerMonth')
+  if (builds && d.maxCostUsdPerDay.trim() && Number(d.maxCostUsdPerDay) < Number(d.maxCostUsdPerRun)) bad.add('maxCostUsdPerDay')
+  if (builds && d.hoursOn && !knownTimezone(d.hoursTimezone.trim())) bad.add('hoursTimezone')
   if (bad.size > 0 || !name.success || !triggerList?.success || !action.success || !restrictions.success) {
     const fields = orderedFields(bad, drafts.length)
     return { ok: false, fields: fields.length > 0 ? fields : ['triggerType'] }
@@ -1918,7 +2007,9 @@ export function testProblem(error: unknown): SpecsProblem & { recordGone?: true 
   if (code === 'not_found') return { key: 'specs.automations.test.errors.recordGone', recordGone: true }
   if (code === 'validation_failed') {
     const details = (error as { details?: unknown } | null)?.details
-    const onRecord = Array.isArray(details) && details.some((d: { path?: unknown } | null) => d?.path === 'body.recordId')
+    const onRecord = Array.isArray(details) ? (details as Array<{ path?: unknown; message?: unknown } | null>).find((d) => d?.path === 'body.recordId') : undefined
+    // CWK-6: the item stays in the list, since nothing is wrong with the choice once what it lacks is there
+    if (String(onRecord?.message ?? '').includes('cannot be built yet')) return { key: 'specs.automations.test.errors.cannotBuild' }
     if (onRecord) return { key: 'specs.automations.test.errors.recordNotFit', recordGone: true }
     return { key: 'specs.automations.test.errors.trigger' }
   }

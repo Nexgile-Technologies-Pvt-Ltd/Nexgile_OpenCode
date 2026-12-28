@@ -1594,6 +1594,9 @@
   "work_item_label_links": {
     "optional": true
   },
+  "work_item_label_starts": {
+    "optional": true
+  },
   "work_item_labels": {
     "optional": true
   },

@@ -5,7 +5,7 @@
  *   specs activity, so the change's transaction enqueues its job) and, in the worker, the code-push subscriber of the
  *   Git event bus;
  * - `registerAutomationJobs` registers the worker's jobs `automations.schedule`, `.event`, `.push` and `.debounce`
- *   (queue.ts). Their handlers take PLT-02's clock (`ctx.now()`), so tests run them at chosen times.
+ *   (queue.ts), and CWK-6's `.line` (label-starts/queue.ts). Their handlers take PLT-02's clock (`ctx.now()`), so tests run them at chosen times.
  */
 import type { Db } from '@nexgile/db'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
@@ -13,6 +13,8 @@ import type { GitEventBus } from '../../modules/git/event-bus.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { onSpecsActivity } from '../../specs/activity.ts'
 import type { ReleaseBranchSwitches } from '../../specs/release-fixes/watched.ts'
+import { LINE_JOB } from '../label-starts/queue.ts'
+import { runLineJob } from '../label-starts/service.ts'
 import type { AutomationsEnv } from '../service.ts'
 import { AUTOMATION_ACTIVITY_VERBS, AUTOMATIONS_ACTIVITY_SUBSCRIBER, onAutomationActivity, runDebounceJob, runEventJob } from './activity.ts'
 import { registerAutomationPushes, runPushJob } from './code-push.ts'
@@ -58,6 +60,18 @@ export function registerAutomationJobs(registry: JobRegistry, envOf: () => Autom
         const automationId = uuidOf(payload.automationId)
         if (!automationId || typeof payload.activityId !== 'string') throw new Error(`${EVENT_JOB} needs automationId and activityId`)
         await runEventJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), { automationId, activityId: payload.activityId })
+      },
+    })
+  }
+  if (!registry.has(LINE_JOB)) {
+    registry.register(LINE_JOB, {
+      samplePayload: { automationId: SAMPLE_ID },
+      maxAttempts: TRIGGER_JOB_ATTEMPTS,
+      async handler(payload, ctx) {
+        const automationId = uuidOf(payload.automationId)
+        if (!automationId) throw new Error(`${LINE_JOB} needs automationId`)
+        const env = envFor(envOf(), ctx)
+        await ctx.db.withOrg(orgOf(ctx), (tx) => runLineJob(tx, env, automationId), { name: 'automations.line' })
       },
     })
   }

@@ -110,7 +110,8 @@ passwords. You need to be an administrator of the project.
 4. Set **Resource details to send** to **Minimal**, and **Messages to send** and **Detailed messages to send** to **None**. Then no
    text of a work item leaves Azure DevOps with a message.
 5. Select **Finish**. Do the same for **Work item updated**, **Work item deleted**, **Work item restored** and
-   **Work item commented on**.
+   **Work item commented on**. For **Work item updated**, set **Resource details to send** to **All**: the message then says who
+   changed the work item, which Nexgile needs when a tag may start an agent. Nexgile keeps nothing else of the message.
 6. Change a work item: your colleague's page then says that a message came.
 
 Nexgile takes only the number of the work item from a message, and then reads it as always. A message without the secret is

@@ -54,6 +54,7 @@ const TRIGGER_ICONS: Partial<Record<AutomationTriggerType, LucideIcon>> = {
   once: CalendarClock,
   schedule: CalendarClock,
   work_item_created: SquareCheck,
+  work_item_labeled: SquareCheck,
   work_item_status: SquareCheck,
 }
 

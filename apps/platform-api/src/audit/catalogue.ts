@@ -186,8 +186,10 @@ import {
   RELAY_TRACKER_KINDS,
   REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
+  TRACKER_CONNECTION_KINDS,
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_FIELDS,
+  WORK_ITEM_LIMITS,
   WORK_ITEM_LINK_KINDS,
   WORK_ITEM_LINK_ORIGINS,
   WORK_ITEM_STATUSES,
@@ -310,7 +312,9 @@ const ApprovalStepKey = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
 /**
  * SPC-10: what every work item event says: the item's key as `item` (a detail whose name holds `key` is redacted as a
  * secret), the fields a change touched (never their values), and a status change's words (`statusFrom`, `statusTo`:
- * SAG-04's status trigger matches them).
+ * SAG-04's status trigger matches them). CWK-6: the ids of the labels that were put on and taken off (`labelsAdded`,
+ * `labelsRemoved`: the label trigger matches them), and for those that came from a tracker which kind it is and, for
+ * each, the member who put it on there (`unlinked`: an account that nobody is linked to; `unknown`: the tracker did not say).
  */
 const WorkItemStatus = z.enum(WORK_ITEM_STATUSES)
 const WorkItemDetails = z.strictObject({
@@ -318,6 +322,11 @@ const WorkItemDetails = z.strictObject({
   fields: z.array(z.enum(WORK_ITEM_FIELDS)).max(WORK_ITEM_FIELDS.length),
   statusFrom: WorkItemStatus.optional(),
   statusTo: WorkItemStatus.optional(),
+  labelsAdded: z.array(Uuid).max(WORK_ITEM_LIMITS.labelsPerItem).optional(),
+  labelsRemoved: z.array(Uuid).max(WORK_ITEM_LIMITS.labelsPerItem).optional(),
+  labeledIn: z.enum(TRACKER_CONNECTION_KINDS).optional(),
+  /** Who put each of `labelsAdded` on there: a person's id, `unlinked` (no account here) or `unknown`. */
+  labeledBy: z.array(z.string().max(36).regex(/^(?:unlinked|unknown|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/)).max(WORK_ITEM_LIMITS.labelsPerItem).optional(),
 })
 const TestCaseDetails = z.strictObject({
   projectId: Uuid,

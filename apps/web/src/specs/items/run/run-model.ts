@@ -273,7 +273,9 @@ export const isNearLimit = (run: Pick<CloudRun, 'seesCosts' | 'spentUsd' | 'budg
 export const pullRequestNumber = (url: string): string | null => /\/(?:pull|pulls|pull-requests|pullrequest|merge_requests)\/(\d+)\/?(?:[?#].*)?$/.exec(url)?.[1] ?? null
 
 /** Who or what started it, for a sentence that begins with the item: "started by Olivia Owner". */
-export function startedWords(run: Pick<CloudRun, 'source' | 'requestedBy' | 'requestedByName'>, t: T): string {
+export function startedWords(run: Pick<CloudRun, 'source' | 'requestedBy' | 'requestedByName' | 'startedByLabel'>, t: T): string {
+  // CWK-6: the label says more than the automation it belongs to
+  if (run.startedByLabel) return t('specs.cloudRun.page.startedByLabel', { label: run.startedByLabel.label })
   if (run.source === 'automation') return t('specs.cloudRun.page.startedByAutomation')
   return t('specs.cloudRun.page.startedBy', { name: (run.requestedBy && run.requestedByName) || t('specs.cloudRun.panel.deletedUser') })
 }

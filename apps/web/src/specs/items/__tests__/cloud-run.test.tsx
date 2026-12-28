@@ -92,6 +92,7 @@ function run(overrides: Partial<CloudRun> = {}): CloudRun {
     prUrl: null,
     spentUsd: 0.42,
     seesCosts: true,
+    startedByLabel: null,
     round: 1, steps: [], tries: [], left: null, changes: [], mayAskForChange: false,
     errorCode: null,
     errorMessage: null,

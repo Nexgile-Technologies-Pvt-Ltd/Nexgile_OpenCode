@@ -8,7 +8,8 @@
  *
  * **What a message says is not used, only which ticket it is about.** The ticket is then read from the tracker, once for all
  * messages that came meanwhile (hear.ts), so a message that comes twice, late or in another order changes nothing, and one
- * that is lost is found by the next question what changed. The id is kept until then, the message is not.
+ * that is lost is found by the next question what changed. The id is kept until then, the message is not. One thing no ticket
+ * says: who put a label on it, which is kept at its pair (labeled.ts).
  */
 import type { Db } from '@nexgile/db'
 import { TRACKER_SYNC_LIMITS } from '@nexgile/platform-client'
@@ -20,6 +21,7 @@ import type { Counter } from '../../observability/metrics.ts'
 import { holdsSecret, SECRET_HEADER, workItemOf } from '../azure/webhooks.ts'
 import { isObject, numberIdOf } from '../jira/fields.ts'
 import { enqueueHear } from './queue.ts'
+import { keepLabeled, labelsPutOn } from './labeled.ts'
 import { hear } from './store.ts'
 
 /** What encrypts the secret of a webhook; its id is the other half. */
@@ -146,6 +148,9 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
   await deps.db.withOrg(
     orgId,
     async (tx) => {
+      const put = ticket === null ? null : labelsPutOn[message.from](body)
+      // before the ticket is read, so that who it was is known when the label is taken over
+      if (ticket !== null && put) await keepLabeled(tx, trackerId, ticket, put, new Date(deps.now()))
       if (await hear(tx, trackerId, ticket, new Date(deps.now()))) await enqueueHear(tx, trackerId)
     },
     { name: 'trackers.webhook_heard' },

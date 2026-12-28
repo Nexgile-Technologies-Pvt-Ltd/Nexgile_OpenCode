@@ -32,6 +32,7 @@ import { AskForChangeBody, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEPS, CloudRunChang
 import { CloudRunFilm, CloudRunPlace } from './cloud-run-film.ts'
 import { CloudRunTry } from './cloud-run-try.ts'
 import { Id, Timestamp } from './common.ts'
+import { LabelOfRun, LabelStart } from './label-starts.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 import { WORKSPACE_STATES } from './workspaces.ts'
 
@@ -180,6 +181,8 @@ export const CloudRun = z.strictObject({
   requestedByName: z.string().max(200).nullable(),
   source: z.enum(['person', 'automation']),
   automationRunId: Id.nullable(),
+  /** CWK-6: a label on the item started it; null: something else did. */
+  startedByLabel: LabelOfRun.nullable(),
   budgetUsd: z.number().min(0),
   mode: z.enum(CLOUD_RUN_MODES),
   status: z.enum(CLOUD_RUN_STATUSES),
@@ -224,7 +227,11 @@ export const CloudRunAnswer = z.strictObject({ run: CloudRun })
 export const ListCloudRunsQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(CLOUD_RUN_LIMITS.listMax).default(20),
 })
-export const CloudRunList = z.strictObject({ runs: z.array(CloudRun).max(CLOUD_RUN_LIMITS.listMax) })
+export const CloudRunList = z.strictObject({
+  runs: z.array(CloudRun).max(CLOUD_RUN_LIMITS.listMax),
+  /** CWK-6: what came of the last label that starts the agent on this item; null: none was put on it. */
+  labelStart: LabelStart.nullable(),
+})
 
 export const CloudRunOptions = z.strictObject({
   /** The person's workspaces (owner or editor) that hold one of the project's connected repositories. */

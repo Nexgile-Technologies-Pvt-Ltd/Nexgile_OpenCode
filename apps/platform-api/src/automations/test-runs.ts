@@ -20,6 +20,7 @@ import type { OrgTx } from '@nexgile/db'
 import {
   AUTOMATION_PHASES,
   AUTOMATION_TEST_RECORDS_MAX,
+  buildsLabeledItems,
   documentKindsOf,
   testRecordTypeOf,
   type AutomationTestRecord,
@@ -27,6 +28,9 @@ import {
   type AutomationTrigger,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
+import { readItem } from '../specs/work-items/records.ts'
+import { missingOf } from './label-starts/checks.ts'
+import { missingWords } from './label-starts/words.ts'
 import { audit, lockedAutomation, personActor, refuseWhileDisabled, startRun, type AutomationsEnv } from './service.ts'
 import type { AutomationRow, RunRow } from './store.ts'
 import { approvalSummary, feedbackSummary, testsSummary } from './triggers/activity.ts'
@@ -124,8 +128,10 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
         limit ${f.limit}`
     }
     case 'work_item': {
-      const specId = f.filters && trigger.type === 'work_item_created' ? (trigger.specId ?? null) : null
+      const specId = f.filters && (trigger.type === 'work_item_created' || trigger.type === 'work_item_labeled') ? (trigger.specId ?? null) : null
       const labels = f.filters && trigger.type === 'work_item_created' ? arrayLiteral(trigger.labels?.map((l) => l.toLowerCase())) : null
+      // CWK-6: every item could get the label, so none is left out for not having it
+      const labeled = f.filters && trigger.type === 'work_item_labeled' ? trigger : null
       return tx.named('automations.test_work_items')<RecordRow>`
         select w.id::text as id, left(p.key || '-' || w.number::text || ' ' || w.title, 400) as label, w.status as kind, left(s.title, 300) as context, w.updated_at as at
         from work_items w
@@ -134,6 +140,8 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
         where w.org_id = ${tx.orgId} and w.project_id = ${projectId}
           and (${id}::uuid is null or w.id = ${id}::uuid)
           and (${specId}::uuid is null or w.spec_id = ${specId}::uuid)
+          and (${labeled?.phaseId ?? null}::uuid is null or w.phase_id = ${labeled?.phaseId ?? null}::uuid)
+          and (${arrayLiteral(labeled?.itemTypes)}::text[] is null or w.type = any(${arrayLiteral(labeled?.itemTypes)}::text[]))
           and (${labels}::text[] is null or exists (
             select 1 from work_item_label_links k join work_item_labels l on l.org_id = k.org_id and l.id = k.label_id
             where k.org_id = w.org_id and k.item_id = w.id and lower(l.name) = any(${labels}::text[])))
@@ -281,8 +289,15 @@ async function recordSummary(tx: OrgTx, row: AutomationRow, trigger: AutomationT
       return APPROVAL_VERBS[trigger.type]
         ? { ...base, objectType: 'approval', objectId: String(found.data?.specId ?? found.id), ...approvalSummary({ verb: APPROVAL_VERBS[trigger.type]!, objectId: found.id, documentId: found.id, data: found.data ?? {} }) }
         : { ...base, objectType: 'spec_document', objectId: found.id, documentId: found.id }
-    case 'work_item':
+    case 'work_item': {
+      // CWK-6: the item is built, as if the label were put on it
+      if (trigger.type === 'work_item_labeled' && buildsLabeledItems(row)) {
+        const item = await readItem(tx, found.id)
+        const missing = item ? await missingOf(tx, item, row.runAsUserId) : []
+        if (missing.length > 0) throw invalid('body.recordId', `is a work item that cannot be built yet. ${missingWords(missing).join(' ')}`)
+      }
       return { ...base, objectType: 'work_item', objectId: found.id, ...(trigger.type === 'work_item_status' && found.kind ? { statusTo: found.kind } : {}) }
+    }
     // FB-3: the item's key, as its trigger's own run carries it
     case 'feedback':
       return { ...base, objectType: 'feedback_item', objectId: found.id, ...feedbackSummary({ verb: 'specs.feedback.created', data: found.data ?? {} }) }

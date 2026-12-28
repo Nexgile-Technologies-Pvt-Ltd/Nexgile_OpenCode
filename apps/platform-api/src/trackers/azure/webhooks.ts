@@ -2,7 +2,9 @@
  * JSY-4 (#1093): the service hooks of a project in Azure DevOps, which tell Nexgile that a work item changed. Azure DevOps
  * has a subscription for each kind of event, so the "webhook" of a project is five of them, kept by their ids together.
  *
- * - **Nothing of a work item is sent**: a message has its id and no text, and the work item is then read with our own token.
+ * - **Little of a work item is sent**: a message has its id and no text, and the work item is then read with our own token. Only
+ *   the message of a change has details, because only it says who put a tag on (CWK-6, sync/labeled.ts); nothing else of it is
+ *   used or kept.
  * - Azure DevOps signs no message. It sends the secret in a header, which whoever may see the subscriptions of the project
  *   there can read. All that it opens is that Nexgile reads a work item of this project again.
  * - It turns a subscription off by itself after many failures; that one is made again, one that a person turned off is not.
@@ -58,7 +60,7 @@ export const azureWebhooks: TrackerWebhooks = {
             consumerId: 'webHooks',
             consumerActionId: 'httpRequest',
             publisherInputs: { projectId: hook.project },
-            consumerInputs: { url: hook.url, httpHeaders: `${SECRET_HEADER}:${hook.secret}`, resourceDetailsToSend: 'minimal', messagesToSend: 'none', detailedMessagesToSend: 'none' },
+            consumerInputs: { url: hook.url, httpHeaders: `${SECRET_HEADER}:${hook.secret}`, resourceDetailsToSend: eventType === 'workitem.updated' ? 'all' : 'minimal', messagesToSend: 'none', detailedMessagesToSend: 'none' },
           },
         })
         const { id } = res.status === 200 ? answerOf(res) : {}

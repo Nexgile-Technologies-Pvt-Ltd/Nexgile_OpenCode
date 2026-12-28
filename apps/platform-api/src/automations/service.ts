@@ -21,7 +21,11 @@
 import { isIP } from 'node:net'
 import type { OrgTx } from '@nexgile/db'
 import {
+  AGENT_WORKS_LABEL,
   AUTOMATION_LIMITS,
+  buildsLabeledItems,
+  LABELED_ITEM_LIMITS,
+  labelWords,
   type Automation,
   type AutomationAction,
   type AutomationEffectivePermissions,
@@ -42,6 +46,7 @@ import {
 import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
 import type { z } from 'zod'
 import type { AuditSink } from '../audit/sink.ts'
+import { agentLimit } from '../agent-limits/limits.ts'
 import { ApiError } from '../http/errors.ts'
 import { blockedRange } from '../http/safe-fetch.ts'
 import { mayOnKnowledgeFile, type WhenUnchecked } from '../knowledge/authz.ts'
@@ -53,12 +58,14 @@ import { agentJobKind } from '../specs/agent-jobs/service.ts'
 import { refuseReadOnly } from '../specs/authz.ts'
 import { learnsSkills } from '../specs/skill-learning/runs.ts'
 import type { SpecsLimits } from '../specs/store.ts'
+import type { WorkItemsContext } from '../specs/work-items/service.ts'
 import { enqueueRun, enqueueStop } from './actions/queue.ts'
 import { agentToolWords, toolsThatAlwaysAsk, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
+import { labelRunEnded, lineChanged } from './label-starts/service.ts'
 import { settleRunNotes, type NotesChanged } from './notes.ts'
 import { recommendedViewOf, SHIPPED_CATALOGUE, type RecommendedCatalogue } from './recommended-catalogue.ts'
-import { automationState, effectivePermissions, loopGuardTrips, monthRoom, nextRunAs, nextRunTimeOf, permitsAction, riskyChanges, sameJson, scheduleProblem, startOfUtcMonth } from './rules.ts'
+import { automationState, effectivePermissions, isTimezone, loopGuardTrips, monthRoom, nextRunAs, nextRunTimeOf, permitsAction, riskyChanges, sameJson, scheduleProblem, startersWidened, startOfUtcDay, startOfUtcMonth } from './rules.ts'
 import {
   automationMonthSpend,
   automationTypes,
@@ -74,6 +81,7 @@ import {
   lastRuns,
   listAutomations,
   peopleNames,
+  phaseOfProject,
   projectAdmins,
   projectKeyOf,
   readAutomation,
@@ -98,7 +106,8 @@ export interface AutomationsEnv {
   now(): number
   log: Logger
   /** AUTOMATION_PROJECT_MAX, AUTOMATION_ORG_RUNS_PER_HOUR, AUTOMATIONS_DISABLED and SAG-01's per-job cap. */
-  limits: { projectMax: number; orgRunsPerHour: number; disabled: boolean; jobMaxCostUsd: number }
+  /** `jobMaxCostUsd`, `cloudRunMaxCostUsd`: what one run may cost at most, of an agent job or answer and of a task in the cloud. */
+  limits: { projectMax: number; orgRunsPerHour: number; disabled: boolean; jobMaxCostUsd: number; cloudRunMaxCostUsd: number }
   /** OPS-16's `specs.automations` for the organisation (false: runs are skipped `feature_disabled`). */
   featureEnabled(orgId: string): boolean
   /**
@@ -116,6 +125,8 @@ export interface AutomationsEnv {
    * them all, throws when it may answer later. Absent (unit tests): not known.
    */
   pushedPaths?(orgId: string, push: { projectId: string; connectionId: string; before: string; after: string }): Promise<readonly string[] | null>
+  /** CWK-6: what the labels and comments of items are written with. Absent (unit tests): a label starts nothing. */
+  workItems?: WorkItemsContext
   /** Step 13's metrics (none in unit tests). */
   metrics?: AutomationMetrics
   /** The request of a person's change (null for a trigger). */
@@ -128,6 +139,8 @@ export interface AutomationMetrics {
   runs: Pick<Counter, 'inc'>
   /** `automation_skips_total{reason}`. */
   skips: Pick<Counter, 'inc'>
+  /** `automation_label_starts_total{result}` (CWK-6): the labels that asked for a run, by `started` or why nothing started. */
+  labelStarts?: Pick<Counter, 'inc'>
   /** `automation_scheduler_lag_seconds`: from a schedule's due time to its run. */
   schedulerLag: Pick<Histogram, 'observe'>
   /** `automation_webhook_requests_total{result}`: each send (2xx, 4xx, 5xx, timeout, refused, error). */
@@ -157,6 +170,12 @@ async function checkTrigger(tx: OrgTx, env: AutomationsEnv, projectId: string, t
     case 'work_item_created':
       if (trigger.specId && !(await specOfProject(tx, projectId, trigger.specId))) throw invalid(`${at}.specId`, 'is not a spec of this project')
       return
+    case 'work_item_labeled': {
+      if (trigger.specId && !(await specOfProject(tx, projectId, trigger.specId))) throw invalid(`${at}.specId`, 'is not a spec of this project')
+      if (trigger.phaseId && !(await phaseOfProject(tx, projectId, trigger.phaseId))) throw invalid(`${at}.phaseId`, 'is not a phase of this project')
+      for (const [i, userId] of (trigger.startedBy?.people ?? []).entries()) if (!(await projectRoleOf(tx, userId, projectId))) throw invalid(`${at}.startedBy.people.${i}`, 'is not a member of this project')
+      return
+    }
     case 'feedback_created':
       if (trigger.themeId && !(await themeOfProject(tx, projectId, trigger.themeId))) throw invalid(`${at}.themeId`, 'is not a feedback theme of this project')
       return
@@ -263,10 +282,35 @@ async function checkAgentToolRights(tx: OrgTx, projectId: string, action: Automa
   }
 }
 
-function checkRestrictions(env: AutomationsEnv, r: AutomationRestrictions): void {
-  if (r.maxCostUsdPerRun > env.limits.jobMaxCostUsd) throw invalid('body.restrictions.maxCostUsdPerRun', `must be at most ${env.limits.jobMaxCostUsd} (the cost limit of one agent job)`)
+/** The most one run of `action` may cost: a task in the cloud has the organisation's limit for a run there, all else that of an agent job. */
+async function mostOfARun(tx: OrgTx, env: AutomationsEnv, action: AutomationAction): Promise<{ usd: number; of: string }> {
+  if (action.type !== 'cloud_task') return { usd: env.limits.jobMaxCostUsd, of: 'one agent job' }
+  return { usd: await agentLimit(tx, 'runUsd', env.limits.cloudRunMaxCostUsd), of: 'one run in the cloud' }
+}
+
+async function checkRestrictions(tx: OrgTx, env: AutomationsEnv, action: AutomationAction, r: AutomationRestrictions): Promise<void> {
+  const most = await mostOfARun(tx, env, action)
+  if (r.maxCostUsdPerRun > most.usd) throw invalid('body.restrictions.maxCostUsdPerRun', `must be at most ${most.usd} (the cost limit of ${most.of})`)
   // LRN-1: a month that holds less than one run would start none
   if (r.maxCostUsdPerMonth !== undefined && r.maxCostUsdPerMonth < r.maxCostUsdPerRun) throw invalid('body.restrictions.maxCostUsdPerMonth', `must be at least ${r.maxCostUsdPerRun} (the cost limit of one run)`)
+}
+
+/** CWK-6: who may start with a label, and the limits of a day, belong to an automation that builds the items its label is put on. */
+function checkLabelSettings(triggers: readonly AutomationTrigger[], action: AutomationAction, r: AutomationRestrictions): void {
+  const at = (i: number) => (triggers.length > 1 ? `body.triggers.${i}` : 'body.trigger')
+  if (!buildsLabeledItems({ triggers, action })) {
+    const index = triggers.findIndex((t) => t.type === 'work_item_labeled' && t.startedBy !== undefined)
+    if (index >= 0) throw invalid(`${at(index)}.startedBy`, 'is only for an automation that builds the item its label is put on')
+    const limit = LABELED_ITEM_LIMITS.find((name) => r[name] !== undefined)
+    if (limit) throw invalid(`body.restrictions.${limit}`, 'is only for an automation that builds the item its label is put on')
+    return
+  }
+  for (const [i, t] of triggers.entries()) {
+    const label = t.type === 'work_item_labeled' ? t.labels.findIndex((name) => labelWords(name) === labelWords(AGENT_WORKS_LABEL)) : -1
+    if (label >= 0) throw invalid(`${at(i)}.labels.${label}`, 'is the label that an item has while the agent works on it')
+  }
+  if (r.maxCostUsdPerDay !== undefined && r.maxCostUsdPerDay < r.maxCostUsdPerRun) throw invalid('body.restrictions.maxCostUsdPerDay', `must be at least ${r.maxCostUsdPerRun} (the cost limit of one run)`)
+  if (r.hours && !isTimezone(r.hours.timezone)) throw invalid('body.restrictions.hours.timezone', 'is not a known timezone')
 }
 
 /** A webhook whose host the restrictions do not name, or that is an address of a private network, could only be refused in each of its runs. */
@@ -285,12 +329,12 @@ export async function refuseUnlessAdmin(tx: OrgTx, callerId: string, row: Pick<A
   throw new ApiError('forbidden', 'Only an Owner or an Admin of the project may switch this on: it learns from what everybody in the project said to the agents.', { details: { reason: 'admins_only' } })
 }
 
-/** 403 when the caller may not set the risky settings this change sets (step 13). */
-async function checkRisky(tx: OrgTx, callerId: string, projectId: string, prev: Parameters<typeof riskyChanges>[0], next: Parameters<typeof riskyChanges>[1]): Promise<void> {
-  const changes = riskyChanges(prev, next)
+/** 403 when the caller may not set the risky settings this change sets (step 13), or let more people start it with a label (CWK-6). */
+async function checkRisky(tx: OrgTx, callerId: string, projectId: string, prev: Parameters<typeof riskyChanges>[0], next: Parameters<typeof riskyChanges>[1], widensStarters = false): Promise<void> {
+  const changes: string[] = [...riskyChanges(prev, next), ...(widensStarters ? ['startedBy'] : [])]
   if (changes.length === 0) return
   if (roleMayUseRiskySettings(await projectRoleOf(tx, callerId, projectId))) return
-  throw new ApiError('forbidden', 'Only an Admin or Owner of the project may set these: allow-all, pull requests, work item status, sources and webhooks.', {
+  throw new ApiError('forbidden', 'Only an Admin or Owner of the project may set these: allow-all, pull requests, work item status, sources and webhooks, and who may start it with a label.', {
     details: { reason: 'risky_setting', settings: changes },
   })
 }
@@ -511,9 +555,13 @@ export async function createAutomation(
   if (!triggers) throw invalid('body.triggers', 'needs either trigger or triggers')
   await checkAction(tx, env, callerId, projectId, body.action)
   checkJobFields(triggers, body.action)
-  checkRestrictions(env, body.restrictions)
-  await checkRisky(tx, callerId, projectId, null, { action: body.action, restrictions: body.restrictions })
-  checkWebhookHost(body.action, body.restrictions)
+  // a Recommended one proposes a cost limit that this organisation may have set lower for all its runs
+  const most = from ? (await mostOfARun(tx, env, body.action)).usd : Infinity
+  const restrictions = { ...body.restrictions, maxCostUsdPerRun: Math.min(body.restrictions.maxCostUsdPerRun, most) }
+  await checkRestrictions(tx, env, body.action, restrictions)
+  checkLabelSettings(triggers, body.action, restrictions)
+  await checkRisky(tx, callerId, projectId, null, { action: body.action, restrictions })
+  checkWebhookHost(body.action, restrictions)
   const asks = body.runAsUserId !== undefined && body.runAsUserId !== callerId ? body.runAsUserId : null
   if (asks) await checkRunAsCandidate(tx, projectId, asks)
   await checkAgentToolRights(tx, projectId, body.action, [callerId, asks])
@@ -529,8 +577,8 @@ export async function createAutomation(
     pendingRunAsUserId: asks,
     triggers,
     action: body.action,
-    restrictions: body.restrictions,
-    acceptedRestrictions: body.restrictions,
+    restrictions,
+    acceptedRestrictions: restrictions,
     pausedReason: null,
     nextRunAt: body.enabled ? nextRunTimeOf(triggers, now) : null,
     createdBy: callerId,
@@ -588,12 +636,13 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
     fields.push('action')
   }
   if (body.restrictions !== undefined && !sameJson(body.restrictions, row.restrictions)) {
-    checkRestrictions(env, body.restrictions)
     next.restrictions = body.restrictions
     fields.push('restrictions')
   }
+  if (fields.includes('restrictions') || next.action.type !== row.action.type) await checkRestrictions(tx, env, next.action, next.restrictions)
   if (fields.includes('trigger') || fields.includes('action')) checkJobFields(next.triggers, next.action)
-  await checkRisky(tx, callerId, row.projectId, { action: row.action, restrictions: row.restrictions }, { action: next.action, restrictions: next.restrictions })
+  if (fields.some((f) => f === 'trigger' || f === 'action' || f === 'restrictions')) checkLabelSettings(next.triggers, next.action, next.restrictions)
+  await checkRisky(tx, callerId, row.projectId, { action: row.action, restrictions: row.restrictions }, { action: next.action, restrictions: next.restrictions }, fields.includes('trigger') && startersWidened(row.triggers, next.triggers))
   if (fields.includes('action') || fields.includes('restrictions')) checkWebhookHost(next.action, next.restrictions)
 
   const runAsChange = body.runAsUserId !== undefined && (body.runAsUserId !== row.runAsUserId || row.pendingRunAsUserId !== null) ? body.runAsUserId : undefined
@@ -641,6 +690,7 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
   }
   if (outcome.request) await requestRunAs(tx, env, saved, callerId, outcome.request)
   await enqueueSchedule(tx, saved)
+  await lineChanged(tx, [row.id])
   return saved
 }
 
@@ -650,6 +700,7 @@ export async function removeAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
   for (const run of await cancelActiveRuns(tx, new Date(env.now()), { automationId: row.id })) {
     observeRunEnd(env, row, run)
     if (run.startedAt) await enqueueStop(tx, run)
+    await labelRunEnded(tx, env, row, run)
   }
   if (!(await deleteRow(tx, row.id))) throw new ApiError('not_found')
   await audit(tx, env, 'automations.deleted', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId })
@@ -668,6 +719,7 @@ export async function setEnabled(tx: OrgTx, env: AutomationsEnv, callerId: strin
   if (!enabled) {
     if (!row.enabled) return row
     const saved = await saveAutomation(tx, row, { enabled: false, nextRunAt: null, updatedBy: callerId, updatedAt: now, switchedBy: callerId, switchedAt: now })
+    await lineChanged(tx, [row.id])
     await audit(tx, env, 'automations.disabled', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId })
     return saved
   }
@@ -681,6 +733,7 @@ export async function setEnabled(tx: OrgTx, env: AutomationsEnv, callerId: strin
   const saved = await saveAutomation(tx, row, { enabled: true, pausedReason: null, failureStreak: 0, nextRunAt: nextRunTimeOf(row.triggers, now), updatedBy: callerId, updatedAt: now, switchedBy: callerId, switchedAt: now })
   await audit(tx, env, 'automations.enabled', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId, was_paused: row.pausedReason })
   await enqueueSchedule(tx, saved)
+  await lineChanged(tx, [row.id])
   return saved
 }
 
@@ -704,6 +757,7 @@ export async function acceptRunAs(tx: OrgTx, env: AutomationsEnv, callerId: stri
   })
   await audit(tx, env, 'automations.run_as_accepted', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId, previous_user_id: row.runAsUserId })
   await enqueueSchedule(tx, saved)
+  await lineChanged(tx, [row.id])
   return saved
 }
 
@@ -727,9 +781,6 @@ export interface RunTrigger {
   /** AUTO-3: a person's Test on a real record: not counted towards (nor stopped by) the automation's `maxRunsPerDay`. */
   test?: boolean
 }
-
-/** The start of today in UTC (an automation's `maxRunsPerDay` counts from it). */
-const startOfUtcDay = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
 
 /** Refusals that count towards `failing` with failed runs (five in a row pause the automation). */
 const REFUSALS: ReadonlyArray<AutomationSkipReason> = ['quota_exceeded', 'not_permitted', 'no_workspace']
@@ -763,12 +814,15 @@ export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRo
     else if (trigger.skip) reason = trigger.skip
     else if (!trigger.test && (await countAutomationRunsSince(tx, row.id, startOfUtcDay(now))) >= row.acceptedRestrictions.maxRunsPerDay) reason = 'daily_limit'
     else if ((await countOrgRunsSince(tx, new Date(now.getTime() - 3_600_000))) >= env.limits.orgRunsPerHour) reason = 'org_hourly_limit'
-    else if (row.acceptedRestrictions.maxCostUsdPerMonth !== undefined && row.action.type !== 'webhook') {
-      // LRN-1: what is left of the month, as the runs that go on may cost all they are allowed to; a Test costs money as well
-      const { maxCostUsdPerMonth, maxCostUsdPerRun } = row.acceptedRestrictions
-      const room = monthRoom(maxCostUsdPerMonth, await automationMonthSpend(tx, row.id, startOfUtcMonth(now)), maxCostUsdPerRun)
-      if (room === null) reason = 'month_limit'
-      else permissions = { ...permissions, maxCostUsd: room }
+    else if (row.action.type !== 'webhook') {
+      // LRN-1: what is left of the month, as the runs that go on may cost all they are allowed to; a Test costs money as well.
+      // CWK-6: and of the day
+      const { maxCostUsdPerMonth, maxCostUsdPerDay, maxCostUsdPerRun } = row.acceptedRestrictions
+      const ofMonth = maxCostUsdPerMonth === undefined ? maxCostUsdPerRun : monthRoom(maxCostUsdPerMonth, await automationMonthSpend(tx, row.id, startOfUtcMonth(now)), maxCostUsdPerRun)
+      const ofDay = maxCostUsdPerDay === undefined ? maxCostUsdPerRun : monthRoom(maxCostUsdPerDay, await automationMonthSpend(tx, row.id, startOfUtcDay(now)), maxCostUsdPerRun)
+      if (ofMonth === null) reason = 'month_limit'
+      else if (ofDay === null) reason = 'daily_limit'
+      else if (maxCostUsdPerMonth !== undefined || maxCostUsdPerDay !== undefined) permissions = { ...permissions, maxCostUsd: Math.min(ofMonth, ofDay) }
     }
   }
 
@@ -824,6 +878,7 @@ export async function endRun(tx: OrgTx, env: AutomationsEnv, run: Pick<RunRow, '
   }
   await finishedAudit(tx, env, ended)
   if (automation) observeRunEnd(env, automation, ended)
+  if (automation) await labelRunEnded(tx, env, automation, ended)
   return { run: ended, automation }
 }
 
@@ -918,7 +973,10 @@ export async function pauseAll(tx: OrgTx, env: AutomationsEnv, callerId: string)
     if (of) observeRunEnd(env, of, run)
     // the agent jobs and cloud runs of the runs that had begun are stopped by the `automations.stop` jobs
     if (run.startedAt) await enqueueStop(tx, run)
+    const row = of?.action.type === 'cloud_task' ? await readAutomation(tx, run.automationId, { forUpdate: true }) : null
+    if (row) await labelRunEnded(tx, env, row, run)
   }
+  await lineChanged(tx)
   await audit(tx, env, 'automations.paused', personActor(callerId), { type: 'organization', id: tx.orgId }, { canceled_runs: canceled.length })
   return { pause, canceled }
 }
@@ -927,5 +985,6 @@ export async function resumeAll(tx: OrgTx, env: AutomationsEnv, callerId: string
   const current = await readOrgPause(tx, { forUpdate: true })
   if (!current) return
   await writeOrgPause(tx, null)
+  await lineChanged(tx)
   await audit(tx, env, 'automations.resumed', personActor(callerId), { type: 'organization', id: tx.orgId }, {})
 }

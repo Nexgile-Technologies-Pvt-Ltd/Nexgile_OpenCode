@@ -1,5 +1,5 @@
 /** CWK-2 test data: a cloud run with steps, as the platform answers it. */
-import type { CloudRun, CloudRunStep, CloudRunStepName, CloudRunStepState, CloudRunTry, CloudRunTryLine } from '@nexgile/platform-client'
+import type { CloudRun, CloudRunStep, CloudRunStepName, CloudRunStepState, CloudRunTry, CloudRunTryLine, LabelStart } from '@nexgile/platform-client'
 import { ME } from '../../__tests__/fixtures'
 
 export const NOW = Date.parse('2026-12-28T12:00:00.000Z')
@@ -89,6 +89,7 @@ export function cloudRun(overrides: Partial<CloudRun> = {}): CloudRun {
     prUrl: null,
     spentUsd: 1.4,
     seesCosts: true,
+    startedByLabel: null,
     round: 1,
     steps: AT_TESTS,
     tries: [],
@@ -107,3 +108,24 @@ export function cloudRun(overrides: Partial<CloudRun> = {}): CloudRun {
 
 export const finishedRun = (overrides: Partial<CloudRun> = {}): CloudRun =>
   cloudRun({ status: 'finished', threadState: 'review', steps: FINISHED, prUrl: PR_URL, finishedAt: before(5), spentUsd: 2.9, mayAskForChange: true, ...overrides })
+
+/** CWK-6: the label "build it" of Olivia Owner, waiting behind the items of the moment. */
+export const labelStart = (over: Partial<LabelStart> = {}): LabelStart => ({
+  id: '0190a1b2-0000-7000-8000-0000000000e1',
+  state: 'waiting',
+  label: 'build it',
+  automationId: '0190a1b2-0000-7000-8000-0000000000e2',
+  automationName: 'Build it',
+  askedBy: { id: '0190a1b2-0000-7000-8000-0000000000e3', name: 'Olivia Owner' },
+  askedIn: null,
+  askedAt: before(2),
+  waitsFor: 'at_once',
+  limit: { used: 2, max: 2 },
+  roomAt: null,
+  before: 0,
+  refusal: null,
+  missing: [],
+  mayStart: { roles: ['owner', 'admin', 'editor'], people: [] },
+  runId: null,
+  ...over,
+})

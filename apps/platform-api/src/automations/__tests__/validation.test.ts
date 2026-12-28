@@ -11,9 +11,11 @@ import {
   AutomationRestrictions,
   AutomationTrigger,
   badBodyPlaceholders,
+  buildsLabeledItems,
   CreateAutomationBody,
   DEFAULT_AUTOMATION_RESTRICTIONS,
   jobFieldsMissing,
+  labelWords,
   riskySettings,
   riskyWidenings,
   narrowestRestrictions,
@@ -140,6 +142,44 @@ describe('triggers', () => {
     expect(problems(AutomationTrigger, { type: 'work_item_status' })).toEqual(['to'])
     expect(problems(AutomationTrigger, { type: 'work_item_status', to: ['shipped'] })).toEqual(['to.0'])
     expect(problems(AutomationTrigger, { type: 'work_item_created', labels: Array.from({ length: 21 }, (_, i) => `l${i}`) })).toEqual(['labels'])
+  })
+})
+
+describe('CWK-6: a label is added', () => {
+  const OK = { type: 'work_item_labeled', labels: ['build it'] }
+  test('needs a label; a spec, a phase and kinds of item narrow it; nothing else is taken', () => {
+    expect(AutomationTrigger.parse(OK) as unknown).toEqual(OK)
+    expect(AutomationTrigger.parse({ ...OK, specId: ID, phaseId: ID, itemTypes: ['bug', 'chore'] })).toMatchObject({ itemTypes: ['bug', 'chore'] })
+    for (const bad of [{ labels: undefined }, { labels: [] }, { labels: ['x'.repeat(65)] }, { labels: Array.from({ length: 21 }, (_, i) => `l${i}`) }, { itemTypes: [] }, { itemTypes: ['epic'] }, { phaseId: 'Phase 1' }, { from: ['todo'] }]) {
+      expect([bad, AutomationTrigger.safeParse({ ...OK, ...bad }).success]).toEqual([bad, false])
+    }
+  })
+  test('who may start it: roles that may edit, people once each, and never nobody', () => {
+    const by = (startedBy: unknown) => AutomationTrigger.safeParse({ ...OK, startedBy })
+    expect(by({ roles: ['owner'] }).data).toMatchObject({ startedBy: { roles: ['owner'], people: [] } })
+    expect(by({ roles: [], people: [ID] }).success).toBe(true)
+    for (const bad of [{ roles: [] }, { roles: [], people: [] }, { roles: ['viewer'] }, { roles: ['owner', 'owner'] }, { roles: [], people: [ID, ID] }, { people: [ID] }, { roles: ['owner'], everybody: true }, { roles: [], people: Array.from({ length: 51 }, (_, i) => `0190a1b2-0000-7000-8000-0000000001${String(i).padStart(2, '0')}`) }]) {
+      expect([bad, by(bad).success]).toEqual([bad, false])
+    }
+  })
+  test('the limits of a day, items at once, the hours; also over midnight', () => {
+    const r = (over: Record<string, unknown>) => AutomationRestrictions.safeParse(over)
+    expect(r({}).data).not.toHaveProperty('hours')
+    expect(r({ maxCostUsdPerDay: 25, maxAtOnce: 1, hours: { from: '22:00', to: '06:00', timezone: 'Europe/London' } }).success).toBe(true)
+    for (const bad of [{ maxCostUsdPerDay: 0 }, { maxCostUsdPerDay: 100_001 }, { maxAtOnce: 0 }, { maxAtOnce: 1.5 }, { maxAtOnce: 21 }, { hours: { from: '8:00', to: '18:00', timezone: 'UTC' } }, { hours: { from: '08:00', to: '24:00', timezone: 'UTC' } }, { hours: { from: '08:00', to: '08:00', timezone: 'UTC' } }, { hours: { from: '08:00', to: '18:00' } }]) {
+      expect([bad, r(bad).success]).toEqual([bad, false])
+    }
+  })
+  test('a label is the same in another spelling; only a cloud task on the item itself builds it', () => {
+    expect(labelWords('  Build   IT ')).toBe(labelWords('build it'))
+    // Jira has no label with a space in it
+    for (const same of ['build-it', 'BUILD_IT']) expect(labelWords(same)).toBe(labelWords('build it'))
+    expect(labelWords('buildit')).not.toBe(labelWords('build it'))
+    const a = (type: string, action: { type: string; useTriggerWorkItem?: boolean }) => buildsLabeledItems({ triggers: [{ type: 'schedule' }, { type }], action })
+    expect(a('work_item_labeled', { type: 'cloud_task', useTriggerWorkItem: true })).toBe(true)
+    expect(a('work_item_labeled', { type: 'cloud_task', useTriggerWorkItem: false })).toBe(false)
+    expect(a('work_item_labeled', { type: 'agent_prompt' })).toBe(false)
+    expect(a('work_item_created', { type: 'cloud_task', useTriggerWorkItem: true })).toBe(false)
   })
 })
 

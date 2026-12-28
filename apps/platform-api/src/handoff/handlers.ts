@@ -35,6 +35,7 @@ import { keyOfRequest } from '../specs/project-requests/store.ts'
 import { dependenciesOf, itemResource, readItem, requireItem } from '../specs/work-items/records.ts'
 import { workItemsContext } from '../specs/work-items/routes.ts'
 import { scopeOn } from '../specs/scope/flag.ts'
+import { labelStartOf } from '../automations/label-starts/service.ts'
 import { askForChange, mayAskForChange } from './changes.ts'
 import { handoffEnvOf } from './env.ts'
 import { filmHandlers } from './films/routes.ts'
@@ -99,15 +100,20 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
   let own: HandoffEnv | null = null
   const envOf = (): HandoffEnv => configuredHandoffEnv() ?? (own ??= handoffEnvOf(deps))
 
+  /** Whether this person may change the project's work items, and sees what its runs cost: an editor of one that is read only now still does. */
+  async function viewOf(tx: OrgTx, userId: string, projectId: string): Promise<{ mayChange: boolean; seesCosts: boolean }> {
+    const project = await findAnyProject(tx, projectId)
+    if (project === null) return { mayChange: false, seesCosts: false }
+    const mayChange = (await allowedSpecsActions(tx, { userId }, project)).allowed.includes('workItem.write')
+    return { mayChange, seesCosts: mayChange || (await heldActionsOn(tx, { userId }, project)).includes('workItem.write') }
+  }
+
   /** Runs of one project as this person sees them. */
   async function runsFor(ctx: RequestContext, tx: OrgTx, runs: readonly RunRow[]): Promise<CloudRun[]> {
     if (runs.length === 0) return []
     const env = envOf()
     const { userId } = actorOf(ctx)
-    const project = await findAnyProject(tx, runs[0]!.projectId)
-    const mayChange = project !== null && (await allowedSpecsActions(tx, { userId }, project)).allowed.includes('workItem.write')
-    // an editor of a project that is read only now still sees what its runs cost
-    const seesCosts = mayChange || (project !== null && (await heldActionsOn(tx, { userId }, project)).includes('workItem.write'))
+    const { mayChange, seesCosts } = await viewOf(tx, userId, runs[0]!.projectId)
     const steps = env.flagEnabled('specs.run_steps', { orgId: tx.orgId, userId })
     const open = await openableWorkspaces(tx, runs.map((r) => r.workspaceId), userId, ctx.org!.role)
     const out: CloudRun[] = []
@@ -203,7 +209,7 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
         const tx = orgScope(ctx).tx
         const loc = await requireItem(tx, params.key)
         traceProject(ctx, loc.projectId)
-        return { runs: await runsFor(ctx, tx, await listRunsOfItem(tx, loc.id, query.limit)) }
+        return { runs: await runsFor(ctx, tx, await listRunsOfItem(tx, loc.id, query.limit)), labelStart: await labelStartOf(tx, loc.id, await viewOf(tx, actorOf(ctx).userId, loc.projectId)) }
       },
     },
 

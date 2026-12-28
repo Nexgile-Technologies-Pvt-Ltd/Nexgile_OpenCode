@@ -14,7 +14,7 @@
  */
 import { forwardRef, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { CloudRun } from '@nexgile/platform-client'
+import type { CloudRun, LabelStart } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -28,7 +28,8 @@ import { AnswerOrder, readAgainAfter, useReadAgain } from './run/run-live'
 import { asksInThread, RUN_LINK, RunNotes, RunWays } from './run/RunNotes'
 
 /** Who started a run, in words. */
-function requesterWords(run: CloudRun, t: (key: string) => string): string {
+function requesterWords(run: CloudRun, t: (key: string, values?: Record<string, string>) => string): string {
+  if (run.startedByLabel) return t('specs.cloudRun.panel.byLabel', { label: run.startedByLabel.label, name: run.startedByLabel.byName ?? t('specs.cloudRun.panel.deletedUser') })
   if (run.source === 'automation' && !run.requestedBy) return t('specs.cloudRun.panel.automation')
   return run.requestedBy ? (run.requestedByName ?? t('specs.cloudRun.panel.deletedUser')) : t('specs.cloudRun.panel.deletedUser')
 }
@@ -176,6 +177,8 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
 
 export interface CloudRunsState {
   runs: CloudRun[]
+  /** CWK-6: the last label that asked for the agent on the item. */
+  labelStart: LabelStart | null
   loaded: boolean
   problem: SpecsProblem | null
   stopping: boolean
@@ -186,6 +189,7 @@ export interface CloudRunsState {
 /** The item's runs: read when the page opens, again after each answer while the newest one moves (`readAgainAfter`), and on `reload()`. */
 export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string, on = true): CloudRunsState {
   const [runs, setRuns] = useState<CloudRun[]>([])
+  const [labelStart, setLabelStart] = useState<LabelStart | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [stopping, setStopping] = useState(false)
@@ -205,6 +209,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
       const answer = await client.call('specs.cloudRuns.list', { params: { orgId, key: itemKey }, query: { limit: 20 } })
       if (!live.current || !counts()) return
       setRuns(answer.runs)
+      setLabelStart(answer.labelStart)
       setLoaded(true)
       setProblem(p => (p?.retryable ? null : p))
     } catch (error) {
@@ -218,7 +223,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
   useEffect(() => {
     void reload()
   }, [reload])
-  useReadAgain(reload, readAgainAfter(activeRunOf(runs) ?? runs[0], serverNow()))
+  useReadAgain(reload, readAgainAfter(activeRunOf(runs) ?? runs[0], serverNow(), labelStart))
 
   const stop = useCallback(async (run: CloudRun) => {
     setStopping(true)
@@ -237,7 +242,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
     }
   }, [client, orgId])
 
-  return { runs, loaded, problem, stopping, reload, stop }
+  return { runs, labelStart, loaded, problem, stopping, reload, stop }
 }
 
 /** A notice for a run the dialog just started (read out once). */

@@ -110,6 +110,8 @@ export interface RunRow {
   startedAt: Date | null
   finishedAt: Date | null
   updatedAt: Date
+  /** CWK-6: the label on the item that started it, and who put it on. */
+  startedByLabel: { label: string; byName: string | null } | null
   /** The pass it is in: 1, and one more for each change that a person asked for. */
   round: number
   /** Round by round, each in the order of the steps; none: a run without steps. */
@@ -163,6 +165,8 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   r.story_id as "storyId", r.story_title as "storyTitle", r.waits_for as "waitsFor", r.released_at as "releasedAt", r.held_by as "heldBy",
   (select coalesce(json_agg(json_build_object('id', x.id, 'key', p.key || '-' || x.number) order by m.position), '[]'::json)
    from work_item_run_items m join work_items x on x.id = m.item_id and x.org_id = m.org_id where m.org_id = r.org_id and m.run_id = r.id) as "moreItems",
+  (select json_build_object('label', l.label, 'byName', left(lu.display_name, 200)) from work_item_label_starts l left join users lu on lu.id = l.asked_by and lu.deleted_at is null
+   where l.org_id = r.org_id and l.run_id = r.automation_run_id limit 1) as "startedByLabel",
   w.status as "itemStatus", r.round, r.steps_at as "stepsAt",
   (select coalesce(json_agg(json_build_object('round', s.round, 'step', s.step, 'state', s.state, 'reason', s.reason, 'startedAt', s.started_at, 'endedAt', s.ended_at,
       'activeSince', s.active_since, 'seconds', s.seconds, 'summary', s.summary, 'numbers', s.numbers, 'costUsd', s.cost_usd::float8, 'posted', s.posted_at is not null, 'left', s.left_over, 'toldKey', s.told_key)
@@ -309,6 +313,7 @@ export function runJson(r: RunRow, view: RunView): CloudRun {
     requestedByName: r.requestedBy ? (r.requestedByName ? r.requestedByName.slice(0, 200) : null) : null,
     source: r.source,
     automationRunId: r.automationRunId,
+    startedByLabel: r.startedByLabel,
     budgetUsd: r.budgetUsd,
     mode: r.mode,
     status: r.status,

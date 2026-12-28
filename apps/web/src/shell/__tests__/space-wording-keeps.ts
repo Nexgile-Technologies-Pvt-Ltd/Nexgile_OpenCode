@@ -379,6 +379,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.automations.lines.adminsOnlyNobody': 'team',
   'specs.automations.lines.askNobody': 'team',
   'specs.automations.recommended.adminsOnly': 'team',
+  'specs.cloudRun.label.role.admin': 'team',
   'specs.comments.errors.mentionNotMember': 'team',
   'specs.knowledge.mail.whoChanges': 'team',
   // the customer's organisation at Microsoft

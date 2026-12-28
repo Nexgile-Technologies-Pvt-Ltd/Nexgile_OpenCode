@@ -412,6 +412,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'work_item_context_links.created_by',
     'work_item_dependencies.created_by',
     'work_item_events.actor_user_id',
+    'work_item_label_starts.asked_by',
     'work_item_labels.created_by',
     'work_item_links.created_by',
     'work_item_links.unlinked_by',
