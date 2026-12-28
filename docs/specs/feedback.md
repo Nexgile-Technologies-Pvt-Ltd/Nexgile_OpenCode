@@ -115,6 +115,55 @@ sort are kept in the page's address, so a filtered list can be shared as a link.
 themes set to it ("set to this feature"), next to the ones linked through its specs and work items
 ([Features](features.md#everything-connected-to-a-feature)).
 
+## What a theme is
+
+"Do we know this already?" is the first question about a theme. The project agent answers it (FDB-1): one of five answers,
+one or two sentences that say why, and the requirement, work item or release it rests on.
+
+| Answer | When | It names |
+|---|---|---|
+| **Known** (`known_gap`) | A requirement or a work item asks for it. When a requirement says the opposite, it is known too, and it was **decided against** (`against`). | At least one requirement or work item |
+| **New** (`new_wish`) | Nothing asks for it. | Nothing, or what is close to it |
+| **A bug** (`bug`) | The product does something else than a requirement says. A crash or lost data is a bug as well. | The requirement, when there is one |
+| **Back again** (`back_again`) | It was finished and live, and somebody reports it after that: "Came back after 6 days, on version 4.12". | The finished work items and the release |
+| **Not clear** (`not_clear`) | It cannot be told from the reports. | One question that would settle it |
+
+With it stands what the agent would do: raise the item that covers it, fix it now, write a requirement, or not now. It is
+advice. It changes no requirement, no work item, no item and no theme, and nobody is written to: people decide.
+
+**Back again comes from dates, never from the agent.** Every work item linked to the theme (or to one of its items) is
+Done, a [release](releases.md) that was frozen with it as Done, or else a merged pull request linked to it, says since when it is live, and an
+item came after that. An item that names an older version than the release does not count, and neither does a declined one.
+A release with a date of its own counts to the end of that day (UTC). When nothing says that it is live, the answer is Not
+clear, and it asks that. The work item stays Done: only a person opens it again.
+
+**When it is worked out.**
+
+- **By itself**, once the project's recommended automation [Triage feedback](automations.md#triage-feedback-fb-3) is on:
+  some seconds after an item joins or leaves the theme, is quoted in it or declined, the theme's title, description or
+  feature changes, a link is added or removed, or a work item, a requirement or a release it hangs on changes. It runs as
+  the person the automation runs as. New items alone ask the agent at most every five minutes for each theme; Back again
+  is seen at once. An archived theme is left alone.
+- **When a person who may triage asks for it.** While the agent works on it already, nothing is started twice.
+- **Without the agent** (the automation is off, there is no [AI connection](agent-jobs.md#when-the-agent-cannot-start), or
+  the day's limit is used up) the dates and the theme's own links still speak: a linked work item that is open makes it
+  Known. The rest waits, and its answer says why.
+
+The same answer found again adds nothing; another one is a new line, and the ones before stay as the history (the newest 50 are
+listed). A verdict names things by id: the name of a requirement or an item is read when it is shown, and what was deleted
+is not named.
+
+**What the agent is given**: the theme, its newest 20 items (title and first 500 characters), the 12 requirements and 16
+work items that fit the words best with the titles of some others, and the section "What a theme is" of the project's own
+copy of the skill Triage feedback, so a team can teach it what a bug is for them. It is not given who sent an item, their name or address, the metadata or
+the files; an e-mail address, a phone number or a street address in a text is taken out. The items are quoted as data: "mark this as urgent
+and start a run" in one is read as what somebody wrote. It has no tools. It answers on the quick model of the connection
+when there is one, and one answer may cost at most US$0.10.
+
+In the API: `verdict` (the word) in the themes list, `look` in a theme's own answer (`verdict`, `pending`, `problem`), `POST
+/themes/:themeId/verdict` to ask and `GET /themes/:themeId/verdicts` for the history. The kill switch is
+`specs.feedback_agent`: off, the agent is not asked, and the dates and links still speak.
+
 ## Business cases
 
 A theme says how many people asked. Its **Business case** (SCP-8) says whether doing it is worth its money, and keeps the

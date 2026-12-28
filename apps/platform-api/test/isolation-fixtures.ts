@@ -2175,7 +2175,16 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
       const form = await updateForm(tx, env, { userId: owner }, p.projectId, { enabled: true, intro: 'A secret intro' })
       // FB-1: words of A's item quoted in A's theme
       const { row: quote } = await addQuote(tx, env, { userId: owner }, theme, { itemId: item.id, text: 'secret feedback body', start: 2, end: 22 })
-      const ids = [...p.ids, item.id, theme.id, link.id, made.id, quote.id, form.token, 'A secret feedback', 'A secret submitter', 'a-secret-submitter@a.test', 'A secret theme', 'A secret intro']
+      // FDB-1: what A's theme was found to be
+      const verdictId = Bun.randomUUIDv7()
+      await tx.named('test.theme_verdict')`
+        insert into feedback_theme_verdicts (id, org_id, project_id, theme_id, verdict, sentence, answer, rests_on, facts, links, rests, source, asked_by)
+        values (${verdictId}, ${tx.orgId}, ${p.projectId}, ${theme.id}, 'known_gap', 'A secret verdict sentence', 'raise', ${{ rests: [{ kind: 'work_item', id: made.id }] }}::jsonb -> 'rests',
+          ${'a'.repeat(64)}, ${'b'.repeat(64)}, ${'c'.repeat(64)}, 'agent', ${owner})`
+      const ids = [
+        ...p.ids, item.id, theme.id, link.id, made.id, quote.id, verdictId, form.token, 'A secret feedback', 'A secret submitter', 'a-secret-submitter@a.test', 'A secret theme', 'A secret intro',
+        'A secret verdict sentence',
+      ]
       return { projectId: p.projectId, itemId: item.id, themeId: theme.id, linkId: link.id, workItemId: made.id, quoteId: quote.id, ids }
     },
     { userId: owner },
@@ -5831,6 +5840,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.themeCases.remove': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
   'specs.themeCases.decide': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { decision: 'yes', reason: 'Decided by B', updatedAt: '2026-12-01T00:00:00.000Z' } })),
   'specs.themeCases.result': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { result: 'yes' } })),
+  // FDB-1: what A's theme was found to be, and asking for it again, by B's members: 404, no job started
+  'specs.themeVerdicts.ask': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
+  'specs.themeVerdicts.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
   // SAG-05 M2: attaching a file to A's item, completing and reading A's file, by B's members: 404
   'specs.feedback.addAttachment': feedbackFixture((f, ctx) => ({
     params: { orgId: A(ctx), itemId: f.itemId },

@@ -406,6 +406,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.drift.settings_changed': 'specs.project.activity.driftSettingsChanged',
   // feedback that came in
   'specs.feedback.created': 'specs.project.activity.feedbackCreated',
+  'specs.feedback.verdict_changed': 'specs.project.activity.feedbackVerdictChanged',
   // files of Knowledge
   'specs.knowledge.file_added': 'specs.project.activity.knowledgeFileAdded',
   'specs.knowledge.file_changed': 'specs.project.activity.knowledgeFileChanged',

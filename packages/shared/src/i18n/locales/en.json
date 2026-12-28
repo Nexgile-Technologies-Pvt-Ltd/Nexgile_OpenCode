@@ -22074,6 +22074,7 @@
   "specs.project.activity.expertInterviewStopped": "{{actor}} stopped the questions to an expert",
   "specs.project.activity.featureRecheckChanged": "{{actor}} worked on what changed in the code",
   "specs.project.activity.feedbackCreated": "Feedback came in",
+  "specs.project.activity.feedbackVerdictChanged": "The agent sees a feedback theme differently",
   "specs.project.activity.frontMatterChanged": "{{actor}} changed when agents read {{document}}",
   "specs.project.activity.goalsChanged": "{{actor}} changed the goals of the project",
   "specs.project.activity.goalsDecided": "{{actor}} decided which goals requirements serve",

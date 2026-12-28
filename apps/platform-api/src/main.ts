@@ -188,6 +188,7 @@ import { automationActionsOf } from './automations/actions/env.ts'
 import { registerAutomationActionJobs, startAutomationRunWatch } from './automations/actions/index.ts'
 import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from './feedback/attachments.ts'
 import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
+import { registerThemeVerdictJob, startThemeVerdicts, verdictEnvOf } from './feedback/verdict-work.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { registerEmbedJob } from './knowledge/embed/fill.ts'
 import { extractorFor } from './knowledge/extractor.ts'
@@ -692,6 +693,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // the subscriber's job in the change's transaction; the worker runs it and the updates)
     const stopFeatureUpdates = startFeatureUpdates({ db, logger, flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx), jobs: configuredAgentJobsEnv, now: deps.now })
     deps.lifecycle.onShutdown('specs.feature_updates', async () => stopFeatureUpdates())
+    // FDB-1: what a feedback theme is, again when something it hangs on changes (both roles enqueue the subscriber's job in
+    // the change's transaction)
+    const verdicts = verdictEnvOf(deps)
+    const stopThemeVerdicts = startThemeVerdicts(verdicts)
+    deps.lifecycle.onShutdown('feedback.verdicts', async () => stopThemeVerdicts())
     // IMP-6: open specs that change the same (both roles enqueue the subscriber's job in the change's transaction)
     const stopOverlaps = startOverlaps(overlapsEnv(deps))
     deps.lifecycle.onShutdown('specs.overlaps', async () => stopOverlaps())
@@ -778,6 +784,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerApprovalReminderJob(registry, () => approvalsEnv(deps))
     // SCP-8: a theme's case decided Later comes back on its date, and a Yes that shipped is asked about once
     registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
+    // FDB-1: what a theme is, some seconds after a change
+    registerThemeVerdictJob(registry, () => verdictEnvOf(deps))
     // REG-1: the people whose open point is due in two days, hourly
     registerOpenPointsJob(registry, () => openPointRemindersEnv(deps))
     // RPL-9: the archives of closed systems, read once a year, and their data deleted at its end

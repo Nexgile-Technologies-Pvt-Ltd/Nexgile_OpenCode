@@ -66,6 +66,31 @@ export async function agentModelsOf(tx: OrgTx, projectId: string): Promise<Agent
   return { default: fallback, models }
 }
 
+/** The names of the small models of the providers: whole words, so that a Gemini is no "mini". */
+const QUICK = /(^|[^a-z])(haiku|mini|flash|small|lite|nano)([^a-z]|$)/i
+/** Small by its name, made for writing code in an editor: not what reads and sorts text. */
+const NOT_QUICK = /codex|embed|audio|image|tts|transcribe|realtime/i
+
+/** The quick model among `list`'s of the default connection: the default itself when it is one, else the first; null without one. */
+export function pickQuickModel(list: AgentModels): AgentChatModelChoice | null {
+  const by = list.default
+  if (!by) return null
+  const isQuick = (model: string) => QUICK.test(model) && !NOT_QUICK.test(model)
+  const own = list.models.filter((m) => m.connection === by.connection).map((m) => m.model)
+  const model = by.model !== null && isQuick(by.model) ? by.model : own.find(isQuick)
+  return model ? { connection: by.connection, model } : null
+}
+
+/**
+ * FDB-1: the quick model that short, frequent work runs on (sorting feedback, saying what a theme is), as a request names it
+ * to the runner: a small model of the project's default connection that the organisation allows. Null when it has none, or no
+ * connection: the turn then runs on the default.
+ */
+export async function quickModelOf(tx: OrgTx, projectId: string): Promise<{ llmConnection: string; model: string } | null> {
+  const quick = pickQuickModel(await agentModelsOf(tx, projectId))
+  return quick ? { llmConnection: `${ORG_CONNECTION_SLUG_PREFIX}${quick.connection}`, model: quick.model } : null
+}
+
 /** Whether `choice` is one of the listed models. */
 export function offersModel(list: Pick<AgentModels, 'models'>, choice: AgentChatModelChoice): boolean {
   return list.models.some((m) => m.connection === choice.connection && m.model === choice.model)

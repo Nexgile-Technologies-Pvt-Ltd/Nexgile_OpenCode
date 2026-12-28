@@ -795,7 +795,7 @@ async function callAndWait(env: AgentJobsEnv, ctx: JobContext, p: Prepared, turn
     ...(p.plan.checkout ? { checkout: p.plan.checkout } : p.repositoryIds.length > 0 && !p.plan.noFiles ? { workingDirectory: REPOSITORY_MOUNT_ROOT } : {}),
     ...(token && env.mcpUrl ? { mcp: { url: env.mcpUrl, token } } : {}),
     // ACC-5: Nexgile's own model is never the workspace's default connection: the request names it
-    ...(p.hostedModel ? { llmConnection: HOSTED_RUNNER_SLUG } : {}),
+    ...(p.hostedModel ? { llmConnection: HOSTED_RUNNER_SLUG } : (p.plan.model ?? {})),
   }
   // The subscription is opened before the call, so the answer cannot arrive before it.
   const abort = new AbortController()

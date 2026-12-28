@@ -379,6 +379,7 @@ describe('what the report reads', () => {
     feedback_themes: 'status type priority',
     feedback_theme_cases: 'state figures result',
     feedback_theme_decisions: 'decision',
+    feedback_theme_verdicts: 'verdict answer back_version rests_on read facts links rests source',
     tracker_items: 'key type_id status_id type status category parent_key left_out digest state comments_out',
     tracker_comments: 'author',
     spec_terms: 'term_key language allowed avoid code_name state source',

@@ -304,6 +304,9 @@
   "feedback_theme_labels": {
     "optional": true
   },
+  "feedback_theme_verdicts": {
+    "optional": true
+  },
   "feedback_themes": {
     "optional": true
   },

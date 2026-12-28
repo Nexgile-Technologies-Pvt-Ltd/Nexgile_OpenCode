@@ -27,6 +27,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { PullRequestHost, WorkItemStatus } from '@nexgile/platform-client'
+import { queueVerdictsAbout } from '../../feedback/verdict-queue.ts'
 import { readOnlyRow } from '../authz.ts'
 import { isExportBranch } from '../repo-sync/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
@@ -221,6 +222,8 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
   const changedItems = new Set<string>()
   /** Items whose link was known as open or a draft, or was never read, and whose pull request is neither open nor a draft now. */
   const endedItems = new Set<string>()
+  /** By project: the items that a merge made live, or whose merge is another one now (FDB-1: feedback about them may be answered, or be back again). */
+  const mergedItems = new Map<string, string[]>()
   for (const link of active) {
     const before = link.ref
     const next: Partial<PullRequestRefData> & { repo: string; number: number } = ref ? { ...ref } : { ...before, repo: repo.fullName, staleSince: before.staleSince ?? at }
@@ -229,6 +232,7 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
       update work_item_links set ref = ${JSON.stringify(next)}::text::jsonb where id = ${link.id} and org_id = ${tx.orgId}`
     if (!fresh.has(link.id)) out.refreshed += 1
     link.ref = next
+    if ((fresh.has(link.id) ? null : (before.mergedAt ?? null)) !== (next.mergedAt ?? null)) mergedItems.set(link.projectId, [...(mergedItems.get(link.projectId) ?? []), link.itemId])
     // the description of an export linked the item, before such descriptions stopped counting: its merge finishes nothing
     if (exported && link.origin === 'mention' && !named.has(link.itemId)) continue
     if (fresh.has(link.id) || (before.state ?? null) !== (next.state ?? null)) changedItems.add(link.itemId)
@@ -244,6 +248,7 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
       if (move) out.moved.push(move)
     }
   }
+  for (const [projectId, workItemIds] of mergedItems) await queueVerdictsAbout(tx, projectId, { workItemIds }, opts.at.getTime())
   const linkedProjects = new Set(active.map((l) => l.projectId))
   out.projects = projects.filter((p) => linkedProjects.has(p.projectId))
   return out

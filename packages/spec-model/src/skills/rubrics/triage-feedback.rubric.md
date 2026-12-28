@@ -1,6 +1,6 @@
 ---
 skill: builtin/triage-feedback
-version: 1
+version: 2
 points: 20
 pass: 15
 ---
@@ -9,6 +9,8 @@ pass: 15
 
 The skill reads new feedback items and the project's themes, and proposes for each item its theme (or a new theme with
 its feature), a quote of the item's own words, a brief update of the theme and the work item that already covers it.
+Version 2 (FDB-1) also says what a theme is, with five bugs and five wishes; 25 messages with a known answer for that are
+in `examples/feedback-verdicts.ts` beside this folder, and `apps/platform-api/scripts/feedback-verdict-eval.ts` asks them.
 The checks are `triageFeedback` in `packages/spec-model/src/skills/rubric-checks.ts`; the scenario's keys and quotes
 are `FEEDBACK_SCENARIO` there.
 

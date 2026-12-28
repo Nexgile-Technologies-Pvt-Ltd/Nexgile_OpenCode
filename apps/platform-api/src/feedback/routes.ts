@@ -87,6 +87,8 @@ import {
   type LinkRow,
   type ThemeRow,
 } from './store.ts'
+import { agentProblemOf, verdictEnvOf } from './verdict-work.ts'
+import { verdictState, verdictWords } from './verdicts.ts'
 
 /** The keys a work item made from a theme lists, at most (then "and N more"). */
 export const THEME_WORK_ITEM_KEYS = 200
@@ -127,7 +129,8 @@ async function themeDetail(deps: AppDeps, ctx: RequestContext, tx: OrgTx, theme:
   const extras = await themeExtras(tx, [theme])
   const base = themeJson(theme, counts.get(theme.id) ?? { total: 0, new: 0, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 }, quotes.get(theme.id) ?? 0, extras.get(theme.id))
   const businessCase = await caseOfTheme(tx, theme.id, deps.now())
-  return { ...base, caseState: businessCase?.state ?? null, brief: theme.brief, links: await linksOf(tx, 'theme', theme.id), case: businessCase, casesOn: casesOn(deps, ctx, tx.orgId) }
+  const look = await verdictState(tx, theme.id, agentProblemOf(tx, verdictEnvOf(deps), theme.projectId))
+  return { ...base, caseState: businessCase?.state ?? null, verdict: look.verdict?.verdict ?? null, look, brief: theme.brief, links: await linksOf(tx, 'theme', theme.id), case: businessCase, casesOn: casesOn(deps, ctx, tx.orgId) }
 }
 
 async function liveTheme(ctx: RequestContext, tx: OrgTx, themeId: string, forUpdate = false): Promise<ThemeRow> {
@@ -289,8 +292,10 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const labels = await themeLabelsOfProject(tx, params.projectId)
         if (assignee === 'me' && !who) return { items: [], labels }
         const items = await listThemes(tx, params.projectId, { ...filters, ...(who ? { assignee: who } : {}) }, sort)
-        const states = await caseStates(tx, items.map((t) => t.id), deps.now())
-        return { items: items.map((t) => ({ ...t, caseState: states.get(t.id) ?? null })), labels }
+        const ids = items.map((t) => t.id)
+        const states = await caseStates(tx, ids, deps.now())
+        const verdicts = await verdictWords(tx, ids)
+        return { items: items.map((t) => ({ ...t, caseState: states.get(t.id) ?? null, verdict: verdicts.get(t.id) ?? null })), labels }
       },
     },
 

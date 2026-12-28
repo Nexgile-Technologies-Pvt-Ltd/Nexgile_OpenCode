@@ -1686,6 +1686,12 @@ The base tables:
   `spec_documents`: `is_written`, `criterion_ids` and `facts_revision`, the revision they were worked out from. So the
   numbers of a project's home are counted without reading a text. `0423_document_facts_indexes.sql` indexes the
   documents whose facts are behind their text, and the feedback of a project by its date. Expand only.
+- `0426_theme_verdicts.sql` (FDB-1, [feedback.md](../specs/feedback.md#what-a-theme-is)) adds `feedback_theme_verdicts`: what a
+  feedback theme is, the newest row of a theme counting and the older ones being its history, with the ids of what it rests on
+  (`rests_on`) and digests of what was known then (`facts`, `links`, `rests`). Rows go with their theme and project; the
+  person who asked is set to null once they are deleted. Expand only.
+- `0427_theme_verdict_jobs_index.sql` (FDB-1) builds the partial index `agent_jobs_theme_verdict_idx` concurrently: the agent
+  jobs that looked into one theme, newest first.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -553,6 +553,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.automations.changeNotes', 'LRN-3'],
   ['specs.automations.noteVersions', 'LRN-3'],
   ['specs.automations.restoreNotes', 'LRN-3'],
+  ['specs.themeVerdicts.*', 'FDB-1'],
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
   ['specs.terms.*', 'DSI-4'],

@@ -2194,6 +2194,31 @@ its labels are in `work_item_labels`).
 - **Events**: `feedback.case_saved`, `case_removed`, `case_decided`, `case_returned` and `case_result`: ids, field names
   and states, never a text, a reason or an amount.
 
+**What a theme is (FDB-1, #1923; migrations `0426_theme_verdicts.sql` and `0427_theme_verdict_jobs_index.sql`,
+`src/feedback/verdicts.ts`, `verdict-*.ts`, `theme-verdict-kind.ts`; the rules are pure, in
+`@nexgile/spec-model/feedback-verdict`; guide [docs/specs/feedback.md](../../docs/specs/feedback.md#what-a-theme-is))**: known, new, a
+bug, back again or not clear, in `feedback_theme_verdicts`, the newest row counting.
+
+| Route | Id | Right |
+|---|---|---|
+| `POST /themes/:themeId/verdict` | `specs.themeVerdicts.ask` (answers the state; `pending` while the agent works) | `feedback.triage` |
+| `GET /themes/:themeId/verdicts` | `specs.themeVerdicts.list` (the newest 50) | `feedback.read` |
+
+- **One way to a verdict**: `lookAtTheme` (verdict-work.ts), for a person and for the job `feedback.theme_verdict`, with the
+  theme's row locked. `ruleVerdict` decides from the dates alone and is the only one that says `back_again`; else the agent
+  job `theme_verdict` is started (never by a body of `specs.agentJobs.create`); without an agent `linkedVerdict` reads the links.
+- **What starts it**: `queueThemeVerdicts` in the transaction of a change (verdict-queue.ts: triage, quotes, links, the theme's
+  words, a merge of themes, a merged pull request) and the activity subscriber `feedback.verdicts` for work items, specs, documents, approvals and
+  releases. `facts`, `links` and `rests` are digests: a job too many finds nothing changed and ends.
+- **The job** has no repository, no files and no tools, runs on `quickModelOf` the project, costs at most US$0.10, and counts
+  into the day's limit. An answer that names something the prompt did not give, or no word of ours, ends it `no_verdict`;
+  the verdict there was stays. It stores ids only (`rests_on`), read again when they are shown.
+- **Refusals** of a person's question: 403 `feature_disabled` (`specs.feedback_agent`), 409 `agent_not_ready`, 402
+  `quota_exceeded`, 429 `rate_limited` (the person's agent jobs an hour). By itself, a refusal leaves the links' answer, and a used-up day is tried again after
+  the next UTC midnight.
+- **Events**: activity and audit `specs.feedback.verdict_changed` when the answer is another one: ids and words, never a
+  sentence.
+
 The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
 agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
 document's newest job (`?documentId=…&limit=1`), read every 2 s until final, with Cancel and "Accept all from this run"

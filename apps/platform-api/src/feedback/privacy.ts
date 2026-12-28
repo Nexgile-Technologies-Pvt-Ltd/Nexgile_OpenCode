@@ -14,7 +14,7 @@
  *
  * Exports: the organisation export gets `specs/<project key>/feedback.json`, `themes.json`, `feedback-links.json` and
  * `feedback-quotes.json` (FB-1) of every project with feedback, and `theme-cases.json`, the business cases with every
- * decision (SCP-8) (part `feedback`; FB-2 adds each theme's type, priority,
+ * decision (SCP-8), and `theme-verdicts.json`, what each theme was found to be (FDB-1) (part `feedback`; FB-2 adds each theme's type, priority,
  * feature, assignee and brief); a person's export gets `feedback.json`, the items they sent
  * themselves, through the app, a token or an MCP client (part `feedback`). The columns are
  * `EXPORTED_COLUMNS.org.feedback_*` and `.personal.feedback_items` (privacy/export-tables.ts).
@@ -248,6 +248,9 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
         decisions: await tx.named('feedback.export_decisions')<Record<string, unknown>>`
           select id, org_id, project_id, theme_id, decision, to_char(later_on, 'YYYY-MM-DD') as later_on, reason, decided_by, decided_at
           from feedback_theme_decisions where org_id = ${orgId} and project_id = ${p.id} order by decided_at, id`,
+        verdicts: await tx.named('feedback.export_verdicts')<Record<string, unknown>>`
+          select id, org_id, project_id, theme_id, verdict, against, sentence, question, answer, back_days, back_version, rests_on, read, source, asked_by, made_at, checked_at
+          from feedback_theme_verdicts where org_id = ${orgId} and project_id = ${p.id} order by made_at, id`,
       }),
       { name: 'feedback.export_project' },
     )
@@ -335,6 +338,31 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
           decisions: out.decisions
             .filter((d) => d.theme_id === c.theme_id)
             .map((d) => ({ id: d.id, decision: d.decision, laterOn: d.later_on, reason: d.reason, decidedBy: d.decided_by, decidedAt: iso(d.decided_at as Date) })),
+        })),
+      )
+    }
+    // FDB-1: every answer a theme got, the oldest first (only a project that has some gets the file)
+    if (out.verdicts.length > 0) {
+      ctx.archive.addRedactedJson(
+        `${dir}/theme-verdicts.json`,
+        out.verdicts.map((v) => ({
+          id: v.id,
+          orgId: v.org_id,
+          projectId: v.project_id,
+          themeId: v.theme_id,
+          verdict: v.verdict,
+          against: v.against,
+          sentence: v.sentence,
+          question: v.question,
+          answer: v.answer,
+          backDays: v.back_days,
+          backVersion: v.back_version,
+          restsOn: v.rests_on,
+          read: v.read,
+          source: v.source,
+          askedBy: v.asked_by,
+          madeAt: iso(v.made_at as Date),
+          checkedAt: iso(v.checked_at as Date),
         })),
       )
     }

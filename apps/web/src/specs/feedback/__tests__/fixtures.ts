@@ -2,7 +2,7 @@
  * SAG-05's web test data: feedback items, themes, proposals and Suggest themes jobs as the platform client returns them,
  * a client that answers each route from a queue, and timers run by hand.
  */
-import type { AgentJob, FeedbackItem, FeedbackSummary, Theme, ThemeProposal } from '@nexgile/platform-client'
+import type { AgentJob, FeedbackItem, FeedbackSummary, Theme, ThemeDetail, ThemeProposal } from '@nexgile/platform-client'
 
 export const ORG = '01a2273d-97a2-7000-9e62-0000000000f1'
 export const PROJECT = '01a2273d-97a2-7000-9e62-0000000000a1'
@@ -42,6 +42,9 @@ export function job(n: number, o: Partial<AgentJob> = {}): AgentJob {
   } as AgentJob
 }
 
+/** A theme nobody looked at yet (FDB-1). */
+export const NO_LOOK: ThemeDetail['look'] = { verdict: null, pending: false, problem: null }
+
 export function theme(n: number, o: Partial<Theme> = {}): Theme {
   return {
     id: uuid('7e00', n),
@@ -60,6 +63,7 @@ export function theme(n: number, o: Partial<Theme> = {}): Theme {
     counts: { total: 0, new: 0, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 },
     quoteCount: 0,
     caseState: null,
+    verdict: null,
     createdAt: T0,
     updatedAt: T0,
     ...o,

@@ -511,6 +511,15 @@ export const ExplainRuleJobReport = z.object({
 })
 export type ExplainRuleJobReport = z.infer<typeof ExplainRuleJobReport>
 
+/** FDB-1's `theme_verdict` report (what a feedback theme is): the theme, and what the prompt held. The verdict is with the theme (`ThemeDetail.look`). */
+export const ThemeVerdictJobReport = z.object({
+  kind: z.literal('theme_verdict'),
+  themeId: Id,
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type ThemeVerdictJobReport = z.infer<typeof ThemeVerdictJobReport>
+
 /** RUL-7's `feature_recheck` report (what changed in the code of a feature): counts. What was found is in `specs.rechecks.latest`. */
 export const FeatureRecheckJobReport = z.object({
   kind: z.literal('feature_recheck'),
@@ -557,7 +566,7 @@ export const CompareOldSpecsJobReport = z.object({
 })
 export type CompareOldSpecsJobReport = z.infer<typeof CompareOldSpecsJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, ClearedReport])
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

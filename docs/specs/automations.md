@@ -582,6 +582,9 @@ work item that already covers it and the theme's new brief ([feedback.md](feedba
 - **It runs as the person who added it**, who must be able to triage feedback (an Editor or above): a run-as person
   who lost the right has the two tools as Deny. An item an automation or the agent itself makes does not start it
   again (the loop guard).
+- **While it is on, the agent also says what each theme is** (known, new, a bug or not clear), again when something changes
+  ([feedback.md](feedback.md#what-a-theme-is)). That is an agent job of its own, as the person it runs as, at most every
+  five minutes for each theme because of new items; it writes nothing but that answer, so it waits for nobody.
 - 50 runs a day and $0.50 a run by default (its restrictions). Feedback from a public form arrives as fast as people
   send it (5 an hour from one address, 500 a day a form): lower the daily limit for a busy form.
 - **Test** runs it at once on an item you pick, marked "Test run".

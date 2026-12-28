@@ -68,6 +68,7 @@ import { LabelName, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WorkItemLabel } from
 import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName, NewAttachmentName } from './specs-attachments.ts'
 import { AgentJobAnswer } from './specs-agent-jobs.ts'
 import { THEME_CASE_STATES, ThemeCaseDetail } from './specs-theme-cases.ts'
+import { THEME_VERDICTS, ThemeVerdictState } from './specs-theme-verdicts.ts'
 
 export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member'] as const
 export type FeedbackSource = (typeof FEEDBACK_SOURCES)[number]
@@ -518,6 +519,8 @@ export const Theme = z.strictObject({
   hasBrief: z.boolean(),
   /** SCP-8: how far its business case is; null for a theme without one. */
   caseState: z.enum(THEME_CASE_STATES).nullable(),
+  /** FDB-1: what the agent says it is (known, new, a bug, back again, not clear); null until it looked. */
+  verdict: z.enum(THEME_VERDICTS).nullable(),
   /** The theme's items by status. */
   counts: ThemeCounts,
   /** How many quotes back the theme (FB-1). */
@@ -535,6 +538,8 @@ export const ThemeDetail = Theme.extend({
   case: ThemeCaseDetail.nullable(),
   /** SCP-8: cases are on for the caller (`specs.theme_cases`): one can be started, written and decided. */
   casesOn: z.boolean(),
+  /** FDB-1: the whole verdict, whether the agent is looking into it now, and why the last look ended without one. */
+  look: ThemeVerdictState,
 })
 export type ThemeDetail = z.infer<typeof ThemeDetail>
 

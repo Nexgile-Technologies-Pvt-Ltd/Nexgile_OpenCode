@@ -64,6 +64,7 @@ import {
   type StoredSubmitter,
   type ThemeRow,
 } from './store.ts'
+import { queueThemeVerdicts, queueVerdictOfLink, queueVerdictsOfReport } from './verdict-queue.ts'
 
 /** What the service writes besides the tables: the audit sink, the clock, the request's id, the counters and the log. */
 export interface FeedbackEnv {
@@ -274,6 +275,9 @@ export async function triageItem(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAct
     },
     tx,
   )
+  // FDB-1: what a theme is is worked out again when a report joins or leaves it, or no longer counts
+  if ((status === 'declined') !== (row.status === 'declined')) await queueVerdictsOfReport(tx, row.id, [row.themeId, themeId], env.now())
+  else if (themeId !== row.themeId) await queueThemeVerdicts(tx, [row.themeId, themeId], env.now())
   env.log?.info('Feedback item triaged', { event: 'feedback.item_updated', project_id: row.projectId, item_id: row.id, fields: fields.join(','), status })
   return next
 }
@@ -388,6 +392,7 @@ export async function updateTheme(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAc
     },
     tx,
   )
+  if (fields.some((f) => f === 'title' || f === 'description' || f === 'feature') || row.status === 'archived') await queueThemeVerdicts(tx, [row.id], env.now())
   env.log?.info('Feedback theme changed', { event: 'feedback.theme_updated', project_id: row.projectId, theme_id: row.id, fields: fields.join(',') })
   return next
 }
@@ -407,7 +412,7 @@ export async function unassignThemesUnlessTriager(tx: OrgTx, now: Date, projectI
   return rows.length
 }
 
-/** The audit row of a link added or removed. */
+/** The audit row of a link added or removed; what the theme is is then worked out again (FDB-1). */
 export async function auditLink(
   tx: OrgTx,
   env: FeedbackEnv,
@@ -426,10 +431,11 @@ export async function auditLink(
     },
     tx,
   )
+  await queueVerdictOfLink(tx, link, env.now())
   env.log?.info(action === 'feedback.link_added' ? 'Feedback link added' : 'Feedback link removed', { event: action, project_id: link.projectId, link_id: link.id })
 }
 
-/** The audit row of a quote added or removed: ids and offsets, never the words. */
+/** The audit row of a quote added or removed: ids and offsets, never the words. The quoted item is, or is no longer, a report of the theme (FDB-1). */
 async function auditQuote(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, action: 'feedback.quote_added' | 'feedback.quote_removed', q: QuoteRow): Promise<void> {
   await env.audit.record(
     {
@@ -442,6 +448,7 @@ async function auditQuote(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, act
     },
     tx,
   )
+  await queueThemeVerdicts(tx, [q.themeId], env.now())
   env.log?.info(action === 'feedback.quote_added' ? 'Feedback quote added' : 'Feedback quote removed', { event: action, project_id: q.projectId, quote_id: q.id })
 }
 

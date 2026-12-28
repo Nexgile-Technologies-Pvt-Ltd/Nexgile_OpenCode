@@ -1105,6 +1105,11 @@
  * The role requests: the routes with which a viewer asks for the role Editor and an administrator decides, which the first pages of the
  * products and the Members page call, took the own code past 1,120 KB minified (1,145,282 before them, 1,147,616 with them; gzip 272,029
  * and 272,446, inside 268 KB). The minified budget is now 1,136 KB and the gzip one 272 KB, room for the routes of the next issues.
+ *
+ * FDB-1 (2026-12-28): what a feedback theme is (two routes, the verdict with what it rests on, and its word in a theme), which the
+ * themes' pages read, after the first tasks of the redesign (comments with a kind, the home's five numbers, an automation's notes,
+ * the steps of an answer): 1,164,613 bytes minified, 1,349 past 1,136 KB, and 276,345 gzip. The budget is now 1,152 KB minified and
+ * 276 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1120,7 +1125,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 1136 * 1024, gzipBytes: 272 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 1152 * 1024, gzipBytes: 276 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

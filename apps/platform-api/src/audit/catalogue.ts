@@ -110,6 +110,8 @@ import {
   TEST_BUG_LINK_ORIGINS,
   TEST_BUG_STATUSES,
   TEST_CASE_FIELDS,
+  THEME_VERDICT_SOURCES,
+  THEME_VERDICTS,
   TEST_IMPORT_TOOLS,
   TEST_AGENT_RUN_ERRORS,
   TEST_CASE_STATUSES,
@@ -4295,6 +4297,13 @@ export const AUDIT_ACTIONS = {
     description:
       "A feedback item arrived in a project's inbox (the activity event SAG-04's `feedback_created` trigger reads): its id, source and number (`FB-<number>`, FB-3: an automation's run names the item by its key).",
     sample: { itemId: '01a2273d-97a2-7000-9e62-918f72541c97', projectId: '01a2273d-97a2-7000-9e62-918f72541c90', source: 'web_form', number: 12 },
+  },
+  'specs.feedback.verdict_changed': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ projectId: Uuid, themeId: Uuid, number: Count, verdict: z.enum(THEME_VERDICTS), before: z.enum(THEME_VERDICTS).nullable(), by: z.enum(THEME_VERDICT_SOURCES) }),
+    description:
+      'What a feedback theme is was worked out and is another answer than before (FDB-1): known, new, a bug, back again or not clear, by the agent or by the dates and links alone (`rule`). Never the sentence or the question. The same answer found again writes no row.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', themeId: '01a2273d-97a2-7000-9e62-918f72541c91', number: 3, verdict: 'back_again', before: 'known_gap', by: 'rule' },
   },
   'feedback.item_created': {
     targetType: 'feedback_item',

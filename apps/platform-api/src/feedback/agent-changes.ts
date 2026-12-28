@@ -17,6 +17,7 @@ import { ApiError } from '../http/errors.ts'
 import { applyCaseDraft } from './cases.ts'
 import { addQuote, auditLink, createTheme, triageItem, updateTheme, type FeedbackActor, type FeedbackEnv } from './service.ts'
 import { insertLink, moveThemeContents, projectOfTarget, readItem, readTheme, type ThemeRow } from './store.ts'
+import { queueThemeVerdicts } from './verdict-queue.ts'
 
 const themeKeyOf = (n: number) => `THM-${n}`
 const itemKeyOf = (n: number) => `FB-${n}`
@@ -176,5 +177,6 @@ export async function mergeThemes(
     )
     env.log?.info('Feedback theme merged', { event: 'feedback.theme_merged', project_id: projectId, theme_id: from.id, into_id: into.id, items: done.items, quotes: done.quotes })
   }
+  await queueThemeVerdicts(tx, [into.id], env.now())
   return { into: { id: into.id, number: into.number, title: into.title }, moved }
 }

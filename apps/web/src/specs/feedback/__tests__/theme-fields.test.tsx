@@ -11,7 +11,7 @@ import { feedbackProblem, NO_THEME_FILTERS, searchOfThemeFilters, themeFiltersOf
 import { BriefOfOthers, featureOptionLabel, ThemeDetails, ThemeFieldsLine, triagersOf } from '../theme-fields'
 import { withOrgAdmins } from '../../project-people'
 import { ThemesView } from '../ThemesPage'
-import { theme, uuid } from './fixtures'
+import { NO_LOOK, theme, uuid } from './fixtures'
 
 const SCRIPT = '<script>alert(1)</script>'
 const noop = () => {}
@@ -23,7 +23,7 @@ function feature(n: number, o: Partial<FeatureTreeNode> = {}): FeatureTreeNode {
 }
 
 function detail(o: Partial<ThemeDetail> = {}): ThemeDetail {
-  return { ...theme(1), brief: null, links: [], case: null, casesOn: true, ...o }
+  return { ...theme(1), brief: null, links: [], case: null, casesOn: true, look: NO_LOOK, ...o }
 }
 
 describe('the themes list filters in the address', () => {

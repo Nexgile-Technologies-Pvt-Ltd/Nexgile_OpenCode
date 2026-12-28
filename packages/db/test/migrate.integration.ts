@@ -150,6 +150,7 @@ describe('bun run db:migrate', () => {
       'feedback_theme_cases',
       'feedback_theme_decisions',
       'feedback_theme_labels',
+      'feedback_theme_verdicts',
       'feedback_themes',
       'figma_files',
       'figma_frame_versions',

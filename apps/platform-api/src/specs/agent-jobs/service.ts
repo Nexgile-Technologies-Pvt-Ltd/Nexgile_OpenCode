@@ -191,6 +191,8 @@ export interface CreateAgentJobInput {
   comparisonId?: string
   /** RUL-5's `expert_questions` and `expert_answers`: the interview they write questions or read answers for (never taken from a request body). */
   expertInterviewId?: string
+  /** FDB-1's `theme_verdict`: the feedback theme the agent looks at (never taken from a request body). */
+  themeId?: string
   /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
   sources?: readonly AgentJobSource[]
   /** TRC-9: the same work again without some files: the sources as the first job had them, and the files that its person left out (held-reply.ts). */
@@ -257,6 +259,8 @@ export interface AgentJobRequestPlan {
    * has repositories: the runner runs it in its temporary folder.
    */
   noFiles?: boolean
+  /** FDB-1: the model of the project's own connection that the turn runs on instead of its default one (`quickModelOf`); not on Nexgile's own model. */
+  model?: { llmConnection: string; model: string }
   /**
    * KB-1.2: the turn gets the Specs read tools (`AgentJobBuildContext.specsTools` was given and the kind's prompt names
    * them): the dispatcher issues a `specs:read` token of the person who asked for the job's time and sends it as the

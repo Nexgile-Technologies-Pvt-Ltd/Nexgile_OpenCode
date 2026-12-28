@@ -12,7 +12,7 @@ import { bodyParts, feedbackProblem, quotePlace, quoteProblem } from '../model'
 import { QuoteForm, QuoteList } from '../quotes'
 import { ThemeView, type ThemeViewProps } from '../ThemePage'
 import { ThemesView } from '../ThemesPage'
-import { item, PROJECT, T0, theme, uuid } from './fixtures'
+import { item, NO_LOOK, PROJECT, T0, theme, uuid } from './fixtures'
 
 const NOW = Date.parse('2026-12-02T12:00:00.000Z')
 const SCRIPT = '<script>alert(1)</script>'
@@ -147,7 +147,7 @@ describe('quotes on an item and on a theme', () => {
     const props: ThemeViewProps = {
       orgSlug: 'acme',
       projectKey: 'NEX',
-      theme: { ...theme(1, { quoteCount: 2 }), brief: null, links: [], case: null, casesOn: true },
+      theme: { ...theme(1, { quoteCount: 2 }), brief: null, links: [], case: null, casesOn: true, look: NO_LOOK },
       items: [],
       moreItems: false,
       canTriage: false,

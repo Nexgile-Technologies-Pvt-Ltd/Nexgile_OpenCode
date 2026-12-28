@@ -2055,13 +2055,13 @@ export const FLAGS = [
   {
     key: 'specs.feedback_agent',
     description:
-      "The project agent's feedback changes (FB-3): while off, triage_feedback, update_feedback_theme and merge_feedback_themes are not listed and a call answers feature_disabled, an Ask the agent chat's feedback proposal is not applied (feature_disabled), and the Recommended automation Triage feedback is not listed, added (404) or updated, its runs skipped feature_disabled. Reading feedback (get_feedback_item, get_feedback_theme) and people's own triage keep working.",
+      "The project agent's feedback changes (FB-3): while off, triage_feedback, update_feedback_theme and merge_feedback_themes are not listed and a call answers feature_disabled, an Ask the agent chat's feedback proposal is not applied (feature_disabled), and the Recommended automation Triage feedback is not listed, added (404) or updated, its runs skipped feature_disabled. The agent is not asked what a theme is (FDB-1: `specs.themeVerdicts.ask` answers feature_disabled unless the dates decide it); what the dates and the links say is still worked out. Reading feedback (get_feedback_item, get_feedback_theme) and people's own triage keep working.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn:
-      'mcp/tools/index.ts (tools/list), mcp/tools/feedback-writes.ts (each call), specs/agent-chat/service.ts (applying a feedback proposal), automations/recommended.ts (the list, Add and the update), automations/service.ts (startRun: a run of an automation added from the entry) and automations/actions/run.ts (the first message of a run leaves the writes out)',
+      'mcp/tools/index.ts (tools/list), mcp/tools/feedback-writes.ts (each call), specs/agent-chat/service.ts (applying a feedback proposal), automations/recommended.ts (the list, Add and the update), automations/service.ts (startRun: a run of an automation added from the entry) automations/actions/run.ts (the first message of a run leaves the writes out) and feedback/verdict-work.ts (what a theme is)',
   },
   {
     key: 'specs.skills_library',

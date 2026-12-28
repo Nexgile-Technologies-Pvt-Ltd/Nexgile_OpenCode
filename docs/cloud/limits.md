@@ -1297,6 +1297,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.themeQuotes.create` (POST /api/v1/orgs/:orgId/themes/:themeId/quotes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.themeQuotes.delete` (DELETE /api/v1/orgs/:orgId/feedback-quotes/:quoteId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.themeQuotes.list` (GET /api/v1/orgs/:orgId/themes/:themeId/quotes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.themeVerdicts.ask` (POST /api/v1/orgs/:orgId/themes/:themeId/verdict) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FDB-1 |
+| `specs.themeVerdicts.list` (GET /api/v1/orgs/:orgId/themes/:themeId/verdicts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FDB-1 |
 | `specs.themes.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/themes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.createSpec` (POST /api/v1/orgs/:orgId/themes/:themeId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.createWorkItem` (POST /api/v1/orgs/:orgId/themes/:themeId/work-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |

@@ -1929,7 +1929,8 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   call answers `feature_disabled`; Apply on a feedback proposal of an Ask the agent answer answers 403
   `feature_disabled`; a run's first message names none of the three; the Recommended automation **Triage feedback** is
   not listed, Add answers 404 and its update is not offered, and the runs of automations added from it are skipped
-  `feature_disabled`. **Keeps working**: reading feedback (`list_feedback_themes`, `get_feedback_item`,
+  `feature_disabled`. The agent is not asked what a theme is (FDB-1): asking for it answers 403 `feature_disabled` unless
+  the dates decide it. **Keeps working**: what the dates and links say a theme is, reading feedback (`list_feedback_themes`, `get_feedback_item`,
   `get_feedback_theme`), the skills Triage feedback, Groom themes and Theme work item (they put their proposals in the
   answer instead), and people's own triage, themes and merges in the inbox.
 - **Command and back on**: `kill specs.feedback_agent` (or `set specs.feedback_agent --deny-org <slug>` for one
