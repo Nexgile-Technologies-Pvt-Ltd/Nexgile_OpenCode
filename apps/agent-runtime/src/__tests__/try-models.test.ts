@@ -1,5 +1,5 @@
 /** The command `try-models`, against made-up vendors on this machine. */
-import { startEmbeddingVendors, startVendors, type MadeUpVendors } from '@nexgile/agent-runtime/testing'
+import { goodAtTheTest, type MadeUpVendors, type SeenRequest, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -19,6 +19,17 @@ afterAll(async () => {
 })
 beforeEach(() => vendors.reset())
 
+const isForTool = ({ body }: Pick<SeenRequest, 'body'>): boolean => JSON.stringify(body).includes('Call the tool')
+/** Every model can do everything, but for what is said of it. */
+const allGood = (but: (model: string, request: SeenRequest) => VendorPlan | null = () => null): void => {
+  vendors.otherwise = (request) => but(String(request.body.model), request) ?? goodAtTheTest(request) ?? { kind: 'text' }
+}
+const LINES = [
+  expect.stringMatching(/^ {7}answers in a shape: yes, \d+\.\d seconds$/),
+  expect.stringMatching(/^ {7}sends its words while it writes them: yes, \d+\.\d seconds$/),
+  expect.stringMatching(/^ {7}reads a picture: yes, \d+\.\d seconds\. .*"sees: true"/),
+]
+
 const PRICES = 'prices: { input: "3.00", output: "15.00" }'
 async function tryModels(areas: string, env: Record<string, string> = { CLAUDE_KEY: 'MARKER-key' }, connections = '', area = ''): Promise<{ code: number; out: string[]; err: string[] }> {
   const path = join(folder, 'runtime.yaml')
@@ -35,7 +46,7 @@ ${areas}`
 }
 
 test('each model is asked once, however many roles it has, and a tool call, the version and the cost are told', async () => {
-  vendors.plan({ kind: 'tool', name: 'note', input: '{"word":"ready"}' }, { kind: 'text' })
+  allGood((model, request) => (model === 'small' ? { kind: 'text', text: [isForTool(request) ? 'ready' : 'I do not know'] } : null))
   const { code, out, err } = await tryModels(`    finance:
       main: { connection: claude, model: big, ${PRICES} }
       reserve: { connection: own, model: small }
@@ -43,22 +54,26 @@ test('each model is asked once, however many roles it has, and a tool call, the 
       main: { connection: claude, model: big, ${PRICES} }
 `)
   expect({ code, err }).toEqual({ code: 0, err: [] })
-  expect(vendors.seen).toHaveLength(2)
+  expect(vendors.seen).toHaveLength(6)
   expect(out).toEqual([
-    expect.stringMatching(/^ok {5}big on "claude" \(finance\.main, sales\.main\): answers and calls tools\. made-up-1-20260930, \d+\.\d seconds, 1000 tokens in and 25 out, 0\.\d+ US dollars$/),
+    expect.stringMatching(/^ok {5}big on "claude" \(finance\.main, sales\.main\): answers and calls tools\. made-up-1-20260930, \d+\.\d seconds, 3000 tokens in and 75 out, 0\.\d+ US dollars$/),
+    ...LINES,
     expect.stringMatching(/^ok {5}small on "own" \(finance\.reserve\): answers, and did not call the tool .* its price is not known: write "prices" for it$/),
+    expect.stringMatching(/^ {7}answers in a shape: no\. .*not one JSON value/),
+    expect.stringMatching(/^ {7}sends its words while it writes them: no\. /),
+    expect.stringMatching(/^ {7}reads a picture: no\. /),
   ])
 })
 
 test('those of a list are asked too, each with its place and with the values of the role, and a value that one does not take is named', async () => {
-  vendors.plan({ kind: 'tool', name: 'note', input: '{"word":"ready"}' }, { kind: 'error', status: 400, code: 'unsupported_value', message: "Unsupported value: 'temperature' does not support 0.4 with this model." }, { kind: 'tool', name: 'note', input: '{"word":"ready"}' })
+  allGood((model, { body }) => (model === 'second' && body.temperature !== undefined ? { kind: 'error', status: 400, code: 'unsupported_value', message: "Unsupported value: 'temperature' does not support 0.4 with this model." } : null))
   const { code, out } = await tryModels(`    finance:
       main: { connection: own, model: first, temperature: 0.4, next: [{ connection: own, model: second }] }
 `, undefined, undefined, '    features: [models]\n')
   expect(code).toBe(0)
-  expect(vendors.seen.map(({ body }) => [body.model, body.temperature])).toEqual([['first', 0.4], ['second', 0.4], ['second', undefined]])
+  expect(vendors.seen.map(({ body }) => [body.model, body.temperature])).toEqual([['first', 0.4], ['first', 0.4], ['first', 0.4], ['second', 0.4], ['second', undefined], ['second', undefined], ['second', undefined]])
   expect(out[0]).toMatch(/^ok {5}first on "own" \(finance\.main\): answers and calls tools\. /)
-  expect(out[1]).toMatch(/^ok {5}second on "own" \(finance\.main, number 2\): answers and calls tools\. .*\. It does not take temperature, so that is left out$/)
+  expect(out[4]).toMatch(/^ok {5}second on "own" \(finance\.main, number 2\): answers and calls tools\. .*\. It does not take temperature, so that is left out$/)
 })
 
 test('one that does not answer is told with its reason and without its key, and the others are asked all the same', async () => {
@@ -95,7 +110,7 @@ test('a model for the search by meaning makes the vectors of two texts, and one 
 test('a model that sorts puts the answer first, and one with the name of a model that writes is asked in its own way', async () => {
   const embeddings = startEmbeddingVendors()
   try {
-    vendors.plan({ kind: 'tool', name: 'note', input: '{"word":"ready"}' })
+    allGood()
     const roles = `    finance:
       main: { connection: own, model: reader }
       search-sorting: { connection: sorts, model: reader }
@@ -106,10 +121,10 @@ test('a model that sorts puts the answer first, and one with the name of a model
     const { code, out } = await tryModels(roles, { CLAUDE_KEY: 'x', SORTS_KEY: 'made-up-key' }, connections)
     expect(code).toBe(1)
     expect(out[0]).toStartWith('ok     reader on "own" (finance.main): answers and calls tools.')
-    expect(out[1]).toMatch(/^ok {5}reader on "sorts" \(finance\.search-sorting\): sorts texts, and put the answer to a question in another language first\. \d+\.\d seconds$/)
-    expect(out[2]).toMatch(/^FAILED reader on "own" \(sales\.search-sorting\): /)
+    expect(out[4]).toMatch(/^ok {5}reader on "sorts" \(finance\.search-sorting\): sorts texts, and put the answer to a question in another language first\. \d+\.\d seconds$/)
+    expect(out[5]).toMatch(/^FAILED reader on "own" \(sales\.search-sorting\): /)
     const here = await tryModels('    sales:\n      search-sorting: { connection: here, model: hs-rerank-1 }\n', { CLAUDE_KEY: 'x', SORTS_KEY: 'x' }, connections)
-    expect(here.out).toEqual(['FAILED hs-rerank-1 on "here" (sales.search-sorting): its files are not in the folder beside the one that the settings name: docs/agents/search.md says how they come there'])
+    expect(here.out).toEqual(['FAILED hs-rerank-1 on "here" (sales.search-sorting): Its files are not in the folder beside the one that the settings name: docs/agents/search.md says how they come there. (not_there)'])
     expect(embeddings.refused).toEqual([])
   } finally {
     await embeddings.close()

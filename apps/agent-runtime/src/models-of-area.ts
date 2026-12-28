@@ -1,6 +1,6 @@
 /** The models of an area by their roles, with all that says whether and for whom each one can work (MDL-2). `routes/models.ts` gives it out. */
 import type { ConnectionSettings, ModelChoice, ModelSettings } from '@nexgile/agent-runtime/models'
-import { DRAFT_ROLE, EMBEDDING_ROLE, isRoleOfSearch, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason } from '@nexgile/agent-runtime/models'
+import { DRAFT_ROLE, EMBEDDING_ROLE, isRoleOfSearch, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs } from '@nexgile/agent-runtime/models'
 import { type HeldRules, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
@@ -150,7 +150,7 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
     const { connection: name, model } = one
     const connection = connections[name]!
     const { listed, prices } = facts[index]!
-    const state = known.get(modelTests.digestOf(one, connections)!) ?? null
+    const state = known.get(modelTests.digestOf(one, connections, testedAs(role))!) ?? null
     const test = state?.test ?? null
     const stop = stops.find(({ covers, id }) => (covers === 'model' && id === model) || (covers === 'connection' && id === name))
     const away = states.find((row) => row.connection === name && row.model === model) ?? null

@@ -220,7 +220,7 @@ describe('two at the same moment', () => {
 
   test('one that was killed holds it for ten minutes', async () => {
     const [second] = modelsInOrder(main()).slice(1)
-    const dead = new ModelTests({ store: t.store, clock, states: { answered: async () => {} }, ask: () => new Promise(() => {}), settingsOf: () => ({ connections: settings.connections, roles: settings.areas.finance! }) })
+    const dead = new ModelTests({ store: t.store, clock, states: { answered: async () => {} }, ask: () => () => new Promise(() => {}), settingsOf: () => ({ connections: settings.connections, roles: settings.areas.finance! }) })
     void dead.test('finance', second!, null)
     while (!(await of('second'))) await Bun.sleep(5)
     await later(9 * MINUTE)

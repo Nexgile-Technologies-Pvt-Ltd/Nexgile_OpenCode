@@ -4,7 +4,7 @@
  */
 import { madeUpPart } from '@nexgile/agent-runtime/releases/testing'
 import { addStop } from '@nexgile/agent-runtime/store'
-import { type MadeUpVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
+import { goodAtTheTest, type MadeUpVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { Program } from '../program.ts'
@@ -144,12 +144,13 @@ describe('what the page shows', () => {
 })
 
 describe('the test of a model', () => {
-  test('a good one is in the list, with who asked and what it needed', async () => {
-    vendors.plan(TOOL)
+  test('a good one is in the list, with who asked, what it needed and what each question brought', async () => {
+    vendors.otherwise = (request) => goodAtTheTest(request) ?? { kind: 'text' }
     const { status, body } = await ask(medium, who.operator)
     expect({ status, body }).toMatchObject({ status: 200, body: { state: 'over', test: { problem: null, ms: expect.any(Number), version: expect.any(String), by: { id: who.operator.id, name: 'Otto' } } } })
     expect((await role()).models[1]).toMatchObject({ staysOut: null, test: body.test, isTesting: false })
-    expect(vendors.seen).toHaveLength(1)
+    expect(body.test.lines.map(({ question, state }: { question: string; state: string }) => [question, state])).toEqual([['answers', 'yes'], ['tool', 'yes'], ['shape', 'yes'], ['stream', 'yes'], ['picture', 'yes']])
+    expect(vendors.seen).toHaveLength(3)
   })
 
   test('one that calls no tool does not step in, and the page has the reason', async () => {
@@ -169,7 +170,7 @@ describe('the test of a model', () => {
     const second = await ask({ ...medium, model: 'twice' })
     expect(second.body).toMatchObject({ state: 'over', test: { problem: { code: 'no_tool_call' } } })
     expect(second.body).toEqual((await first).body)
-    expect(vendors.seen).toHaveLength(1)
+    expect(vendors.seen).toHaveLength(3)
   })
 
   test('an operator tests what is in the settings, and nothing else', async () => {
