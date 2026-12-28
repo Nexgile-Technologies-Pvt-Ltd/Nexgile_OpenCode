@@ -1968,6 +1968,9 @@ The base tables:
   each of its steps, with what each cost (`work_item_run_steps.models`). Expand only.
 - `0504_spec_export_knowledge.sql` (KNW-2, [../specs/knowledge.md](../specs/knowledge.md#knowledge-in-an-export)) adds `include_knowledge` to
   `spec_exports`: whether the pages of Knowledge go with an export to a repository. False for every export of before. Expand only.
+- `0505_studio_content_rules.sql` (SAF-1, [content-rules.md](../agents/content-rules.md#in-studio)) adds
+  `studio_content_rules`, on the tenant convention: one row for each version of the content rules of an organisation, with who wrote, asked for,
+  approved and signed it. The rules and the signed file are encrypted with the organisation's key. At most one version is open. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

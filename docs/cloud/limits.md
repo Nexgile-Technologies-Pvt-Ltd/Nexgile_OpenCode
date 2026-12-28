@@ -1668,6 +1668,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.assistant.send` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/messages) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.contentRules.approve` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/approve) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.ask` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.discard` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/discard) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.file` (GET /api/v1/orgs/:orgId/studio/content-rules/versions/:number/file) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.goBack` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.page` (GET /api/v1/orgs/:orgId/studio/content-rules) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.refuse` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/refuse) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.save` (PUT /api/v1/orgs/:orgId/studio/content-rules/draft) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.sign` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/sign) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.statement` (GET /api/v1/orgs/:orgId/studio/content-rules/draft/statement) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.version` (GET /api/v1/orgs/:orgId/studio/content-rules/versions/:number) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.versions` (GET /api/v1/orgs/:orgId/studio/content-rules/versions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.withdraw` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.git.connect` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
@@ -1848,6 +1861,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.agents` (POST /api/v1/studio-link/agents) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.answer` (POST /api/v1/studio-link/orders/:orderId/answer) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.ask` (POST /api/v1/studio-link/ask) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.contentRules` (GET /api/v1/studio-link/content-rules/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.file` (GET /api/v1/studio-link/orders/:orderId/files/:fileId) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.numbers` (POST /api/v1/studio-link/numbers) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.package` (GET /api/v1/studio-link/orders/:orderId/package) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -2104,6 +2118,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.assistant.refuse` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.send` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.start` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
+| A request body of `studio.contentRules.save` | request | 6 MiB | — | 413 `payload_too_large` | SAF-1 |
 | A request body of `studio.documents.read` | request | 20 MiB | — | 413 `payload_too_large` | #1765 |
 | A request body of `studio.judges.addAnswers` | request | 8 MiB | — | 413 `payload_too_large` | QUA-1 |
 | A request body of `studio.map.checks` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
@@ -3077,6 +3092,10 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Groups that an organisation makes, and people in one of them | organisation; group | 500; 5,000 | — | 422 `limit_reached` (`details.limit`: `org_groups` or `org_group_people`) | ORG-1 |
 | Characters of the name of a group, of the words about it, and of the reason to let oneself into a project | request | 100, 500 and 200 | — | 400 `validation_failed` | ORG-1 |
 | People and groups on one page of a list, and those that a search answers with | answer | 100 and 20 | — | the page says that there are more | ORG-1 |
+| Characters of a version of the content rules of an organisation, as JSON | version | 1,000,000 | — | 400 `validation_failed` | SAF-1 |
+| Versions of these content rules that somebody writes at the same time | organisation | 1 | — | 409 `conflict` (`details.reason`: `has_draft`) | SAF-1 |
+| Characters of why a version of them is as it is, and of what the reviewer says | request | 2,000 | — | 400 `validation_failed` | SAF-1 |
+| Lines of a difference between two versions of them | answer | 500 | — | the answer says how many more there are | SAF-1 |
 | Judges that an organisation writes | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_judges`) | QUA-1 |
 | Versions of a judge that are kept | judge | 50 | — | the oldest one goes, but none that a project has | QUA-1 |
 | Answers that people mark for a judge, and what they have together | judge | 200 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`) | QUA-1 |

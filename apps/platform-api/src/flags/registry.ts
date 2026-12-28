@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -81,7 +81,11 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     enforcedIn: 'studio/tries/routes.ts (the files of a try)',
   },
   mdl: { about: 'More models: more makers of models, and what an agent does when one fails.', routes: [] },
-  saf: { about: 'Safe content: rules for texts that hold for everybody.', routes: [] },
+  saf: {
+    about: 'Safe content: rules for texts that hold for everybody. While it is off, nobody writes content rules for the organisation, no Runtime hears of a new version, and each one keeps the version that it has.',
+    routes: Object.keys(STUDIO_CONTENT_RULES_ROUTES),
+    enforcedIn: 'studio/content-rules/for-runtimes.ts (what a connected Runtime hears)',
+  },
   qua: {
     about: 'Quality: judges, marks and samples, before and after a release.',
     routes: [

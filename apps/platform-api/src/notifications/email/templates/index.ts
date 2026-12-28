@@ -719,6 +719,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'skills.version.decided': (data, ctx) => skillVersionEmail(data.decision, data, ctx),
   'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
+  'studio.rules.waits': (data, ctx) => studioRulesEmail('waits', data, ctx),
+  'studio.rules.decided': (data, ctx) => studioRulesEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
   'studio.unit.no_administrator': unitOfNobodyEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
@@ -1448,6 +1450,19 @@ function studioReleaseEmail(kind: 'waits' | NotificationPayload<'studio.release.
     heading: subject,
     paragraphs: [{ key: `${P}.studio.release.${kind}.body`, params }],
     action: { label: { key: `${P}.studio.release.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/releases?release=${enc(data.releaseId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** SAF-1 (#2033): that a version of the organisation's content rules waits for the recipient, or what became of it. What it says is read on its page. */
+function studioRulesEmail(kind: 'waits' | NotificationPayload<'studio.rules.decided'>['what'], data: NotificationPayload<'studio.rules.waits'>, ctx: RenderContext): EmailBody {
+  const params = { number: data.number, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.rules.${kind}.subject`, params } : { key: `${P}.studio.rules.${kind}.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.rules.${kind}.body`, params }],
+    action: { label: { key: `${P}.studio.rules.action` }, href: `${orgPath(ctx)}/studio/content-rules` },
     reason: reason(ctx),
   }
 }

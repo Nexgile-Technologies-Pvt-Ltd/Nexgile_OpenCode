@@ -4201,6 +4201,33 @@ function studioJudgeFixture(request: { of?: 'version' | 'answer' | 'project' | '
   }
 }
 
+/** SAF-1: a fixture of a route of the content rules of A. A has a signed version 1, and version 2 is in `state`. */
+function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'approved'; number?: true; body?: (draft: { id: string; revision: number }) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [signed, open, key] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [word, why, digest] = [`a-secret-word-${++n}`, `Why a secret rule of A is so ${n}`, createHash('sha256').update(signed).digest('hex')]
+      const [state, { userId }, db] = [request.state ?? 'draft', ctx.members.A.editor, ctx.world.t.admin]
+      const rules = { content: { own: [{ name: 'a-secret-list', words: [word] }] } }
+      const seal = (label: string, id: string, value: unknown) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, JSON.stringify(value))))
+      await db`delete from studio_content_rules where org_id = ${A(ctx)}`
+      await db`
+        insert into studio_signing_keys (id, org_id, name, public_key, key_id, created_by, created_at, replaced_at)
+        values (${key}, ${A(ctx)}, 'A secret key of A', 'a public key', ${digest}, ${userId}, now(), now())`
+      await db`
+        insert into studio_content_rules (org_id, id, number, state, revision, rules_encrypted, written_by, changed_by, changed_at, asked_by, asked_at, asked_words, approved_by, approved_at, approved_words, file_encrypted, signed_by, signed_at, signed_with, digest, file_bytes)
+        values (${A(ctx)}, ${signed}, 1, 'signed', 1, ${await seal('studio-content-rules', signed, rules)}, array[${userId}]::uuid[], ${userId}, now(), ${userId}, now(), ${why}, ${userId}, now(), ${why}, ${await seal('studio-content-rules-file', signed, { file: word })}, ${userId}, now(), ${key}, ${digest}, 9)`
+      const [asked, approved] = [state !== 'draft', state === 'approved']
+      await db`
+        insert into studio_content_rules (org_id, id, number, state, revision, rules_encrypted, written_by, changed_by, changed_at, asked_by, asked_at, asked_words, approved_by, approved_at, approved_words, file_encrypted)
+        values (${A(ctx)}, ${open}, 2, ${state}, 1, ${await seal('studio-content-rules', open, { ...rules, models: { names: ['a-secret-model'] } })}, array[${userId}]::uuid[], ${userId}, now(), ${asked ? userId : null}, ${asked ? new Date() : null}, ${asked ? why : null},
+          ${approved ? userId : null}, ${approved ? new Date() : null}, ${approved ? why : null}, ${approved ? await seal('studio-content-rules-file', open, { file: word }) : null}::bytea)`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...(request.number && { number: '1' }) }, ...(request.body && { body: request.body({ id: open, revision: 1 }) }) })
+      return { input: make(A(ctx)), ids: [signed, open, key, word, why, digest, 'a-secret-list', 'a-secret-model', 'A secret key of A'], ...(request.number && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** EVL-4: a fixture of a route of a set of settled cases in a project of A. The one case in it is locked. */
 function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
   return {
@@ -4765,6 +4792,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studioLink.release': {
     exempt: "signed with the key of one Runtime; a release of another organisation is a 404 (src/studio/runtimes/__tests__/runtimes.integration.ts)",
     // the last part of its address is a digest
+    signedOut: { request: { params: { digest: '0'.repeat(64) } }, status: 401, code: 'unauthenticated' },
+  },
+  'studioLink.contentRules': {
+    exempt: "signed with the key of one Runtime; the content rules of another organisation are a 404 (src/studio/content-rules/__tests__/link.integration.ts)",
     signedOut: { request: { params: { digest: '0'.repeat(64) } }, status: 401, code: 'unauthenticated' },
   },
   'studioLink.package': {
@@ -7083,6 +7114,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   // #1771: the shared texts
+  'studio.contentRules.page': studioContentRulesFixture(),
+  'studio.contentRules.versions': studioContentRulesFixture(),
+  'studio.contentRules.version': studioContentRulesFixture({ number: true }),
+  'studio.contentRules.file': studioContentRulesFixture({ number: true }),
+  'studio.contentRules.save': studioContentRulesFixture({ body: (draft) => ({ draft, newest: 1, rules: { models: { names: ['of-b'] } } }) }),
+  'studio.contentRules.goBack': studioContentRulesFixture({ body: () => ({ to: 1 }) }),
+  'studio.contentRules.discard': studioContentRulesFixture({ body: (draft) => draft }),
+  'studio.contentRules.ask': studioContentRulesFixture({ body: (draft) => ({ ...draft, words: 'By B' }) }),
+  'studio.contentRules.withdraw': studioContentRulesFixture({ state: 'asked', body: (draft) => draft }),
+  'studio.contentRules.approve': studioContentRulesFixture({ state: 'asked', body: (draft) => ({ ...draft, words: 'By B' }) }),
+  'studio.contentRules.refuse': studioContentRulesFixture({ state: 'asked', body: (draft) => ({ ...draft, words: 'By B' }) }),
+  'studio.contentRules.statement': studioContentRulesFixture({ state: 'approved' }),
+  'studio.contentRules.sign': studioContentRulesFixture({ state: 'approved', body: ({ id }) => ({ id, keyId: '00000000-0000-7000-8000-000000000000' }) }),
   'studio.judges.list': {
     setup: async (ctx) => {
       const { ids } = await studioJudgeFixture().setup!(ctx)

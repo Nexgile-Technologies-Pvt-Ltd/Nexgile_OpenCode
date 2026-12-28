@@ -40,7 +40,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 
 | Only people | Why the program has to stop here |
 | --- | --- |
-| Approve, refuse, sign or take back a release, or allow an exception from the rules of its tests | A second person says yes to what works for real |
+| Approve, refuse, sign or take back a release, or allow an exception from the rules of its tests. Approve, refuse or sign [content rules](content-rules.md#in-studio) of the organisation | A second person says yes to what works for real |
 | Approve or refuse an entry of the business map, and say how the map is reviewed | Whoever knows the business says what is right |
 | Set the key that signs releases, and say how long a test report counts | Whoever has the key can sign anything |
 | Say who sees a project and who may do what in it, change groups and [units](units.md) and what belongs to them, and look up whom a [note](notes.md) can name | A program could give itself more, and has no need for a list of people |
@@ -50,7 +50,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Accept, withdraw or delete something in the app store | Everybody builds on it |
 | Connect a Runtime or a repository, and choose a side when both were changed | It opens a way to another system |
 | Talk with the assistant, and take what it proposes | It proposes, and a person decides |
-| Say what holds for all agents of the organisation | It holds for everybody |
+| Say what holds for all agents of the organisation, such as its content rules, and take the file with them | It holds for everybody |
 
 ## Files that are no text
 

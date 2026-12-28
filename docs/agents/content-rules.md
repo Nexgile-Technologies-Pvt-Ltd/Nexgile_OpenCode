@@ -12,6 +12,28 @@ a Runtime in one of two ways:
 - **As a file.** For a Runtime without a connection. An administrator uploads the file on the page "Overview", or somebody at the server runs
   `rules take`.
 
+## In Studio
+
+The page **Content rules** of Studio (`/o/<organization>/studio/content-rules`, behind the switch `studio.gaps.saf`) holds one row of versions for the
+organization.
+
+1. **Write.** An Owner or an Admin changes the rules. That makes a draft with the next number. There is one draft at a time, and the page says how it
+   differs from the version that holds.
+2. **Ask.** Whoever asks for the approval says why the rules change. Everybody who could approve hears of it, in the app and by email.
+3. **Approve.** An Owner, an Admin or a [Studio approver](projects.md) who wrote nothing in the draft and did not ask for it approves it, after a sign-in
+   of the last 15 minutes. A no needs a reason, and makes it a draft again. Nobody approves their own words, also not through the API.
+4. **Sign.** The key that signs the [releases](release.md) signs the version. When Studio keeps the key, that happens with the approval. When the key stays
+   with you, the version waits for its signature: take the bytes, sign them with Ed25519, and give the signature.
+
+From then on every connected Runtime hears of it, and the page says for each one which version works in which area, since when it was not reached, and
+what of the version it cannot hold. The signed file of each version can be taken there, for a Runtime without a connection.
+
+- **Back to an older version** is a new version with the old content, and somebody approves it like every other one.
+- **A secret list.** The words of a list that is marked as secret are for those who may write or approve the rules. Everybody else sees its name and how long
+  it is, and so does a [program](studio-for-programs.md) with the token of an Owner. In the database of Studio the rules lie encrypted with the key of the
+  organization.
+- **When the switch goes off again**, nobody writes rules and no Runtime hears of a new version. Each one keeps the version that it has.
+
 ## What stands in the rules
 
 The words are those of [`content`](content-checks.md#what-an-area-chooses) and [`checks`](company-checks.md) of an area, so there is one
@@ -112,4 +134,5 @@ The program may run meanwhile and works with the change within seconds. Each cha
 | The words, the check of a version, and the signed file | `packages/agent-spec/src/content-rules` |
 | What holds, and how a version comes in | `packages/agent-runtime/src/organization-rules` |
 | The join for texts and for servers | `packages/agent-runtime/src/content-checks/join.ts`, `company-checks` |
+| The versions, their approval and what a Runtime hears of them in Studio | `apps/platform-api/src/studio/content-rules` |
 | The page, its routes and the command | `apps/agent-runtime/src/routes/organization-rules.ts`, `apps/agent-runtime/src/rules-command.ts`, `apps/agent-console/src/pages/OrganizationRules.tsx` |

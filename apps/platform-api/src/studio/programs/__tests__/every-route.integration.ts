@@ -21,7 +21,7 @@ const rightOf = (id: string) => routeOf(id).scopes![0] as StudioScope
 
 /** What only a person does, as docs/agents/studio-for-programs.md says it. A route leaves this list only on purpose. */
 const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
-  approve_release: 'releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack',
+  approve_release: 'releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack contentRules.approve contentRules.refuse contentRules.statement contentRules.sign',
   approve_rule: 'map.settings map.decide map.approve',
   signing_key: 'signing.setKey signing.update',
   members: `
@@ -36,7 +36,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   git: 'git.connect git.disconnect git.decide',
   assistant: `
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse`,
-  settings: 'registry.settings',
+  settings: 'registry.settings contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
 const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.withdraw']

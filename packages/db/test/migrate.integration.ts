@@ -493,6 +493,7 @@ describe('bun run db:migrate', () => {
       'studio_chat_messages',
       'studio_chat_readings',
       'studio_chats',
+      'studio_content_rules',
       'studio_drafts',
       'studio_files',
       'studio_git_commits',
