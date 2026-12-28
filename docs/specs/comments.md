@@ -146,7 +146,7 @@ open comment with a kind is a **finding**, and can be seen as one. Without them 
 - **In the text** the whole criterion, paragraph, heading or cell has the quiet colour of its worst kind, and a chip with a symbol and the word
   for each finding at the end of its first line. The exact words are underlined with dots. In a block of code only the lines are
   marked, with the chip behind them. A press on the chip opens the finding. A screen reader says "Contradicts, 1 of 2" before the text.
-- **Above the text** stand the numbers: "2 contradict", "3 missing", "2 unclear". A press shows only that kind, in the text and in the
+- **Below the text** stand the numbers: "2 contradict", "3 missing", "2 unclear". A press shows only that kind, in the text and in the
   list, and goes to the first passage of it; one more press shows all. **Hide** takes all marks out of the text, for reading.
 - **In the Comments tab** each finding is a card: its kind, the criterion it is on, the place that it contradicts, what it says, **Reply** and
   **Not a problem** (the mark of a difference has **Open the difference** in its place). They are sorted by weight (Contradicts, Missing, Unclear, Written twice, Differs) or as in the text. A finding whose text was
