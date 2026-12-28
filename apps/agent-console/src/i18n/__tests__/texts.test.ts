@@ -31,11 +31,12 @@ describe('the files of the languages', () => {
       .map((file) => readFileSync(join(SRC, file), 'utf8'))
       .join('\n')
     // `runs.problem.${code}` uses all that begin like it
-    const beginnings = [...code.matchAll(/`([a-z][\w.]+\.)\$\{/g)].map((match) => match[1]!)
+    const beginnings = [...new Set([...code.matchAll(/`([a-z][\w.]+\.)\$\{/g)].map((match) => match[1]!))]
+    // an attribute has it in double quotes: `<NoAnswer text="traces.unsure" />`. One pass: a search of the whole code for each key took over 5 seconds
+    const named = new Set([...code.matchAll(/(['"])([\w.-]+)(?=\1)/g)].map((match) => match[2]!))
     const unused = Object.keys(LOCALES.en).filter((key) => {
       const base = key.replace(/_(?:one|other)$/, '')
-      // an attribute has it in double quotes: `<NoAnswer text="traces.unsure" />`
-      return !code.includes(`'${base}'`) && !code.includes(`"${base}"`) && !beginnings.some((beginning) => key.startsWith(beginning))
+      return !named.has(base) && !beginnings.some((beginning) => key.startsWith(beginning))
     })
     expect(unused).toEqual([])
   })

@@ -44,8 +44,8 @@ export interface ConsolePage {
 }
 
 export const PAGES: readonly ConsolePage[] = [
-  { path: 'overview', title: 'overview.title', needs: 'area.get', load: async () => (await import('./Overview.tsx')).Overview },
-  { path: 'inbox', title: 'inbox.title', needs: 'inbox.list', load: async () => (await import('./Inbox.tsx')).Inbox },
+  { path: 'overview', title: 'overview.title', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'part')).Overview },
+  { path: 'inbox', title: 'inbox.title', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'documents')).Inbox },
   { path: 'runs', title: 'runs.title', needs: 'runs.list', sees: 'runs', load: async () => (await import('./Runs.tsx')).Runs },
   { path: 'quality', title: 'quality.title', needs: 'quality.list', feature: 'quality', load: async () => (await withLateTexts(import('./Quality.tsx'), 'changes', 'quality', 'setting')).Quality },
   { path: 'agents', title: 'agents.title', needs: 'agents.list', load: async () => (await withLateTexts(import('./Agents.tsx'), 'agents.release')).Agents },
@@ -55,11 +55,11 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'starts', title: 'starts.title', needs: 'starts.list', sees: 'starts', load: async () => (await import('./Starts.tsx')).Starts },
   { path: 'tools', title: 'tools.title', needs: 'tools.list_changes', load: async () => (await import('./Tools.tsx')).Tools },
   { path: 'sources', title: 'sources.title', needs: 'sources.list_changes', load: async () => (await import('./Sources.tsx')).Sources },
-  { path: 'connections', title: 'connections.title', needs: 'connections.list', feature: ['connections', 'mcp'], load: async () => (await withLateTexts(import('./Connections.tsx'), 'changes', 'connect', 'connections', 'keys', 'mcp', 'setting')).Connections },
-  { path: 'pages', title: 'documents.title', needs: 'pages.list', load: async () => (await import('./Documents.tsx')).Documents },
-  { path: 'knowledge-bases', title: 'bases.title', needs: 'knowledge_bases.document', feature: 'knowledge', isByLink: true, load: async () => (await withLateTexts(import('./KnowledgeBases.tsx'), 'bases')).KnowledgeBases },
+  { path: 'connections', title: 'connections.title', needs: 'connections.list', feature: ['connections', 'mcp'], load: async () => (await withLateTexts(import('./Connections.tsx'), 'changes', 'connect', 'connections', 'documents', 'keys', 'mcp', 'setting')).Connections },
+  { path: 'pages', title: 'documents.title', needs: 'pages.list', load: async () => (await withLateTexts(import('./Documents.tsx'), 'documents')).Documents },
+  { path: 'knowledge-bases', title: 'bases.title', needs: 'knowledge_bases.document', feature: 'knowledge', isByLink: true, load: async () => (await withLateTexts(import('./KnowledgeBases.tsx'), 'bases', 'documents')).KnowledgeBases },
   { path: 'conversations', title: 'chat.title', needs: 'conversations.agents', feature: 'chat', isByLink: true, load: async () => (await withLateTexts(import('./Conversation.tsx'), 'chat')).Conversation },
-  { path: 'memory', title: 'memory.title', needs: 'memory.list', load: async () => (await withLateTexts(import('./Memory.tsx'), 'keeps')).Memory },
+  { path: 'memory', title: 'memory.title', needs: 'memory.list', load: async () => (await withLateTexts(import('./Memory.tsx'), 'documents', 'keeps')).Memory },
   { path: 'models', title: 'models.title', needs: 'models.list', feature: 'models', load: async () => (await withLateTexts(import('./Models.tsx'), 'changes', 'connect', 'models')).Models },
   { path: 'channels', title: 'channels.title', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await withLateTexts(import('./Channels.tsx'), 'changes', 'channels', 'connect', 'keys', 'setting')).Channels },
   { path: 'programs', title: 'programs.title', needs: 'webhooks.list', feature: 'programs', load: async () => (await withLateTexts(import('./Programs.tsx'), 'box', 'keys', 'programs')).Programs },

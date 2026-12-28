@@ -25,7 +25,7 @@ import { deedOf } from '../../inbox/words.ts'
 
 type Conversation = Answer<'conversations.get'>
 /** Loaded with the first thing that somebody is asked: most answers ask nothing. */
-const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat')).AskedCard }
+const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat', 'documents')).AskedCard }
 
 /** The conversation as the Runtime tells it, as long as the page is open. */
 export function useTalk(area: string, conversation: string): { talk: Talk; state: TalkState } {
