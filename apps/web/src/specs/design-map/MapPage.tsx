@@ -19,7 +19,7 @@ import type { DesignMapBox, DesignMapChanged, DesignMapFact, DesignMapShow, Spec
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { useScrollableMenu } from '../../shell/menu-scroll'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { usePageHeadingFocus } from '../../shell/page-heading'
+import { useLateHeadingFocus } from '../../shell/page-heading'
 import { navigateShell, useShellHash, useShellSearch } from '../../shell/router'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -100,7 +100,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const at = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   const isPartly = seesLess(project)
   const mayChange = projectAllows(project, 'document.suggest') && !isPartly
-  const heading = usePageHeadingFocus()
+  const heading = useLateHeadingFocus()
   const hasAgent = useAgentDrawer().project !== null
   const ask = useAskAgent(org.orgId, project)
 
