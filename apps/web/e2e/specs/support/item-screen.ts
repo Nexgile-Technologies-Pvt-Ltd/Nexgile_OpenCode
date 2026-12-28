@@ -62,10 +62,15 @@ export async function itemBox(at: ItemPlace, what: string, box = `[data-item-fie
   return found
 }
 
+/** Unfolds a section under the talk; on the screens of before it is always open. */
+export async function unfoldInItem(at: ItemPlace, name: string): Promise<void> {
+  const fold = at.locator(`[data-item-fold="${name}"]:not([data-open])`).getByRole('button').first()
+  if ((await fold.count()) > 0) await fold.click()
+}
+
 /** The history of an item, unfolded where it is folded. */
 export async function itemHistory(at: ItemPlace): Promise<Locator> {
-  const fold = at.locator('[data-item-fold="history"]:not([data-open])').getByRole('button').first()
-  if ((await fold.count()) > 0) await fold.click()
+  await unfoldInItem(at, 'history')
   return at.locator('[data-item-history]')
 }
 

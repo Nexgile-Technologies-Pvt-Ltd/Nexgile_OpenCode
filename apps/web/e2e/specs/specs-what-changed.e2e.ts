@@ -209,7 +209,8 @@ test('RUL-7: what the agent found, with its suggestions; a confirmed rule and th
   await editor.setViewportSize({ width: 320, height: 700 })
   await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
   await editor.setViewportSize({ width: 1280, height: 800 })
-  // the suggestion is decided in the document
+  // the suggestion is decided in the document, which asks for the one of the address: this answer is made up, the server has none
+  team.people[EDITOR]!.consoleGuard.allow(/status of 404/)
   await changed.getByRole('link', { name: w('suggestion.pending') }).click()
   await expect(editor).toHaveURL(new RegExp(`${pathOf(team, '/features/refunds')}\\?suggestion=${suggested}$`))
 

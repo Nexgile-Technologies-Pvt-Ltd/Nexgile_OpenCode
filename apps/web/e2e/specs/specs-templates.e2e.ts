@@ -23,7 +23,7 @@ import { builtInTemplate } from '@nexgile/spec-model/templates'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
 
 const VIEWER = 'viewer@acme.test'
@@ -56,7 +56,7 @@ test('edit, discard and save a template: the next spec starts from it, an existi
 
   await openTemplates(page, team, 'TPL')
   await expect(page.locator('[data-template-placeholders]')).toContainText(en('specs.project.templates.placeholders', { titlePlaceholder: '{{title}}', descriptionPlaceholder: '{{description}}' }))
-  await expect(page.locator('[data-template-type]')).toHaveCount(24) // 19, DOC-3's Decision, RPL-2's three of a data migration, and DSI-7's requirements of a feature that uses AI
+  await expect(page.locator('[data-template-type]')).toHaveCount(25) // 19, DOC-3's Decision, RPL-2's three of a data migration, DSI-7's requirements of a feature that uses AI, and MAP-4's design of a feature
   await expect(page.locator('[data-template-list] h3')).toHaveText([en('specs.project.templates.group.spec'), en('specs.project.templates.group.product'), en('specs.project.templates.group.design'), en('specs.project.templates.group.workItem')])
   await expect(typeButton(page, 'spec-requirements')).toHaveAttribute('aria-current', 'true')
   await expect(state(page)).toHaveAttribute('data-template-state', 'built-in')
@@ -89,8 +89,10 @@ test('edit, discard and save a template: the next spec starts from it, an existi
   await expectNoSeriousViolations(page)
 
   // A new spec through the New spec dialog starts from the template
-  await page.goto(specsPaths.project(team.orgSlug, 'TPL'))
-  await page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
+  await page.goto(`${specsPaths.project(team.orgSlug, 'TPL')}/requirements`)
+  await page.locator('[data-new-spec]').click()
+  // on the new screens the button leads to New change, and the dialog stands behind its "More choices"
+  if (HAS_NEW_SCREENS) await page.locator('[data-more-choices]').click()
   const dialog = page.locator('[data-settings-dialog="new-spec"]')
   await dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true }).fill('Dark mode')
   await dialog.getByLabel(en('specs.project.newSpec.description'), { exact: true }).fill('Switch themes at night.')

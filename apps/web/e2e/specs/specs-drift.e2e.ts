@@ -41,7 +41,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { caretAtEndOf, editorSpec, seedDocument, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
 import { BASKET_JOB, basketJob, basketShop, DESIGN as DESIGN_OF_BASKET, QUESTION, REQUIREMENT } from './support/differences.ts'
-import { clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -670,6 +670,8 @@ async function driftProject(team: SpecsTeam, todo: PushRepository, key: string, 
 test('SYNC-1.2: Add Detect code drift asks before its first check (what it reads, the cost, where a run stops; keyboard, 320 px, axe), then starts it and links its run; a repository with nothing to read adds it without asking; a Viewer reads it', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  // the card under Recommended; on the new screens it is the line "Compare code and documents", which asks in its own words (specs-automation-lines)
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
   const todo = await githubTodo(team, fakeGithub)
   const { hello } = todo
   const { project, demo } = await driftProject(team, todo, 'DA', hello)

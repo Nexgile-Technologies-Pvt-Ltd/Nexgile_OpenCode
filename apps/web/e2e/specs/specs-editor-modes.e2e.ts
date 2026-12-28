@@ -342,8 +342,9 @@ test('AC9: axe finds nothing serious in Editing, Suggesting and Viewing; modes, 
   await seedDocument(team, target.documents.design!, Array.from({ length: 40 }, (_, i) => `## Part ${i + 1}\n\nWords.\n`).join('\n'))
   await openDocument(page, team, target, 'design')
   await expect(page.locator('[data-outline] [data-outline-entry]')).toHaveCount(40)
-  // on the new screens it has a place of its own below the tree
-  if (!isNew) {
+  // on the new screens it has a place of its own below the tree, which stands beside the text again when somebody asks for it
+  if (isNew) await (await inDocumentMenu(page, '[data-bar-entry="outline"]')).click()
+  else {
     const comments = page.locator('[data-side-panel-tab="comments"]')
     await comments.focus()
     await expect(comments).toBeInViewport()

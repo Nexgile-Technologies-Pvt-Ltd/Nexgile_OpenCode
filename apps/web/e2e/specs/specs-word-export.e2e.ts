@@ -172,7 +172,8 @@ test("the pages: the specs a filter shows, a spec's own file, the Product page's
   await seedDocument(team, doc.id, '# Vision\n\nPay anyone.\n')
 
   const button = page.locator('[data-document-file-button="page"]')
-  await openShown(page, team, specsPaths.project(team.orgSlug, 'WP'), page.locator('[data-spec-list][data-ready]'))
+  // the list of the specs: a page of its own on the new screens, and the project's home before
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'WP')}/requirements`, page.locator('[data-spec-list][data-ready]'))
   await page.locator('[data-filter="type"]').selectOption('bugfix')
   await expect(page.locator('[data-spec-row]')).toHaveCount(1)
   await button.click()

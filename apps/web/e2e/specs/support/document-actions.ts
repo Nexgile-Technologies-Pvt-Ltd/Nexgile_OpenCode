@@ -84,6 +84,11 @@ export async function documentAction(page: Page, id: string): Promise<Locator> {
 
 export async function runDocumentAction(page: Page, id: string): Promise<void> {
   await (await documentAction(page, id)).click()
+  if (id !== 'agent.chat' || !(await isNewPage(page))) return
+  // on a phone the one button opens the tab that was used last
+  const tab = page.locator('[data-frame-tab="agent"]')
+  await expect(tab).toBeVisible()
+  if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click()
 }
 
 export async function focusDocumentAction(page: Page, id: string): Promise<void> {
