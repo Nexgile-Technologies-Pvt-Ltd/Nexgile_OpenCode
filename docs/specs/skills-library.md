@@ -43,9 +43,9 @@ The page answers with the version and whether it waits for review, or why it was
 
 A library skill is for **coding agents** (desktop apps and cloud workspaces load it) or for **the Specs agent** of spec
 projects (`library_skills.target`, `coding_agent` or `specs_agent`, migration 0139; SSK-4, issue #669). A Specs agent
-skill is published from a spec project's **Skills** tab (**Publish** on a skill's row) as a one-file bundle
-(`SKILL.md`), and its versions say they came from "A spec project's Skills tab". The same checks, scan and review apply.
-Projects add an approved one with **Add from library** on their Skills tab and are told when a newer version is
+skill is published from a spec project's **Skills** page (**Publish** on a skill's row) as a one-file bundle
+(`SKILL.md`), and its versions say they came from "A spec project's Skills page". The same checks, scan and review apply.
+Projects add an approved one with **Add from library** on their Skills page and are told when a newer version is
 approved ([skills.md](skills.md#shared-through-the-skills-library)).
 
 - Desktop apps and cloud workspaces never load a Specs agent skill, and a project never lists a coding agent skill.
