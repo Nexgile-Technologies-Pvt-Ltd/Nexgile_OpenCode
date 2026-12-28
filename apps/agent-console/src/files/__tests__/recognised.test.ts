@@ -132,7 +132,8 @@ describe('where a value stands', () => {
   })
   test('each place counts, and what stands everywhere says nothing', () => {
     expect(textsAt(page('19 % 19 %', 'net 100,00 19'), 19)).toEqual(['19', '19', '19'])
-    expect(textsAt(page('10 10 10 10 10 10 10'), 10)).toEqual([])
+    // six places are the most: each of them is found, and the seventh makes it a value that says nothing
+    for (const [value, text] of [[10, '10'], ['Hose', 'Hose']] as const) expect([6, 7].map((many) => textsAt(page(Array(many).fill(text).join(' ')), value).length)).toEqual([6, 0])
   })
   test('a word that is not sure says so in the value', () => {
     const [one, two] = placesOf(page('88213? 88213', '704,31'), [{ name: 'number', value: '88213' }, { name: 'total', value: 704.31 }])
@@ -142,6 +143,8 @@ describe('where a value stands', () => {
     const note = page('Pump 12 3?', 'Hose 3 3')
     expect(placesOf(note, [{ name: 'came', value: '3 [not sure: 3]' }])).toEqual([{ name: 'came', value: '3 [not sure: 3]', places: [[3]], isSure: false }])
     expect(textsAt(page('Order PO-88213?'), 'PO-88213 [not sure: PO-88213]')).toEqual(['PO-88213'])
+    // without that mark one digit stands anywhere, and no word is looked for
+    expect(placesOf(note, [{ name: 'came', value: '3' }, { name: 'number', value: 3 }])).toEqual([])
     // a person has looked at it since
     note.lines[0]![0]![2]! = { ...note.lines[0]![0]![2]!, text: '10', isSure: true, corrected: { was: '3', by: 'Adam Admin', at: '2026-12-28T09:00:00Z' } }
     expect(textsAt(note, '3 [not sure: 3]')).toEqual(['10'])
@@ -150,8 +153,13 @@ describe('where a value stands', () => {
     const given = [{ name: 'number', value: '88213' }, { name: 'came', value: 12 }]
     expect(placesOf(page('Invoice 4711', 'Pump 12'), given)).toEqual([])
     expect(placesOf(page('Order 88213', 'Pump 12'), given).map(({ name }) => name)).toEqual(['number', 'came'])
+    // three signs are still short, four are not
+    for (const [number, there] of [['471', ['came']], ['4712', []]] as const) expect(placesOf(page('Invoice 88', 'Pump 12'), [{ name: 'number', value: number }, given[1]!]).map(({ name }) => name)).toEqual([...there])
     // an action that has nothing but the short one
     expect(placesOf(page('Invoice 4711', 'Pump 12'), given.slice(1)).map(({ name }) => name)).toEqual(['came'])
+  })
+  test('a number that is a name is found in groups too, and an amount only as one is written', () => {
+    expect([textsAt(page('Account 37 04 0044'), '37040044'), textsAt(page('Account 37 04 0044'), 37040044)]).toEqual([['37 04 0044'], []])
   })
   test('a value that two steps have given stands there once, with the name of the first', () => {
     expect(placesOf(page('88213'), [{ name: 'Read › number', value: '88213' }, { name: 'Check › number', value: 88213 }]).map(({ name }) => name)).toEqual(['Read › number'])
