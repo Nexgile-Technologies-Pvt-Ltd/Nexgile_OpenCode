@@ -40,7 +40,7 @@
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page, Request } from '@playwright/test'
 import type { ApiTokenScope, CreateSpecProjectRequest, CreateSpecRequest, PlatformClient, Spec, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
 import { setFlag } from '../../support/admin.ts'
-import { expect, test as base, type FakeGithubHelpers, type TestOrg } from '../../support/fixtures.ts'
+import { expect, pageEnds, test as base, type FakeGithubHelpers, type TestOrg } from '../../support/fixtures.ts'
 import { ConsoleGuard } from '../../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../../support/load.ts'
 import { signedInRequestContext, signInAs } from '../../support/people.ts'
@@ -158,6 +158,7 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
       if (HAS_NEW_SCREENS) await setNewScreens(team, true)
       return team
     })
+    for (const person of opened) await pageEnds(person.page)
     for (const person of opened) await person.context.close().catch(() => {})
     for (const person of opened) person.consoleGuard.check()
   },
