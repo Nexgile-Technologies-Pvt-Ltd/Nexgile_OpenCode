@@ -64,6 +64,26 @@ function invoiceOf({ said, before }: Talk): string | undefined {
   return /\b(it|that|this|them|sie|die|diese|davon|daf\u00fcr)\b/i.test(last) ? all.at(-1) : undefined
 }
 
+/** Long enough to read along, and to press Stop in the middle. */
+const EVERYTHING = `This is what I can do for you.
+
+First, I look up an invoice. Write me its number, such as inv-1, and I say over which amount it is, whether it is open, paid or cancelled, and what was paid back of it until now. You see where I have read it, and you can open that place.
+
+Second, I read the rules for returns and refunds in the handbook. Ask me how long a customer has time to send something back, or what counts for a thing that came broken. I tell you what stands there, and in which part, so that you can read on by yourself.
+
+Third, I book a refund. I look first whether the invoice is paid and whether nothing was paid back before. A small amount I book at once, and for a large one I ask somebody who may decide it. You see here that I wait, and who was asked. When nobody agrees, nothing is booked.
+
+What I cannot do: change an invoice, write to a customer, or look into another system. For that, please ask a colleague.`
+const ALLES = `Das kann ich f\u00fcr Sie tun.
+
+Erstens sehe ich eine Rechnung nach. Schreiben Sie mir ihre Nummer, zum Beispiel inv-1, und ich sage, \u00fcber welchen Betrag sie ist, ob sie offen, bezahlt oder storniert ist und was davon bisher erstattet wurde. Sie sehen, wo ich es gelesen habe, und k\u00f6nnen diese Stelle \u00f6ffnen.
+
+Zweitens lese ich die Regeln f\u00fcr R\u00fcckgaben und Erstattungen im Handbuch. Fragen Sie mich, wie lange ein Kunde Zeit hat, etwas zur\u00fcckzuschicken, oder was f\u00fcr Ware gilt, die besch\u00e4digt ankam. Ich sage Ihnen, was dort steht und in welchem Teil.
+
+Drittens buche ich eine Erstattung. Vorher pr\u00fcfe ich, ob die Rechnung bezahlt ist und ob noch nichts erstattet wurde. Einen kleinen Betrag buche ich sofort, bei einem gro\u00dfen frage ich jemanden, der dar\u00fcber entscheiden darf. Stimmt niemand zu, wird nichts gebucht.
+
+Was ich nicht kann: eine Rechnung \u00e4ndern, einem Kunden schreiben oder in ein anderes System sehen. Fragen Sie daf\u00fcr bitte eine Kollegin oder einen Kollegen.`
+
 /** Looks up the invoice and the rules that a message asks for, says where each stands, and books a refund when the message wants one. */
 function playHelpDesk(talk: Talk, tools: { rules: string; invoice: string; small: string; large: string }): FakeTurn {
   const { said, answers } = talk
@@ -71,6 +91,7 @@ function playHelpDesk(talk: Talk, tools: { rules: string; invoice: string; small
   const isGerman = /[\u00e4\u00f6\u00fc\u00df]|\b(ist|der|die|das|und|wie|bitte|rechnung|ich)\b/i.test(last)
   const say = (english: string, german: string): FakeTurn => ({ content: isGerman ? german : english })
   const call = (name: string, values: Record<string, unknown>): FakeTurn => ({ toolCalls: [{ name, arguments: values }] })
+  if (/\b(everything|alles)\b/i.test(last)) return say(EVERYTHING, ALLES)
   const invoiceId = invoiceOf(talk)
   const wantsMoney = invoiceId !== undefined && /refund|pay[^.?!]* back|money back|erstatt|zur\u00fcckzahl|zahl[^.?!]* zur\u00fcck|geld zur\u00fcck/i.test(last)
   const wantsRules = !wantsMoney && /how long|\brules?\b|\breturn|\bdays\b|regel|frist|r\u00fcckgabe|zur\u00fcckgeb|wie lange/i.test(last)
@@ -134,7 +155,9 @@ export const playMadeUpAgents: FakeResponder = (body) => {
     const place = messages.findLastIndex(({ role }) => role === 'user')
     const texts = (role: string, from: readonly Message[]) => from.filter((message) => message.role === role).map(messageText).filter((text) => text !== '')
     // the Runtime writes behind each message when it was sent
-    return playHelpDesk({ said: texts('user', messages).map((text) => text.replace(/\n+\[Sent on [^\]]*\]\s*$/, '')), before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { rules, invoice, small, large })
+    const turn = playHelpDesk({ said: texts('user', messages).map((text) => text.replace(/\n+\[Sent on [^\]]*\]\s*$/, '')), before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { rules, invoice, small, large })
+    // somebody reads along
+    return { ...turn, ...(turn.content !== undefined && { everyMs: 40 }) }
   }
   const listInvoices = tool('list-invoices')
   if (listInvoices) {

@@ -326,6 +326,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'conversations.end': { who: 'own', status: 204, request: ownTalk('/end') },
   'conversations.messages': { who: 'own', status: 200, request: ownTalk('/messages?limit=5') },
   'conversations.send': { who: 'own', onlyFor: ['operator'], status: 201, request: ownTalk('/messages', { text: 'And INV-2?' }) },
+  // as a list it ends by itself; how it stays open is tested in conversations-live.integration.ts
+  'conversations.events': { who: 'own', status: 200, request: ownTalk('/events?as=list') },
+  'conversations.stop': { who: 'own', status: 200, request: ownTalk('/stop', {}) },
   'conversations.again': { who: 'own', onlyFor: ['operator'], status: 200, request: ownTalk('/again') },
   'conversations.export': { who: 'own', status: 200, request: ownTalk('/export?format=markdown&language=de') },
   'conversations.all': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/all-conversations?limit=2') },

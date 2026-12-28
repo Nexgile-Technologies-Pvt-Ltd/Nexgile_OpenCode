@@ -1,7 +1,8 @@
-/** Conversations of people with the agents of an area (CHT-1): how the parts of the program take part in them. docs/agents/conversations.md is the page. */
+/** Conversations of people with the agents of an area (CHT-1, CHT-2): how the parts of the program take part in them. docs/agents/conversations.md is the page. */
+import { pause } from '@nexgile/agent-runtime/clock'
 import type { Talks } from '@nexgile/agent-runtime/channels'
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
-import { Conversations, type ConversationsOptions, talksOf } from '@nexgile/agent-runtime/conversations'
+import { Conversations, type ConversationsOptions, LiveTalks, talksOf } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { headersPassedOn } from './connectors-part.ts'
@@ -9,12 +10,28 @@ import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { StartLine } from './starts-part.ts'
+import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import { errorWords, type Log } from './log.ts'
+import type { Part } from './parts.ts'
 import { type Going, letGoOn } from './runs/go-on.ts'
 import type { Runtime } from './runtime.ts'
 import { CONVERSATION_DAYS, type Settings } from './settings.ts'
 
+export interface LiveBase {
+  settings: Pick<Settings, 'database' | 'encryptionKeys'>
+  areaSettings: AreaSettingsNow
+  store: Store
+  content: ContentChecks
+  log: Log
+}
+
+/** What brings the answers to the windows of people while they are written. It begins to work with the part below. */
+export const createLiveTalks = ({ settings, areaSettings, store, content, log }: LiveBase): LiveTalks =>
+  new LiveTalks({ store, content, keys: settings.encryptionKeys, databaseUrl: settings.database.url, shownToPeople: (area) => areaSettings.of(area, 'content').shownToPeople, onProblem: (error) => log.warn('conversation_not_followed', errorWords(error)) })
+
 export interface ConversationsBase {
   settings: Pick<Settings, 'areas' | 'development' | 'encryptionKeys'>
+  areaSettings: AreaSettingsNow
   store: Store
   releases: ConversationsOptions['releases']
   content: ContentChecks
@@ -23,17 +40,19 @@ export interface ConversationsBase {
   line: StartLine
   clock: Clock
   files: FileDesk
+  live: LiveTalks
+  log: Log
   /** There as soon as somebody asks for an answer once more. */
   runtime(): Runtime
 }
 
-export function createConversations({ settings, store, releases, content, engine, workflows, line, clock, files, runtime }: ConversationsBase): Conversations {
+export function createConversations({ settings, areaSettings, store, releases, content, engine, workflows, line, clock, files, live, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
-  return new Conversations({
+  const conversations = new Conversations({
     store, releases, content, keys: settings.encryptionKeys, clock, engine, files, ...line,
     passesOn: headersPassedOn(settings),
     // an area that was closed keeps what it has until its time is over
-    settingsOf: (id) => ({ releaseDays: areas.get(id)?.conversations.releaseDays ?? CONVERSATION_DAYS, recordDays: areas.get(id)?.recordDays ?? null }),
+    settingsOf: (id) => ({ releaseDays: areas.get(id)?.conversations.releaseDays ?? CONVERSATION_DAYS, recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
     cancel: (run) => workflows.cancel(run),
     async goOn(area, runId, { person, reason }) {
       const { kind } = await letGoOn(runtime(), area, { runId, by: person, reason })
@@ -41,6 +60,48 @@ export function createConversations({ settings, store, releases, content, engine
     },
     isTest: settings.development !== null,
   })
+  return { conversations, part: conversationsPart(settings.areas.filter(({ id }) => hasFeature(settings, id, 'chat')).map(({ id }) => id), conversations, live, clock, log) }
+}
+
+/** How often the runs of answers are looked for that somebody has stopped and that nobody ends, because their program is gone. */
+const LOOK_MS = 10_000
+/** And how often the events of old answers are deleted: every so many of these looks. */
+const FOLD_EVERY = 6
+
+/** `areas`: those in which people talk with agents. Without one, nothing of this works at all. */
+function conversationsPart(areas: readonly string[], conversations: Conversations, live: LiveTalks, clock: Clock, log: Log): Part {
+  const stopped = new AbortController()
+  const { signal } = stopped
+  let work = Promise.resolve()
+
+  const run = async (): Promise<void> => {
+    for (let round = 1; !signal.aborted; round++) {
+      for (const area of areas) {
+        try {
+          await conversations.endStopped(area)
+          if (round % FOLD_EVERY === 0) while (!signal.aborted && (await conversations.foldEvents(area)) > 0);
+        } catch (error) {
+          log.warn('conversations_not_looked_at', { area, ...errorWords(error) })
+        }
+      }
+      await pause(clock, LOOK_MS, signal).catch(() => {})
+    }
+  }
+
+  return {
+    name: 'conversations',
+    async start() {
+      if (areas.length === 0) return
+      live.start()
+      work = run()
+    },
+    async stop() {
+      stopped.abort()
+      // they go on at another program, and at this one while it still answers: the program ends `live` itself, when everything else is done
+      live.handOver()
+      await work
+    },
+  }
 }
 
 const WENT: Record<Going['kind'], Awaited<ReturnType<ConversationsOptions['goOn']>>> = {

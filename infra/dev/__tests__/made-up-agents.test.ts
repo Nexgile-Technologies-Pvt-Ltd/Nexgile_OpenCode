@@ -84,11 +84,20 @@ describe('the help desk', () => {
   const read = (value: unknown, source = 1) => `${data(value)}\nThis answer is [source ${source}].`
   const RULES = read([{ title: 'Returns', text: '## How long\n\nA lamp can be returned within 30 days.' }], 2)
   /** What was said before, the message, and what the tools have answered to it. */
-  const talk = (before: string[], message: string, ...answers: string[]) =>
-    playMadeUpAgents({
+  const talk = (before: string[], message: string, ...answers: string[]) => {
+    const { everyMs, ...turn } = playMadeUpAgents({
       messages: [...before.map((content, n) => ({ role: n % 2 === 0 ? 'user' : 'assistant', content })), { role: 'user', content: `${message}\n\n[Sent on Monday, 28 December 2026 at 04:43, Europe/Berlin]` }, ...answers.map((content) => ({ role: 'tool', content }))], tools: offered,
-    })
+    })!
+    // the person reads its words as they come
+    expect(everyMs).toBe(turn.content === undefined ? undefined : 40)
+    return turn
+  }
   const look = (invoiceId: string) => ({ toolCalls: [{ name: 'get-invoice', arguments: { invoiceId } }] })
+
+  test('has something long to say, which somebody can stop', () => {
+    expect(talk([], 'Tell me everything').content!.split(' ').length).toBeGreaterThan(180)
+    expect(talk([], 'Sag mir bitte alles').content).toStartWith('Das kann ich f\u00fcr Sie tun.')
+  })
 
   test('looks up the invoice and the rules, and says where each stands', () => {
     const ask = 'Is inv-1001 paid, and how long can the lamp go back?'

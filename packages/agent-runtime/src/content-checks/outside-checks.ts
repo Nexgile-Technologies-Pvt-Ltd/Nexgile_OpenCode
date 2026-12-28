@@ -33,6 +33,8 @@ export interface OutsideCheck {
   isFor?(areaId: string, place: ContentPlace): boolean
   /** It looks for what the area has written itself, so it is asked about the answer of an agent too. */
   readonly isOwn?: boolean
+  /** Its answer refuses and hides nothing here, whatever the text is, also when it cannot be reached: it only marks. Without it: it may. */
+  onlyMarks?(areaId: string, place: ContentPlace): boolean
   readonly timeoutMs: number
   /** Asked again after a restart, so it must not change anything. An error counts as "could not be reached". */
   check(request: OutsideCheckRequest): Promise<OutsideCheckAnswer>

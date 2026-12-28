@@ -3191,6 +3191,7 @@ export interface ApiRoutes {
       }>
       hasEarlier: boolean
       hasLater: boolean
+      events: number
     }
   }
   /** Sends the next message, and answers before the agent does. While an earlier one is still being answered, it waits. With the header Idempotency-Key, the same request can be sent again and is one message. */
@@ -3209,6 +3210,117 @@ export interface ApiRoutes {
       turn: number
       run: string
       isNew: boolean
+    }
+  }
+  /** What happens in a conversation, while it happens: the words of an answer as the model writes them, its tools, its sources, and its end. */
+  'conversations.events': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: {
+      after?: number
+      as?: "stream" | "list"
+    }
+    body: undefined
+    answer: {
+      events: Array<{
+        type: "turn.began"
+        number: number
+        turn: number
+      } | {
+        type: "text"
+        number: number
+        turn: number
+        from: number
+        text: string
+      } | {
+        type: "source"
+        number: number
+        turn: number
+        source: {
+          number: number
+          title: string
+          tool: string
+          receipt: string
+          document: {
+            page: string
+            address: string
+            version: string
+            changedAt: string | null
+          } | null
+        }
+      } | {
+        type: "tool.began"
+        number: number
+        turn: number
+        call: string
+        tool: {
+          kind: "read" | "action"
+          id: string
+        }
+        title: string
+      } | {
+        type: "tool.ended"
+        number: number
+        turn: number
+        call: string
+        tool: {
+          kind: "read" | "action"
+          id: string
+        }
+        title: string
+        state: "done" | "not_done" | "unknown"
+        id: string | null
+      } | {
+        type: "approval"
+        number: number
+        turn: number
+        call: string
+        tool: {
+          kind: "read" | "action"
+          id: string
+        }
+        title: string
+        id: string
+        state: "open" | "over"
+      } | {
+        type: "turn.ended"
+        number: number
+        turn: number
+        state: "answered" | "stopped"
+      } | {
+        type: "turn.failed"
+        number: number
+        turn: number
+        problem: {
+          code: string
+          message: string
+        }
+        canTryAgain: boolean
+      } | {
+        type: "state"
+        turn: number
+        state: "in_line" | "works" | "waits" | "held"
+      } | {
+        type: "again"
+        number: number
+      }>
+      last: number
+    }
+  }
+  /** Stops the answers that are on their way or wait in the line. What was shown of them stays. An action that has begun in another system comes to its end. */
+  'conversations.stop': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: undefined
+    body: {
+      turn?: number
+    }
+    answer: {
+      turns: Array<number>
     }
   }
   /** Lets the last message be answered once more, when its answer has failed. What was done before is not done again. */
@@ -3540,6 +3652,7 @@ export interface ApiRoutes {
       }>
       hasEarlier: boolean
       hasLater: boolean
+      events: number
     }
   }
   /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
@@ -6532,6 +6645,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'conversations.end': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/end', roles: null },
   'conversations.messages': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/messages', roles: null },
   'conversations.send': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/messages', roles: null },
+  'conversations.events': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/events', roles: null },
+  'conversations.stop': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/stop', roles: null },
   'conversations.again': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/again', roles: null },
   'conversations.export': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/export', roles: null },
   'conversations.all': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations', roles: ['operator', 'auditor'] },

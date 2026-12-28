@@ -72,10 +72,12 @@ export interface ToolStepInput {
   keepsOutput?: boolean
   /** When the time of the run is over: a person is not waited for any longer. */
   until?: Date | null
+  /** Hears when the call begins to wait for the approval of a person, and when it no longer does. */
+  onApproval?(id: string, state: 'open' | 'over'): Promise<void>
 }
 
 export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
-  const { ctx, request, until = null } = input
+  const { ctx, request, until = null, onApproval } = input
   const key = request.requestKey
   let asked = request
   let ms = 0
@@ -111,7 +113,9 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
     last = waitsFor
     // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow.
     // Another step of the run may wait for the same approval
+    if (saved.kind === 'waiting') await onApproval?.(saved.approvalId, 'open')
     const decided = await ctx.waitFor(waitsFor, { ...(until && { until }), ...(saved.kind === 'waiting' && { as: key }) })
+    if (saved.kind === 'waiting') await onApproval?.(saved.approvalId, 'over')
     if (decided.kind === 'deadline') return { kind: 'told', text: 'The time of the run was over before a person decided. Nothing happened.', isError: true, receipt: null, ms }
     if (saved.kind === 'waiting') asked = { ...request, approvalId: saved.approvalId }
   }

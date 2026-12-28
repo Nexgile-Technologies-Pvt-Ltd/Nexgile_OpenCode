@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { withChats } from '@nexgile/agent-spec/chats'
 import { readPackage } from '@nexgile/agent-spec/files'
-import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
+import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, type MeaningFinder, storedHiddenValues } from '../../content-checks/index.ts'
 import type { ModelClient } from '../../contracts/index.ts'
 import { type FileRules, Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { cancelRun } from '../../interpreter/index.ts'
@@ -28,6 +28,13 @@ export interface TalkProgram {
   keeper: StartKeeper
 }
 
+/** In the place of the small model: the only name that it knows is Rosa Winter's. */
+const ROSA: MeaningFinder = {
+  find: async (texts) => texts.map((text) => [...text.matchAll(/Rosa Winter/g)].map(({ index }) => ({ kind: 'name', start: index, end: index + 11 }))),
+  whyNot: async () => null,
+  close: async () => {},
+}
+
 export interface MoreOfMessage {
   key?: string
   person?: typeof MIA
@@ -39,7 +46,7 @@ export interface MoreOfMessage {
 export class TalkWorld {
   /** What the connections of the area pass on from the headers of a message. */
   passesOn: string[] = []
-  policy: ContentPolicy = DEFAULT_CONTENT_POLICY
+  private rules: ContentPolicy = DEFAULT_CONTENT_POLICY
   releaseDays = 30
   recordDays: number | null = null
   /** Null: the area takes no files. */
@@ -53,9 +60,11 @@ export class TalkWorld {
   private readonly stopped = new AbortController()
 
   private constructor(readonly w: RunsWorld) {
-    const content = createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: KEYS }), policyOf: () => this.policy })
+    w.outside.shownToPeople = this.rules.shownToPeople
+    const content = createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: KEYS }), policyOf: () => this.policy, meanings: ROSA })
     w.outside.content = content.check
     w.outside.reveal = content.reveal
+    w.outside.settledTo = content.settledTo!
     w.outside.gateway = { act: (...args) => this.gateway.act(...args) }
     this.files = new Files({ store: w.t.store, keys: KEYS, clock: w.clock, rulesOf: () => this.fileRules ?? USUAL_FILE_RULES, onError: (error) => void w.warnings.push(String(error)) })
     this.program = this.newProgram({ content })
@@ -77,7 +86,7 @@ export class TalkWorld {
       cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run), startSchedules: () => Promise.resolve(), pauseMs: 100,
     })
     const talks = new Conversations({
-      store, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args) }, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays }), passesOn: () => this.passesOn,
+      store, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args) }, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, shownToPeople: this.policy.shownToPeople }), passesOn: () => this.passesOn,
       files: { isOn: () => this.fileRules !== null, whenAllLookedAt: (...args) => this.files.whenAllLookedAt(...args) },
       onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run),
       goOn: async (_area, runId, { person, reason }) => {
@@ -88,6 +97,16 @@ export class TalkWorld {
       ...more,
     })
     return { talks, keeper }
+  }
+
+  /** The rules of the area for what may be read where. */
+  get policy(): ContentPolicy {
+    return this.rules
+  }
+
+  set policy(rules: ContentPolicy) {
+    this.rules = rules
+    this.w.outside.shownToPeople = rules.shownToPeople
   }
 
   get talks(): Conversations {

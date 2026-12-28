@@ -438,7 +438,7 @@ describe('without an answer', () => {
     await t.w.cancel(first.runId)
     expect((await t.answerNow(first)).state).toBe('stopped')
     expect(textOf(await t.answer(second))).toBe('Now I can.')
-    expect(heard(model.requests[0]!.messages as never)[1]).toBe('assistant: [There was no answer to this message.]')
+    expect(heard(model.requests[0]!.messages as never)[1]).toBe('assistant: [This answer was stopped here. What you had begun to do for it may have happened.]')
   })
 })
 

@@ -359,7 +359,9 @@ Many proxies have limits that are too low until somebody raises them:
 | --- | --- | --- |
 | A large request | 50 MB: a file in an answer to a question. A [release](releases.md) has 36 MB at most | `client_max_body_size 50m;` Without it, nginx takes 1 MB |
 | An answer that takes its time | 100 seconds: an undo asks the business system first, and then waits for it | `proxy_read_timeout 100s;` Without it, nginx waits 60 seconds |
+| An answer that stays open and comes in pieces: a [conversation](conversations.md#the-stream-of-events) while the agent writes | 10 minutes, with something every 15 seconds | Nothing: the Runtime sends `X-Accel-Buffering: no`, and nginx then passes each piece on. A proxy of another kind may need a setting that turns buffering off for `text/event-stream` |
 
+- **A proxy that does not let pieces through** still works: the Console notices, and asks once a second. Only the words then come in larger steps.
 - **A connection that the proxy keeps for the next request** may stand still for 100 seconds at most. The Runtime closes it after 120. A proxy that keeps it for longer now and then sends a request into a connection that is just being closed, and answers 502. That fits nginx, Traefik and the load balancer of Amazon as they are.
 - **In Kubernetes** these are annotations of the ingress: [the example](install.md#7-write-the-choices-for-the-cluster) has them.
 - **A file is the whole body of its request**, and no part of a form. A firewall for web applications that has one limit for bodies and a higher one for files in forms counts it as a body.

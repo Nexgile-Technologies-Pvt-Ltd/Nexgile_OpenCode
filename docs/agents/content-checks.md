@@ -185,6 +185,28 @@ Ids, names of tools and what a vendor wants back unchanged are not touched. When
 What was found stands in the record as `content.checked`, once until something new is found. The messages that the
 step gives back hold the values; what the model wrote, and with it the output of the step, holds the signs.
 
+## Text that is still being written
+
+A person who talks with an agent [reads the answer while the model writes it](conversations.md#while-the-answer-is-written). What the area hides must
+not be shown and taken back a moment later, so the end of the text waits until nothing can begin in it any more
+(`packages/agent-runtime/src/content-checks/settled.ts`):
+
+| The model has written | The person reads |
+| --- | --- |
+| `Pay to DE89 37` | `Pay to` |
+| `Pay to DE89 3704 0044 0532 0130 00 today` | `Pay to [iban 1 kfzqt]` |
+| `Order 4711 has` | `Order 4711` |
+
+- **Every rule of the area counts,** its own words and patterns too, and every shape of the table above that it hides from people. The last word
+  always waits.
+- **Names, addresses and other kinds that have no shape,** and a rule for a topic, need the whole answer. In an area that hides one of these from
+  people, or looks for a topic in what goes out, the answer appears when it is whole.
+- **An own pattern** can wait for as long as it could still fit, so one that begins with `.*` holds everything back until the end.
+- **The whole answer is looked at once more** when it is there, and this one stays. What was shown before is its beginning.
+
+A test cuts made-up values of every kind at every place, and looks at each piece that was shown. In 5,000 answers with a value that a rule hides,
+none was ever seen.
+
 ## Marks for hidden orders
 
 A mark raises the need for an approval: the next action of the run that changes something waits for a person, also where

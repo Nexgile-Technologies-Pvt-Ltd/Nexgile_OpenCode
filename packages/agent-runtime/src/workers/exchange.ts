@@ -18,9 +18,9 @@ import { openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPla
 import {
   addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, callOfQuestion, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, getConnection,
   giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listOffered, listOpenCalls, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, type OpenCall, putInputOfCall, returnCall, runToTell, secretsOfCall, type Store, takeCallBack,
-  takeUnanswered, tellAllWorkers, tellWorkers, touchWorker, type NewCall, type Ticket, type Unanswered, type WaitingCall, withdrawCall, workerKeyHolds, type WorkerRow,
+  takeUnanswered, tellAllWorkers, tellWorkers, touchWorker, type NewCall, type Ticket, type Unanswered, type WaitingCall, withdrawCall, workerKeyHolds, type WorkerRow, WORKERS_CHANNEL,
 } from '../store/index.ts'
-import { Bell } from './bell.ts'
+import { Bell } from '../store/bell.ts'
 import { inputFits, misfit, offers, outputFits } from './fits.ts'
 import { secretsOf, systemOf, workerSecretName } from './settings.ts'
 
@@ -199,7 +199,7 @@ export class WorkerExchange {
     times: Partial<WorkerTimes> = {},
   ) {
     this.times = { ...WORKER_TIMES, ...times }
-    this.bell = new Bell({ databaseUrl: deps.databaseUrl, lookEveryMs: this.times.lookMs, heard: (message) => this.heard(message), look: () => this.look() })
+    this.bell = new Bell({ databaseUrl: deps.databaseUrl, name: 'agent-workers', channel: WORKERS_CHANNEL, lookEveryMs: this.times.lookMs, heard: (message) => this.heard(message), look: () => this.look() })
   }
 
   start(): void {

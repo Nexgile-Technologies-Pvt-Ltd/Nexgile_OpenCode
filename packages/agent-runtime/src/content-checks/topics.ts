@@ -41,7 +41,7 @@ function partsOf(texts: readonly string[]): string[] {
 
 export interface TopicCheckOptions {
   models: Pick<ModelClient, 'call'>
-  policyOf(areaId: string): Pick<ContentPolicy, 'topics'>
+  policyOf(areaId: string): Pick<ContentPolicy, 'topics' | 'outsideCheckFails'>
   timeoutMs?: number
 }
 
@@ -66,6 +66,7 @@ export function topicCheck({ models, policyOf, timeoutMs = 60_000 }: TopicCheckO
     timeoutMs,
     isOwn: true,
     isFor: (areaId, place) => policyOf(areaId).topics.some(({ places }) => places.includes(place)),
+    onlyMarks: (areaId, place) => policyOf(areaId).outsideCheckFails !== 'refuse' && !policyOf(areaId).topics.some(({ places, then }) => places.includes(place) && then === 'refuse'),
     async check({ areaId, place, texts, signal }): Promise<OutsideCheckAnswer> {
       const topics = policyOf(areaId).topics.filter(({ places }) => places.includes(place))
       const parts = partsOf(texts)

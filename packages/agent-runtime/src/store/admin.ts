@@ -188,6 +188,12 @@ export async function findSignIn(tx: AdminTx, tokenHash: string, now: Date): Pro
 }
 
 /** Notes that a session was used; or, with `checked`, what the sign-in service said when it was asked again. */
+/** Which of these sessions are not over. That a page stays open is no use of a session, so nothing is written down. */
+export async function openSignIns(tx: AdminTx, ids: readonly string[], now: Date): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`select id from sign_ins where id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) and ended_at is null and ends_at > ${now}`
+  return rows.map(({ id }) => id)
+}
+
 export async function touchSignIn(tx: AdminTx, signInId: string, seen: { at: Date; checked?: { groups: readonly string[]; refreshToken: Uint8Array | null } }): Promise<boolean> {
   const sql = sqlOf(tx)
   if (!seen.checked) await sql`update people set last_seen_at = ${seen.at} from sign_ins s where s.id = ${signInId} and people.id = s.person_id and people.last_seen_at < ${seen.at}`

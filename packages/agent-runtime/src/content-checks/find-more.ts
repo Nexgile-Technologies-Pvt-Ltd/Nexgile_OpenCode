@@ -172,6 +172,16 @@ function* findPlaces(text: string, beside: Beside, out: Found): Generator<void, 
 /** The kinds of this file and of `numbers.ts`. */
 export const MORE_SHAPES = ['tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'ip_address', 'mac_address', 'location', 'bank_code', 'birth_date'] as const satisfies readonly ContentShape[]
 
+/** What each kind looks like. Where a word beside it has to say what it is, that is left out here. */
+export const MORE_PATTERNS: ReadonlyArray<{ kind: ContentShape; pattern: RegExp }> = [
+  ...NUMBER_SHAPES.map(({ kind, pattern }) => ({ kind, pattern })),
+  { kind: 'passport', pattern: MACHINE_READABLE },
+  ...[BIRTH_DATE, BIRTH_DATE_CHINESE, IN_BRACKETS, ANY_DATE].map((pattern) => ({ kind: 'birth_date' as const, pattern })),
+  ...[IPV4, IPV6].map((pattern) => ({ kind: 'ip_address' as const, pattern })),
+  { kind: 'mac_address', pattern: MAC },
+  ...[DEGREES, DEGREES_MINUTES, PLUS_CODE, THREE_WORDS, IN_LINK, ONE_DEGREE].map((pattern) => ({ kind: 'location' as const, pattern })),
+]
+
 /** Whether these words, such as the name of a field, say what a weak shape beside them is. */
 export const besideWords = (words: string): boolean => [BORN_HEAD, PLACE_WORDS, ONE_WORDS, IP_FIELD, ...NUMBER_SHAPES.map((one) => one.words)].some((one) => words.search(one) !== -1)
 

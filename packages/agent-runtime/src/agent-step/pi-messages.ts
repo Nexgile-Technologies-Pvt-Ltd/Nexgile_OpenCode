@@ -27,7 +27,7 @@ const NO_USAGE = {
 }
 
 export type Answer = Extract<ModelMessage, { role: 'assistant' }>
-export type AnswerEnd = Extract<ModelAnswer, { kind: 'answer' }>['ended']
+export type AnswerEnd = Exclude<Extract<ModelAnswer, { kind: 'answer' }>['ended'], 'enough'>
 
 export function answerStream(answer: Answer, ended: AnswerEnd): AssistantMessageEventStream {
   const reason = ended === 'finished' ? 'stop' : ended === 'tool_calls' ? 'toolUse' : 'length'
