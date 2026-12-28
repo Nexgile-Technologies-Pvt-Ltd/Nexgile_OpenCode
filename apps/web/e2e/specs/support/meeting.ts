@@ -58,10 +58,10 @@ export async function meetingShop(team: SpecsTeam, people: Record<string, 'edito
 }
 
 /** A file of the project whose text is there. */
-export async function uploadFile({ team, params }: Pick<MeetingShop, 'team' | 'params'>, name: string, bytes: Uint8Array, contentType: string, isRead = true): Promise<string> {
+export async function uploadFile({ team, params }: Pick<MeetingShop, 'team' | 'params'>, name: string, bytes: Uint8Array, contentType: string, { isRead = true, folderId }: { isRead?: boolean; folderId?: string } = {}): Promise<string> {
   const client = clientOf(team)
   const file = { name, contentType, sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }
-  const made = (await client.call('specs.knowledge.project.upload', { params, body: { files: [file] } }, { idempotencyKey: randomUUID() })).uploads[0]!
+  const made = (await client.call('specs.knowledge.project.upload', { params, body: { files: [file], ...(folderId && { folderId }) } }, { idempotencyKey: randomUUID() })).uploads[0]!
   const put = await fetch(made.url, { method: 'PUT', headers: made.headers, body: Buffer.from(bytes) })
   expect(put.ok, `the PUT answered ${put.status}`).toBe(true)
   await client.call('objects.complete', { params: { orgId: team.orgId, objectId: made.objectId } })
@@ -82,7 +82,7 @@ export function silence(seconds: number): Uint8Array {
 /** The recording behind a transcript, as an organisation keeps it that keeps recordings: without the models that write one down. */
 export async function keepRecording(shop: Pick<MeetingShop, 'team' | 'params'>, fileId: string, seconds: number): Promise<void> {
   const audio = silence(seconds)
-  const holder = await uploadFile(shop, 'sound.txt', audio, 'text/plain', false)
+  const holder = await uploadFile(shop, 'sound.txt', audio, 'text/plain', { isRead: false })
   await systemSql([
     `insert into knowledge_recordings (org_id, file_id, version, content_type, size_bytes, agreed_by, seconds, done_seconds, finished_at, object_id)
      select f.org_id, f.id, f.current_version, 'audio/mpeg', ${audio.byteLength}, f.created_by, ${seconds}, ${seconds}, now(), (select object_id from knowledge_versions where file_id = ${literal(holder)} and object_id is not null limit 1)
