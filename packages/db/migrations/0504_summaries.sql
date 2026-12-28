@@ -8,7 +8,7 @@
 --   right_sha256: the text that a person said is right; the page is a draft while its text is another one.
 --
 -- Tenant convention: org_id, row-level security enabled and forced, the org_isolation, platform_roles, backup_read, area_limit and
--- private_area policies, indexes starting with org_id. People become null. Expand only: one new table.
+-- private_area policies, indexes starting with org_id. A guest who was given the page (guest_read) is told that it is a draft. People become null. Expand only: one new table.
 create table spec_summaries (
   org_id uuid not null,
   document_id uuid not null,
@@ -48,3 +48,5 @@ create policy area_limit on spec_summaries as restrictive for select to nexgile_
   using ((select public.area_open()) or not (project_id = any ((select array(select public.area_projects()))::uuid[])) or document_id in (select public.area_documents()));
 create policy private_area on spec_summaries as restrictive for select to nexgile_app
   using ((select public.private_areas_open()) or project_id not in (select public.private_areas_shut()));
+create policy guest_read on spec_summaries for select
+  using (nullif(current_setting('app.guest_org_id', true), '') is not null and document_id in (select d.document_id from public.guest_documents() d));

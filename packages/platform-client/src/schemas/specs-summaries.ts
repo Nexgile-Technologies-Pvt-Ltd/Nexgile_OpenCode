@@ -10,7 +10,7 @@
  * what it sums up, from which sources it was made, and whether a person said that it is right. The agent of a chat makes one
  * (`propose_summary`) for a person who may add documents to the project, and changes it with suggestions only.
  *
- * - Read: `specs.document.read` on the summary. `right` and `later`: `specs.document.edit` on it.
+ * - Read: `specs.document.read` on the summary, also through a share of it, a guest's too: they are not told what it was made from. `right` and `later`: `specs.document.edit` on it.
  * - It is a draft until a person says that it is right, and again as soon as its text is another one.
  * - A source is changed when its text (a document) or its state (an item, a theme, a phase, a release, an open point) is another one than when the summary was made or
  *   last brought up to date. One that the reader may not open has no name, and nothing is said about what changed in it.
@@ -91,6 +91,8 @@ export const SummaryDetail = z.strictObject({
 export type SummaryDetail = z.infer<typeof SummaryDetail>
 
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
+const READ = { auth: 'session_or_token', scopes: ['specs:read'], scope: 'org' } as const
+/** Only a person says that a summary is right. */
 const PERSON = { auth: 'session', scope: 'org' } as const
 const ONE = '/api/v1/orgs/:orgId/documents/:documentId/summary'
 
@@ -105,11 +107,10 @@ export const SPECS_SUMMARY_ROUTES = {
       /** Whether one can be made here: the kill switch is on, and the caller may add documents. */
       mayMake: z.boolean(),
     }),
-    auth: 'session',
-    scope: 'org',
+    ...READ,
   }),
   // null for a document that is no summary
-  'specs.summaries.get': defineRoute({ id: 'specs.summaries.get', method: 'GET', path: ONE, params: DocumentParams, response: z.strictObject({ summary: SummaryDetail.nullable() }), ...PERSON }),
+  'specs.summaries.get': defineRoute({ id: 'specs.summaries.get', method: 'GET', path: ONE, params: DocumentParams, response: z.strictObject({ summary: SummaryDetail.nullable() }), ...READ }),
   'specs.summaries.right': defineRoute({
     id: 'specs.summaries.right',
     method: 'POST',

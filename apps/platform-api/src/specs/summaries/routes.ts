@@ -12,7 +12,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { allowedSpecsActions, documentActionsOf, findLiveProject } from '../authz.ts'
-import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
+import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { putOffChanges, saySummaryRight, SUMMARIES_FLAG } from './service.ts'
 import { detailOf, findSummary, summariesOf, type SummaryRow } from './store.ts'
 
@@ -27,8 +27,11 @@ export function summaryHandlers(deps: AppDeps): Handlers<typeof SPECS_SUMMARY_RO
   const answer = async (ctx: RequestContext, tx: OrgTx, { documentId, projectId }: Pick<SummaryRow, 'documentId' | 'projectId'>) => {
     traceProject(ctx, projectId)
     const access = await documentActionsOf(tx, ctx.principal, documentId)
+    const project = await findLiveProject(tx, projectId)
+    const { role, guest, areas } = project ? await allowedSpecsActions(tx, { userId: userOf(ctx) }, project) : { role: null, guest: undefined, areas: undefined }
     const seesFeedback = (await feedbackActionsOn(tx, userOf(ctx), projectId))?.has('feedback.read') ?? false
-    return detailOf(tx, documentId, { seesFeedback, mayChange: isOn(tx.orgId) && (access?.actions.has('specs.document.edit') ?? false) })
+    // the page alone was shared with somebody: what it was made from is the project's
+    return detailOf(tx, documentId, { sees: role === null || guest ? 'page' : areas ? 'parts' : 'project', seesFeedback, mayChange: isOn(tx.orgId) && (access?.actions.has('specs.document.edit') ?? false) })
   }
 
   return {
@@ -46,7 +49,7 @@ export function summaryHandlers(deps: AppDeps): Handlers<typeof SPECS_SUMMARY_RO
     },
 
     'specs.summaries.get': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource, guests: true },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {

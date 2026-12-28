@@ -167,15 +167,15 @@ export const idsByKind = (sources: ReadonlyArray<Pick<StoredSource, 'kind' | 'id
   return ids
 }
 
-export async function detailOf(tx: OrgTx, documentId: string, reader: { mayChange: boolean; seesFeedback: boolean }): Promise<SummaryDetail> {
+export async function detailOf(tx: OrgTx, documentId: string, reader: { mayChange: boolean; sees: 'project' | 'parts' | 'page'; seesFeedback: boolean }): Promise<SummaryDetail> {
   const row = await findSummary(tx, documentId)
   if (!row) throw new ApiError('not_found')
   // a theme is for who reads feedback; somebody who sees parts of the project is not told whether the rest is there
-  const isClosed = (s: StoredSource) => (s.kind === 'theme' && !reader.seesFeedback) || tx.areasOf !== undefined
-  const now = await sourcesNow(tx, row.projectId, idsByKind(row.sources.filter((s) => reader.seesFeedback || s.kind !== 'theme')))
+  const isShut = (s: StoredSource) => reader.sees === 'page' || (s.kind === 'theme' && !reader.seesFeedback)
+  const now = await sourcesNow(tx, row.projectId, idsByKind(row.sources.filter((s) => !isShut(s))))
   const sources = row.sources.map((s): SummarySource => {
     const found = now.get(s.id)
-    if (!found) return { kind: s.kind, id: s.id, name: null, key: null, document: null, state: isClosed(s) ? 'closed' : 'gone' }
+    if (!found) return { kind: s.kind, id: s.id, name: null, key: null, document: null, state: isShut(s) || reader.sees === 'parts' ? 'closed' : 'gone' }
     return { kind: s.kind, id: s.id, name: cut(found.title, 1000), key: found.key, document: found.document, state: found.stamp === s.stamp ? 'same' : 'changed' }
   })
   return {

@@ -49,6 +49,7 @@ const FOR_GUESTS: Record<string, string> = {
   'specs.comments.reopen': 'their own thread',
   'specs.comments.setKind': 'their own thread',
   'specs.comments.markRead': 'what they have read, for themselves alone',
+  'specs.summaries.get': 'whether one of their documents is a one-page summary, and still a draft (PGE-7); never what it was made from',
   'specs.drawings.ofDocument': 'the clickable designs and slides of one of their documents, as people kept them (KNW-5)',
   'specs.drawings.get': 'one of them, without what members say about it',
   'specs.drawings.html': 'the page of one of its kept versions',
