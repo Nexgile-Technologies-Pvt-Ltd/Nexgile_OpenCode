@@ -610,6 +610,11 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
 | `GET /spec-projects/:projectId/skill-proposals?state=waits\|decided&cursor` | `specs.skillProposals.list` (LRN-4) | `specs.document.read` |
 | `GET /spec-projects/:projectId/skill-proposals/:proposalId` | `specs.skillProposals.get` (LRN-4: the change against the skill as it is now, and the places the reader may open) | `specs.document.read` |
 | `POST /spec-projects/:projectId/skill-proposals/:proposalId/reject` `{ reason? }` | `specs.skillProposals.reject` (LRN-4, `Idempotency-Key`) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/accept` `{ revision? }` | `specs.skillProposals.accept` (LRN-5, `Idempotency-Key`, as the four below; `revision`: the skill as it was shown, needed for a change of one; 409 `stale_revision`, `already_decided`, or `conflict` with `details.reason`) | `specs.document.edit`, and for a new automation the person it is for |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/go-back` | `specs.skillProposals.goBack` (LRN-5: 30 days, while what was made is as it was made) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/recommend` `{ recommend }` | `specs.skillProposals.recommend` (LRN-5) | `specs.document.comment` |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/send` | `specs.skillProposals.send` (LRN-5: one notification to the person a new automation is for) | `specs.document.edit` |
+| `GET`, `POST /spec-projects/:projectId/skill-proposals/:proposalId/try` | `specs.skillProposals.tried`, `.try` (LRN-5: what a try asks and costs, and the newest one; POST starts up to ten `skill_try` agent jobs) | `specs.document.edit` |
 
 - **The list** answers each live skill's name, title, front matter fields (`description` cut to 4,096 characters, a
   category it does not know as `general`), `issues` (`description_required`, `description_too_long`,

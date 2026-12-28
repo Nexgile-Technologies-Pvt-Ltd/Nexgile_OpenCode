@@ -2635,6 +2635,7 @@ function proposalFixture(make: (a: Awaited<ReturnType<typeof anAutomation>> & { 
       await ctx.world.t.admin`
         insert into skill_proposals (id, org_id, project_id, kind, run_id, name, saw, seen, change, evidence, places, people, days, created_at)
         values (${proposalId}, ${ctx.orgA.id}, ${a.projectId}, 'new_skill', ${a.runId}, 'A secret skill', 'A secret sentence.', '{}'::jsonb, '{"name":"secret","title":"A secret skill","markdown":"# A secret skill"}'::jsonb, '[]'::jsonb, 3, 2, 2, ${at})`
+      await ctx.world.t.admin`insert into skill_proposal_recommendations (org_id, proposal_id, user_id, project_id) values (${ctx.orgA.id}, ${proposalId}, ${ctx.members.A.editor.userId}, ${a.projectId})`
       const input = make({ ...a, proposalId }, ctx)
       return { input, ids: [...a.ids, proposalId, 'A secret skill', 'A secret sentence.'], mixed: underB(ctx, input) }
     },
@@ -6237,6 +6238,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.skillProposals.list': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId }, query: { limit: '20' } })),
   'specs.skillProposals.get': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId } })),
   'specs.skillProposals.reject': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: { reason: 'B was here' } })),
+  'specs.skillProposals.accept': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: { revision: 1 } })),
+  'specs.skillProposals.goBack': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: {} })),
+  'specs.skillProposals.recommend': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: { recommend: true } })),
+  'specs.skillProposals.send': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: {} })),
+  'specs.skillProposals.tried': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId } })),
+  'specs.skillProposals.try': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: {} })),
   'specs.automations.reads': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, query: { limit: '20' } })),
   // AUTO-2.1: A's project's Recommended list, Add and the update of A's automation; B's owner gets 404 and nothing is made
   'specs.automations.recommended': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),

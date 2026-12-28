@@ -430,8 +430,8 @@ describe('what the report reads', () => {
     spec_projects: 'key visibility settings drift_checks drift_conclusion_on_difference kind release_policy standards_kinds places_word scope_settings',
     spec_design_categories: '',
     // ids, times and numbers alone in `seen`, `evidence`, `places` and `counts`
-    skill_proposals: 'kind state seen evidence',
-    skill_learning_runs: 'stage places counts',
+    skill_proposals: 'kind state seen evidence helped',
+    skill_learning_runs: 'stage places counts checks',
     repository_creations: 'template_name full_name host_group_id state',
     handover_things: 'kind object_id state from_name',
     library_skills: 'state target',

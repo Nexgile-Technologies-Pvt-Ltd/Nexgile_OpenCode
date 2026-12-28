@@ -556,6 +556,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     drift_differences: ['org_id', 'project_id', 'number', 'state', 'asked_by', 'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason'],
     // skill-proposals.json (LRN-4's part, specs/skill-learning/privacy.ts): what the person decided about proposals for skills
     skill_proposals: ['org_id', 'project_id', 'kind', 'name', 'state', 'reason', 'decided_by', 'decided_at'],
+    // skill-proposals-recommended.json (LRN-5, the same part): the proposals that they recommended
+    skill_proposal_recommendations: ['org_id', 'proposal_id', 'user_id', 'project_id', 'created_at'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)
     spec_agent_chat_attachments: ['id', 'org_id', 'chat_id', 'user_id', 'message_id', 'name', 'content_type', 'size_bytes', 'sha256', 'status', 'width', 'height', 'created_at', 'ready_at'],
   },

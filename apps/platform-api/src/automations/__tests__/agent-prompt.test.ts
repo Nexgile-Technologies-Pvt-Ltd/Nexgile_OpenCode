@@ -29,10 +29,10 @@ const action = (tools: Record<string, 'allow' | 'confirm' | 'deny'> = {}) => ({ 
 describe('the tools of an agent_prompt action', () => {
   test("they are the project agent's: its read tools, then its writes, each write with the permission its MCP tool checks", () => {
     expect(AGENT_PROMPT_TOOLS).toEqual([...AGENT_PROMPT_READ_TOOLS, ...AGENT_PROMPT_WRITE_TOOLS])
-    // GRN-2: the reads are the chat's, without ask_questions (nobody reads an automation's chat to answer), nor GRN-1.1's workflow progress,
+    // GRN-2: the reads are the chat's, without ask_questions (nobody reads an automation's chat to answer), nor SHL-3's read_what_waits (the list of the person who reads the chat), nor GRN-1.1's workflow progress,
     // nor SCP-1's read_demand_section and list_demands and RPL-1's read_parity_folder (what they find waits for a person in the chat's project), nor AGT-8's web search (an automation never searches the web), nor read_connected_system (nobody reads what it asked), nor LRN-4's read_learning_places (only the runs of Improve our skills have it, whatever a policy says); IMP-10's report_security_finding every run has, so no
     // policy names it (mcp/__tests__/automation-turn.test.ts)
-    expect(SPECS_AGENT_READ_TOOLS.filter((t) => !AGENT_PROMPT_READ_TOOLS.includes(t))).toEqual(['read_connected_system', 'list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'read_learning_places', 'search_web', 'read_web_page', 'ask_questions', 'get_workflow_state', 'report_security_finding'])
+    expect(SPECS_AGENT_READ_TOOLS.filter((t) => !AGENT_PROMPT_READ_TOOLS.includes(t))).toEqual(['read_connected_system', 'list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'read_learning_places', 'search_web', 'read_web_page', 'ask_questions', 'read_what_waits', 'get_workflow_state', 'report_security_finding'])
     // KB-4: an automation lists what was done in a range too (release notes on a schedule)
     expect(AGENT_PROMPT_READ_TOOLS).toContain('list_done_work_items')
     expect(unknownAgentTools({ ask_questions: 'allow' })).toEqual(['ask_questions'])

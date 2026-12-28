@@ -922,22 +922,31 @@ const LearnedSentence = z
   .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 const SkillNameInput = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'must be the name of a skill, such as write-requirements')
 const ReadLearningPlacesInput = z.strictObject({ from: z.number().int().min(1).max(10_000).optional().describe('The number of the first place to read; 1 when left out') })
-const NoteLearningPatternsInput = z.strictObject({
-  patterns: z
-    .array(
-      z
-        .strictObject({
-          pattern: z.number().int().min(1).max(SKILL_LEARNING_LIMITS.patterns).optional().describe('The number of a pattern that you noted before: the places are added to it'),
-          saw: LearnedSentence.optional().describe('For a new pattern: one sentence that says what people wanted and the agents did not do. No counts: the server counts'),
-          skill: SkillNameInput.optional().describe('The name of the skill it may be about'),
-          places: LearningPlaceNumbers.describe('The numbers of all places that show it'),
-        })
-        .refine((p) => p.pattern !== undefined || p.saw !== undefined, { message: 'takes saw for a new pattern, or pattern to add places to one' }),
-    )
-    .min(1)
-    .max(SKILL_LEARNING_LIMITS.patterns),
-  requestId: RequestId.optional(),
-})
+const NoteLearningPatternsInput = z
+  .strictObject({
+    patterns: z
+      .array(
+        z
+          .strictObject({
+            pattern: z.number().int().min(1).max(SKILL_LEARNING_LIMITS.patterns).optional().describe('The number of a pattern that you noted before: the places are added to it'),
+            saw: LearnedSentence.optional().describe('For a new pattern: one sentence that says what people wanted and the agents did not do. No counts: the server counts'),
+            skill: SkillNameInput.optional().describe('The name of the skill it may be about'),
+            places: LearningPlaceNumbers.describe('The numbers of all places that show it'),
+          })
+          .refine((p) => p.pattern !== undefined || p.saw !== undefined, { message: 'takes saw for a new pattern, or pattern to add places to one' }),
+      )
+      .min(1)
+      .max(SKILL_LEARNING_LIMITS.patterns)
+      .optional(),
+    again: z
+      .array(z.strictObject({ change: z.number().int().min(1).max(SKILL_LEARNING_LIMITS.checks), places: z.array(z.number().int().min(1).max(10_000)).max(200).describe('The numbers of the places after its day that show the same again; empty when none does') }))
+      .min(1)
+      .max(SKILL_LEARNING_LIMITS.checks)
+      .optional()
+      .describe('For the accepted changes that the last page of read_learning_places names: whether people still had to ask'),
+    requestId: RequestId.optional(),
+  })
+  .refine((i) => i.patterns !== undefined || i.again !== undefined, { message: 'takes patterns, again, or both' })
 const LearnedText = (max: number) => z.string().max(max).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 const ProposeImprovementInput = z
   .strictObject({
@@ -4076,6 +4085,8 @@ const ReadLearningPlacesOutput = z.strictObject({ from: z.number().int(), to: z.
 const NoteLearningPatternsOutput = z.strictObject({
   patterns: z.array(z.strictObject({ no: z.number().int().nullable(), places: z.number().int(), people: z.number().int(), days: z.number().int(), enough: z.boolean() })),
   kept: z.number().int(),
+  /** For each accepted change: how many of the places after its day show the same again. */
+  again: z.array(z.strictObject({ change: z.number().int(), places: z.number().int(), of: z.number().int() })),
 })
 /** `proposal` is null in a Test, which keeps nothing. */
 const ProposeImprovementOutput = z.strictObject({ proposal: SchemaId.nullable(), places: z.number().int(), people: z.number().int(), days: z.number().int(), left: z.number().int() })

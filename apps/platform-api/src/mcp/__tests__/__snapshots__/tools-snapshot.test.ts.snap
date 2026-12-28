@@ -35791,6 +35791,35 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
     },
     "inputSchema": {
       "properties": {
+        "again": {
+          "description": "For the accepted changes that the last page of read_learning_places names: whether people still had to ask",
+          "items": {
+            "properties": {
+              "change": {
+                "maximum": 5,
+                "minimum": 1,
+                "type": "integer",
+              },
+              "places": {
+                "description": "The numbers of the places after its day that show the same again; empty when none does",
+                "items": {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer",
+                },
+                "maxItems": 200,
+                "type": "array",
+              },
+            },
+            "required": [
+              "change",
+              "places",
+            ],
+            "type": "object",
+          },
+          "maxItems": 5,
+          "type": "array",
+        },
         "patterns": {
           "items": {
             "properties": {
@@ -35837,9 +35866,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
       },
-      "required": [
-        "patterns",
-      ],
       "type": "object",
     },
     "name": "note_learning_patterns",
@@ -35849,6 +35875,29 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         {
           "additionalProperties": false,
           "properties": {
+            "again": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "change": {
+                    "type": "integer",
+                  },
+                  "of": {
+                    "type": "integer",
+                  },
+                  "places": {
+                    "type": "integer",
+                  },
+                },
+                "required": [
+                  "change",
+                  "places",
+                  "of",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
             "kept": {
               "type": "integer",
             },
@@ -35894,6 +35943,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "required": [
             "patterns",
             "kept",
+            "again",
           ],
           "type": "object",
         },

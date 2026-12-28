@@ -197,6 +197,13 @@ export function seenInWords(c: Counted): string {
 const COUNTS = /\d+\s*(%|percent|of\s+(the\s+)?\d+|times\b|chats?\b|people\b|persons?\b|users?\b|suggestions?\b|findings?\b|comments?\b|runs?\b|days\b)/i
 export const saysACount = (saw: string): boolean => COUNTS.test(saw)
 
+/** `text` in at most `max` UTF-16 units (what the schemas count), cut with an ellipsis and never through a character. */
+export function within(text: string, max: number): string {
+  if (text.length <= max) return text
+  const code = text.charCodeAt(max - 2)
+  return `${text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 2 : max - 1)}…`
+}
+
 /** `text` in one paragraph of at most `max` characters. */
 export function short(text: string, max: number): string {
   const line = [...text.replace(/\s+/g, ' ').trim()]

@@ -328,21 +328,33 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
-  // DFT-1: where code and documents say different things, with what was decided
+  // LRN-5: who recommended a proposal of Improve our skills that they may not accept
+  skill_proposal_recommendations: {
+    columns: ['org_id', 'proposal_id', 'user_id', 'project_id', 'created_at'],
+    pageRows: 1000,
+    page: (tx, after, limit) => tx.named('privacy.export_t_skill_proposal_recommendations')<Row>`
+        select t.org_id, t.proposal_id, t.user_id, t.project_id, t.created_at
+        from skill_proposal_recommendations t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after, 'proposal_id')}::uuid is null or (t.proposal_id, t.user_id) > (${afterKey(after, 'proposal_id')}::uuid, ${afterKey(after, 'user_id')}::uuid))
+        order by t.proposal_id, t.user_id limit ${limit}`,
+  },
+  // LRN-4: what an agent proposed for the skills and automations, and what became of it
   skill_proposals: {
     columns: [
       'id', 'org_id', 'project_id', 'kind', 'skill_id', 'automation_id', 'run_id', 'for_user_id', 'name', 'saw', 'seen', 'change', 'evidence', 'places', 'people',
-      'days', 'state', 'reason', 'decided_by', 'decided_at', 'created_at',
+      'days', 'state', 'reason', 'decided_by', 'decided_at', 'created_at', 'version_id', 'before_version_id', 'made_skill_id', 'made_automation_id', 'sent_at', 'sent_by', 'helped',
     ],
     pageRows: 100,
     page: (tx, after, limit) => tx.named('privacy.export_t_skill_proposals')<Row>`
         select t.id, t.org_id, t.project_id, t.kind, t.skill_id, t.automation_id, t.run_id, t.for_user_id, t.name, t.saw, t.seen, t.change, t.evidence, t.places,
-          t.people, t.days, t.state, t.reason, t.decided_by, t.decided_at, t.created_at
+          t.people, t.days, t.state, t.reason, t.decided_by, t.decided_at, t.created_at, t.version_id, t.before_version_id, t.made_skill_id, t.made_automation_id, t.sent_at, t.sent_by, t.helped
         from skill_proposals t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // DFT-1: where code and documents say different things, with what was decided
   drift_differences: {
     columns: [
       'id', 'org_id', 'project_id', 'number', 'question', 'state', 'before_merge', 'sides', 'since', 'pr_repository_id', 'pr_number',

@@ -699,9 +699,13 @@ Write (LRN-4), in the first answer of such a run only: what stands in several pl
 `places` (their numbers); or `pattern`, the number of one that is there, and more `places`. Output: `patterns`, each with its number and how many `places`, `people` and
 `days` the server counted (`enough` false: it is not kept), and `kept`.
 
-- `not_found`: a place that was not read, or a pattern that is not there. Nothing was kept.
+Where the last page of `read_learning_places` names changes that people accepted two weeks ago or longer (LRN-5), `again` says for each whether the
+same was seen since: 1 to 5 of `change` (its number) and `places` (none: it was not seen again). `patterns` may be left out then. Output:
+`again`, each with `places` and `of`, how many places of those kinds there were since. It is kept with the proposal.
+
+- `not_found`: a place that was not read, a pattern or a change that is not there, or a place from before that change. Nothing was kept.
 - `limit_reached`: a run keeps ten patterns. `invalid_input`: the sentence holds a count or an e-mail address. `secret_found`: it looks
-  like a credential.
+  like a credential. With `reason: not_read`: `again` before every page was read.
 
 ### `propose_improvement`
 

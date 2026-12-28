@@ -40,6 +40,7 @@ import {
   AUTOMATION_ACTION_TYPES,
   AUTOMATION_EDIT_FIELDS,
   SKILL_PROPOSAL_KINDS,
+  SKILL_TRY_LIMITS,
   AUTOMATION_FINAL_RUN_STATUSES,
   AUTOMATION_LIMITS,
   AUTOMATION_PAUSED_REASONS,
@@ -2858,6 +2859,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind }),
     description: 'A product or steering document, a project skill or a feature document was deleted; it is purged after 30 days and its name stays taken until then.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering' },
+  },
+  'specs.project_document.restored': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: z.literal('skill') }),
+    description: 'A project skill that a proposal of **Improve our skills** had deleted is there again (LRN-5).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'skill' },
   },
   'specs.steering.front_matter_changed': {
     targetType: 'spec_document',
@@ -6198,6 +6205,36 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS), with_reason: z.boolean() }),
     description: 'A person rejected a proposal of **Improve our skills** (LRN-4), and whether they gave a reason, never its words.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill', with_reason: true },
+  },
+  'specs.skill_proposal.accepted': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS), made_id: Uuid.nullable() }),
+    description: 'A person accepted a proposal of **Improve our skills** (LRN-5), and the skill or automation that this made. The change itself has rows of its own.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill', made_id: null },
+  },
+  'specs.skill_proposal.taken_back': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS) }),
+    description: 'A person took back in one press what an accepted proposal of **Improve our skills** had changed (LRN-5).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill' },
+  },
+  'specs.skill_proposal.recommended': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS), recommend: z.boolean() }),
+    description: 'A person who may not accept a proposal of **Improve our skills** recommended it, or took that back (LRN-5).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill', recommend: true },
+  },
+  'specs.skill_proposal.sent': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS) }),
+    description: 'A person told the one whom a proposed automation is for about it (LRN-5): only they can set it up.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'new_automation' },
+  },
+  'specs.skill_proposal.tried': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS), questions: z.number().int().min(1).max(SKILL_TRY_LIMITS.questions), max_cost_usd: z.number().min(0) }),
+    description: 'A person tried a proposal of **Improve our skills** on questions that people asked before (LRN-5): how many, and what it may cost. Never a question or an answer.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill', questions: 5, max_cost_usd: 2 },
   },
   'automations.updated': {
     targetType: 'automation',

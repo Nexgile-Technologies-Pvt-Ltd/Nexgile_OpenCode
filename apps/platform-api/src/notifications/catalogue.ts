@@ -202,6 +202,8 @@ export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
 /** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
 export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
+/** LRN-5: a proposed automation for the recipient, for the link `/o/:orgSlug/specs/:projectKey/automations?proposal=:proposalId`. Never what it says. */
+export const SkillProposalForYouPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), proposalId: Id, actorName: z.string().max(200).nullable() })
 /** SCP-6: how many questions of a set wait for the recipient, for the link `/answer/:orgSlug/:setId`. Never their words, nor the project they belong to. */
 export const QuestionSetPayload = z.strictObject({ setId: Id, count: z.number().int().min(1).max(1_000), dueOn: z.iso.date(), actorName: z.string().max(200).nullable() })
 /** SCP-6: a set the recipient sent is answered or closed, for the link `/o/:orgSlug/specs/:projectKey/question-sets/answers?set=:setId`. */
@@ -980,6 +982,14 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'SCP-6',
     payload: QuestionSetDonePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // LRN-5: somebody passed on an automation that an agent proposed for the recipient, who alone can set it up. To people who may see the project.
+  'specs.skill_proposal.for_you': {
+    category: 'specs',
+    owner: 'LRN-5',
+    payload: SkillProposalForYouPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

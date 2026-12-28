@@ -1206,9 +1206,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.signing.get` (GET /api/v1/orgs/:orgId/signing-requests/:signingId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
 | `specs.signing.sign` (POST /api/v1/orgs/:orgId/signing-requests/:signingId/sign) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
 | `specs.signing.start` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/signing-requests) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.skillProposals.accept` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.skillProposals.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skillProposals.goBack` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/go-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.skillProposals.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skillProposals.recommend` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/recommend) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.skillProposals.reject` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skillProposals.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/send) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skillProposals.tried` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/try) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.skillProposals.try` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skill-proposals/:proposalId/try) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.skills.addBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
 | `specs.skills.addFromLibrary` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/library) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-4 |
 | `specs.skills.builtinList` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |

@@ -670,6 +670,7 @@ skill changes by a run, and no private chat is read.
 - It is offered on the new screens alone, where its proposals are decided. The page of before does not list it.
 - Its tools for this ([mcp.md](mcp.md#read_learning_places)) are there for its runs alone, whatever the settings of another automation say; its own
   settings turn every tool off that writes into the project.
+- Two weeks after somebody accepted a change, its next run looks whether that helped ([skills.md](skills.md#did-it-help)).
 - A **Test** goes the whole way and keeps no proposal.
 - Its switch is `specs.skill_learning`.
 

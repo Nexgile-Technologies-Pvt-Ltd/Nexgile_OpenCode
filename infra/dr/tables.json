@@ -954,6 +954,9 @@
   "skill_learning_runs": {
     "optional": true
   },
+  "skill_proposal_recommendations": {
+    "optional": true
+  },
   "skill_proposals": {
     "optional": true
   },

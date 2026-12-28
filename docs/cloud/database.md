@@ -1784,6 +1784,12 @@ The base tables:
   `studio_judge_versions`: the judges that an organisation writes once for all its projects; `studio_judge_answers`: answers that people
   mark, their texts encrypted with the organisation's key; and `studio_judge_measurements`: what a judge said to them in a connected
   Runtime, with the reasons encrypted. `studio_runtime_orders` takes the kind `judge`. Expand only.
+- `0452_skill_proposals_decided.sql` (LRN-5, [skills.md](../specs/skills.md#deciding-about-a-proposal)) keeps with a proposal of **Improve our
+  skills** what became of it: the versions of the skill with and without the change, what accepting it made, whom it was sent to, and how
+  often the same was seen again (`helped`). `skill_learning_runs.checks` names the accepted proposals that a run looks at for that, and the
+  new table `skill_proposal_recommendations` (tenant convention, `area_limit`) says who recommended one. Expand only.
+- `0453_skill_try_jobs_index.sql` builds the partial index `agent_jobs_skill_try_idx` concurrently: the agent jobs that tried a proposal on old
+  questions. The questions and answers are in the report of each job.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

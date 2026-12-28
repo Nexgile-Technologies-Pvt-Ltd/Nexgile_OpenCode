@@ -632,6 +632,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
   'specs.expert_interview.sent': (data, ctx) => expertInterviewEmail('sent', data, ctx, 'checks'),
   'specs.expert_interview.done': (data, ctx) => expertInterviewEmail('done', data, ctx, `checks/interviews/${enc(data.interviewId)}`),
+  'specs.skill_proposal.for_you': (data, ctx) => skillProposalEmail(data, ctx),
   'specs.question_set.sent': (data, ctx) => questionSetEmail('sent', data, ctx),
   'specs.question_set.reminder': (data, ctx) => questionSetEmail('reminder', data, ctx),
   'specs.question_set.done': (data, ctx) => {
@@ -884,6 +885,19 @@ function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' 
     heading: subject,
     paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.open_point.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.open_point.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/open-points/${enc(data.pointKey)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** LRN-5: an automation that an agent proposed for the recipient. Never what it would do. */
+function skillProposalEmail(data: NotificationPayload<'specs.skill_proposal.for_you'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.skill_proposal.someone`)) }
+  const subject: Msg = { key: `${P}.specs.skill_proposal.for_you.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.skill_proposal.for_you.body`, params }],
+    action: { label: { key: `${P}.specs.skill_proposal.for_you.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/automations?proposal=${enc(data.proposalId)}` },
     reason: reason(ctx),
   }
 }

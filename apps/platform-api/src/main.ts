@@ -159,6 +159,7 @@ import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
 import { questionRemindersEnv, registerSourceQuestionsJob } from './specs/source-questions/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
 import { registerExplainRuleKind } from './specs/rule-why/kind.ts'
+import { registerSkillTryKind } from './specs/skill-learning/tries.ts'
 import { codeOwnersOn } from './specs/code-owners/files.ts'
 import { readOwnersAfterPush } from './specs/code-owners/pushes.ts'
 import { startCodeOwners } from './specs/code-owners/service.ts'
@@ -820,6 +821,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSourceQuestionsJob(registry, () => questionRemindersEnv(deps))
     // DBR-3.2: the agent job behind "Why?" beside a rule, also where this process answers no request
     registerExplainRuleKind()
+    // LRN-5: the agent job that tries a proposal for a skill on old questions, there too
+    registerSkillTryKind()
     // RPO-16: the agent job that compares the same capability of several systems, there too
     registerCompareFeaturesKind()
     // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due
