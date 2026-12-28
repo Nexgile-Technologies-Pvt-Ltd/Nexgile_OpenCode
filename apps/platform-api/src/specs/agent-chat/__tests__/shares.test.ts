@@ -3,7 +3,7 @@
  * Markdown `read_shared_chats` gives of it (`sharedChatMarkdown`).
  */
 import { describe, expect, test } from 'bun:test'
-import { AGENT_CHAT_LIMITS, type AgentChatQuestions, type SharedAgentChatSummary } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type AgentChatQuestions, type SharedAgentChatMessage, type SharedAgentChatSummary } from '@nexgile/platform-client'
 import { sharedChatMarkdown } from '../../../mcp/tools/read-shared-chats.ts'
 import { snapshotOf } from '../shares.ts'
 import type { AgentChatMessageRow } from '../store.ts'
@@ -129,7 +129,7 @@ describe('LIV-6: a chat that goes on from another one', () => {
     const { messages, textChars } = snapshotOf([asked, failed, asked, summary, ...talk])
     expect(messages.map((m) => [m.role, m.summary, m.text])).toEqual([['agent', true, summary.text], ['person', undefined, 'Which number?'], ['agent', undefined, 'The higher one.']])
     expect(textChars).toBe(summary.text.length + 'Which number?The higher one.'.length)
-    expect(sharedChatMarkdown({ title: 'Baskets (2)', sharedByName: 'Olivia Owner', sharedAt: '2026-12-28T10:00:00Z' } as SharedAgentChatSummary, messages)).toContain('### Summary of the chat before this one\n\nThe higher number is kept.\n\n### Person')
+    expect(sharedChatMarkdown({ title: 'Baskets (2)', sharedByName: 'Olivia Owner', sharedAt: '2026-12-28T10:00:00Z' } as SharedAgentChatSummary, messages as SharedAgentChatMessage[])).toContain('### Summary of the chat before this one\n\nThe higher number is kept.\n\n### Person')
   })
 
   test('a summary that failed, was stopped or is still written is not in it', () => {

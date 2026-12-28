@@ -1023,8 +1023,7 @@ export function AskAgentView(props: AskAgentViewProps) {
   const queuing = !!streaming && props.queueOn === true
   const queueFull = queuing && waitingMessages(state.messages).length >= AGENT_CHAT_LIMITS.queuedPerChat
   // LIV-6: a question closes the summary, so one that is being corrected is kept or left first
-  const [correcting, setCorrecting] = useState<string | null>(null)
-  const isCorrecting = correcting !== null && correcting === state.chatId && !!props.memory && shownSummary(state.messages)?.isOpen === true
+  const isCorrecting = props.memory != null && props.memory.draft !== null && shownSummary(state.messages)?.isOpen === true
   const canSend = !state.busy && (!streaming || (queuing && !queueFull)) && state.draft.trim().length > 0 && !tooLong && !waiting && !failed && !gone && !isCorrecting
   const canSteer = canSend && queuing && steerable(state)
   // AGT-4.3: files dropped anywhere on the chat (not only on the box): a drop beside it would open the file instead
@@ -1074,7 +1073,7 @@ export function AskAgentView(props: AskAgentViewProps) {
       failed={failed}
       gone={gone}
       dropping={dropping}
-      correcting={{ on: isCorrecting, set: (on) => setCorrecting(on ? state.chatId : null) }}
+      isCorrecting={isCorrecting}
       submit={submit}
       ids={{ questionId, hintId }}
     />
@@ -1126,7 +1125,7 @@ export function AskAgentView(props: AskAgentViewProps) {
 }
 
 /** The open chat: its setup card or problem, its title and Delete, its messages, Cancel, the chip and the question box. */
-function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, waiting, failed, gone, dropping, correcting, submit, ids }: {
+function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, waiting, failed, gone, dropping, isCorrecting, submit, ids }: {
   props: AskAgentViewProps
   streaming: AgentChatMessage | null
   open: AgentChat | null
@@ -1140,7 +1139,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   gone: boolean
   dropping: boolean
   /** LIV-6: the person corrects the summary with which the chat begins. */
-  correcting: { on: boolean; set(on: boolean): void }
+  isCorrecting: boolean
   submit(e: SyntheticEvent): void
   ids: { questionId: string; hintId: string }
 }) {
@@ -1191,7 +1190,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       {problem !== null && where === 'top' && <ChatProblem problem={problem} />}
       {state.chatId !== null && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="min-w-0 flex-1 truncate text-label-sm font-medium" data-chat-title="">
+          {/* where there is no room for all, the buttons go to a line of their own before the name is cut to a word */}
+          <span className="min-w-0 grow basis-36 truncate text-label-sm font-medium" data-chat-title="">
             {/* a chat that is not in the list (an area's of a recovery run) has no title here until it was read */}
             {open ? open.title || t('specs.agent.chat.untitled') : null}
           </span>
@@ -1240,8 +1240,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
               busy={state.busy}
               place={props.place}
               locale={props.locale}
-              isCorrecting={correcting.on}
-              onCorrecting={correcting.set}
+              isCorrecting={isCorrecting}
               onOpen={props.onOpen}
               onCiteHere={props.onCiteHere}
             />
@@ -1345,7 +1344,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
               {t('specs.agent.chat.planFirst.hint')}
             </p>
           )}
-          {correcting.on && (
+          {isCorrecting && (
             <p id={`${hintId}-correcting`} className="text-label-sm text-foreground/70" data-chat-correcting="">
               {t('specs.agent.chat.summary.editFirst')}
             </p>
@@ -1750,6 +1749,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           // the button goes away with the offer
           question.current?.focus()
         },
+        draft: (state.chatId === null ? undefined : state.summaryDrafts?.[state.chatId]) ?? null,
+        onDraft: (text) => store.setSummaryDraft(text),
         onCorrect: async (text) => {
           const out = await store.correctSummary(text)
           return out.ok ? null : (out.problem ?? '')

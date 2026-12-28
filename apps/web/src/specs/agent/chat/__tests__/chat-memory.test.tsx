@@ -34,7 +34,7 @@ const summaryOf = (over: Partial<AgentChatMessage> = {}, n = 500): AgentChatMess
 ]
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 
-const none: ChatMemoryPart = { memory: memory(), goingOnFrom: null, onGoOn: () => {}, onNotNow: () => {}, onCorrect: async () => null }
+const none: ChatMemoryPart = { memory: memory(), goingOnFrom: null, onGoOn: () => {}, onNotNow: () => {}, draft: null, onDraft: () => {}, onCorrect: async () => null }
 const view = (state: Partial<ChatState>, part: Partial<ChatMemoryPart> | null = {}, over: Partial<AskAgentViewProps> = {}) => {
   const shown = { chats: [chat()], chatId: OLD, messages: talk(4), opening: false, busy: false, draft: '', skill: null, problem: null, references: [], files: [], notices: [], ...state }
   return render(
@@ -207,6 +207,23 @@ describe('the summary with which a chat begins', () => {
     expect(has(markup, 'data-chat-queue=""')).toBe(true)
     expect(has(markup, 'data-chat-steer')).toBe(false)
     expect(textOf(markup)).toContain('The agent writes the summary. Queue asks this as soon as it is there.')
+  })
+  test('while it is corrected the form has what the person wrote, also nothing, and a question waits until it is kept or left', () => {
+    const editing = (draft: string, messages = summaryOf()) => shown(messages, { memory: memory(), draft }, { draft: 'And guests?' })
+    const send = (markup: string) => /<button[^>]*data-chat-send=""[^>]*>/.exec(markup)?.[0] ?? ''
+    expect(has(shown(summaryOf()), 'data-summary-form')).toBe(false)
+    const markup = editing('Guests cannot pay.')
+    expect(/<textarea[^>]*data-summary-text=""[^>]*>([^<]*)</.exec(markup)?.[1]).toBe('Guests cannot pay.')
+    expect(send(markup)).toMatch(/ disabled=""/)
+    expect(has(markup, 'data-chat-correcting')).toBe(true)
+    const nothing = editing('')
+    expect(has(nothing, 'data-summary-form')).toBe(true)
+    expect(textOf(nothing)).toContain('Write what the agent should know, or cancel.')
+    expect(/<button[^>]*data-summary-save=""[^>]*>/.exec(nothing)?.[0]).toMatch(/ disabled=""/)
+    // asked meanwhile, in another tab: there is nothing to correct any more, and the next question can go
+    const asked = editing('Guests cannot pay.', [...summaryOf(), said(1, 'person', 'And guests?'), said(2, 'agent', 'Yes.')])
+    expect(has(asked, 'data-summary-form') || has(asked, 'data-chat-correcting')).toBe(false)
+    expect(send(asked)).not.toMatch(/ disabled=""/)
   })
   test('failed or stopped: the chat starts empty and says why; Try again until the first question', () => {
     const failed = shown(summaryOf({ status: 'failed', errorCode: 'turn_failed', text: 'half a summ' }))
@@ -425,6 +442,45 @@ describe('the store', () => {
     expect(await s.store.correctSummary('Guests cannot pay.')).toEqual({ ok: false, problem: null })
     expect(s.store.snapshot()).toMatchObject({ busy: false, problem: { key: 'specs.agent.chat.errors.summaryClosed' } })
     expect(s.store.snapshot().messages).toHaveLength(3)
+    s.store.stop()
+  })
+  test('what stands in the form is kept while another chat is open, belongs to its chat, and goes when it is kept, left or closed', async () => {
+    let answer: Error | (() => Promise<unknown>) | null = null
+    const kept = { message: { ...summaryOf()[1]!, text: 'Guests cannot pay.', editedAt: AT } }
+    const s = setup({ ...chats, correctSummary: () => (typeof answer === 'function' ? answer() : (answer ?? kept)) })
+    const drafts = () => s.store.snapshot().summaryDrafts ?? {}
+    s.store.setSummaryDraft('nowhere')
+    expect(drafts()).toEqual({})
+    await s.store.open(NEW)
+    s.store.setSummaryDraft('Guests')
+    s.store.setSummaryDraft('')
+    expect(drafts()).toEqual({ [NEW]: '' })
+    s.store.setSummaryDraft('Guests cannot pay.')
+    await s.store.open(OLD)
+    await s.store.open(NEW)
+    expect(drafts()).toEqual({ [NEW]: 'Guests cannot pay.' })
+    // refused on the way: nothing of it is lost
+    answer = refusal('internal', 500)
+    await s.store.correctSummary('Guests cannot pay.')
+    expect(drafts()).toEqual({ [NEW]: 'Guests cannot pay.' })
+    s.store.setSummaryDraft(null)
+    expect(drafts()).toEqual({})
+    // kept while the person went to another chat: only this chat's goes
+    let store!: (value: unknown) => void
+    answer = () => new Promise((resolve) => (store = resolve))
+    s.store.setSummaryDraft('Guests cannot pay.')
+    const saving = s.store.correctSummary('Guests cannot pay.')
+    await s.store.open(OLD)
+    s.store.setSummaryDraft('of the other one')
+    store(kept)
+    await saving
+    expect(drafts()).toEqual({ [OLD]: 'of the other one' })
+    // closed by a question in another tab
+    await s.store.open(NEW)
+    s.store.setSummaryDraft('too late')
+    answer = refusal('summary_closed', 409)
+    await s.store.correctSummary('too late')
+    expect(drafts()).toEqual({ [OLD]: 'of the other one' })
     s.store.stop()
   })
   test('nothing goes into a summary that is being written: a question waits for it', async () => {

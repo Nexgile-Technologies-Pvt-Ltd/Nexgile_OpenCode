@@ -456,6 +456,17 @@ test('LIV-5: two people decide thirty changes at random at the same time; box, b
   }))
   const statuses: number[] = []
   for (const page of [ana, ben]) page.on('response', (r) => void (/\/(accept|reject)$/.test(new URL(r.url()).pathname) && statuses.push(r.status())))
+  // neither request leaves before both people pressed: else the screen of the slower one may already show the next change
+  let pressed = 0
+  let letGo: () => void
+  const both = new Promise<void>((resolve) => (letGo = resolve))
+  for (const page of [ana, ben]) {
+    await page.route(/\/(accept|reject)$/, async (route) => {
+      if (++pressed === 2) letGo()
+      await both
+      await route.continue()
+    })
+  }
   await Promise.all([accept(ana).click(), reject(ben).click()])
   await expect.poll(() => waitingIn(team, merge).then((ids) => ids.includes(target!))).toBe(false)
   await expect.poll(() => numbers(ana, merge)).toEqual(same(left - 1))

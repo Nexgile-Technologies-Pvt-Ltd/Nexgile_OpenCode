@@ -342,7 +342,7 @@ describe('going on in a new chat', () => {
 
   test('after an answer that failed the next one still gets a session without the summary\'s orders', async () => {
     const { chat: next } = await wentOn((await chatWith(talk(1, 40))).id)
-    script = (t) => t.push({ kind: 'error', error: 'model_error', usage } as RunnerEvent)
+    script = (t) => t.push({ kind: 'error', error: 'turn_failed', usage } as RunnerEvent)
     expect((await ask(next.id)).req!.fresh).toBe(true)
     script = (t) => t.push({ kind: 'done', text: 'An answer.', usage })
     expect((await ask(next.id)).req!.fresh).toBe(true)
@@ -491,7 +491,7 @@ describe('the person corrects the summary', () => {
 describe('the summary fails', () => {
   test('the new chat starts without one and says so by its answer; asked for again, it is written into the same chat', async () => {
     const chat = await chatWith(talk(1, 40))
-    script = (t) => t.push({ kind: 'error', error: 'model_error', usage } as RunnerEvent)
+    script = (t) => t.push({ kind: 'error', error: 'turn_failed', usage } as RunnerEvent)
     const failed = await wentOn(chat.id)
     expect([failed.answer.status, failed.answer.errorCode !== null, (await correct(failed.chat.id, 'Mine')).status]).toEqual(['failed', true, 404])
     expect(await memoryOf(failed.chat.id)).toMatchObject({ usedPercent: 0, continuedFrom: { id: chat.id } })
@@ -504,7 +504,7 @@ describe('the summary fails', () => {
 
   test('a question goes without it, and the chat works like any other', async () => {
     const chat = await chatWith(talk(1, 40))
-    script = (t) => t.push(isSummaryTurn(t) ? ({ kind: 'error', error: 'model_error', usage } as RunnerEvent) : { kind: 'done', text: 'An answer.', usage })
+    script = (t) => t.push(isSummaryTurn(t) ? ({ kind: 'error', error: 'turn_failed', usage } as RunnerEvent) : { kind: 'done', text: 'An answer.', usage })
     const { chat: next } = await wentOn(chat.id)
     const { req } = await ask(next.id)
     expect([req!.fresh, req!.prompt.includes('## The summary of the chat before this one'), told(req!.prompt)]).toEqual([true, false, []])
@@ -656,7 +656,7 @@ describe('the two chats afterwards', () => {
 
   test('the download has the summary once, before the conversation, and not what failed', async () => {
     const chat = await chatWith(talk(1, 40))
-    script = (t) => t.push({ kind: 'error', error: 'model_error', usage } as RunnerEvent)
+    script = (t) => t.push({ kind: 'error', error: 'turn_failed', usage } as RunnerEvent)
     await wentOn(chat.id)
     script = (t) => t.push({ kind: 'done', text: isSummaryTurn(t) ? summaryText() : 'An answer.', usage })
     const { chat: next } = await wentOn(chat.id)

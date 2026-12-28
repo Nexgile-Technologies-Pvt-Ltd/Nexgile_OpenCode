@@ -4,7 +4,7 @@
  * or was stopped, the chat starts empty and says so.
  */
 import { AGENT_CHAT_LIMITS, type AgentChatLink } from '@nexgile/platform-client'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type Ref, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
@@ -26,18 +26,14 @@ export interface SummaryCardProps {
   locale: string
   /** It is being corrected: the question box waits for it. */
   isCorrecting: boolean
-  onCorrecting(on: boolean): void
   onOpen(chatId: string): void
   onCiteHere?: AnswerMarkdownProps['onCiteHere'] | undefined
 }
 
-function Correct({ from, busy, locale, onSave, onClose }: { from: SummaryText; busy: boolean; locale: string; onSave(text: string): Promise<Awaited<ReturnType<ChatMemoryPart['onCorrect']>>>; onClose(): void }) {
+function Correct({ box, from, text, busy, locale, onText, onSave, onSaved, onCancel }: { box: Ref<HTMLTextAreaElement>; from: SummaryText; text: string; busy: boolean; locale: string; onText(text: string): void; onSave(text: string): ReturnType<ChatMemoryPart['onCorrect']>; onSaved(): void; onCancel(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [text, setText] = useState(from.text)
   const [problem, setProblem] = useState<{ key: string; values?: Record<string, string | number> } | null>(null)
-  const box = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => box.current?.focus({ preventScroll: true }), [])
   const corrected = correctedSummary(text, from.links).trim()
   const isTooLong = corrected.length > AGENT_CHAT_LIMITS.summaryChars
   const values = { count: formatNumber(corrected.length, { locale }), max: formatNumber(AGENT_CHAT_LIMITS.summaryChars, { locale }) }
@@ -45,7 +41,7 @@ function Correct({ from, busy, locale, onSave, onClose }: { from: SummaryText; b
     setProblem(null)
     const refused = await onSave(corrected)
     if (refused) setProblem(refused)
-    else onClose()
+    else onSaved()
   }
   const example = from.links[0]?.name
   return (
@@ -64,7 +60,7 @@ function Correct({ from, busy, locale, onSave, onClose }: { from: SummaryText; b
         dir="auto"
         value={text}
         readOnly={busy}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => onText(event.target.value)}
         rows={Math.min(18, Math.max(8, text.split('\n').length + 1))}
         aria-invalid={isTooLong || corrected === '' || undefined}
         aria-describedby={`${example ? `${id}-links ` : ''}${id}-count`}
@@ -80,7 +76,7 @@ function Correct({ from, busy, locale, onSave, onClose }: { from: SummaryText; b
         <PrimaryButton type="submit" className="min-h-8 px-2.5 text-label-sm" disabled={busy || isTooLong || corrected === ''} data-summary-save="">
           {t(busy ? 'specs.agent.chat.summary.saving' : 'specs.agent.chat.summary.save')}
         </PrimaryButton>
-        <SecondaryButton className="min-h-8 px-2.5 text-label-sm" disabled={busy} onClick={onClose} data-summary-cancel="">
+        <SecondaryButton className="min-h-8 px-2.5 text-label-sm" disabled={busy} onClick={onCancel} data-summary-cancel="">
           {t('specs.agent.chat.summary.cancel')}
         </SecondaryButton>
       </div>
@@ -99,25 +95,32 @@ function From({ chat, isRead, onOpen }: { chat: AgentChatLink | null; isRead: bo
   )
 }
 
-export function SummaryCard({ summary, part, busy, place, locale, isCorrecting, onCorrecting, onOpen, onCiteHere }: SummaryCardProps) {
+export function SummaryCard({ summary, part, busy, place, locale, isCorrecting, onOpen, onCiteHere }: SummaryCardProps) {
   const { t } = useTranslation()
   const id = useId()
   const edit = useRef<HTMLButtonElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
   const { answer, state, isOpen } = summary
   const before = part.memory?.continuedFrom ?? null
   const text = visibleAnswerText(answer.text, state === 'writing')
   const reason = state === 'failed' ? answerProblemKey(answer) : null
-  const close = () => {
-    onCorrecting(false)
-    // Edit is there again once the form is gone
-    requestAnimationFrame(() => edit.current?.focus({ preventScroll: true }))
+  const correct = summaryToCorrect(answer.text, answer.citations)
+  // the form takes the focus from Edit and gives it back; one that is still open when the panel comes back takes none
+  const focusSoon = (to: RefObject<HTMLElement>) => void requestAnimationFrame(() => to.current?.focus({ preventScroll: true }))
+  const open = () => {
+    part.onDraft(correct.text)
+    focusSoon(box)
+  }
+  const cancel = () => {
+    part.onDraft(null)
+    focusSoon(edit)
   }
   return (
     <li className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] px-2.5 py-2" aria-labelledby={`${id}-title`} aria-busy={state === 'writing' || undefined} data-chat-message="summary" data-chat-summary={state}>
       <p id={`${id}-title`} className="text-label font-semibold">{t('specs.agent.chat.summary.title')}</p>
       <From chat={before} isRead={part.memory != null} onOpen={onOpen} />
       {isCorrecting ? (
-        <Correct from={summaryToCorrect(answer.text, answer.citations)} busy={busy} locale={locale} onSave={part.onCorrect} onClose={close} />
+        <Correct box={box} from={correct} text={part.draft ?? correct.text} busy={busy} locale={locale} onText={part.onDraft} onSave={part.onCorrect} onSaved={() => focusSoon(edit)} onCancel={cancel} />
       ) : text.trim() !== '' && (state === 'writing' || state === 'written') ? (
         <AnswerMarkdown text={text} citations={state === 'writing' ? [] : answer.citations} place={place} {...(onCiteHere ? { onCiteHere } : {})} />
       ) : state === 'writing' ? (
@@ -141,7 +144,7 @@ export function SummaryCard({ summary, part, busy, place, locale, isCorrecting, 
           {answer.editedAt && <p className="text-label-sm text-foreground/70" data-summary-corrected="">{t('specs.agent.chat.summary.corrected')}</p>}
           {isOpen && (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-              <SecondaryButton ref={edit} className="min-h-8 px-2.5 text-label-sm" disabled={busy} onClick={() => onCorrecting(true)} data-summary-edit="">
+              <SecondaryButton ref={edit} className="min-h-8 px-2.5 text-label-sm" disabled={busy} onClick={open} data-summary-edit="">
                 {t('specs.agent.chat.summary.edit')}
               </SecondaryButton>
               <p className="min-w-0 flex-1 basis-48 text-label-sm text-foreground/70">{t('specs.agent.chat.summary.correct')}</p>

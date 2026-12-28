@@ -11,8 +11,6 @@ import { citationLabel } from './answer'
 
 type Words = (key: string, values?: Record<string, unknown>) => string
 
-const KEY = 'specs.agent.chat.memory'
-
 /** How many messages the chat holds before it takes no question any more. */
 const MESSAGES_MAX = AGENT_CHAT_LIMITS.messagesPerChat
 
@@ -26,24 +24,24 @@ export const isNearlyFull = (memory: Pick<AgentChatMemory, 'usedPercent'>, messa
 
 /** "The agent still knows 60% of this chat." */
 export function memoryWords(memory: Pick<AgentChatMemory, 'knownPercent'>, t: Words, locale: string): string {
-  return memory.knownPercent === 100 ? t(`${KEY}.knowsAll`) : t(`${KEY}.knowsPart`, { percent: formatPercent(memory.knownPercent, { locale }) })
+  return memory.knownPercent === 100 ? t('specs.agent.chat.memory.knowsAll') : t('specs.agent.chat.memory.knowsPart', { percent: formatPercent(memory.knownPercent, { locale }) })
 }
 
 /** "This chat has 164 of the 200 messages it can hold." */
 export function messagesWords(count: number, t: Words, locale: string): string {
-  return t(`${KEY}.messages`, { count, max: formatNumber(MESSAGES_MAX, { locale }) })
+  return t('specs.agent.chat.memory.messages', { count, max: formatNumber(MESSAGES_MAX, { locale }) })
 }
 
 /** The lines under those words: what is used, or where the agent's part begins, and how many messages there is still room for. */
 export function memoryDetails(memory: Pick<AgentChatMemory, 'usedPercent' | 'knownPercent'>, messageCount: number, t: Words, locale: string): string[] {
-  const first = memory.knownPercent === 100 ? t(`${KEY}.used`, { percent: formatPercent(memory.usedPercent, { locale }) }) : t(`${KEY}.above`)
+  const first = memory.knownPercent === 100 ? t('specs.agent.chat.memory.used', { percent: formatPercent(memory.usedPercent, { locale }) }) : t('specs.agent.chat.memory.above')
   return isNearlyFullOfMessages(messageCount) ? [first, messagesWords(messageCount, t, locale)] : [first]
 }
 
 /** Why the panel offers to go on in a new chat. */
 export function offerWords(memory: Pick<AgentChatMemory, 'usedPercent' | 'knownPercent'>, messageCount: number, t: Words, locale: string): string {
-  if (memory.knownPercent < 100) return t(`${KEY}.offerPart`)
-  return memory.usedPercent >= AGENT_CHAT_LIMITS.goOnPercent ? t(`${KEY}.offerSoon`) : messagesWords(messageCount, t, locale)
+  if (memory.knownPercent < 100) return t('specs.agent.chat.memory.offerPart')
+  return memory.usedPercent >= AGENT_CHAT_LIMITS.goOnPercent ? t('specs.agent.chat.memory.offerSoon') : messagesWords(messageCount, t, locale)
 }
 
 /** The summary of the open chat, as its card shows it. */

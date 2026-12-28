@@ -40,6 +40,7 @@ const SEES_EVERY_AREA: Record<string, string> = {
 
 const LETS_A_MODEL_READ_IT: Record<string, string> = {
   'mcp/tools/define.ts': 'a tool that is called for a person who alone reads the answer: a chat of theirs, or a program they connected (`answersItsPersonAlone`)',
+  'specs/agent-chat/summary.ts': 'how much of their own chat the agent gets with a person\'s next question: two percentages and the id of a message, for that person alone',
   'specs/agent-chat/turns.ts': 'what a person gives to their own question to the agent; an answer of an automation is shut out',
 }
 

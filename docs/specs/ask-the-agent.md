@@ -136,7 +136,7 @@ LIV-6. The agent gets the newest 50,000 characters of a chat with each question.
 new screens you see it and can do something about it:
 
 - **The ring** beside the chat's menu fills with the chat. Its words say how much the agent has: "The agent knows all of this
-  chat", or "The agent still knows 60 % of this chat". From 80 % on it is orange. It counts what the next answer is really told:
+  chat", or "The agent still knows 60% of this chat". From 80 % on it is orange. It counts what the next answer is really told:
   your questions, the answers, the names of the items and files, not an answer that failed.
 - **The line** "The agent no longer reads what is above this line." stands in the chat exactly before the first message that the
   agent still gets. You read what is above it as before.

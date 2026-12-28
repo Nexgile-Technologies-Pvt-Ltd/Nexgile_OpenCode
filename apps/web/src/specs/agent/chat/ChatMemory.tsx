@@ -8,7 +8,7 @@
  *   no question any more; `WentOn` where the person went on already.
  */
 import { AGENT_CHAT_LIMITS, type AgentChatLink, type AgentChatMemory } from '@nexgile/platform-client'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatNumber, formatPercent } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
@@ -24,6 +24,9 @@ export interface ChatMemoryPart {
   /** Goes on from this chat; `at`: where the button stands, for the sentence of a refusal. */
   onGoOn(chatId: string, at?: 'question'): void
   onNotNow(): void
+  /** What stands in the form of the summary; null: it is not being corrected. */
+  draft: string | null
+  onDraft(text: string | null): void
   /** Null: it was kept; otherwise the sentence to show at the summary, or '' where the chat says it. */
   onCorrect(text: string): Promise<{ key: string; values?: Record<string, string | number> } | '' | null>
 }
@@ -118,6 +121,13 @@ export function MemoryRing({ chatId, part, messageCount, busy, isAnswering, loca
   const words = memoryWords(memory, t, locale)
   const name = `${words} ${formatPercent(memory.usedPercent, { locale })}`
   const isFull = isNearlyFull(memory, messageCount)
+  // one Escape closes these words and not the agent's panel around them as well; the focus goes back to the ring
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !isOpen) return
+    event.preventDefault()
+    event.stopPropagation()
+    panel.current?.hidePopover()
+  }
   return (
     <>
       <button
@@ -130,6 +140,7 @@ export function MemoryRing({ chatId, part, messageCount, busy, isAnswering, loca
         aria-expanded={isOpen}
         // the browser opens and closes it: a second press on the button closes it, which a handler of our own would open again
         {...{ popovertarget: `${id}-panel` }}
+        onKeyDown={onKeyDown}
         data-chat-memory={memory.usedPercent}
         data-memory-known={memory.knownPercent}
         data-memory-full={isFull || undefined}
@@ -144,6 +155,7 @@ export function MemoryRing({ chatId, part, messageCount, busy, isAnswering, loca
         role="dialog"
         tabIndex={-1}
         aria-labelledby={`${id}-words`}
+        onKeyDown={onKeyDown}
         className="fixed inset-auto m-0 w-72 max-w-[calc(100vw-1rem)] rounded-lg border border-border bg-raised p-3 text-label-sm text-foreground shadow-elev-2 outline-none"
         data-chat-memory-panel=""
       >

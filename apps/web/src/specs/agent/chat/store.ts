@@ -205,6 +205,8 @@ export interface ChatState {
   memory?: AgentChatMemory | null
   /** LIV-6: the chat for which the platform makes one that goes on from it. */
   goingOnFrom?: string | null
+  /** LIV-6: by chat, the summary that is being corrected, as it stands in its form: kept while the panel is closed or another chat is open. */
+  summaryDrafts?: Readonly<Record<string, string>>
 }
 
 /** AGT-5: `download` saves the chat as Markdown (absent: Download is not offered). */
@@ -292,6 +294,8 @@ export interface ChatStore {
   goOn(chatId: string, at?: 'question'): Promise<boolean>
   /** LIV-6: the person does not want to go on in a new chat now: the open chat does not offer it again. */
   declineGoOn(): Promise<void>
+  /** LIV-6: what stands in the form of the open chat's summary; null closes the form. */
+  setSummaryDraft(text: string | null): void
   /** LIV-6: the summary with which the open chat begins, as the person corrected it; a refusal's sentence is the caller's to show. */
   correctSummary(text: string): Promise<HistoryOutcome>
   /** AGT-5: a view shows the store (the drawer, the Agent page); answers that end then are read. Returns its release. */
@@ -1119,6 +1123,12 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     }
   }
 
+  /** LIV-6: the summaries that are being corrected, with `text` for this chat's (null: none). */
+  const draftsWith = (chatId: string, text: string | null): Readonly<Record<string, string>> => {
+    const { [chatId]: _before, ...others } = state.summaryDrafts ?? {}
+    return text === null ? others : { ...others, [chatId]: text }
+  }
+
   /** LIV-6: see `ChatStore.readMemory`. */
   const readMemory = async (): Promise<void> => {
     const chatId = state.chatId
@@ -1547,6 +1557,10 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       await updateChat(chatId, { goOnDeclined: true })
     },
 
+    setSummaryDraft(text) {
+      if (state.chatId && !stopped) set({ summaryDrafts: draftsWith(state.chatId, text) })
+    },
+
     async correctSummary(text) {
       const chatId = state.chatId
       if (!chatId || state.busy || stopped) return { ok: false, problem: null }
@@ -1554,7 +1568,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       try {
         const { message } = await o.client.call('specs.agentChats.correctSummary', { params: { orgId: o.orgId, chatId }, body: { text } })
         if (stopped) return { ok: false, problem: null }
-        set({ busy: false })
+        set({ busy: false, summaryDrafts: draftsWith(chatId, null) })
         if (state.chatId === chatId) replaceMessage(message)
         return { ok: true, problem: null }
       } catch (error) {
@@ -1563,6 +1577,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         const problem = problemOf(error, openProblem)
         // asked, or gone on again, meanwhile in another tab: the chat as it is now, with why
         if ((codeOf(error) === 'summary_closed' || codeOf(error) === 'turn_in_progress' || codeOf(error) === 'not_found') && state.chatId === chatId) {
+          set({ summaryDrafts: draftsWith(chatId, null) })
           await open(chatId)
           if (!stopped && state.chatId === chatId) set({ problem })
           return { ok: false, problem: null }
