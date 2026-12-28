@@ -12,13 +12,14 @@ import {
 } from '../store/index.ts'
 import type { Hit } from '../search/words.ts'
 import { ENOUGH_WORDS, type Meanings } from './choose.ts'
+import type { MemoryServices } from './service/services.ts'
 
 /**
  * Why only words were compared: nobody named a model, the entries have no vectors yet, the model does not answer, or not in time, the rules of the
  * area keep the question from it, it gave nothing for it, the question has nothing but codes and numbers, or there are too many entries for a
- * database without pgvector.
+ * database without pgvector. `service_away`: the memory service of the area does not answer, or not in time (#2083).
  */
-export type OnlyWords = 'no_model' | 'not_ready' | NoVector | 'only_codes' | 'too_many'
+export type OnlyWords = 'no_model' | 'not_ready' | NoVector | 'only_codes' | 'too_many' | 'service_away'
 
 export interface MemorySearchParts {
   store: Store
@@ -30,6 +31,8 @@ export interface MemorySearchParts {
   questions: QuestionVectors
   /** Whether PostgreSQL finds the nearest vectors itself. */
   hasPgvector(areaId: string): Promise<boolean>
+  /** The memory services of other companies. An area that uses one has its entries compared there. */
+  services?: Pick<MemoryServices, 'near' | 'nearHere'>
   /** Hears why a search went without the meaning, for the log. Never a word of the question. */
   onWithout?(areaId: string, why: OnlyWords, details: string): void
 }
@@ -90,15 +93,17 @@ export class MemorySearch {
 
   /** In all memories of the area, or in those of one agent. */
   async inArea(areaId: string, { text, limit, ...of }: MemoryOfAgent & { text: string; limit: number }, signal?: AbortSignal): Promise<MemoryFound> {
-    const { store, clock } = this.parts
-    const asked = await this.asked({ areaId }, text, signal)
+    const { store, clock, services } = this.parts
+    // of an area that uses a service, no vector is asked for. With an agent named, more of what it finds can be of others
+    const outside = (await services?.near(areaId, text, of.package || of.agent ? 4 * NEAREST : NEAREST + 1, signal)) ?? null
+    const asked = outside ? { without: 'without' in outside ? outside.without : 'not_ready', named: null } satisfies Asked : await this.asked({ areaId }, text, signal)
     const model = 'model' in asked ? asked.model.name : null
     const hasPgvector = model !== null && (await this.parts.hasPgvector(areaId))
     return store.inArea(areaId, async (tx) => {
       const now = clock.now()
       const size = await countMemoryRead(tx, model, of, now)
       const words = await byWords(tx, text, { ...of, now, entries: size.entries })
-      const near = 'without' in asked ? asked : size.read === 0 ? ({ without: size.entries === 0 ? null : 'not_ready' } as const) : await this.nearest(tx, asked, { ...of, now, read: size.read, hasPgvector })
+      const near = outside && services && 'open' in outside ? await services.nearHere(tx, outside, of) : 'without' in asked ? asked : size.read === 0 ? ({ without: size.entries === 0 ? null : 'not_ready' } as const) : await this.nearest(tx, asked, { ...of, now, read: size.read, hasPgvector })
       const nearest = Array.isArray(near) ? near.slice(0, NEAREST) : []
       const known = new Map(words.entries.map(({ entry }) => [keyOf({ memory: entry.id, number: entry.number }), entry]))
       for (const entry of await readMemoryEntries(tx, nearest.filter((one) => !known.has(keyOf(one))), now)) known.set(keyOf({ memory: entry.id, number: entry.number }), entry)

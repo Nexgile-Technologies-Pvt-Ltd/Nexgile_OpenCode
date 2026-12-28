@@ -21,6 +21,7 @@ describe('a value', () => {
     expect(shortValue(en, 'connections.tools', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp\u202E' } })).toBe('https://tools.example.com/mcp[U+202E]')
     expect(shortValue(en, 'models.main', { model: 'large', connection: 'house', next: [{}, {}] })).toBe('large, over the connection house, and 2 models that step in')
     expect(shortValue(en, 'channels.teams', { name: 'Finance agents', agents: ['finance.helpdesk'] })).toBe('The bot “Finance agents”')
+    expect([settingName(de, 'memoryServices.mem0'), shortValue(en, 'memoryServices.mem0', { address: 'https://api.mem0.ai\u202E', key: 'stored', textsLeaveTheNetwork: true })]).toEqual(['Gedächtnis-Dienst „mem0“', 'https://api.mem0.ai[U+202E]'])
     // only its JSON says these
     for (const value of [{ places: {} }, [{ name: 'x' }]]) expect(shortValue(en, 'content', value)).toBeNull()
     expect([shortValue(en, 'models.main', { model: 1 }), shortValue(en, 'connections.tools', {}), shortValue(en, 'connections.tools', { settings: {} }), shortValue(en, 'channels.teams', {})]).toEqual([null, null, null, null])

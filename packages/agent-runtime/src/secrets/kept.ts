@@ -11,6 +11,7 @@ import { type AreaActor, type AreaTx, type ConnectionRow, deleteOldSecrets, dele
 import { LEAST_SECRET_BYTES } from '../triggers/signature.ts'
 import { workerSecretName } from '../workers/settings.ts'
 import { clean } from './area-secrets.ts'
+import { isMemoryServiceKey } from './memory-keys.ts'
 import { connectionOfModelKey } from './model-keys.ts'
 import { openSecret, sealSecret } from './stored.ts'
 import { MOST_BYTES, SecretUnreadable } from './unreadable.ts'
@@ -123,7 +124,7 @@ export class KeptSecrets {
           eventSecret: ofEvents ? { source: ofEvents.source, kept: ofEvents.kept } : null,
         }
       }),
-      unused: secrets.filter(({ name, source }) => source === 'stored' && !used.has(name) && connectionOfModelKey(name) === null).map((secret) => ({ name: secret.name, ...this.keptOf(secret) })),
+      unused: secrets.filter(({ name, source }) => source === 'stored' && !used.has(name) && connectionOfModelKey(name) === null && !isMemoryServiceKey(name)).map((secret) => ({ name: secret.name, ...this.keptOf(secret) })),
     }
   }
 

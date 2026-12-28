@@ -270,6 +270,37 @@ async function inDialog(page: Page, button: Locator | null, label: string, confi
   return { written, words: 'For a good reason.', button: () => dialog(page).getByRole('button', { name: confirm }) }
 }
 
+/**
+ * The page of an area whose memory is in the database alone, or with `isThere` at the made-up memory service of another company. `isChanged`: somebody has
+ * taken an entry away there. `isLeft`: the service does not answer while it is to delete everything.
+ */
+async function memoryPlace(bench: Bench, context: BrowserContext, { path = 'memory', isThere = true, isChanged = false, isLeft = false } = {}) {
+  const [area, text] = ['icehouse', `Wants mail, ${unique('mark')}.`]
+  const { address } = await bench.tell('memoryService', { fault: 'none' })
+  const opened = await at(bench, context, area, path, ['administrator', 'operator'], {
+    first: async (send, get) => {
+      const state = async (): Promise<string | null> => (await get('memory-service')).service?.state ?? null
+      const leave = async (): Promise<void> => send('POST', 'settings/memoryServices.mem0/back', { to: 0, replaces: (await get('memory-service')).offers[0].change, reason: 'For a test.' })
+      if (!['leaving', null].includes(await state())) await leave()
+      await expect.poll(state, { timeout: 60_000 }).toBeNull()
+      await bench.tell('remembered', { area, value: unique('C'), texts: [text] })
+      if (!isThere) return
+      await send('PUT', 'memory-service/mem0', { address, key: { value: 'm0-first' }, textsLeaveTheNetwork: true, replaces: null, reason: 'For a test.' })
+      await expect.poll(state, { timeout: 60_000 }).toBe('used')
+      if (isChanged) {
+        await bench.tell('memoryService', { take: [text] })
+        await bench.tell('lookAtMemoryService', { area })
+        await expect.poll(async () => (await get('memory-service-differences')).entries.length, { timeout: 60_000 }).toBe(1)
+      }
+      if (isLeft) {
+        await bench.tell('memoryService', { fault: { status: 503 } })
+        await leave()
+      }
+    },
+  })
+  return { ...opened, address, card: main(opened.page).getByRole('region', { name: 'Where memory is kept' }), now: () => opened.get('memory-service'), changed: async (): Promise<number> => (await opened.get('memory-service-differences')).entries.length }
+}
+
 /** What a workflow keeps for one customer, or the list of what it has seen, open on the page. */
 async function kept(bench: Bench, context: BrowserContext, what: { name: 'letters-of-customer' | 'seen'; value: unknown; key?: string }) {
   const { id } = await bench.tell('kept', what)
@@ -1869,6 +1900,68 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, get } = await at(bench, context, 'finance', `pages/${name.connection}/${encodeURIComponent(name.page)}`, [role])
       await page.getByRole('button', { name: 'Withdraw', exact: true }).click()
       return { page, button: () => page.getByRole('button', { name: 'Withdraw the approval' }), shows: says(page, 'The approval is withdrawn.'), count: async () => ((await get('pages')).pages.some((one: any) => one.page === name.page) ? 0 : 1) }
+    },
+  },
+  'a memory service that is connected': {
+    route: 'memory.connect_service',
+    hears: /^The service is connected\. The entries are on their way\.$/,
+    async open(bench, context) {
+      const { page, address, card, now } = await memoryPlace(bench, context, { isThere: false })
+      const form = await inDialog(page, card.getByRole('button', { name: 'Connect' }), 'Reason, for the record', 'Try it and connect')
+      await dialog(page).getByLabel('Address').fill(address)
+      await dialog(page).getByLabel('Key', { exact: true }).fill('m0-first')
+      await dialog(page).getByRole('checkbox', { name: /^I agree/ }).check()
+      return { page, ...form, shows: () => expect(card).toContainText('leaves your network and goes to Mem0.'), count: async () => Number((await now()).service !== null) }
+    },
+  },
+  'the key of a memory service': {
+    route: 'memory.give_service_key',
+    hears: /^The key is saved\.$/,
+    async open(bench, context) {
+      const { page, card, now } = await memoryPlace(bench, context)
+      const before = (await now()).service.keyGivenAt
+      await card.getByRole('button', { name: 'Another key' }).click()
+      const written = (): Locator => dialog(page).getByLabel('Key', { exact: true })
+      await written().fill('m0-again')
+      return { page, written, words: 'm0-again', button: () => dialog(page).getByRole('button', { name: 'Try it and save' }), shows: () => expect(dialog(page)).toHaveCount(0), count: async () => Number((await now()).service.keyGivenAt !== before) }
+    },
+  },
+  'a memory that comes back from a service': {
+    route: 'settings.back',
+    hears: /^Agents read from the database of this Runtime again\.$/,
+    async open(bench, context) {
+      const { page, card, now } = await memoryPlace(bench, context)
+      const form = await inDialog(page, card.getByRole('button', { name: 'Bring it back' }), 'Reason, for the record', 'Bring it back')
+      return { page, ...form, shows: () => expect(card.getByRole('listitem').first()).toContainText('Used now'), count: async () => Number([undefined, 'leaving'].includes((await now()).service?.state)) }
+    },
+  },
+  'an entry that is written to a memory service again': {
+    route: 'memory.settle_differences',
+    hears: /^1 entry is written there again\.$/,
+    async open(bench, context) {
+      const { page, changed } = await memoryPlace(bench, context, { path: 'memory/service', isChanged: true })
+      await main(page).getByRole('checkbox', { name: 'This one' }).check()
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Write them there again' }), 'Reason, for the record', 'Write them there again')
+      return { page, ...form, shows: says(page, 'Everything stands there as it stands here.'), count: async () => 1 - (await changed()) }
+    },
+  },
+  'an entry that is deleted here as in a memory service': {
+    route: 'memory.settle_differences',
+    hears: /^1 entry is deleted here too\.$/,
+    async open(bench, context) {
+      const { page, changed } = await memoryPlace(bench, context, { path: 'memory/service', isChanged: true })
+      await main(page).getByRole('checkbox', { name: 'This one' }).check()
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete them here too' }), 'Reason, for the record', 'Delete them here too')
+      return { page, ...form, shows: says(page, 'Everything stands there as it stands here.'), count: async () => 1 - (await changed()) }
+    },
+  },
+  'a memory service that nobody asks to delete any more': {
+    route: 'memory.give_up_service',
+    hears: /^Nobody asks the service any more\.$/,
+    async open(bench, context) {
+      const { page, card, now } = await memoryPlace(bench, context, { isLeft: true })
+      const form = await inDialog(page, card.getByRole('button', { name: 'Stop asking' }), 'Reason, for the record', 'Stop asking')
+      return { page, ...form, shows: () => expect(card).toContainText(/nobody asks for (it|them) any more\./), count: async () => Number((await now()).service === null) }
     },
   },
   'something found worth keeping that is kept': {

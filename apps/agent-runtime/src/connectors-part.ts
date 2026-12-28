@@ -19,7 +19,7 @@ import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime
 import type { Network } from '@nexgile/agent-runtime/http'
 import { connectionsIn, partsToGive } from '@nexgile/agent-runtime/models'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
-import { AreaSecrets, connectionOfModelKey, EVENT_SECRET, eventSecretName, keyServices, localSecrets, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
+import { AreaSecrets, connectionOfModelKey, EVENT_SECRET, eventSecretName, isMemoryServiceKey, keyServices, localSecrets, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecretRow, holdSettings, listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type SetPlace, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -290,6 +290,8 @@ export function setConnections(now: ConnectionsNow, log: Log): SetConnections {
   return {
     connection: (area, name) => now.of(area).connections.get(name) ?? null,
     secret: (area, name) => {
+      // an administrator gives it on the page "Memory", and nothing else reads it
+      if (isMemoryServiceKey(name)) return { source: 'stored' }
       const connection = connectionOfModelKey(name)
       return connection === null ? (now.of(area).places.get(name) ?? null) : now.givesModelKey(area, connection) ? { source: 'stored' } : null
     },

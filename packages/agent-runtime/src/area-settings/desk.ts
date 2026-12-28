@@ -345,7 +345,7 @@ export class SettingsDesk {
     await addSetting(tx, { ...row, ...sealSetting(this.options.keys, areaId, row) })
     const { kind, key } = named
     if (kind.keyed && kind.apply) {
-      await kind.apply(tx, { areaId, key: key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, row), by: row.approvedBy ?? row.by, at: row.at })
+      await kind.apply(tx, { areaId, key: key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, row), number: row.number, by: row.approvedBy ?? row.by, at: row.at })
     }
     // another copy of the program can have done it a moment ago, and what stands there since then is newer
     if (!isInstead(named, newest?.value ?? null)) await write?.(tx, row.approvedBy ?? row.by)

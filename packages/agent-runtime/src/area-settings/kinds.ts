@@ -23,6 +23,8 @@ interface Common<Value> {
    * place of what the file says there. Nobody does that by the way, such as when the file names something later that a page had made before.
    */
   readonly console: { how: 'free' } | { how: 'beside'; isInstead?(value: Json): boolean } | { how: 'stricter'; than: 'written' | 'always'; join(file: Value, own: Value): Value }
+  /** The settings file cannot say it, so the command that writes what pages have saved into the file leaves it out: the reason and the person of each change count. */
+  readonly onPagesAlone?: true
   /** Where `to` allows more than `from`. Without it, nothing of this kind is stricter or looser. */
   looser?(from: Value, to: Value): SettingProblem[]
   /** When a second administrator has to agree: never, when the new value allows more than the one that holds, or always. The settings file can ask for one always (`twoPeople`). */
@@ -66,6 +68,8 @@ export interface SettingApplied<Value> {
   key: string
   before: Value | undefined
   after: Value | undefined
+  /** Of this change. */
+  number: number
   /** Whoever changed it. */
   by: string
   at: Date

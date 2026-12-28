@@ -132,7 +132,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'step.retried', v: 1, step: 'read-letter', person: 'person-2', reason: 'Ada Example has called.' },
   rule({}), rule({ row: 'small' }), rule({ row: 'otherwise' }), rule({ by: 'expressions', row: null }), rule({ by: 'person', row: null, person: 'person-3' }),
   ...[[], ['3.1'], ['3.1', '4.2']].map((entries): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory({ does: 'recall', memory: entries.length > 0 ? 'memory-1' : null, entries, input: { words: 'letters' }, output: { texts: entries.map((entry) => `Ada Example ${entry}`) } })]),
-  ...[undefined, 'no_model', 'not_ready', 'away', 'late', 'kept', 'no_vector', 'only_codes'].map((why): [Actor, RunEvent] => [
+  ...[undefined, 'no_model', 'not_ready', 'away', 'late', 'kept', 'no_vector', 'only_codes', 'service_away'].map((why): [Actor, RunEvent] => [
     { kind: 'agent', id: 'letter-reader' }, memory({ does: 'recall', entries: ['3.1', '4.2'], found: { words: 1, meaning: why ? 0 : 1, both: 0 }, ...(why && { only_words: why }), model: 'here:embedding:1', input: { words: 'letters' }, output: { texts: ['Ada Example', 'Ada Example'] } }),
   ]),
   proposed({ facts: [{ as: 'try' }], output: { facts: [{ kind: 'How', text: 'Ada Example wants paper.', sentence: 'Ada Example: on paper', place: '' }] } }), proposed({}), ...['marked', 'of_a_person', 'no_subject', 'answer_cut', 'answer_invalid', 'budget_reached', 'content_refused', 'server_error'].map((without) => proposed({ without })),

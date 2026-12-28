@@ -12,6 +12,7 @@ import { GrowthCard, MineCard } from './AroundMemory.tsx'
 import { FoundEntries } from './FoundEntries.tsx'
 import { MemoryLines } from './MemoryLines.tsx'
 import { WaitingCard } from './WaitingPage.tsx'
+import { WhereKept } from './WhereKept.tsx'
 
 export function MemoryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name: string } }) {
   const area = ofPerson.id
@@ -79,6 +80,7 @@ export function MemoryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name:
           <div className="min-w-0 space-y-4">
             <GrowthCard area={area} agent={agent} />
             <MineCard area={ofPerson} me={me} />
+            <WhereKept area={ofPerson} />
           </div>
         )}
       </div>

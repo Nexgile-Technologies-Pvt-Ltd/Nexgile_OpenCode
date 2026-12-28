@@ -15,6 +15,7 @@ export { AreaSecrets, FRESH_MS, HOLDS_MS, type AreaSecretsDeps, type OldSecret, 
 export { awsMachine, type AwsIdentity } from './aws.ts'
 export { azureLogin, nameInToken, type AzureIdentity, type AzureParts } from './azure.ts'
 export { EVENT_SECRET, eventSecretName, KeptSecrets, lookAtEventSecret, MOST_OLD_DAYS, secretRows, usableAsSecret, type KeptSecret, type SecretKept, type SecretTimes, type ShownConnection, type ShownSecret } from './kept.ts'
+export { isMemoryServiceKey, secretOfMemoryService } from './memory-keys.ts'
 export { connectionOfModelKey, type GivenModelKeys, ModelKeys, removeModelKeys, secretOfModels, sentModelKeys } from './model-keys.ts'
 export { localSecrets, SecretMissing, type SecretSource } from './local.ts'
 export { cleanedValue, secretCleaner, valueCleaned, withoutSecrets } from './without.ts'

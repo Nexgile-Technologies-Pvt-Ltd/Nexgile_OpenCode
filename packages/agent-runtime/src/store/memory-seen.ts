@@ -202,14 +202,15 @@ export async function beginMemoryDeletion(tx: AreaTx, which: DeletedMemory, dele
   return rows.length
 }
 
-/** The deletions of the area that are not over, the oldest first, with how many entries are left. */
+/** The deletions of the area that are not over, the oldest first, with how many entries are left, here or in the memory service of the area. */
 export async function listOpenMemoryDeletions(tx: AreaTx): Promise<Array<MemoryDeletion & { left: number }>> {
   return all(await sqlOf(tx)<MemoryDeletion & { left: number }>`
-    select d.id, d.what, d.person, d.reason, d.entries, d.at, (select count(*)::int from agent_memory_state s where s.area_id = d.area_id and s.deletion_id = d.id) as left
+    select d.id, d.what, d.person, d.reason, d.entries, d.at, (select count(*)::int from agent_memory_state s where s.area_id = d.area_id and s.deletion_id = d.id)
+      + (select count(*)::int from memory_outside o where o.area_id = d.area_id and o.deletion_id = d.id) as left
     from agent_memory_deletions d where d.area_id = ${tx.area} and d.done_at is null order by d.at, d.id`)
 }
 
-/** Deletes some of them, with everything that stood there before. Gives how many are left; with none, the deletion is over. Several programs may do it at the same time. */
+/** Deletes some of them, with everything that stood there before. Gives how many are left here; with none here and in the memory service, the deletion is over. Several programs may do it at the same time. */
 export async function deleteSomeMemory(tx: AreaTx, deletionId: string, { most, now }: { most: number; now: Date }): Promise<number> {
   const sql = sqlOf(tx)
   const found = all(await sql<{ id: string; number: number; isHeld: boolean }>`
@@ -228,7 +229,9 @@ export async function deleteSomeMemory(tx: AreaTx, deletionId: string, { most, n
     delete from agent_memories m where m.area_id = ${tx.area} and m.id in (select id from jsonb_to_recordset(${picked}::text::jsonb) as p(id text))
       and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)`
   const left = one(await sql<{ count: number }>`select count(*)::int as count from agent_memory_state where area_id = ${tx.area} and deletion_id = ${deletionId}`)!.count
-  if (left === 0) await sql`update agent_memory_deletions set done_at = ${now} where area_id = ${tx.area} and id = ${deletionId} and done_at is null`
+  // one that a memory service has to do as well is over when it has shown that nothing is there
+  if (left === 0) await sql`
+    update agent_memory_deletions set done_at = ${now} where area_id = ${tx.area} and id = ${deletionId} and done_at is null and not exists (select from memory_outside where area_id = ${tx.area} and deletion_id = ${deletionId})`
   return left
 }
 

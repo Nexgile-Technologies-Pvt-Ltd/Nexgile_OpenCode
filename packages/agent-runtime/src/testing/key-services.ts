@@ -15,6 +15,8 @@ export class MadeUpService {
   readonly asked: Asked[] = []
   /** In place of the answer, for as long as it is set. `no_answer`: it takes the question and says nothing. */
   fault: 'none' | 'no_answer' | Given = 'none'
+  /** So long after its work it answers: whoever asks can end in between. */
+  answersAfterMs = 0
   private server: Server
   private port = 0
 
@@ -26,6 +28,7 @@ export class MadeUpService {
       this.asked.push(asked)
       if (this.fault === 'no_answer') return
       const { status, body, headers = {} } = this.fault === 'none' ? this.answer(asked) : this.fault
+      if (this.answersAfterMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, this.answersAfterMs))
       response.writeHead(status, { 'content-type': 'application/json', ...headers }).end(body === undefined ? '' : JSON.stringify(body))
     })
   }

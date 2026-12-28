@@ -15,6 +15,7 @@ import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, pro
 import { alertsKind } from './alerts.ts'
 import { channelsKind } from './channels.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
+import { memoryServicesKind } from './memory-services.ts'
 import { modelConnectionsKind, problemsWith } from './model-connections.ts'
 import type { WorkLook } from '../work-look.ts'
 import type { SettingOfPages } from './names.ts'
@@ -109,6 +110,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       needs: (_id, would, now) => (would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
     }),
     doorRequestsPerMinute: most('doorRequestsPerMinute'),
+    memoryServices: memoryServicesKind({ areas }, clock, rules),
     modelConnections: modelConnectionsKind({ areas, models, development }, clock, rules),
     models: keyedKind<ModelChoice>({
       key: /^[a-z0-9][a-z0-9-]{0,63}$/,

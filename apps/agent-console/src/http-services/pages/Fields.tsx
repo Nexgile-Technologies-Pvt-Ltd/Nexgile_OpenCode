@@ -1,10 +1,11 @@
 /** Fields that the Runtime has described, with their words: those that are needed or have a value at once, and the empty ones behind "More". */
-import { type ReactNode, useId, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
+import { Tick } from '../../ui/Tick.tsx'
 import { chosenOf, type Draft, type Entry, type FormField, isShown, type Pair, YES } from '../form.ts'
 import { choiceWords, type FormWords, hintIn, labelIn, OF_SERVICE } from '../words.ts'
 
@@ -134,29 +135,6 @@ interface Shared {
   label: string
   hint: string | undefined
   error: ReactNode
-}
-
-/** A box to tick, with its words behind it. */
-export function Tick({ field, label, hint, error, isOn, set }: Shared & { isOn: boolean; set(isOn: boolean): void }) {
-  const id = useId()
-  return (
-    <div data-field={field}>
-      <label className="flex min-h-8 items-start gap-2 text-label font-medium pointer-coarse:min-h-11 pointer-coarse:items-center">
-        <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={isOn} aria-invalid={error !== null} aria-describedby={[hint && `${id}-hint`, error !== null && `${id}-error`].filter(Boolean).join(' ') || undefined} onChange={(event) => set(event.target.checked)} />
-        <span className="min-w-0 break-words">{label}</span>
-      </label>
-      {hint && (
-        <p id={`${id}-hint`} className="ps-6 text-label text-secondary">
-          {hint}
-        </p>
-      )}
-      {error !== null && (
-        <p id={`${id}-error`} className="mt-1 text-label font-medium text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
-  )
 }
 
 function Pairs({ pairs, set, ...shared }: Shared & { pairs: readonly Pair[]; set(pairs: Pair[]): void }) {

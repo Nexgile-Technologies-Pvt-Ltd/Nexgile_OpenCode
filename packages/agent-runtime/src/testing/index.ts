@@ -22,6 +22,7 @@ export { startDatabase, type TestDatabase, type TestSystem } from './databases.t
 export { makeOddCompany, type OddCompany } from './odd-company.ts'
 export { HANDBOOK_SERVER, handbookPackage } from './handbook-server.ts'
 export { MadeUpKeptValues } from './made-up-kept-values.ts'
+export { type MadeUpMemory, madeUpMem0 } from './made-up-memory-service.ts'
 export { MadeUpHarms } from './made-up-harms.ts'
 export { type Given, type MadeUpContent, MadeUpServer, type MadeUpTool } from './made-up-mcp-server.ts'
 export * from './made-up-scores.ts'
