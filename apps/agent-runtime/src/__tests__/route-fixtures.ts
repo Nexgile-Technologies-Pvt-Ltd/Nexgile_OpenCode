@@ -385,6 +385,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.get': { who: ['operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await savedConnection(program)}` }) },
   'connections.save': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/connections/made-${crypto.randomUUID().slice(0, 8)}`, body: LEDGER }) },
   // nobody listens there, which is an answer too
+  'connections.take_over': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/connections/nobody-has-it/take-over', body: { replaces: null, reason: 'We look after it here' } }) },
   'connections.test': { who: ['operator', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program, { url: 'http://127.0.0.1:1' })}/test` }) },
   // a door that nobody answers: the test says so, and that is an answer
   'connections.try': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/connections/tried-${crypto.randomUUID().slice(0, 8)}/try`, body: { kind: 'sql', settings: { system: 'postgresql', host: '127.0.0.1', port: 1, database: 'orders', user: 'reads', tls: 'off' }, secret: { password: 'made-up' }, test: false, replaces: null } }) },

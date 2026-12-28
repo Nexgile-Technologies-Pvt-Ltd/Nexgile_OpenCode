@@ -2,11 +2,13 @@
  * The secrets that administrators give to the Runtime itself (`secret: stored`). A value goes in and never comes out again: what an
  * administrator sees is who gave it, and when.
  */
+import { needsEventSecret } from '@nexgile/agent-connectors/all'
 import { secretsOfFunctions } from '@nexgile/agent-connectors/secrets'
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { type AreaActor, type AreaTx, type ConnectionRow, deleteOldSecrets, deleteStoredSecret, forgetConnectionLook, getConnection, getSecret, isOfPeople, listConnections, listSecrets, putSecret, putStoredSecret, type SecretRow, setSecretEnds, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
+import { LEAST_SECRET_BYTES } from '../triggers/signature.ts'
 import { workerSecretName } from '../workers/settings.ts'
 import { clean } from './area-secrets.ts'
 import { connectionOfModelKey } from './model-keys.ts'
@@ -47,14 +49,22 @@ export interface ShownConnection extends Pick<ConnectionRow, 'name' | 'kind' | '
   secret: ShownSecret | null
   /** Of a worker: those that its functions get, by the names that the functions have for them. */
   functionSecrets: Array<ShownSecret & { name: string }>
+  /** Of a ready connection: the one with which its system signs events. Null: none of its own is needed. */
+  eventSecret: ShownSecret | null
 }
 
-/** `not_right`: it does not do what the settings of the connection say. `part`: of a worker, which of its secrets it is. */
+/** `not_right`: it does not do what the settings of the connection say. `part`: which of its secrets it is, where it has several. */
 export type SecretKept = { kind: 'kept'; wasCut: boolean } | { kind: 'refused'; code: 'no_connection' | 'not_stored' | 'not_usable' | 'not_right' | 'wrong_time'; message: string; part?: string; time?: keyof SecretTimes }
 
-/** The secrets of a connection by the names of their rows. `part`: of a worker, which one of its own it is. */
+/** The secret with which the system of a ready connection signs its events: its name for people, and the one of its row, which no connection can have. */
+export const EVENT_SECRET = 'events'
+export const eventSecretName = (connection: string): string => `${EVENT_SECRET}:${connection}`
+
+/** The secrets of a connection by the names of their rows. `part`: of a worker, which one of its own it is, and of a ready connection `events`. */
 export const secretRows = ({ name, kind, settings, secret }: Pick<ConnectionRow, 'name' | 'kind' | 'settings' | 'secret'>): Array<{ row: string; part: string | null }> =>
-  kind === 'worker' ? secretsOfFunctions(settings.functions).map((part) => ({ row: workerSecretName(name, part), part })) : secret === null ? [] : [{ row: secret, part: null }]
+  kind === 'worker'
+    ? secretsOfFunctions(settings.functions).map((part) => ({ row: workerSecretName(name, part), part }))
+    : [...(secret === null ? [] : [{ row: secret, part: null }]), ...(kind === 'app' && needsEventSecret(settings) ? [{ row: eventSecretName(name), part: EVENT_SECRET }] : [])]
 
 /** What a person typed, as it is kept, or why it cannot be. */
 export function usableAsSecret(text: string): { value: string; wasCut: boolean } | { problem: string } {
@@ -80,6 +90,11 @@ interface ToKeep {
 }
 const earlier = (one: Date | null, other: Date | null): Date | null => (one && other ? (one < other ? one : other) : one ?? other)
 
+/** What nobody can guess needs so many bytes. */
+export function lookAtEventSecret(value: string): LookedAt {
+  return Buffer.byteLength(value) < LEAST_SECRET_BYTES ? { problem: `The secret of the events has fewer than ${LEAST_SECRET_BYTES} bytes, so everybody could guess it.` } : { problem: null, endsAt: null }
+}
+
 export class KeptSecrets {
   /** `look`: why the connection could not sign in with this value, or until when it can. `mayGoOn`: whether the system may take two secrets at once. */
   constructor(
@@ -98,25 +113,31 @@ export class KeptSecrets {
     const byName = new Map(secrets.map((secret) => [secret.name, secret]))
     const used = new Set(connections.flatMap(secretRows).map(({ row }) => row))
     return {
-      connections: connections.map((row) => ({
-        name: row.name, kind: row.kind, pausedAt: row.pausedAt, isOfPeople: isOfPeople(row),
-        secret: row.secret === null ? null : this.shown(byName.get(row.secret)),
-        functionSecrets: secretRows(row).flatMap((one) => (one.part === null ? [] : [{ name: one.part, ...this.shown(byName.get(one.row)) }])),
-      })),
+      connections: connections.map((row) => {
+        const own = secretRows(row).flatMap((one) => (one.part === null ? [] : [{ name: one.part, ...this.shown(byName.get(one.row)) }]))
+        const [ofEvents] = row.kind === 'app' ? own : []
+        return {
+          name: row.name, kind: row.kind, pausedAt: row.pausedAt, isOfPeople: isOfPeople(row),
+          secret: row.secret === null ? null : this.shown(byName.get(row.secret)),
+          functionSecrets: row.kind === 'worker' ? own : [],
+          eventSecret: ofEvents ? { source: ofEvents.source, kept: ofEvents.kept } : null,
+        }
+      }),
       unused: secrets.filter(({ name, source }) => source === 'stored' && !used.has(name) && connectionOfModelKey(name) === null).map((secret) => ({ name: secret.name, ...this.keptOf(secret) })),
     }
   }
 
   /**
-   * Keeps the value for this connection in the place of the one before. The next call signs in with it. For a worker, `value` is by the names of its
-   * secrets, and those that are not in it stay as they are. The value that is there already is no other one: only its times change.
+   * Keeps the value for this connection in the place of the one before. The next call signs in with it. Where it has several, `value` is by the names of
+   * `secretRows`, with "" for the one that has none, and those that are not in it stay as they are. The value that is there already is no other one: only its times change.
    */
   async put(areaId: string, name: string, value: string | Readonly<Record<string, string>>, actor: Person, times: SecretTimes = {}): Promise<SecretKept> {
     const wrongTime = this.problemOfTimes(times)
     if (wrongTime) return wrongTime
     const values: Array<{ part: string | null; value: string }> = []
     let wasCut = false
-    for (const [part, text] of typeof value === 'string' ? [[null, value] as const] : Object.entries(value)) {
+    for (const [name, text] of typeof value === 'string' ? [['', value] as const] : Object.entries(value)) {
+      const part = name === '' ? null : name
       const usable = usableAsSecret(text)
       if ('problem' in usable) return { kind: 'refused', code: 'not_usable', message: usable.problem, ...(part !== null && { part }) }
       values.push({ part, value: usable.value })
@@ -127,15 +148,17 @@ export class KeptSecrets {
       if (!connection) return { kind: 'refused', code: 'no_connection', message: `The area has no connection "${name}".` }
       const rows = secretRows(connection)
       if (rows.length === 0) return { kind: 'refused', code: 'not_stored', message: `The connection "${name}" signs in without a secret.` }
-      if (times.oldUntil && this.deps.mayGoOn?.(connection) !== true) return { kind: 'refused', code: 'wrong_time', time: 'oldUntil', message: 'cannot be here: this system takes one secret of the connection at a time' }
+      // an event is right when one of the two has signed it
+      const isOfEvents = connection.kind === 'app' && values.every(({ part }) => part !== null)
+      if (times.oldUntil && !isOfEvents && this.deps.mayGoOn?.(connection) !== true) return { kind: 'refused', code: 'wrong_time', time: 'oldUntil', message: 'cannot be here: this system takes one secret of the connection at a time' }
       const found: ToKeep[] = []
       for (const { part, value: one } of values) {
         const row = rows.find((other) => other.part === part)?.row
-        if (row === undefined) return { kind: 'refused', code: 'not_right', message: part === null ? `The functions of "${name}" have a secret each. Give them by their names.` : `No function of "${name}" needs a secret "${part}".`, ...(part !== null && { part }) }
+        if (row === undefined) return { kind: 'refused', code: 'not_right', message: part === null && connection.kind === 'worker' ? `The functions of "${name}" have a secret each. Give them by their names.` : connection.kind === 'worker' ? `No function of "${name}" needs a secret "${part}".` : `The connection "${name}" needs no ${part === null ? 'secret to sign in' : `secret "${part}"`}.`, ...(part !== null && { part }) }
         const before = await getSecret(tx, row)
         if (before && before.source !== 'stored') return { kind: 'refused', code: 'not_stored', message: `The settings of the installation say where the secret of "${name}" lies. Change it there, or write "secret: stored" in the settings.` }
         if (times.oldUntil && !before) return { kind: 'refused', code: 'wrong_time', time: 'oldUntil', message: 'is for the secret before this one, and there is none' }
-        const looked = (await this.deps.look?.(connection, one)) ?? { problem: null, endsAt: null }
+        const looked = connection.kind === 'app' && part !== null ? lookAtEventSecret(one) : ((await this.deps.look?.(connection, one)) ?? { problem: null, endsAt: null })
         if (looked.problem !== null) return { kind: 'refused', code: 'not_right', message: looked.problem, ...(part !== null && { part }) }
         found.push({ part, row, value: one, endsAt: earlier(times.endsAt ?? null, looked.endsAt), oldUntil: times.oldUntil ?? null })
       }
@@ -148,8 +171,9 @@ export class KeptSecrets {
    * The same together with the change that makes the connection, which the Runtime knows only when that is done. So whoever calls it has made sure
    * that its settings say `stored`, and has held each value to them (`lookAtSecret`). `part`: as in `secretRows`.
    */
-  async putWith(tx: AreaTx, areaId: string, name: string, values: ReadonlyArray<{ part: string | null; value: string; endsAt?: Date | null }>, actor: Person): Promise<void> {
-    await this.write(tx, areaId, name, values.map(({ part, value, endsAt = null }) => ({ part, value, endsAt, oldUntil: null, row: part === null ? name : workerSecretName(name, part) })), actor)
+  async putWith(tx: AreaTx, areaId: string, connection: Pick<ConnectionRow, 'name' | 'kind' | 'settings' | 'secret'>, values: ReadonlyArray<{ part: string | null; value: string; endsAt?: Date | null }>, actor: Person): Promise<void> {
+    const rows = new Map(secretRows(connection).map(({ part, row }) => [part, row]))
+    await this.write(tx, areaId, connection.name, values.flatMap(({ part, value, endsAt = null }) => (rows.has(part) ? [{ part, value, endsAt, oldUntil: null, row: rows.get(part)! }] : [])), actor)
   }
 
   /** What is wrong with the times that somebody wrote, whatever the connection is. */
@@ -173,7 +197,7 @@ export class KeptSecrets {
       const secret = row === undefined || row === null ? null : await getSecret(tx, row)
       if (!connection || !row || secret?.source !== 'stored') return { kind: 'refused', code: 'no_connection', message: 'The Runtime keeps no secret for this connection.' }
       const value = this.valueOf(areaId, secret)
-      const looked = value === null ? null : ((await this.deps.look?.(connection, value)) ?? null)
+      const looked = value === null || (connection.kind === 'app' && part !== null) ? null : ((await this.deps.look?.(connection, value)) ?? null)
       const end = earlier(endsAt, looked?.problem === null ? looked.endsAt : null)
       if (await setSecretEnds(tx, row, { endsAt: end, oldUntil: secret.oldUntil })) await addAreaEvent(tx, clock, { type: 'connection.secret_end_set', v: 1, actor, details: { connection: name, endsAt: end?.toISOString() ?? null, ...(part !== null && { part }) } })
       return { kind: 'kept', wasCut: false }
@@ -181,13 +205,13 @@ export class KeptSecrets {
   }
 
   /** The one before does not go on any more, from the next call on. False: there is none. */
-  async endOld(areaId: string, name: string, actor: Person): Promise<boolean> {
+  async endOld(areaId: string, name: string, actor: Person, part: string | null = null): Promise<boolean> {
     const { store, clock } = this.deps
     return store.inArea(areaId, async (tx) => {
       const connection = await getConnection(tx, name)
-      const row = connection?.secret
+      const row = connection && secretRows(connection).find((one) => one.part === part)?.row
       if (!row || (await deleteOldSecrets(tx, { name: row })).length === 0) return false
-      await addAreaEvent(tx, clock, { type: 'connection.old_secret_ended', v: 1, actor, details: { connection: name } })
+      await addAreaEvent(tx, clock, { type: 'connection.old_secret_ended', v: 1, actor, details: { connection: name, ...(part !== null && { part }) } })
       return true
     }, 'secrets.end_old')
   }

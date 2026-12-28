@@ -471,6 +471,19 @@ export interface ApiRoutes {
           } | null
           name: string
         }>
+        eventSecret?: {
+          source: "stored" | "file" | "environment" | "vault" | "aws" | "azure"
+          kept: {
+            changedBy: {
+              id: string
+              name: string | null
+            }
+            changedAt: string
+            hasOldKey: boolean
+            endsAt: string | null
+            oldUntil: string | null
+          } | null
+        }
         ready?: {
           app: string
           system: string
@@ -663,6 +676,15 @@ export interface ApiRoutes {
       endsAt: string | null
       oldUntil: string | null
       mayGoOn: boolean
+      eventSecret: {
+        state: "kept" | "missing" | "elsewhere"
+        endsAt: string | null
+        oldUntil: string | null
+      } | null
+      isInFile: boolean
+      takeOver: {
+        problem: string | null
+      } | null
       lastTest: {
         ok: boolean
         version: string | null
@@ -708,6 +730,24 @@ export interface ApiRoutes {
       replaces: number | null
       reason: string
       kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+      secret: "kept" | "missing" | "none"
+    }
+  }
+  /** Takes a connection of the settings file over into the Console, as it is, with a copy of its secret that nobody sees. From then on pages change it, and what the file says of it does not count. The way back is `settings.back` of `connections.<name>` with 0. */
+  'connections.take_over': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      replaces: number | null
+      reason: string
     }
     answer: {
       state: "changed" | "waits"
@@ -821,7 +861,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, and what begins when something happens there. */
+  /** What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, what begins when something happens there, and the runs that wait until it works again. */
   'connections.uses': {
     params: {
       area: string
@@ -859,6 +899,12 @@ export interface ApiRoutes {
           start: string
           version: string
         }>
+      }>
+      runs: Array<{
+        id: string
+        workflow: string
+        workflowTitle: string | null
+        since: string
       }>
     }
   }
@@ -933,7 +979,9 @@ export interface ApiRoutes {
       area: string
       connection: string
     }
-    query: undefined
+    query: {
+      part?: string
+    }
     body: undefined
     answer: null
   }
@@ -1384,6 +1432,15 @@ export interface ApiRoutes {
       endsAt: string | null
       oldUntil: string | null
       mayGoOn: boolean
+      eventSecret: {
+        state: "kept" | "missing" | "elsewhere"
+        endsAt: string | null
+        oldUntil: string | null
+      } | null
+      isInFile: boolean
+      takeOver: {
+        problem: string | null
+      } | null
       lastTest: {
         ok: boolean
         version: string | null
@@ -11983,6 +12040,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'connections.forms': { method: 'GET', path: '/api/v1/areas/{area}/connection-forms', roles: ['administrator'] },
   'connections.get': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}', roles: ['operator', 'auditor', 'administrator'] },
   'connections.save': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}', roles: ['administrator'] },
+  'connections.take_over': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/take-over', roles: ['administrator'] },
   'connections.test': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/test', roles: ['operator', 'administrator'] },
   'connections.try': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/try', roles: ['administrator'] },
   'connections.uses': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}/uses', roles: ['builder', 'operator', 'auditor', 'administrator'] },

@@ -759,9 +759,9 @@ describe('the action workers of an area', () => {
         forTests: true,
         secret: null,
         test: true,
-        functionSecrets: [{ name: 'prices-table', field: 'table', place: { env: 'TAX_TABLE' } }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }],
+        moreSecrets: [{ name: 'prices-table', field: 'table', place: { env: 'TAX_TABLE' } }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }],
       },
-      { name: 'calendar', kind: 'worker', settings: { functions: {} }, forTests: false, secret: null, functionSecrets: [] },
+      { name: 'calendar', kind: 'worker', settings: { functions: {} }, forTests: false, secret: null, moreSecrets: [] },
       { name: 'ledger', kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'bearer' }, forTests: false, secret: 'stored' },
     ])
   })
@@ -776,7 +776,7 @@ describe('the action workers of an area', () => {
 
   test('may keep a secret in the Runtime, where an administrator gives it', () => {
     const [prices] = read(withThem((text) => text.replace('{ env: TAX_TABLE }', 'stored'))).areas[0]!.connections
-    expect(prices!.functionSecrets).toEqual([{ name: 'prices-table', field: 'table', place: 'stored' }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }])
+    expect(prices!.moreSecrets).toEqual([{ name: 'prices-table', field: 'table', place: 'stored' }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }])
   })
 
   const field = 'areas.finance.connections'

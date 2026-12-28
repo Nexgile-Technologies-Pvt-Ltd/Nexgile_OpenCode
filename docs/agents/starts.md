@@ -225,7 +225,7 @@ It needs the [switch](new-parts.md) `connections` of the area. **The Runtime ask
 
 The page **Starts** of the [Console](console.md#starts) shows the address, `POST /api/v1/connection-events/<area>.<connection>`, and a link to the page of the system where somebody writes it down. It is one address for each connection. An event that no workflow waits for is taken and forgotten.
 
-The system signs each event, and the description says how. Most sign with the secret of the program that signs in, and that is there already. When the system has a secret only for its events, or the connection signs in with a key, write where it lies. It has at least 24 bytes:
+The system signs each event, and the description says how. Most sign with the secret of the program that signs in, and that is there already. When the system has a secret only for its events, or the connection signs in with a key, the Runtime needs that one too. It has at least 24 bytes. An administrator [gives it to the Runtime](connections.md#the-secret) beside the secret of the connection, as its part `events`, and can let the one before go on for a while. The settings file can also say where it lies:
 
 ```yaml
 connections:

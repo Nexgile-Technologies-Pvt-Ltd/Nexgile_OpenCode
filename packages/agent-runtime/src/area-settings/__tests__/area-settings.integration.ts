@@ -416,6 +416,81 @@ describe('names that a page adds beside those of the file', () => {
     expect((await start()).live.of('finance', 'doors')).toEqual({ side: 'garden' })
   })
 
+  test('a page takes a name of the file over, brings along what the file has elsewhere, and can give it back', async () => {
+    const files = { finance: { doors: { front: 'garden' } } }
+    const program = await start(files)
+    const other = await start(files)
+    // nobody takes one over by the way
+    expect(codeOf(await change(program, 'doors.front', 'garden'))).toBe('locked')
+    expect(codeOf(await program.desk.wouldBe('finance', { name: 'doors.front', value: 'own:garden', replaces: null, by: 'ada', reason: 'why not' }))).toBe('changed')
+    expect(program.around.brought).toEqual([])
+    expect(codeOf(await change(program, 'doors.front', 'own:garden'))).toBe('changed')
+    expect(program.around.brought).toEqual([{ door: 'front', value: 'garden', by: 'ada' }])
+    expect(doorsOf(program)).toEqual([['front', 'garden', 'garden', 'ada']])
+    for (const one of [program, other]) {
+      await one.live.look()
+      expect(one.live.of('finance', 'doors')).toEqual({ front: 'garden' })
+      expect(one.live.stored('finance').get('doors.front')).toMatchObject({ not: null })
+      // what the file says of it is still shown to nobody
+      expect(one.desk.one('finance', 'doors.front')).toMatchObject({ value: 'garden', file: null, isLocked: false })
+    }
+    // another way needs a second person as everywhere, and nothing is brought a second time, from no copy
+    expect(codeOf(await change(other, 'doors.front', 'own:street', 1))).toBe('waits')
+    const [{ id }] = await sql`select id from area_setting_proposals`
+    expect(codeOf(await other.desk.agree('finance', id, 'bo', settingDigest('own:street')))).toBe('changed')
+    expect(other.around.brought).toEqual([])
+    // whoever forgets the mark gives nothing back by mistake
+    expect(codeOf(await change(program, 'doors.front', 'street', 2))).toBe('locked')
+    expect(program.live.of('finance', 'doors')).toEqual({ front: 'street' })
+    // the file has another one by now, and the one of the page holds
+    const later = await start({ finance: { doors: { front: 'cellar' } } })
+    expect(later.live.of('finance', 'doors')).toEqual({ front: 'street' })
+    // a lock of the file ends it, and without the lock it is there again
+    expect((await start({ finance: { doors: { front: 'cellar' }, locked: ['doors'] } })).live.of('finance', 'doors')).toEqual({ front: 'cellar' })
+    expect(codeOf(await back(later, 'doors.front', 0, 2))).toBe('waits')
+    await sql`truncate area_setting_proposals`
+    expect(codeOf(await back(program, 'doors.front', 1, 2))).toBe('waits')
+    await sql`truncate area_setting_proposals`
+    const same = await start({ finance: { doors: { front: 'street' } } })
+    expect(codeOf(await back(same, 'doors.front', 0, 2, 'cy'))).toBe('changed')
+    expect(doorsOf(same)).toEqual([['front', 'street', 'street', 'cy']])
+    expect(same.desk.one('finance', 'doors.front')).toMatchObject({ value: null, isLocked: true, change: { row: { number: 3, value: null } } })
+    // the file holds now: taking it over again is no change of the way, whatever a page had before
+    expect(codeOf(await change(later, 'doors.front', 'own:cellar', 3))).toBe('changed')
+    expect(later.around.brought).toEqual([{ door: 'front', value: 'cellar', by: 'ada' }])
+  })
+
+  test('what cannot be brought along is said, and nothing changes. A copy that has not heard of it yet brings nothing over what is newer', async () => {
+    const files = { finance: { doors: { front: 'stuck', side: 'garden' } } }
+    const program = await start(files)
+    expect(await change(program, 'doors.front', 'own:stuck')).toMatchObject({ kind: 'refused', code: 'not_usable', problems: [{ path: ['key'], message: 'cannot be found' }] })
+    expect(await newest('doors.front')).toBeNull()
+    const [one, two] = await Promise.all([start(files), start(files)])
+    const answers = await Promise.all([change(one, 'doors.side', 'own:garden'), change(two, 'doors.side', 'own:garden', null, 'bo')])
+    expect(answers.map(codeOf).toSorted()).toEqual(['behind', 'changed'])
+    expect([...one.around.brought, ...two.around.brought]).toHaveLength(1)
+    // the same request twice at the same moment is one change
+    const twice = await Promise.all([change(one, 'doors.side', 'own:garden', null), change(one, 'doors.side', 'own:garden', null)])
+    expect(new Set(twice.map(codeOf)).size).toBe(1)
+  })
+
+  test('what somebody works with is not taken away, not by the second person either', async () => {
+    const program = await start({ finance: { twoPeople: [] } })
+    await change(program, 'doors.front', 'garden')
+    program.around.usedBy.front = 'The postman'
+    expect(await back(program, 'doors.front', 0, 1)).toEqual({ kind: 'refused', code: 'in_use', message: 'The postman goes through it.' })
+    expect(program.live.of('finance', 'doors')).toEqual({ front: 'garden' })
+    const two = await start({ finance: { twoPeople: ['doors'] } })
+    expect(codeOf(await back(two, 'doors.front', 0, 1))).toBe('waits')
+    two.around.usedBy.front = 'The postman'
+    const [{ id }] = await sql`select id from area_setting_proposals`
+    expect(await two.desk.agree('finance', id, 'bo', settingDigest(null))).toMatchObject({ kind: 'refused', code: 'in_use' })
+    // it waits on, and holds as soon as nobody needs the door
+    delete two.around.usedBy.front
+    expect(codeOf(await two.desk.agree('finance', id, 'bo', settingDigest(null)))).toBe('changed')
+    expect(two.live.of('finance', 'doors')).toEqual({})
+  })
+
   test('what names something beside it does not hold any more when that is gone, on every copy, and holds again with it', async () => {
     const files = { finance: { colours: { wall: 'red' } } }
     const program = await start(files)

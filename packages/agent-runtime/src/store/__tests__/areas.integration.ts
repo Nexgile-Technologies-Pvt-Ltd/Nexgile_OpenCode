@@ -583,6 +583,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   takeConnectionWaits: { call: (tx) => store.takeConnectionWaits(tx, WANTED, { at, tellAgain: new Date('2029-01-01'), limit: 10 }), answer: [] },
   endConnectionWaits: { call: (tx) => store.endConnectionWaits(tx, ['connection-there']), answer: undefined },
   countConnectionWaits: { call: (tx) => store.countConnectionWaits(tx), answer: new Map() },
+  listConnectionWaits: { call: (tx) => store.listConnectionWaits(tx, WANTED.connection, 10), answer: [] },
   forgetConnectionWaits: { call: (tx, ids) => store.forgetConnectionWaits(tx, [ids.runId]), answer: undefined },
   listPersonAccess: { call: (tx) => store.listPersonAccess(tx, PERSON), answer: [] },
   deleteAccessOfGone: { call: (tx) => store.deleteAccessOfGone(tx), answer: [] },

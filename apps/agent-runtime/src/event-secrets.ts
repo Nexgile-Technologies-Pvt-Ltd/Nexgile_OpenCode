@@ -1,7 +1,8 @@
 /** The secrets with which other systems sign their events (RTM-7). The settings of an area say where each lies; docs/agents/starts.md is the page. */
-import { type AreaSecrets, OUTER_PLACES, outerPlace, referenceOf, type SecretPlace, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
+import { type AreaSecrets, OUTER_PLACES, outerPlace, referenceOf, SECRET_PLACES, secretPlace, type SecretPlace, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret, LEAST_SECRET_BYTES } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
+import type { ConnectionsNow } from './connectors-part.ts'
 import type { Log } from './log.ts'
 import type { Settings } from './settings.ts'
 
@@ -19,10 +20,13 @@ export const eventsSchema = z
 
 /** Of a ready connection whose system signs its events with a secret of their own (CNX-3). */
 export const connectionEventsSchema = z.strictObject({
-  secret: outerPlace,
+  /** `stored`: an administrator gives it on the page of the connection. That holds without the field too. */
+  secret: secretPlace,
   /** While the system changes to a new secret, the one before holds too. */
   oldSecret: outerPlace.optional(),
-}, { error: `needs "secret": ${OUTER_PLACES}` }).transform(({ secret, oldSecret }) => ({ places: [secret, ...(oldSecret ? [oldSecret] : [])] }))
+}, { error: `needs "secret": ${SECRET_PLACES}` }).superRefine(({ secret, oldSecret }, ctx) => {
+  if (secret === 'stored' && oldSecret) ctx.addIssue({ code: 'custom', path: ['oldSecret'], message: 'stands beside "secret: stored": whoever gives a new one on the page says there how long the one before goes on' })
+}).transform(({ secret, oldSecret }) => ({ places: [secret, ...(oldSecret ? [oldSecret] : [])] }))
 export type ConnectionEvents = z.output<typeof connectionEventsSchema>
 
 export interface EventSecrets {
@@ -48,19 +52,23 @@ export function eventSecrets({ areas, folder }: Pick<Settings, 'areas' | 'folder
   return (areaId, trigger) => all.get(areaId)?.get(trigger) ?? []
 }
 
-/** The same for the ready connections of an area: the secrets that are only for their events. Most have none, because the system signs with the one of the program. */
-export function connectionEventSecrets({ areas, folder }: Pick<Settings, 'areas' | 'folder'>, secrets: Pick<AreaSecrets, 'readPlace'>): (areaId: string, connection: string) => ReadonlyArray<() => Promise<string>> {
-  const all = new Map<string, Readers>()
-  for (const { id, connections } of areas) {
-    all.set(id, new Map(connections.flatMap(({ name, events }) => (events ? [[
-      name,
-      events.places.map((one, at) => {
-        const where = referenceOf(one, folder)
-        return () => secrets.readPlace(id, `connections.${name}.events.${at === 0 ? 'secret' : 'oldSecret'}`, where, 'its events are refused')
-      }),
-    ] as const] : []))))
+const EFFECT = 'its events are refused'
+/**
+ * The same for the ready connections of an area, those of a page included: the secrets that are only for their events. Many have none, because the
+ * system signs with the one of the program.
+ */
+export function connectionEventSecrets(now: Pick<ConnectionsNow, 'of'>, { folder }: Pick<Settings, 'folder'>, secrets: Pick<AreaSecrets, 'readPlace' | 'given'>): (areaId: string, connection: string) => ReadonlyArray<() => Promise<string[]>> {
+  return (areaId, connection) => {
+    const { events, moreSecrets = [] } = now.of(areaId).all.find(({ name, kind }) => name === connection && kind === 'app') ?? {}
+    const own = moreSecrets[0]
+    if (!own) return []
+    if (own.place === 'stored') return [async () => (await secrets.given(areaId, own.name, EFFECT)) ?? []]
+    return (events?.places ?? []).flatMap((place, at) => {
+      if (place === 'stored') return []
+      const where = referenceOf(place, folder)
+      return [async () => [await secrets.readPlace(areaId, `connections.${connection}.events.${at === 0 ? 'secret' : 'oldSecret'}`, where, EFFECT)]]
+    })
   }
-  return (areaId, connection) => all.get(areaId)?.get(connection) ?? []
 }
 
 /** Says at the start which secrets are not there. A key service is not asked: it may be slow, and one secret stops no other event. */
@@ -68,14 +76,15 @@ export async function lookAtEventSecrets({ areas }: Pick<Settings, 'areas'>, sec
   for (const { id, events, connections } of areas) {
     const all = [
       ...events.map(({ trigger, places }) => ({ of: `events.${trigger}`, places, readers: secretsOf(id, trigger) })),
-      ...connections.flatMap(({ name, events }) => (events ? [{ of: `connections.${name}.events`, places: events.places, readers: secretsOfConnection(id, name) }] : [])),
+      ...connections.flatMap(({ name, events }) => (events && !events.places.includes('stored') ? [{ of: `connections.${name}.events`, places: events.places, readers: secretsOfConnection(id, name) }] : [])),
     ]
     for (const { of, places, readers } of all) {
       for (const [at, read] of readers.entries()) {
-        if (!('env' in places[at]!) && !('file' in places[at]!)) continue
+        const place = places[at]
+        if (typeof place !== 'object' || (!('env' in place) && !('file' in place))) continue
         const field = `areas.${id}.${of}.${at === 0 ? 'secret' : 'oldSecret'}`
         try {
-          if (keyOfSecret(await read()) === null) log.warn('event_secret_short', { field, why: `It has fewer than ${LEAST_SECRET_BYTES} bytes, so its events are refused.` })
+          if ([await read()].flat().every((value) => keyOfSecret(value) === null)) log.warn('event_secret_short', { field, why: `It has fewer than ${LEAST_SECRET_BYTES} bytes, so its events are refused.` })
         } catch (err) {
           if (!(err instanceof SecretUnreadable)) throw err
           log.warn('event_secret_missing', { field, why: err.message })

@@ -18,6 +18,7 @@ const WORDS: Readonly<Record<string, TextKey>> = {
   waits_already: 'changes.refused.waits',
   unchanged: 'changes.refused.unchanged',
   other_value: 'changes.refused.otherValue',
+  in_use: 'changes.refused.inUse',
   unknown: 'changes.refused.gone',
   not_there: 'changes.refused.gone',
 }
@@ -29,6 +30,8 @@ export function Refused({ failure: { error, isHeard } }: { failure: Pick<Failure
   if (!words) return <ErrorWords error={error} />
   return (
     <Notice kind="bad" title={t(words)}>
+      {/* who works with it: only the Runtime knows the names */}
+      {error.reason === 'in_use' && <p lang="en" className="wrap-anywhere">{visible(error.message)}</p>}
       {error.fields.length > 0 && (
         // the Runtime says what is wrong with a value, and it speaks English
         <ul lang="en" className="mt-1 list-disc space-y-1 ps-5">

@@ -99,7 +99,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       }
       const events = ({ settings = connected(() => ({ status: 500 })).settings, account = examples.account.id as string | null, secret = EVENT_SECRET, program = null as SecretsToTry | null } = {}) =>
         new AppEvents({
-          apps: { [app.id]: app }, now: () => NOW, secretOf: () => (program ? Promise.resolve(program) : Promise.reject(new Error('Not asked for'))), eventSecretsOf: () => (program ? [] : [() => Promise.resolve(secret)]), accountIdOf: () => Promise.resolve(account),
+          apps: { [app.id]: app }, now: () => NOW, secretOf: () => (program ? Promise.resolve(program) : Promise.reject(new Error('Not asked for'))), eventSecretsOf: () => (program ? [] : [() => Promise.resolve([secret])]), accountIdOf: () => Promise.resolve(account),
           connectionsIn: () => Promise.resolve([{ name: 'mine', settings, secret: 'mine' }]),
         })
 

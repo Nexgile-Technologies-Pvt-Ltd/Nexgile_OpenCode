@@ -2,6 +2,7 @@
  * The business systems of an area in the program: what the settings say about them goes into the database, and the connectors read it there
  * at each call. What an area no longer names is taken out again.
  */
+import { needsEventSecret } from '@nexgile/agent-connectors/all'
 import { z } from 'zod'
 import { connectorsOf, type Connectors, type ConnectorsParts, needsNoSecret } from '@nexgile/agent-runtime/connectors'
 import { A2aSettingsSchema } from '@nexgile/agent-runtime/connectors/a2a'
@@ -18,7 +19,7 @@ import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime
 import type { Network } from '@nexgile/agent-runtime/http'
 import { connectionsIn, partsToGive } from '@nexgile/agent-runtime/models'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
-import { AreaSecrets, connectionOfModelKey, keyServices, localSecrets, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
+import { AreaSecrets, connectionOfModelKey, EVENT_SECRET, eventSecretName, keyServices, localSecrets, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecretRow, holdSettings, listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type SetPlace, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -76,6 +77,7 @@ export const connectionsSchema = z
         if (signsIn && place === undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is missing: ${SECRET_PLACES}` })
         if (!signsIn && place !== undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is never sent, because "sign_in" ${'sign_in' in settings && settings.sign_in === 'none' ? 'is none' : 'needs none'}` })
         if (connection.kind === 'app' && connection.settings.made_up !== undefined && connection.test === undefined) ctx.addIssue({ code: 'custom', path: ['settings', 'made_up'], message: 'leads to a made-up copy of the system. Write "test: true" beside "settings", so that nobody takes it for the real one' })
+        if (connection.kind === 'app' && connection.events?.places[0] === 'stored' && !needsEventSecret(connection.settings)) ctx.addIssue({ code: 'custom', path: ['events', 'secret'], message: 'is given by nobody: the system signs its events with the secret of the program that signs in' })
         // nobody can agree on a page during a test or a try
         const byConsent = connection.kind === 'app' && typeof connection.settings.sign_in === 'object' && 'area' in connection.settings.sign_in
         const { account } = typeof connection.test === 'object' ? connection.test : {}
@@ -103,9 +105,12 @@ export const connectionsSchema = z
       // a made-up copy is there for tests, also when a test gets one of its own
       const forTests = test === true || (connection.kind === 'app' && connection.settings.made_up !== undefined)
       const own = { name, kind, settings: settings as JsonObject, forTests, ...(test && { test }) }
-      if (connection.kind === 'app') return { ...own, secret: connection.secret ?? null, ...(connection.events && { events: connection.events }) }
+      if (connection.kind === 'app') {
+        const place = connection.events?.places[0] ?? (needsEventSecret(settings as JsonObject) ? 'stored' : null)
+        return { ...own, secret: connection.secret ?? null, ...(connection.events && { events: connection.events }), ...(place && { moreSecrets: [{ name: eventSecretName(name), field: EVENT_SECRET, place }] }) }
+      }
       if (connection.kind !== 'worker') return { ...own, secret: connection.secret ?? null }
-      return { ...own, secret: null, functionSecrets: Object.entries(connection.secrets).map(([secret, place]) => ({ name: workerSecretName(name, secret), field: secret, place })) }
+      return { ...own, secret: null, moreSecrets: Object.entries(connection.secrets).map(([secret, place]) => ({ name: workerSecretName(name, secret), field: secret, place })) }
     }),
   )
 
@@ -185,15 +190,18 @@ export interface ConnectionSettings {
   test?: true | TestWorlds
   /** Of a ready connection: the secrets with which its system signs its events, when they have one of their own. */
   events?: ConnectionEvents
-  /** Of a worker: its secrets by the names that they have in the database, and `field` as its functions get them. */
-  functionSecrets?: Array<{ name: string; field: string; place: SecretPlace }>
+  /**
+   * Those beside its own one, by the names that they have in the database. Of a worker: what its functions get, with `field` as they know it. Of a
+   * ready connection: the one with which its system signs events, when it has one of its own (`field` is `events`).
+   */
+  moreSecrets?: Array<{ name: string; field: string; place: SecretPlace }>
 }
 
-/** The names that the secrets of a connection have in the database: its own one is called like it, and a worker has one for each that its functions need. */
-export const secretNames = ({ name, secret, functionSecrets = [] }: Pick<ConnectionSettings, 'name' | 'secret' | 'functionSecrets'>): string[] => [...(secret ? [name] : []), ...functionSecrets.map((one) => one.name)]
+/** The names that the secrets of a connection have in the database: its own one is called like it. */
+export const secretNames = ({ name, secret, moreSecrets = [] }: Pick<ConnectionSettings, 'name' | 'secret' | 'moreSecrets'>): string[] => [...(secret ? [name] : []), ...moreSecrets.map((one) => one.name)]
 
 /** Whoever changed a row in another way keeps it: only what came from the settings file goes with it. */
-const BY = 'settings'
+export const OF_THE_FILE = 'settings'
 
 export const setConnection = ({ name, kind, settings, forTests, secret }: Pick<ConnectionSettings, 'name' | 'kind' | 'settings' | 'forTests' | 'secret'>): SetConnection => ({ kind, settings, forTests, secret: secret && name })
 
@@ -247,14 +255,20 @@ export class ConnectionsNow {
     return change && change.not === null && change.row.value !== null ? (change.row.approvedBy ?? change.row.by) : null
   }
 
+  /** What the settings file says of this name, also when a page has taken it over. Null: nothing. */
+  ofFile(areaId: string, name: string): ConnectionSettings | null {
+    const all = this.file.get(areaId) ?? NONE
+    return Object.hasOwn(all, name) ? all[name]! : null
+  }
+
   private inForms(all: readonly ConnectionSettings[]): OfArea {
     const { folder } = this.settings
     return {
       all,
       connections: new Map(all.map((one) => [one.name, setConnection(one)])),
-      places: new Map(all.flatMap(({ name, secret, functionSecrets = [] }) => [
+      places: new Map(all.flatMap(({ name, secret, moreSecrets = [] }) => [
         ...(secret ? [[name, placeOf(secret, folder)] as const] : []),
-        ...functionSecrets.map((one) => [one.name, placeOf(one.place, folder)] as const),
+        ...moreSecrets.map((one) => [one.name, placeOf(one.place, folder)] as const),
       ])),
       passOn: [...new Set(all.flatMap(({ kind, settings }) => (kind === 'mcp' ? ((settings.pass_on as string[] | undefined) ?? []) : [])).map((name) => name.toLowerCase()))],
     }
@@ -311,37 +325,37 @@ async function putAll(tx: AreaTx, now: ConnectionsNow, { area, folder, at, isLas
   const connections = now.of(area).all
   const known = await listConnectionRows(tx)
   const rows = await listSecrets(tx)
-  for (const { name, kind, settings, forTests, secret: where, functionSecrets = [] } of connections) {
-    const by = now.savedBy(area, name) ?? BY
-    for (const one of functionSecrets) {
+  for (const { name, kind, settings, forTests, secret: where, moreSecrets = [] } of connections) {
+    const by = now.savedBy(area, name) ?? OF_THE_FILE
+    for (const one of moreSecrets) {
       if (one.place !== 'stored') await keepPlace(tx, one.name, one.place, folder, at)
       // an administrator gives it, and until then the place of before holds no more
-      else if (rows.some((row) => row.name === one.name && row.changedBy === BY)) await deleteSecret(tx, one.name)
+      else if (rows.some((row) => row.name === one.name && row.changedBy === OF_THE_FILE)) await deleteSecret(tx, one.name)
     }
     const row = known.find((one) => one.name === name)
     const wanted = setConnection({ name, kind, settings, forTests, secret: where })
     if (where && where !== 'stored') await keepPlace(tx, name, where, folder, at)
-    else if (row?.secret === name && rows.some((one) => one.name === name && one.changedBy === BY)) {
+    else if (row?.secret === name && rows.some((one) => one.name === name && one.changedBy === OF_THE_FILE)) {
       // what an administrator gives comes later, and until then the place of before holds no more
       await putConnection(tx, { name, ...wanted, secret: null, by, at })
       await deleteSecret(tx, name)
       row.secret = null
     }
-    const isSame = row && (row.changedBy === BY) === (by === BY) && Bun.deepEquals({ kind: row.kind, settings: row.settings, forTests: row.forTests, secret: row.secret }, wanted, true)
+    const isSame = row && (row.changedBy === OF_THE_FILE) === (by === OF_THE_FILE) && Bun.deepEquals({ kind: row.kind, settings: row.settings, forTests: row.forTests, secret: row.secret }, wanted, true)
     if (!isSame) await putConnection(tx, { name, ...wanted, by, at })
   }
-  const old = known.filter(({ name, changedBy }) => changedBy === BY && !connections.some((one) => one.name === name))
+  const old = known.filter(({ name, changedBy }) => changedBy === OF_THE_FILE && !connections.some((one) => one.name === name))
   for (const { name } of old) await deleteConnection(tx, name)
   const used = new Set(connections.flatMap(secretNames))
-  for (const { name, changedBy } of await listSecrets(tx)) if (changedBy === BY && !used.has(name)) await deleteSecret(tx, name)
+  for (const { name, changedBy } of await listSecrets(tx)) if (changedBy === OF_THE_FILE && !used.has(name)) await deleteSecret(tx, name)
   return old.map(({ name }) => name)
 }
 
 /** Only where it is. The value never comes into the database. */
-async function keepPlace(tx: AreaTx, name: string, place: Exclude<SecretPlace, 'stored'>, folder: string, at: Date): Promise<void> {
+export async function keepPlace(tx: AreaTx, name: string, place: Exclude<SecretPlace, 'stored'>, folder: string, at: Date): Promise<void> {
   const wanted = referenceOf(place, folder)
   const row = await getSecretRow(tx, name)
-  if (row?.source !== wanted.source || row.reference !== wanted.reference) await putSecret(tx, { name, ...wanted, by: BY, at })
+  if (row?.source !== wanted.source || row.reference !== wanted.reference) await putSecret(tx, { name, ...wanted, by: OF_THE_FILE, at })
 }
 
 interface Base {
@@ -405,7 +419,7 @@ type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pi
 export async function createConnectors({ now, settings, store, network, secrets, worker, people, accounts, basesOf, log, toolChanged, documentsFetch, clock, office }: ConnectorsBase): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id } of settings.areas) {
-    const all = now.of(id).all.flatMap(({ name, secret: place, functionSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...functionSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
+    const all = now.of(id).all.flatMap(({ name, secret: place, moreSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...moreSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
     for (const { row, place, field } of all) {
       if (!place || (place !== 'stored' && !('env' in place) && !('file' in place))) continue
       try {

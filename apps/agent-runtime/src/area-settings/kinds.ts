@@ -12,7 +12,7 @@ import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
 import { channelsKind } from './channels.ts'
-import { connectionsKind, serverRules, type ServerRules } from './connections.ts'
+import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
 import { modelConnectionsKind, problemsWith } from './model-connections.ts'
 import type { WorkLook } from '../work-look.ts'
 import type { SettingOfPages } from './names.ts'
@@ -24,7 +24,7 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>) {
+export function areaSettingKinds({ areas, checks, models, development, signIn, folder }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -92,7 +92,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn }:
       read: (_id, value) => readValue(AREA_VALUES.confirmWithinDays, value),
       write: (value) => value,
     }),
-    connections: connectionsKind({ areas, development }, clock, rules),
+    connections: connectionsKind({ areas, development, folder }, clock, rules, around),
     content: oneKind<ContentPolicy>({
       console: { how: 'stricter', than: 'always', join: joinPolicies },
       looser: looserPlaces,
