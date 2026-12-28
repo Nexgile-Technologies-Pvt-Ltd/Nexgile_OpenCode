@@ -509,6 +509,18 @@ export interface StartWorkItemThreadRequest {
   openPullRequest?: boolean
   /** The only sources the thread's session may use (an automation's restrictions); absent: the session's default. */
   enabledSourceSlugs?: readonly string[]
+  /** CWK-2: the run has steps: the thread is told to go through them, and reports each (`run-steps.ts`). */
+  steps?: boolean
+  /** CWK-2: what a person asked to be changed after the run ended. The run's thread gets the words and goes on; nothing is started anew. */
+  change?: WorkItemThreadAsk
+}
+
+/** CWK-2: a change somebody asked for, which begins the run's `round` (2 or later; the same round twice is taken once). */
+export interface WorkItemThreadAsk {
+  round: number
+  text: string
+  /** The display name of the person who asked. */
+  askedBy: string
 }
 
 /**
@@ -522,15 +534,23 @@ export interface StartWorkItemThreadRequest {
  * - `daily_cap`: Settings → Workstreams' Daily cap is reached;
  * - `cost_limit`: the project's cost limit is reached;
  * - `budget_invalid`: the budget is not above 0 and at most `MAX_BUDGET_USD`;
- * - `disk_full`: the runner's volume is full (RUN-09).
+ * - `disk_full`: the runner's volume is full (RUN-09);
+ * - `thread_gone`: a `change` for a run whose thread is no longer here (CWK-2).
  */
 export const WORK_ITEM_THREAD_REFUSALS = [
-  'threads_off', 'invalid_input', 'project_not_found', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full',
+  'threads_off', 'invalid_input', 'project_not_found', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full', 'thread_gone',
 ] as const
 export type WorkItemThreadRefusal = (typeof WORK_ITEM_THREAD_REFUSALS)[number]
 
 export type StartWorkItemThreadResult =
-  | { ok: true; projectId: string; threadId: string; branch?: string }
+  | {
+      ok: true
+      projectId: string
+      threadId: string
+      branch?: string
+      /** CWK-2: the round of the run whose steps this thread reports; absent: it reports none (a runner from before them). */
+      round?: number
+    }
   | { ok: false; code: WorkItemThreadRefusal; message: string }
 
 // ─── What the runner tells the platform (`work_item_thread.changed`) ────────
@@ -539,6 +559,8 @@ export type StartWorkItemThreadResult =
 export interface WorkItemThreadChange {
   runId: string
   threadId: string
+  /** CWK-2: the round of the run it is in, once a change was asked for. */
+  round?: number
   state: ThreadState
   pr?: { url: string; number: number; state: ThreadPr['state'] }
   /** Its branch, once its worktree was made. */

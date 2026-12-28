@@ -558,6 +558,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     skill_proposals: ['org_id', 'project_id', 'kind', 'name', 'state', 'reason', 'decided_by', 'decided_at'],
     // skill-proposals-recommended.json (LRN-5, the same part): the proposals that they recommended
     skill_proposal_recommendations: ['org_id', 'proposal_id', 'user_id', 'project_id', 'created_at'],
+    // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
+    work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)
     spec_agent_chat_attachments: ['id', 'org_id', 'chat_id', 'user_id', 'message_id', 'name', 'content_type', 'size_bytes', 'sha256', 'status', 'width', 'height', 'created_at', 'ready_at'],
   },

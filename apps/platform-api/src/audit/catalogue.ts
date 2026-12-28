@@ -446,6 +446,8 @@ const CloudRunDetails = z.strictObject({
   items: Count.optional(),
   /** How many items outside the run it is queued behind. */
   waitsFor: Count.optional(),
+  /** CWK-2: the round that a change began. */
+  round: Count.optional(),
   errorCode: Code.optional(),
   spentUsd: z.number().min(0).max(1_000_000).optional(),
   durationMs: Count.optional(),
@@ -4255,6 +4257,12 @@ export const AUDIT_ACTIONS = {
     details: CloudRunDetails,
     description: 'Someone stopped a cloud run (the person who asked, the workspace owner or a project Admin); its thread is told to stop.',
     sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-12', status: 'stopped', source: 'person', errorCode: 'stopped_by_person', spentUsd: 0.42 },
+  },
+  'work_item.cloud_run_change_requested': {
+    targetType: 'work_item',
+    details: CloudRunDetails,
+    description: 'Someone asked for a change of what a cloud run made: the same run goes on with another round (never the words).',
+    sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-12', status: 'queued', source: 'person', spentUsd: 1.2345, round: 2 },
   },
   'work_item.cloud_run_taken_over': {
     targetType: 'work_item',

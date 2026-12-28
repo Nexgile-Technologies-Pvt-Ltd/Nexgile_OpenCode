@@ -31,7 +31,7 @@ import { readWorkPlan } from '../specs/work-items/plan.ts'
 import { textArray, uuidArray } from '../specs/work-items/rules.ts'
 import { budgetBounds, configuredHandoffEnv, createCloudRun, enqueueRunJobs, enqueueWaitingCheck, finishRun, handoffEnv, observeFinished, openWaitsOf, type CreateCloudRunInput, type HandoffEnv } from './service.ts'
 import { lockOrgHandoff, noRoomFor } from './limits.ts'
-import { heldRuns, isUuid, itemIdsOf, itemKeyOf, readRun, waitingRuns, type RunRow } from './store.ts'
+import { heldRuns, isUuid, itemIdsOf, itemKeyOf, readRun, roundAskedAt, waitingRuns, type RunRow } from './store.ts'
 import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
 /** A run that waited this long for other work ends: nobody expects it any more. */
@@ -112,8 +112,9 @@ export async function lookAgain(env: HandoffEnv, tx: OrgTx, runId: string): Prom
   const nowMs = env.now()
   const items = (await readItemsByIds(tx, itemIdsOf(run))).filter((row) => row.status !== 'done' && row.status !== 'canceled')
   if (items.length === 0) return { run: await finishRun(env, tx, run, { status: 'stopped', errorCode: 'nothing_left' }), ended: true }
-  if (nowMs - run.createdAt.getTime() >= WAITING_MAX_MS) return { run: await finishRun(env, tx, run, { status: 'stopped', errorCode: 'waited_too_long' }), ended: true }
-  const open = (await openWaitsOf(tx, items)).filter((key) => !run.forcedWaits.includes(key)).slice(0, 1000)
+  if (nowMs - roundAskedAt(run).getTime() >= WAITING_MAX_MS) return { run: await finishRun(env, tx, run, { status: 'stopped', errorCode: 'waited_too_long' }), ended: true }
+  // a change that a person asked for waits for room only: what the work waited for was there when it was done the first time
+  const open = run.round > 1 ? [] : (await openWaitsOf(tx, items)).filter((key) => !run.forcedWaits.includes(key)).slice(0, 1000)
   const at = new Date(nowMs)
   if (open.length === 0) await lockOrgHandoff(tx)
   const config = await handoffConfigOf(tx, env.config)
@@ -124,8 +125,8 @@ export async function lookAgain(env: HandoffEnv, tx: OrgTx, runId: string): Prom
   await tx.named('handoff.runs.waits_for')`
     update work_item_runs set waits_for = ${textArray(open)}::text[], held_by = ${heldBy}, budget_usd = ${budgetUsd}, released_at = ${starts ? at : null}, updated_at = ${at} where id = ${run.id} and org_id = ${tx.orgId}`
   if (!starts) return { run: { ...run, waitsFor: open, heldBy, budgetUsd }, ended: false }
-  await enqueueRunJobs(env, tx, run.id, nowMs)
-  env.logger.info('Cloud run: what it waited for is done', { event: 'handoff.run_released', run_id: run.id, org_id: run.orgId, item: itemKeyOf(run), waited_ms: nowMs - run.createdAt.getTime() })
+  await enqueueRunJobs(env, tx, run.id, nowMs, run.round)
+  env.logger.info('Cloud run: what it waited for is done', { event: 'handoff.run_released', run_id: run.id, org_id: run.orgId, item: itemKeyOf(run), waited_ms: nowMs - roundAskedAt(run).getTime() })
   return { run: { ...run, waitsFor: [], heldBy: null, budgetUsd, releasedAt: at }, ended: false }
 }
 
@@ -139,7 +140,7 @@ export async function waitingJob(payload: Record<string, unknown>, ctx: JobConte
     ctx.orgId,
     async (tx) => {
       const looked = await lookAgain(env, tx, runId)
-      if (looked && waits(looked.run)) await enqueueWaitingCheck(tx, runId, n + 1, env.now())
+      if (looked && waits(looked.run)) await enqueueWaitingCheck(tx, runId, n + 1, env.now(), looked.run.round)
       return looked
     },
     { name: 'handoff.waiting' },

@@ -2692,6 +2692,16 @@ platform's key (`PLATFORM_HOSTED_MODEL_API_KEY`); without the key the flag chang
   `set specs.cowork_connected --enabled true`. Calls are refused at the next flag read (10 seconds). What the access may do:
   [cowork-specs-access.md](../security/cowork-specs-access.md).
 
+### specs.run_steps
+
+Not a kill switch yet: the six steps of a cloud run and **Ask for a change** (CWK-2), off by default until the screens that show them
+are there.
+
+- **While it is off**: a new run works as before and has no steps, no run shows any, and a change is refused (403
+  `feature_disabled`). Runs that work go on, with their steps kept. Runbook of the runs: [handoff-cloud-runs.md](handoff-cloud-runs.md).
+- **To look at them**: for one organisation, `set specs.run_steps --enabled true --allow-org <slug>`; for everyone,
+  `set specs.run_steps --enabled true --percent 100`.
+
 ### specs.new_screens
 
 Not a kill switch: the rollout of the new screens of Specs (UIK-1, plan #1848), off by default until all of them are there

@@ -1506,7 +1506,13 @@
   "work_item_links": {
     "optional": true
   },
+  "work_item_run_changes": {
+    "optional": true
+  },
   "work_item_run_items": {
+    "optional": true
+  },
+  "work_item_run_steps": {
     "optional": true
   },
   "work_item_runs": {

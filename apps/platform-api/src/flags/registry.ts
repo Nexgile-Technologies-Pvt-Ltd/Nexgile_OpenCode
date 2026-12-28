@@ -2581,6 +2581,18 @@ export const FLAGS = [
     enforcedIn: 'cowork/access.ts (what the runner is told, and every call of its access on /mcp), per organisation and person; the runner hears of it with its heartbeat (apps/cloud-runner/src/specs-connection.ts)',
   },
   {
+    key: 'specs.run_steps',
+    description:
+      'The six steps of a cloud run that builds a work item (CWK-2): plan with two agents that only read, build, a second agent checks, tests, tries it out, pull request; and Ask for a change, which gives a run that ended another round. Off: new runs work as before and have no steps, no run shows any, and a change is refused (feature_disabled); runs that work go on.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-28',
+    expires: '2027-06-25',
+    gates: { routes: ['specs.cloudRuns.askForChange'] },
+    enforcedIn: 'handoff/ (createCloudRun, which makes the steps of a new run, changes.ts, and the answers of the cloud run routes)',
+  },
+  {
     key: 'specs.new_screens',
     description:
       'The new screens of Specs (UIK-1, plan #1848): one menu with eight places, one page bar of a single line and the pages built with them. Off by default until all of them are there (SHL-6, #1883); it is turned on for one organisation at a time to look at them. It changes only what the web app draws: no route, right or stored text depends on it. Off: the screens of before, with the same data.',

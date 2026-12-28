@@ -114,8 +114,12 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
             <dd className="break-all font-mono" data-run-branch="">{run.branch ?? t('specs.cloudRun.panel.none')}</dd>
           </>
         )}
-        <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.cost')}</dt>
-        <dd data-run-cost="">{t('specs.cloudRun.panel.costValue', costValues(run))}</dd>
+        {run.seesCosts && (
+          <>
+            <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.cost')}</dt>
+            <dd data-run-cost="">{t('specs.cloudRun.panel.costValue', costValues(run))}</dd>
+          </>
+        )}
         {/* A run that only reads makes neither a branch nor a pull request: "None yet" would promise one */}
         {run.mode !== 'chat' && (
           <>
@@ -183,7 +187,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
                   {why && <span>{t(why)}</span>}
                   <span {...nameProps(requesterWords(r, t))} />
                   <time dateTime={r.createdAt} className="text-foreground/70">{relativeTime(r.createdAt, now, locale) ?? ''}</time>
-                  <span>{t('specs.cloudRun.panel.costValue', costValues(r))}</span>
+                  {r.seesCosts && <span>{t('specs.cloudRun.panel.costValue', costValues(r))}</span>}
                   {r.prUrl && <PullRequestLink url={r.prUrl} />}
                 </li>
               )

@@ -16,6 +16,8 @@
  *   comment on the item when the run never started); `observeFinished` counts and logs it after the commit.
  * - `stopCloudRun`: the person who asked, the workspace's owner or an Admin of the project; the run ends `stopped` and
  *   the runner is told to stop the thread (`threads:stopThread`) after the commit.
+ * - CWK-2: a run that builds a work item gets its six steps when it is made (steps.ts); `finishRun` closes the one at work, and a
+ *   person who asks for a change begins the next round of the same run (changes.ts).
  * - SPC-10's claim check `handoff.run_active`: while a run of an item is active, nobody but its requester (or the
  *   run acting for them) may move the item to In progress, whoever asks (web, MCP clients, the desktop).
  *
@@ -45,7 +47,8 @@ import { dependenciesOf, keyOf, readItem, requireItem, type WorkItemRow } from '
 import { textArray, uuidArray } from '../specs/work-items/rules.ts'
 import { addComment, setByTicket, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
 import { lockOrgHandoff, noRoomFor, personRateDecision, personRunsLastHour, runsWaiting, type HandoffLimit, type NoRoom } from './limits.ts'
-import { activeRunOfItem, heldRuns, isFinal, itemKeyOf, itemKeysOf, readRun, waitingRuns, type RunRow } from './store.ts'
+import { closeSteps, makeSteps } from './steps.ts'
+import { activeRunOfItem, heldRuns, isFinal, itemKeyOf, itemKeysOf, readRun, roundAskedAt, runActor, waitingRuns, type RunRow } from './store.ts'
 
 export const DISPATCH_JOB = 'handoff.dispatch'
 export const WATCHDOG_JOB = 'handoff.watchdog'
@@ -78,6 +81,8 @@ export interface HandoffMetrics {
   startSeconds: Pick<Histogram, 'observe'>
   /** `handoff_sync_events_total{result}`. */
   syncEvents: Pick<Counter, 'inc'>
+  /** `handoff_step_events_total{result}` (CWK-2). */
+  stepEvents: Pick<Counter, 'inc'>
   /** `handoff_budget_refusals_total{limit}`. */
   budgetRefusals: Pick<Counter, 'inc'>
 }
@@ -96,8 +101,8 @@ export interface HandoffEnv {
   now: () => number
   logger: Logger
   metrics: HandoffMetrics
-  /** OPS-16: `specs.run_in_cloud` (and DSI-1's `specs.contracts`) for the organisation (and the person). */
-  flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts', ctx: { orgId: string; userId?: string }) => boolean
+  /** OPS-16: `specs.run_in_cloud` (and DSI-1's `specs.contracts`, CWK-2's `specs.run_steps`) for the organisation (and the person). */
+  flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-15's runner calls. */
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
 }
@@ -147,11 +152,6 @@ export function actingForOf(run: Pick<RunRow, 'requestedBy' | 'automationRunId' 
   if (run.source === 'automation' && run.automationRunId) return { automation: run.automationRunId }
   if (!run.requestedBy) throw new Error('cloud run has no requester')
   return { userId: run.requestedBy }
-}
-
-/** The SPC-10 actor of a run's changes to its item: the run acting for the person who asked. */
-export function runActor(run: Pick<RunRow, 'id' | 'requestedBy'>): { userId: string; source: 'agent'; sourceRef: string } | null {
-  return run.requestedBy ? { userId: run.requestedBy, source: 'agent', sourceRef: `cloud-run:${run.id}` } : null
 }
 
 /** The audit details of a run's event (ids, key, status, codes and amounts); a cloud task's run has no key. */
@@ -209,7 +209,7 @@ async function checkPersonRate(env: HandoffEnv, tx: OrgTx, userId: string, nowMs
 }
 
 /** The runs that wait are bounded too (402): each has its look every ten minutes. */
-async function checkMayWait(env: HandoffEnv, tx: OrgTx): Promise<void> {
+export async function checkMayWait(env: HandoffEnv, tx: OrgTx): Promise<void> {
   const used = await runsWaiting(tx)
   if (used < CLOUD_RUN_LIMITS.waitingPerOrg) return
   refusedAt(env, tx.orgId, 'waiting_runs')
@@ -231,11 +231,15 @@ function refuseForRoom(env: HandoffEnv, orgId: string, room: NoRoom): never {
   })
 }
 
-/** A new run's `handoff.dispatch` and `handoff.watchdog` jobs, in the transaction that inserts it. */
-export async function enqueueRunJobs(env: HandoffEnv, tx: OrgTx, id: string, nowMs: number): Promise<void> {
-  await IN_TX.enqueue({ kind: DISPATCH_JOB, payload: { runId: id }, dedupeKey: `handoff:${id}`, maxAttempts: DISPATCH_MAX_ATTEMPTS }, tx)
+/** What the dedupe key of a job of a run's round begins with: a key is taken for good, and a later round has jobs of its own. */
+export const roundKey = (runId: string, round: number): string => (round > 1 ? `${runId}:r${round}` : runId)
+
+/** The `handoff.dispatch` and `handoff.watchdog` jobs of a run's round, in the transaction that asks for it. */
+export async function enqueueRunJobs(env: HandoffEnv, tx: OrgTx, id: string, nowMs: number, round: number): Promise<void> {
+  const key = roundKey(id, round)
+  await IN_TX.enqueue({ kind: DISPATCH_JOB, payload: { runId: id, round }, dedupeKey: `handoff:${key}`, maxAttempts: DISPATCH_MAX_ATTEMPTS }, tx)
   const deadline = nowMs + env.startTimeoutSeconds * 1000 + WATCHDOG_GRACE_MS
-  await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId: id, deadline }, dedupeKey: `handoff-watchdog:${id}`, maxAttempts: 3, runAt: new Date(deadline) }, tx)
+  await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId: id, deadline, round }, dedupeKey: `handoff-watchdog:${key}`, maxAttempts: 3, runAt: new Date(deadline) }, tx)
 }
 
 /** A run of the organisation takes no place any more: the ones that a limit held may start. In the transaction that ended it. */
@@ -244,8 +248,8 @@ export async function roomFreed(tx: OrgTx, reason: string): Promise<void> {
 }
 
 /** The next look at what a queued run waits for, in the transaction that made or looked at it. */
-export async function enqueueWaitingCheck(tx: OrgTx, id: string, n: number, nowMs: number): Promise<void> {
-  await IN_TX.enqueue({ kind: WAITING_JOB, payload: { runId: id, n }, dedupeKey: `handoff-waiting:${id}:${n}`, maxAttempts: 3, runAt: new Date(nowMs + WAITING_EVERY_MS) }, tx)
+export async function enqueueWaitingCheck(tx: OrgTx, id: string, n: number, nowMs: number, round: number): Promise<void> {
+  await IN_TX.enqueue({ kind: WAITING_JOB, payload: { runId: id, n, round }, dedupeKey: `handoff-waiting:${roundKey(id, round)}:${n}`, maxAttempts: 3, runAt: new Date(nowMs + WAITING_EVERY_MS) }, tx)
 }
 
 /** The most sources an automation's run may name. */
@@ -304,7 +308,7 @@ interface WorkspaceRow {
 }
 
 /** 404 unless the workspace is an interactive one of the organisation; 403 unless `userId` is its owner or an editor. */
-async function checkWorkspace(tx: OrgTx, workspaceId: string, userId: string): Promise<void> {
+export async function checkWorkspace(tx: OrgTx, workspaceId: string, userId: string): Promise<void> {
   const rows = await tx.named('handoff.workspace')<WorkspaceRow>`
     select id, kind, state, desired_state as "desiredState" from workspaces where id = ${workspaceId} and org_id = ${tx.orgId}`
   const ws = rows[0]
@@ -430,8 +434,10 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
       insert into work_item_run_items (org_id, run_id, item_id, position)
       select ${tx.orgId}, ${id}, t.item_id, t.n from unnest(${uuidArray(items.slice(1).map((row) => row.id))}::uuid[]) with ordinality as t(item_id, n)`
   }
-  if (waits || room) await enqueueWaitingCheck(tx, id, 1, nowMs)
-  else await enqueueRunJobs(env, tx, id, nowMs)
+  // CWK-2: one that only reads builds nothing, so it has no steps
+  if ((input.mode ?? 'code') === 'code' && env.flagEnabled('specs.run_steps', { orgId: tx.orgId, userId: input.requestedBy })) await makeSteps(tx, { id, openPullRequest: input.openPullRequest ?? true }, 1, at)
+  if (waits || room) await enqueueWaitingCheck(tx, id, 1, nowMs, 1)
+  else await enqueueRunJobs(env, tx, id, nowMs, 1)
   const run = await readRun(tx, id)
   if (!run) throw new Error('work_item_runs: the insert returned no row')
   const actor = input.source === 'person' ? { type: 'user' as const, id: input.requestedBy } : { type: 'system' as const, id: 'automation' }
@@ -526,7 +532,7 @@ export async function createCloudTaskRun(env: HandoffEnv, tx: OrgTx, input: Crea
     values (${id}, ${tx.orgId}, ${input.projectId}, null, ${cloudTaskThreadTitle(prompt)}, ${prompt}, ${slugs}::text[], ${input.workspaceId}, ${repository.id},
             ${input.baseBranch ?? null}, ${input.requestedBy}, 'automation', ${input.automationRunId ?? null}, ${budget}, ${input.mode ?? 'code'},
             ${input.openPullRequest ?? true}, 'queued', ${at}, ${at})`
-  await enqueueRunJobs(env, tx, id, nowMs)
+  await enqueueRunJobs(env, tx, id, nowMs, 1)
   const run = await readRun(tx, id)
   if (!run) throw new Error('work_item_runs: the insert returned no row')
   await env.audit.record(
@@ -543,7 +549,7 @@ export async function createCloudTaskRun(env: HandoffEnv, tx: OrgTx, input: Crea
   return run
 }
 
-function runActive(run: RunRow): ApiError {
+export function runActive(run: RunRow): ApiError {
   const who = run.requestedBy ? (run.requestedByName ?? 'someone') : 'Deleted user'
   return new ApiError('run_active', `This item has a cloud run that has not ended (started by ${who}).`, {
     details: { runId: run.id, requestedBy: run.requestedBy, requestedByName: run.requestedBy ? run.requestedByName : null, status: run.status },
@@ -552,8 +558,8 @@ function runActive(run: RunRow): ApiError {
 
 // ── finish ──────────────────────────────────────────────────────────────────
 
-/** How long a run took until `endMs`: from the request, or from when what it waited for was done; none for one that only waited. */
-const durationOf = (run: RunRow, endMs: number): number => (run.waitsFor.length > 0 || run.heldBy ? 0 : Math.max(0, endMs - (run.releasedAt ?? run.createdAt).getTime()))
+/** How long a run's round took until `endMs`: from the request, or from when what it waited for was done; none for one that only waited. */
+const durationOf = (run: RunRow, endMs: number): number => (run.waitsFor.length > 0 || run.heldBy ? 0 : Math.max(0, endMs - (run.releasedAt ?? roundAskedAt(run)).getTime()))
 
 export interface FinishInput {
   status: Extract<CloudRunStatus, 'finished' | 'failed' | 'stopped' | 'refused'>
@@ -575,6 +581,7 @@ export async function finishRun(env: HandoffEnv, tx: OrgTx, run: RunRow, f: Fini
     update work_item_runs set status = ${f.status}, error_code = coalesce(${f.errorCode ?? null}, error_code),
       error_message = coalesce(${message}, error_message), task_prompt = null, finished_at = ${at}, updated_at = ${at}
     where id = ${run.id} and org_id = ${tx.orgId}`
+  await closeSteps(tx, run, f.status, at)
   const row = await readRun(tx, run.id)
   if (!row) throw new Error('work_item_runs: the finished run is gone')
   if (run.waitsFor.length === 0 && !run.heldBy) await roomFreed(tx, `${run.id}:${env.now()}`)

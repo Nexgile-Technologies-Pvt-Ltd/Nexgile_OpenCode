@@ -1790,6 +1790,10 @@ The base tables:
   new table `skill_proposal_recommendations` (tenant convention, `area_limit`) says who recommended one. Expand only.
 - `0453_skill_try_jobs_index.sql` builds the partial index `agent_jobs_skill_try_idx` concurrently: the agent jobs that tried a proposal on old
   questions. The questions and answers are in the report of each job.
+- `0455_work_item_run_steps.sql` ([run-in-cloud.md](../specs/run-in-cloud.md)) adds what everybody can follow of a cloud run:
+  `work_item_run_steps`, one row for each of its six steps in each round (how it stands, its times, counts and cost), and
+  `work_item_run_changes`, what a person asked to be changed, which begins a round. Both on the tenant convention with `area_limit`,
+  and gone with their run. `work_item_runs` gets `round` and `steps_at`. A run without rows has no steps. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

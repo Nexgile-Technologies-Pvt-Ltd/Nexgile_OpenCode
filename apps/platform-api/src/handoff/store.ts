@@ -1,13 +1,40 @@
 /**
- * The `work_item_runs` rows of HND-02 (migrations 0059, 0062, 0395 and 0406): reading one run (with its items' keys, its
- * workspace's and repository's names and the requester's name), an item's active run and its history, and the answer of
+ * The `work_item_runs` rows of HND-02 (migrations 0059, 0062, 0395, 0406 and 0455): reading one run (with its items' keys, its
+ * workspace's and repository's names, the requester's name, its steps and the changes that were asked for), an item's active run and its history, and the answer of
  * every cloud run route. A cloud task's run (`startCloudTask`) has no item: its key is null and its title is the task's. The
  * run of a story does several items: `workItemId` is the first of them, `moreItems` (`work_item_run_items`) the others.
  * Every query runs in a transaction of the run's organisation (`withOrg`; the table has row-level security) and names
  * that organisation as well.
  */
 import type { OrgTx } from '@nexgile/db'
-import { workItemKey, type CloudRun, type CloudRunHeldBy, type CloudRunMode, type CloudRunStatus } from '@nexgile/platform-client'
+import { workItemKey, type CloudRun, type CloudRunHeldBy, type CloudRunMode, type CloudRunStatus, type CloudRunStepName, type CloudRunStepNumbers, type CloudRunStepReason, type CloudRunStepState, type WorkItemStatus } from '@nexgile/platform-client'
+import { shownSteps } from './steps-shown.ts'
+
+/** A step of a round (CWK-2), as `work_item_run_steps` has it. Times are Postgres's JSON of a timestamp. */
+export interface StepRow {
+  round: number
+  step: CloudRunStepName
+  state: CloudRunStepState
+  reason: CloudRunStepReason | null
+  startedAt: string | null
+  endedAt: string | null
+  activeSince: string | null
+  seconds: number
+  summary: string | null
+  numbers: CloudRunStepNumbers
+  costUsd: number
+  /** The plan is on the item as a comment. */
+  posted: boolean
+}
+
+/** What a person asked to be changed, which began `round`. */
+export interface ChangeRow {
+  round: number
+  text: string
+  askedBy: string | null
+  askedByName: string | null
+  at: string
+}
 
 export interface RunRow {
   id: string
@@ -17,6 +44,8 @@ export interface RunRow {
   workItemId: string | null
   projectKey: string
   itemNumber: number | null
+  /** The status of its (first) item now; null for a cloud task's run. */
+  itemStatus: WorkItemStatus | null
   /** The further items it does (a story's run), in their order. */
   moreItems: Array<{ id: string; key: string }>
   storyId: string | null
@@ -63,7 +92,24 @@ export interface RunRow {
   startedAt: Date | null
   finishedAt: Date | null
   updatedAt: Date
+  /** The pass it is in: 1, and one more for each change that a person asked for. */
+  round: number
+  /** Round by round, each in the order of the steps; none: a run without steps. */
+  steps: StepRow[]
+  changes: ChangeRow[]
+  /** When its last report of steps was made. */
+  stepsAt: Date | null
 }
+
+/** When the round it is in was asked for. */
+export const roundAskedAt = (r: Pick<RunRow, 'createdAt' | 'round' | 'changes'>): Date => {
+  const change = r.round > 1 ? r.changes.find((c) => c.round === r.round) : undefined
+  return change ? new Date(change.at) : r.createdAt
+}
+/** When that round began: its thread's start, or the change. */
+export const roundStartedAt = (r: Pick<RunRow, 'createdAt' | 'startedAt' | 'round' | 'changes'>): Date => (r.round > 1 ? roundAskedAt(r) : (r.startedAt ?? r.createdAt))
+/** The steps of the round it is in. */
+export const stepsOfRound = (r: Pick<RunRow, 'round' | 'steps'>): StepRow[] => r.steps.filter((s) => s.round === r.round)
 
 export const ACTIVE_RUN_STATUSES = ['queued', 'starting', 'running', 'needs_you'] as const satisfies readonly CloudRunStatus[]
 export type ActiveRunStatus = (typeof ACTIVE_RUN_STATUSES)[number]
@@ -85,7 +131,14 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   r.finished_at as "finishedAt", r.updated_at as "updatedAt", r.task_title as "taskTitle", r.enabled_source_slugs as "enabledSourceSlugs",
   r.story_id as "storyId", r.story_title as "storyTitle", r.waits_for as "waitsFor", r.released_at as "releasedAt", r.held_by as "heldBy",
   (select coalesce(json_agg(json_build_object('id', x.id, 'key', p.key || '-' || x.number) order by m.position), '[]'::json)
-   from work_item_run_items m join work_items x on x.id = m.item_id and x.org_id = m.org_id where m.org_id = r.org_id and m.run_id = r.id) as "moreItems"`
+   from work_item_run_items m join work_items x on x.id = m.item_id and x.org_id = m.org_id where m.org_id = r.org_id and m.run_id = r.id) as "moreItems",
+  w.status as "itemStatus", r.round, r.steps_at as "stepsAt",
+  (select coalesce(json_agg(json_build_object('round', s.round, 'step', s.step, 'state', s.state, 'reason', s.reason, 'startedAt', s.started_at, 'endedAt', s.ended_at,
+      'activeSince', s.active_since, 'seconds', s.seconds, 'summary', s.summary, 'numbers', s.numbers, 'costUsd', s.cost_usd::float8, 'posted', s.posted_at is not null)
+      order by s.round, array_position(array['plan', 'build', 'check', 'tests', 'try', 'pull_request'], s.step)), '[]'::json)
+   from work_item_run_steps s where s.org_id = r.org_id and s.run_id = r.id) as steps,
+  (select coalesce(json_agg(json_build_object('round', c.round, 'text', c.text, 'askedBy', c.asked_by, 'askedByName', cu.display_name, 'at', c.created_at) order by c.round), '[]'::json)
+   from work_item_run_changes c left join users cu on cu.id = c.asked_by where c.org_id = r.org_id and c.run_id = r.id) as changes`
 
 const FROM = (tx: OrgTx) => tx.fragment`
   work_item_runs r
@@ -142,6 +195,11 @@ export const itemKeysOf = (r: Pick<RunRow, 'projectKey' | 'itemNumber' | 'moreIt
 /** Their ids. */
 export const itemIdsOf = (r: Pick<RunRow, 'workItemId' | 'moreItems'>): string[] => (r.workItemId === null ? [] : [r.workItemId, ...r.moreItems.map((item) => item.id)])
 
+/** The SPC-10 actor of a run's changes to its item: the run acting for the person who asked. */
+export function runActor(run: Pick<RunRow, 'id' | 'requestedBy'>): { userId: string; source: 'agent'; sourceRef: string } | null {
+  return run.requestedBy ? { userId: run.requestedBy, source: 'agent', sourceRef: `cloud-run:${run.id}` } : null
+}
+
 /** The runs of a spec's items that have not ended, oldest first. */
 export async function activeRunsOfSpec(tx: OrgTx, specId: string): Promise<RunRow[]> {
   const rows = await tx.named('handoff.runs.active_of_spec')<RunRow>`
@@ -182,8 +240,21 @@ export async function readTaskPrompt(tx: OrgTx, id: string): Promise<string | nu
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null)
 
-/** A run as the API answers it. `mayOpen`: whether the person who asks can open its workspace, and so its thread. */
-export function runJson(r: RunRow, mayOpen: boolean): CloudRun {
+/** What somebody may see of a run, and do with it. */
+export interface RunView {
+  /** They can open its workspace, and so its thread. */
+  mayOpen: boolean
+  /** They may change the project's work items, so they see what the run costs. */
+  seesCosts: boolean
+  /** CWK-2: the steps are on here. */
+  steps: boolean
+  /** `mayAskForChange` of changes.ts. */
+  mayAsk: boolean
+  now: number
+}
+
+/** A run as the API answers it to somebody. */
+export function runJson(r: RunRow, view: RunView): CloudRun {
   return {
     id: r.id,
     workItemId: r.workItemId,
@@ -196,7 +267,7 @@ export function runJson(r: RunRow, mayOpen: boolean): CloudRun {
     projectId: r.projectId,
     workspaceId: r.workspaceId,
     workspaceName: r.workspaceName,
-    mayOpen,
+    mayOpen: view.mayOpen,
     repositoryId: r.repositoryId,
     repository: r.repository,
     baseBranch: r.baseBranch,
@@ -213,7 +284,12 @@ export function runJson(r: RunRow, mayOpen: boolean): CloudRun {
     runnerProjectId: r.runnerProjectId,
     branch: r.branch,
     prUrl: r.prUrl,
-    spentUsd: r.spentUsd,
+    spentUsd: view.seesCosts ? r.spentUsd : null,
+    seesCosts: view.seesCosts,
+    round: r.round,
+    steps: view.steps ? shownSteps(r, view) : [],
+    changes: view.steps ? r.changes.map((c) => ({ round: c.round, text: c.text, askedBy: c.askedBy, askedByName: c.askedBy ? (c.askedByName?.slice(0, 200) ?? null) : null, at: new Date(c.at).toISOString() })) : [],
+    mayAskForChange: view.steps && view.mayAsk,
     errorCode: r.errorCode,
     errorMessage: r.errorMessage,
     createdAt: r.createdAt.toISOString(),

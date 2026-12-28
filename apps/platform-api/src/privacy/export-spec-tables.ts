@@ -277,6 +277,16 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // CWK-2: what people asked cloud runs to change
+  work_item_run_changes: {
+    columns: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_work_item_run_changes')<Row>`
+        select t.org_id, t.run_id, t.round, t.text, t.asked_by, t.created_at
+        from work_item_run_changes t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after, 'run_id')}::uuid is null or (t.run_id, t.round) > (${afterKey(after, 'run_id')}::uuid, ${afterKey(after, 'round')}::int))
+        order by t.run_id, t.round limit ${limit}`,
+  },
   work_item_events: {
     columns: ['id', 'org_id', 'project_id', 'item_id', 'source', 'field', 'old', 'new', 'at', 'source_ref', 'actor_user_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_work_item_events')<Row>`

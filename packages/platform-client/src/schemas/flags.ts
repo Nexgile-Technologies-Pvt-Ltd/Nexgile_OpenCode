@@ -226,6 +226,8 @@ export const FLAG_KEYS = [
   'specs.knowledge_recordings',
   // CWK-1: a Cowork workspace knows the projects of its repositories by itself
   'specs.cowork_connected',
+  // CWK-2: a run that builds a work item has six steps that everybody can follow
+  'specs.run_steps',
   // UIK-1: the new screens of Specs, off until all of them are there (SHL-6)
   'specs.new_screens',
   'cloud.uploads',

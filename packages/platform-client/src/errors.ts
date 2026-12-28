@@ -354,6 +354,8 @@ export const ERROR_CODES = {
   item_closed: { status: 409, i18nKey: 'specs.cloudRun.errors.itemClosed' },
   /** Items it waits for are not done (`details.keys`); `force: true` starts anyway and the thread's task says so. */
   waits_for_open: { status: 409, i18nKey: 'specs.cloudRun.errors.waitsForOpen' },
+  /** CWK-2: a change was asked for of a run that takes none (`details.reason`: `no_steps`, `no_thread`, `merged` or `rounds`): a new run is the way on. */
+  run_takes_no_change: { status: 409, i18nKey: 'specs.cloudRun.errors.takesNoChange' },
   /** The budget is not above 0 and at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (`details.max`). */
   budget_invalid: { status: 422, i18nKey: 'specs.cloudRun.errors.budgetInvalid' },
   /** `startCloudTask`: the person an automation runs as cannot work in the workspace (owner or editor), or has none that holds the project's repository. */
