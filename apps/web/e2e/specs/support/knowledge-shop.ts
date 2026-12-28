@@ -63,7 +63,11 @@ export const linesOf = (page: Page): Promise<string[]> =>
       return `${'  '.repeat(Number(row.getAttribute('aria-level')) - 1)}${row.querySelector('.tree-name')?.textContent ?? ''}${sign ? ` [${sign}]` : ''}`
     }),
   )
-export const expectLines = (page: Page, lines: readonly string[], message?: string) => expect.poll(() => linesOf(page), { ...(message ? { message } : {}), timeout: 15_000 }).toEqual(lines)
+/** The tree without the place for one's own notes (KNW-3) while nothing is in it: who may only look on in the organisation has none. */
+const withoutOwnPlace = (lines: string[]) => (lines.slice(-2).join() === 'Only you,  My notes' ? lines.slice(0, -2) : lines)
+/** The person's own place counts only where `lines` names it. */
+export const expectLines = (page: Page, lines: readonly string[], message?: string) =>
+  expect.poll(async () => (lines.includes('Only you') ? await linesOf(page) : withoutOwnPlace(await linesOf(page))), { ...(message ? { message } : {}), timeout: 15_000 }).toEqual(lines)
 
 /** A screen on which the tree stands beside the page, as in the plan's pictures. */
 export const DESK = { width: 1440, height: 900 }

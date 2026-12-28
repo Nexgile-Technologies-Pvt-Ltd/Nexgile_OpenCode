@@ -219,7 +219,7 @@ test('on a phone the list comes first and a file is a page; nothing is cut at 39
   await start(page, team, shop)
   const long = `${'A very long name of a file that somebody gave without thinking of others '.repeat(3).slice(0, 197)}.md`
   await addFiles(page, [md('Short.md'), md(long), md(`${'W'.repeat(190)}.md`)])
-  await expect.poll(async () => (await linesOf(page)).length).toBe(4)
+  await expect.poll(async () => (await linesOf(page)).length, 'the three files, and the place for the person\'s own notes').toBe(6)
 
   for (const width of [390, 320]) {
     await test.step(`${width} pixels`, async () => {
@@ -376,7 +376,7 @@ test('what one person changes, another one sees without loading the page again',
     await rowAction(page, 'Joiner.md', 'Move…')
     await dialogOf(page, 'knowledge-move').getByText('The top level', { exact: true }).click()
     await page.locator('[data-knowledge-move-save]').click()
-    await expect.poll(() => linesOf(viewer)).toEqual(['Ours', '  Interviews', '  Joiner.md'])
+    await expectLines(viewer, ['Ours', '  Interviews', '  Joiner.md'])
     await rowAction(page, 'Joiner.md', 'Delete')
     await page.locator('[data-knowledge-delete-confirm]').click()
     team.people[VIEWER]!.consoleGuard.allow(/status of 404/)

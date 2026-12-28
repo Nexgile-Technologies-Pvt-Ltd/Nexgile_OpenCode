@@ -116,11 +116,11 @@ describe('My notes', () => {
     expect(textOf(html)).toContain('Ideas')
     expect(html).toContain('/SHOP/knowledge/f')
   })
-  test('while the level is read there is no word that nothing is there', () => {
+  test('while the level is read, or could not be read, there is no word that nothing is there', () => {
     const html = page({ level: undefined })
     expect(html).toContain('data-specs-skeleton')
     expect(textOf(html)).not.toContain(en('specs.knowledge.mine.empty'))
-    expect(textOf(page({ level: level([], { state: 'loading' }) }))).not.toContain(en('specs.knowledge.mine.empty'))
+    expect(textOf(page({ level: level([], { state: 'failed' }) }))).not.toContain(en('specs.knowledge.mine.empty'))
   })
   test('who can keep nothing here has no button for it, but the way back', () => {
     const html = page({ mayHave: false, isMade: false, level: undefined, canPublish: false })

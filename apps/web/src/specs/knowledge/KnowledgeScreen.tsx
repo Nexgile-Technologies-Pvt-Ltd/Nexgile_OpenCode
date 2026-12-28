@@ -58,6 +58,7 @@ import { useCopies } from './SimilarFiles'
 import { canDecideKnowledge } from './sources-model'
 import { isIn, itemOf, levelKey, MINE, openAt, OURS, placeInTree, refOf, rulesOf, spotHere, type KeptBy, type KnowledgeRow, type Spot } from './tree-model'
 import { useAddedFiles, useArrivals } from './use-added-files'
+import type { PickedFile } from './upload'
 import { useCanAskForSources, useCanConnectPlaces } from './use-can-connect'
 import { useFileActions } from './useFileActions'
 import { useFoundFiles } from './use-found-files'
@@ -266,7 +267,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     // after this drawing: the frame folds the tree in one of its own
     if (isSaying) queueMicrotask(uncoverText)
   }, [isSaying])
-  const take = (files: File[], { of, folderId: into }: Spot) => void placeOf(of).then((id) => pick(files, into, { orgId, projectId: id }), (error: unknown) => setProblem(knowledgeProblem(error)))
+  const take = (files: PickedFile[], { of, folderId: into }: Spot) => void placeOf(of).then((id) => pick(files, into, { orgId, projectId: id }), (error: unknown) => setProblem(knowledgeProblem(error)))
   /** The names of what something goes below, from the top. */
   const pathOfNames = ({ of, folderId: into }: Spot) => [...(of === MINE ? [t('specs.knowledge.mine.title')] : []), ...folderPath(data.folders, into)]
   const addsIn = (into: Spot): KnowledgeAdds => ({
