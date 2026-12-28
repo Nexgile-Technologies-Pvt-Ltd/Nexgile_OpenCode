@@ -506,6 +506,12 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // TRC-9: how many of the others may read a file: in a personal space there is nobody else
   'specs.restricted.says.organisation_one': 'team',
   'specs.restricted.says.organisation_other': 'team',
+  // who may not repair the reading of code reads who can; the owner of a personal space may
+  'specs.codeRead.failed.accessAsk': 'team',
+  'specs.codeRead.failed.goneAsk': 'team',
+  'specs.codeRead.failed.otherAsk': 'team',
+  'specs.codeRead.failed.sizeAsk': 'team',
+  'specs.codeRead.failed.spaceAsk': 'team',
   // who may not connect code or places reads whom to ask; the owner of a personal space may
   'specs.start.code.ask': 'team',
   'specs.start.code.notHere': 'team',

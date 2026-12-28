@@ -75,6 +75,42 @@ When the sign-in of a connection to another host no longer works, such as a toke
 and owners and admins replace it under **Manage Git connections**. With several connections, New workspace opens with one that
 works.
 
+## How much of a repository the agent reads
+
+After a repository is connected to a project, the project's agent copies it and reads its files. With the new screens
+(`specs.new_screens`) four places say how far that is, always with the same words: the step "Connect a repository" on the project's
+home, the line above the question box of the agent, the project's **Settings, Repositories**, and the page of a new change when you
+choose **Existing code**. The numbers move by themselves while the agent reads.
+
+| It says | What it means | What you can do |
+|---|---|---|
+| **Waiting** | nobody asked the agent anything since the repository was connected, or it reads another one first, or the repository is empty | ask a question, or press **Read it now** |
+| **Reading**, 214 of 542 files | the agent goes through the files. It answers already, and says under the answer that it has read only a part | wait a moment |
+| **Ready**, 542 files | every file with code or text is read, on the branch and the commit that stand below it | |
+| **Partly read**, 50,000 of 60,000 files | code is missing that somebody may ask about | see below |
+| **Failed** | the files could not be fetched or read. One sentence says why | do what the sentence says, then press **Try again** |
+| **Read when needed** | the project has more than five repositories, and the agent opens this one when a question needs it | |
+| **Not read** | the agent may not read it for you. One sentence says why | |
+
+**Partly read** has one of these reasons, and the sentence below it says which:
+
+- **There is no room for all files.** The agent has room for 20,000 files of each repository, and for 40,000 and more when its machine is
+  larger or its other repositories are small ([Large repositories](code-index.md#large-repositories)). Its search does not find the
+  others, but it opens one of them when a question names it. Say in the project's **Settings, Repositories** under **Folders to
+  index first** which folders matter most, or leave out the ones that nobody asks about ([Folders that are not
+  counted](../specs/repository.md#folders-that-are-not-counted)).
+- **Files are too large:** source code over 4 MB, other files over 512 KB.
+- **The agent does not know the type of many files,** more than one in twenty.
+- **A submodule is not read,** because its repository is not connected. Connect it to the project, too.
+
+Open **What was left out** for the whole list with the number of files for each reason. Pictures, downloaded libraries, generated
+files, lock files, large files that Git LFS keeps, and what your project leaves out on purpose are in that list as well. They hold
+no code of yours, so a repository without them is still **Ready**.
+
+**Read it now** and **Try again** are for owners and admins of the project. Everybody else sees the same states without the
+buttons. When the agent cannot fetch what changed since the last time, the repository stays **Ready**, the agent answers from the older
+code, and a sentence says so.
+
 ## Making a workspace
 
 Owners, admins and editors of the organisation can make workspaces. On **New workspace**:

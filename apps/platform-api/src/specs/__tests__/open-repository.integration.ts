@@ -18,7 +18,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentChatDeltaEvent, AgentChatDetail, CODE_REPOSITORIES_OPENED_MAX, CODE_REPOSITORY_ERRORS, CodeRepositories, PROJECT_REPOSITORIES_MAX, type AgentChatCodeRead, type AgentChatMessage } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
-import { CODE_READING_ERROR_MESSAGES, CODE_READING_LIMITS, type CodeReadingRepository, type CodeReadingSearchRequest, type CodeReadingSearchResult } from '@nexgile/shared/protocol'
+import { CODE_READING_ERROR_MESSAGES, CODE_READING_LIMITS, type CodeIndexRepoStatus, type CodeReadingRepository, type CodeReadingSearchRequest, type CodeReadingSearchResult } from '@nexgile/shared/protocol'
 import type { SpecAgentChatEvent, SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
@@ -58,6 +58,9 @@ interface Repo {
 /** The project's twelve repositories, in the order they were connected. */
 let repos: Repo[] = []
 
+/** The repositories kept checked out, when they are others than the first five of `repos`, and what the runner says of them instead. */
+let mainNames: string[] | null = null
+let statuses: (() => Array<Partial<CodeIndexRepoStatus>>) | null = null
 /** The fake runner's repositories opened on demand, by id. */
 const onRunner = new Map<string, { state: CodeReadingRepository['state']; percent: number | null; commit: string | null; files: number | null; filesTotal?: number; ms: number | null; error?: CodeReadingRepository['error']; mine: string[] }>()
 /** What `codeReading:open` does with a repository: the states it goes through, one per question about it. */
@@ -230,7 +233,10 @@ beforeAll(async () => {
     values (${Bun.randomUUIDv7()}, ${A}, 'github', ${`rpo5-${Date.now()}`}, 'rpo-org', 'organization', 'selected')`
   runner = createFakeRunnerCalls()
   runner.onCall('workspaces:get', () => [{ id: ENGINE_WS, rootPath: '/data/ws' }])
-  runner.onCall('codebaseIndex:status', () => repos.slice(0, 5).map((r, i) => ({ repository: r.fullName, state: i === 4 ? 'indexing' : 'ready', fileCount: 10 + i, chunkCount: 1, symbolCount: 1, truncated: false, commit: COMMIT(i), updatedAt: Date.now(), lastError: null })))
+  runner.onCall('codebaseIndex:status', () => {
+    if (statuses) return statuses()
+    return (mainNames ?? repos.slice(0, 5).map((r) => r.fullName)).map((repository, i) => ({ repository, state: i === 4 ? 'indexing' : 'ready', fileCount: 10 + i, chunkCount: 1, symbolCount: 1, truncated: false, commit: COMMIT(i), updatedAt: Date.now(), lastError: null }))
+  })
   runner.onCall('codeReading:open', (args) => {
     if (refuse) refuse()
     const { repositoryId, session } = args[1] as { repositoryId: string; session: string }
@@ -301,6 +307,8 @@ afterAll(async () => {
 beforeEach(() => {
   onRunner.clear()
   steps.clear()
+  mainNames = null
+  statuses = null
   plan = () => ['open']
   closed = null
   refuse = null
@@ -350,6 +358,7 @@ describe('which repositories are kept checked out', () => {
 
   test('a project of five or fewer is as before: nothing to open, no word about it in the prompt or the answer', async () => {
     const small = await newProject('RPS', 5)
+    mainNames = small.repos.map((r) => r.fullName)
     expect(await facts(true, small.id)).toMatchObject({ repositoryIds: small.repos.map((r) => r.id), readingIds: [], unreadNames: [] })
     const chatId = await newChat(P.editor, small.id)
     const messageId = await send(P.editor, chatId, 'What is this?')
@@ -359,7 +368,55 @@ describe('which repositories are kept checked out', () => {
     const req = requests.find((r) => r.messageId === messageId)!
     expect(req.repositories).toEqual(small.repos.map((r) => r.fullName))
     expect(req.prompt).not.toContain('open_repository')
+    expect([req.prompt, req.followUp, req.promptWithoutTools].filter((text) => text.includes('not read whole'))).toEqual([])
     expect(opensAsked()).toEqual([])
+  })
+
+  test('HLP-4: an answer that begins while the code is still read says so, in the agent\'s message and under the answer; one that begins later does not; a silent runner makes it claim nothing', async () => {
+    const own = await newProject('RPR', 4)
+    const names = own.repos.map((r) => r.fullName)
+    const done = (i: number) => ({ repository: names[i]!, state: 'ready' as const, fileCount: 10, fileTotal: 10, commit: COMMIT(i) })
+    statuses = () => [
+      done(0),
+      { repository: names[1]!, state: 'indexing', fileCount: 200, progress: { done: 214, total: 542 } },
+      { repository: names[2]!, state: 'ready', fileCount: 50_000, fileTotal: 60_000, truncated: true, commit: COMMIT(2) },
+    ]
+    const chatId = await newChat(P.viewer, own.id)
+    const ask = async () => {
+      const messageId = await send(P.viewer, chatId, 'Where is the VAT worked out?')
+      return { answer: await ended(P.viewer, chatId, messageId), req: requests.find((r) => r.messageId === messageId)! }
+    }
+    const first = await ask()
+    expect(first.answer.codeRead).toEqual({
+      main: 4,
+      onDemand: 0,
+      opened: [],
+      notWhole: [
+        { fullName: names[1]!, state: 'reading', files: 214, total: 542 },
+        { fullName: names[2]!, state: 'partly', files: 50_000, total: 60_000 },
+        { fullName: names[3]!, state: 'waiting', files: null, total: null },
+      ],
+    })
+    for (const text of [first.req.prompt, first.req.promptWithoutTools, first.req.followUp]) {
+      expect(text).toContain(`- ${names[1]}: still being read (214 of 542 files so far).\n- ${names[2]}: read in part only (50000 of 60000 files), because it is very large.\n- ${names[3]}: not read yet.\n`)
+      expect(text).toContain('that you have read only a part of the code so far')
+      expect(text).not.toContain(`- ${names[0]}: `)
+    }
+
+    statuses = () => names.map((_, i) => done(i))
+    const later = await ask()
+    expect(later.answer).not.toHaveProperty('codeRead')
+    expect(later.req.followUp).not.toContain('not read whole')
+
+    // a runner that does not answer about its index: what is kept counts, and what nobody ever knew is not claimed
+    await w.t.admin`update workspace_repositories set index_status = null, index_commit = null where workspace_id = ${own.ws}`
+    statuses = () => {
+      throw new RunnerCallError('timeout', 'no answer', 'TIMEOUT')
+    }
+    const silent = await ask()
+    expect(silent.answer.status).toBe('done')
+    expect(silent.answer).not.toHaveProperty('codeRead')
+    expect(silent.req.followUp).not.toContain('not read whole')
   })
 })
 
@@ -422,6 +479,7 @@ describe('specs.repositories.update', () => {
     expect([again.status, again.body.error.details.reason]).toEqual([409, 'repository_connected'])
     const all = await facts(true, own.id)
     expect([all.repositoryIds.length, all.readingIds.length]).toEqual([5, PROJECT_REPOSITORIES_MAX - 5])
+    mainNames = all.repositoryNames
     // the chat's prompt names a hundred of them and counts the rest
     const chatId = await newChat(P.editor, own.id)
     const messageId = await send(P.editor, chatId, 'How many repositories?')

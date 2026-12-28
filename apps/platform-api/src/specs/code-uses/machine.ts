@@ -13,6 +13,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RunnerCallError } from '../../modules/runners/call-runner.ts'
 import { runnerProviderNotConfigured, WorkspaceUnavailableError } from '../../modules/runners/errors.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
+import { narrowFacts, type PersonScope } from '../agent-jobs/person-scope.ts'
 import { opensOnDemand } from '../agent-jobs/project-repositories.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 
@@ -84,15 +85,25 @@ function startRefused(err: WorkspaceUnavailableError): ApiError {
   return new ApiError('unavailable', "The project's agent cannot start now.", { details: { reason: `workspace_${err.reason}` } })
 }
 
+export interface AgentStart {
+  orgId: string
+  projectId: string
+  userId: string
+  /** What the statements are called. */
+  name: 'specs.code_uses' | 'specs.impact' | 'specs.api_callers' | 'specs.code_repositories'
+  /** BRN-4: what the person may have the agent read (`personScopeCheck`): the workspace of those repositories starts. */
+  scope?: PersonScope | null
+}
+
 /**
  * Asks the project's agent workspace to run, without waiting, as the first message to the agent does: makes one when the
- * project has none, and gives it the project's repositories. `name`: what the statements are called.
+ * project has none, and gives it the project's repositories.
  */
-export async function startAgent(deps: Pick<AppDeps, 'db' | 'flags' | 'runners' | 'logger'>, { orgId, projectId, userId, name }: { orgId: string; projectId: string; userId: string; name: 'specs.code_uses' | 'specs.impact' | 'specs.api_callers' }): Promise<{ state: 'running' | 'starting' }> {
+export async function startAgent(deps: Pick<AppDeps, 'db' | 'flags' | 'runners' | 'logger'>, { orgId, projectId, userId, name, scope = null }: AgentStart): Promise<{ state: 'running' | 'starting'; workspaceId: string }> {
   const { facts, state } = await deps.db.withOrg(
     orgId,
     async (tx) => {
-      const facts = await projectRunnerFacts(tx, projectId, onDemandFor(deps, orgId))
+      const facts = narrowFacts(await projectRunnerFacts(tx, projectId, onDemandFor(deps, orgId)), scope)
       return { facts, state: facts.workspaceId ? await workspaceState(tx, facts.workspaceId) : null }
     },
     { userId, name: `${name}.start` },
@@ -102,17 +113,23 @@ export async function startAgent(deps: Pick<AppDeps, 'db' | 'flags' | 'runners' 
     if (facts.workspaceId && state) {
       await followProjectRepositories(deps.runners, deps.logger, orgId, facts.workspaceId, facts, { project_id: projectId })
       await deps.runners.wake(orgId, facts.workspaceId, 'platform_call', { actor: { type: 'user', id: userId } })
-      return { state: state.state === 'running' && state.desiredState === 'running' ? 'running' : 'starting' }
+      return { state: state.state === 'running' && state.desiredState === 'running' ? 'running' : 'starting', workspaceId: facts.workspaceId }
     }
     if (!facts.ownerUserId) throw new ApiError('conflict', 'The project has no owner for its agent to work for.', { details: { reason: 'no_project_owner' } })
-    const ws = await deps.runners.createAgentWorkspace({ orgId, ownerUserId: facts.ownerUserId, specProjectId: projectId, repositoryIds: facts.repositoryIds, readingRepositoryIds: facts.readingIds })
+    const ws = await deps.runners.createAgentWorkspace({ orgId, ownerUserId: facts.ownerUserId, specProjectId: projectId, repositoryIds: facts.repositoryIds, readingRepositoryIds: facts.readingIds, ...(facts.accessKey ? { accessKey: facts.accessKey } : {}) })
+    if (facts.accessKey) {
+      // the workspace of these repositories may be there already
+      const had = await deps.db.withOrg(orgId, (tx) => workspaceState(tx, ws.id), { userId, name: `${name}.start_state` })
+      await deps.runners.wake(orgId, ws.id, 'platform_call', { actor: { type: 'user', id: userId } })
+      return { state: had?.state === 'running' && had.desiredState === 'running' ? 'running' : 'starting', workspaceId: ws.id }
+    }
     await deps.db.withOrg(
       orgId,
       (tx) => tx.named('specs.code_uses.keep_workspace')`
         update spec_projects set agent_workspace_id = ${ws.id} where org_id = ${tx.orgId} and id = ${projectId} and agent_workspace_id is not distinct from ${facts.workspaceId}::uuid`,
       { userId, name: `${name}.keep_workspace` },
     )
-    return { state: 'starting' }
+    return { state: 'starting', workspaceId: ws.id }
   } catch (err) {
     if (err instanceof WorkspaceUnavailableError) throw startRefused(err)
     throw err

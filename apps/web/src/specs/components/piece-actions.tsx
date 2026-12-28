@@ -9,7 +9,7 @@ import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryB
 import { ShellLink } from './parts'
 
 /** What a button of a piece does: it leads to a page, or does something. A promise is waited for; its error is the page's to show. */
-export type PieceAction = { label: string } & ({ href: string; onPress?: never } | { href?: never; onPress: () => unknown })
+export type PieceAction = { label: string; /** What a screen reader says of it, where many such buttons stand on one page: the label, then what it is for. */ says?: string | undefined } & ({ href: string; onPress?: never } | { href?: never; onPress: () => unknown })
 
 export interface PiecePresses {
   /** The action whose answer is awaited. */
@@ -39,15 +39,16 @@ const LOOK = {
   usual: 'min-h-9',
 }
 
-export function PieceButton({ action, presses, main = false, size = 'small' }: { action: PieceAction; presses: PiecePresses; main?: boolean; size?: keyof typeof LOOK }) {
+/** `isLocked`: something came before it that is not done yet, such as the same button in another place. */
+export function PieceButton({ action, presses, main = false, size = 'small', isLocked = false }: { action: PieceAction; presses: PiecePresses; main?: boolean; size?: keyof typeof LOOK; isLocked?: boolean }) {
   const { t } = useTranslation()
   const look = `${SIZE} ${LOOK[size]}`
-  const marks = { 'data-piece-action': main ? 'main' : 'quiet' }
+  const marks = { 'data-piece-action': main ? 'main' : 'quiet', 'aria-label': action.says }
   if (action.href !== undefined) return <ShellLink href={action.href} className={`${main ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} ${look}`} {...marks}>{action.label}</ShellLink>
   const Button = main ? PrimaryButton : SecondaryButton
   const isWaiting = presses.waiting === action.label
   return (
-    <Button className={look} disabled={presses.waiting !== null} aria-busy={isWaiting || undefined} onClick={() => void presses.press(action)} {...marks}>
+    <Button className={look} disabled={isLocked || presses.waiting !== null} aria-busy={isWaiting || undefined} onClick={() => void presses.press(action)} {...marks}>
       {isWaiting && <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />}
       {action.label}
       {isWaiting && <span role="status" className="sr-only">{t('specs.pieces.waiting')}</span>}

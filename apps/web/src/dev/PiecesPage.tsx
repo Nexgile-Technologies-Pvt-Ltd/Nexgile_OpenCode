@@ -5,6 +5,8 @@
  */
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { Bot, FileText, History, Link } from 'lucide-react'
+import type { CodeRepositoryView } from '@nexgile/platform-client'
+import { CodeReadList, type CodeReads } from '../specs/code/CodeReadState'
 import { AlertCard } from '../specs/components/AlertCard'
 import { CountChip } from '../specs/components/CountChip'
 import { EmptyWays } from '../specs/components/EmptyWays'
@@ -25,6 +27,22 @@ const TIP = {
   doNot: 'make one for each screen.',
   example: '/dev/pieces#example',
 }
+
+const CODE: CodeRepositoryView = {
+  repositoryId: '', fullName: '', place: 'main', state: 'ready', reason: null, step: null, percent: null, error: null, files: 542, total: 542, partly: false, leftOut: null, submodules: [], waits: null, branch: 'main', commit: '3f2a91c0'.repeat(5), readAt: null, triedAt: null, bytes: null, openMs: null,
+}
+const MINUTES_AGO = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+/** One repository in each state (HLP-4). */
+const codeInEachState = () => ([
+  { ...CODE, fullName: 'acme/shop-search', state: 'not_indexed', waits: 'question', files: null, total: null, commit: null },
+  { ...CODE, fullName: 'acme/shop-web', state: 'indexing', files: 214, commit: null },
+  { ...CODE, fullName: 'acme/billing', readAt: MINUTES_AGO(5) },
+  {
+    ...CODE, fullName: 'acme/ledger-of-the-old-mainframe', files: 50_000, total: 60_000, partly: true, readAt: MINUTES_AGO(65),
+    leftOut: { files: 10_217, groups: [{ reason: 'over_limit', label: null, files: 10_000 }, { reason: 'unknown_type', label: '.rexx', files: 214 }, { reason: 'too_large', label: null, files: 3 }], asText: [] },
+  },
+  { ...CODE, fullName: 'acme/payments', state: 'failed', error: 'auth_failed', files: null, total: null, commit: null, triedAt: MINUTES_AGO(2) },
+] satisfies CodeRepositoryView[]).map((repository, index): CodeRepositoryView => ({ ...repository, repositoryId: String(index) }))
 
 function Part({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -47,6 +65,17 @@ function Pieces({ theme }: { theme: 'light' | 'dark' }) {
       done()
     }, 3000)),
   })
+  const codeReads: CodeReads = {
+    mayRead: true,
+    asked: new Set(),
+    read: repositoryId => new Promise<void>(done => setTimeout(() => {
+      setSaid(before => [...before, repositoryId ? 'Try again' : 'Read it now'])
+      done()
+    }, 3000)),
+    problem: () => ({ key: 'specs.project.errors.unexpected' }),
+    gitHref: '/dev/pieces#git',
+    connectHref: '/dev/pieces#connect',
+  }
   const press = (label: string) => ({ id: label, label, onSelect: () => setSaid(before => [...before, label]) })
   const bar = (title: string, people: number) => (
     <PageBar
@@ -109,6 +138,10 @@ function Pieces({ theme }: { theme: 'light' | 'dark' }) {
             <textarea className="min-h-20 rounded-lg border border-[color:var(--border-control)] bg-background p-3 text-label" />
           </label>
         </EmptyWays>
+      </Part>
+      <Part name="CodeReadState">
+        <div className="max-w-md min-w-0"><CodeReadList repositories={codeInEachState()} reads={codeReads} size="full" /></div>
+        <div className="w-72 max-w-full min-w-0 rounded-lg border border-border bg-sunken p-3"><CodeReadList repositories={codeInEachState()} reads={{ ...codeReads, mayRead: false }} label="For a member" /></div>
       </Part>
       <Part name="WordTip">
         <div className="flex w-60 max-w-full min-w-0 flex-col gap-2">

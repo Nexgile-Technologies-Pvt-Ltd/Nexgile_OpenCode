@@ -172,6 +172,8 @@ export interface ConnectedCheckout {
   failed?: true
   /** Its newest fetch failed: the clone may not have what was pushed since. */
   behind?: true
+  /** Why its clone, or that fetch, failed. */
+  failedCode?: CloudRepositoryErrorCode
   /** RPO-5.1: opened on demand: nobody works in its files, and they go again when the space is needed. */
   reading?: true
   /** RPO-11: its submodules, by folder, with what became of each. */
@@ -610,6 +612,7 @@ export class Checkouts {
       cloneUrl: e.repo.cloneUrl,
       ...(e.status.state === 'failed' ? { failed: true } : {}),
       ...(e.status.state === 'ready' && e.status.error ? { behind: true } : {}),
+      ...((e.status.state === 'failed' || e.status.state === 'ready') && e.status.error ? { failedCode: e.status.error.code } : {}),
       ...(e.reading ? { reading: true } : {}),
       ...(e.repo.readOnlyCopy ? { readOnlyCopy: true } : {}),
       ...(this.submodulesOf.get(e.status.path)?.length ? { submodules: this.submodulesOf.get(e.status.path)! } : {}),

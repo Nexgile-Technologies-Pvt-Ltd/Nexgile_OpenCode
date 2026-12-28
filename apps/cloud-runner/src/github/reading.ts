@@ -79,6 +79,8 @@ export interface ReadingOptions {
   index: () => ReadingIndex | null
   /** Reads the connected list again (a repository connected since the last heartbeat). */
   refresh: () => Promise<void>
+  /** Clones or fetches the repositories the workspace keeps checked out, now; their indexes follow. */
+  syncMain?: () => void
   /** The most the clones may take (default: 30% of the volume, at most 10 GB). */
   limitBytes?: number
   /** The most the indexes of repositories that are not open may take (default: 10% of the volume, at most 2 GB). */
@@ -308,6 +310,25 @@ export class ReadingRepositories {
     await entry?.opening
     if (!entry) throw new UnknownReadingRepository()
     return this.view(entry, session)
+  }
+
+  /**
+   * HLP-4: fetches a repository that could not be read once more, for a person who asked: the ones kept checked out all
+   * together, one opened on demand without a holder, as the search over all of them does. One on its way goes on.
+   */
+  async again(repositoryId: string): Promise<void> {
+    const known = () => this.entries.has(repositoryId) || this.main.some(r => r.id === repositoryId)
+    if (!known()) await this.opts.refresh()
+    const entry = this.entries.get(repositoryId)
+    if (!entry) {
+      if (!known()) throw new UnknownReadingRepository()
+      return this.opts.syncMain?.()
+    }
+    if (entry.opening || entry.phase === 'ready') return
+    entry.noIndex = null
+    this.start(entry, true)
+    // Nobody holds it, so its opening is what gives it a token
+    this.announce()
   }
 
   repositoryOf(repositoryId: string): RunnerRepository | undefined {

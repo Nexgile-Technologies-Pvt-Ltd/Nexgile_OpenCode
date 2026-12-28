@@ -29,7 +29,7 @@
  */
 import type { CodePage } from './charset.ts'
 import { LFS_POINTER_MAX_BYTES } from './git-pointers.ts'
-import { canBeMember, canHoldDecisionTable, classifyName, INDEXED_FILE_MAX_BYTES, indexedMaxBytes, leftOutLabel, readsNamesOnly, skippedDirOf, skippedDirReason, type PathVerdict } from './file-rules.ts'
+import { canBeMember, canHoldDecisionTable, classifyName, INDEXED_FILE_MAX_BYTES, indexedMaxBytes, leftOutLabel, manyUnknownTypes, readsNamesOnly, skippedDirOf, skippedDirReason, type PathVerdict, type LeftOut } from './file-rules.ts'
 import { fileTypeOf } from './file-types.ts'
 import { parseAttributeLines, parseIgnoreLines, pathMatches, type AttributeLine, type AttributeState, type IgnoreLine } from './path-patterns.ts'
 import { fileExtension, isDatabaseCode, templateLanguage } from './symbols.ts'
@@ -259,6 +259,16 @@ export type ContentReason = (typeof CONTENT_REASONS)[number]
 
 /** The label of the files that are too large because they are kept in Git LFS, and that only their pointers are there of. */
 export const LFS_LABEL = 'Git LFS'
+
+/**
+ * HLP-4: whether what was left out may be code that somebody asks about: files there was no room for, files that are too
+ * large (what Git LFS keeps is none), or many of a type that nothing reads (`manyUnknownTypes`, without the files that have
+ * no extension, such as CODEOWNERS). Pictures, downloaded libraries, generated files, lock files and what a project leaves
+ * out on purpose are no missing code.
+ */
+export const leavesCodeOut = (read: number, leftOut: LeftOut<string>): boolean =>
+  leftOut.groups.some(g => g.reason === 'over_limit' || (g.reason === 'too_large' && g.label !== LFS_LABEL)) ||
+  manyUnknownTypes(read, { ...leftOut, groups: leftOut.groups.filter(g => g.label !== '') })
 
 /** The label of the generated files that Oracle's `wrap` encoded (CIX-4); no generated folder has this name. */
 export const WRAPPED_LABEL = 'wrapped'

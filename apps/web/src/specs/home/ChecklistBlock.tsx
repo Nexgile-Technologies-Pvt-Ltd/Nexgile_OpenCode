@@ -9,7 +9,7 @@
  * the person left the block, and follows another tab of theirs that changes it.
  */
 import { SpecsIcon } from '../components/SpecsIcon'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectChecklistItem } from '@nexgile/platform-client'
 import { ArrowRight, ListChecks } from 'lucide-react'
@@ -88,6 +88,8 @@ export interface ChecklistBlockProps {
   rights: StepRights
   state: ChecklistState
   onState(next: ChecklistState): void
+  /** HLP-4: how much of the connected code is read, under the step that connects it. */
+  codeRead?: ReactNode
   /** **Write the first feature**: the home opens **New spec**. */
   onNewSpec(): void
   /** Takes the focus when it shows (after **Show checklist**). */
@@ -99,7 +101,7 @@ export interface ChecklistBlockProps {
 const LINK = '-mx-2 inline-flex min-h-8 max-w-[calc(100%+1rem)] items-center gap-1.5 self-start rounded-lg px-2 py-1.5 text-start text-label-sm leading-5 font-medium text-accent transition-colors hover:bg-accent-tint focus-visible:bg-accent-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The checklist, or nothing when it does not apply or the person hid it. */
-export function ChecklistBlock({ items, place, rights, state, onState, onNewSpec, focusOnShow = false, evenDone = false }: ChecklistBlockProps) {
+export function ChecklistBlock({ items, place, rights, state, codeRead, onState, onNewSpec, focusOnShow = false, evenDone = false }: ChecklistBlockProps) {
   const { t } = useTranslation()
   const id = useId()
   const toggle = useRef<HTMLButtonElement>(null)
@@ -164,6 +166,7 @@ export function ChecklistBlock({ items, place, rights, state, onState, onNewSpec
                   {t(words.title)}
                 </span>
                 {!item.done && <span className="min-w-0 break-words text-label-sm text-foreground/70">{t(words.detail)}</span>}
+                {item.done && item.step === 'repository' && codeRead}
                 {!item.done && target === 'new_spec' && (
                   <button type="button" onClick={onNewSpec} className={`${LINK} mt-auto`} data-checklist-action={item.step}>
                     <span className="min-w-0 wrap-anywhere">{t(words.action)}</span>

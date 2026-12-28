@@ -85,6 +85,8 @@ import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfSent, refOfTarget } from './references'
 import { filesBusy, filesFailed, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
+import type { CodeReads } from '../../code/CodeReadState'
+import { useReads } from '../../code/use-code-reads'
 import { codeReadKey, isGettingCode, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
 import { useKeepPlace } from './keep-place'
@@ -186,6 +188,8 @@ export interface AskAgentViewProps {
   onChooseModel?(choice: AgentChatModelChoice | null): void
   /** RPO-5.1: which of the project's repositories the agent reads, as the line above the question box says. */
   code?: CodeRepositoriesState
+  /** HLP-4: on the new screens, what the person can do about the reading. */
+  codeReads?: CodeReads | null
   onRetryCode?(): void
   /** AGT-9: the kill switch's answer: on, a question may be queued or steered while an answer streams. */
   queueOn?: boolean
@@ -1229,7 +1233,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       )}
       {props.held}
       {props.changes}
-      {!props.setup && props.code && <CodeRepositoriesLine state={props.code} locale={props.locale} onRetry={props.onRetryCode} />}
+      {!props.setup && props.code && <CodeRepositoriesLine state={props.code} reads={props.codeReads} locale={props.locale} onRetry={props.onRetryCode} />}
       {props.keepQuestions}
       {!props.setup && props.chip}
       {problem !== null && where === 'question' && <ChatProblem problem={problem} />}
@@ -1650,7 +1654,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     ? { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, onGoOn: (request) => void store.ask(request), connectingAgain: state.connectingAgain === true }
     : undefined
   // RPO-5.1: which repositories the agent reads, read again when an answer starts, opens one or ends
-  const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages), state.messages.some((m) => m.status === 'streaming'))
+  const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages), state.messages.some((m) => m.status === 'streaming'), newScreens)
+  const codeReads = useReads(code.state, code.source, newScreens && readiness ? { orgSlug: readiness.orgSlug, projectKey: place?.projectKey ?? null } : null)
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
   const onDelete = useCallback(
@@ -1811,6 +1816,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         setupDone={setupDone}
         chip={chip}
         code={code.state}
+        codeReads={codeReads}
         onRetryCode={() => void code.refresh?.()}
         held={held}
         changes={box}

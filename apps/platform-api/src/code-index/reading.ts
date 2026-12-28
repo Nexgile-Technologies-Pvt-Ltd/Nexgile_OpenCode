@@ -117,7 +117,7 @@ export interface ReadingEnv {
 }
 
 /** Calls a channel about code the workspace reads; a runner that no longer knows the kept workspace id is asked again once. */
-export async function callReading<T>(env: Pick<ReadingEnv, 'runnerCalls'>, target: RunnerCallTarget, channel: `codeReading:${'open' | 'status' | 'search'}` | `codeRelease:${'open' | 'status' | 'search' | 'compare'}`, args: unknown, actingFor: PlatformCallActingFor, timeoutMs = CALL_TIMEOUT_MS): Promise<T> {
+export async function callReading<T>(env: Pick<ReadingEnv, 'runnerCalls'>, target: RunnerCallTarget, channel: `codeReading:${'open' | 'status' | 'search' | 'again'}` | `codeRelease:${'open' | 'status' | 'search' | 'compare'}`, args: unknown, actingFor: PlatformCallActingFor, timeoutMs = CALL_TIMEOUT_MS): Promise<T> {
   const call = async () => {
     const ws = await runnerWorkspaceId(env.runnerCalls, target, { service: SERVICE, actingFor, wake: false, timeoutMs: CALL_TIMEOUT_MS })
     return env.runnerCalls.callRunner<T>(target, channel, [ws.id, args], { service: SERVICE, actingFor, wake: false, timeoutMs })

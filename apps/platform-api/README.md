@@ -3356,8 +3356,15 @@ project may have 200 repositories; its agent workspace checks five out and opens
 - `mcp/tools/search-code-all.ts` (RPO-5.2): words in the indexes of all the project's repositories, open or not
   (`searchReading`, the runner's `codeReading:search`), without those the person may not read; `code_read.search` keeps how many
   were searched. Kill switch `specs.search_all_code`.
-- `specs/code-repositories.ts`: `GET /spec-projects/:projectId/code-repositories` (`specs.codeRepositories.get`), what the chat
-  panel says before a question; every project role, 60 a minute, never starts a workspace.
+- `specs/code-repositories.ts`: `GET /spec-projects/:projectId/code-repositories` (`specs.codeRepositories.get`), how much of
+  the code is read: files read of how many, what was left out, branch, commit and time, and why one waits or failed (HLP-4); the
+  chat panel, the settings and the first steps say it. Every project role, 60 a minute, never starts a workspace.
+- `POST /spec-projects/:projectId/code-repositories/read` `{ repositoryId? }` (`specs.codeRepositories.read`, HLP-4; 202
+  `{ state: "running" | "starting" }`): starts the agent's machine as a question does, so that it reads the code; on one that runs,
+  `repositoryId` is fetched once more (the runner's `codeReading:again`). `specs.repositories.manage`; 404 for a repository that is not
+  connected, 409 `repository_removed`, `no_repository`, `no_project_owner`; 6 a minute per person, `Idempotency-Key`.
+- An answer that begins while a main repository is not read whole has a note on that in the agent's message, and
+  `code_read.notWhole` for the line under it (`codeNotWhole`, `specs/agent-chat/turns.ts`).
 - `PATCH /spec-projects/:projectId/repositories/:repositoryId` `{ agentReads }` (`specs.repositories.update`): project
   admins; 409 `five_kept_open` for a sixth; audited as `specs.repository.reading_changed`.
 

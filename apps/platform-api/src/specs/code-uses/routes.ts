@@ -85,7 +85,8 @@ export function codeUsesHandlers(deps: AppDeps): Handlers<typeof SPECS_CODE_USES
       async handle(ctx, { params }) {
         const { orgId, projectId } = params
         const { userId } = actorOf(ctx)
-        return startAgent(deps, { orgId, projectId, userId, name: 'specs.code_uses' })
+        const { state } = await startAgent(deps, { orgId, projectId, userId, name: 'specs.code_uses' })
+        return { state }
       },
     },
   }

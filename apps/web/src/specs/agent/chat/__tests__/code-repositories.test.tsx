@@ -10,7 +10,7 @@ import { AnswerCode, CodeRepositoriesLine } from '../CodeRepositories'
 import { answerCodeLines, codeCounts, codeErrorKey, codeLine, codeMoves, codeReadKey, codeRepositoriesSourceFor, codeSections, createCodeRepositoriesSource, namesInSentence, openingLiveWords, repositoryStateWords, resetCodeRepositories, type CodeRepositoriesClient } from '../code-repositories'
 
 const ID = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
-const repo = (n: number, over: Partial<CodeRepositoryView> = {}): CodeRepositoryView => ({ repositoryId: ID(n), fullName: `acme/service-${n}`, place: 'on_demand', state: 'on_demand', reason: null, step: null, percent: null, error: null, files: null, commit: null, bytes: null, openMs: null, ...over })
+const repo = (n: number, over: Partial<CodeRepositoryView> = {}): CodeRepositoryView => ({ repositoryId: ID(n), fullName: `acme/service-${n}`, place: 'on_demand', state: 'on_demand', reason: null, step: null, percent: null, error: null, files: null, total: null, partly: false, leftOut: null, submodules: [], waits: null, branch: 'main', commit: null, readAt: null, triedAt: null, bytes: null, openMs: null, ...over })
 const main = (n: number, over: Partial<CodeRepositoryView> = {}) => repo(n, { place: 'main', state: 'ready', files: 1200, ...over })
 const twelve = [1, 2, 3, 4, 5].map((n) => main(n)).concat([6, 7, 8, 9, 10, 11].map((n) => repo(n)), repo(12, { state: 'failed', error: 'low_disk' }))
 const opened = (n: number, over: Partial<AgentChatCodeRead['opened'][number]> = {}): AgentChatCodeRead['opened'][number] => ({ id: ID(n), fullName: `acme/service-${n}`, state: 'open', step: null, percent: null, error: null, ...over })
@@ -22,7 +22,7 @@ beforeEach(() => resetCodeRepositories())
 describe('before a question', () => {
   test('twelve repositories: which are ready, which are opened when needed and which failed, in one line', () => {
     expect(codeLine(twelve, en, 'en')).toBe('Code the agent reads: 5 ready, 6 opened when needed, and 1 failed')
-    const html = line({ repositories: twelve, cached: false })
+    const html = line({ repositories: twelve, cached: false, mayRead: false })
     expect(html).toContain('data-chat-code-line')
     expect(textOf(html)).toContain('Code the agent reads: 5 ready, 6 opened when needed, and 1 failed')
     expect(html.match(/data-chat-code-repository=/g)).toHaveLength(12)
@@ -69,24 +69,24 @@ describe('before a question', () => {
       ['on_demand', ['acme/service-5', 'acme/service-4', 'acme/service-3', 'acme/service-2']],
       ['not_read', ['acme/service-6']],
     ])
-    const html = line({ repositories: list, cached: true })
+    const html = line({ repositories: list, cached: true, mayRead: false })
     expect(html).toContain('data-chat-code-cached')
     expect(html).toContain('href="/account/git-accounts"')
-    expect(line({ repositories: twelve, cached: false })).not.toContain('git-accounts')
+    expect(line({ repositories: twelve, cached: false, mayRead: false })).not.toContain('git-accounts')
   })
 
   test('nothing for a project without a repository or while it is first read; a failure says so and offers another try', () => {
-    expect(line({ repositories: [], cached: true })).toBe('')
+    expect(line({ repositories: [], cached: true, mayRead: false })).toBe('')
     expect(line(null, 'loading')).toBe('')
     const failed = line(null, 'failed', () => {})
     expect(textOf(failed)).toContain('Which repositories the agent reads could not be loaded.')
     expect(failed).toContain('data-chat-code-retry')
     // a later read that failed keeps what is shown
-    expect(line({ repositories: twelve, cached: false }, 'failed')).toContain('data-chat-code-line')
+    expect(line({ repositories: twelve, cached: false, mayRead: false }, 'failed')).toContain('data-chat-code-line')
   })
 
   test('a name is text, never markup', () => {
-    const html = line({ repositories: [repo(1, { fullName: 'acme/<img src=x onerror=alert(1)>' }), repo(2, { fullName: 'acme/ドキュメント' })], cached: false })
+    const html = line({ repositories: [repo(1, { fullName: 'acme/<img src=x onerror=alert(1)>' }), repo(2, { fullName: 'acme/ドキュメント' })], cached: false, mayRead: false })
     expect(html).not.toContain('<img')
     expect(html).toContain('acme/ドキュメント')
   })
@@ -201,7 +201,7 @@ describe('under an answer', () => {
 })
 
 describe('the source', () => {
-  const code = (state: CodeRepositoryView['state']): CodeRepositories => ({ repositories: [repo(1, { state })], cached: false })
+  const code = (state: CodeRepositoryView['state']): CodeRepositories => ({ repositories: [repo(1, { state })], cached: false, mayRead: false })
   const refusal = (status: number) => new PlatformApiError({ status, code: 'x' as never, message: 'x', requestId: 'r' })
 
   test('one read at a time, and once more when it was asked for meanwhile', async () => {

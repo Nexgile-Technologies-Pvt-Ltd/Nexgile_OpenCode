@@ -138,6 +138,11 @@ export const CODE_READING_SEARCH_ERROR_MESSAGES: Record<CodeReadingSearchErrorCo
   time: 'The search ended before it came to this repository.',
 }
 
+/** HLP-4: a person asks that a repository that could not be read is fetched once more. */
+export interface CodeReadingAgainRequest {
+  repositoryId: string
+}
+
 export interface CodeReadingSearchRequest {
   query: string
   /** The platform's ids of the repositories to search: those the person who asks may read. */
@@ -200,6 +205,13 @@ export function checkCodeReadingOpenRequest(raw: unknown): CodeReadingOpenReques
   if (typeof r.repositoryId !== 'string' || !ID.test(r.repositoryId)) throw new TypeError('repositoryId is not a repository id')
   if (typeof r.session !== 'string' || !CODE_READING_SESSION_RE.test(r.session)) throw new TypeError('session is not a chat or a job')
   return { repositoryId: r.repositoryId, session: r.session }
+}
+
+/** Checks a `codeReading:again` request; throws a `TypeError` for anything else. */
+export function checkCodeReadingAgainRequest(raw: unknown): CodeReadingAgainRequest {
+  const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  if (typeof r.repositoryId !== 'string' || !ID.test(r.repositoryId)) throw new TypeError('repositoryId is not a repository id')
+  return { repositoryId: r.repositoryId }
 }
 
 /** Checks a `codeReading:search` request; throws a `TypeError` for anything else. */

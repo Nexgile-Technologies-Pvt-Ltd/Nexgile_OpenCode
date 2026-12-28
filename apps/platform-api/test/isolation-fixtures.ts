@@ -4854,6 +4854,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.repositoryCreations.cancel': repositoryTemplateFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, creationId: r.creationId } })),
   'specs.repositories.update': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string }, body: { agentReads: 'when_needed' } }), { repository: true }),
   'specs.codeRepositories.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
+  // HLP-4: B's owner starts no machine of A's agent and has nothing fetched again
+  'specs.codeRepositories.read': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} }), { repository: true }),
   'specs.repositories.disconnect': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
   'specs.specs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
   'specs.specs.listDeleted': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } }), { deletedSpec: true }),

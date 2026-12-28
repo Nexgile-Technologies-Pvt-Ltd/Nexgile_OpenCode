@@ -1133,6 +1133,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codeReading.OPEN,
   RPC_CHANNELS.codeReading.STATUS,
   RPC_CHANNELS.codeReading.SEARCH,
+  RPC_CHANNELS.codeReading.AGAIN,
   // codeRelease — RPO-10: the code of a project's releases, on the cloud runner, for the same service
   RPC_CHANNELS.codeRelease.OPEN,
   RPC_CHANNELS.codeRelease.STATUS,

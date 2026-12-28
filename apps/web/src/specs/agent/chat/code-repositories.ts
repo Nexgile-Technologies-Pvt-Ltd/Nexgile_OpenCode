@@ -2,12 +2,13 @@
  * RPO-5.1: which of the project's repositories its agent reads for the person, as the chat panel shows it before a
  * question, and what an answer opened, a release's code too (RPO-10), without React (`useCodeRepositories` alone uses it).
  *
- * One source per project (the drawer and the Agent page share it). It reads `specs.codeRepositories.get` when a panel
+ * One source per project (the drawer and the Agent page share it, and every place that says how much of the code is read,
+ * HLP-4: `../../code/use-code-reads.ts`). It reads `specs.codeRepositories.get` when a panel
  * shows, when an answer starts, opens a repository or ends, and every 5 s while a repository is being opened or
  * indexed (or waits for that while an answer is written), as long as the page is in front. The server allows 60 reads a minute per person.
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import type { AgentChatCodeRead, AgentChatMessage, AgentChatOpenedRelease, AgentChatOpenedRepository, CodeReleaseError, CodeRepositories, CodeRepositoryView, PlatformClient } from '@nexgile/platform-client'
+import type { AgentChatCodeNotWhole, AgentChatCodeRead, AgentChatMessage, AgentChatOpenedRelease, AgentChatOpenedRepository, CodeReleaseError, CodeRepositories, CodeRepositoryView, PlatformClient } from '@nexgile/platform-client'
 import { formatList, formatNumber, formatPercent } from '../../../format'
 import { statusOf } from '../../../shell/errors'
 
@@ -17,6 +18,8 @@ export interface CodeRepositoriesState {
   status: 'idle' | 'loading' | 'ready' | 'failed'
   /** The last answer (kept while it is read again, and after a later read failed). */
   code: CodeRepositories | null
+  /** HLP-4: the repositories somebody asked here to have read, and nothing came of it yet. */
+  asked?: ReadonlySet<string>
 }
 
 export interface CodeRepositoriesSource {
@@ -24,31 +27,54 @@ export interface CodeRepositoriesSource {
   subscribe(listener: () => void): () => void
   /** Reads the states: one read at a time, and once more when it was asked for meanwhile. */
   refresh(): Promise<void>
+  /** The same, unless they were read less than `ms` ago: several places of one page ask in turns. */
+  refreshAfter(ms: number): Promise<void>
+  /** HLP-4: has the repository `repositoryId` read once more, or without it all that nobody read yet. */
+  read(repositoryId?: string): Promise<void>
 }
 
 const IDLE: CodeRepositoriesState = Object.freeze({ status: 'idle', code: null })
 
-export function createCodeRepositoriesSource(client: CodeRepositoriesClient, orgId: string, projectId: string): CodeRepositoriesSource {
+/** How long a press is waited for: the agent's machine starts, and gets the files. After that the button is there again. */
+export const ASKED_MS = 4 * 60_000
+
+/** What changes once something comes of a press. */
+const progressOf = (r: CodeRepositoryView): string => [r.state, r.waits, r.step, r.percent, r.files, r.commit, r.readAt, r.triedAt].join(' ')
+
+export function createCodeRepositoriesSource(client: CodeRepositoriesClient, orgId: string, projectId: string, now: () => number = Date.now): CodeRepositoriesSource {
   let state = IDLE
   let reading: Promise<void> | null = null
   let again = false
+  let readAt = -Infinity
+  const asked = new Map<string, { was: string; until: number }>()
   const listeners = new Set<() => void>()
   const set = (next: CodeRepositoriesState) => {
     state = next
     for (const l of [...listeners]) l()
   }
+  /** With what is still asked for. */
+  const withAsked = (code: CodeRepositories | null): Pick<CodeRepositoriesState, 'asked'> => {
+    for (const [id, { was, until }] of asked) {
+      const r = code?.repositories.find((one) => one.repositoryId === id)
+      if (!r || progressOf(r) !== was || now() >= until) asked.delete(id)
+    }
+    return asked.size > 0 ? { asked: new Set(asked.keys()) } : {}
+  }
   const read = async () => {
+    readAt = now()
     if (state.code === null) set({ status: 'loading', code: null })
     try {
-      set({ status: 'ready', code: await client.call('specs.codeRepositories.get', { params: { orgId, projectId } }) })
+      const code = await client.call('specs.codeRepositories.get', { params: { orgId, projectId } })
+      set({ status: 'ready', code, ...withAsked(code) })
     } catch (error) {
       const status = statusOf(error)
       // the project is gone or not the person's any more: nothing of it stays; another failure keeps what is shown
       const gone = status === 401 || status === 403 || status === 404
-      set({ status: 'failed', code: gone ? null : state.code })
+      const code = gone ? null : state.code
+      set({ status: 'failed', code, ...withAsked(code) })
     }
   }
-  return {
+  const source: CodeRepositoriesSource = {
     snapshot: () => state,
     subscribe(listener) {
       listeners.add(listener)
@@ -69,7 +95,22 @@ export function createCodeRepositoriesSource(client: CodeRepositoriesClient, org
       })
       return reading
     },
+    refreshAfter: (ms) => (now() - readAt < ms ? (reading ?? Promise.resolve()) : source.refresh()),
+    async read(repositoryId) {
+      const before = state.code?.repositories.filter((r) => (repositoryId ? r.repositoryId === repositoryId : r.waits === 'question')) ?? []
+      try {
+        await client.call('specs.codeRepositories.read', { params: { orgId, projectId }, body: repositoryId ? { repositoryId } : {} })
+      } catch (error) {
+        // such as a repository that somebody disconnected meanwhile
+        void source.refresh()
+        throw error
+      }
+      for (const r of before) asked.set(r.repositoryId, { was: progressOf(r), until: now() + ASKED_MS })
+      set({ ...state, ...withAsked(state.code) })
+      void source.refresh()
+    },
   }
+  return source
 }
 
 const sources = new Map<string, CodeRepositoriesSource>()
@@ -98,7 +139,10 @@ export const CODE_MOVING_MS = 5000
  * not indexed yet too: the workspace the answer wakes checks it out and indexes it.
  */
 export const codeMoves = (code: CodeRepositories | null, answering = false): boolean =>
-  code?.repositories.some((r) => r.state === 'opening' || r.state === 'indexing' || (answering && r.state === 'not_indexed')) ?? false
+  code?.repositories.some((r) => r.state === 'opening' || r.state === 'indexing' || r.waits === 'turn' || (answering && r.state === 'not_indexed')) ?? false
+
+/** HLP-4: how often a place reads the states that says how much of the code is read, while nothing moves: somebody else may have asked. */
+export const CODE_STEADY_MS = 30_000
 
 /** What of the chat changes the states: its last answer's start, end and openings (not each per cent). */
 export function codeReadKey(messages: readonly AgentChatMessage[]): string {
@@ -112,8 +156,11 @@ export interface CodeRepositoriesPlace {
   projectId: string
 }
 
-/** The project's states, read when the view mounts and each time `readKey` changes; without a project, none. `answering`: the chat's answer is being written. */
-export function useCodeRepositories(place: CodeRepositoriesPlace | null, readKey: string, answering: boolean): { state: CodeRepositoriesState; refresh: (() => Promise<void>) | null } {
+/**
+ * The project's states, read when the view mounts and each time `readKey` changes; without a project, none. `answering`: the
+ * chat's answer is being written. `isWatched`: they are read again from time to time even while nothing moves.
+ */
+export function useCodeRepositories(place: CodeRepositoriesPlace | null, readKey: string, answering: boolean, isWatched = false): { state: CodeRepositoriesState; source: CodeRepositoriesSource | null; refresh: (() => Promise<void>) | null } {
   const client = place?.client
   const orgId = place?.orgId
   const projectId = place?.projectId
@@ -122,15 +169,23 @@ export function useCodeRepositories(place: CodeRepositoriesPlace | null, readKey
   useEffect(() => {
     void source?.refresh()
   }, [source, readKey])
-  const moves = codeMoves(state.code, answering)
+  const every = codeMoves(state.code, answering) || state.asked ? CODE_MOVING_MS : isWatched ? CODE_STEADY_MS : null
   useEffect(() => {
-    if (!source || !moves) return
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void source.refresh()
-    }, CODE_MOVING_MS)
-    return () => clearInterval(timer)
-  }, [source, moves])
-  return { state, refresh: source ? source.refresh : null }
+    if (!source || every === null) return
+    // a little less than the time between two reads: a timer is never on the dot
+    const read = (age: number) => {
+      if (document.visibilityState === 'visible') void source.refreshAfter(age * 0.8)
+    }
+    const timer = setInterval(() => read(every), every)
+    // somebody who comes back to the page does not look at what was there before
+    const onBack = () => read(CODE_MOVING_MS)
+    if (isWatched) document.addEventListener('visibilitychange', onBack)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onBack)
+    }
+  }, [source, every, isWatched])
+  return { state, source, refresh: source ? source.refresh : null }
 }
 
 const NEVER = () => () => {}
@@ -236,7 +291,7 @@ export function namesInSentence(names: readonly string[], t: T, locale: string):
 }
 
 export interface AnswerCodeLine {
-  kind: 'getting' | 'searching' | 'searched' | 'searchReading' | 'searchFailed' | 'opening' | 'opened' | 'stillOpening' | 'failed' | 'notOpened' | 'release' | 'releaseOpening' | 'releaseStillOpening' | 'releaseFailed'
+  kind: 'notWhole' | 'getting' | 'searching' | 'searched' | 'searchReading' | 'searchFailed' | 'opening' | 'opened' | 'stillOpening' | 'failed' | 'notOpened' | 'release' | 'releaseOpening' | 'releaseStillOpening' | 'releaseFailed'
   text: string
 }
 
@@ -274,7 +329,24 @@ export function answerCodeLines(read: AgentChatCodeRead | null | undefined, stre
   if (!read) return []
   if (streaming && read.wait?.state === 'getting') return [{ kind: 'getting', text: gettingWords(read, t) }]
   const releases = (read.releases ?? []).map((r) => releaseLine(r, streaming, t, locale))
-  return [...releases, ...repositoryLines(read, streaming, t, locale)]
+  return [...notWholeLines(read.notWhole ?? [], t, locale), ...releases, ...repositoryLines(read, streaming, t, locale)]
+}
+
+const NOT_WHOLE_KEYS = {
+  partly: 'specs.codeRead.answer.partly',
+  reading: 'specs.codeRead.answer.reading',
+  waiting: 'specs.codeRead.answer.waiting',
+  failed: 'specs.codeRead.answer.failed',
+} as const satisfies Record<AgentChatCodeNotWhole['state'], string>
+
+/** HLP-4: the repositories that were not read whole when the answer began, with how much of them was. */
+function notWholeLines(repositories: readonly AgentChatCodeNotWhole[], t: T, locale: string): AnswerCodeLine[] {
+  const named = (r: AgentChatCodeNotWhole) =>
+    r.files === null || r.total === null || r.total === 0 ? r.fullName : t('specs.codeRead.answer.withFiles', { repository: r.fullName, files: t('specs.codeRead.filesOf', { count: r.total, n: formatNumber(r.files, { locale }), total: formatNumber(r.total, { locale }) }) })
+  return (Object.keys(NOT_WHOLE_KEYS) as AgentChatCodeNotWhole['state'][]).flatMap((state) => {
+    const of = repositories.filter((r) => r.state === state)
+    return of.length > 0 ? [{ kind: 'notWhole' as const, text: t(NOT_WHOLE_KEYS[state], { repositories: namesInSentence(of.map(named), t, locale) }) }] : []
+  })
 }
 
 function repositoryLines(read: AgentChatCodeRead, streaming: boolean, t: T, locale: string): AnswerCodeLine[] {

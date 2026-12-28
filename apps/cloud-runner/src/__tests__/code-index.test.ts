@@ -418,10 +418,10 @@ describe('corner cases', () => {
     expect(b.indexes.status()[0]).toMatchObject({ state: 'ready', fileCount: 0 })
   })
 
-  it('a push that could not be fetched stays a failure when the next sync cannot fetch either, and goes once one can', async () => {
+  it('a push that could not be fetched stays a failure when the next sync cannot fetch either, with why (HLP-4), and goes once one can', async () => {
     const r = repo()
     let behind = false
-    const index = make(r, { checkouts: () => r.connected().map(c => ({ ...c, ...(behind ? { behind } : {}) })) })
+    const index = make(r, { checkouts: () => r.connected().map(c => ({ ...c, ...(behind ? { behind, failedCode: 'auth_failed' } : {}) })) })
     await index.catchUp()
     const first = index.indexes.commitOf('acme/app')
     write(r.work, 'src/payments/refund.ts', 'export function refundCustomerCard() {}\n')
@@ -432,13 +432,14 @@ describe('corner cases', () => {
     await index.indexes.refresh({ repository: 'acme/app', commit: pushed })
     expect(index.indexes.status()[0]).toMatchObject({ state: 'ready', commit: first, lastError: { code: 'fetch_failed' } })
     await index.catchUp()
-    expect(index.indexes.status()[0]).toMatchObject({ state: 'ready', commit: first, lastError: { code: 'fetch_failed' } })
+    expect(index.indexes.status()[0]).toMatchObject({ state: 'ready', commit: first, lastError: { code: 'fetch_failed' }, checkoutError: 'auth_failed' })
     git(r.mountPath, 'remote', 'set-url', 'origin', r.remote)
     r.sync()
     behind = false
     await index.catchUp()
     expect(index.indexes.status()[0]).toMatchObject({ state: 'ready', commit: pushed })
     expect(index.indexes.status()[0]?.lastError).toBeUndefined()
+    expect(index.indexes.status()[0]?.checkoutError).toBeUndefined()
   })
 
   it('a runner stopped during a checkout: the next start puts the files back and drops the stale lock', async () => {

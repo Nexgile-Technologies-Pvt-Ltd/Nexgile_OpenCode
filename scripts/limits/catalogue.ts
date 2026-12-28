@@ -470,6 +470,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.repositories.rescan', 'SPC-12'],
   ['specs.repositories.update', 'RPO-5'],
   ['specs.codeRepositories.get', 'RPO-5'],
+  ['specs.codeRepositories.read', 'HLP-4'],
   ['specs.cloudRuns.*', 'HND-02'],
   ['specs.drift.*', 'SAG-06'],
   ['specs.knowledge.*', 'SAG-02'],

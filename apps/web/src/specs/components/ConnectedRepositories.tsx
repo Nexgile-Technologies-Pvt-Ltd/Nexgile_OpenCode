@@ -11,8 +11,13 @@ import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { CodeReadCell, type CodeReads } from '../code/CodeReadState'
+import { useCodeReads } from '../code/use-code-reads'
 import { CodeOwnersSetting } from '../code-owners/CodeOwnersSetting'
+import type { CodeRepositoriesState } from '../agent/chat/code-repositories'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { seesLess } from '../permissions'
 import { ProjectEmpty } from './ProjectEmpty'
 import { ProjectSettingsHeading } from './ProjectSettingsParts'
 
@@ -32,12 +37,16 @@ export function ConnectedRepositories({ org, project, client }: { org: CurrentOr
   const [connected, list] = usePagedList<SpecProjectRepository>(`repositories:${org.orgId}:${project.id}`, cursor =>
     client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
+  // HLP-4: how much of each is read
+  const newScreens = useNewScreens()
+  const codeRead = useCodeReads(newScreens && !seesLess(project) ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null, connected.items.map(r => r.id).join(' '))
   return (
     <div className="flex min-w-0 flex-col gap-5" data-repositories-settings="">
       <ProjectSettingsHeading title={t('specs.project.repositories.title')} description={t('specs.project.repositories.description')} />
       <ConnectedRepositoriesList
         project={project}
         connected={connected}
+        codeRead={codeRead}
         onLoadMore={() => void list.loadMore()}
         onRetry={() => void (connected.status === 'error' ? list.load() : list.loadMore())}
       />
@@ -47,9 +56,10 @@ export function ConnectedRepositories({ org, project, client }: { org: CurrentOr
 }
 
 /** The list without its data (unit tests render it with `react-dom/server`). */
-export function ConnectedRepositoriesList({ project, connected, onLoadMore, onRetry }: {
+export function ConnectedRepositoriesList({ project, connected, codeRead, onLoadMore, onRetry }: {
   project: Pick<SpecProjectDetail, 'name'>
   connected: PagedListSnapshot<SpecProjectRepository>
+  codeRead?: { state: CodeRepositoriesState; reads: CodeReads | null }
   onLoadMore(): void
   onRetry(): void
 }) {
@@ -62,6 +72,7 @@ export function ConnectedRepositoriesList({ project, connected, onLoadMore, onRe
         <div className="flex min-w-0 flex-col">
           <span className="break-all font-mono" data-repository-name="">{r.fullName}</span>
           {r.removed && <span className="text-destructive">{t('specs.project.repositories.removed')}</span>}
+          {codeRead && !r.removed && <CodeReadCell {...codeRead} repositoryId={r.gitRepositoryId} />}
           {/* uploaded code and an imported database have no folders of ours */}
           {r.provider !== 'import' && <RepositoryFolders repository={r} className="flex md:hidden" />}
         </div>
@@ -73,7 +84,7 @@ export function ConnectedRepositoriesList({ project, connected, onLoadMore, onRe
       wideOnly: true,
       cell: r => r.provider !== 'import' && <RepositoryFolders repository={r} className="flex" />,
     },
-  ], [t])
+  ], [t, codeRead])
   if (connected.status === 'ready' && connected.items.length === 0) {
     return (
       <ProjectEmpty icon={FolderGit2} data-specs-empty="repositories">

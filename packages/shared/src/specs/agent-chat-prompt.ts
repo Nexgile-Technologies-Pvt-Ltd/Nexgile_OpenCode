@@ -1522,6 +1522,32 @@ export function agentChatRepositoryNames(names: readonly string[]): string {
   return names.slice(0, AGENT_CHAT_PROMPT_REPOSITORIES).map((r) => oneLine(r)).join(', ') + (rest > 0 ? ` and ${rest} more (get_code_index_status names them)` : '');
 }
 
+/** A repository whose files the agent has not read whole when its answer begins (HLP-4): `files` of `total`, where that is known. */
+export interface AgentChatCodeNotWhole {
+  fullName: string;
+  state: 'waiting' | 'reading' | 'partly' | 'failed';
+  files: number | null;
+  total: number | null;
+}
+
+/** What stands after the person's message while the code is not read whole: the answer says so itself. */
+export function agentChatCodeNotWholeNote(repositories: readonly AgentChatCodeNotWhole[]): string {
+  if (repositories.length === 0) return '';
+  const lines = repositories.slice(0, AGENT_CHAT_PROMPT_REPOSITORIES).map(({ fullName, state, files, total }) => {
+    const part = files !== null && total !== null && total > 0 ? `${files} of ${total} files` : null;
+    if (state === 'failed') return `- ${oneLine(fullName)}: its code could not be fetched, or not all of it.`;
+    if (state === 'partly') return `- ${oneLine(fullName)}: read in part only${part ? ` (${part})` : ''}, because it is very large.`;
+    return `- ${oneLine(fullName)}: ${state === 'reading' ? `still being read${part ? ` (${part} so far)` : ''}` : 'not read yet'}.`;
+  });
+  return [
+    '',
+    '',
+    '(A note of the app, not of the person, for this answer only.) The code of the project is not read whole now:',
+    ...lines,
+    'When your answer uses the code, say in it, in one sentence, that you have read only a part of the code so far, and name the repository. Never say that something is not in the code because you did not find it.',
+  ].join('\n');
+}
+
 /** The heading over the project's description: in a new project it is all that says what the team is making. */
 export const AGENT_CHAT_DESCRIPTION_HEADING = '## What the team wrote about the project (its description)';
 

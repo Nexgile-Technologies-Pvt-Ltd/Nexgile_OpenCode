@@ -60,6 +60,8 @@ export interface CodeIndexRepoStatus extends CodebaseIndexStatus {
   pendingCommit?: string
   /** The last refresh's failure (cleared by the next one that works): a code and a fixed sentence, never a path. */
   lastError?: { code: CodeIndexErrorCode; message: string; at: number }
+  /** Why the clone the files come from, or its newest fetch, failed: a code, never Git's words (HLP-4). */
+  checkoutError?: string
   /**
    * The files of `commit` the index did not take, by reason and by extension or folder name (CIX-1), never a path;
    * absent until counted, and when Git could not list the commit's files.

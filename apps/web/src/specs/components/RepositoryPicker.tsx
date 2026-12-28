@@ -34,6 +34,9 @@ import { lostWithout } from '../forks/model'
 import { isUploadedCode } from '../uploads/model'
 import { UploadedCode } from '../uploads/UploadedCode'
 import { hostedRepositories } from '../database/model'
+import { CodeReadCell } from '../code/CodeReadState'
+import { useCodeReads } from '../code/use-code-reads'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { useStaysInSight } from '../hooks/useStaysInSight'
 import { orgGitSettingsPath } from '../paths'
@@ -143,6 +146,9 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const [changing, setChanging] = useState<string | null>(null)
   const [changeProblem, setChangeProblem] = useState<SpecsProblem | null>(null)
   const opensOthers = useFlag('specs.open_repository', org.orgId)
+  // HLP-4: how much of each is read
+  const newScreens = useNewScreens()
+  const codeRead = useCodeReads(newScreens ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null, connected.items.map(r => `${r.id}${r.agentReads}`).join(' '))
 
   useEffect(() => {
     let cancelled = false
@@ -218,6 +224,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           <span className="break-all font-mono" data-repository-name="">{r.fullName}</span>
           {r.removed && <span className="text-destructive">{t('specs.project.repositories.removed')}</span>}
           {!r.removed && relayNote(r.gitRepositoryId)}
+          {!r.removed && <CodeReadCell {...codeRead} repositoryId={r.gitRepositoryId} />}
           {choosesReads && !r.removed && (
             <span className="text-foreground/70" data-agent-reads={r.agentReads}>
               {t(r.agentReads === 'kept_open' ? 'specs.project.repositories.keptOpen' : opensOthers ? 'specs.project.repositories.whenNeeded' : 'specs.project.repositories.notReadNow')}

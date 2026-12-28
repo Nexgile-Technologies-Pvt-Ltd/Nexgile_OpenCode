@@ -8,7 +8,7 @@
  * waits for the first clone of the project's repositories says so (`wait`), and when that ended.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CODE_RELEASES_OPENED_MAX, CODE_REPOSITORIES_OPENED_MAX, type AgentChatCitation, type AgentChatCodeRead, type AgentChatCodeSearch, type AgentChatOpenedRelease, type AgentChatOpenedRepository } from '@nexgile/platform-client'
+import { CODE_NOT_WHOLE_MAX, CODE_RELEASES_OPENED_MAX, CODE_REPOSITORIES_OPENED_MAX, type AgentChatCitation, type AgentChatCodeNotWhole, type AgentChatCodeRead, type AgentChatCodeSearch, type AgentChatOpenedRelease, type AgentChatOpenedRepository } from '@nexgile/platform-client'
 import { openingStep, type KeptReading } from '../../code-index/reading.ts'
 import { codeReadOf, notifyAnswer } from './store.ts'
 
@@ -91,9 +91,13 @@ export async function chatReleases(tx: OrgTx, chatId: string): Promise<Map<strin
 /** The agent's workspace still gets the project's code (`main` repositories), or has it now. */
 export const noteWait = (tx: OrgTx, turn: { chatId: string; messageId: string }, main: number, wait: NonNullable<AgentChatCodeRead['wait']>): Promise<boolean> => noteCodeRead(tx, turn, (read) => ({ ...read, main, wait }))
 
+/** HLP-4: the repositories that were not read whole when the answer began; none any more after a wait for the code. */
+export const noteNotWhole = (tx: OrgTx, turn: { chatId: string; messageId: string }, main: number, notWhole: readonly AgentChatCodeNotWhole[]): Promise<boolean> =>
+  noteCodeRead(tx, turn, ({ notWhole: _before, ...read }) => ({ ...read, main, ...(notWhole.length > 0 ? { notWhole: notWhole.slice(0, CODE_NOT_WHOLE_MAX) } : {}) }))
+
 /** `read` without its wait, which only a streaming answer tells of: null when it says nothing else. */
 export function withoutWait({ wait, ...read }: AgentChatCodeRead): AgentChatCodeRead | null {
-  return wait && read.onDemand === 0 && read.opened.length === 0 && !read.search && !read.releases ? null : read
+  return read.onDemand === 0 && read.opened.length === 0 && !read.search && !read.releases && !read.notWhole ? null : read
 }
 
 /** When the time of an answer that waited for the code counts from, or null for one that did not wait (or whose wait began `startingMs` ago). */

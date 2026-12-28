@@ -623,6 +623,23 @@ the main ones.
   failed. It reads `GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-repositories` (every project role, 60 a minute per
   person). While the workspace runs its runner is asked; otherwise the answer is the last state kept, with `cached: true`. The
   workspace is never started for it.
+- **How much is read** (HLP-4). Each repository of that answer has `files` of `total` (while it is read: the files looked at so
+  far), `partly` with `leftOut` and the `submodules` that are not read, the `branch`, the `commit` and `readAt`. One that nobody read yet
+  says what it `waits` for: the next `question` (the machine sleeps), its `turn` (the machine runs, or starts, and copies the files), or
+  the `first_commit` of an empty repository. A `ready` one with an `error` could not be updated: the code from before is read. While an
+  update runs, the code from before is read too.
+- **Partly read** means that code somebody may ask about is missing: files past the room of the index or of the computer,
+  files that are too large, more than one file in twenty of a type nothing reads, or a submodule whose repository is not
+  connected. Pictures, downloaded libraries, generated files, lock files, files kept by Git LFS and what the project leaves out on
+  purpose are listed too, but do not make a repository partly read.
+- **Reading now, and once more.** `POST …/code-repositories/read` (`specs.repositories.manage`, 6 a minute per person) starts the machine
+  as a question does, so that the code is read before anybody asks. With `{ repositoryId }` a machine that runs fetches that one again, after the
+  access to it was repaired.
+- **On the screens** `apps/web/src/specs/code/CodeReadState.tsx` says it in the same words in four places
+  ([How much of a repository the agent reads](connect-a-repository.md#how-much-of-a-repository-the-agent-reads)). They share one source,
+  which asks every 5 seconds while something moves and every 30 seconds otherwise, as long as the page is in front.
+- **In an answer.** An answer that begins while a repository is not read whole says so in one sentence, and the
+  line under it names the repositories.
 - **Whose access.** When the organisation limits its agents to what the person can open on the Git host (BRN-4), a
   repository the person may not read cannot be opened either; the list says why.
 - **Who opens.** A chat's answer and an automation's run. An agent job (a draft, a check) reads the main ones; a

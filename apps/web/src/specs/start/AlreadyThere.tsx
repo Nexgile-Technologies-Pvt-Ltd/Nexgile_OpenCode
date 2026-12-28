@@ -19,6 +19,9 @@ import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { SystemSignInButton, SystemSignInNotes } from '../../system-sign-in/SystemSignInParts'
 import { useSystemSignIn } from '../../system-sign-in/use-system-sign-in'
+import { CodeReadList } from '../code/CodeReadState'
+import { useCodeReads } from '../code/use-code-reads'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { choosable } from '../knowledge/choose-model'
 import { connectSystemPath } from '../knowledge/ConnectedSystems'
@@ -90,13 +93,18 @@ export function CodeThere({ client, project, value, disabled, onChange }: {
     return () => { isLeft = true }
   }, [client, org.orgId, projectId])
   const items = useMemo(() => (projectId && connected?.projectId === projectId ? connected.items : []), [projectId, connected])
+  // HLP-4: how much of it is read, so that nobody starts from code that is not there yet
+  const newScreens = useNewScreens()
+  const codeRead = useCodeReads(newScreens && project ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null)
   const there = useMemo(() => items.map(one => one.gitRepositoryId), [items])
   const names = formatList(items.map(one => one.fullName))
   const without = items.length > 0 ? { name: t('specs.start.code.enough'), does: t('specs.start.code.enoughDoes') } : { name: t('specs.start.code.later'), does: t('specs.start.code.laterDoes') }
   const isRead = !projectId || connected?.projectId === projectId
   return (
     <fieldset className="spec-there" disabled={disabled} data-spec-code="">
-      {items.length > 0 && <p className="chat-note" data-spec-code-there="">{t('specs.start.code.reads', { count: items.length, names })}</p>}
+      {items.length > 0 && (codeRead.reads && codeRead.state.code
+        ? <div data-spec-code-there=""><CodeReadList repositories={codeRead.state.code.repositories} reads={codeRead.reads} label={t('specs.codeRead.there')} /></div>
+        : <p className="chat-note" data-spec-code-there="">{t('specs.start.code.reads', { count: items.length, names })}</p>)}
       {userId && mayConnectCode(project)
         ? <CodePicker orgId={org.orgId} orgSlug={org.slug} userId={userId} value={value} onChange={onChange} mayConnect={canInstallApp(org.role)} without={without} leftOut={there} />
         : isRead && project && value && !there.includes(value.id)

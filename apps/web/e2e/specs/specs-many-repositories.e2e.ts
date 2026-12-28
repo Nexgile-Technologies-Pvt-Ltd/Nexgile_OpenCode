@@ -17,9 +17,16 @@
  * - axe (WCAG 2.2 AA) on both pages; nothing scrolls sideways at 320 px.
  *
  * Without runners: one of seven is disconnected on the page, and the page says at once that the sixth has its place.
+ *
+ * HLP-4, on the new screens, how much of a repository is read:
+ * - With answers of the test in place of the runner's: Get started, the chat, the settings and the page of a new change say the
+ *   same, and follow without a reload; what was left out is a list; a failure says what to do; a press is sent once, also when
+ *   the server takes three seconds; a member sees the states without a button; 1 file, an empty repository, only pictures.
+ * - With runner containers: a repository is read when the owner presses **Read it now**, from waiting to ready, with as many files
+ *   as it has; one that the Git host refuses fails, and is read once the access is given back and somebody presses **Try again**.
  */
-import type { Page } from '@playwright/test'
-import type { AgentChatMessage } from '@nexgile/platform-client'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
+import type { AgentChatMessage, CodeRepositories, CodeRepositoryView } from '@nexgile/platform-client'
 import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -27,7 +34,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { lastToolCallName } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@many.test'
 const VIEWER = 'viewer@many.test'
@@ -262,6 +269,66 @@ test.describe('A project with twelve repositories, with runner containers', () =
     await expect(chat(viewer).locator('[data-chat-code-section="on_demand"] [data-chat-code-repository]')).toHaveCount(7)
     console.log(`[rpo-5] open_repository was called ${opened} times for two questions, search_code_all ${searches} times for one`)
   })
+
+  test('Read it now: three repositories go from waiting to ready with the files that they have; one that the Git host refuses is read once somebody tries again', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
+    // the runner container starts first
+    test.setTimeout(600_000)
+    const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+    await setNewScreens(team, true)
+    await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+    const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['shop-demo', 'billing-demo', 'specs-demo'] })
+    const refused = repositories[1]!.fullName
+    const project = await createProject(team, { name: 'Shop', key: 'SHOP', visibility: 'organisation' })
+    const client = clientOf(team)
+    const at = { orgId: team.orgId, projectId: project.id }
+    for (const r of repositories) await client.call('specs.repositories.connect', { params: at, body: { gitRepositoryId: r.id } })
+    await fakeGithub.setFault(refused, 403)
+
+    const settings = specsPaths.settings(team.orgSlug, project.key, 'repositories')
+    const [page, viewer] = [team.owner.page, team.people[VIEWER]!.page]
+    const row = (on: Page, fullName: string) => on.getByRole('table').first().getByRole('row').filter({ hasText: fullName }).locator('[data-code-read]')
+    await openShown(page, team, settings, row(page, refused))
+    for (const r of repositories) await expect(row(page, r.fullName)).toHaveAttribute('data-code-read-state', 'waiting')
+    await page.getByRole('button', { name: `Read it now: ${repositories[0]!.fullName}` }).click()
+    await expect(row(page, refused)).toContainText('The agent starts and tries it now.')
+
+    // without a reload: two are ready, one is refused and says so
+    const good = [repositories[0]!, repositories[2]!]
+    for (const r of good) await expect(row(page, r.fullName)).toHaveAttribute('data-code-read-state', 'ready', { timeout: 300_000 })
+    await expect(row(page, refused)).toHaveAttribute('data-code-read-state', 'failed', { timeout: 120_000 })
+    await expect(row(page, refused)).toContainText('The Git host refused access.')
+
+    // the numbers are those of the repository: each file is read, or is in the list of what was left out
+    const states = async () => (await client.call('specs.codeRepositories.get', { params: at })).repositories
+    const equalToGit = async (fullName: string) => {
+      const [state, files] = [(await states()).find((r) => r.fullName === fullName)!, await fakeGithub.readFiles(fullName, 'main')]
+      expect(state.files! + (state.leftOut?.files ?? 0), fullName).toBe(Object.keys(files).length)
+      await expect(row(page, fullName).locator('[data-code-read-numbers]')).toHaveText(state.files === 1 ? '1 file' : `${state.files} files`)
+    }
+    for (const r of good) await equalToGit(r.fullName)
+
+    // a Viewer sees the same, and can do nothing about it; both tabs show it after a reload too
+    await openShown(viewer, team, settings, row(viewer, refused))
+    await expect(row(viewer, refused)).toHaveAttribute('data-code-read-state', 'failed')
+    await expect(row(viewer, refused).getByRole('button')).toHaveCount(0)
+    await reloadShown(page, team, row(page, refused))
+    await expect(row(page, refused)).toHaveAttribute('data-code-read-state', 'failed')
+
+    // the access is given back
+    await fakeGithub.clearFaults()
+    await page.getByRole('button', { name: `Try again: ${refused}` }).click()
+    await expect(row(page, refused)).toHaveAttribute('data-code-read-state', 'ready', { timeout: 60_000 })
+    await equalToGit(refused)
+    await expect(row(viewer, refused)).toHaveAttribute('data-code-read-state', 'ready', { timeout: 45_000 })
+    await expectNoSeriousViolations(page)
+
+    // an answer that is asked for now says nothing of the reading: all of it is read
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, project.key)}/ask`, codeLine(page))
+    await expect(codeLine(page)).toHaveText('Code the agent reads: 3 ready')
+    await ask(page, 'Is all of the code read?')
+    await expect(answer(page)).toHaveAttribute('data-answer-status', 'done', { timeout: 120_000 })
+    await expect(answer(page).locator('[data-answer-code-line="notWhole"]')).toHaveCount(0)
+  })
 })
 
 test('a repository that is disconnected gives its place to the next one, which the page says at once', async ({ browser, specsTeam, fakeGithub }) => {
@@ -279,4 +346,149 @@ test('a repository that is disconnected gives its place to the next one, which t
   await expect(reads(page, first)).toHaveCount(0)
   await expect(reads(page, sixth).first()).toHaveAttribute('data-agent-reads', 'kept_open')
   await expect(reads(page, seventh).first()).toHaveAttribute('data-agent-reads', 'when_needed')
+})
+
+/** While nothing moves, a tab that somebody comes back to reads the states at once. */
+const LATER = 15_000
+/** A repository's state in one place (HLP-4). */
+const codeRead = (place: Locator, fullName: string) => place.locator(`[data-code-read="${fullName}"]`)
+
+test('how much of the code is read: the same words in four places at the same time, without a reload, and a press that is sent once', async ({ browser, specsTeam, fakeGithub, scriptedModel }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, true)
+  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+  const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['shop-demo', 'billing-demo'] })
+  const [shop, billing] = repositories
+  const project = await createProject(team, { name: 'Shop', key: 'READ', visibility: 'organisation' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  for (const r of repositories) await clientOf(team).call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: r.id } })
+
+  const view = (id: string, fullName: string, over: Partial<CodeRepositoryView>): CodeRepositoryView => ({
+    repositoryId: id, fullName, place: 'main', state: 'not_indexed', reason: null, step: null, percent: null, error: null, files: null, total: null, partly: false, leftOut: null, submodules: [], waits: null, branch: 'main', commit: null, readAt: null, triedAt: null, bytes: null, openMs: null, ...over,
+  })
+  const read = { state: 'ready', files: 542, total: 542, commit: '3f2a91c0'.repeat(5), readAt: new Date().toISOString() } as const
+  let [ofShop, ofBilling]: [Partial<CodeRepositoryView>, Partial<CodeRepositoryView>] = [{ waits: 'question' }, { waits: 'question' }]
+  const sent: unknown[] = []
+  let slow = 0
+  const answers = async (context: BrowserContext, mayRead: boolean) => {
+    await context.route(/\/code-repositories$/, (route) => route.fulfill({ json: { cached: false, mayRead, repositories: [view(shop!.id, shop!.fullName, ofShop), view(billing!.id, billing!.fullName, ofBilling)] } satisfies CodeRepositories }))
+    await context.route(/\/code-repositories\/read$/, async (route) => {
+      sent.push(route.request().postDataJSON())
+      await new Promise((done) => setTimeout(done, slow))
+      await route.fulfill({ status: 202, json: { state: 'starting' } })
+    })
+  }
+  const owner = team.owner.page
+  const editor = team.people[EDITOR]!.page
+  await answers(owner.context(), true)
+  await answers(editor.context(), false)
+
+  // the four places, in tabs of one person
+  const [settings, start] = [await owner.context().newPage(), await owner.context().newPage()]
+  const home = owner.locator('[data-checklist-step="repository"]')
+  await openShown(owner, team, specsPaths.project(team.orgSlug, project.key), home)
+  await owner.getByRole('button', { name: /Ask the agent/ }).click()
+  await settings.goto(specsPaths.settings(team.orgSlug, project.key, 'repositories'))
+  await start.goto(`/o/${team.orgSlug}/specs/start`)
+  await start.locator('[data-spec-start-project]').selectOption({ label: 'Shop' })
+  await start.locator('[data-already="code"]').click()
+  const rows = settings.getByRole('table').first()
+  const places = [home, chat(owner), rows, start.locator('[data-spec-code]')]
+  const settingsState = (fullName: string) => rows.getByRole('row').filter({ hasText: fullName }).locator('[data-code-read]')
+  const everywhere = async (state: string, numbers: string | null, timeout: number) => {
+    for (const [i, place] of places.entries()) {
+      const one = i === 2 ? settingsState(shop!.fullName) : codeRead(place, shop!.fullName)
+      // the person comes back to the tab
+      if (timeout === LATER) {
+        await expect.poll(async () => {
+          await place.page().evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+          return one.getAttribute('data-code-read-state')
+        }, { timeout, intervals: [1_000] }).toBe(state)
+      }
+      await expect(one).toHaveAttribute('data-code-read-state', state, { timeout })
+      if (numbers) await expect(one.locator('[data-code-read-numbers]')).toHaveText(numbers)
+      else await expect(one.locator('[data-code-read-numbers]')).toHaveCount(0)
+    }
+  }
+  await everywhere('waiting', null, 45_000)
+  await expect(codeLine(owner)).toHaveText('Code the agent reads: 2 waiting')
+
+  // one press for both, although the server takes three seconds and it is pressed twice; the other places know it at once
+  slow = 3_000
+  const now = home.getByRole('button', { name: 'Read them now' })
+  await now.dblclick()
+  await expect(now).toHaveAttribute('aria-busy', 'true')
+  await expect(home.locator('[data-code-read-asked]')).toHaveCount(2)
+  await codeLine(owner).click()
+  await expect(chat(owner).locator('[data-code-read-asked]')).toHaveCount(2)
+  await expect(now).toBeDisabled()
+  expect(sent).toEqual([{}])
+  slow = 0
+
+  // it moves by itself, and what is ready is ready everywhere within ten seconds
+  ;[ofShop, ofBilling] = [{ state: 'indexing', files: 214, total: 542 }, { waits: 'turn' }]
+  await everywhere('reading', '214 of 542 files', 40_000)
+  await expect(codeLine(owner)).toHaveText('Code the agent reads: 1 being read and 1 waiting')
+  ;[ofShop, ofBilling] = [read, { state: 'failed', error: 'auth_failed', files: 0, triedAt: new Date().toISOString() }]
+  const since = Date.now()
+  await everywhere('ready', '542 files', 10_000)
+  expect(Date.now() - since).toBeLessThan(10_000)
+
+  // one ready, one failed: the failed one says what to do, and Try again asks for that one alone
+  const failed = settingsState(billing!.fullName)
+  await expect(failed).toContainText('The Git host refused access. Sign in to it again, or give access to this repository there, then try again.')
+  await expect(failed.getByRole('link', { name: 'Open the Git connections' })).toHaveAttribute('href', `/o/${team.orgSlug}/settings/git`)
+  await expectNoSeriousViolations(settings)
+  await failed.getByRole('button', { name: `Try again: ${billing!.fullName}` }).press('Enter')
+  await expect(failed).toContainText('The agent starts and tries it now.')
+  expect(sent).toEqual([{}, { repositoryId: billing!.id }])
+  // the chat opens its list by itself for it, and somebody who closes it is left alone
+  await expect(codeRead(chat(owner), billing!.fullName)).toBeVisible()
+  await codeLine(owner).click()
+  await expect(codeRead(chat(owner), billing!.fullName)).toBeHidden()
+
+  // partly read: why, and the list of what was left out
+  ofShop = { ...read, files: 50_000, total: 60_000, partly: true, leftOut: { files: 10_003, groups: [{ reason: 'over_limit', label: null, files: 10_000 }, { reason: 'too_large', label: null, files: 3 }], asText: [] } }
+  ofBilling = { ...read, files: 0, total: 0, leftOut: { files: 7, groups: [{ reason: 'binary', label: '.png', files: 7 }], asText: [] } }
+  await everywhere('partly', '50,000 of 60,000 files', LATER)
+  const partly = codeRead(home, shop!.fullName)
+  await expect(partly).toContainText('Not read: 10,000 files that there is no room for and 3 files that are too large.')
+  await partly.getByText('What was left out: 10,003 files').click()
+  await expect(partly.getByRole('listitem')).toHaveText(['10,000 more than the index has room for', '3 over the size limit (4 MB for source code, 512 KB for other files)'])
+  // only pictures: nothing is missing, and nothing is there
+  await expect(settingsState(billing!.fullName)).toContainText('Nothing in it is code or text.')
+
+  // a member sees the same states and what is wrong, and no button
+  ofBilling = { state: 'failed', error: 'auth_failed', files: 0, triedAt: new Date().toISOString() }
+  const member = editor.locator('[data-repositories-settings]')
+  await openShown(editor, team, specsPaths.settings(team.orgSlug, project.key, 'repositories'), member.locator('[data-code-read-state="partly"]'))
+  await expect(member.locator('[data-code-read-state="failed"]')).toContainText('The Git host refused access. An owner or admin of the project can give access again.')
+  await expect(member.getByRole('button', { name: /Try again|Read it now/ })).toHaveCount(0)
+  await openShown(editor, team, `${specsPaths.project(team.orgSlug, project.key)}/ask`, codeLine(editor))
+  await expect(codeRead(chat(editor), billing!.fullName)).toBeVisible()
+  await expect(chat(editor).getByRole('button', { name: /Try again|Read it now/ })).toHaveCount(0)
+
+  // an empty one, one with a single file; both themes, a phone, and twice as large
+  ;[ofShop, ofBilling] = [{ ...read, files: 1, total: 1 }, { waits: 'first_commit' }]
+  await everywhere('ready', '1 file', LATER)
+  await expect(codeRead(home, billing!.fullName)).toContainText('It is empty. The agent reads it after its first commit.')
+  ;[ofShop, ofBilling] = [{ ...read, partly: true, submodules: [{ path: 'libs/tax', repository: 'acme/tax', host: null, state: 'not_connected' }] }, { state: 'failed', error: 'clone_timeout', files: 0, triedAt: new Date().toISOString() }]
+  await everywhere('partly', '542 files', LATER)
+  for (const page of [owner, settings, start]) {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      for (const width of [1440, 1280, 640, 390, 320]) {
+        await page.setViewportSize({ width, height: 800 })
+        expect(await sideways(page), `${page.url()} at ${width}`).toBeLessThanOrEqual(0)
+      }
+      await expectNoSeriousViolations(page)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await expectNoSeriousViolations(page)
+    }
+    await page.emulateMedia({ colorScheme: null })
+  }
+  // a thumb finds the button
+  await settings.setViewportSize({ width: 390, height: 800 })
+  expect((await settingsState(billing!.fullName).getByRole('button', { name: /Try again/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
 })

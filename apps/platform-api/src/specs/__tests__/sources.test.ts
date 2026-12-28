@@ -405,6 +405,7 @@ describe('the specs module sources', () => {
         'specs.codeUploads.list workspace.create -',
         'specs.codeUploads.part specs.repositories.manage spec_code_import',
         'specs.codeRepositories.get specs.project.view spec_project',
+        'specs.codeRepositories.read specs.repositories.manage spec_project',
         'specs.codeAreas.get specs.project.view spec_project',
         'specs.codeAreas.set specs.repositories.manage spec_project',
         'specs.codePage.set specs.repositories.manage spec_project',

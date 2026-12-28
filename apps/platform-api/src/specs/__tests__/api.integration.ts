@@ -604,6 +604,7 @@ const MATRIX: Record<string, RouteCase> = {
     call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/repositories/${s.connectionId}`, { agentReads: 'when_needed' }),
   },
   'specs.codeRepositories.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-repositories`) },
+  'specs.codeRepositories.read': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/code-repositories/read`, { repositoryId: crypto.randomUUID() }) },
   'specs.repositories.disconnect': {
     action: 'repositories.manage',
     ok: 204,

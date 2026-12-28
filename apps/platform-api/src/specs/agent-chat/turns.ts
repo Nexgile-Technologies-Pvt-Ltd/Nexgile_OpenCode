@@ -46,6 +46,7 @@ import {
   AGENT_CHAT_PROMPT_SOURCE_CHARS,
   AGENT_CHAT_STEER_NOTE,
   agentChatCarryOutPlanLines,
+  agentChatCodeNotWholeNote,
   agentChatTaskLines,
   agentChatHeldTextLines,
   agentChatProposalStateLines,
@@ -96,7 +97,8 @@ import { openRuleSpecs, type OpenSpecState } from '../feature-rules-agent.ts'
 import { agentIndex, indexForPrompt } from '../folders/for-agent.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
 import { questionAttachments } from './attachments.ts'
-import { noteWait, waitedUntil } from './code-read.ts'
+import { codeNotWhole } from '../code-repositories.ts'
+import { noteNotWhole, noteWait, waitedUntil } from './code-read.ts'
 import { promptReferencesOf, referenceLabelsOf, type StoredReference } from './references.ts'
 import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts'
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
@@ -1065,9 +1067,26 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const reads = p.skillReads
       await env.db.withOrg(turn.orgId, (tx) => recordSkillReads(tx, turn, reads), { name: 'specs.agent_chat.skill_reads' })
     }
+    /**
+     * HLP-4: `request` with what the agent has not read whole at this moment, for its own words, and the same for the line
+     * under the answer. Asked again after a wait: the code may be there then. A turn of a recovery run reads its area only.
+     */
+    let toldNotWhole = false
+    const withCodeNote = async (request: SpecAgentChatRequest): Promise<SpecAgentChatRequest> => {
+      if (request.reads || !env.flagEnabled('specs.code_index', { orgId: turn.orgId })) return request
+      const notWhole = await codeNotWhole({ db: env.db, runnerCalls: deps.runnerCalls, now: env.now, logger: env.logger }, { orgId: turn.orgId, workspaceId: ranOn, userId: turn.userId }, p.repositoryIds)
+      if (notWhole.length > 0 || toldNotWhole) await env.db.withOrg(turn.orgId, (tx) => noteNotWhole(tx, turn, p.repositoryIds.length, notWhole), { name: 'specs.agent_chat.not_whole' })
+      toldNotWhole = notWhole.length > 0
+      const note = agentChatCodeNotWholeNote(notWhole)
+      const max = deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS
+      // a message that is as long as the runner takes one goes without it: the line under the answer says the same
+      const noted = (text: string) => (text.length + note.length > max ? text : text + note)
+      return { ...request, prompt: noted(request.prompt), promptWithoutTools: noted(request.promptWithoutTools), followUp: noted(request.followUp) }
+    }
     /** The request with a token that is new: one that waited for the code would not have its whole time any more. */
     const requestNow = async (): Promise<SpecAgentChatRequest> => {
-      if (!p.tools) return p.request
+      const noted = await withCodeNote(p.request)
+      if (!p.tools) return noted
       const before = token
       const ttlSeconds = Math.min(INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, Math.ceil(longestTimeoutMs(env, turn) / 1000) + 60)
       // AGT-2: with specs.agent_writes on, the token may also suggest, comment and propose, bound to this turn
@@ -1076,9 +1095,10 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // for a token bound to a turn, and each checks that turn's answer
       token = (await issueInternalAgentToken(env.db, { userId: turn.userId, orgId: turn.orgId, projectId: turn.projectId, scopes, ttlSeconds, now: new Date(env.now()), turn: { chatId: turn.chatId, messageId: turn.messageId }, model: p.model })).accessToken
       if (before) await revokeInternalAgentToken(env.db, before, new Date(env.now()))
-      return { ...p.request, mcp: { url: deps.mcpUrl, token } }
+      return { ...noted, mcp: { url: deps.mcpUrl, token } }
     }
     const request = await requestNow()
+    if (self.stopped) return
     // The subscription is opened before the call, so no event can come before it.
     const it = deps.runnerCalls.subscribeRunner(target, AGENT_CHAT_EVENT, { service: SERVICE, actingFor: actingForOf(turn), signal: abort.signal })[Symbol.asyncIterator]()
     const first = it.next()

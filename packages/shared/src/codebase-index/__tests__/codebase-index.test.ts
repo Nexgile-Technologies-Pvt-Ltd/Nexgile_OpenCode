@@ -116,6 +116,35 @@ describe('CodebaseIndex', () => {
     expect((await index.search('chargeCustomerCard')).hits).toEqual([])
   })
 
+  it('HLP-4: says how many of the files it has read while it reads them, a large one that waits for the others too, and nothing once it is ready', async () => {
+    for (let i = 0; i < 1_200; i++) write(`src/many/f${i}.ts`, `export const many${i} = ${i}\n`)
+    write('src/large.ts', `export function largeFile() {}\n${'// a line of a large file\n'.repeat(50_000)}`)
+    const index = open()
+    expect(index.status().progress).toBeUndefined()
+    const seen: Array<{ done: number; total: number }> = []
+    const ready = index.ensureReady()
+    let done = false
+    void ready.finally(() => { done = true })
+    while (!done) {
+      const now = index.status()
+      if (now.progress) seen.push(now.progress)
+      expect(now.progress === undefined || now.state === 'indexing').toBe(true)
+      await new Promise(r => setImmediate(r))
+    }
+    await ready
+    expect(new Set(seen.map(p => p.total))).toEqual(new Set([1_206]))
+    expect(new Set(seen.map(p => p.done)).size).toBeGreaterThan(10)
+    expect(seen.map(p => p.done)).toEqual(seen.map(p => p.done).sort((a, b) => a - b))
+    expect(seen.at(-1)!.done).toBeLessThanOrEqual(1_206)
+    expect(index.status()).toMatchObject({ state: 'ready', fileCount: 1_206 })
+    expect(index.status().progress).toBeUndefined()
+    // a later look counts again from none, and a file that was taken away is no reason to stop short
+    rmSync(join(root, 'src/many/f1.ts'))
+    await index.refresh()
+    expect(index.status()).toMatchObject({ state: 'ready', fileCount: 1_205 })
+    expect(index.status().progress).toBeUndefined()
+  })
+
   it('finds the code a question is about, and none of the ignored files', async () => {
     const index = open()
     const result = await index.search('How do we charge the customer card?')

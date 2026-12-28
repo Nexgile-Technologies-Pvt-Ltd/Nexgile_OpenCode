@@ -82,6 +82,8 @@ export interface CodeIndexRoot {
   submodules?: readonly Submodule[]
   /** The clone failed, so there are no files. The next sync tries again. */
   failed?: boolean
+  /** Why the clone, or its newest fetch, failed (`CloudRepositoryErrorCode`). */
+  failedCode?: string
   /** The newest fetch of the clone failed: its default branch may not have what was pushed since. */
   behind?: boolean
   /** RPO-10: the commit to index instead of the default branch's head; the files of `path` are at it. */
@@ -580,6 +582,8 @@ export class RepoCodeIndexes {
       symbolCount: base?.symbolCount ?? 0,
       truncated: base?.truncated ?? false,
       fileTotal: base ? base.fileCount + overLimit : 0,
+      ...(state === 'indexing' && base?.progress ? { progress: base.progress } : {}),
+      ...(root?.failedCode ? { checkoutError: root.failedCode } : {}),
       ...(base?.areas ? { areas: base.areas } : {}),
       watching: base?.watching ?? false,
       ...(base?.updatedAt ? { updatedAt: base.updatedAt } : {}),

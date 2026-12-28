@@ -2,7 +2,8 @@
  * RPO-5.1: the repositories an agent reads for one person, and how far each is (docs/cloud/code-index.md "Repositories
  * opened on demand").
  *
- * GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-repositories   specs.codeRepositories.get   specs.project.view
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/code-repositories        specs.codeRepositories.get    specs.project.view
+ * POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-repositories/read   specs.codeRepositories.read   specs.repositories.manage
  *
  * A project's agent keeps its first five repositories checked out (`main`); it opens the others when a question needs
  * one (`on_demand`). Some it cannot read: ones removed from the Git host's app, ones the person who asks may not open
@@ -10,6 +11,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup, readAsText, REPOSITORY_SUBMODULES, RepositorySubmodule } from './code-index.ts'
 import { Id, Timestamp } from './common.ts'
 import { REPOSITORY_NOT_READ_REASONS } from './git-identities.ts'
 
@@ -81,6 +83,18 @@ export const AgentChatCodeSearch = z.strictObject({
 })
 export type AgentChatCodeSearch = z.infer<typeof AgentChatCodeSearch>
 
+/** Repositories an answer names as not read whole. */
+export const CODE_NOT_WHOLE_MAX = 20
+
+/** HLP-4: a repository that was not read whole when the answer began: `files` of `total`, where that is known. */
+export const AgentChatCodeNotWhole = z.strictObject({
+  fullName: z.string().max(512),
+  state: z.enum(['waiting', 'reading', 'partly', 'failed']),
+  files: z.number().int().min(0).nullable(),
+  total: z.number().int().min(0).nullable(),
+})
+export type AgentChatCodeNotWhole = z.infer<typeof AgentChatCodeNotWhole>
+
 /** What an answer read of the project's code: how many repositories were in its folder, how many it could open, and which it opened. */
 export const AgentChatCodeRead = z.strictObject({
   main: z.number().int().min(0).max(100),
@@ -90,6 +104,8 @@ export const AgentChatCodeRead = z.strictObject({
   search: AgentChatCodeSearch.optional(),
   /** RPO-10: absent while the answer read no release. */
   releases: z.array(AgentChatOpenedRelease).max(CODE_RELEASES_OPENED_MAX).optional(),
+  /** HLP-4: absent when the agent had read its main repositories. */
+  notWhole: z.array(AgentChatCodeNotWhole).max(CODE_NOT_WHOLE_MAX).optional(),
   /**
    * While the answer streams: the agent's workspace is `getting` the project's code (since `at`), or has it since `at`.
    * With `for` it waits for something else: `memory`, the answers that the agent works on now take what its machine has.
@@ -116,6 +132,13 @@ export type CodeRepositoryViewState = (typeof CODE_REPOSITORY_VIEW_STATES)[numbe
 export const CODE_REPOSITORY_NOT_READ_REASONS = ['removed', 'turned_off', ...REPOSITORY_NOT_READ_REASONS] as const
 export type CodeRepositoryNotReadReason = (typeof CODE_REPOSITORY_NOT_READ_REASONS)[number]
 
+/**
+ * HLP-4: what a repository that nobody read yet waits for: the next `question` to the agent, whose machine does not run
+ * now; its `turn` on the machine that runs; or its `first_commit`, as it is empty.
+ */
+export const CODE_REPOSITORY_WAITS = ['question', 'turn', 'first_commit'] as const
+export type CodeRepositoryWait = (typeof CODE_REPOSITORY_WAITS)[number]
+
 export const CodeRepositoryView = z.strictObject({
   repositoryId: Id,
   fullName: z.string().max(512),
@@ -124,10 +147,29 @@ export const CodeRepositoryView = z.strictObject({
   reason: z.enum(CODE_REPOSITORY_NOT_READ_REASONS).nullable(),
   step: z.enum(CODE_REPOSITORY_STEPS).nullable(),
   percent: z.number().int().min(0).max(100).nullable(),
-  /** Why the last opening, or the last update of a main one's index, failed: one of `CODE_REPOSITORY_ERRORS` for an opening. */
+  /**
+   * Why it could not be read, or with `ready` why its last update failed, so that the code from before is read: one of
+   * `CODE_REPOSITORY_ERRORS` where its files could not be fetched, else a code of the index.
+   */
   error: z.string().max(40).nullable(),
+  /** The files that are read; while that is so for the first time, how many of them were. */
   files: z.number().int().min(0).nullable(),
+  /** How many there are to read; null when nothing says so. */
+  total: z.number().int().min(0).nullable(),
+  /** Code of it is not read: there is no room for all files, some are too large or of a type nothing reads, or a submodule is not connected. */
+  partly: z.boolean(),
+  /** The files that were left out, by reason; null until they are counted, and for one that is opened on demand. */
+  leftOut: z.strictObject({ files: z.number().int().min(0), groups: z.array(leftOutGroup(LEFT_OUT_REASONS)).max(LEFT_OUT_GROUPS), asText: readAsText }).nullable(),
+  /** Submodules whose code is not read, each with why. */
+  submodules: z.array(RepositorySubmodule).max(REPOSITORY_SUBMODULES),
+  waits: z.enum(CODE_REPOSITORY_WAITS).nullable(),
+  /** The branch that is read, and its commit. */
+  branch: z.string().max(255).nullable(),
   commit: z.string().max(64).nullable(),
+  /** When what is read of it last changed. */
+  readAt: Timestamp.nullable(),
+  /** With `error`: when it was last tried. */
+  triedAt: Timestamp.nullable(),
   /** One opened on demand: what its clone takes on the workspace's disk, and how long the last opening took. */
   bytes: z.number().int().min(0).nullable(),
   openMs: z.number().int().min(0).nullable(),
@@ -138,8 +180,21 @@ export const CodeRepositories = z.strictObject({
   repositories: z.array(CodeRepositoryView).max(1000),
   /** The states are the last ones kept: the agent's workspace is not running, or its runner did not answer. */
   cached: z.boolean(),
+  /** The person may have them read now, or once more (`specs.codeRepositories.read`). */
+  mayRead: z.boolean(),
 })
 export type CodeRepositories = z.infer<typeof CodeRepositories>
+
+export const ReadCodeRepositoriesBody = z.strictObject({
+  /** A connected repository that could not be read, to fetch once more; without it, the agent starts and reads all of them. */
+  repositoryId: Id.optional(),
+})
+
+export const ReadCodeRepositoriesAnswer = z.strictObject({
+  /** `starting`: the agent's machine starts first, and reads them then. */
+  state: z.enum(['running', 'starting']),
+})
+export type ReadCodeRepositoriesAnswer = z.infer<typeof ReadCodeRepositoriesAnswer>
 
 export const CODE_REPOSITORIES_ROUTES = {
   'specs.codeRepositories.get': defineRoute({
@@ -150,5 +205,18 @@ export const CODE_REPOSITORIES_ROUTES = {
     response: CodeRepositories,
     auth: 'session',
     scope: 'org',
+  }),
+  'specs.codeRepositories.read': defineRoute({
+    id: 'specs.codeRepositories.read',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-repositories/read',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    body: ReadCodeRepositoriesBody,
+    response: ReadCodeRepositoriesAnswer,
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 1_024,
   }),
 }

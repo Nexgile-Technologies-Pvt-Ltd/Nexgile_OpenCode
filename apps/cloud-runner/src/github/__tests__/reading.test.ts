@@ -385,7 +385,7 @@ const noIndex: NonNullable<ReturnType<ReadingOptions['index']>> = {
 }
 
 /** Clones that take what the test says, on a disk of the test. */
-function rules(name: string, over: { count?: number; main?: number; indexLimit?: number; sizes?: Record<string, number>; limit?: number; free?: () => number; checkout?: (repo: RunnerRepository, hooks: ReadingCheckoutHooks) => Promise<ReadingCheckout>; index?: ReadingOptions['index'] } = {}) {
+function rules(name: string, over: { count?: number; main?: number; indexLimit?: number; sizes?: Record<string, number>; limit?: number; free?: () => number; checkout?: (repo: RunnerRepository, hooks: ReadingCheckoutHooks) => Promise<ReadingCheckout>; syncMain?: () => void; index?: ReadingOptions['index'] } = {}) {
   const root = join(dir, name, 'workspace')
   mkdirSync(root, { recursive: true })
   let clock = 1_000
@@ -405,6 +405,7 @@ function rules(name: string, over: { count?: number; main?: number; indexLimit?:
     },
     index: over.index ?? (() => null),
     refresh: async () => {},
+    ...(over.syncMain ? { syncMain: over.syncMain } : {}),
     limitBytes: over.limit ?? 1_000 * MB,
     ...(over.indexLimit !== undefined ? { indexLimitBytes: over.indexLimit } : {}),
     disk: () => ({ free: over.free?.() ?? 100 * 1024 ** 3, size: 200 * 1024 ** 3 }),
@@ -607,6 +608,43 @@ describe('turns', () => {
     expect(await r.reading.openAndWait('r1', 'chat:a')).toMatchObject({ state: 'open', commit: null, files: null })
     r.reading.release('chat:a')
     expect(closed).toEqual(['acme/r1'])
+  })
+
+  test('HLP-4: one that failed is fetched once more for a person, without a chat that holds it; one on its way, one that is there and an unknown one start nothing', async () => {
+    let works = false
+    let free = () => {}
+    const cloned: string[] = []
+    let synced = 0
+    const r = rules('again', {
+      main: 1,
+      syncMain: () => { synced++ },
+      checkout: async (repo) => {
+        cloned.push(repo.id)
+        if (!works) return { path: repo.mountPath, error: { code: 'auth_failed', message: 'no' }, fetched: false }
+        await new Promise<void>(resolve => (free = resolve))
+        mkdirSync(join(repo.mountPath, '.git'), { recursive: true })
+        return { path: repo.mountPath, error: null, fetched: true }
+      },
+    })
+    expect(await r.reading.openAndWait('r2', 'chat:a')).toMatchObject({ state: 'failed', error: { code: 'auth_failed' } })
+    works = true
+    await r.reading.again('r2')
+    // its token is asked for while it is on its way, though nobody holds it
+    expect(r.held.at(-1)).toEqual(['r2'])
+    await until(() => cloned.length === 2)
+    await r.reading.again('r2')
+    free()
+    await until(() => !r.reading.busy())
+    expect(cloned).toEqual(['r2', 'r2'])
+    expect(r.state('r2')).toMatchObject({ state: 'kept', mine: false })
+    expect(r.state('r2').error).toBeUndefined()
+    expect(r.held.at(-1)).toEqual([])
+    // the ones kept checked out are the checkouts' own work
+    expect(synced).toBe(0)
+    await r.reading.again('r1')
+    expect([synced, cloned.length]).toEqual([1, 2])
+    await expect(r.reading.again('nobody')).rejects.toBeInstanceOf(UnknownReadingRepository)
+    expect([synced, cloned.length]).toEqual([1, 2])
   })
 
   test('an unknown repository is looked up once in the list of now, then refused', async () => {

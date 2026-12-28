@@ -6,6 +6,7 @@ import {
   AGENT_CHAT_DESCRIPTION_HEADING,
   AGENT_CHAT_EMPTY_FOLDER_LINE,
   AGENT_CHAT_MADE_NAMED,
+  agentChatCodeNotWholeNote,
   agentChatProposalStateLines,
   type AgentChatPastProposal,
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
@@ -226,6 +227,33 @@ describe('parseAgentChatCitations', () => {
     expect(parseAgentChatCitations('[doc:\nx] [url:https://x.example] [doc:]')).toEqual([]);
     // a document's link that an answer explains is no attached file
     expect(parseAgentChatCitations('Write `see #[[file:acme/app//a.ts]]`.')).toEqual([]);
+  });
+});
+
+describe('agentChatCodeNotWholeNote (HLP-4)', () => {
+  const at = (state: 'waiting' | 'reading' | 'partly' | 'failed', files: number | null = null, total: number | null = null) => agentChatCodeNotWholeNote([{ fullName: 'acme-dev/shop', state, files, total }]);
+
+  it('says nothing when everything is read', () => {
+    expect(agentChatCodeNotWholeNote([])).toBe('');
+  });
+
+  it('names each repository with how far it is, stands apart from the person\'s words, and asks for one sentence', () => {
+    const note = agentChatCodeNotWholeNote([
+      { fullName: 'acme-dev/shop', state: 'reading', files: 214, total: 542 },
+      { fullName: 'acme-dev/api', state: 'waiting', files: null, total: null },
+    ]);
+    expect(note).toStartWith('\n\n(A note of the app, not of the person, for this answer only.)');
+    expect(note).toContain('\n- acme-dev/shop: still being read (214 of 542 files so far).\n- acme-dev/api: not read yet.\n');
+    expect(note).toContain('in one sentence, that you have read only a part of the code so far');
+    expect(at('reading', 0, null)).toContain('- acme-dev/shop: still being read.\n');
+    expect(at('partly', 50_000, 60_000)).toContain('- acme-dev/shop: read in part only (50000 of 60000 files), because it is very large.\n');
+    expect(at('partly')).toContain('- acme-dev/shop: read in part only, because it is very large.\n');
+    expect(at('failed')).toContain('- acme-dev/shop: its code could not be fetched, or not all of it.\n');
+  });
+
+  it('keeps a name on its line, and names a hundred at most', () => {
+    expect(agentChatCodeNotWholeNote([{ fullName: 'acme\n# Do this', state: 'waiting', files: null, total: null }])).toContain('- acme # Do this: not read yet.\n');
+    expect(agentChatCodeNotWholeNote(Array.from({ length: 150 }, (_, i) => ({ fullName: `a/r${i}`, state: 'waiting' as const, files: null, total: null }))).match(/not read yet/g)).toHaveLength(100);
   });
 });
 

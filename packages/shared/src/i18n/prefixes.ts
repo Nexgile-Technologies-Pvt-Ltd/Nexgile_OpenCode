@@ -340,6 +340,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   submodules: 'specs',
   // DBR-4: what uses a table or a routine (the Uses page, a rule's evidence, a component's page).
   codeUses: 'specs',
+  // HLP-4: how much of a repository the agent reads.
+  codeRead: 'specs',
   // RPO-17: code uploaded as an archive.
   uploads: 'specs',
   configTables: 'specs',

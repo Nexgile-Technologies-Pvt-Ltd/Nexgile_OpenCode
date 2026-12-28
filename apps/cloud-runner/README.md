@@ -937,6 +937,8 @@ platform-api does with it is in [docs/cloud/code-index.md](../../docs/cloud/code
   joins the one that runs, and answers at once. `codeReading:status` lists every reading repository with its state, and
   the disk. Both take platform callers only and are not on the desktop. `open` on a failed one tries again, so whoever
   waits asks `status`.
+- **Once more** (HLP-4). `codeReading:again` (`{ repositoryId }`) is a person's **Try again**: it fetches one that could not be read
+  without a session that holds it, and all the main checkouts when it is one of those. One on its way goes on.
 - **Opening.** `git clone --filter=blob:none` at the repository's `mountPath`, under the same credential helper and
   transport rules as the main checkouts, then the code index. Git's own progress gives the per cent. Two clones run at once.
 - **Holding.** A repository is held by the sessions that opened it, at most five each; the next one closes the one that

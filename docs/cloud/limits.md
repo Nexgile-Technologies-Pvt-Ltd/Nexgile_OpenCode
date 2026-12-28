@@ -453,6 +453,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.codeOwners.setPeople` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/code-owners/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-12 |
 | `specs.codePage.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-page) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-9 |
 | `specs.codeRepositories.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-repositories) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-5 |
+| `specs.codeRepositories.read` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-repositories/read) | person | 6 | 1 min | 429 `rate_limited` with `Retry-After` | HLP-4 |
 | `specs.codeRules.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `specs.codeRules.noteSeen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `specs.codeRules.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
@@ -1785,6 +1786,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.cloudRuns.createForStories` | request | 8 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.codeAreas.set` | request | 512 KiB | — | 413 `payload_too_large` | RPO-6 |
 | A request body of `specs.codeImports.git.fetch` | request | 1 MiB | — | 413 `payload_too_large` | DBR-1.2 |
+| A request body of `specs.codeRepositories.read` | request | 1 KiB | — | 413 `payload_too_large` | HLP-4 |
 | A request body of `specs.codeUploads.part` | request | 8 MiB | — | 413 `payload_too_large` | RPO-17 |
 | A request body of `specs.configTables.check` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
 | A request body of `specs.configTables.create` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |

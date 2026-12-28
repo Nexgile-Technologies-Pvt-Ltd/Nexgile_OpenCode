@@ -355,6 +355,8 @@ server's answer per repository.
 - Branches: PLT-05's `repositories.branches.list`, from GitLab's branches API or the generic server's `info/refs`,
   cached 60 s. A token the host refuses answers 409 `credential_invalid`; a host that does not answer 503
   `unavailable` with `Retry-After: 30`.
+- Reading: how much of a connected repository the agent reads, what **Partly read** means and what to do when the host refuses
+  access: [How much of a repository the agent reads](connect-a-repository.md#how-much-of-a-repository-the-agent-reads).
 
 ## Rotating and removing
 

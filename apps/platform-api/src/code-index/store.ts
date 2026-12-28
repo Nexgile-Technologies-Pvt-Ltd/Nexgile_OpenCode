@@ -5,7 +5,7 @@
  * Every function runs in the organisation's transaction (row-level security).
  */
 import type { OrgTx } from '@nexgile/db'
-import { CODE_INDEX_AREAS } from '@nexgile/platform-client'
+import { CODE_INDEX_AREAS, CODE_REPOSITORY_ERRORS, type CodeRepositoryError } from '@nexgile/platform-client'
 import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, type LeftOut, type LeftOutReason, type ReadAsText } from '@nexgile/shared/codebase-index/file-rules'
 import { isSubmodulePath, SUBMODULE_LIMITS, SUBMODULE_STATES, type Submodule, type SubmoduleState } from '@nexgile/shared/codebase-index/git-pointers'
 import type { CodeIndexRepoStatus } from '@nexgile/shared/protocol'
@@ -28,6 +28,10 @@ export interface KeptStatus {
   /** RPO-6: the files it would hold with room for all; null from a runner that does not say. */
   fileTotal: number | null
   truncated: boolean
+  /** HLP-4: while the files are read, how many of them were looked at; absent when nothing says so. */
+  progress?: { done: number; total: number }
+  /** HLP-4: why the clone, or its newest fetch, failed. */
+  checkoutError?: CodeRepositoryError
   /** RPO-6: the folders that come first while there is not room for all, and those a run works on (`open`). */
   areas: KeptArea[]
   commit: string | null
@@ -58,6 +62,8 @@ export interface IndexRow {
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 const STATES = new Set(['idle', 'indexing', 'ready', 'error'])
 const ERROR_CODE = /^[a-z][a-z_]{0,39}$/
+/** What a runner calls the failures of a clone, by the names of one opened on demand. */
+const CHECKOUT_ERRORS: ReadonlyMap<unknown, CodeRepositoryError> = new Map<unknown, CodeRepositoryError>([...CODE_REPOSITORY_ERRORS.map((code) => [code, code] as const), ['disk_full', 'low_disk']])
 /** `index_status.lastError.message` (and anything kept from the runner's words): at most this many characters. */
 export const ERROR_MESSAGE_CHARS = 200
 
@@ -82,6 +88,8 @@ export function keptStatus(s: Partial<CodeIndexRepoStatus>): KeptStatus {
     symbolCount: count(s.symbolCount),
     fileTotal: typeof s.fileTotal === 'number' ? count(s.fileTotal) : null,
     truncated: s.truncated === true,
+    ...(s.progress && count(s.progress.total) > 0 ? { progress: { done: Math.min(count(s.progress.done), count(s.progress.total)), total: count(s.progress.total) } } : {}),
+    ...(CHECKOUT_ERRORS.has(s.checkoutError) ? { checkoutError: CHECKOUT_ERRORS.get(s.checkoutError)! } : {}),
     areas: keptAreas(s.areas),
     commit: typeof s.commit === 'string' && COMMIT.test(s.commit) ? s.commit : null,
     updatedAt: time(s.updatedAt),

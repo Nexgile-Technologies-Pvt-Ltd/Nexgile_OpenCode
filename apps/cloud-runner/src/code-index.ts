@@ -84,6 +84,8 @@ export interface IndexedCheckout {
   failed?: boolean
   /** Its newest fetch failed. */
   behind?: boolean
+  /** Why its clone, or that fetch, failed. */
+  failedCode?: string
 }
 
 /** `${workspaceRoot}/.index/<owner>__<repo>`. */
@@ -108,6 +110,7 @@ export function codeIndexRootsOf(
     ...(c.submodules ? { submodules: c.submodules } : {}),
     ...(c.failed ? { failed: true } : {}),
     ...(c.behind ? { behind: true } : {}),
+    ...(c.failedCode ? { failedCode: c.failedCode } : {}),
     codeRules: {
       choices: c.codeFolders ?? [],
       ...(rulesOff ? { off: true } : {}),

@@ -7,6 +7,8 @@ import {
   cleanFolderPath,
   contentFactsOf,
   contentReportOf,
+  leavesCodeOut,
+  LFS_LABEL,
   RepositoryRules,
   RULE_FILES_MAX,
   ruleFilesOf,
@@ -26,6 +28,29 @@ function verdicts(files: readonly string[], input: Omit<RepositoryRulesInput, 'f
     return v.verdict === 'indexed' ? 'indexed' : `${v.verdict}${v.label === null ? '' : `:${v.label}`}`
   }
 }
+
+describe('whether code was left out (HLP-4)', () => {
+  const leaves = (read: number, ...groups: Array<[string, string | null, number]>) => leavesCodeOut(read, { files: groups.reduce((n, g) => n + g[2], 0), groups: groups.map(([reason, label, files]) => ({ reason, label, files })) })
+
+  test('no room for a file, or a file that is too large, is missing code', () => {
+    expect(leaves(50_000, ['over_limit', null, 1])).toBe(true)
+    expect(leaves(50_000, ['too_large', '.java', 1])).toBe(true)
+  })
+
+  test('pictures, libraries, generated files, what Git LFS keeps and an empty repository are not', () => {
+    expect(leaves(0)).toBe(false)
+    expect(leaves(10)).toBe(false)
+    expect(leaves(0, ['binary', '.png', 40])).toBe(false)
+    expect(leaves(10, ['binary', '.png', 400], ['dependency', 'node_modules', 9_000], ['generated', 'dist', 30], ['lock_file', '.lock', 1], ['ignored', null, 7], ['too_large', LFS_LABEL, 3])).toBe(false)
+  })
+
+  test('files of a type nothing reads are when they are more than one in twenty; names without an extension never', () => {
+    expect(leaves(95, ['unknown_type', '.pas', 5])).toBe(false)
+    expect(leaves(94, ['unknown_type', '.pas', 6])).toBe(true)
+    expect(leaves(94, ['unknown_type', '.pas', 3], ['unknown_type', '.xyz', 3])).toBe(true)
+    expect(leaves(1, ['unknown_type', '', 2])).toBe(false)
+  })
+})
 
 describe('folders by their name and what is in them', () => {
   /** Each shape: the files, one of them, and what the rules say of it. */

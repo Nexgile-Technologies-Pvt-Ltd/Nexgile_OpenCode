@@ -211,6 +211,11 @@ beforeAll(async () => {
 
   runner = createFakeRunnerCalls()
   runner.onCall('workspaces:get', () => [{ id: ENGINE_WS, rootPath: '/data/config/workspaces/cloud' }])
+  // the code is read: what an answer says while it is not is in open-repository.integration.ts (HLP-4)
+  runner.onCall('codebaseIndex:status', async () => {
+    const rows = (await w.t.admin`select full_name as name from repositories where org_id = ${A}`) as Array<{ name: string }>
+    return rows.map((r) => ({ repository: r.name, state: 'ready', fileCount: 1, fileTotal: 1, commit: 'c'.repeat(40) }))
+  })
   runner.onCall('specs:agentChatSend', runnerSendHandler())
   runner.onCall('specs:agentChatCancel', runnerCancelHandler)
   runner.onCall('specs:agentChatLimits', (args) => {

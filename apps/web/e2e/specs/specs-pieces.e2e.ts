@@ -40,8 +40,9 @@ test('all pieces can be read in both themes, also in the colours of a contrast t
 
   await page.emulateMedia({ forcedColors: 'active' })
   // Such a theme draws no background: the edge of a chip is its border then
-  const edges = await page.locator('[data-kind], [data-count]').evaluateAll(chips => chips.map(chip => getComputedStyle(chip)).filter(style => style.borderTopWidth === '1px' && !/^rgba.*, 0\)$/.test(style.borderTopColor)).length)
-  expect(edges).toBe(await page.locator('[data-kind], [data-count]').count())
+  const chips = '[data-kind], [data-count], [data-code-read-kind]'
+  const edges = await page.locator(chips).evaluateAll(chips => chips.map(chip => getComputedStyle(chip)).filter(style => style.borderTopWidth === '1px' && !/^rgba.*, 0\)$/.test(style.borderTopColor)).length)
+  expect(edges).toBe(await page.locator(chips).count())
   await picture(page, 'pieces-contrast.png', testInfo)
 })
 
@@ -50,7 +51,7 @@ for (const width of [1440, 1280, 640, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
     const light = await open(page)
     expect(await page.locator('main').evaluate(main => main.scrollWidth - main.clientWidth)).toBe(0)
-    const sticksOut = await light.locator('[data-alert-card], [data-empty-ways], [data-word-tip]').evaluateAll(pieces => pieces.flatMap((piece) => {
+    const sticksOut = await light.locator('[data-alert-card], [data-empty-ways], [data-word-tip], [data-code-read-list]').evaluateAll(pieces => pieces.flatMap((piece) => {
       const box = piece.getBoundingClientRect()
       return [...piece.querySelectorAll('*:not(.sr-only)')].filter(part => part.getBoundingClientRect().right > box.right + 0.5).map(part => part.outerHTML.slice(0, 80))
     }))
@@ -79,6 +80,28 @@ test('a press does its work once, and says that it is going on', async ({ page }
   await expect(go).toBeFocused()
   await card.getByRole('button', { name: 'Later' }).click()
   await expect(light.locator('[data-pieces-said]')).toHaveText('Pressed: Go through them with me, Later')
+})
+
+test('how much of the code is read: five states with five words, what was left out as a list, and one press reads once', async ({ page }) => {
+  const light = await open(page)
+  const list = light.getByRole('list', { name: 'How much of the code the agent reads' })
+  await expect(list.locator('[data-code-read-kind]')).toHaveText(['Waiting', 'Reading', 'Ready', 'Partly read', 'Failed'])
+  await expect(list.locator('[data-code-read-numbers]')).toHaveText(['214 of 542 files', '542 files', '50,000 of 60,000 files'])
+
+  const partly = list.locator('[data-code-read-state="partly"]')
+  await expect(partly.getByRole('listitem')).toHaveCount(0)
+  await partly.getByText('What was left out: 10,217 files').press('Enter')
+  await expect(partly.getByRole('listitem')).toHaveText(['10,000 more than the index has room for', '214 .rexx (unknown type)', '3 over the size limit (4 MB for source code, 512 KB for other files)'])
+  await expectNoSeriousViolations(page)
+
+  const again = list.getByRole('button', { name: 'Try again: acme/payments' })
+  await again.dblclick()
+  await expect(again).toHaveAttribute('aria-busy', 'true')
+  await expect(light.locator('[data-pieces-said]')).toHaveText('Pressed: Try again')
+  // a member sees the same states, without a button
+  const member = light.getByRole('list', { name: 'For a member' })
+  await expect(member.locator('[data-code-read-kind]')).toHaveCount(5)
+  await expect(member.getByRole('button')).toHaveCount(0)
 })
 
 test('two cards that come in by themselves are each read out once, without their buttons', async ({ page }) => {

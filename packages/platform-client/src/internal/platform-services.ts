@@ -65,6 +65,7 @@ export const PLATFORM_SERVICES = {
       'codeReading:open',
       'codeReading:status',
       'codeReading:search',
+      'codeReading:again',
       'codeRelease:open',
       'codeRelease:status',
       'codeRelease:search',

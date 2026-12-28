@@ -298,6 +298,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     checkouts,
     index: () => readingIndex,
     refresh: refreshList,
+    syncMain: () => void checkouts.sync(refresh),
     ...(cfg.readingCacheBytes !== null ? { limitBytes: cfg.readingCacheBytes } : {}),
   })
   let releaseCode: ReleaseCode | null = null

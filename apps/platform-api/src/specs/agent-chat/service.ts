@@ -211,7 +211,8 @@ export interface AgentChatEnv {
    * `specs.agent_chat_queue` for a message sent while an answer streams; FB-3's `specs.feedback_agent` for applying a
    * feedback proposal; TRC-1's `specs.requirement_sources` for the sources of a proposed document, and RUL-1's
    * `specs.rule_evidence` for its evidence, and `specs.rule_certainty` for the rules it says it concluded (RUL-2);
-   * TRC-9's `specs.restricted_sources` for a card whose answer read restricted files.
+   * TRC-9's `specs.restricted_sources` for a card whose answer read restricted files; `specs.code_index` for how much of
+   * the code is read when an answer begins (HLP-4).
    */
   flagEnabled: (
     key:
@@ -238,6 +239,7 @@ export interface AgentChatEnv {
       | 'specs.rule_evidence'
       | 'specs.rule_certainty'
       | 'specs.open_repository'
+      | 'specs.code_index'
       | 'specs.search_all_code'
       | 'specs.unused_code'
       | 'specs.code_sorts'

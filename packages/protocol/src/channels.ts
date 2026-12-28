@@ -942,6 +942,8 @@ export const RPC_CHANNELS = {
     STATUS: 'codeReading:status',
     // (workspaceId, CodeReadingSearchRequest) → CodeReadingSearchResult
     SEARCH: 'codeReading:search',
+    // (workspaceId, CodeReadingAgainRequest) → void
+    AGAIN: 'codeReading:again',
   },
   /**
    * RPO-10: the code of a release of the project (a branch, tag or commit) beside the default branches

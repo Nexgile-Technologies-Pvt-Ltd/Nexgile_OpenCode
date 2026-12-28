@@ -829,10 +829,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codeGraph:flagReads': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-5: where the code reads feature flags, from the repository\'s code graph and files as names, files and lines, from platform-api\'s code-index service (runner only).' },
   'codeGraph:jobs': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-6: the batch jobs of the code with the data files they read and write, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
 
-  // codeReading (3): The repositories an agent opens on demand (RPO-5.1), for platform-api only.
+  // codeReading (4): The repositories an agent opens on demand (RPO-5.1), for platform-api only.
   'codeReading:open': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.1: clones and indexes one of the project\'s repositories for a chat or a job of the Specs agent, from platform-api\'s specs-agent service (runner only).' },
   'codeReading:status': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.1: which repositories the Specs agent has open, keeps on disk or can open, from platform-api\'s specs-agent service (runner only).' },
   'codeReading:search': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.2: finds words in the kept index of every one of the project\'s repositories, open or not, from platform-api\'s specs-agent service (runner only).' },
+  'codeReading:again': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'HLP-4: fetches one of the project\'s repositories once more after it could not be read, from platform-api\'s specs-agent service (runner only).' },
 
   // codeRelease (4): The code of a project's releases beside its default branches (RPO-10), for platform-api only.
   'codeRelease:open': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-10: checks the code of one of the project\'s releases out for a chat of the Specs agent, read only, from platform-api\'s specs-agent service (runner only).' },

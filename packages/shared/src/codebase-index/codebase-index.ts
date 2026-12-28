@@ -87,6 +87,8 @@ export interface CodebaseIndexStatus {
   truncated: boolean
   /** The files that would be indexed if there were room for all of them. */
   fileTotal: number
+  /** While the files are read: how many of them were looked at (HLP-4); absent before they are listed and once all are. */
+  progress?: { done: number; total: number }
   /** The folders that come first, with how many of their files are indexed; absent when none were named. */
   areas?: IndexedArea[]
   /** A file watcher keeps the index current. */
@@ -489,6 +491,8 @@ export class CodebaseIndex {
   private heldBytes = 0
   /** How many files that belong in the index it had no room for; with a budget, also which (it can move them in). */
   private pastCount = 0
+  /** How far the files are read; only while they are. */
+  private progress: { done: number; total: number } | undefined
   private past: ReadonlySet<string> = new Set()
   private areaCounts: IndexedArea[] = []
   /** The last check ended before its last file, because the computer had no memory left. */
@@ -541,6 +545,7 @@ export class CodebaseIndex {
       symbolCount: this.symbolCount,
       truncated: this.truncated,
       fileTotal: this.files.size + this.pastCount,
+      ...(this.progress ? { progress: { ...this.progress } } : {}),
       ...(this.areaCounts.length > 0 ? { areas: this.areaCounts.map(a => ({ ...a })) } : {}),
       watching: this.watching,
       ...(this.updatedAt ? { updatedAt: this.updatedAt } : {}),
@@ -810,7 +815,11 @@ export class CodebaseIndex {
     let changed = 0
     for (const rel of [...this.files.keys()]) if (!listed.has(rel) && this.removeFile(rel)) changed++
     for (const rel of [...this.found.keys()]) if (!listed.has(rel)) this.found.delete(rel)
-    changed += await this.take(walk.paths)
+    try {
+      changed += await this.take(walk.paths)
+    } finally {
+      this.progress = undefined
+    }
     this.truncated = walk.truncated || this.pastCount > 0
     this.lastFullCheck = Date.now()
     if (changed > 0) this.touched()
@@ -835,6 +844,8 @@ export class CodebaseIndex {
     /** The last file of `paths` that can still make room. */
     let last = paths.length - 1
     this.cutShort = false
+    const progress = { done: 0, total: paths.length }
+    this.progress = progress
     /** Large files that are read when all others are, so that these are found meanwhile; each keeps its place and its room. */
     const later: WalkedFile[] = []
     /** Brings one file in line, or puts it off; false when the computer has no memory left for it. */
@@ -844,9 +855,13 @@ export class CodebaseIndex {
       if (!file) {
         this.found.delete(rel)
         if (this.removeFile(rel)) changed++
+        progress.done++
         return true
       }
-      if (this.upToDate(file)) return true
+      if (this.upToDate(file)) {
+        progress.done++
+        return true
+      }
       if (file.size > LARGE_FILE_BYTES) {
         later.push(file)
         return true
@@ -855,6 +870,7 @@ export class CodebaseIndex {
       for (; last > i && this.isOverfull(); last--) if (!isOpen(paths[last]!) && this.removeFile(paths[last]!)) changed++
       await this.indexFile(file)
       changed++
+      progress.done++
       if (++read % 25 === 0) await yieldToEventLoop()
       return true
     }
@@ -904,6 +920,7 @@ export class CodebaseIndex {
       }
       await this.indexFile(file)
       changed++
+      progress.done++
     }
     this.past = past
     this.wordIds.clear()

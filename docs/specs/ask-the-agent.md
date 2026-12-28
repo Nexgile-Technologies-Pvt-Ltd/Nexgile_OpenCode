@@ -218,12 +218,17 @@ question needs its code, which takes as long as copying and indexing it: seconds
 large one. Repositories can be up to 200 in a project.
 
 - **Before you ask**, the line above the question box says what the agent reads: "Code the agent reads: 5 ready, 6 opened
-  when needed, and 1 failed". Open it for the list with each repository's state, and why one failed or is not read.
+  when needed, and 1 failed". Open it for the list with each repository's state, and why one failed or is not read. On the new
+  screens it also says how many files are read, what was left out and how to try again
+  ([How much of a repository the agent reads](../cloud/connect-a-repository.md#how-much-of-a-repository-the-agent-reads)), and the list
+  opens by itself while a repository is being read or could not be.
 - **While it answers**, the answer says what is being opened and how far it is: "Opening acme/billing: copying it from
   the Git host, 45%."
 - **When you do not know which repository has it**, ask all the same: the agent searches the code of all of them, also those that
   are not open, and opens the one that has it. The answer says "Searched the code of all 12 repositories." The first such question
   in a project takes longer, because each repository is read once; the answer says how many are still missing.
+- **When the code is not read whole yet**, the answer says in a sentence that it knows only a part of it, and the line under it names
+  the repositories: "Still being read when this answer began: acme/shop (214 of 542 files)."
 - **Under the answer** you read what was opened for it, what could not be opened and why, what was still being opened
   when the answer ended (ask again a few minutes later), and how many repositories were not opened. When the answer would
   need code that was not read, the agent says so and does not guess.
