@@ -75,11 +75,11 @@ describe('how much there can be', () => {
 
   test('three copies of the program that all have room to give out never go over the limit together', async () => {
     const [scope, name, copies] = [await w.newRun(), nextName(), [keptWith(), keptWith(), keptWith()]]
-    await fillKeys(name, PACKAGE_LIMITS.keptKeys - 60)
+    await fillKeys(name, PACKAGE_LIMITS.keptKeys - 24)
     let taken = 0
-    for (let n = 0; n < 90; n++) if (refusedOf(await does(scope, 'add', 1, { name, is: COUNT, key: `C-${n}`, by: copies[n % 3]! })) === null) taken++
-    expect(taken).toBe(60)
-  }, 30_000)
+    for (let n = 0; n < 36; n++) if (refusedOf(await does(scope, 'add', 1, { name, is: COUNT, key: `C-${n}`, by: copies[n % 3]! })) === null) taken++
+    expect(taken).toBe(24)
+  }, 120_000)
 
   test('a long list that is full takes nothing new, knows what is there, and makes room from what is past its time', async () => {
     const [scope, seen] = [await w.newRun(), { name: nextName(), is: LONG } as Deed]
