@@ -91,7 +91,7 @@ describe('the text of a block a program writes', () => {
     expect(more).toContain('# the old name');
     expect(block(more)).toMatchObject({ name: 'Checkout', responsibility: 'Basket', part: 'service', code: ['services/checkout'], dependsOn: ['Ledger', 'PaymentGateway'], dependsFor: [{ on: 'PaymentGateway', word: 'takes the money' }] });
     // one value alone becomes the first of the list
-    expect(block(addToComponentSource('name: A\ndepends_on: B', { dependsOn: [{ on: 'C' }] })!).dependsOn).toEqual(['B', 'C']);
+    expect(block(addToComponentSource('name: A\ndepends_on: B', { dependsOn: [{ on: 'C' }] })!)).toMatchObject({ dependsOn: ['B', 'C'] });
   });
 
   test('nothing to add, a kind that is said already, or a block that does not read: null', () => {
