@@ -25,6 +25,7 @@ const ROUTES = [
   'specs.projects.getByKey',
   'specs.projects.get',
   'specs.projects.home',
+  'specs.projects.stage',
   'specs.members.list',
   'specs.activity.list',
   'specs.events.stream',

@@ -180,6 +180,24 @@ are one line with their number.
 
 The home is read again when something changes in the project, when you come back to the tab, and every minute.
 
+### The five numbers
+
+With the new screens on, the home begins with five numbers (SHL-2): how far the project is, from what is written to what
+people say about it. Each one opens the list that it counts, and the list has as many lines as the number says. The
+numbers count only what you may see: with access to a part of the project, they are of that part.
+
+| Number | Counts | Is done | The grey line | Opens |
+| --- | --- | --- | --- | --- |
+| **Requirements** | The specs of the project, each by its requirements or its bug report, and the features of its feature tree. Deleted specs and retired features are left out. | It is **written**: it has text of its own, and nothing of the starter text is left to fill in, such as `<trigger>`. A title alone is not a text. | How many have an open flag: a comment nobody resolved yet. | The list of the requirements |
+| **Designs** | The designs that somebody began: of a spec, and [of the system](design-documents.md). A spec whose design is still the starter text does not count. | It is **agreed**: the phase Design of its spec is approved. A design of the system needs no approval. A design that names a file that is no longer in the code is not agreed any more, until its text or the code is put right ([linked files](drift-checks.md)). | How many no longer match the code. | The list of the designs |
+| **Work** | The work items that are not canceled. Those of a deleted spec are left out. | Its status is **Done**. | How many are in progress and how many are blocked. | The work items |
+| **Tests** | The acceptance criteria of the requirements and bug reports. Those of a requirement that is "not now" are left out, and of a bug report what it says happens today. | An **active** test case checks it ([test cases](tests.md)). A draft does not count. | How many criteria have no test. | The list of the criteria |
+| **Feedback** | What came in during the last seven days ([feedback](feedback.md)). | Somebody looked at it: its status is not **New** any more. | How many themes that are open or planned grew in these days. | The inbox, with the last seven days |
+
+A part that the project does not use says **Not used yet** and what it is for, with a link to begin. When one number cannot
+be counted, that one says so, with **Try again**; the others are there. Somebody with access to a part of the project, and
+a guest, do not see the number of the feedback, because feedback belongs to the whole project.
+
 ## Start with the agent
 
 A new project's home shows **Start with the agent** with a **Get started** button (GRN-1.3). The agent then walks

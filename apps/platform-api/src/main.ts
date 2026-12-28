@@ -122,6 +122,7 @@ import { SHARED_REQUIREMENTS_FLAG } from './specs/shared-requirements/store.ts'
 import { registerEvidencePushes, registerEvidencePushJobs } from './specs/rule-evidence/pushes.ts'
 import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
+import { registerDocumentFactsJob, startDocumentFacts } from './specs/document-facts.ts'
 import { startSearchIndex } from './specs/search/index.ts'
 import { registerSearchJobs, startSearchChunksGauge } from './specs/search/jobs.ts'
 import { handOnAgentJobs, registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
@@ -662,6 +663,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RUL-3: an expert's correction that is the document's text now confirms its rule
     const stopRuleChecks = startRuleChecks(ruleChecksEnv(deps))
     deps.lifecycle.onShutdown('specs.rule_checks', async () => stopRuleChecks())
+    // SHL-2: each new revision says again whether the document is written and which criteria it has, for the project's home
+    const stopDocumentFacts = startDocumentFacts({ db, logger })
+    deps.lifecycle.onShutdown('specs.document_facts', async () => stopDocumentFacts())
     // SPC-14: each new revision rewrites the document's search chunks (where the rooms are); comment and work item
     // activity is indexed by the subscriber's job (both roles enqueue it in the change's transaction)
     const stopSearchIndex = startSearchIndex({ db, logger, lag: metrics.specsSearchIndexLag, now: deps.now })
@@ -1163,6 +1167,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerReleaseFixes(registry, deps)
     const removeReleaseFixPushes = startReleaseFixPushes(deps, deps.git.bus)
     deps.lifecycle.onShutdown('specs.release_fixes.pushes', async () => removeReleaseFixPushes())
+    // SHL-2: the facts of documents that no revision told yet, every 10 minutes
+    registerDocumentFactsJob(registry)
     // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
     registerSearchJobs(registry)
     // LNG-2: a knowledge file read again in the language a person chose, and the passages indexed before LNG-2

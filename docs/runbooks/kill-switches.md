@@ -2623,8 +2623,9 @@ platform's key (`PLATFORM_HOSTED_MODEL_API_KEY`); without the key the flag chang
 ### specs.new_screens
 
 Not a kill switch: the rollout of the new screens of Specs (UIK-1, plan #1848), off by default until all of them are there
-(SHL-6, #1883). It gates no route: the web app alone reads it, with `useNewScreens()`, and draws either the screens of before
-or the new ones, from the same data and with the same rights.
+(SHL-6, #1883). It gates no route: the web app reads it, with `useNewScreens()`, and draws either the screens of before
+or the new ones, from the same data and with the same rights. The home of a project counts its five numbers (SHL-2) only
+while it is on.
 
 - **To look at them**: for one organisation, `set specs.new_screens --enabled true --allow-org <slug>`; for everyone,
   `set specs.new_screens --enabled true --percent 100`. No deployment is needed.

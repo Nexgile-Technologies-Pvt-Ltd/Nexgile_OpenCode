@@ -49,6 +49,8 @@
  *   them were read in the code, concluded or confirmed; null while nobody said any of this.
  * - `sources` (TRC-7, while `specs.source_coverage` is on): how many requirements the project's specs have, and how many
  *   of them have a source (source-coverage.ts); null while there is no requirement.
+ * - `stages` (SHL-2, while `specs.new_screens` is on): the five numbers of the home, each counted over what the person may see
+ *   (home-stages.ts), after the rest and in a transaction of their own, so that nothing else waits for them or fails with them.
  *
  * But for the rows of a feature's rules, which are read up to its text when they are behind it, nothing is written, stored or logged beyond the request line: the answer holds ids, keys, titles and counts the
  * person may already read on the project's pages (a work item's block reason too). No new table: what the person
@@ -61,8 +63,7 @@ import { buildDesignTemplate, currentPhase, parseWorkflowState } from '@nexgile/
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
-import { buildStarterDocument, SPEC_STARTERS } from '@nexgile/spec-model/starter-documents'
-import { specTemplateType } from '@nexgile/spec-model/templates'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { hasOwnText, starterLines } from '@nexgile/spec-model/starter-text'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -79,6 +80,8 @@ import { deputiesNow, standsInFor, type DeputiesAt } from './deputies/store.ts'
 import { readSpecTraceability } from './checks/handlers.ts'
 import { deliveriesOf, NOT_STARTED } from './demands/delivery.ts'
 import { contractScopeOn } from './demands/handlers.ts'
+import { requirementStarters, starterSettingsOf } from './document-facts.ts'
+import { homeStageHandlers, projectStages, stageReader } from './home-stages.ts'
 import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { markedRules } from './feature-rules.ts'
 import { actorOf, projectResource, READS } from './http.ts'
@@ -89,7 +92,6 @@ import { questionSetsOn } from './question-sets/flag.ts'
 import { ruleChecksOn } from './rule-checks/service.ts'
 import { queueOf } from './rule-checks/store.ts'
 import { coverageOn, sourceCounts } from './source-coverage.ts'
-import { projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
 
 const ITEMS = PROJECT_HOME_LIMITS.items
@@ -486,28 +488,8 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
     limit ${PROJECT_HOME_LIMITS.featureSpecs}`
   const unfilled = rows.filter((r) => findTemplatePlaceholders(r.markdown).length === 0)
   if (unfilled.length === 0) return false
-  const templates = await projectTemplateTexts(tx, projectId, ['spec-requirements', 'spec-bugfix', 'spec-migration-requirements', 'spec-ai-requirements'])
-  const standard = await projectWritingStandard(tx, projectId)
-  return unfilled.some((r) => {
-    const template = templates.get(r.kind === 'requirements' ? 'spec-requirements' : 'spec-bugfix')
-    // LNG-3: in every language, since the project's may have been another one when the spec was made
-    const starters = SPEC_LANGUAGES.flatMap((language) => [
-      buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, undefined, { language }),
-      ...(r.kind === 'requirements' ? [buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language })] : []),
-    ])
-    if (template !== undefined) for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, template, { language }))
-    if (r.kind === 'requirements') {
-      // RPL-2, DSI-7: a spec that moves data, or uses AI, starts with a text of its own
-      for (const starter of SPEC_STARTERS) {
-        const own = templates.get(specTemplateType('requirements', r.type, undefined, starter))
-        for (const language of SPEC_LANGUAGES) {
-          if (own !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, own, { standard, language, starter }))
-          starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language, starter }))
-        }
-      }
-    }
-    return hasOwnText(r.markdown, starters)
-  })
+  const settings = await starterSettingsOf(tx, projectId)
+  return unfilled.some((r) => hasOwnText(r.markdown, requirementStarters(r.kind, r.title, r.type, settings)))
 }
 
 /** The five steps, done or not, in `PROJECT_CHECKLIST_STEPS` order. */
@@ -559,10 +541,10 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
         const read = async (tx: OrgTx) => {
           const project = await findLiveProject(tx, params.projectId)
           if (!project) throw new ApiError('not_found')
-          const { role, allowed: actions, areas } = await allowedSpecsActions(tx, actor, project)
+          const { role, allowed: actions, areas, guest } = await allowedSpecsActions(tx, actor, project)
           if (!role) throw new ApiError('not_found')
           const allowed = new Set(actions)
-          return {
+          const home = {
             needsAttention: {
               approvals: await approvalsFor(tx, project, actor.userId, role, deputiesNow(deps, tx.orgId)),
               suggestions: allowed.has('suggestion.decide') ? await suggestionsFor(tx, project.id, actor.userId) : EMPTY,
@@ -583,11 +565,14 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
             sources: coverageOn(deps.flags, tx.orgId, actor.userId) ? await sourceCounts(tx, project.id) : null,
           }
+          return { home, reader: stageReader(deps, tx.orgId, actor.userId, { areas, guest }) }
         }
-        const home = await deps.db.withOrg(params.orgId, read, { userId: actor.userId, name: 'specs.projects.home.read' })
-        return { ...home, prompts: await home.prompts() }
+        const { home, reader } = await deps.db.withOrg(params.orgId, read, { userId: actor.userId, name: 'specs.projects.home.read' })
+        const stages = reader ? await projectStages({ db: deps.db, now: deps.now, logger: ctx.log }, params.orgId, params.projectId, reader) : undefined
+        return { ...home, prompts: await home.prompts(), ...(stages ? { stages } : {}) }
       },
     },
+    ...homeStageHandlers(deps),
     ...areaStepHandlers(deps),
   }
 }

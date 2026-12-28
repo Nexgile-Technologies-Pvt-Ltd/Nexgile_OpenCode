@@ -1,0 +1,284 @@
+/**
+ * The five numbers of a project's home (SHL-2): how much is written, agreed, done, tested and said. What each one counts is
+ * said at `ProjectStages` of platform-client; the sentences for people are in docs/specs/getting-started.md.
+ *
+ * - One named query for each, in a transaction of the person: row-level security (`area_limit`) leaves out what somebody with a
+ *   part of the project does not see, so a number never tells that something is hidden.
+ * - No text is loaded. Whether a document is written and which criteria it has are facts of it (document-facts.ts); when one is
+ *   behind its text, the facts are caught up and the numbers are read once more.
+ * - Each number stands on its own: one that fails is `failed`, and the others are there (a savepoint for each).
+ * - The list behind a number (`specs.projects.stage`) reads the same rows as the number, so they cannot differ.
+ */
+import type { Db, OrgTx, SqlFragment } from '@nexgile/db'
+import { PROJECT_HOME_LIMITS, type ProjectStage, type ProjectStageList, type ProjectStageRow, type ProjectStageRows, type ProjectStages, type ProjectStageShow, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
+import type { FlagKey } from '../flags/registry.ts'
+import type { Handlers } from '../http/bind-routes.ts'
+import type { AppDeps } from '../http/deps.ts'
+import { ApiError } from '../http/errors.ts'
+import type { Logger } from '../observability/logger.ts'
+import { criteriaTextOf } from '../testing/store.ts'
+import { allowedSpecsActions, findLiveProject } from './authz.ts'
+import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, factsBehind } from './document-facts.ts'
+import { actorOf, projectResource, READS, traceProject } from './http.ts'
+
+export const NEW_SCREENS_FLAG = 'specs.new_screens' satisfies FlagKey
+const TESTS_FLAG = 'specs.tests' satisfies FlagKey
+
+const DAY_MS = 86_400_000
+
+// ── the rows that are counted ───────────────────────────────────────────────
+
+/** What every row of a list has: its document, whether it is done and whether something waits, and its place in the list. */
+interface Row {
+  documentId: string
+  specId: string | null
+  specSlug: string | null
+  specName: string | null
+  kind: ProjectStageRow['kind']
+  name: string | null
+  title: string
+  criterionId: string | null
+  done: boolean
+  waiting: boolean
+  sort: string
+  position: number
+}
+
+/**
+ * Specs, by their requirements or their bug report, and the features that are not retired. A comment that is open is a flag.
+ * `n.criterion_ids` of a feature are none.
+ */
+const requirementRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
+  select n.*, null::text as "criterionId", 0 as position,
+    exists (select 1 from spec_comment_threads t where t.org_id = ${tx.orgId} and t.document_id = n."documentId" and t.status = 'open') as waiting
+  from (
+    select d.id as "documentId", s.id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, null::text as name, left(d.title, 200) as title,
+      coalesce(d.is_written, false) as done, ${factsBehind(tx)} as behind, lower(left(s.title, 200)) as sort
+    from specs s join spec_documents d on d.org_id = s.org_id and d.spec_id = s.id and d.kind = case s.type when 'bugfix' then 'bugfix' else 'requirements' end and d.deleted_at is null
+    where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null
+    union all
+    select d.id, null, null, null, d.kind, d.name, left(d.title, 200), coalesce(d.is_written, false), ${factsBehind(tx)}, lower(left(d.title, 200))
+    from spec_documents d
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null
+  ) n`
+
+/**
+ * The designs that somebody began: of a spec, or of the whole system. One of a spec is agreed with the approval of its phase, one
+ * of the system needs none. Both stop being agreed when a file that they name is not in the code any more (the link check).
+ */
+const designRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
+  select n."documentId", n."specId", n."specSlug", n."specName", n.kind, n.name, n.title, null::text as "criterionId", 0 as position,
+    n.agreed and not n.waiting as done, n.waiting, n.behind, lower(coalesce(n."specName", n.title)) as sort
+  from (
+    select d.id as "documentId", s.id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, d.name, left(d.title, 200) as title,
+      d.spec_id is null or s.workflow -> 'approvals' -> 'design' is not null as agreed, coalesce(d.is_written, false) as begun, ${factsBehind(tx)} as behind,
+      exists (select 1 from spec_document_links l where l.org_id = ${tx.orgId} and l.document_id = d.id and l.kind = 'code' and l.status = 'missing') as waiting
+    from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind in ('design', 'system_design') and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+  ) n
+  where n.begun or n.behind or (n."specId" is not null and n.agreed)`
+
+/**
+ * The criteria of the live specs, each with whether an active test case checks it. Those of a requirement that is "not now" are
+ * left out, as the checks leave them out (SCP-11): nobody writes a test for them. A criterion's requirement is its id without the
+ * last number (`2.3` is of `2`), and `~2` marks the second requirement with the same id.
+ */
+const testRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
+  select d.id as "documentId", s.id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, null::text as name, left(d.title, 200) as title,
+    k.id as "criterionId", k.at::int as position, tested.spec_id is not null as done, tested.spec_id is null as waiting, ${factsBehind(tx)} as behind, lower(left(s.title, 200)) as sort
+  from specs s
+  join spec_documents d on d.org_id = s.org_id and d.spec_id = s.id and d.kind = case s.type when 'bugfix' then 'bugfix' else 'requirements' end and d.deleted_at is null
+  cross join lateral unnest(d.criterion_ids) with ordinality k(id, at)
+  left join (
+    select distinct cc.spec_id, cc.criterion_id from test_cases c join test_case_criteria cc on cc.org_id = c.org_id and cc.case_id = c.id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.deleted_at is null and c.status = 'active'
+  ) tested on tested.spec_id = s.id and tested.criterion_id = k.id
+  where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null
+    and not exists (
+      select 1 from requirement_scope x where x.org_id = ${tx.orgId} and x.document_id = d.id and x.anchor_gone_at is null and x.importance = 'not_now'
+        and split_part(x.anchor, '~', 1) in (k.id, regexp_replace(k.id, '\\.[0-9]+$', '')))`
+
+const ROWS: Record<ProjectStageList, (tx: OrgTx, projectId: string) => SqlFragment> = { requirements: requirementRows, designs: designRows, tests: testRows }
+
+// ── the numbers ─────────────────────────────────────────────────────────────
+
+interface Counted {
+  total: number
+  done: number
+  waiting: number
+  /** Documents whose facts are behind their text: the numbers are read again once they are caught up. */
+  behind: number
+}
+const NONE: Counted = { total: 0, done: 0, waiting: 0, behind: 0 }
+
+const countRows = async (tx: OrgTx, stage: ProjectStageList, projectId: string): Promise<Counted> => {
+  const rows = ROWS[stage](tx, projectId)
+  const [counted] = await tx.named(`specs.home.stage_${stage}`)<Counted>`
+    select count(*)::int as total, count(*) filter (where r.done)::int as done, count(*) filter (where r.waiting)::int as waiting, count(*) filter (where r.behind)::int as behind from (${rows}) r`
+  return counted ?? NONE
+}
+
+const counts = ({ total, done, waiting }: Counted) => (total === 0 ? ({ state: 'unused' } as const) : ({ state: 'counted', total, done, waiting } as const))
+
+/** Every item of the project that is not canceled and whose spec is not deleted, as the list of work items shows them. */
+async function workOf(tx: OrgTx, projectId: string): Promise<NonNullable<ProjectStages['work']>> {
+  const [n] = await tx.named('specs.home.stage_work')<Counted & { inProgress: number }>`
+    select count(*)::int as total, count(*) filter (where w.status = 'done')::int as done, count(*) filter (where w.status = 'blocked')::int as waiting,
+      count(*) filter (where w.status = 'in_progress')::int as "inProgress"
+    from work_items w
+    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled'
+      and (w.spec_id is null or not exists (select 1 from specs s where s.org_id = w.org_id and s.id = w.spec_id and s.deleted_at is not null))`
+  return n && n.total > 0 ? { state: 'counted', total: n.total, done: n.done, waiting: n.waiting, inProgress: n.inProgress } : { state: 'unused' }
+}
+
+/** What came since `since`; a project that never got any feedback does not use it. */
+async function feedbackOf(tx: OrgTx, projectId: string, since: Date): Promise<NonNullable<ProjectStages['feedback']>> {
+  const [n] = await tx.named('specs.home.stage_feedback')<Counted & { growing: number; used: boolean }>`
+    select count(f.id)::int as total, count(f.id) filter (where f.status <> 'new')::int as done, count(f.id) filter (where f.status = 'new')::int as waiting,
+      count(distinct t.id)::int as growing,
+      exists (select 1 from feedback_items a where a.org_id = ${tx.orgId} and a.project_id = ${projectId}) as used
+    from feedback_items f left join feedback_themes t on t.org_id = f.org_id and t.id = f.theme_id and t.status in ('open', 'planned')
+    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.created_at >= ${since}`
+  return n?.used ? { state: 'counted', total: n.total, done: n.done, waiting: n.waiting, growing: n.growing } : { state: 'unused' }
+}
+
+/** What the person may have numbers of. */
+export interface StageReader {
+  userId: string
+  /** The Tests module is on for them. */
+  tests: boolean
+  /** A role on the whole project: somebody with a part of it, and a guest, have no feedback. */
+  feedback: boolean
+}
+
+export interface StagesEnv {
+  db: Pick<Db, 'withOrg'>
+  now(): number
+  logger: Pick<Logger, 'warn'>
+  /** Tests only: throws for the number that should fail. */
+  beforeStage?(stage: ProjectStage): void
+}
+
+/** When "this week" began: seven days before now, the same moment in every time zone. */
+export const weekStart = (now: number): Date => new Date(now - PROJECT_HOME_LIMITS.stageDays * DAY_MS)
+
+async function readStages(env: StagesEnv, tx: OrgTx, projectId: string, reader: StageReader): Promise<{ stages: ProjectStages; behind: number }> {
+  let behind = 0
+  const one = async <T>(stage: ProjectStage, read: () => Promise<T>): Promise<T | { state: 'failed' }> => {
+    await tx.named('specs.home.stage_begin')`savepoint home_stage`
+    try {
+      env.beforeStage?.(stage)
+      const value = await read()
+      await tx.named('specs.home.stage_end')`release savepoint home_stage`
+      return value
+    } catch (err) {
+      await tx.named('specs.home.stage_undo')`rollback to savepoint home_stage`
+      env.logger.warn('A number of a project home could not be counted', { event: 'specs.home.stage_failed', stage, project_id: projectId, err })
+      return { state: 'failed' }
+    }
+  }
+  const documents = (stage: ProjectStageList) =>
+    one(stage, async () => {
+      const n = await countRows(tx, stage, projectId)
+      behind += n.behind
+      return counts(n)
+    })
+  const stages: ProjectStages = {
+    requirements: await documents('requirements'),
+    designs: await documents('designs'),
+    work: await one('work', () => workOf(tx, projectId)),
+    tests: reader.tests ? await documents('tests') : { state: 'unused' },
+    feedback: reader.feedback ? await one('feedback', () => feedbackOf(tx, projectId, weekStart(env.now()))) : null,
+  }
+  return { stages, behind }
+}
+
+/** The five numbers for one person. */
+export async function projectStages(env: StagesEnv, orgId: string, projectId: string, reader: StageReader): Promise<ProjectStages> {
+  const read = () => env.db.withOrg(orgId, (tx) => readStages(env, tx, projectId, reader), { userId: reader.userId, name: 'specs.projects.home.stages' })
+  const first = await read()
+  if (first.behind === 0) return first.stages
+  await catchUpDocumentFacts(env.db, orgId, { projectId }, CATCH_UP_IN_REQUEST)
+  return (await read()).stages
+}
+
+// ── the list behind a number ────────────────────────────────────────────────
+
+/** Where a page ends: the row's place in the order of the list. */
+type After = readonly [sort: string, documentId: string, position: number]
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const encode = (row: Row) => Buffer.from(JSON.stringify([row.sort, row.documentId, row.position] satisfies After), 'utf8').toString('base64url')
+function decode(cursor: string | undefined): After | null {
+  if (cursor === undefined) return null
+  try {
+    const [sort, documentId, position] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[]
+    if (typeof sort === 'string' && !sort.includes('\0') && typeof documentId === 'string' && UUID.test(documentId) && Number.isInteger(position) && Math.abs(position as number) < 2 ** 31) return [sort, documentId, position as number]
+  } catch {
+    // answered below
+  }
+  throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+}
+
+/** One page of the rows that a number counts, by name. */
+export async function stageRows(tx: OrgTx, projectId: string, stage: ProjectStageList, input: { show: ProjectStageShow; limit: number; cursor?: string | undefined }): Promise<ProjectStageRows> {
+  const after = decode(input.cursor)
+  const n = await countRows(tx, stage, projectId)
+  const { show } = input
+  const rows = await tx.named(`specs.home.stage_list_${stage}`)<Row>`
+    select r."documentId", r."specId", r."specSlug", r."specName", r.kind, r.name, r.title, r."criterionId", r.done, r.waiting, r.sort, r.position
+    from (${ROWS[stage](tx, projectId)}) r
+    where (${show === 'all'}::boolean or (${show === 'done'}::boolean and r.done) or (${show === 'open'}::boolean and not r.done) or (${show === 'waiting'}::boolean and r.waiting))
+      and (${after === null}::boolean or (r.sort, r."documentId", r.position) > (${after?.[0] ?? ''}::text, ${after?.[1] ?? null}::uuid, ${after?.[2] ?? 0}::int))
+    order by r.sort, r."documentId", r.position
+    limit ${input.limit + 1}`
+  const page = rows.slice(0, input.limit)
+  // the words of the criteria, only for the specs of this page
+  const words = stage === 'tests' ? await criteriaTextOf(tx, [...new Set(page.flatMap((r) => r.specId ?? []))]) : null
+  const last = page.at(-1)
+  return {
+    counts: { all: n.total, done: n.done, open: n.total - n.done, waiting: n.waiting },
+    items: page.map(({ sort: _sort, position: _position, criterionId, ...row }) => ({
+      ...row,
+      criterion: criterionId === null ? null : { id: criterionId.slice(0, 200), text: words?.get(row.specId ?? '')?.get(criterionId)?.slice(0, 500) ?? null },
+    })),
+    nextCursor: last && rows.length > page.length ? encode(last) : null,
+  }
+}
+
+export function homeStageHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_HOME_ROUTES, 'specs.projects.stage'>> {
+  return {
+    'specs.projects.stage': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        traceProject(ctx, params.projectId)
+        const actor = actorOf(ctx)
+        const at = { orgId: params.orgId, userId: actor.userId }
+        if (params.stage === 'tests' && !deps.flags.isEnabled(TESTS_FLAG, at)) throw new ApiError('feature_disabled', undefined, { details: { flag: TESTS_FLAG } })
+        const read = () =>
+          deps.db.withOrg(
+            params.orgId,
+            async (tx) => {
+              const project = await findLiveProject(tx, params.projectId)
+              if (!project || !(await allowedSpecsActions(tx, actor, project)).role) throw new ApiError('not_found')
+              const behind = await tx.named('specs.home.stage_behind')<{ one: number }>`
+                select 1 as one from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${project.id} and ${factsBehind(tx)} limit 1`
+              return { isBehind: behind.length > 0, page: await stageRows(tx, project.id, params.stage, query) }
+            },
+            { userId: actor.userId, name: 'specs.projects.stage.read' },
+          )
+        const first = await read()
+        if (!first.isBehind) return first.page
+        await catchUpDocumentFacts(deps.db, params.orgId, { projectId: params.projectId }, CATCH_UP_IN_REQUEST)
+        return (await read()).page
+      },
+    },
+  }
+}
+
+/** What the home's handler asks: null while the new screens are off. */
+export function stageReader(deps: AppDeps, orgId: string, userId: string, of: { areas?: boolean | undefined; guest?: boolean | undefined }): StageReader | null {
+  if (!deps.flags.isEnabled(NEW_SCREENS_FLAG, { orgId, userId })) return null
+  return { userId, tests: deps.flags.isEnabled(TESTS_FLAG, { orgId, userId }), feedback: !of.areas && !of.guest }
+}

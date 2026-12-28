@@ -715,6 +715,13 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.prompts).not.toContain('first_spec')
     return out
   },
+  // SHL-2: the project's spec, as the list behind the number of the requirements has it
+  'specs.projects.stage': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.projects.stage', { params: { orgId: s.orgId, projectId: s.projectId, stage: 'requirements' }, query: { show: 'all', limit: 10 } })
+    expect(out.counts.all).toBeGreaterThan(0)
+    return out
+  },
   // RPL-4: a run the agent's chat saved, one of its areas dismissed
   'specs.projects.areaStep': async () => {
     const s = await specsScene()

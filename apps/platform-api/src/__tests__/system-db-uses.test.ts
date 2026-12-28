@@ -84,6 +84,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'specs.closing.due',
       'specs.code_owners',
       'specs.controls',
+      'specs.document_facts',
       'specs.figma_due',
       'specs.new_code',
       'specs.open_points.due',

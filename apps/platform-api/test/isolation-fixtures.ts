@@ -4763,6 +4763,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.activity.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
   // ACC-3: the project home
   'specs.projects.home': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  // SHL-2: the list behind a number of the home
+  'specs.projects.stage': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, stage: 'requirements' } })),
   // RPL-4: no areas saved in the fixture's project, so its owner gets 404 too: the body is a valid one
   'specs.projects.areaStep': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { area: 'Billing', answer: 'stays', dismissed: true } })),
   // GRN-1.3: a project's Get started run and whether its button shows

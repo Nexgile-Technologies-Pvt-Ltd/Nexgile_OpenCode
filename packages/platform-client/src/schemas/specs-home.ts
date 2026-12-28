@@ -33,6 +33,13 @@
  *
  * PUT /api/v1/orgs/:orgId/spec-projects/:projectId/area-steps   specs.projects.areaStep   specs.document.edit (session)
  * dismisses an area's step for the project, or takes that back; 404 when the area is gone or has another answer now.
+ *
+ * `stages` (SHL-2, while `specs.new_screens` is on) are the five numbers of the home: how much is written, agreed, done,
+ * tested and said ({@link ProjectStages}), counted over what the person may see.
+ *
+ * GET /api/v1/orgs/:orgId/spec-projects/:projectId/stages/:stage   specs.projects.stage   specs.project.view (session)
+ * is the list behind the numbers of the requirements, the designs and the tests; the work items and the feedback have lists of
+ * their own. It reads the same rows as the number, so a number and its list never differ.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -56,6 +63,9 @@ export const PROJECT_HOME_LIMITS = {
   /** RPL-4: the areas of a product partly built, partly new (`WORKFLOW_STATE_LIMITS.productAreas`), and the folders each step names. */
   areas: 15,
   areaPaths: 5,
+  /** SHL-2: rows of a page of the list behind a number, and the days that "this week" has. */
+  stageRows: 100,
+  stageDays: 7,
 } as const
 
 /**
@@ -266,6 +276,58 @@ export type ProjectHomeQuestionSet = z.infer<typeof ProjectHomeQuestionSet>
 export const ProjectHomeRestrictedTexts = z.strictObject({ waiting: z.number().int().min(1), latestAt: Timestamp })
 export type ProjectHomeRestrictedTexts = z.infer<typeof ProjectHomeRestrictedTexts>
 
+const Count = z.number().int().min(0)
+/** The project has none of it, or it is switched off; or it could not be counted this time. */
+const NotCounted = [z.strictObject({ state: z.literal('unused') }), z.strictObject({ state: z.literal('failed') })] as const
+const StageCounts = { state: z.literal('counted'), total: Count, done: Count, waiting: Count }
+
+/**
+ * SHL-2: how far the project is, in five numbers. Null for a part that the person has no right to. Deleted specs, documents,
+ * test cases and archived themes are not counted.
+ * - `requirements`: specs and features. Done: written, that is with a text of its own and nothing of the starter text left to
+ *   fill in. Waiting: with open comments, written or not.
+ * - `designs`: designs of specs and system design documents that somebody began. Done: agreed, that is an approved phase, or a
+ *   system design, and nothing that no longer matches. Waiting: it no longer matches (a file it names in the code is gone).
+ * - `work`: the work items that are not canceled. Done: with the status Done. Waiting: Blocked.
+ * - `tests`: the acceptance criteria of the specs, but for those of requirements that are "not now". Done: at least one active
+ *   test case checks it. Waiting: none does.
+ * - `feedback`: what came in the last seven days. Done: somebody sorted it already. Waiting: still new. `growing`: the open and
+ *   planned themes that it belongs to.
+ */
+export const ProjectStages = z.strictObject({
+  requirements: z.discriminatedUnion('state', [z.strictObject(StageCounts), ...NotCounted]),
+  designs: z.discriminatedUnion('state', [z.strictObject(StageCounts), ...NotCounted]),
+  work: z.discriminatedUnion('state', [z.strictObject({ ...StageCounts, inProgress: Count }), ...NotCounted]).nullable(),
+  tests: z.discriminatedUnion('state', [z.strictObject(StageCounts), ...NotCounted]).nullable(),
+  feedback: z.discriminatedUnion('state', [z.strictObject({ ...StageCounts, growing: Count }), ...NotCounted]).nullable(),
+})
+export type ProjectStages = z.infer<typeof ProjectStages>
+export type ProjectStage = keyof ProjectStages
+
+/** The numbers with a list of their own here. */
+export const PROJECT_STAGE_LISTS = ['requirements', 'designs', 'tests'] as const
+export type ProjectStageList = (typeof PROJECT_STAGE_LISTS)[number]
+/** Which rows: every one, those that are done, those that are not, or those with something open (flags, no longer matches). */
+export const PROJECT_STAGE_SHOWS = ['all', 'done', 'open', 'waiting'] as const
+export type ProjectStageShow = (typeof PROJECT_STAGE_SHOWS)[number]
+
+export const ProjectStageRow = z.strictObject({
+  ...HomeDocumentFields,
+  /** `tests`: the criterion, with its words now (null when the text changed this moment); null in the other lists. */
+  criterion: z.strictObject({ id: z.string().max(200), text: z.string().max(500).nullable() }).nullable(),
+  done: z.boolean(),
+  waiting: z.boolean(),
+})
+export type ProjectStageRow = z.infer<typeof ProjectStageRow>
+
+export const ProjectStageRows = z.strictObject({
+  /** How many rows each choice has. */
+  counts: z.strictObject({ all: Count, done: Count, open: Count, waiting: Count }),
+  items: z.array(ProjectStageRow).max(PROJECT_HOME_LIMITS.stageRows),
+  nextCursor: z.string().nullable(),
+})
+export type ProjectStageRows = z.infer<typeof ProjectStageRows>
+
 const list = <T extends z.ZodTypeAny>(item: T) => z.strictObject({ count: z.number().int().min(0), items: z.array(item).max(PROJECT_HOME_LIMITS.items) })
 
 export const ProjectHome = z.strictObject({
@@ -290,6 +352,8 @@ export const ProjectHome = z.strictObject({
   rules: z.strictObject({ features: z.number().int().min(0), counts: RuleCertaintyCounts }).nullable(),
   /** TRC-7: how many of the project's requirements have a source; null while there is none, or it is switched off. */
   sources: SourceCounts.nullable(),
+  /** SHL-2: the five numbers; only while `specs.new_screens` is on, so that a page loaded before them reads the answer. */
+  stages: ProjectStages.optional(),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']
@@ -301,6 +365,21 @@ export const SPECS_HOME_ROUTES = {
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/home',
     params: z.strictObject({ orgId: Id, projectId: Id }),
     response: ProjectHome,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** SHL-2: the rows that a number of the home counts. */
+  'specs.projects.stage': defineRoute({
+    id: 'specs.projects.stage',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/stages/:stage',
+    params: z.strictObject({ orgId: Id, projectId: Id, stage: z.enum(PROJECT_STAGE_LISTS) }),
+    query: z.strictObject({
+      show: z.enum(PROJECT_STAGE_SHOWS).default('all'),
+      limit: z.coerce.number().int().min(1).max(PROJECT_HOME_LIMITS.stageRows).default(50),
+      cursor: z.string().max(1000).optional(),
+    }),
+    response: ProjectStageRows,
     auth: 'session',
     scope: 'org',
   }),
