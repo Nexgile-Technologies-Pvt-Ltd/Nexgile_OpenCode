@@ -24,6 +24,9 @@ export const KIND_KEYS = {
   only_handbook: 'specs.oldSpecs.difference.kind.onlyHandbook',
 } as const satisfies Record<OldSpecDifferenceKind, string>
 
+/** What a handbook says, as running text: a file of pages breaks its lines in the middle of a sentence. */
+export const quoteWords = (quote: string): string => quote.replace(/(?<!\n[ \t]*)[ \t]*\n(?![ \t]*\n)[ \t]*/g, ' ')
+
 /** Beside a text. */
 export const KIND_CHIP_KEYS = {
   value: 'specs.oldSpecs.difference.chip.value',

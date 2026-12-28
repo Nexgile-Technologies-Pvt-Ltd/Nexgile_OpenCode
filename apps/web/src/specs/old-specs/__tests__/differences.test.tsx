@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { OLD_SPEC_DECISION_REFUSALS, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDifference, OldSpecFileDecision, OldSpecsOfRule, type OldSpecKindCounts } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { kinds } from '../../old-system/__tests__/fixtures'
-import { barsOf, bugNumber, countsOf, differencesProblem, mayChoose, nameOfDifference, placeOf, reasonFault } from '../differences-model'
+import { barsOf, bugNumber, countsOf, differencesProblem, mayChoose, nameOfDifference, placeOf, quoteWords, reasonFault } from '../differences-model'
 import { DifferenceRow, Said } from '../Differences'
 import { FileDecisionList } from '../FileDecisions'
 import { KindBars } from '../KindBars'
@@ -258,4 +258,9 @@ describe('at a rule and at a file', () => {
     expect(render(<FileDecisionList decisions={[]} at={at} />)).toBe('')
     expect(textOf(render(<FileDecisionList decisions={[1, 2, 3, 4, 5].map((n) => said(n))} at={at} />))).toContain('Show 2 more')
   })
+})
+
+test('what a file of pages says is running text, and its paragraphs stay', () => {
+  expect(quoteWords('It lies between 5,000 and\n250,000.')).toBe('It lies between 5,000 and 250,000.')
+  expect(quoteWords('One line  \n  goes on.\n\nAnother paragraph.\n \nA third.')).toBe('One line goes on.\n\nAnother paragraph.\n \nA third.')
 })

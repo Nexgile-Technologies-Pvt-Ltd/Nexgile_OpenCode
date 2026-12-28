@@ -8,7 +8,7 @@ import { formatNumber } from '../../format'
 import { ShellLink } from '../components/parts'
 import { knowledgeFilePath } from '../paths'
 import { codeHost } from '../sources/model'
-import { KIND_CHIP_KEYS, placeOf } from './differences-model'
+import { KIND_CHIP_KEYS, placeOf, quoteWords } from './differences-model'
 import { DocumentName, LINK, type Place } from './parts'
 
 const CARD = 'flex min-w-0 flex-col gap-1.5 rounded-lg border p-3 text-label-sm'
@@ -107,7 +107,7 @@ export function HandbookSide({ handbook, kind, at }: { /** Null: no old file spe
       {handbook?.hidden && <p className={WORDS}>{t('specs.oldSpecs.difference.hidden')}</p>}
       {handbook !== null && !handbook.hidden && (
         <>
-          <blockquote className={`${WORDS} whitespace-pre-wrap`} dir="auto" data-old-difference-quote="">{handbook.quote}</blockquote>
+          <blockquote className={`${WORDS} whitespace-pre-wrap`} dir="auto" data-old-difference-quote="">{quoteWords(handbook.quote)}</blockquote>
           <HandbookFiles files={handbook.files} at={at} />
           {handbook.silent !== null && <p className={`${WORDS} text-foreground/70`} data-old-difference-silent="">{t('specs.oldSpecs.difference.silent', { what: handbook.silent })}</p>}
         </>

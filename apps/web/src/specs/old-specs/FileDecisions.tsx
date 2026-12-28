@@ -7,7 +7,7 @@ import { ShellLink } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { testBugPath } from '../paths'
-import { bugNumber } from './differences-model'
+import { bugNumber, quoteWords } from './differences-model'
 import { DocumentName, type Place } from './parts'
 
 export function FileDecision({ decision: d, at }: { decision: OldSpecFileDecision; at: Place }) {
@@ -16,7 +16,7 @@ export function FileDecision({ decision: d, at }: { decision: OldSpecFileDecisio
   return (
     <li className="flex min-w-0 flex-col gap-1.5 px-4 py-3 text-label-sm wrap-anywhere" data-old-file-decision={d.outcome}>
       {d.headingPath.length > 0 && <p className="text-foreground/70" dir="auto">{d.headingPath.join(' › ')}</p>}
-      <blockquote className={`min-w-0 border-s-2 ps-3 whitespace-pre-wrap ${d.outcome === 'code' ? 'border-info' : 'border-accent-solid'}`} dir="auto">{d.quote}</blockquote>
+      <blockquote className={`min-w-0 border-s-2 ps-3 whitespace-pre-wrap ${d.outcome === 'code' ? 'border-info' : 'border-accent-solid'}`} dir="auto">{quoteWords(d.quote)}</blockquote>
       <p className="font-medium">{t(d.outcome === 'code' ? 'specs.oldSpecs.difference.file.old' : 'specs.oldSpecs.difference.file.right')}</p>
       {d.outcome === 'code' && d.today !== null && <p><span className="text-foreground/70">{t('specs.oldSpecs.difference.file.today')}</span> <span dir="auto" className="whitespace-pre-wrap">{d.today}</span></p>}
       {d.document && <p><DocumentName document={d.document} at={at} /></p>}
