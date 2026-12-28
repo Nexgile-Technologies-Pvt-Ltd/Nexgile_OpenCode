@@ -7,6 +7,7 @@ import { pdfFile } from '../../testing/index.ts'
 import { RULES } from '../../knowledge-bases/__tests__/world.ts'
 import type { GivenWebsite } from '../index.ts'
 import { createPageReader } from '../page-reader.ts'
+import { beginPages, holdReading, restReading, savePage, takeReading } from '../../store/index.ts'
 import { ADA, AREA, BASE, BRITTA, DAY, EDDIE, NILS, OLGA, SVEN, type SourcesWorld, sourcesWorld } from './world.ts'
 
 let open: SourcesWorld[] = []
@@ -18,6 +19,10 @@ const world = async (...options: Parameters<typeof sourcesWorld>): Promise<Sourc
   const w = await sourcesWorld(...options)
   open.push(w)
   return w
+}
+/** Until one transaction waits for the row of another one. */
+const isWaiting = async ({ sql }: SourcesWorld): Promise<void> => {
+  while ((await sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
 }
 const flat = (groups: Record<string, string[]>) => Object.values(groups).flat()
 
@@ -231,7 +236,7 @@ describe('which pages', () => {
     const { id: twin } = await w.add({ start: [`${w.origin}/guides/`], title: 'The guides alone' })
     await w.round()
     expect((await w.report(twin)).double!.every((line) => line.endsWith('of_others'))).toBe(true)
-    expect(await refused(w.add())).toEqual(['exists', expect.stringContaining('has the same first pages')])
+    expect(await refused(w.add())).toEqual(['source_exists', expect.stringContaining('has the same first pages')])
   }, 60_000)
 })
 
@@ -315,6 +320,56 @@ describe('when', () => {
       'base.source_added olga', 'base.source_read system', 'base.source_paused eddie', 'base.source_resumed eddie', 'base.source_changed olga',
     ])
   }, 60_000)
+
+  test('a person who pauses, changes or deletes a source, or deletes its base, waits for the page that is saved just now, and neither of them stops the other', async () => {
+    const w = await world(small())
+    const does: Array<[string, (id: string) => Promise<unknown>]> = [
+      ['pauses', (id) => w.sources.pause(AREA, EDDIE, BASE, id, true)],
+      ['takes other pages', (id) => w.sources.set(AREA, OLGA, BASE, id, { depth: 1 })],
+      ['takes a document out', () => w.bases.change(AREA, EDDIE, BASE, { remove: ['handbook.txt'] })],
+      ['deletes the source', (id) => w.sources.remove(AREA, OLGA, BASE, id, 'stay')],
+      ['deletes the base', () => w.bases.remove(AREA, OLGA, BASE)],
+    ]
+    await w.bases.change(AREA, EDDIE, BASE, { put: [{ key: 'handbook.txt', text: '# Handbook' }] })
+    for (const [name, act] of does) {
+      const first = `${w.origin}/?${name.length}`
+      const { id } = await w.add({ start: [first] })
+      const until = new Date(w.clock.now().getTime() + 60_000)
+      const { number } = (await w.t.store.inArea(AREA, (tx) => takeReading(tx, 'other', w.clock.now(), until)))!
+      const held = { source: id, number, holder: 'other' }
+      const [isHeld, isAsked] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+      const isSaved = w.t.store.inArea(AREA, async (tx) => {
+        await holdReading(tx, held, until)
+        isHeld.resolve()
+        await isAsked.promise
+        return savePage(tx, held, first, { said: 'page' }, { links: [{ address: `${w.origin}/new-${name.length}`, depth: 1 }], most: 10, until })
+      })
+      await isHeld.promise
+      const done = act(id)
+      await isWaiting(w)
+      isAsked.resolve()
+      await done
+      expect([name, await isSaved, await w.t.store.inArea(AREA, (tx) => holdReading(tx, held, until))]).toEqual([name, true, name === 'takes a document out'])
+      if (!name.startsWith('deletes')) await w.sources.remove(AREA, OLGA, BASE, id, 'stay')
+    }
+  })
+
+  test('a site that wants a pause just when a person has ended the reading: its pages stay as that one has left them', async () => {
+    const w = await world(small())
+    const { id } = await w.add()
+    const [until, first] = [new Date(w.clock.now().getTime() + 60_000), `${w.origin}/`]
+    const { number } = (await w.t.store.inArea(AREA, (tx) => takeReading(tx, 'other', w.clock.now(), until)))!
+    const held = { source: id, number, holder: 'other' }
+    await w.t.store.inArea(AREA, async (tx) => {
+      await beginPages(tx, id, number, { starts: [{ address: first, isKnown: false }], again: [] })
+      await savePage(tx, held, first, { said: 'broken', why: 'busy' }, { links: [], most: 10, until })
+    })
+    const page = () => w.sql`select asked, said from knowledge_source_pages where source_id = ${id}::uuid`
+    await w.t.store.inArea(AREA, (tx) => restReading(tx, { ...held, holder: 'one that has lost it' }, until, [first]))
+    expect(await page()).toEqual([{ asked: number, said: 'broken' }] as never)
+    await w.t.store.inArea(AREA, (tx) => restReading(tx, held, until, [first]))
+    expect(await page()).toEqual([{ asked: null, said: null }] as never)
+  })
 
   test('two people who press at once get one reading, a pause ends it, and Stop for the area lets it stand still', async () => {
     const w = await world(small())
@@ -490,7 +545,7 @@ describe('who may what', () => {
     const odd = await w.add({ start: [' Example.COM ', 'https://example.com', 'https://user:secret@example.com/a?utm_source=x#top'], title: '<b>„Hilfe“ 🧭 مساعدة</b>', take: [' /a/* ', '/a/*', ''], repeats: '0  *  * * *' })
     expect(odd).toMatchObject({ title: '<b>„Hilfe“ 🧭 مساعدة</b>', repeats: '0 * * * *', website: { start: ['https://example.com/', 'https://example.com/a'], take: ['/a/*'] } })
     for (let n = 1; n < 20; n++) await w.add({ start: [`https://${n}.example.com/`] })
-    expect((await refused(w.add({ start: ['https://last.example.com/'] })))[0]).toBe('too_many')
+    expect((await refused(w.add({ start: ['https://last.example.com/'] })))[0]).toBe('too_many_sources')
     expect(await w.sql`select count(*)::int as n from knowledge_sources`).toEqual([{ n: 20 }] as never)
     const record = JSON.stringify(await w.record())
     expect(record).not.toContain('Hilfe')
@@ -503,8 +558,8 @@ describe('who may what', () => {
     w.signIns.set('members', { below: `${w.origin}/members/`, headers: { authorization } })
     const start = [`${w.origin}/members/`]
     expect(await refused(w.add({ start, connection: 'members' }))).toEqual(['not_allowed', expect.stringContaining('Only an administrator')])
-    expect(await refused(w.sources.add(AREA, ADA, BASE, { start, connection: 'nobody' }))).toEqual(['bad_source', expect.stringContaining('There is no connection "nobody"')])
-    expect(await refused(w.sources.add(AREA, ADA, BASE, { start: [`${w.origin}/`], connection: 'members' }))).toEqual(['bad_source', expect.stringContaining('is for another site')])
+    expect(await refused(w.sources.add(AREA, ADA, BASE, { start, connection: 'nobody' }))).toEqual(['bad_sign_in', expect.stringContaining('There is no connection "nobody"')])
+    expect(await refused(w.sources.add(AREA, ADA, BASE, { start: [`${w.origin}/`], connection: 'members' }))).toEqual(['bad_sign_in', expect.stringContaining('is for another site')])
     const { id } = await w.sources.add(AREA, ADA, BASE, { start, take: ['/members/*', '/prices'], connection: 'members', title: 'Members' })
     await w.round()
     expect(await w.documents()).toEqual(['/members/', '/members/gold', '/prices'])

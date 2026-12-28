@@ -65054,7 +65054,7 @@
     "/api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pages": {
       "get": {
         "operationId": "knowledge_bases.source_pages",
-        "summary": "What became of each page with the last reading: new, changed, the same, gone, closed by the site, not to be read, and why. For whoever changes the documents of the base.",
+        "summary": "What became of each page with the last reading: new, changed, the same, gone, closed by the site, not to be read, and why. `group` is one of `new`, `changed`, `same`, `double`, `moved`, `missing`, `gone`, `closed`, `broken`, `unreadable`, `left_out`, or several with a comma between them. For whoever changes the documents of the base.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -65090,19 +65090,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": [
-                "new",
-                "changed",
-                "same",
-                "double",
-                "moved",
-                "missing",
-                "gone",
-                "closed",
-                "broken",
-                "unreadable",
-                "left_out"
-              ]
+              "maxLength": 200
             }
           },
           {

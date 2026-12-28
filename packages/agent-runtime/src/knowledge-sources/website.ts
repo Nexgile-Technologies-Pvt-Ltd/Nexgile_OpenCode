@@ -7,7 +7,7 @@ import type { Clock, JsonObject } from '../contracts/index.ts'
 import type { Files } from '../files/index.ts'
 import type { InsideRules } from '../http/index.ts'
 import {
-  beginPages, type FileGiver, type FoundLink, getBase, getSource, type HeldReading, keepReadFiles, type NextPage, nextPages, pagesBesideBase, type ReadingRow, restReading, type SavedPage, savePage, type SourceRow, type Store, StoreError, takePagesAgain,
+  beginPages, type FileGiver, type FoundLink, getBase, getSource, type HeldReading, holdReading, keepReadFiles, type NextPage, nextPages, pagesBesideBase, type ReadingRow, restReading, type SavedPage, savePage, type SourceRow, type Store, StoreError, takePagesAgain,
 } from '../store/index.ts'
 import { isTaken } from './addresses.ts'
 import { AT_ONCE } from './gates.ts'
@@ -139,7 +139,10 @@ class WebsiteReading {
       if (now - reading.begunAt.getTime() > LONGEST_READING_MS) throw new GivenUp('too_long', null)
       if (now - this.keptAt > KEEP_FILES_EVERY_MS) {
         this.keptAt = now
-        await this.inArea('sources.keep_files', (tx) => keepReadFiles(tx, source.id, new Date(now + KEEP_FILES_MS)))
+        await this.inArea('sources.keep_files', async (tx) => {
+          if (!(await holdReading(tx, this.work.held, this.work.until()))) throw new Taken()
+          await keepReadFiles(tx, source.id, new Date(now + KEEP_FILES_MS))
+        })
       }
       const pages = await this.inArea<NextPage[]>('sources.next', (tx) => nextPages(tx, source.id, reading.number, PAGES_AT_ONCE))
       if (pages.length === 0) return
@@ -152,8 +155,9 @@ class WebsiteReading {
   private async begin(start: readonly string[]): Promise<void> {
     const { source, work: { reading } } = this
     await this.inArea('sources.begin', async (tx) => {
+      const base = await getBase(tx, source.base, { holds: true })
+      if (!base || !(await holdReading(tx, this.work.held, this.work.until()))) throw new Taken()
       if ((await nextPages(tx, source.id, reading.number, 1)).length > 0) return
-      const base = (await getBase(tx, source.base))!
       const known = await pagesBesideBase(tx, base, source)
       // another program had it already, and only the end of it is missing
       if (known.some(({ asked }) => asked === reading.number)) return

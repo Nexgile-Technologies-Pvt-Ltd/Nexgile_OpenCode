@@ -1377,7 +1377,6 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   giveFilesToRun: { call: (tx, ids) => store.giveFilesToRun(tx, [{ id: FILE.ready, field: 'invoice' }], ids), answer: false },
   findCameFile: { call: (tx, ids) => store.findCameFile(tx, { runId: ids.runId, ...CAME }), answer: null },
   listFilesOfRuns: { call: (tx, ids) => store.listFilesOfRuns(tx, [ids.runId]), answer: [] },
-  findCameFile: { call: (tx, { runId }) => store.findCameFile(tx, { runId, connection: 'mail', field: 'invoice', name: 'invoice.pdf', digest: 'a'.repeat(64) }), answer: null },
   listFilesBehind: { call: (tx, ids) => store.listFilesBehind(tx, ids.runId), answer: [] },
   listGivenFilesOfCase: { call: (tx, ids) => store.listGivenFilesOfCase(tx, ids.caseId), answer: [] },
   dropFile: { call: (tx) => store.dropFile(tx, FILE.ready), answer: false },

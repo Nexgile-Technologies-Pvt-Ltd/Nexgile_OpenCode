@@ -103,9 +103,9 @@ export class KnowledgeSources {
     await store.inArea(areaId, async (tx) => {
       await baseFor(tx, asker, base, 'set', { holds: true })
       const others = await listSources(tx, base)
-      if (others.length >= MOST_SOURCES) throw new BaseRefused('too_many', `This knowledge base has ${MOST_SOURCES} sources, and there can be no more.`)
+      if (others.length >= MOST_SOURCES) throw new BaseRefused('too_many_sources', `This knowledge base has ${MOST_SOURCES} sources, and there can be no more.`)
       const twin = others.find(({ settings }) => JSON.stringify(websiteOf(settings).start) === JSON.stringify(website.start))
-      if (twin) throw new BaseRefused('exists', `The source "${twin.title}" of this knowledge base has the same first pages. Change that one.`)
+      if (twin) throw new BaseRefused('source_exists', `The source "${twin.title}" of this knowledge base has the same first pages. Change that one.`)
       const at = clock.now()
       const { timeZone } = (await getArea(tx))!
       const settings = website as unknown as JsonObject
@@ -255,7 +255,7 @@ export class KnowledgeSources {
       if (known.has(url.host)) continue
       const way = await wayTo(url, this.parts.insideOf(areaId))
       if (way.kind === 'open' || way.why === 'unknown') continue
-      throw wrong(way.why === 'never' ? `"${url.host}" leads to a place that the Runtime never asks.` : `"${url.host}" is in your own network. Whoever runs the installation allows that: connectionHosts: [${url.hostname}] of this area in the settings of the Runtime.`)
+      throw way.why === 'never' ? new BaseRefused('host_never', `"${url.host}" leads to a place that the Runtime never asks.`) : new BaseRefused('host_inside', `"${url.host}" is in your own network. Whoever runs the installation allows that: connectionHosts: [${url.hostname}] of this area in the settings of the Runtime.`)
     }
     const patterns = (list: readonly string[]) => [...new Set(list.map((one) => one.trim()).filter((one) => one !== ''))]
     const [taken, left] = [patterns(take), patterns(leave)]
@@ -270,8 +270,8 @@ export class KnowledgeSources {
       // what a connection may see is for whoever looks after the area, and its texts are for everybody who searches in the base
       if (!asker.roles.has('administrator')) throw new BaseRefused('not_allowed', 'Only an administrator lets a source sign in with a connection: whoever searches in the base reads what stands behind it.')
       const signIn = await this.parts.signInOf(areaId, connection)
-      if (signIn === null) throw wrong(`There is no connection "${connection}" that signs in with a header, a key or a name and a password.`)
-      if (!starts.some(({ href }) => signIn.isFor(href.endsWith('/') ? `${href}a` : href))) throw wrong(`The sign-in of the connection "${connection}" is for another site than these first pages.`)
+      if (signIn === null) throw new BaseRefused('bad_sign_in', `There is no connection "${connection}" that signs in with a header, a key or a name and a password.`)
+      if (!starts.some(({ href }) => signIn.isFor(href.endsWith('/') ? `${href}a` : href))) throw new BaseRefused('bad_sign_in', `The sign-in of the connection "${connection}" is for another site than these first pages.`)
     }
     return { start: all, take: taken, leave: left, depth, most, files, connection }
   }

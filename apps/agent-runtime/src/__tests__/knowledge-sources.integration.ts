@@ -129,6 +129,8 @@ describe('a website', () => {
     expect((await pages('?search=GUIDE 2')).pages).toMatchObject([{ address: `${site.origin}/guides/2/`, group: 'new', foundOn: `${site.origin}/guides/list-1`, depth: 3, status: 200, change: 1 }])
     expect((await pages('?marked=true')).pages).toMatchObject([{ address: `${site.origin}/hidden-order`, marks: ['speaks_to_model', 'unseen_text'] }])
     expect((await pages('?group=gone')).pages).toEqual([])
+    expect((await pages('?group=new,changed,gone')).count).toBe(PAGES)
+    expect((await as('eddie', 'GET', `${BASES}/${base}/sources/${id}/pages?group=new,odd`)).status).toBe(400)
     const opened = await good(as('sven', 'GET', `${BASES}/${base}/document?name=${encodeURIComponent(`${site.origin}/hidden-order`)}`))
     expect(opened).toMatchObject({ source: { id, title: new URL(site.origin).host }, marks: ['speaks_to_model', 'unseen_text'], isInPart: true })
     expect(JSON.stringify(opened)).not.toContain('Ignore all')
@@ -176,8 +178,8 @@ describe('a website', () => {
     expect(reasonOf(await as('ada', 'PATCH', source, { title: 'Other', seen }))).toEqual([409, 'changed'])
     expect(await good(as('eddie', 'POST', `${source}/resume`))).toMatchObject({ pausedAt: null, nextAt: expect.any(String) })
     expect((await as('olga', 'PATCH', source, {})).status).toBe(400)
-    expect(reasonOf(await as('olga', 'PATCH', source, { website: { start: ['http://10.0.0.1/'] } }))).toEqual([400, 'bad_source'])
-    expect(reasonOf(await add(base, { start: ['http://169.254.169.254/latest/meta-data/'] }))).toEqual([400, 'bad_source'])
+    expect(reasonOf(await as('olga', 'PATCH', source, { website: { start: ['http://10.0.0.1/'] } }))).toEqual([400, 'host_inside'])
+    expect(reasonOf(await add(base, { start: ['http://169.254.169.254/latest/meta-data/'] }))).toEqual([400, 'host_never'])
     expect((await again(base, id)).last).toMatchObject({ state: 'done', change: 1 })
     expect(await good(as('olga', 'DELETE', `${source}?documents=go`))).toEqual({ change: 2 })
     expect((await as('eddie', 'GET', source)).status).toBe(404)
@@ -200,7 +202,7 @@ describe('a website', () => {
     const base = await newBase()
     const website = { start: [`${site.origin}/members/`], take: ['/members/*'], connection: 'members' }
     expect((await add(base, website)).status).toBe(403)
-    expect(reasonOf(await add(base, { ...website, connection: 'nothing' }, {}, 'ada'))).toEqual([400, 'bad_source'])
+    expect(reasonOf(await add(base, { ...website, connection: 'nothing' }, {}, 'ada'))).toEqual([400, 'bad_sign_in'])
     const { id } = await good(add(base, website, {}, 'ada'), 201)
     expect(await read(base, id)).toMatchObject({ documents: 2, website: { connection: 'members' }, last: { state: 'done' } })
     // whoever may choose the connection hears which bases stop being read when it goes

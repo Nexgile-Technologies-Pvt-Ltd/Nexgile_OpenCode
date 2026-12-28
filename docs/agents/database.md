@@ -333,6 +333,8 @@ Who puts what went wrong into groups holds the groups first, by their names in s
 
 Who changes more than one approved page holds all pages of the area first, by their titles (`listApprovedPages` with `holds`). Such a transaction takes none of the rows above.
 
+Who changes a knowledge base holds the base first, then the website that it reads (`getSource` with `holds`), then the open reading of it, and then the pages and their files. Whoever saves a page has only the reading, so the website is held with `for no key update`: PostgreSQL asks for its key with each new page.
+
 On 25 December 2026 we compared this with what the program does: PostgreSQL wrote down all statements of the integration tests, and a script took from them which rows each kind of transaction holds, one after the other.
 
 ## For developers

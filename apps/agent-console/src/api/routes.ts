@@ -8046,7 +8046,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** What became of each page with the last reading: new, changed, the same, gone, closed by the site, not to be read, and why. For whoever changes the documents of the base. */
+  /** What became of each page with the last reading: new, changed, the same, gone, closed by the site, not to be read, and why. `group` is one of `new`, `changed`, `same`, `double`, `moved`, `missing`, `gone`, `closed`, `broken`, `unreadable`, `left_out`, or several with a comma between them. For whoever changes the documents of the base. */
   'knowledge_bases.source_pages': {
     params: {
       area: string
@@ -8054,7 +8054,7 @@ export interface ApiRoutes {
       source: string
     }
     query: {
-      group?: "new" | "changed" | "same" | "double" | "moved" | "missing" | "gone" | "closed" | "broken" | "unreadable" | "left_out"
+      group?: string
       search?: string
       marked?: "true" | "false"
       after?: string

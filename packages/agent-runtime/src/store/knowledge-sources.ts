@@ -59,9 +59,12 @@ export async function addSource(tx: AreaTx, source: NewSource, at: Date): Promis
       ${source.madeBy.kind}, ${source.madeBy.id}, ${at}, ${at})`
 }
 
-/** `holds`: it stays as it is until the transaction ends. */
+/**
+ * `holds`: it stays as it is until the transaction ends. Everybody holds the base first, then the source, then its open reading, and then its pages and files. Whoever saves a page has
+ * only the reading, and PostgreSQL asks for the key of the source with each new page: `for update` would let that one wait while it waits for the reading itself.
+ */
 export async function getSource(tx: AreaTx, id: string, { holds = false }: { holds?: boolean } = {}): Promise<SourceRow | null> {
-  const row = one(await sqlOf(tx)<RawSource>`select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.id::text = ${id} ${holds ? partOf(tx)`for update` : partOf(tx)``}`)
+  const row = one(await sqlOf(tx)<RawSource>`select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.id::text = ${id} ${holds ? partOf(tx)`for no key update` : partOf(tx)``}`)
   return row && toSource(row)
 }
 
@@ -92,6 +95,8 @@ export async function pauseSource(tx: AreaTx, id: string, by: string | null, nex
 
 /** With its readings and its report. Its documents stay, unless a change takes them out. */
 export async function deleteSource(tx: AreaTx, id: string): Promise<void> {
+  // whoever saves a page has this row first, and its new pages need the source
+  await sqlOf(tx)`select 1 from knowledge_readings where area_id = ${tx.area} and source_id = ${id}::uuid and state = 'open' for update`
   await dropReadFiles(tx, id)
   await sqlOf(tx)`delete from knowledge_sources where area_id = ${tx.area} and id = ${id}::uuid`
 }
@@ -104,12 +109,12 @@ export async function setNextReading(tx: AreaTx, id: string, { nextAt, timeZone 
 /** The sources whose time has come, each of them held until the transaction ends. One that another program begins now is not among them. */
 export async function takeDueSources(tx: AreaTx, now: Date, limit = 20): Promise<SourceRow[]> {
   return all(await sqlOf(tx)<RawSource>`
-    select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.next_at <= ${now} order by s.next_at limit ${limit} for update skip locked`).map(toSource)
+    select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.next_at <= ${now} order by s.next_at limit ${limit} for no key update skip locked`).map(toSource)
 }
 
 /** Those that repeat, with the time zone in which their next time was reckoned. */
 export async function listOtherTimeZones(tx: AreaTx, timeZone: string): Promise<SourceRow[]> {
-  return all(await sqlOf(tx)<RawSource>`select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.next_at is not null and s.time_zone <> ${timeZone} for update skip locked`).map(toSource)
+  return all(await sqlOf(tx)<RawSource>`select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.next_at is not null and s.time_zone <> ${timeZone} for no key update skip locked`).map(toSource)
 }
 
 /** Its owner hears of its failures in the emails with this number. */
@@ -265,8 +270,8 @@ export async function letGoReadings(tx: AreaTx, holder: string, one: Pick<HeldRe
 /** The site is left alone until then, and these pages are asked for once more: nobody knows whether they are gone, or only the line. */
 export async function restReading(tx: AreaTx, { source, number, holder }: HeldReading, until: Date, again: readonly string[]): Promise<void> {
   const sql = sqlOf(tx)
-  await sql`update knowledge_source_pages set asked = null, said = null where area_id = ${tx.area} and source_id = ${source}::uuid and asked = ${number} and address = any(${words(tx, again)})`
-  await sql`update knowledge_readings set held_by = null, held_until = ${until}, rests = rests + 1 where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${number} and held_by = ${holder} and state = 'open'`
+  const rests = await sql`update knowledge_readings set held_by = null, held_until = ${until}, rests = rests + 1 where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${number} and held_by = ${holder} and state = 'open' returning number`
+  if (rests.length > 0) await sql`update knowledge_source_pages set asked = null, said = null where area_id = ${tx.area} and source_id = ${source}::uuid and asked = ${number} and address = any(${words(tx, again)})`
 }
 
 export interface EndOfReading {
@@ -534,8 +539,14 @@ export async function countPages(tx: AreaTx, source: string, filter: PageFilter 
   return { groups: Object.fromEntries(rows.map(({ group, count }) => [group, count])), marked: rows.reduce((sum, { marked }) => sum + marked, 0) }
 }
 
+/** Whoever saves a page changes the rows of those to which it leads too, in the order of its links. So everybody else who changes pages has the open readings first. */
+const holdOpenReadings = (tx: AreaTx, base: string): Promise<unknown> => sqlOf(tx)`
+  select 1 from knowledge_readings r where r.area_id = ${tx.area} and r.state = 'open' and r.source_id = any(array(select s.id from knowledge_sources s where s.area_id = ${tx.area} and s.base_id = ${base}))
+  order by r.source_id for update`
+
 /** A person has taken out these documents with this change, and none of them comes back by itself. */
 export async function leaveRemovedOut(tx: AreaTx, base: string, change: number, by: string, at: Date): Promise<void> {
+  await holdOpenReadings(tx, base)
   await sqlOf(tx)`
     update knowledge_source_pages p set left_out_by = ${by}, left_out_at = ${at}, result = 'left_out', result_why = 'person', change = ${change}
     from knowledge_items i, knowledge_sources s
@@ -545,6 +556,7 @@ export async function leaveRemovedOut(tx: AreaTx, base: string, change: number, 
 
 /** Nothing names what stood on this page any more, and it does not come back. */
 export async function erasePage(tx: AreaTx, base: string, address: string, by: string, at: Date): Promise<void> {
+  await holdOpenReadings(tx, base)
   await sqlOf(tx)`
     update knowledge_source_pages p set left_out_by = ${by}, left_out_at = ${at}, result = 'left_out', result_why = 'person', title = null, about = null, marks = '{}', is_known = false
     from knowledge_sources s where s.area_id = ${tx.area} and s.base_id = ${base} and p.area_id = ${tx.area} and p.source_id = s.id and p.address = ${address}`

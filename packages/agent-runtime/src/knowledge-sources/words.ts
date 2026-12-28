@@ -35,6 +35,8 @@ const OF_PAGE: Record<SiteWhy | OwnWhy, string> = {
   leads_out: 'It leads to a page that is not read.',
   next_time: 'Somebody has changed the knowledge base while it was read. It comes with the next reading.',
 }
+/** The words that a program may meet in a report, beside those of a file that cannot be read. */
+export const PAGE_WHYS: readonly string[] = Object.keys(OF_PAGE)
 /** Null: there is nothing to say. */
 export const whyOfPage = (why: string | null): string | null => (why === null ? null : Object.hasOwn(OF_PAGE, why) ? OF_PAGE[why as keyof typeof OF_PAGE] : whyNotRead(why))
 
@@ -48,6 +50,7 @@ const OF_READING: Record<WhyEnded, string> = {
   changed: 'Somebody has changed the settings of the source.',
   paused: 'Somebody has paused the source.',
 }
+export const READING_WHYS: readonly string[] = Object.keys(OF_READING)
 export function whyOfReading({ why, aboutWhy }: { why: string | null; aboutWhy: string | null }): string | null {
   if (why === null) return null
   const said = Object.hasOwn(OF_READING, why) ? OF_READING[why as WhyEnded] : 'It could not be read to its end.'

@@ -256,10 +256,11 @@ export const knowledgeSourceRoutes = [
     path: `${SOURCE}/pages`,
     who,
     feature,
-    summary: 'What became of each page with the last reading: new, changed, the same, gone, closed by the site, not to be read, and why. For whoever changes the documents of the base.',
+    summary: 'What became of each page with the last reading: new, changed, the same, gone, closed by the site, not to be read, and why. `group` is one of `new`, `changed`, `same`, `double`, `moved`, `missing`, `gone`, `closed`, `broken`, `unreadable`, `left_out`, or several with a comma between them. For whoever changes the documents of the base.',
     params: SourcePath,
     query: z.object({
-      group: z.enum(PAGE_GROUPS).optional(),
+      /** One of them, or several with a comma between them: `new,changed,gone`. */
+      group: z.string().max(200).transform((text) => text.split(',').map((one) => one.trim())).pipe(z.array(z.enum(PAGE_GROUPS))).optional(),
       /** A part of the address or of the title. */
       search: Search.transform((text) => text.normalize('NFC')).optional(),
       /** Only pages with what looks like an order to a model. */
@@ -271,7 +272,7 @@ export const knowledgeSourceRoutes = [
     answer: z.object({ /** Of the whole report. */ groups: Counts, marked: z.int(), /** So many fit, on this page and on all others. */ count: z.int(), pages: z.array(ReportedPage), next: z.string().nullable() }),
     async handle(ctx) {
       const { group, search, marked, after, limit: most } = ctx.query
-      const { pages, ...found } = await asked(ctx.runtime.sourcesOfBases.report(...ofSource(ctx), { groups: group === undefined ? null : [group], words: search ?? null, isMarked: marked ?? false, after: after ?? null, limit: most }))
+      const { pages, ...found } = await asked(ctx.runtime.sourcesOfBases.report(...ofSource(ctx), { groups: group ?? null, words: search ?? null, isMarked: marked ?? false, after: after ?? null, limit: most }))
       const maker = await makersIn(ctx.runtime, ctx.area, pages.map(({ leftOutBy }) => person(leftOutBy)))
       return {
         ...found, next: pages.length < most ? null : pages.at(-1)!.address,
