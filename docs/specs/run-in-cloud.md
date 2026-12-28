@@ -254,7 +254,8 @@ An example of `.nexgile/start.json`:
   nothing of its case.
 - **Test accounts** are those of the environment of the kind `local` in [`.nexgile/browser.json`](test-accounts-file.md). A password `seed` or `generate` is made anew
   each time; the application gets it as a variable, the agent types it by its name. No password is in a text, a picture or a video.
-  A start command that sets such a password itself (`LOCAL_LEA_PASSWORD=seed npm start`) runs without it, and is written down without it.
+  A start command that sets such a password itself (`LOCAL_LEA_PASSWORD=seed npm start`, also `"${SHOP_PASSWORD:-seed}"` or `$(cat key)`) runs
+  without it, and is written down without it.
 - **Addresses outside the workspace are refused**, for the browser of this agent. Those under `sites` are open once they are in the branch the work
   started from: a run cannot open an address for itself. Hosts of an environment of the kind `production` are always refused.
 - It uses made-up data only. When the application needs a database, start it in `setup` or `start`. The application itself reaches what the

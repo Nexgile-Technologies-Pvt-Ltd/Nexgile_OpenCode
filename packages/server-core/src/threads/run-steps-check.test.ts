@@ -393,6 +393,20 @@ describe('a second agent checks (CWK-3)', () => {
       expect(states()).toMatchObject({ build: 'running', check: 'waits', tests: 'waits', try: 'waits', pull_request: 'waits' })
     })
 
+    it('tried once more while the pull request is written: that waits, and goes on after it', async () => {
+      chats.checker = () => says()
+      await both()
+      await agent.report('build')
+      await tested()
+      await steps().tryBegins(thread().id, 'agent')
+      await steps().tried(thread().id, held(await treeNow()))
+      expect(states()).toMatchObject({ try: 'done', pull_request: 'running' })
+      expect(await steps().tryBegins(thread().id, 'agent')).toBeUndefined()
+      expect(states()).toMatchObject({ try: 'running', pull_request: 'waits' })
+      await steps().tried(thread().id, held(await treeNow()))
+      expect(states()).toMatchObject({ try: 'done', pull_request: 'running' })
+    })
+
     it('what does not hold is repaired, and what repaired it is checked again; what the application wrote itself is not', async () => {
       chats.checker = () => says()
       await both()

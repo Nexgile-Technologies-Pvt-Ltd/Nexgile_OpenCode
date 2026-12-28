@@ -128,6 +128,20 @@ describe('time and cost', () => {
     expect(r.steps.filter(s => s.state === 'running')).toHaveLength(1)
   })
 
+  test('a step that is begun again while a later one is at work: the later one waits for its turn, and keeps the time it took', () => {
+    const r = first()
+    for (const [i, step] of (['plan', 'build', 'tests'] as const).entries()) endRunStep(r, step, { state: 'done' }, at(i))
+    beginRunStep(r, 'pull_request', at(10))
+    beginRunStep(r, 'tests', at(20))
+    expect(states(r)).toMatchObject({ tests: 'running', pull_request: 'waits' })
+    expect(runStepOf(r, 'pull_request')).toMatchObject({ ms: 10_000 })
+    expect(runStepOf(r, 'pull_request')!.endedAt).toBeUndefined()
+    endRunStep(r, 'tests', { state: 'done' }, at(30))
+    beginRunStep(r, 'pull_request', at(30))
+    endRunStep(r, 'pull_request', { state: 'done' }, at(35))
+    expect(runStepOf(r, 'pull_request')).toMatchObject({ state: 'done', ms: 15_000 })
+  })
+
   test('what is spent goes to the step at work, else to the one that ended last; together it is what the thread spent', () => {
     const r = first()
     expect(spendOnRunStep(r, 0.3)).toBe(true)

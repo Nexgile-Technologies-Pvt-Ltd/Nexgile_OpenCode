@@ -184,19 +184,61 @@ export function findStart(sources: StartSources): FoundStart {
   return { ok: false, error: `nobody has said how it starts: the workstream has no run command, and the repository has no ${START_FILE}` }
 }
 
-/** What a shell reads as the value in `NAME=value`: bare signs and quoted parts, none of which is worked out when it runs. */
-const SHELL_VALUE = /(?:'[^']*'|"(?:[^"\\`$]|\\.)*"|\\.|[^\s;&|()<>'"`$\\])*(?=[\s;&|()]|$)/.source
+/** What closes the quote or the bracket that opens at `at`, and where its inside begins; undefined where none opens. */
+function opensAt(text: string, at: number, quoted: boolean): { inside: number; close: string } | undefined {
+  const two = text.slice(at, at + 2)
+  if (two === '$(') return { inside: at + 2, close: ')' }
+  if (two === '${') return { inside: at + 2, close: '}' }
+  const one = text.charAt(at)
+  return one === '`' || (!quoted && (one === '"' || one === "'")) ? { inside: at + 1, close: one } : undefined
+}
+
+/** Where the quote or the bracket ends whose inside begins at `at`; undefined when it never does. */
+function endOf(text: string, at: number, close: string): number | undefined {
+  let i = at
+  while (i < text.length) {
+    const sign = text.charAt(i)
+    if (sign === close) return i + 1
+    const nested = close === "'" ? undefined : opensAt(text, i, close === '"')
+    const after = nested ? endOf(text, nested.inside, nested.close) : i + (sign === '\\' && close !== "'" ? 2 : 1)
+    if (after === undefined) return undefined
+    i = after
+  }
+  return undefined
+}
+
+/** Where the word of a shell ends that begins at `at`. A quote that nothing closes belongs to what is around the word. */
+function endOfWord(text: string, at: number): number | undefined {
+  let i = at
+  while (i < text.length && !/[\s;&|()<>]/.test(text.charAt(i))) {
+    const sign = text.charAt(i)
+    const nested = opensAt(text, i, false)
+    const after = nested ? endOf(text, nested.inside, nested.close) : i + (sign === '\\' ? 2 : 1)
+    if (after === undefined) return i > at && (sign === '"' || sign === "'") ? i : undefined
+    i = after
+  }
+  return Math.min(i, text.length)
+}
 
 /**
  * `command` with no value of its own for the variables `names`: the passwords that the app makes up for the test accounts at each try. A
- * builder read `"password": "seed"` in `.nexgile/browser.json` as the word to type, started the shop with `LOCAL_LEA_PASSWORD=seed` and
- * wrote that into the start file: no later tester could sign in (#1954). The variable stands for itself, which fits wherever a shell takes one.
+ * builder read `"password": "seed"` in `.nexgile/browser.json` as the word to type, started the shop with `LOCAL_LEA_PASSWORD=seed`,
+ * another with `"${E2E_LEA_PASSWORD:-seed}"`, and wrote that into the start file: no tester could sign in (#1954). The variable stands for
+ * itself, which fits wherever a shell takes one. A value that takes the variable's own stays.
  */
 export function withoutValuesOf(command: string, names: readonly string[]): string {
   let out = command
   for (const name of names) {
     const itself = `${name}="$${name}"`
-    out = out.replace(new RegExp(`(^|[\\s;&|(])${name}=${SHELL_VALUE}`, 'g'), (_all, before: string) => `${before}${itself}`)
+    const own = new RegExp(`\\$\\{?${name}\\b`)
+    const given = new RegExp(`(?<=^|[\\s;&|(])${name}=`, 'g')
+    for (let found = given.exec(out); found; found = given.exec(out)) {
+      const from = given.lastIndex
+      const end = endOfWord(out, from)
+      if (end === undefined || own.test(out.slice(from, end))) continue
+      out = `${out.slice(0, found.index)}${itself}${out.slice(end)}`
+      given.lastIndex = found.index + itself.length
+    }
     // In front of the first program it says nothing
     if (out.startsWith(`${itself} `)) out = out.slice(itself.length).trimStart()
   }
@@ -518,7 +560,7 @@ function linesTable(lines: readonly TryLine[], textChars: number, { link, hasVid
   const testsOf = (names: readonly string[]) => (names.length === 0 ? 'none' : [...names.slice(0, NAMED_TESTS), ...(names.length > NAMED_TESTS ? [`${names.length - NAMED_TESTS} more`] : [])].map(plainForMarkdown).join(', '))
   const timeOf = (second: number | undefined) => (second === undefined ? '' : isLinked && link ? `[${filmTime(second)}](${link}&at=${second})` : filmTime(second))
   const row = (cells: readonly string[]) => `| ${cells.join(' | ')} |`
-  const head = ['"Done when"', 'Result', ...(tests ? ['Test'] : []), ...(hasVideo ? ['In the video'] : [])]
+  const head = ['"Done when"', 'Result', ...(tests ? ['Test case'] : []), ...(hasVideo ? ['In the video'] : [])]
   return [
     row(head),
     `|${head.map(() => ' --- |').join('')}`,

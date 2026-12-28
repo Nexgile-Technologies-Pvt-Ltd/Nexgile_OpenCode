@@ -587,7 +587,7 @@ export class RunStepsKeeper {
         if (plan) record.plan = plan
         // Said again after its end: the words are new, and the time it took is not
         endRunStep(record, step, { ...verdict, summary }, at)
-        if (check) beginCheck(record, at)
+        if (check) beginRunStep(record, 'check', at)
         else {
           // Nobody reads it again: there is nothing new to read, or it was read as often as it may be
           const waiting = step === 'build' ? runStepOf(record, 'check') : undefined
@@ -636,7 +636,7 @@ export class RunStepsKeeper {
       if (REPORTED_RUN_STEPS.some(step => { const row = runStepOf(thread.runSteps!, step); return row && isOpen(row) })) return false
       if (!this.checkDue(thread, await this.facts(thread))) return false
       const at = this.host.now().toISOString()
-      this.host.change(threadId, record => { beginCheck(record, at); return true })
+      this.host.change(threadId, record => { beginRunStep(record, 'check', at); return true })
       return true
     }) ?? false
   }
@@ -656,7 +656,7 @@ export class RunStepsKeeper {
         for (const row of record.steps) {
           if ((row.step === 'plan' || row.step === 'build' || row.step === 'tests') && isOpen(row)) endRunStep(record, row.step, judgeRunStep(row.step, facts), at)
         }
-        beginCheck(record, at)
+        beginRunStep(record, 'check', at)
         return true
       })
       return true
@@ -907,13 +907,6 @@ export class RunStepsKeeper {
 }
 
 const isOpen = (row: RunStep): boolean => row.state === 'waits' || row.state === 'running'
-
-/** The second agent begins to read. What comes after it (the pull request may be there already) waits, and goes on where it was. */
-function beginCheck(record: ThreadRunSteps, at: string): void {
-  const after = record.steps.slice(record.steps.findIndex(row => row.step === 'check') + 1)
-  for (const row of after) if (row.state === 'running') waitAgain(record, row.step, at)
-  beginRunStep(record, 'check', at)
-}
 
 /** `step` is over: the next one that waits is at work, unless another is. Returns the one at work. */
 function goOn(record: ThreadRunSteps, step: RunStep['step'], at: string): string | undefined {
