@@ -115,6 +115,7 @@ import { loadSessionModes } from '../modes/custom-modes-store.ts';
 import { modeHasGroup, type ModeConfig } from '../modes/types.ts';
 import { browserCheckFor } from '../modes/prompts/browser-check.ts';
 import { ScreenCheckRecorder } from './screen-recheck.ts';
+import { TRY_OUT_MODE_SLUG } from '../threads/try-out.ts';
 import { currentSessionBrowserContext, type SessionBrowserContext } from '../modes/session-prompt.ts';
 import { getLlmConnection } from '../config/storage.ts';
 import { catalogModelSupportsImages, modelSupportsImages } from '../config/llm-connections.ts';
@@ -511,6 +512,7 @@ export abstract class BaseAgent implements AgentBackend {
     // PrerequisiteManager: blocks source tool calls until guide.md is read
     this.prerequisiteManager = new PrerequisiteManager({
       workspaceRootPath: config.workspace.rootPath,
+      browserGuideInInstructions: () => this._modeSlug === TRY_OUT_MODE_SLUG,
       onDebug: (msg) => this.debug(msg),
     });
 

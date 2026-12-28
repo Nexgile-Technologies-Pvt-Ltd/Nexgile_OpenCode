@@ -36,6 +36,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { askedBy, gate, lastToolCallName, startThreadsWithoutAsking, threadCard } from '../support/scripted.ts'
 import { createReadyWorkspace, deleteWorkspaces, type ModelEndpoint } from '../support/workspace.ts'
 import { addProjectMember, clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { firstUserText, projectWith, stepOf } from './support/run-thread.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 test.use({ video: 'on' })
@@ -49,34 +50,6 @@ const dialog = (page: Page) => page.locator('dialog[data-settings-dialog="run-in
 const panel = (page: Page) => page.locator('[data-cloud-run]')
 const panelStatus = (page: Page) => panel(page).locator('[data-run-status-text]')
 const itemStatus = (page: Page) => page.locator('[data-item-field="status"]')
-
-/** How many tool results the thread got since its last user message (the scripted thread's step). */
-function stepOf(body: unknown): number {
-  const messages = (body as { messages?: Array<{ role?: string }> })?.messages ?? []
-  let count = 0
-  for (let i = messages.length - 1; i >= 0 && messages[i]?.role !== 'user'; i--) if (messages[i]?.role === 'tool') count++
-  return count
-}
-
-/** The text of the request's first user message (a string, or the text parts of a list). */
-function firstUserText(body: unknown): string {
-  const first = (body as { messages?: Array<{ role: string; content: unknown }> }).messages?.find(m => m.role === 'user')
-  if (typeof first?.content === 'string') return first.content
-  if (Array.isArray(first?.content)) return (first.content as Array<{ text?: string }>).map(p => p.text ?? '').join('\n')
-  return ''
-}
-
-/** A spec project `RIC` with the workspace's repository connected, and its items (Ready). */
-async function projectWith(client: PlatformClient, org: TestOrg, repositoryId: string, items: Array<{ title: string; purpose: string; acceptance: string[] }>) {
-  const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Run in cloud', key: KEY, visibility: 'private' } })
-  await client.call('specs.repositories.connect', { params: { orgId: org.id, projectId: project.id }, body: { gitRepositoryId: repositoryId } })
-  const made: Array<{ key: string; id: string }> = []
-  for (const it of items) {
-    const item = await client.call('specs.workItems.create', { params: { orgId: org.id, projectId: project.id }, body: { title: it.title, status: 'ready', description: { purpose: it.purpose, acceptance: it.acceptance } } })
-    made.push({ key: item.key, id: item.id })
-  }
-  return { projectId: project.id, items: made }
-}
 
 const itemOf = (client: PlatformClient, org: TestOrg, key: string): Promise<WorkItemDetail> => client.call('specs.workItems.get', { params: { orgId: org.id, key }, query: {} })
 
@@ -170,7 +143,7 @@ async function setUp(page: Page, org: TestOrg, fakeGithub: FakeGithubHelpers, mo
   await startThreadsWithoutAsking(page, route)
   const repo = installed.repositories[0]!
   const client = platformClient(page.request)
-  const { items: made } = await projectWith(client, org, repo.id, items)
+  const { items: made } = await projectWith(client, org, repo.id, KEY, items)
   return { workspace, repo, client, items: made, route }
 }
 
@@ -346,7 +319,7 @@ test('the six steps of a run on the new screens: live in the item and on its pag
     await startThreadsWithoutAsking(page, route)
     const repo = installed.repositories[0]!
     const client = clientOf(team)
-    const { projectId } = await projectWith(client, org, repo.id, [{ title: 'Keep the basket for sixty days', purpose: 'A customer finds the basket again.', acceptance: ['The basket is there after 59 days'] }])
+    const { projectId } = await projectWith(client, org, repo.id, KEY, [{ title: 'Keep the basket for sixty days', purpose: 'A customer finds the basket again.', acceptance: ['The basket is there after 59 days'] }])
     await addProjectMember(team, projectId, VICTOR, 'viewer')
     await setNewScreens(team, true)
     const address = specsPaths.item(org.slug, KEY, `${KEY}-1`)

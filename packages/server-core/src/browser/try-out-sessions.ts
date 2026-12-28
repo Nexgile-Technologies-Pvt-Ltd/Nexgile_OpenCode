@@ -55,12 +55,12 @@ export function tryOutBrowsingOf(sessionId: string | null | undefined): TryOutBr
 
 type Refused = Exclude<SitePolicyDecision, { allowed: true }>
 
-function decide(kept: Kept, url: URL, anyPath: boolean): Refused | null {
+function decide(kept: Kept, url: URL, connection: boolean): Refused | null {
   if (isLoopbackUrl(url.href)) return null
-  const matches = (pattern: SitePattern) => siteMatchesPattern(url, anyPath ? { ...pattern, path: null } : pattern)
+  const matches = (pattern: SitePattern) => siteMatchesPattern(url, connection ? { ...pattern, path: null } : pattern)
   const host = url.hostname.toLowerCase()
   const refuse = (message: string, rule?: string): Refused => {
-    kept.browsing.refused?.(host)
+    if (!connection || !BROWSERS_OWN.test(host)) kept.browsing.refused?.(host)
     return { allowed: false, reason: rule ? 'blocked' : 'not-allowed', ...(rule ? { rule } : {}), host, message }
   }
   const production = kept.production.find(matches)
@@ -82,7 +82,13 @@ export function tryOutRefusal(sessionId: string | null | undefined, address: str
   return url.protocol === 'http:' || url.protocol === 'https:' ? decide(kept, url, false) : null
 }
 
-/** Whether a connection of the session to `host` may go out: the same rules, without the path, which a connection does not say. */
+/** Hosts that Chromium itself calls, for filling in forms and its own updates. A page that asks for one of them is told by {@link tryOutRefusal}. */
+const BROWSERS_OWN = /^(?:www\.google\.com|accounts\.google\.com|clients\d*\.google\.com|(?:[\w-]+\.)+googleapis\.com|(?:[\w-]+\.)*gvt[12]\.com)$/
+
+/**
+ * Whether a connection of the session to `host` may go out: the same rules, without the path, which a connection does not say. What the
+ * browser wants for itself is refused too, but not told: the application did not ask for it.
+ */
 export function tryOutMayReach(sessionId: string | null | undefined, host: string, port: number): boolean {
   const kept = sessionId ? sessions.get(sessionId) : undefined
   if (!kept) return true

@@ -82,6 +82,17 @@ describe('PrerequisiteManager', () => {
     expect(manager.checkPrerequisites('browser_tool').allowed).toBe(true);
   });
 
+  it('asks for no browser guide while the instructions of the chat hold one: that mode reads no files (CWK-4)', () => {
+    mockExistsPaths.add(browserDocPath());
+    mockExistsPaths.add(guidePath('linear'));
+    let told = true;
+    const inMode = new PrerequisiteManager({ workspaceRootPath: WORKSPACE_ROOT, browserGuideInInstructions: () => told });
+    for (const name of ['browser_tool', 'mcp__session__browser_tool']) expect(inMode.checkPrerequisites(name)).toEqual({ allowed: true });
+    expect(inMode.checkPrerequisites('mcp__linear__createIssue').allowed).toBe(false);
+    told = false;
+    expect(inMode.checkPrerequisites('browser_tool').blockReason).toContain('browser-tools.md');
+  });
+
   // ============================================================
   // Rule Matching
   // ============================================================
