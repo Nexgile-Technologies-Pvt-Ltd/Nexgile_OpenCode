@@ -88,6 +88,14 @@ export default function KnowledgeScreen({ projectKey, fileId = null, drawingId, 
 const START: KnowledgeAddress = { is: 'start' }
 const NO_FILES: readonly KnowledgeFile[] = []
 
+/** What is being done that takes a moment. */
+interface Work {
+  words: string
+  id: string
+  /** Nothing is written in the page meanwhile. */
+  isHeld?: true
+}
+
 function ProjectFiles({ org, project, fileId, drawingId, client }: { org: CurrentOrg; project: SpecProjectDetail; fileId: string | null; drawingId: string | null | undefined; client: Client }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
@@ -165,6 +173,8 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const itself = useMemo(() => (fileId === null ? null : placeInTree(data.levels, { fileId })), [data.levels, fileId])
   /** Where something new goes: the open folder, or that of the open file. */
   const here = spotHere(data, { isMine: address.is === 'mine', folderId }, detail?.file ?? null, projectId, mine)
+  /** What the person keeps for themselves is added to, looked through and changed where it is. */
+  const scopeHere = here.of === MINE && own.id !== null ? { orgId, projectId: own.id } : scope
   /** What somebody keeps for themselves is theirs to change, whatever their role in the project is. */
   const mayChange = (of: KeptBy) => (of === MINE ? own.mayHave : canManage)
   /** Who looks, in the place that something is kept in: it is asked for with the id of that place. */
@@ -178,8 +188,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [erased, setErased] = useState<string | null>(null)
   const [news, setNews] = useState<StripNews | null>(null)
-  /** What is being done that takes a moment. */
-  const [working, setWorking] = useState<{ words: string; id: string } | null>(null)
+  const [working, setWorking] = useState<Work | null>(null)
   const [open, setOpen] = useState<KnowledgeWindow | null>(null)
   const followed = useMemo(() => (detail && !added.files.some((f) => f.id === detail.file.id) ? [...added.files, detail.file] : added.files), [added.files, detail])
   useArrivals(followed, announceNews)
@@ -239,7 +248,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   // ── adding ──────────────────────────────────────────────────────────────────
   const uploads = useKnowledgeUpload({
     client,
-    scope,
+    scope: scopeHere,
     folderId: here.folderId,
     inGroups: true,
     locale,
@@ -270,8 +279,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   // ── what can be done to a file or folder ────────────────────────────────────
   const actions = useFileActions({
     client,
-    // what the person keeps for themselves is looked through and changed where it is
-    scope: here.of === MINE && own.id !== null ? { orgId, projectId: own.id } : scope,
+    scope: scopeHere,
     orgSlug,
     canManage: mayChange(here.of),
     canErase,
@@ -316,7 +324,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   // ── something with everything below it ──────────────────────────────────────
   const isWorking = useRef(false)
   /** One at a time: a second press while the first is on its way does nothing. */
-  const work = async (now: { words: string; id: string }, act: () => Promise<void>, said: (error: unknown) => SpecsProblem = treeProblem) => {
+  const work = async (now: Work, act: () => Promise<void>, said: (error: unknown) => SpecsProblem = treeProblem) => {
     if (isWorking.current) return
     isWorking.current = true
     setWorking(now)
@@ -417,12 +425,12 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     setOpen({ is: 'publish', file: { id: item.fileId!, name: item.name, kind: item.kind === 'page' ? 'note' : 'file' }, hasBelow: item.below > 0 })
   const onPublished = (answer: PrivatePublished, name: string) => {
     tell({ words: t(answer.file ? 'specs.knowledge.mine.published' : 'specs.knowledge.mine.publishedRequirement', { name }) })
-    refresh()
     const { file: now, documentId } = answer
     if (now) {
-      if (fileId === now.id) void file.reread()
+      putFile(now)
       return goAfterWindow(hrefOf(now.id), { replace: fileId === now.id })
     }
+    refresh()
     afterWindow(() => void openRequirement(documentId!))
   }
   /** The page of a requirement has its name in the address, which the server chose. */
@@ -432,12 +440,11 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     navigateShell(made ? featurePath(orgSlug, projectKey, made.name) : requirementsPath(orgSlug, projectKey))
   }
   const keepPrivate = ({ id, name }: KnowledgeFile) =>
-    work({ words: t('specs.knowledge.mine.keeping', { name }), id }, async () => {
+    work({ words: t('specs.knowledge.mine.keeping', { name }), id, isHeld: true }, async () => {
       const { file: now } = await client.call('specs.knowledge.private.keep', { params: { orgId, fileId: id } })
       own.found(now.projectId!)
+      putFile(now)
       tell({ words: t('specs.knowledge.mine.kept', { name: now.name }) })
-      refresh()
-      await file.reread()
     }, privateProblem)
   const copyPrivately = ({ id, name }: KnowledgeFile) =>
     work({ words: t('specs.knowledge.pages.copying', { name }), id }, async () => {
@@ -565,6 +572,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           place={place}
           isPart={isPart}
           isMeetingAsked={asksForMeeting(search)}
+          isHeld={working?.isHeld === true && working.id === shown.id}
           folders={data.folders}
           connections={connections}
           headingRef={where.headingRef}

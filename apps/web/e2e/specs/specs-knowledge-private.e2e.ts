@@ -27,22 +27,24 @@ const start = async (page: Page, team: SpecsTeam, path: string) => {
 }
 const goTo = (page: Page, path: string) => page.goto(`${new URL(page.url()).origin}${path}`)
 const isSaved = (page: Page) => expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'synced', { timeout: 30_000 })
-/** Writes at the end of the page that is open. */
-const write = async (page: Page, words: string) => {
+/** Writes at the end of the page that is open; `isNew`: in a paragraph of its own, for the heading is all there is. */
+const write = async (page: Page, words: string, isNew = false) => {
   await isSaved(page)
   await editorContent(page).click()
   await page.keyboard.press('Control+End')
+  if (isNew) await page.keyboard.press('Enter')
   await page.keyboard.type(words)
   await expect(editorContent(page)).toContainText(words)
   await isSaved(page)
 }
-const newPrivatePage = async (page: Page, name: string, words: string) => {
+/** `from`: what the menu "+" calls it; where the person looks at what is theirs, a new page goes there anyway. */
+const newPrivatePage = async (page: Page, name: string, words: string, from: 'mine' | 'page' = 'mine') => {
   await page.locator('[data-tree-add-button]').click()
-  await page.locator('[data-tree-add="mine"]').click()
+  await page.locator(`[data-tree-add="${from}"]`).click()
   await expect(dialogOf(page, 'knowledge-note')).toContainText('It goes in My notes')
   await giveName(page, name)
   await expect(barTitle(page)).toHaveText(name)
-  await write(page, words)
+  await write(page, words, true)
   return idIn(page)
 }
 const everybodys = async (shop: KnowledgeShop) => (await shop.files()).map((file) => file.name).sort()
@@ -70,7 +72,7 @@ test('a page is written where only its person sees it, and published into a fold
   })
 
   await test.step('a new page has its sign, and nobody else learns of it', async () => {
-    ideas = await newPrivatePage(editor, 'Ideas for payment', 'Pay with the heliotrope card.')
+    ideas = await newPrivatePage(editor, 'Ideas for payment', 'Pay with the heliotrope card.', 'page')
     await expect(state(editor)).toHaveText('Only you')
     await expect(state(editor).locator('svg')).toBeVisible()
     await expectLines(editor, ['Ours', '  Research', '    Prices', 'Only you', '  My notes', '    Ideas for payment'])
@@ -197,7 +199,7 @@ test('kept private and copied, a name that is taken, and a page that becomes a r
     await expectLines(editor, ['Ours', 'Only you', '  My notes', '    Second thoughts'])
     expect(await everybodys(shop)).toEqual([])
     // it is written on as before
-    await write(editor, 'Not yet.')
+    await write(editor, 'Not yet.', true)
     await goTo(page, `${shop.path}/${id}`)
     await expect(page.locator('[data-knowledge-file-gone]')).toBeVisible()
   })

@@ -20,7 +20,6 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { arrangeFeatures, liveFeatures, placeNew } from '../../specs/feature-tree.ts'
 import { syncFeatureRules } from '../../specs/feature-rules.ts'
 import { ensurePrivateArea, projectOfArea } from '../../specs/private-areas/store.ts'
-import { copyOf } from '../../specs/product-merges/make.ts'
 import { createProjectDoc, lockProject } from '../../specs/project-docs.ts'
 import { withRestricted } from '../../specs/restricted/carry.ts'
 import { copyMarks, restrictedUnder } from '../../specs/restricted/marks.ts'
@@ -41,6 +40,7 @@ import { limitedAmong, pagesAbove } from '../tree/limited.ts'
 import { leaveFolder } from '../tree/page-folder.ts'
 import { placeTree } from '../tree/store.ts'
 import { forgetTexts, sourcesDue } from '../version-texts.ts'
+import { asRequirement, titleOfPage } from './requirement-text.ts'
 import { liveText, openSuggestions } from './text.ts'
 
 type Objects = Pick<ObjectsService, 'beginServerUpload' | 'putServerPart' | 'finishServerUpload' | 'abortServerUpload' | 'delete' | 'read'>
@@ -303,7 +303,7 @@ async function publishAsRequirement(env: PrivateEnv, actor: KnowledgeActor, orgI
       }
       const checked = await checkText(tx, await pageText(tx, file.documentId, true), { person: true, keep: as.keep })
       const now = env.now()
-      const title = Array.from(as.title ?? file.name).slice(0, env.specs.limits.maxTitleChars).join('')
+      const title = Array.from(as.title ?? titleOfPage(file.name)).slice(0, env.specs.limits.maxTitleChars).join('')
       // a deleted one keeps its name, so that it can come back
       const names = new Set((await tx.named('knowledge.private.requirement_names')<{ name: string }>`
         select name from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null`).map((d) => d.name))
@@ -312,7 +312,7 @@ async function publishAsRequirement(env: PrivateEnv, actor: KnowledgeActor, orgI
         kind: 'feature',
         name: nextFreeSpecName(slugifySpecName(title) || 'requirement', (name) => names.has(name)),
         title,
-        markdown: copyOf(replaceRuleIds(checked.text, ids), title),
+        markdown: asRequirement(replaceRuleIds(checked.text, ids), title, file.name),
       })
       await syncFeatureRules(tx, doc.id, now)
       if (as.parentId !== null) await placeNew(tx, projectId, as.parentId.toLowerCase(), [doc.id])

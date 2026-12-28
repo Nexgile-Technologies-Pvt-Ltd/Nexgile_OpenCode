@@ -84,6 +84,8 @@ export interface KnowledgeFileViewProps extends FileAsks {
   isPart: boolean
   /** A link asked for what the meeting decided (KNW-4). */
   isMeetingAsked: boolean
+  /** Its text goes on in another document in a moment (KNW-3): until then nothing is written in it. */
+  isHeld: boolean
   folders: readonly KnowledgeFolder[]
   /** The pages below it (KNW-2). */
   below: ReactNode
@@ -234,7 +236,8 @@ const canListen = (file: KnowledgeFileDetail['file']): boolean => file.recording
 
 export function KnowledgeFileView(p: KnowledgeFileViewProps) {
   const { file } = p.detail
-  return file.kind === 'note' && file.documentId !== null ? <NoteView {...p} documentId={file.documentId} /> : <FileView {...p} />
+  // KNW-3: a page that is published or kept private goes on as another document, so nothing is written in the one from before
+  return file.kind === 'note' && file.documentId !== null ? <NoteView key={file.documentId} {...p} documentId={file.documentId} /> : <FileView {...p} />
 }
 
 function FileView(p: KnowledgeFileViewProps) {
@@ -331,7 +334,7 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
     <>
       {note.status === 'ready' ? <InDocumentMenu owner="knowledge" entries={noteEntries(menu)} /> : ownBar}
       <InFrame part="about"><AboutFile {...p} row={row} /></InFrame>
-      <div ref={page} className="flex min-w-0 flex-col gap-4 font-sans text-foreground" data-knowledge-file-page={file.id} data-knowledge-note-page={documentId} data-knowledge-file-status={file.status}>
+      <div ref={page} className="flex min-w-0 flex-col gap-4 font-sans text-foreground" data-knowledge-file-page={file.id} data-knowledge-note-page={documentId} data-knowledge-file-status={file.status} {...(p.isHeld ? { inert: '' } : {})}>
         {/* its text begins with the name as a rule, and the bar has it in any case */}
         <h1 ref={p.headingRef} tabIndex={-1} className="sr-only">{file.name}</h1>
         <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>

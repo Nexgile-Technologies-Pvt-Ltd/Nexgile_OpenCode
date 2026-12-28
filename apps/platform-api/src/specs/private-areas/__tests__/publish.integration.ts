@@ -454,10 +454,20 @@ describe('publishing a page as a requirement', () => {
     expect((hits.body.items as Array<{ documentId?: string }>).map((h) => h.documentId)).toEqual([id])
 
     // a second one of the same name gets another file name, at the top
-    const again = await page('gift', '# Gift cards\n\nAnother idea.\n')
+    const again = await page('gift', '# Not before May\n\nAnother idea.\n')
     const second = await publishIt(again.id, { to: { kind: 'requirements' }, name: 'Gift cards' })
     expect(second.status).toBe(200)
-    expect((await call('eddie', 'GET', p.org(`/documents/${second.body.documentId}`))).body.name).toBe('gift-cards-2')
+    const other = await call('eddie', 'GET', p.org(`/documents/${second.body.documentId}`))
+    expect(other.body.name).toBe('gift-cards-2')
+    // a heading that is not only the name of the page is not lost
+    expect(other.text).toContain('# Gift cards\\n\\n## Not before May\\n\\nAnother idea.')
+
+    // without a name it has that of the page, not that of a file
+    const plain = await page('vouchers', '# Vouchers\n\nA third one.\n')
+    const third = await publishIt(plain.id, { to: { kind: 'requirements' } })
+    const named = (await call('eddie', 'GET', p.of(p.project.id, '/features/tree'))).body.items as Array<{ id: string; title: string }>
+    expect(plain.name).toEndWith('.md')
+    expect(named.find((t) => t.id === third.body.documentId)?.title).toBe(plain.name.slice(0, -'.md'.length))
   })
 
   test('not under a document that is gone or too deep, and not without the right to write requirements', async () => {
