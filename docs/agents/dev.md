@@ -37,6 +37,7 @@ The first start downloads two images, once, and says how long that took. The lin
 
 - **`run <test>`** starts a workflow with the `input` of a file in `tests/`. The rest of the test is not used: the model answers itself, and an action is done in the business system that your settings name. The whole test, with what it expects, runs with [`nexgile-agents test`](tests.md). `run` alone does the same again.
 - **`nexgile-agents dev --run <test>`** starts that run at once, and again after each file that you save.
+- **A run that begins with a file** ([files.md](files.md)) needs `features: [files]` in [your settings](#business-systems-and-more). `run` then hands in the files that [the test names](tests.md#files), each with its text and nothing else: a `letter.pdf` with a text is a text file here, and a field that takes only `application/pdf` refuses it. Begin with a true PDF or a photo in the Console.
 - **Every run** of the folder is shown, also one that the Console, an event or the clock has started: what the model cost, what a rule decided, what an action was done with, and what came of each step. A long value is cut. The Console has all of it. When somebody presses **Try the step again** there, the lines go on, and what waits for a person then is asked for here too. A recording has a run up to its first end.
 - **A run inside a run** has the same case, so its lines also have its number there: `INV-1/2` is the second run that a step of `INV-1` started.
 - **A workflow that needs a person** ([person-access.md](person-access.md#who-the-person-is)) works in the name of the made-up person who types `run`. A [database](databases.md#reads-in-the-name-of-a-person) knows them as `developer@localhost`, so put rows for this address into the one that you try with.
@@ -50,7 +51,7 @@ The first start downloads two images, once, and says how long that took. The lin
 nexgile-agents dev --run broken-lamp --record ../lamp.recording.json
 ```
 
-Each run that ends goes into the file: its input, what every model and every business system answered, the events, what people decided, and the files that they gave, whole. Your colleague needs the folder and the file, and nothing else: no key, no settings, no business system. Nothing is changed anywhere, and nothing is paid.
+Each run that ends goes into the file: its input, what every model and every business system answered, the events, what people decided, and the files that it began with or that people gave, whole. Your colleague needs the folder and the file, and nothing else: no key, no settings, no business system. Nothing is changed anywhere, and nothing is paid.
 
 ```sh
 nexgile-agents dev --replay ../lamp.recording.json
@@ -66,8 +67,8 @@ L-1: as in the recording, 1 step.
 Replayed 1 run: as in the recording.
 ```
 
-- **Look through the file before you give it to somebody.** It has the true data of your business systems, also what the Runtime hides from the model. The files that people gave are under `files`, in base64. It has no key and no address of a system. Write it beside the folder of the package, not into it: everything in the folder becomes part of a release.
-- **The newest run counts.** A run of the same workflow with the same input takes the place of the one before. A run that has not ended is not in the file, and `dev` says so at the end. Neither is one that somebody has ended with a stop. A new `--record` begins the file anew.
+- **Look through the file before you give it to somebody.** It has the true data of your business systems, also what the Runtime hides from the model. The files that it began with and that people gave are under `files`, in base64. It has no key and no address of a system. Write it beside the folder of the package, not into it: everything in the folder becomes part of a release.
+- **The newest run counts.** A run of the same workflow with the same input takes the place of the one before. Another file in the same field makes it another input. A run that has not ended is not in the file, and `dev` says so at the end. Neither is one that somebody has ended with a stop. A new `--record` begins the file anew.
 - **A replay begins anew each time**, with a database of its own. Your own runs stay as they are. Save a file, and all runs of the recording are played again. So you see at once whether a change of the package changes what it does.
 - **The clock** is that of the recording, so a rule about a date decides as it did then. A step that waits for an hour waits for an hour again.
 - **A run of your own** in a replay, from the Console, gets the same answers when it has the input of a recorded one.

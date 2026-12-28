@@ -79,7 +79,7 @@ async function startRun({ runtime, request, caller, area, params }: StartContext
   if (inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
   const openTo = openFor(caller, area)
   if (openTo && trial) throw new HttpError('forbidden', `A trial needs the role ${MAY_START.join(' or ')} in this area.`)
-  const at = trial && runtime.recording?.tape.timeOf({ workflow: params.workflow, input: input as JsonObject })
+  const at = trial && (await runtime.recording?.tape.timeOf(area, { workflow: params.workflow, input: input as JsonObject }))
   if (at) runtime.recording?.clock?.goOnTo(at)
   const result = await runtime.starts.start({
     areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request),

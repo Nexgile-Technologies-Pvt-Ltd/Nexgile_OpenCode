@@ -163,6 +163,29 @@ deadline: 10d
   writeFileSync(join(folder, 'tests/post.yaml'), 'id: post\ntitle: The post\nworkflow: post\ninput: { invoiceId: INV-P }\nexpect: { state: done }\n')
 }
 
+/** A run that begins with a letter and more papers: a workflow inside reads the letter, and an agent of its own does so once more. */
+function papers(folder: string): void {
+  change(join(folder, 'agents/letter-reader.yaml'), 'letter: { type: string, maxLength: 20000 }', 'letter: { type: string, format: file }')
+  change(join(folder, 'workflows/refund.yaml'), 'letter: { type: string, maxLength: 20000 }', 'letter: { type: string, format: file }')
+  const workflow = (id: string, more: string, steps: string, output: string) =>
+    writeFileSync(join(folder, `workflows/${id}.yaml`), `id: ${id}
+title: ${id}
+time_zone: UTC
+case: { key: "\${input.invoiceId}", keep: 30d }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { invoiceId: { type: string }, letter: { type: string, format: file }${more} }, required: [invoiceId, letter] }
+steps:
+${steps}
+output: ${output}
+deadline: 10d
+`)
+  const readIt = '  - { id: read, title: Read it, kind: agent, agent: letter-reader, with: { invoiceId: "${input.invoiceId}", letter: "${input.letter}" } }'
+  workflow('one-letter', '', readIt, '{ letter: "${input.letter}", amount: "${steps.read.output.amount}" }')
+  workflow('papers', ', more: { type: array, maxItems: 3, items: { type: string, format: file } }', `  - { id: inside, title: Inside, kind: workflow, workflow: one-letter, with: { invoiceId: "\${input.invoiceId}", letter: "\${input.letter}" } }\n${readIt}`, '{ inside: "${steps.inside.output.letter}", more: "${input.more}" }')
+  writeFileSync(join(folder, 'tests/papers.yaml'), 'id: papers\ntitle: Papers\nworkflow: papers\ninput: { invoiceId: INV-F, letter: { name: letter.md, text: "# The lamp\\n\\nIt arrived broken. ☎" }, more: [{ name: list.txt, text: "1 lamp" }] }\nexpect: { state: done }\n')
+  writeFileSync(join(folder, '.nexgile-dev.yaml'), `${readFileSync(join(folder, '.nexgile-dev.yaml'), 'utf8')}\nfeatures: [files]\n`)
+}
+
 describe.skipIf(process.platform === 'win32')('a run that people decided at a terminal', () => {
   let recording = ''
   let recorded = ''
@@ -306,6 +329,69 @@ describe.skipIf(process.platform === 'win32')('a run that people decided at a te
     await other.line(/^INV-P which: the answer of the recording is not taken\. This question does not take such a file, only application\/pdf\.$/)
     await stop(other)
   }, 60_000)
+
+  test('files with which a run began: a test hands its texts in, somebody else a file in the Console, and the agents of the colleague read both (FIL-1)', async () => {
+    const folder = finance.fill(join(folders.root, 'papers'))
+    papers(folder)
+    const path = join(folders.root, 'papers.json')
+    const dev = folders.atTerminal(folder, ['--record', path])
+    const link = (await dev.line(LINK))[1]!
+    await dev.line(READY)
+    await dev.line(IDLE)
+    finance.reads('10.00')
+    finance.reads('20.00')
+    dev.type('run papers')
+    await dev.line(/^INV-F is in .*papers\.json now, which has 1 run\.$/)
+    // the same fields with another letter: another run of the recording, and not the newest one of the same
+    const developer = await comeIn(link, 'developer@localhost')
+    const send = async (name: string, text: string) => ((await developer.call('POST', `/files?name=${name}`, new TextEncoder().encode(text))).body as { id: string }).id
+    finance.reads('30.00')
+    finance.reads('40.00')
+    const again = { invoiceId: 'INV-F', letter: await send('other.txt', 'The sofa came late.'), more: [await send('list.txt', '1 lamp')] }
+    expect((await developer.call('POST', '/workflows/papers/runs', { input: again, trial: true })).status).toBe(201)
+    await dev.line(/^INV-F is in .*papers\.json now, which has 2 runs\.$/)
+    dev.press(CTRL_C)
+    expect(await dev.ended).toBe(0)
+
+    const { runs } = read(path)
+    const list = { file: 'list.txt', type: 'text/plain', base64: Buffer.from('1 lamp').toString('base64') }
+    const names = runs.map((run: { input: { letter: string } }) => /^\$\{(input\/letter@[0-9a-f]{16})\.file\}$/.exec(run.input.letter)![1])
+    expect(names[0]).not.toBe(names[1])
+    expect(runs[0].files).toEqual([
+      { name: names[0], file: 'letter.md', type: 'text/markdown', base64: Buffer.from('# The lamp\n\nIt arrived broken. ☎').toString('base64') },
+      { name: expect.stringMatching(/^input\/more\/0@[0-9a-f]{16}$/), ...list },
+    ])
+    expect(runs[1].files[0]).toEqual({ name: names[1], file: 'other.txt', type: 'text/plain', base64: Buffer.from('The sofa came late.').toString('base64') })
+    expect(runs[0].output).toEqual({ inside: runs[0].input.letter, more: runs[0].input.more })
+    expect(JSON.stringify(runs)).not.toContain('file-')
+    for (const words of ['It arrived broken. ☎', 'The sofa came late.']) expect(JSON.stringify(finance.vendors.seen)).toContain(words)
+
+    // each run takes its time from the recording, so that of its files is known
+    runs[0].at = '2026-03-02T10:00:00.000Z'
+    runs[1].at = '2026-03-04T10:00:00.000Z'
+    writeFileSync(path, JSON.stringify({ ...read(path), runs }))
+    const seen = finance.vendors.seen.length
+    const same = colleague('papers-of-a-colleague', folder)
+    const replay = folders.start(same, ['--replay', path])
+    const there = (await replay.line(LINK))[1]!
+    await replay.line(/^INV-F: as in the recording, \d+ steps\.$/)
+    await replay.line(/^Replayed 2 runs: as in the recording\.$/)
+    expect(finance.vendors.seen.length).toBe(seen)
+    const colleagueInConsole = await comeIn(there, 'developer@localhost')
+    const { body } = await colleagueInConsole.call('GET', '/runs?limit=50')
+    expect((body as { runs: { workflow: string; createdAt: string }[] }).runs.filter(({ workflow }) => workflow === 'papers').map(({ createdAt }) => createdAt.slice(0, 10))).toEqual(['2026-03-04', '2026-03-02'])
+    await stop(replay)
+
+    // somebody put another letter into the recording: it is not that of the run any more. One that the package takes no more begins none
+    const [first] = runs
+    const swapped = { ...first, files: first.files.map((one: { name: string }) => (one.name === names[0] ? { ...one, base64: Buffer.from('Another letter.').toString('base64') } : one)) }
+    writeFileSync(path, JSON.stringify({ ...read(path), runs: [swapped] }))
+    const other = folders.start(same, ['--replay', path])
+    await other.line(/^INV-F: not as in the recording\. It has no run with this input\.$/)
+    change(join(same, 'workflows/papers.yaml'), 'letter: { type: string, format: file }', 'letter: { type: string, format: file, types: [application/pdf] }')
+    await other.line(/^The recording does not fit\. Its run of the workflow papers cannot begin\. .*letter: By its content, this file is "text\/markdown"\. Only these are taken here: pdf\.$/)
+    await stop(other)
+  }, 90_000)
 
   test('an agent with helpers, one of which needs a yes, in a step that began once more', async () => {
     const folder = finance.fill(join(folders.root, 'team'))

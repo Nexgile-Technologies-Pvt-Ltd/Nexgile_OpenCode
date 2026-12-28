@@ -313,7 +313,7 @@ export class Starts {
       if (kept && !('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
       return result
     }
-    this.options.onNew?.({ areaId, runId, caseId, workflow: row.workflow, input, at })
+    await this.options.onNew?.({ areaId, runId, caseId, workflow: row.workflow, input, at })
     if (waits) this.options.onWaits()
     else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at }))
     return result

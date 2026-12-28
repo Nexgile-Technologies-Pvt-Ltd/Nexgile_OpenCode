@@ -136,8 +136,8 @@ export interface StartsOptions {
   onReady(start: RunStart): void
   /** A start waits in line. */
   onWaits(): void
-  /** A new run is written down. `input` is what came, before the checks of the content hide something in it. */
-  onNew?(run: { areaId: string; runId: string; caseId: string; workflow: string; input: JsonObject; at: Date }): void
+  /** A new run is written down, and begins after this. `input` is what came, before the checks of the content hide something in it. */
+  onNew?(run: { areaId: string; runId: string; caseId: string; workflow: string; input: JsonObject; at: Date }): void | Promise<void>
   /** Every run that begins here counts as a test: a Runtime in development. */
   isTest?: boolean
 }

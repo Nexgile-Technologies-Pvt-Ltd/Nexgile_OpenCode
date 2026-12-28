@@ -157,7 +157,9 @@ export async function comeIn(link: string, email: string): Promise<{ call(method
   await browser.send(`${origin}/sign-in/development`, { method: 'POST', body: new URLSearchParams({ person: email }) })
   return {
     async call(method, path, body, headers = {}) {
-      const response = await browser.send(`${origin}/api/v1/areas/development${path}`, { method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+      const isBytes = body instanceof Uint8Array
+      const sent = body === undefined ? {} : { body: isBytes ? new Uint8Array(body) : JSON.stringify(body) }
+      const response = await browser.send(`${origin}/api/v1/areas/development${path}`, { method, headers: { ...(body === undefined ? {} : { 'content-type': isBytes ? 'application/octet-stream' : 'application/json' }), ...headers }, ...sent })
       const text = await response.text()
       return { status: response.status, body: text === '' ? null : JSON.parse(text) }
     },

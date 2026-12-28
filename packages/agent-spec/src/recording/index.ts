@@ -27,13 +27,23 @@ export const innerName = (outer: string, step: string, workflow: string): string
 /** The step of a run in a recording, with the name of the run before it when a step of another one started that. */
 export const stepName = (run: string, step: string): string => (run === '' ? step : `${run}/${step}`)
 
-/** A file that somebody gave with an answer (#1691). `name`: `ask/letter`, the step that asked and the field. `id`: its number in this run. */
+/** A file that somebody gave with an answer (#1691). `name`: `ask/letter`, the step that asked and the field. `id`: its number in this run.
+ * One with which the run began has a name of `inputFileName` (FIL-1). */
 export interface GivenFile {
   name: string
   id: string
 }
 /** What stands in a recording for the number of a file, without `${}`. */
 export const nameOfFile = (name: string): string => `${name}.file`
+
+const IN_INPUT = 'input/'
+/** `input/papers/0@9f86d081884c7d65`: where it stands in the input, and how its digest begins. So the same input with another file is another input. No step has a name with `@`. */
+export const inputFileName = (place: string, digest: string): string => `${IN_INPUT}${place}@${digest.slice(0, 16)}`
+export const isOfInput = ({ name }: Pick<GivenFile, 'name'>): boolean => name.startsWith(IN_INPUT) && name.includes('@')
+
+/** An input with the names of its files in the place of their numbers. `names`: by the number. */
+export const withNamesOfFiles = <T>(input: T, names: ReadonlyMap<string, string>): T =>
+  names.size === 0 ? input : (JSON.parse(JSON.stringify(input, (_, value: unknown) => (typeof value === 'string' && names.has(value) ? `\${${nameOfFile(names.get(value)!)}}` : value))) as T)
 
 /** `at`: when it began, `2027-01-31T09:30:00.123Z`. `inner`: the runs that its steps started. `files`: what people gave in it. */
 export const ownValues = (run: { id: string; caseId: string; at: string }, inner: readonly InnerRun[] = [], files: readonly GivenFile[] = []): OwnValues => ({
@@ -111,7 +121,7 @@ const run = z.strictObject({
   input: group,
   calls: z.array(call),
   people: z.array(said),
-  /** What they gave with their answers, whole: in the answers stands the name of each. */
+  /** What they gave with their answers, and what the run began with, whole: in the answers and in the input stands the name of each. */
   files: z.array(recordedFile).optional(),
   events: z.array(z.strictObject({ event: z.string(), key: z.string(), value: group })),
   /** What came of each step, in their order, to see where a replay goes another way. */
@@ -145,7 +155,7 @@ export type TapeLine =
   | { kind: 'call'; run: string; call: RecordedCall }
   /** Before a step starts another run. `id` and `name`: those of the new one. */
   | { kind: 'inner'; run: string; id: string; name: string }
-  /** Before an answer with this file goes to its run. The same field again: the one before was not taken. */
+  /** Before an answer with this file goes to its run, and before the line of the run that begins with it. The same field again: the one before was not taken. */
   | ({ kind: 'file'; run: string; id: string } & RecordedFile)
   | { kind: 'event'; at: string; event: RecordedRun['events'][number] }
 

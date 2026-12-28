@@ -172,7 +172,7 @@ describe('the input', () => {
   test('is told once for each new run, as it came: before anything in it is hidden', async () => {
     await area.activate()
     const told: unknown[] = []
-    const program = area.newProgram({ onNew: (run) => told.push(run) })
+    const program = area.newProgram({ onNew: (run) => void told.push(run) })
     const input = { order: 'A-1', note: 'My card is 4111 1111 1111 1111' }
     const runId = await area.started(input, MIA, program)
     const { caseId, createdAt } = await area.run(runId)

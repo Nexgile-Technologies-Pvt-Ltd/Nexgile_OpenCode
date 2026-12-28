@@ -329,7 +329,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const stops = new StoredStops({ store, record, clock })
     const code = new CodeDesk({ store, clock, record, content, stops, boxes: settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch }), isHere: (area) => hasFeature(settings, area, 'sealed_box') })
     const releases = createReleases({ settings, areaSettings, store, clock, inTest: options.inTest, onChange: () => search.ring() }, closing.signal)
-    const tape = recording && new Tape({ store, log, path: tapeIn(recording.folder), play })
+    const tape = recording && new Tape({ store, files, log, path: tapeIn(recording.folder), play })
     const vendors = await createModels({ settings, areaSettings, env, network, store, stops, releases, clock, machineClock, log })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
     const search = createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, clock, machineClock, log }, options.search)
