@@ -150,6 +150,8 @@ describe('bun run db:migrate', () => {
       'feature_rule_prefixes',
       'feature_rules',
       'feature_vectors',
+      'feedback_alarm_addresses',
+      'feedback_alarms',
       'feedback_attachments',
       'feedback_counters',
       'feedback_forms',

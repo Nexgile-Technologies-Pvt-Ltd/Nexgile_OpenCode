@@ -1,0 +1,49 @@
+{
+  "action": "created",
+  "actor": {
+    "id": "sentry",
+    "name": "Sentry",
+    "type": "application"
+  },
+  "data": {
+    "issue": {
+      "annotations": [],
+      "assignedTo": null,
+      "count": "3",
+      "culprit": "invoices.pdf in render",
+      "firstSeen": "2026-12-28T09:58:02.000000Z",
+      "hasSeen": false,
+      "id": "1170820250",
+      "isPublic": false,
+      "lastSeen": "2026-12-28T09:59:44.000000Z",
+      "level": "fatal",
+      "logger": null,
+      "metadata": {
+        "filename": "invoices/pdf.py",
+        "type": "MemoryError",
+        "value": "out of memory"
+      },
+      "numComments": 0,
+      "permalink": "https://sentry.io/organizations/shop/issues/1170820250/",
+      "platform": "python",
+      "priority": "high",
+      "project": {
+        "id": "1",
+        "name": "Invoices",
+        "platform": "python",
+        "slug": "invoices"
+      },
+      "shareId": null,
+      "shortId": "INVOICES-1F",
+      "status": "unresolved",
+      "substatus": "new",
+      "title": "MemoryError: out of memory",
+      "type": "error",
+      "userCount": 0,
+      "web_url": "https://sentry.io/organizations/shop/issues/1170820250/"
+    }
+  },
+  "installation": {
+    "uuid": "a8e5d37a-696c-4c54-adb5-b3f28d64c7de"
+  }
+}

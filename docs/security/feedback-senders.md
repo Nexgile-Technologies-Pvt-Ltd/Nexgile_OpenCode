@@ -52,6 +52,22 @@ The script runs in the customer's page with that page's rights, so it is built t
 - **The page itself can always read what is typed into the window** if it wants to, as with every script on a page: it is the customer's own page,
   and it could ask the same question with its own form.
 
+## The address for alarms (BTN-4)
+
+A monitoring tool posts alarms to `/api/v1/feedback/alarms/nfa_…` ([the guide](../specs/feedback.md#alarms-from-production)). The secret stands in the
+address, because that is the one thing all these tools can be given. Unlike the button's public key **it is a secret**:
+
+- **What somebody can do with a copied one**: send alarms to that one project, 600 calls a minute, at most 50 new items an hour. They cannot read,
+  close or change anything a person worked on, and learn nothing: a wrong address, one that was replaced and one that is switched off are
+  answered alike (404), and a right one only with how many alarms were in the message.
+- **Where it is**: shown once to the Editor who makes it. We keep its SHA-256 and the last four characters. It never stands in a log line, an
+  audit entry or an error report: paths are cut there, and a text that holds one is hidden like every other key.
+- **What to do when it was copied**: make a new address and put it into the tool. The old one ends at once, nothing is cached.
+- **What an alarm says is data** of somebody else, as every feedback: shown as plain text, and read by an agent inside a tag. Keys, addresses of
+  servers and email addresses are hidden before it is stored. Its link is shown only when it is a plain `https` address of a public name.
+- **No signature is asked for**: of the five tools only some sign, each in its own way, and it would be a setting for each. Who can read the
+  address in the tool can send with it.
+
 ## What the owner sees
 
 - The sender's card says when the last message came and from which address of the application. An address that is not yours, or
@@ -85,5 +101,6 @@ The script runs in the customer's page with that page's rights, so it is built t
   also from an allowed address.
 - The order: size (413), key (404), address or signature (403), the organisation's switch (403), the limits (429), the hidden
   field (an answer like any other, nothing stored), the words (422), and only then the store.
+- The address for alarms: `alarms/address.ts` and `alarms/receive.ts`, with `alarms/__tests__/alarms.integration.ts`.
 - Tests: `apps/platform-api/src/feedback/__tests__/send.integration.ts`, with the attack list, one case each, and with every other
   route of the service tried with both keys.

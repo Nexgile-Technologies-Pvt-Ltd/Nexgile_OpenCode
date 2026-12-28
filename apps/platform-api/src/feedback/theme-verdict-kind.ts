@@ -76,7 +76,7 @@ export const themeVerdictKind: AgentJobKind = {
     const agreed = requirements.map((r) => r.text).join('\n')
     const prompt = buildVerdictPrompt({
       theme: { key: `THM-${theme.number}`, title: theme.title, description: theme.description },
-      reports: facts.newest.map((r) => ({ key: r.key, title: r.title, text: r.text, day: new Date(r.at).toISOString().slice(0, 10) })),
+      reports: facts.newest.map((r) => ({ key: r.key, title: r.title, text: r.text, day: new Date(r.at).toISOString().slice(0, 10), alarm: r.alarm })),
       total: facts.total,
       lastWeek: facts.lastWeek,
       requirements: requirements.map(({ ref, label, text, approved }) => ({ ref, label, text, approved })),

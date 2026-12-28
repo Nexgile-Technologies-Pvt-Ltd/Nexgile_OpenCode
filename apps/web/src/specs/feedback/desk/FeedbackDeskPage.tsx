@@ -40,6 +40,7 @@ import { ALL_FEEDBACK, asksForList, feedbackProblem, mayTriage, openProposals, t
 import { NewFeedbackForm } from '../NewFeedbackForm'
 import { ThemeForm } from '../ThemesPage'
 import { ThemeProposalsPanel } from '../ThemeProposalsPanel'
+import { useEachMinute } from '../use-each-minute'
 import { DeskList } from './DeskList'
 import { BESIDE_FROM, growingThemes, NEW_ITEMS_PAGE, sortsNewItems } from './model'
 import { MoveDialog, MoveNotice, useMoves, type Movable } from './moves'
@@ -117,6 +118,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   }, [readThemes, newsList])
   useProjectEvents(org.orgId, project.id, refresh)
   useAppliedFeedback(org.orgId, refresh)
+  useEachMinute(news.items.some((item) => item.source === 'alarm') || (themes?.some((theme) => theme.alarms) ?? false), refresh)
 
   const isBare = themes?.length === 0 && news.status === 'ready' && news.items.length === 0
   useEffect(() => {
@@ -153,7 +155,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   const hasRoom = useHasRoom(root)
   // the first theme stays the one that is shown while the list beside it changes its order
   const first = useRef<string | null>(null)
-  const growing = useMemo(() => growingThemes(themes ?? []), [themes])
+  const growing = useMemo(() => growingThemes(themes ?? [], now), [themes, now])
   if (!growing.some((theme) => theme.key === first.current)) first.current = growing[0]?.key ?? null
   const shown: DeskOpen = open ?? (hasRoom && first.current ? { kind: 'theme', key: first.current } : null)
   const showsList = hasRoom !== false || open === null

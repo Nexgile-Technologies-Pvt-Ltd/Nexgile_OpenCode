@@ -206,6 +206,8 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'tv1' || row_to_json(t)::text from feedback_theme_verdicts t where org_id = ${a}
       union all select 'ta1' || row_to_json(t)::text from feedback_theme_answers t where org_id = ${a}
       union all select 'fs1' || row_to_json(t)::text from feedback_senders t where org_id = ${a}
+      union all select 'fa1' || row_to_json(t)::text from feedback_alarm_addresses t where org_id = ${a}
+      union all select 'fa2' || row_to_json(t)::text from feedback_alarms t where org_id = ${a}
       union all select 'op1' || row_to_json(t)::text from open_points t where org_id = ${a}
       union all select 'op2' || row_to_json(t)::text from open_point_sides t where org_id = ${a}
       union all select 'op3' || row_to_json(t)::text from open_point_links t where org_id = ${a}

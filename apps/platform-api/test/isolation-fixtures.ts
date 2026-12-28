@@ -96,6 +96,9 @@ import { insertTracker } from '../src/trackers/store.ts'
 import { createSource as createKnowledgeSource, pushFiles as pushKnowledgeFiles } from '../src/knowledge/sources.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
+import { makeAlarmAddress } from '../src/feedback/alarms/address.ts'
+import { countAlarms } from '../src/feedback/alarms/count.ts'
+import { readAlarms } from '../src/feedback/alarms/read.ts'
 import { createSender, makeSenderSecret } from '../src/feedback/senders.ts'
 import { insertLink } from '../src/feedback/store.ts'
 import { addTestCaseComment, createTestCase, type TestsEnv } from '../src/testing/service.ts'
@@ -2321,7 +2324,12 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
       // BTN-1: a sender with its public and its secret key
       const sender = await createSender(tx, env, { userId: owner }, p.projectId, { name: 'A secret sender', addresses: ['https://a-secret-shop.example'] })
       await makeSenderSecret(tx, { ...env, encryptForOrg: (t, c, v) => ctx.world.deps.keys.encryptForOrg(t, c, v) }, { userId: owner }, sender.id, null)
+      // BTN-4: an address for alarms, and an alarm that came through it
+      const { secret } = await makeAlarmAddress(tx, env, { userId: owner }, p.projectId, null)
+      const alarm = readAlarms({ name: 'A secret alarm', service: 'a-secret-service', text: 'A secret text of an alarm' })
+      if (alarm.ok) await countAlarms(tx, env, p.projectId, [{ tool: alarm.tool, alarm: alarm.alarms[0]! }], ctx.world.clock.now)
       const ids = [
+        secret, 'A secret alarm', 'a-secret-service',
         sender.id, sender.publicKey, 'A secret sender', 'https://a-secret-shop.example',
         ...p.ids, item.id, theme.id, link.id, made.id, quote.id, verdictId, form.token, 'A secret feedback', 'A secret submitter', 'a-secret-submitter@a.test', 'A secret theme', 'A secret intro',
         answerId, 'A secret reason to wait',
@@ -2758,6 +2766,7 @@ function themeProposalFixture(make: (r: { jobId: string; proposalId: string }, c
 }
 
 const PUBLIC_FEEDBACK_FORM = 'public form, found by an unguessable token; the token must belong to :orgId or the route answers 404 (feedback.integration.ts)'
+const PUBLIC_FEEDBACK_ALARMS = "BTN-4: public, opened by the secret in a project's address for alarms, which holds its organisation's id and can only send; a wrong one and another organisation's are in src/feedback/alarms/__tests__/alarms.integration.ts"
 const PUBLIC_FEEDBACK_SENDER = "BTN-1: public, opened by a sender's key, which holds its organisation's id, stands in a page and can only send; a wrong key, another address and another organisation are in src/feedback/__tests__/send.integration.ts"
 
 /** SAG-06: a drift check of A's project whose GitHub writes failed (`stale`, so Retry would act), on A's connected repository. */
@@ -6244,6 +6253,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.feedbackSenders.changeKey': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId }, body: { key: f.senderKey } })),
   'specs.feedbackSenders.makeSecret': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId }, body: { secretMadeAt: null } })),
   'specs.feedbackSenders.removeSecret': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId } })),
+  // BTN-4: A's address for alarms by B's members, and the route of the address, which only sends
+  'specs.feedback.alarm': { exempt: PUBLIC_FEEDBACK_ALARMS },
+  'specs.feedbackAlarms.read': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.feedbackAlarms.make': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { madeAt: null } })),
+  'specs.feedbackAlarms.update': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { enabled: false } })),
+  'specs.feedbackAlarms.remove': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.themes.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.themes.create': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { title: 'Made by B' } })),
   'specs.themes.get': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),

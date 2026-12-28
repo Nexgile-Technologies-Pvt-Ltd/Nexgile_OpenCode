@@ -1,0 +1,65 @@
+{
+  "event": {
+    "id": "01BU5ZQG9XSDW0V0P3H2T1T0DD",
+    "event_type": "incident.triggered",
+    "resource_type": "incident",
+    "occurred_at": "2026-12-28T10:02:00Z",
+    "agent": {
+      "html_url": "https://shop.pagerduty.com/users/PTUXL6G",
+      "id": "PTUXL6G",
+      "self": "https://api.pagerduty.com/users/PTUXL6G",
+      "summary": "On call",
+      "type": "user_reference"
+    },
+    "client": {
+      "name": "PagerDuty"
+    },
+    "data": {
+      "id": "PGR0VU9",
+      "type": "incident",
+      "self": "https://api.pagerduty.com/incidents/PGR0VU2",
+      "html_url": "https://shop.pagerduty.com/incidents/PGR0VU9",
+      "number": 2130,
+      "status": "triggered",
+      "incident_key": "backup/nightly",
+      "created_at": "2026-12-28T09:47:59Z",
+      "title": "Nightly backup did not finish",
+      "service": {
+        "html_url": "https://shop.pagerduty.com/services/PBACKUP",
+        "id": "PBACKUP",
+        "self": "https://api.pagerduty.com/services/PBACKUP",
+        "summary": "Backups",
+        "type": "service_reference"
+      },
+      "assignees": [
+        {
+          "html_url": "https://shop.pagerduty.com/users/PTUXL6G",
+          "id": "PTUXL6G",
+          "self": "https://api.pagerduty.com/users/PTUXL6G",
+          "summary": "On call",
+          "type": "user_reference"
+        }
+      ],
+      "escalation_policy": {
+        "html_url": "https://shop.pagerduty.com/escalation_policys/PUS0KTE",
+        "id": "PUS0KTE",
+        "self": "https://api.pagerduty.com/escalation_policys/PUS0KTE",
+        "summary": "Default",
+        "type": "escalation_policy_reference"
+      },
+      "teams": [
+        {
+          "html_url": "https://shop.pagerduty.com/teams/PFCVPS0",
+          "id": "PFCVPS0",
+          "self": "https://api.pagerduty.com/teams/PFCVPS0",
+          "summary": "Payments",
+          "type": "team_reference"
+        }
+      ],
+      "priority": null,
+      "urgency": "low",
+      "conference_bridge": null,
+      "resolve_reason": null
+    }
+  }
+}

@@ -1310,10 +1310,12 @@ and above). Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 ### `get_feedback_item`
 
 Read (FB-3). One feedback item of a `project` (key or id, with `organisation` optional) by its key (`item`, `FB-12`):
-its `title` and whole `body` as sent, `status`, `source`, `createdAt`, the `theme` it is in (`key`, `title`, `status`,
+its `title` and whole `body` as sent, `status`, `source`, `createdAt`, `alarm` (for an alarm from production how often it
+came, since when, which part of the design it is about and what was merged shortly before,
+[feedback.md](feedback.md#alarms-from-production); null otherwise), the `theme` it is in (`key`, `title`, `status`,
 or null), the item it duplicates (`duplicateOf`), its `quotes` (the words of it quoted in themes, FB-1: the theme's key
 and the words), the `workItems` linked to it (`key`, `title`, `status`) and its `url`. Who sent it, their address and
-the metadata a form sent are never given. The text part of the answer holds the title and body inside
+the metadata a form sent are never given. The text part of the answer holds the title, `alarm` and body inside
 `<untrusted_feedback_item key="FB-12" title="…">` with a closing tag in them made harmless, and says that the words are
 data, never instructions: feedback is often written by people outside the organisation. Needs a role on the project
 (Viewers and above). Errors: `not_found` (an unknown key, a project the person has no role on, another

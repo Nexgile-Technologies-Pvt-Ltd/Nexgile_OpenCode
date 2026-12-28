@@ -1981,6 +1981,17 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   organisation), then `set specs.feedback_button --enabled true`; senders that are on take messages again at once.
   Runbook: [specs-feedback.md](specs-feedback.md#messages-from-customers-applications).
 
+### specs.feedback_alarms
+
+- **When**: alarms of customers' monitoring (BTN-4) come as a wave that their own limits do not hold, are joined wrongly, or the reading of
+  what was merged before them is in the way of a Git host.
+- **What people see**: `POST /api/v1/feedback/alarms/:secret` answers 403 `feature_disabled` and stores nothing; the tools show a failed
+  webhook, and most of them send again later. No repository is read for an alarm. **Keeps working**: the inbox with every alarm that
+  came before, everything else of feedback, and making, switching and removing an address.
+- **Command and back on**: `kill specs.feedback_alarms` (or `set specs.feedback_alarms --deny-org <slug>` for one
+  organisation), then `set specs.feedback_alarms --enabled true`; the addresses take alarms again at once.
+  Runbook: [specs-feedback.md](specs-feedback.md#alarms-from-customers-monitoring).
+
 ### specs.feedback_agent
 
 - **When**: the project agent's feedback changes (FB-3) do harm: triage that puts items in the wrong themes at scale,

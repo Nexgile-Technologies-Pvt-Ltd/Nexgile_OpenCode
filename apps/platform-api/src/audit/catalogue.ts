@@ -4504,13 +4504,13 @@ export const AUDIT_ACTIONS = {
   'feedback.item_created': {
     targetType: 'feedback_item',
     details: z.strictObject({ project_id: Uuid, number: Count, source: z.enum(FEEDBACK_SOURCES) }),
-    description: 'A feedback item was stored (`FB-<number>`): actor `anonymous` for the public form and for a customer\'s own application (BTN-1), `api_token` for a token, `user` for a member or an MCP client acting for one.',
+    description: 'A feedback item was stored (`FB-<number>`): actor `anonymous` for the public form and for a customer\'s own application (BTN-1), `webhook` for an alarm of a monitoring tool (BTN-4), `api_token` for a token, `user` for a member or an MCP client acting for one.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 12, source: 'api' },
   },
   'feedback.item_updated': {
     targetType: 'feedback_item',
     details: z.strictObject({ project_id: Uuid, number: Count, fields: z.array(z.enum(['status', 'theme', 'duplicateOf'])).min(1).max(3), status: z.enum(FEEDBACK_STATUSES) }),
-    description: "A feedback item was triaged: the names of the fields that changed and the item's status after the change.",
+    description: "A feedback item was triaged: the names of the fields that changed and the item's status after the change. Actor `webhook`: an alarm was over and nobody worked on it, or it came again (BTN-4).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 12, fields: ['status', 'theme'], status: 'triaged' },
   },
   'feedback.theme_created': {
@@ -4622,6 +4622,24 @@ export const AUDIT_ACTIONS = {
     targetType: 'spec_project',
     details: z.strictObject({ project_id: Uuid }),
     description: "A project's public feedback form got a new link (Rotate link): the old link answers 404 at once.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'feedback.alarm_address_made': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, replaced: z.boolean() }),
+    description: 'A project got an address that its monitoring posts alarms to (BTN-4); `replaced`: another one ended with it. Never the address, which holds a secret.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', replaced: false },
+  },
+  'feedback.alarm_address_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, enabled: z.boolean() }),
+    description: "A project's address for alarms was switched on or off (BTN-4): while off, what is posted there is refused and nothing is stored.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', enabled: false },
+  },
+  'feedback.alarm_address_removed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid }),
+    description: "A project's address for alarms was removed (BTN-4): it ended at once, the feedback that came through it stays.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
   'feedback.sender_added': {

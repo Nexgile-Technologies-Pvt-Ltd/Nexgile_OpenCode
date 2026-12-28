@@ -3,7 +3,8 @@
  *
  * **A report** is an item of the theme, or one quoted in it, that was not declined (the same as what the agent looks at,
  * verdict-facts.ts). **A person** is a member, whoever the customer's application says it is, an email address or a name;
- * a report that says nothing of the kind counts for itself, and so does one that a program sent with a token. **A week** is
+ * a report that says nothing of the kind counts for itself, and so does one that a program sent with a token. An alarm of a
+ * monitoring tool (BTN-4) is a report and nobody. **A week** is
  * seven days, the last one ends now: the home, the inbox (`days=7`) and the bars all mean the same "this week".
  *
  * Every page that says how many people are behind a theme counts them with `personKey` and `isReportOf`.
@@ -17,13 +18,13 @@ import { uuidArray, type ThemeRow } from './store.ts'
 export const WEEK_MS = 7 * 86_400_000
 const L = THEME_ANSWER_LIMITS
 
-/** Who sent the item `i`, as one text (see the file comment). */
-export const personKey = (tx: OrgTx) => tx.fragment`coalesce(
+/** Who sent the item `i`, as one text (see the file comment); null for an alarm. */
+export const personKey = (tx: OrgTx) => tx.fragment`case when i.source <> 'alarm' then coalesce(
   case when i.submitter ->> 'kind' <> 'api_token' then 'u:' || (i.submitter ->> 'userId') end,
   's:' || i.sender_id::text || ':' || (i.submitter ->> 'personId'),
   'e:' || lower(i.submitter ->> 'email'),
   'n:' || lower(i.submitter ->> 'name'),
-  'i:' || i.id::text)`
+  'i:' || i.id::text) end`
 
 /** Whether the item `i` is a report of the theme `t`. */
 export const isReportOf = (tx: OrgTx) => tx.fragment`
@@ -164,6 +165,7 @@ interface ReportRow {
   metadata: FeedbackMetadata
   sender: string | null
   times: number
+  lastAt: Date
   createdAt: Date
   updatedAt: Date
 }
@@ -197,7 +199,7 @@ export async function reportsOfTheme(tx: OrgTx, theme: Pick<ThemeRow, 'id'>, q: 
   const rows = await tx.named('feedback.theme_reports')<ReportRow>`
     select r.*, s.name as sender from (
       select i.id, i.number, i.title, i.source, i.kind, i.status, coalesce(i.theme_id = t.id, false) as "inTheme", o.words, o."quoteIds", coalesce(o.chars, 0)::int as "quotedChars", left(i.body, ${L.reportChars}) as head,
-        char_length(btrim(i.body)) as "bodyChars", i.metadata, i.sender_id, i.times, i.created_at as "createdAt", i.updated_at as "updatedAt"
+        char_length(btrim(i.body)) as "bodyChars", i.metadata, i.sender_id, i.times, coalesce(i.last_at, i.created_at) as "lastAt", i.created_at as "createdAt", i.updated_at as "updatedAt"
       from feedback_themes t
       join feedback_items i on ${isReportOf(tx)}
       left join lateral (
@@ -227,6 +229,7 @@ export async function reportsOfTheme(tx: OrgTx, theme: Pick<ThemeRow, 'id'>, q: 
       cut: r.bodyChars > (r.words ? r.quotedChars : L.reportChars),
       from: { sender: r.sender, page: said(r.metadata, PAGE_KEYS), device: said(r.metadata, DEVICE_KEYS), version: reportVersion(r.metadata) },
       times: r.times,
+      lastAt: new Date(r.lastAt).toISOString(),
       inTheme: r.inTheme,
       createdAt: new Date(r.createdAt).toISOString(),
       updatedAt: new Date(r.updatedAt).toISOString(),

@@ -279,6 +279,8 @@ describe('the registry', () => {
       // BTN-1: a customer's own application, with a sender's key
       'specs.feedback.send': 'specs.feedback_button',
       'specs.feedback.sendFile': 'specs.feedback_button',
+      // BTN-4: the alarms of a monitoring tool
+      'specs.feedback.alarm': 'specs.feedback_alarms',
       'specs.feedback.addAttachment': 'cloud.uploads',
       // AGT-4.2: a file attached to an Ask the agent question (its own switch specs.agent_chat_attachments is checked in the route)
       'specs.agentChats.createAttachment': 'cloud.uploads',

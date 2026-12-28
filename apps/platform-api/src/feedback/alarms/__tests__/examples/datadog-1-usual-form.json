@@ -1,0 +1,12 @@
+{
+  "body": "%%%\nToo many jobs wait.\n\n@webhook-nexgile @ada@acme-corp.example\n\nThe monitor was last triggered at Mon Dec 28 2026 09:52:10 UTC.\n%%%",
+  "last_updated": "1798451530000",
+  "event_type": "metric_alert_monitor",
+  "title": "[Triggered on {queue:invoices,env:production}] Queue of the invoices is long",
+  "date": "1798451530000",
+  "org": {
+    "id": "123456",
+    "name": "Shop"
+  },
+  "id": "7924156348125496321"
+}

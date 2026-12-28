@@ -307,6 +307,12 @@
   "feedback_attachments": {
     "optional": true
   },
+  "feedback_alarm_addresses": {
+    "optional": true
+  },
+  "feedback_alarms": {
+    "optional": true
+  },
   "feedback_counters": {
     "optional": true
   },

@@ -26,6 +26,7 @@ import { FeedbackProblemNotice, LabelledSelect, ThemeStatusBadge } from '../part
 import { useThemeWork, type ThemeViewProps } from '../ThemePage'
 import { ThemeDetails } from '../theme-fields'
 import { countsWords } from '../ThemesPage'
+import { useEachMinute } from '../use-each-minute'
 import { Connected } from './Connected'
 import { HowOften } from './HowOften'
 import { answerProblem, holdsMore } from './model'
@@ -148,6 +149,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   }, [read, reportList])
   // a work item that was finished, a new message, a decision in another window
   useProjectEvents(org.orgId, project.id, () => void refresh())
+  useEachMinute(reports.items.some((report) => report.source === 'alarm'), () => void reportList.refresh().then(() => setNow(serverNow())))
   // what was moved belongs to another theme now
   const moved = useRef(moves.result)
   useEffect(() => {

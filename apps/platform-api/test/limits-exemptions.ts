@@ -320,6 +320,14 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'is refused before anything is stored (400, billing.webhook_rejected at most once a minute), a repeated event id is ' +
       'acknowledged and dropped, and each event is applied by a billing.apply job, never in the request.',
   },
+  {
+    route: 'specs.feedback.alarm',
+    bound: 'public',
+    reason:
+      "BTN-4: Datadog, PagerDuty, Sentry and Grafana send the alarms of all their customers from a few addresses, so 60 a minute for an address would refuse " +
+      'the alarms of one team because of another. 3,000 a minute guard against a flood; a call with a wrong secret costs a hash and one read by an index, and ' +
+      "a project's address takes 600 calls a minute from wherever they come, one after another, so a storm of one project holds one database connection.",
+  },
   ...(['relay.work', 'relay.answer', 'relay.file', 'relay.body', 'relay.part', 'relay.end', 'relay.event'] as const).map((route): LimitExemption => ({
     route,
     bound: 'webhook',

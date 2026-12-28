@@ -24,6 +24,7 @@ import { ApiError } from '../http/errors.ts'
 import { AgentJobTargetGone, invalidTarget } from '../specs/agent-jobs/document-kinds.ts'
 import { refuseOtherFields, saveReport } from '../specs/agent-jobs/kinds/report.ts'
 import { registerAgentJobKind, type AgentJobKind } from '../specs/agent-jobs/service.ts'
+import { alarmFactsOf } from './alarms/view.ts'
 import { feedbackActionsOn } from './authz.ts'
 
 export const GROUP_FEEDBACK_KIND = 'group_feedback'
@@ -76,8 +77,9 @@ export const groupFeedbackKind: AgentJobKind = {
     const items = await newItemsOf(tx, job.projectId, FEEDBACK_GROUPING_MAX_ITEMS)
     if (items.length === 0) throw new AgentJobTargetGone('no_new_items')
     const themes = await openThemesOf(tx, job.projectId)
+    const alarms = await alarmFactsOf(tx, job.projectId, items.map((i) => i.id))
     const prompt = buildGroupFeedbackPrompt({
-      items: items.map((i) => ({ key: feedbackKey(i.number), title: i.title, excerpt: i.excerpt })),
+      items: items.map((i) => ({ key: feedbackKey(i.number), title: i.title, excerpt: i.excerpt, alarm: alarms.get(i.id) })),
       themes: themes.map((t) => ({ key: themeKey(t.number), title: t.title, description: t.description })),
     })
     const context: GroupContext = {

@@ -2246,6 +2246,29 @@ stands in a page and can only send, a list of addresses (origins) and an optiona
   `feedback.application_file_no_room`. Audit: `feedback.sender_*`, and `feedback.item_created` with the actor `anonymous`. Kill switch
   `specs.feedback_button`.
 
+**Alarms from production (BTN-4, #1929; migration `0464_feedback_alarms.sql`, `src/feedback/alarms/`; guide
+[docs/specs/feedback.md](../../docs/specs/feedback.md#alarms-from-production))**: a monitoring tool posts to a project's address, and the same alarm
+stays one item of source `alarm`.
+
+| Route | Id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/feedback-alarms` | `specs.feedbackAlarms.read` (`{ address }`, null for none; never the secret) | `feedback.read` |
+| `POST /spec-projects/:projectId/feedback-alarms` `{ madeAt }` | `specs.feedbackAlarms.make` (201 with the address this once; `madeAt` is when the one that ends was made, else 409 `stale`) | `feedback.triage` |
+| `PATCH …` `{ enabled }`, `DELETE …` | `specs.feedbackAlarms.update`, `.remove` | `feedback.triage` |
+| `POST /api/v1/feedback/alarms/:secret` | `specs.feedback.alarm` (200 `{ received, alarms }`) | public: the secret |
+
+- **Reading** (`read.ts`): each form is known by its fields; the stored examples are in `__tests__/examples`. `hide.ts` takes out keys, servers and
+  addresses of people before anything is stored. `same.ts` makes the mark (SHA-256) before that, so that two servers stay two.
+- **Counting** (`count.ts`): one transaction at a time for an address, under its row lock. Calls that wait are stored together (`batches`,
+  receive.ts, at most 50), so 600 calls in a second are a dozen transactions. Counting changes neither `updated_at` nor the activity.
+- **What was merged before** (`look.ts`, `merges.ts`): the job `feedback.alarm_look`, 15 seconds after an alarm began or came back, every five
+  minutes for a project at most.
+- **What the agent is told** (`view.ts` `alarmFactsOf`): in the prompts of a theme's verdict and of Suggest themes, and as `alarm` of the MCP tool
+  `get_feedback_item`. An alarm that goes on, or comes and goes, asks for no new verdict; one that began after a merge does.
+- **Metrics and logs**: `feedback_alarms_total{tool,outcome}`, `feedback_alarm_rejected_total{reason}`,
+  `feedback_form_request_seconds{route="alarm"}`; `feedback.alarm_rejected`, `feedback.alarms_looked_at`, `feedback.alarm_look_failed`. Audit:
+  `feedback.alarm_address_*`, and `feedback.item_created` with the actor `webhook`. Kill switch `specs.feedback_alarms`.
+
 **Suggest themes (SAG-05, `src/feedback/group-feedback-kind.ts`, `proposals.ts`, `theme-proposal-routes.ts`)**: the
 kind `group_feedback`, created only by `POST /spec-projects/:projectId/feedback/suggest-themes`
 (`specs.feedback.suggestThemes`, `feedback.triage`, 202 `{ job }`, 10 an hour per person; 422 `invalid_target` with

@@ -1,0 +1,47 @@
+{
+  "receiver": "nexgile",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "High error rate",
+        "service_name": "orders",
+        "deployment_environment": "production",
+        "grafana_folder": "Shop",
+        "severity": "critical"
+      },
+      "annotations": {
+        "summary": "4.2 % of orders end with HTTP 502",
+        "description": "More than 2 % for 5 minutes."
+      },
+      "startsAt": "2026-12-28T11:31:20+02:00",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "values": {
+        "B": 4.2,
+        "C": 1
+      },
+      "generatorURL": "https://grafana.shop.example/alerting/grafana/1afz29v7z/view?orgId=1",
+      "fingerprint": "57c6d9296de2ad39",
+      "silenceURL": "https://grafana.shop.example/alerting/silence/new?alertmanager=grafana&matcher=alertname%3DHigh error rate&orgId=1",
+      "dashboardURL": "https://grafana.shop.example/d/orders?orgId=1",
+      "panelURL": "https://grafana.shop.example/d/orders?orgId=1&viewPanel=4",
+      "valueString": "[ var='B' labels={} value=4.2 ], [ var='C' labels={} value=1 ]"
+    }
+  ],
+  "groupLabels": {
+    "alertname": "High error rate"
+  },
+  "commonLabels": {
+    "alertname": "High error rate"
+  },
+  "commonAnnotations": {},
+  "externalURL": "https://grafana.shop.example/",
+  "version": "1",
+  "groupKey": "{}:{alertname=\"High error rate\"}",
+  "truncatedAlerts": 0,
+  "orgId": 1,
+  "title": "[FIRING:1] High error rate (orders Shop critical)",
+  "state": "alerting",
+  "message": "**Firing**\n\nValue: B=4.2, C=1"
+}

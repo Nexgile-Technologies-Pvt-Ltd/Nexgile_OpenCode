@@ -198,6 +198,7 @@ import { automationActionsOf } from './automations/actions/env.ts'
 import { registerAutomationActionJobs, startAutomationRunWatch } from './automations/actions/index.ts'
 import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from './feedback/attachments.ts'
 import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
+import { alarmLookEnvOf, registerAlarmLookJob } from './feedback/alarms/look.ts'
 import { registerThemeVerdictJob, startThemeVerdicts, verdictEnvOf } from './feedback/verdict-work.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { registerEmbedJob } from './knowledge/embed/fill.ts'
@@ -816,6 +817,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
     // FDB-1: what a theme is, some seconds after a change
     registerThemeVerdictJob(registry, () => verdictEnvOf(deps))
+    // BTN-4: what was merged before an alarm began, some seconds after it came
+    registerAlarmLookJob(registry, () => alarmLookEnvOf(deps))
     // REG-1: the people whose open point is due in two days, hourly
     registerOpenPointsJob(registry, () => openPointRemindersEnv(deps))
     // RPL-9: the archives of closed systems, read once a year, and their data deleted at its end

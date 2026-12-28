@@ -92,6 +92,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'fork_comparisons.created_by',
     'project_forks.created_by',
     'feature_rules.confirmed_by',
+    'feedback_alarm_addresses.made_by',
     'feedback_attachments.created_by',
     'feedback_forms.updated_by',
     'feedback_links.created_by',

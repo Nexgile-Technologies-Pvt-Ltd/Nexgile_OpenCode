@@ -1,7 +1,7 @@
 # Feedback and themes
 
 Each project has a feedback inbox. Feedback arrives from a public web form, from your own application
-([a button in it](#from-your-own-application)), from the API, from coding agents and AI clients through MCP, and from members in
+([a button in it](#from-your-own-application)), from [your monitoring](#alarms-from-production), from the API, from coding agents and AI clients through MCP, and from members in
 the app. The team triages it, groups it into themes (what many people asked
 for), and turns a theme into a work item or a spec. This page is for project members, for support, and for the web
 app's help link. The service is `apps/platform-api/src/feedback/` (SAG-05); when it stops working, the runbook is
@@ -78,6 +78,8 @@ said ([apps/platform-api/README.md](../../apps/platform-api/README.md)).
 | The **Feedback form** settings (on or off, sign-in, intro, link) | no | yes |
 | See the places your application sends from ([senders](#from-your-own-application)) | yes, without the keys | yes |
 | Make, change, switch off or delete a sender, change its key | no | yes |
+| See whether [alarms from production](#alarms-from-production) come in, and when the last one did | yes | yes |
+| Make a new address for alarms, switch it on or off, remove it | no | yes |
 
 Organisation Owners and Admins act as the project's Admin, as everywhere in Specs ([Roles](roles.md)). Someone with no
 role on the project sees nothing of its feedback; its addresses are not found.
@@ -86,7 +88,7 @@ role on the project sees nothing of its feedback; its addresses are not found.
 
 The project's **Feedback** tab (`/o/<organisation>/specs/<KEY>/feedback`; with the new screens **All feedback** in the menu of
 [What should happen?](#what-should-happen)) lists every item, newest first, with its key
-(`FB-12`), title, source (**Web form**, **API**, **MCP**, **Member** or **Your application**), status, theme and age, 50 at a time.
+(`FB-12`), title, source (**Web form**, **API**, **MCP**, **Member**, **Your application** or **Alarm from production**), status, theme and age, 50 at a time.
 
 - **Filters**: status, theme (or **No theme**), source, when it was **Received** (the last 7, 30 or 90 days; with the new screens, or when the address asks for it), and a search
   of the title and text. Typing a key such as `FB-12` finds that item. The filters are part of the address, so a copied link
@@ -120,6 +122,9 @@ any time, also for feedback from the web form, which takes no files itself.
 **From your own application** an item also says problem, wish or praise, the page and version it came from, the person's
 device, the last errors of the application, how often the same words came, and which files were sent along and did not arrive
 ([below](#from-your-own-application)).
+
+**An alarm from production** also says how often it came and when last, whether it goes on, when it began and what was merged shortly before,
+its service and the parts of the design with that name, and leads to the tool that sent it ([below](#alarms-from-production)).
 
 **Links**: **Add link** links the item to one of the project's specs, to a work item by its key (`NEX-12`), or to a
 **Web address** outside Nexgile (a support case, a ticket, a design file) with an optional title. A web address must
@@ -561,6 +566,134 @@ working; to get a newer one, copy the two lines again.
 | Thank you. Your words arrived, the picture did not. | **Try again** sends the picture for the same message |
 | A picture of this page cannot be made here. | See [above](#what-a-picture-does-not-show). The words can be sent without it |
 | Cannot be opened now (on the button) | The window could not be loaded: no connection, or your policy allows only the first file |
+
+## Alarms from production
+
+Your monitoring posts its alarms to an address of the project, and each stands in the inbox beside what people write: "Payment service: 38
+timeouts in 10 minutes". An alarm that comes a hundred times is one item that came a hundred times. What stays in your monitoring:
+the charts, who is on duty and who is woken at night.
+
+- **The same alarm** within seven days is the same item: "38 times, last 2 minutes ago", with a small line of the last hour. The title takes
+  the newest numbers. What makes two alarms the same is the mark that the tool itself gives them, or their name, service and environment,
+  without the numbers and times in them. `HTTP 503` and `HTTP 504`, or `shard 3` and `shard 4`, are two.
+- **Over**: when the tool says so, the item says "Over since 10:12". It becomes **Done** by itself only while nobody worked on it: it is still New,
+  and in no theme, quoted nowhere and linked to nothing. Otherwise a person closes it.
+- **Back again** within seven days, the same item opens again, also when somebody had set it to Done. Later than that it is a new item that
+  names the old one. An item that you set to Declined or Duplicate stays so, and counts on.
+- **What was merged before**: "Began 12 minutes after pull request 219 was merged". It names up to five pull requests of the 24 hours before that
+  touch the alarm's service: the repository or the title has its name, or it changed files in a folder of that name or where the
+  [design](design-docs.md) says that the service's code lies. This says when, not why. It needs a connected repository, or work items
+  that are linked to their pull requests, and comes some seconds after the alarm.
+- **Themes**: the agent puts it to the theme of the same part of the product, and reads all of this when it
+  [looks at the theme](#what-a-theme-is). An alarm is nobody: it does not count under "people behind it".
+- **Many at once**: from the 51st different alarm of a project within an hour on, they stand together in one item **Many alarms at once**
+  with the list. After an hour without a further one it is over.
+
+### The address
+
+`https://app.<your Nexgile address>/api/v1/feedback/alarms/nfa_...`, one for a project, for all its tools. **It is a secret**: whoever
+has it can send alarms to this project, and nothing else. It is shown once, when you make it. Making a new one ends the old one at once;
+it can also be switched off for a while, or removed.
+
+The page for it comes with BTN-3 (#1928). Its routes take a signed-in Editor or above, not an API token: `GET`, `POST` (a new address;
+`{ "madeAt" }` is when the one you see was made, null for none), `PATCH` (`{ "enabled" }`) and `DELETE
+/api/v1/orgs/:orgId/spec-projects/:projectId/feedback-alarms`.
+
+Nothing has to be set to say which tool it is: each form is known by its own fields. We read them as the tools' public documentation gives them.
+
+### Prometheus Alertmanager
+
+In `alertmanager.yml` ([its documentation](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config)):
+
+```yaml
+receivers:
+  - name: nexgile
+    webhook_configs:
+      - url: https://app.<your Nexgile address>/api/v1/feedback/alarms/nfa_...
+route:
+  routes:
+    - receiver: nexgile
+      matchers: ['severity="critical"']
+      continue: true # the receivers that you have go on
+```
+
+Leave `send_resolved` as it is (on), or an alarm is never over. Alertmanager sends an alarm that goes on again after `repeat_interval` (4
+hours when you set none), so that is how fast the number grows. The title is the annotation `summary`, the service is the label `service`,
+`app` or `job`.
+
+### Grafana
+
+**Alerting**, **Contact points**, **Add contact point**, integration **Webhook**, and paste the address as the **URL**
+([its documentation](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/manage-contact-points/integrations/webhook-notifier/)).
+Leave the method (POST) and the payload as they are, press **Test**, and send your alert rules to this contact point in the notification policy.
+The older "legacy" alerting is understood too.
+
+### Sentry
+
+**Settings**, **Developer Settings**, a new **Internal Integration** with the address as its **Webhook URL** and **Alert Rule Action** on. Then
+choose this integration as an action in your alert rules
+([its documentation](https://docs.sentry.io/organization/integrations/integration-platform/webhooks/)). One issue of Sentry is one item. With
+the webhook of **issues** switched on, "resolved" in Sentry is "over" here.
+
+### Datadog
+
+**Integrations**, **Webhooks**, **New**: a name such as `nexgile`, and the address as the **URL**
+([its documentation](https://docs.datadoghq.com/integrations/webhooks/)). Leave **Encode as form** off. Then write `@webhook-nexgile` in the message of
+each monitor that should come. The usual payload is understood; with this one the item also has the service and knows for sure which monitor it is:
+
+```json
+{
+  "id": "$ID", "date": "$DATE", "last_updated": "$LAST_UPDATED", "event_type": "$EVENT_TYPE",
+  "title": "$EVENT_TITLE", "body": "$EVENT_MSG", "link": "$LINK", "tags": "$TAGS",
+  "alert_id": "$ALERT_ID", "alert_title": "$ALERT_TITLE", "alert_transition": "$ALERT_TRANSITION",
+  "alert_scope": "$ALERT_SCOPE", "alert_metric": "$ALERT_METRIC", "alert_priority": "$ALERT_PRIORITY"
+}
+```
+
+### PagerDuty
+
+**Integrations**, **Generic Webhooks (v3)**, **New Webhook**: the address as the **Webhook URL**, the service or the team, and the events
+`incident.triggered`, `incident.resolved` and `incident.reopened`
+([its documentation](https://support.pagerduty.com/main/docs/webhooks)). Other events are answered and store nothing.
+
+### Anything else
+
+Post JSON with a `name`, a `title` or a `text`:
+
+```sh
+curl -X POST "https://app.<your Nexgile address>/api/v1/feedback/alarms/nfa_..." -H "Content-Type: application/json" \
+  -d '{"name":"PaymentTimeouts","title":"38 timeouts in 10 minutes","service":"Payment service","environment":"production","severity":"critical"}'
+```
+
+| Field | What it is |
+|---|---|
+| `name` | What stays the same when it comes again |
+| `title` | One line for people, with today's numbers |
+| `text` | More words, up to 4,000 characters |
+| `state` | `firing`, or `resolved` when it is over; without it, `firing` |
+| `service`, `environment`, `severity`, `kind` | Where, and how bad |
+| `link` | An `https` address where a person can see it |
+| `began`, `ended` | RFC 3339 with its time zone (without one it is UTC), or seconds or milliseconds since 1970 |
+| `labels` | More names and values; the first 30 are shown |
+| `same` | Your own mark of "the same alarm", instead of name, service, environment and kind |
+| `id` | Your id of this message: send it again after a lost answer, and it is not counted twice |
+
+A list `[...]` or `{ "alarms": [...] }` holds several.
+
+### What is kept, and what is answered
+
+Before anything is stored, these are hidden: keys, tokens and passwords (as in every feedback); addresses of servers: IP addresses, names
+inside a network, a host with its port; email addresses; and what stands behind `?` in a link. A short name such as `web-01` stays: it says where
+to look. Do not put a customer's data into a label: Viewers of the project read alarms.
+
+| Answer | Means |
+|---|---|
+| 200 `{ "received": true, "alarms": 2 }` | They are stored and counted |
+| 400, 413, 415 | Not JSON, or more than 1 MB; nothing is stored |
+| 422 `invalid_feedback` | JSON, but no alarm that we know; the sentence says what is missing |
+| 403 `feature_disabled` | It is switched off for your organisation |
+| 404 | No such address: it was replaced, switched off or removed, or its project is closed |
+| 429 | More than 600 calls a minute; `Retry-After` says when to send again, and the five tools do so by themselves |
 
 ## From the API and MCP
 

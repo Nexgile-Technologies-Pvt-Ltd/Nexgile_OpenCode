@@ -68,7 +68,9 @@ Routes take a session cookie (`auth: 'session'`), or a session cookie or `Author
   `csrf_invalid`).
 - **No credential:** the two routes of a feedback sender (`POST /api/v1/feedback/:key` and its files,
   [feedback.md](../specs/feedback.md#from-your-own-application)) are for pages of other sites. They read no cookie and no token,
-  and answer CORS only to the addresses their sender allows, whatever `CORS_ALLOWED_ORIGINS` says.
+  and answer CORS only to the addresses their sender allows, whatever `CORS_ALLOWED_ORIGINS` says. The address for alarms (`POST
+  /api/v1/feedback/alarms/:secret`, [feedback.md](../specs/feedback.md#alarms-from-production)) is for monitoring tools: the secret in it
+  is all it reads, and it answers no other site.
 
 A bad token answers 401 with `WWW-Authenticate: Bearer error="invalid_token"`, the same body whatever the reason. A
 missing scope answers 403 with `WWW-Authenticate: Bearer error="insufficient_scope"` and `details.requiredScopes`.
