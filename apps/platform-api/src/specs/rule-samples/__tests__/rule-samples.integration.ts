@@ -450,6 +450,8 @@ describe('grading together', () => {
     const changedMind = await grade(s, id, P.ben, same!.id, { answer: 'wrong' })
     expect(changedMind.sample).toMatchObject({ graded: 1, answers: { right: 0, wrong: 1 }, twice: { graded: 1, agree: 1 } })
     expect((await grade(s, id, P.anna, given!.id, { answer: 'right' })).sample).toMatchObject({ graded: 1, answers: { right: 0, wrong: 1 }, twice: { graded: 1, agree: 0 } })
+    // two that both say it is not right agree, whatever they say is wrong with it
+    expect((await grade(s, id, P.anna, given!.id, { answer: 'nearly', right: `${given!.text} Not on a holiday.` })).sample).toMatchObject({ graded: 1, twice: { graded: 1, agree: 1 } })
   })
 
   test('who draws sees all answers, but not while they grade: the second one is not led by the first', async () => {
@@ -616,6 +618,28 @@ describe('what a grade does in the project', () => {
     expect(answered(await draw(s, [P.anna]))).toEqual([409, 'conflict', 'no_rules'])
   })
 
+  test('when the words change in the moment between the grade and what it does, the grade stands and nothing else happens', async () => {
+    const s = await invoices(2, 0)
+    const { id } = await drawn(s, [P.anna])
+    const { next: rule } = await next(s, id, P.anna)
+    const f = s.features[0]!
+    const db: typeof w.t.db = Object.create(w.t.db, {
+      withOrg: {
+        value: async (...args: Parameters<typeof w.t.db.withOrg>) => {
+          const result = await w.t.db.withOrg(...args)
+          if (args[2]?.name !== 'specs.rule_samples.check') return result
+          await write(f.id, markdown({ ...f, texts: f.texts.map((t) => (t === rule!.text ? t.replace('pays', 'gets') : t)) }))
+          await until(() => markdownOf(f.id), (m) => m.includes('gets'))
+          return result
+        },
+      },
+    })
+    const res = await w.app({ deps: { db } }).call(P.anna, 'POST', `${base(s)}/${id}/rules/${rule!.id}/grade`, { answer: 'right' })
+    expect([res.status, res.body.error]).toEqual([200, undefined])
+    expect(GradedRule.parse(res.body)).toMatchObject({ effect: 'none', point: null, sample: { graded: 1, answers: { right: 1 } } })
+    expect((await ruleOf(rule!)).certainty!.state).not.toBe('confirmed')
+  })
+
   test('other code under the same words is said, and the answer still counts', async () => {
     const s = await invoices(2, 0)
     const { id } = await drawn(s, [P.anna])
@@ -647,11 +671,15 @@ describe('how sure', () => {
     expect(firstSize).toBeWithin(90, 180)
     const early = await gradeAll(s, id, P.anna, undefined, 19)
     expect([early.last.sample.graded, early.last.sample.figure]).toEqual([19, null])
+    // nor does any area say one of its own, though some of its rules are graded
+    expect(early.last.sample.layers.filter((l) => l.graded > 0).map((l) => l.figure)).toEqual(early.last.sample.layers.flatMap((l) => (l.graded > 0 ? [null] : [])))
     // a third of the next ones is wrong: many more are needed
     const bad = await gradeAll(s, id, P.anna, (_, i) => (i % 3 === 0 ? { answer: 'wrong' } : { answer: 'right' }), 21)
     expect(bad.last.sample.graded).toBe(40)
     expect(bad.last.sample.figure!.share).toBeWithin(0.7, 0.95)
     expect(bad.last.sample.figure!.from).toBeLessThan(bad.last.sample.figure!.share)
+    expect(bad.last.sample.layers.map((l) => l.figure !== null)).toEqual(bad.last.sample.layers.map((l) => l.graded >= 20))
+    expect(bad.last.sample.layers.some((l) => l.figure !== null)).toBe(true)
     expect(bad.last.sample.size).toBeGreaterThan(firstSize)
     expect(bad.last.sample.stand).toBeNull()
     expect(await experts(s)).toMatchObject({ state: 'going', numbers: { sample: { id, graded: 40, size: bad.last.sample.size, figure: bad.last.sample.figure } } })
@@ -664,8 +692,26 @@ describe('how sure', () => {
     // the lists say the same as the figure
     expect((await rules(s, id, 'not_right')).total).toBe(7)
     expect((await rules(s, id, 'all', P.editor, '&limit=50')).total).toBe(sample.graded)
+    // page after page each rule comes once
+    const places: number[] = []
+    for (let cursor: number | null = 0; cursor !== null; ) {
+      const page = await rules(s, id, 'all', P.editor, `&limit=40${cursor === 0 ? '' : `&cursor=${cursor}`}`)
+      places.push(...page.items.map((r) => r.place))
+      cursor = page.nextCursor
+    }
+    expect(places).toEqual([...new Set(places)].sort((x, y) => x - y))
+    expect(places).toHaveLength(sample.graded)
     expect(await experts(s)).toMatchObject({ state: sample.stand === 'missed' ? 'needs_you' : expect.any(String), numbers: { sample: { state: sample.state } } })
     expect(answered(await say(s, id, P.anna, all.graded[0]!.id, { answer: 'wrong' }))).toEqual([409, 'conflict', 'sample_ended'])
+  })
+
+  test('it says that most of the next rules are where money moves, when they are', async () => {
+    for (const [moneyRules, plainRules, isMoney] of [[200, 40, true], [20, 220, false]] as const) {
+      const s = await invoices(moneyRules, plainRules)
+      const { id } = await drawn(s, [P.anna])
+      const { last } = await gradeAll(s, id, P.anna, (_, i) => (i % 3 === 0 ? { answer: 'wrong' } : { answer: 'right' }), 30)
+      expect([moneyRules, last.sample.more > 0, last.sample.moreOfMoney]).toEqual([moneyRules, true, isMoney])
+    }
   })
 
   test('when enough are right it ends at the number it began with, and what nobody looked at was never part of it', async () => {

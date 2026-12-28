@@ -1,6 +1,6 @@
 /** OLD-5: a sample, its rules and what was said of them, as the page shows them (docs/specs/rule-checks.md). */
 import type { OrgTx } from '@nexgile/db'
-import { RULE_SAMPLE_LIMITS, type RuleSample, type RuleSampleHead, type RuleSampleNow, type RuleSampleRules, type RuleSampleShow, type RuleSampleState, type RuleToGrade } from '@nexgile/platform-client'
+import type { RuleSample, RuleSampleHead, RuleSampleNow, RuleSampleRules, RuleSampleShow, RuleSampleState, RuleToGrade } from '@nexgile/platform-client'
 import { figureOf, GRADES_BETWEEN, goalStand, type LayerGrades } from '@nexgile/spec-model/rule-samples'
 import { projectPeople, type SpecsProjectRef } from '../authz.ts'
 import { syncProjectRules } from '../feature-rules.ts'
@@ -10,8 +10,6 @@ import { codeKey, decidingLines, rulesWithCode } from '../rule-verdicts/evidence
 import { uuidArray } from '../work-items/rules.ts'
 import { countGrades, gradersOf, gradesOfRules, layersOfSample, placesOf, sampleRules, type SampleRow } from './store.ts'
 import { countingGrade, gradesOf, nobodyKnows, shownFigure, type Grader, type Place } from './turn.ts'
-
-const L = RULE_SAMPLE_LIMITS
 
 export interface SampleViewer {
   userId: string
@@ -159,6 +157,6 @@ const SHOWN: Readonly<Record<RuleSampleShow, (p: Place, now: SampleNow, userId: 
 export async function listRules(tx: OrgTx, projectId: string, now: SampleNow, viewer: SampleViewer, query: { show: RuleSampleShow; cursor?: number | undefined; limit: number }, at: Date): Promise<RuleSampleRules> {
   const all = now.places.filter((p) => SHOWN[query.show](p, now, viewer.userId))
   const from = all.filter((p) => p.place > (query.cursor ?? 0))
-  const page = from.slice(0, Math.min(query.limit, L.page))
+  const page = from.slice(0, query.limit)
   return { items: await rulesJson(tx, projectId, now, page.map((p) => p.id), viewer, at), nextCursor: from.length > page.length ? page.at(-1)!.place : null, total: all.length }
 }
