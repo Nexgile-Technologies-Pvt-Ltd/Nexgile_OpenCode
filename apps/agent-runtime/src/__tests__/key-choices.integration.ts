@@ -60,7 +60,7 @@ const OF_SHOP = [
 
 test('an area without workers and without packages offers nothing', async () => {
   await connection('ledgerly', 'http', {}, 'sales')
-  expect(await choices('sales')).toEqual({ workers: [], agents: [] })
+  expect(await choices('sales')).toEqual({ workers: [], agents: [], clients: false })
 })
 
 test('a worker is offered what the active packages call through its connection, and what the settings name for it', async () => {
