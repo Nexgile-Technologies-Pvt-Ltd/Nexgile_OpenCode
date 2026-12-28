@@ -30,7 +30,7 @@ import { steady } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -85,15 +85,11 @@ test('OLD-1: from the first visit to the question what sorting costs, by keyboar
   await openShown(owner, team, url, owner.locator('[data-empty-ways]'))
   await expect(owner.locator('[data-empty-ways]')).toContainText(w('first.text'))
   await expect(owner.locator('[data-empty-ways]').getByRole('link', { name: w('first.connect') })).toHaveAttribute('href', new RegExp(`${KEY}/settings/repositories$`))
-  // on the new screens code that is in no repository has a way of its own, to the button that takes its files
-  const upload = owner.locator('[data-empty-ways]').getByRole('button', { name: w('first.upload') })
-  await expect(upload).toHaveCount(HAS_NEW_SCREENS ? 1 : 0)
-  if (HAS_NEW_SCREENS) {
-    await upload.focus()
-    await owner.keyboard.press('Enter')
-    await expect(owner).toHaveURL((at) => at.pathname.endsWith(`${KEY}/settings/repositories`))
-    await expect(owner.locator('[data-uploads] > [data-upload-code] [data-upload-open]')).toBeFocused({ timeout: 30_000 })
-  }
+  // code that is in no repository has a way of its own, to the button that takes its files
+  await owner.locator('[data-empty-ways]').getByRole('button', { name: w('first.upload') }).focus()
+  await owner.keyboard.press('Enter')
+  await expect(owner).toHaveURL((at) => at.pathname.endsWith(`${KEY}/settings/repositories`))
+  await expect(owner.locator('[data-uploads] > [data-upload-code] [data-upload-open]')).toBeFocused({ timeout: 30_000 })
   await openShown(viewer, team, url, viewer.locator('[data-old-first="reader"]'))
   await expect(viewer.locator('[data-empty-ways]').getByRole('button')).toHaveCount(0)
   await expect(viewer.locator('[data-empty-ways]').getByRole('link')).toHaveCount(0)
