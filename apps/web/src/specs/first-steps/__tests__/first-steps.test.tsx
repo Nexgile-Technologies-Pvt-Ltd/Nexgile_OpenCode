@@ -52,7 +52,7 @@ describe('the steps', () => {
 describe('where a step leads', () => {
   const to = (step: ProjectFirstStep, next: Partial<ProjectFirstSteps['next']> = {}, mayConnect = true) => stepPlace(step, { ...NOTHING, ...next }, { orgSlug: 'acme', projectKey: 'SHOP', mayConnect })
   test('in an empty project: the page and the control that does it', () => {
-    expect(to('documents')).toEqual({ href: '/o/acme/specs/SHOP/knowledge', controls: ['[data-knowledge-choose]'] })
+    expect(to('documents')).toEqual({ href: '/o/acme/specs/SHOP/knowledge', controls: ['[data-knowledge-home] [data-piece-action="main"]', '[data-bar-action="add-files"]'] })
     expect(to('code')?.href).toBe('/o/acme/specs/SHOP/settings/repositories')
     expect(to('requirement')).toEqual({ href: '/o/acme/specs/SHOP/new', controls: ['[data-change-form] textarea'] })
     expect(to('design')).toEqual({ href: '/o/acme/specs/SHOP/design' })

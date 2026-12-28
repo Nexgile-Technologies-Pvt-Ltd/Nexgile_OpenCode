@@ -199,7 +199,7 @@ test('each button leads to the exact control in one press, or to the document wi
   await expect(next(page)).toHaveAttribute('data-first-step', 'documents')
   await expect(go(page, 'documents')).toHaveText(en('specs.firstSteps.goOn'))
   await expect(go(page, 'code')).toHaveText(en('specs.firstSteps.open'))
-  await leadsTo('documents', `${base}/knowledge`, page.locator('[data-knowledge-choose]'))
+  await leadsTo('documents', `${base}/knowledge`, page.locator('[data-knowledge-home] [data-piece-action="main"]'))
   // no Git server is connected to the organisation yet: that comes first
   await leadsTo('code', specsPaths.settings(team.orgSlug, 'SHOP', 'repositories'), page.locator('[data-repositories-settings] [data-git-settings-link]'))
   await leadsTo('requirement', `${base}/new`, page.locator('[data-change-form] textarea'))
@@ -672,7 +672,7 @@ test('all six in a new project, from the first document to the pull request that
     const project = (await clientOf(team).call('specs.projects.list', { params: { orgId: org.id }, query: {} })).items[0]!
 
     // 1. a document
-    await goOn('documents', page.locator('[data-knowledge-choose]'))
+    await goOn('documents', page.locator('[data-knowledge-home] [data-piece-action="main"]'))
     const chooser = page.waitForEvent('filechooser', { timeout: 15_000 })
     await page.keyboard.press('Enter')
     await (await chooser).setFiles({ name: 'basket.md', mimeType: 'text/markdown', buffer: Buffer.from('# The basket\n\nBuyers lose it when they sign in.\n') })

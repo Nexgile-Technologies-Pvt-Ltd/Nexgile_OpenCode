@@ -61,7 +61,7 @@ export interface StepsPlace {
 export function stepPlace(step: ProjectFirstStep, next: ProjectFirstSteps['next'], { orgSlug, projectKey, mayConnect }: StepsPlace): StepPlace | null {
   switch (step) {
     case 'documents':
-      return { href: knowledgePath(orgSlug, projectKey), controls: ['[data-knowledge-choose]'] }
+      return { href: knowledgePath(orgSlug, projectKey), controls: ['[data-knowledge-home] [data-piece-action="main"]', '[data-bar-action="add-files"]'] }
     case 'code':
       return mayConnect ? { href: projectSettingsPath(orgSlug, projectKey, 'repositories'), controls: ['[data-repository-select]', '[data-repositories-settings] [data-git-settings-link]'] } : null
     case 'requirement': {
