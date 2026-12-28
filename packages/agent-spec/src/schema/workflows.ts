@@ -352,7 +352,7 @@ const STEP_SCHEMAS = [
     .strictObject({
       ...head('remember'),
       name: IdSchema.describe('What it works with: a name in "kept" of this workflow.'),
-      key: ExpressionSchema.describe('Which one, when each key has a value of its own: "${item.customer}". The key that stands in "kept" when nothing is written.').optional(),
+      key: ExpressionSchema.describe('Which one, when each key has a value of its own: "${item.customer}". Without it, the key that stands in "kept" counts.').optional(),
       set: JsonSchema.describe('The new value: "${steps.letters.output.last}".').optional(),
       only_if: JsonSchema.describe('For "set": only when this is still the value, such as "${kept.last-letter}". When another run has changed it meanwhile, this step fails and nothing is written over.').optional(),
       add: JsonSchema.describe('Adds this to a number: 1. Several runs at the same time all count.').optional(),

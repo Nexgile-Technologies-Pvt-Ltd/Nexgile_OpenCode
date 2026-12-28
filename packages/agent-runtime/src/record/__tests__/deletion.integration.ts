@@ -244,6 +244,10 @@ const TABLES: Record<string, string> = {
   agent_memory_entries: 'x.run_id = $run',
   kept_changes: 'x.run_id = $run',
   kept_entries: 'x.run_id = $run',
+  run_news: 'x.run_id = $run',
+  run_news_unnumbered: 'x.run_id = $run',
+  run_webhooks: 'x.run_id = $run',
+  webhook_calls: 'x.run_id = $run',
   run_facts: 'x.run_id = $run',
   run_uses: 'x.run_id = $run',
   run_tags: 'x.run_id = $run',
@@ -389,6 +393,10 @@ const NOT_PERSONAL: Record<string, string> = {
   'budgets.*': 'how much of a budget was used',
   'budget_calls.*': 'as budgets',
   'budget_runs.*': 'names of the package, who started the run, which is what the record is for, and how much it may use',
+  'run_news.*': 'that a run has an event of this type, and when. What stands in it is read from the record',
+  'run_news_unnumbered.*': 'as run_news, with the digest that the event has in the record and how it ended',
+  'run_webhooks.*': 'the address of the program that wants to hear of the run',
+  'webhook_calls.*': 'which event a program was told of, and what its server answered: a number or a word of ours',
 }
 /** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests. */
 const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
@@ -575,7 +583,8 @@ describe('the personal data of a case', () => {
     expect(await forget(first.caseId, [first.runId, other.runId])).toBe(true)
 
     const rows = await rowsOf(first)
-    const holds = ['hidden_values', 'conversations', 'conversation_summaries', 'agent_memory_entries']
+    // a memory and a value that a workflow keeps have an end of their own
+    const holds = ['hidden_values', 'conversations', 'conversation_summaries', 'agent_memory_entries', 'kept_changes']
     for (const table of Object.keys(TABLES).filter((name) => !holds.includes(name))) expect([table, rows[table]!.filter((row) => row.includes('Ada'))]).toEqual([table, []])
     expect([rows.conversation_turns, rows.run_tags, rows.read_pages, JSON.parse(rows.files![0]!).state, JSON.parse(rows.cases![0]!).data_key === null]).toEqual([[], [], [], 'gone', false])
     // the row of the case and the summaries of the conversation belong to both, and they have an end of their own

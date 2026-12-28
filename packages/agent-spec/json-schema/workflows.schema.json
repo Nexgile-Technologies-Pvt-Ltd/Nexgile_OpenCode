@@ -2960,7 +2960,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 2000,
-              "description": "Which one, when each key has a value of its own: \"${item.customer}\". The key that stands in \"kept\" when nothing is written."
+              "description": "Which one, when each key has a value of its own: \"${item.customer}\". Without it, the key that stands in \"kept\" counts."
             },
             "set": {
               "description": "The new value: \"${steps.letters.output.last}\"."

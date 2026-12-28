@@ -92,6 +92,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     add('actions', test.action, ['action'])
     if (test.made_from) add(test.made_from.entry.startsWith('rule:') ? 'rules' : 'actions', test.made_from.entry.slice(test.made_from.entry.indexOf(':') + 1), ['made_from', 'entry'])
     test.memory?.forEach(({ agent }, index) => add('agents', agent, ['memory', index, 'agent']))
+    test.kept?.forEach(({ workflow }, index) => add('workflows', workflow, ['kept', index, 'workflow']))
     for (const connection of Object.keys(test.start ?? {})) add('connections', connection, ['start', connection])
     test.faults?.forEach((fault, index) => {
       add('connections', fault.connection, ['faults', index, 'connection'])
@@ -101,6 +102,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     })
     test.expect.systems?.forEach((system, index) => add('reads', system.read, ['expect', 'systems', index, 'read']))
     test.expect.actions?.forEach((action, index) => add('actions', action.action, ['expect', 'actions', index, 'action']))
+    test.expect.kept?.forEach(({ workflow }, index) => add('workflows', workflow, ['expect', 'kept', index, 'workflow']))
     test.expect.judges?.forEach(({ judge, check }, index) => {
       add('judges', judge, ['expect', 'judges', index, 'judge'])
       if (check) toolsOfCheck(check, (id, path) => TOOL_PARTS.forEach((part) => add(part, id, ['expect', 'judges', index, 'check', ...path])))

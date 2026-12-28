@@ -771,7 +771,7 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `name` | yes | text | What it works with: a name in "kept" of this workflow. |
-| `key` |  | text | Which one, when each key has a value of its own: "${item.customer}". The key that stands in "kept" when nothing is written. |
+| `key` |  | text | Which one, when each key has a value of its own: "${item.customer}". Without it, the key that stands in "kept" counts. |
 | `set` |  | any value | The new value: "${steps.letters.output.last}". |
 | `only_if` |  | any value | For "set": only when this is still the value, such as "${kept.last-letter}". When another run has changed it meanwhile, this step fails and nothing is written over. |
 | `add` |  | any value | Adds this to a number: 1. Several runs at the same time all count. |
