@@ -21,6 +21,7 @@ import type { PlatformClient, Spec, SpecArchivedProjectItem, SpecProjectDetail, 
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { platform } from '../../shell/platform'
+import { aheadOr, lookAhead } from '../../shell/read-ahead'
 import { sessionStore } from '../../shell/session'
 import { ListStore, ListStoreCache, type ListSnapshot } from '../list-store'
 
@@ -108,16 +109,21 @@ export type ProjectState =
  * too, and changes the page only when the person may not open the project any more: any other failure passes.
  */
 export function useSpecsProject(orgId: string, key: string, client: SpecsClient = platform): { state: ProjectState; reload(): Promise<void>; checkAccess(): Promise<void>; replace(project: SpecProjectDetail): void } {
-  const [state, setState] = useState<{ id: string; value: ProjectState }>({ id: `${orgId}:${key}`, value: { status: 'loading' } })
-  const sequence = useRef(0)
   const id = `${orgId}:${key}`
+  // What the address asked for while this page was still on its way (read-ahead.ts) stands there from the first moment
+  const [state, setState] = useState<{ id: string; value: ProjectState }>(() => {
+    const project = lookAhead(client, 'project', id)
+    return { id, value: project ? { status: 'ready', project } : { status: 'loading' } }
+  })
+  const sequence = useRef(0)
 
   const load = useCallback(async (quiet: boolean) => {
     const mine = ++sequence.current
-    if (!quiet) setState({ id, value: { status: 'loading' } })
+    const read = () => client.call('specs.projects.getByKey', { params: { orgId, key } })
+    if (!quiet && !lookAhead(client, 'project', id)) setState({ id, value: { status: 'loading' } })
     try {
-      const project = await client.call('specs.projects.getByKey', { params: { orgId, key } })
-      if (mine === sequence.current) setState({ id, value: { status: 'ready', project } })
+      const project = quiet ? await read() : await aheadOr(client, 'project', id, read)
+      if (mine === sequence.current) setState(now => (now.id === id && now.value.status === 'ready' && now.value.project === project ? now : { id, value: { status: 'ready', project } }))
     } catch (error) {
       if (mine !== sequence.current) return
       const status = (error as { status?: unknown } | null)?.status
@@ -153,15 +159,18 @@ export type SubscribeEvents = typeof subscribeProjectEvents
 
 /**
  * Calls `onChange` after events of the project (at most every 250 ms) and after the stream came back from a drop.
- * Does nothing where the browser has no `EventSource`.
+ * Does nothing where the browser has no `EventSource`. `isReadBefore`: what the page shows was read before it listened
+ * (`read-ahead.ts`), so the first opening is one after a drop too.
  */
-export function useProjectEvents(orgId: string, projectId: string | null, onChange: () => void, subscribe: SubscribeEvents = subscribeProjectEvents): void {
+export function useProjectEvents(orgId: string, projectId: string | null, onChange: () => void, subscribe: SubscribeEvents = subscribeProjectEvents, isReadBefore = false): void {
   const latest = useRef(onChange)
   latest.current = onChange
+  const wasReadBefore = useRef(isReadBefore)
   useEffect(() => {
     if (!projectId || typeof (globalThis as { EventSource?: unknown }).EventSource !== 'function') return
     let timer: ReturnType<typeof setTimeout> | null = null
-    let dropped = false
+    let dropped = wasReadBefore.current
+    wasReadBefore.current = false
     const soon = () => {
       if (timer) return
       timer = setTimeout(() => {

@@ -33,7 +33,8 @@ function load(which: StringsSet, i18n: I18n, source: AppStringsSource): Promise<
   const under = loading.get(which)
   if (under) return under
   const started = source().then(({ default: messages }) => {
-    if (Object.keys(messages).length > 0) i18n.addResourceBundle('en', 'translation', messages, true, false, { silent: !hasGap })
+    // `skipCopy`: nobody else holds the messages. The copy went through JSON, 2 MB for the Specs area, while the page waited
+    if (Object.keys(messages).length > 0) i18n.addResourceBundle('en', 'translation', messages, true, false, { silent: !hasGap, skipCopy: true })
   }).catch((error: unknown) => {
     loading.delete(which)
     throw error

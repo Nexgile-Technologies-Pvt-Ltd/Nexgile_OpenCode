@@ -161,8 +161,10 @@ describe('shellModules', () => {
       const code = readFileSync(file, 'utf8')
       const loads = [...code.matchAll(/withSpecsStrings\(i18n, \(\) => import\('([^']+)'\)\)/g)].map(match => match[1]!)
       for (const path of loads) together.add(boundary(pageOf(file, path)) ?? `${pageOf(file, path)} is not in SPECS_BOUNDARIES`)
-      // `import type` and a test's import do not load a page
-      const others = [...code.replace(/withSpecsStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').matchAll(/(?:import\(|^import (?!type )[^'\n]* from )'(\.[^']+)'/gm)]
+      // what is loaded with the area's strings has them for the pages it loads itself
+      if (boundary(`/apps/web/src/${name.replaceAll('\\', '/').replace(/\.tsx?$/, '')}`)) continue
+      // `import type`, `typeof import(…)` and a test's import do not load a page
+      const others = [...code.replace(/withSpecsStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').matchAll(/(?:(?<!typeof )import\(|^import (?!type )[^'\n]* from )'(\.[^']+)'/gm)]
       without.push(...others.map(match => pageOf(file, match[1]!)).filter(page => boundary(page)).map(page => `${name} loads ${page}`))
     }
     expect([...together].sort()).toEqual([...SPECS_BOUNDARIES].sort())
