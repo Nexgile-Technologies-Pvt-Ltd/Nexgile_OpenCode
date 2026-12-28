@@ -45,7 +45,8 @@ Everything that can be done with a skill is in the menu of its line; adding skil
 
 **Sort** orders the list by area (inside an area: the most used first), by use in this month, by when the skill was added, or by its ratings. A
 skill with one good rating does not stand before one with nine of ten: few ratings count for little. The search looks in the title, the name and
-the description. **Not used in a year**, **Changed here** and **Update available** leave out the others, and hold together when several are on.
+the description. **Not used in a year**, **Changed here** and **Update available** leave out the others, and hold together when several are on. Each is there
+while it leaves some of the skills and not all.
 All of this stands in the address: a reload, a second tab and a link show the same list.
 
 Above the list are the three skills used most, and one suggestion: a skill of Nexgile that nobody used in the last twelve months although the
@@ -60,8 +61,8 @@ project has work for it. The suggestion is counted and comes from no model:
 | Phase planning | 10 open work items without a phase |
 | Duplicate check | 20 open work items |
 
-While a project has no skill of its own, has changed none of those that came with it, and nobody has used one in the last twelve months, the
-page begins with what skills are for and the way to those that are ready.
+While a project has no skill of its own and has changed none of those that came with it, the bar says what a skill is in place of how many
+there are. The (i) beside the title says more. The list is there from the first visit on.
 
 **Not now** takes a suggestion away for this person in this browser. The three most used also stand at the foot of **The agents learned
 something** on **Automations**.

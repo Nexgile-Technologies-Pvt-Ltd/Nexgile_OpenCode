@@ -20051,8 +20051,6 @@
   "specs.help.empty.skills.add": "Add one that is ready",
   "specs.help.empty.skills.heading": "How your team wants things done",
   "specs.help.empty.skills.heading_personalSpace": "How you want things done",
-  "specs.help.empty.skills.see_one": "See the one that is here",
-  "specs.help.empty.skills.see_other": "See the {{count}} that are here",
   "specs.help.empty.skills.sentence": "A skill tells the agent how to do one kind of work, so that you say it only once.",
   "specs.help.empty.skills.who": "An Owner, an Admin or an Editor of this project can write one.",
   "specs.help.empty.skills.write": "Write one",

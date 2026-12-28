@@ -59,7 +59,6 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { SkillRatingsSection } from './SkillRatings'
 import { AddBuiltinSkillDialog, AddLibrarySkillDialog, DeleteSkillDialog, MergeLibrarySkillDialog, NewSkillDialog, PublishSkillDialog, RenameSkillDialog, UpdateBuiltinSkillDialog, UploadSkillsDialog } from './SkillDialogs'
 import { SkillsBar, SkillsHome, useSkillsShown, type SkillDeeds } from './SkillsHome'
-import { isBare, isBegun } from './skill-list'
 import { isLibraryCopy, libraryCopyProblem, SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS, skillProblem } from './skills-model'
 import { useSkillUses } from './use-skill-uses'
 import { serverNow } from '../../server-clock'
@@ -407,10 +406,7 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       onKeep: keepMine,
     }),
   }
-  // HLP-3: a project without a skill of its own gets another beginning, unless its skills are used all the same, which only the numbers know
   const items = state.status === 'ready' ? state.items : null
-  const bare = items !== null && isBare(items, numbers.uses)
-  const isWaiting = state.status === 'loading' || (items !== null && items.length > 0 && !isBegun(items) && numbers.status === 'loading')
   return (
     <ProjectFrame
       orgSlug={org.slug}
@@ -418,12 +414,12 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       current="skills"
       word="skill"
       title={t('specs.skills.page.title')}
-      bar={isNew ? <SkillsBar org={org} project={project} count={items === null ? null : items.length} deeds={deeds} isBare={bare} /> : undefined}
+      bar={isNew ? <SkillsBar org={org} project={project} items={items} deeds={deeds} /> : undefined}
     >
       {isNew && <ProposalsBox org={org} project={project} client={client} onDecided={() => void load(true)} className="mb-4 sm:mb-5" />}
-      {isNew && isWaiting && <SkeletonRows rows={12} label={t('specs.skills.page.loading')} />}
+      {isNew && state.status === 'loading' && <SkeletonRows rows={12} label={t('specs.skills.page.loading')} />}
       {isNew && state.status !== 'loading' && state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
-      {isNew && items !== null && !isWaiting && <SkillsHome org={org} project={project} items={items} isBare={bare} numbers={numbers} onReadNumbers={readNumbers} shown={shown} onShow={show} deeds={deeds} keepProblemOf={keepProblemOf} />}
+      {isNew && items !== null && <SkillsHome org={org} project={project} items={items} numbers={numbers} onReadNumbers={readNumbers} shown={shown} onShow={show} deeds={deeds} keepProblemOf={keepProblemOf} />}
       {!isNew && (
         <SkillLists
           orgSlug={org.slug}
