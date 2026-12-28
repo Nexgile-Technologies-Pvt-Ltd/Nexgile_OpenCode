@@ -49,7 +49,7 @@ import { useSession } from '../../shell/session'
 import { ActivityList, type ActivityLookup } from '../components/ActivityList'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { documentLoading, ProjectPlaceholder, PublishFrame } from '../components/project-frame-context'
+import { documentLoading, ProjectPlaceholder, PublishFrame, type DocumentLoadingProps } from '../components/project-frame-context'
 import { SPECS_CONTROL, SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScreen'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
@@ -331,6 +331,12 @@ export interface ProjectControls {
   replace(project: SpecProjectDetail): void
 }
 
+/** The first document of a tab: its page arrives while this stands there already, so it is asked for each time this is drawn. */
+function DocumentWaits(props: DocumentLoadingProps) {
+  const Page = documentLoading.Page
+  return Page ? <Page {...props} /> : <ProjectFrame orgSlug={props.orgSlug} project={props.project} current={props.current} loading whole />
+}
+
 /** A 403 is a project the person can no longer see: the not-found page, as for anything else hidden. */
 const isHidden = (problem: ReturnType<typeof specsProblem>) => problem.notAllowed || problem.gone
 
@@ -357,11 +363,19 @@ export function WithProject({ projectKey, client = platform, render }: { project
       org,
       key: project.key,
       project,
-      render: (current, isDocument) => isDocument && documentLoading.Page
-        ? <documentLoading.Page client={client} orgId={org.orgId} orgSlug={org.slug} project={project} current={current} />
-        : <ProjectFrame orgSlug={org.slug} project={project} current={current} loading whole={isDocument} />,
+      render: (current, isDocument) => isDocument
+        ? <DocumentWaits client={client} orgId={org.orgId} orgSlug={org.slug} project={project} current={current} />
+        : <ProjectFrame orgSlug={org.slug} project={project} current={current} loading />,
     })
   }, [publish, org, state, denied, client])
+  // SHL-6: the network is back: nobody has to press Retry on a page that shows nothing yet
+  const hasFailed = state.status === 'error'
+  useEffect(() => {
+    if (!hasFailed) return
+    const again = () => void reload()
+    window.addEventListener('online', again)
+    return () => window.removeEventListener('online', again)
+  }, [hasFailed, reload])
   if (state.status === 'notFound' || denied) return <NotFoundPage />
   if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} />
   if (state.status === 'error') {
