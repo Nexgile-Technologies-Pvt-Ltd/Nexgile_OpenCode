@@ -1332,8 +1332,9 @@ export class ThreadRunner {
       const target = thread.sessionId
       const other = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === from)
       const titles = new Map([[from, other?.title ?? from]])
-      // The coordinator's or another thread's words: the model reads them, the thread's chat does not show them
-      const sender: SendMessageOptions = { sender: from === 'coordinator' ? 'coordinator' : 'thread', ...(other ? this.sentFor(other) : {}) }
+      // The coordinator's or another thread's words: the model reads them, the thread's chat does not show them. In the
+      // coordinator's name it is a note of the app's about this thread's own work, so for whom that is.
+      const sender: SendMessageOptions = { sender: from === 'coordinator' ? 'coordinator' : 'thread', ...this.sentFor(other ?? thread) }
       void Promise.resolve().then(() => this.host.sessions.sendMessage(target, inboxText([{ from, text, at }], titles).join(''), undefined, undefined, sender)).catch((error: unknown) => {
         this.host.log?.warn(`[threads] could not tell thread ${thread.id}: ${error instanceof Error ? error.message : String(error)}`)
       })
