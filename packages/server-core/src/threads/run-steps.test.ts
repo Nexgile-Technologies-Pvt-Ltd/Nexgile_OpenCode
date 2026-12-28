@@ -639,6 +639,35 @@ describe('time, money and what the platform hears', () => {
     expect(step('build').activeSince).toBeTruthy()
   })
 
+  it('two runs in one workspace: what one does is on no step of the other, and neither is its end', async () => {
+    await start()
+    await start({ input: { ...INPUT, item: { id: 'wi_3', key: 'SHOP-3', url: 'https://app.example.test/o/acme/specs/items/SHOP-3', runId: 'run_2' }, title: 'Empty the basket' } })
+    const run = (key: string) => readThreadsIndex(root, slug()).threads.find(th => th.workItem?.key === key)!
+    const of = (key: string) => Object.fromEntries(run(key).runSteps!.steps.map(s => [s.step, s.state]))
+    expect(run('SHOP-2').worktree).not.toBe(run('SHOP-3').worktree)
+    // the first plans and builds; the second only reads
+    const first = run('SHOP-2'), second = run('SHOP-3')
+    const act = async (th: ThreadRecord, name: string, input: Record<string, unknown>, result = '') => {
+      const call = { toolUseId: `two${++agent.calls}`, toolName: name, input }
+      chats.say(th.sessionId!, { type: 'tool_start', ...call })
+      chats.say(th.sessionId!, { type: 'tool_result', ...call, result, isError: false })
+      await settled()
+    }
+    write(first.worktree!, 'src/basket.ts', 'export const total = 2\n')
+    await act(first, 'Edit', { file_path: join(first.worktree!, 'src/basket.ts') })
+    await getThreadReportCallbacks(first.sessionId!)!.step!({ step: 'build', state: 'done', summary: 'It is kept.' })
+    await act(first, 'Bash', { command: 'bun test' }, PASS)
+    expect(of('SHOP-2')).toMatchObject({ build: 'done', tests: 'running' })
+    expect(run('SHOP-2').runSteps!.steps.find(s => s.step === 'tests')!.numbers).toMatchObject({ passed: 22 })
+    expect(of('SHOP-3')).toEqual({ plan: 'running', build: 'waits', tests: 'waits', pull_request: 'waits' })
+    expect(run('SHOP-3').runSteps!.steps.every(s => Object.keys(s.numbers ?? {}).length === 0)).toBe(true)
+    // the second is stopped: the first goes on
+    await service.runner.stop('ws', slug(), second.id)
+    await settled()
+    expect(of('SHOP-3')).toMatchObject({ plan: 'stopped', build: 'waits' })
+    expect(of('SHOP-2')).toMatchObject({ build: 'done', tests: 'running' })
+  })
+
   it('stopped by a person: what was at work is stopped, what did not begin waits, and the branch stays', async () => {
     await start()
     await agent.edit('src/basket.ts', 'a\n')
