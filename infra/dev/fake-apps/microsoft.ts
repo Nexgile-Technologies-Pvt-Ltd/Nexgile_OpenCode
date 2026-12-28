@@ -7,10 +7,11 @@
 import type { AppService, Around, Refusal } from './core.ts'
 import { createEntra, ENTRA_FOLLOWS, ENTRA_REFUSALS, FILE_HOSTS, LOGIN_HOST, MAIL_HOST, SignInError, tokenOf, type Entra } from './microsoft/entra.ts'
 import { FileHost } from './microsoft/file-host.ts'
-import { createFiles, FILES_FOLLOWS, FILES_REFUSALS } from './microsoft/files.ts'
+import { createFiles, FILES_FOLLOWS, FILES_REFUSALS, type FilesArea } from './microsoft/files.ts'
 import { createGraph, createPeople, DOCS, GRAPH_HOST, GraphError, tooMany } from './microsoft/graph.ts'
 import { CALENDAR_FOLLOWS, CALENDAR_REFUSALS, createCalendar } from './microsoft/calendar.ts'
 import { createMail, MAIL_FOLLOWS, MAIL_REFUSALS, type MailArea } from './microsoft/mail.ts'
+import { createWorkbook, WORKBOOK_FOLLOWS, WORKBOOK_REFUSALS } from './microsoft/workbook.ts'
 import { createSubscriptions, type Subscriptions } from './microsoft/subscriptions.ts'
 
 export { DEV_ENTRA, entraId } from './microsoft/entra.ts'
@@ -29,6 +30,7 @@ const REFUSALS: readonly Refusal[] = [
   ...MAIL_REFUSALS,
   ...CALENDAR_REFUSALS,
   ...FILES_REFUSALS,
+  ...WORKBOOK_REFUSALS,
 ]
 
 export function createMicrosoft(around: Around): MicrosoftService {
@@ -36,12 +38,14 @@ export function createMicrosoft(around: Around): MicrosoftService {
   const files = new FileHost(around, token => entra.grants.look(token))
   let subscriptions: Subscriptions
   let mail: MailArea
+  let drives: FilesArea
   const graph = createGraph(around, entra, files, [
     createPeople,
     base => (subscriptions = createSubscriptions(base)),
     base => (mail = createMail(base, subscriptions)),
     base => createCalendar(base, mail, subscriptions),
-    base => createFiles(base, mail, subscriptions),
+    base => (drives = createFiles(base, mail, subscriptions)),
+    base => createWorkbook(base, drives),
   ])
 
   return {
@@ -66,9 +70,9 @@ export function createMicrosoft(around: Around): MicrosoftService {
     state: () => ({ entra: entra.state(), ...Object.assign({}, ...graph.areas.map(area => area.state())) }),
     signIns: () => entra.signIns(),
     guide: {
-      follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`, ...MAIL_FOLLOWS, ...CALENDAR_FOLLOWS, ...FILES_FOLLOWS],
+      follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`, ...MAIL_FOLLOWS, ...CALENDAR_FOLLOWS, ...FILES_FOLLOWS, ...WORKBOOK_FOLLOWS],
       read: '2026-12-28',
-      notPlayed: ['a password, a second factor or a rule of conditional access', 'an app of several tenants, an app without a secret, a credential of another sign-in service (federated)', 'code_challenge_method plain, response_mode form_post', 'the addresses below /beta', 'an error for a name in $select that Graph does not know', 'a mail in MIME format from the app, an item or a link as an attachment, delta queries, rules, focused inbox', 'findMeetingTimes, a series of months or years, files at an event, more than one calendar of a person', 'hashes, versions, copies and check-out of a file, a file as PDF, OneDrive for private persons', 'resource data in a notification, and the slow and drop states of an endpoint'],
+      notPlayed: ['a password, a second factor or a rule of conditional access', 'an app of several tenants, an app without a secret, a credential of another sign-in service (federated)', 'code_challenge_method plain, response_mode form_post', 'the addresses below /beta', 'an error for a name in $select that Graph does not know', 'a mail in MIME format from the app, an item or a link as an attachment, delta queries, rules, focused inbox', 'findMeetingTimes, a series of months or years, files at an event, more than one calendar of a person', 'hashes, versions, copies and check-out of a file, a file as PDF, formulas that calculate, colours, charts and whole columns of Excel, OneDrive for private persons', 'resource data in a notification, and the slow and drop states of an endpoint'],
       refusals: REFUSALS,
     },
     commands: Object.assign({}, entra.commands, ...graph.areas.map(area => area.commands)),

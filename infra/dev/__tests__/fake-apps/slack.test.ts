@@ -40,7 +40,7 @@ describe('what a person says', () => {
     let answer = () => {}
     app.answers = () => new Promise<Response>(done => (answer = () => done(new Response())))
     expect((await post('chat.postMessage', { channel: channel('finance').id, text: 'done' })).body.ok).toBe(true)
-    await until(() => app.seen.length === 1)
+    await until(() => app.seen.length === 1, 'the event')
     let settled = false
     const settling = apps.settle().then(() => (settled = true))
     await ask(`${apps.url}/_dev/log`)

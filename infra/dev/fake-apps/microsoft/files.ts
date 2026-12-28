@@ -58,6 +58,8 @@ export interface FilesArea extends Area {
   item(c: GraphCall, need: 'read' | 'write'): Item
   /** Every address of an item, for a part such as `/workbook`. */
   itemRoutes(route: Route): Route[]
+  /** For a command: a person puts a file at `path` of a drive that `in` names. */
+  put(input: Input, bytes: Uint8Array): Record<string, unknown>
   /** Writes a file anew. */
   write(item: Item, bytes: Uint8Array, by: By): void
   site(c: GraphCall, need: 'read' | 'write'): Site
@@ -314,6 +316,24 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     }))
   }
 
+  /** For a command: a person puts a file there, or changes it. */
+  function put(input: Input, bytes: Uint8Array): { item: Item; id: string; drive: string; web_url: string } {
+    const drive = driveNamed(input)
+    const by: By = { person: input.by === undefined ? (drive.owner?.person ?? personOf('olivia')) : personOf(input.by) }
+    const names = textIn(input, 'path').split('/').filter(name => name !== '')
+    try {
+      let folder = drive.root
+      for (const name of names.slice(0, -1)) folder = named(folder, name) ?? add(folder, name, null, by)
+      const there = named(folder, names.at(-1)!)
+      const item = there ?? add(folder, names.at(-1)!, bytes, by)
+      if (there) write(there, bytes, by)
+      return { item, id: item.id, drive: drive.id, web_url: webUrl(item) }
+    } catch (error) {
+      if (error instanceof GraphError) throw new BadCommand(error.message)
+      throw error
+    }
+  }
+
   const READ = { person: OF_OWN.read, app: APP.read }
   const WRITE = { person: OF_OWN.write, app: APP.write }
   const SITE = { person: ['Sites.Read.All', 'Sites.ReadWrite.All', 'Sites.Manage.All', 'Sites.FullControl.All'], app: APP.read }
@@ -326,6 +346,10 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
   return {
     speaks: 'files',
     item, itemRoutes, write, site, refused, who,
+    put(input, bytes) {
+      const { item: _item, ...where } = put(input, bytes)
+      return where
+    },
     // The costs of a call: one for one item, two for a list or a change, five for permissions; 1,250 a minute for one app
     limit(c) {
       const cost = /\/(permissions|invite|createLink)/i.test(c.path) ? 5 : c.call.method !== 'GET' || /\/(children|search\(.*|drives|items)$|\/sites$/i.test(c.path) ? 2 : 1
@@ -512,22 +536,9 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
         takes: '`{ in: "mia" \\| "Finance" \\| "Finance/Contracts", path: "Invoices/4711.pdf", text? or base64?, by?: "adam", virus? }` a person puts a file into a OneDrive or a site, or changes it',
         run(input) {
           onlyFields(input, 'in', 'path', 'text', 'base64', 'by', 'virus')
-          const drive = driveNamed(input)
-          const by: By = { person: input.by === undefined ? (drive.owner?.person ?? personOf('olivia')) : personOf(input.by) }
-          const bytes = typeof input.base64 === 'string' ? Buffer.from(input.base64, 'base64') : Buffer.from(textIn(input, 'text', ''))
-          const names = textIn(input, 'path').split('/').filter(name => name !== '')
-          try {
-            let folder = drive.root
-            for (const name of names.slice(0, -1)) folder = named(folder, name) ?? add(folder, name, null, by)
-            const there = named(folder, names.at(-1)!)
-            const made = there ?? add(folder, names.at(-1)!, bytes, by)
-            if (there) write(there, bytes, by)
-            made.virus = input.virus === true
-            return { id: made.id, drive: drive.id, web_url: webUrl(made) }
-          } catch (error) {
-            if (error instanceof GraphError) throw new BadCommand(error.message)
-            throw error
-          }
+          const { item: made, ...where } = put(input, typeof input.base64 === 'string' ? Buffer.from(input.base64, 'base64') : Buffer.from(textIn(input, 'text', '')))
+          made.virus = input.virus === true
+          return where
         },
       },
       open: {
