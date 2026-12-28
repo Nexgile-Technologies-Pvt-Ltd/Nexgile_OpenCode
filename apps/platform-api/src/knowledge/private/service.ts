@@ -19,6 +19,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { arrangeFeatures, liveFeatures, placeNew } from '../../specs/feature-tree.ts'
 import { syncFeatureRules } from '../../specs/feature-rules.ts'
+import { holdReading } from '../../specs/meetings/store.ts'
 import { ensurePrivateArea, projectOfArea } from '../../specs/private-areas/store.ts'
 import { createProjectDoc, lockProject } from '../../specs/project-docs.ts'
 import { withRestricted } from '../../specs/restricted/carry.ts'
@@ -39,7 +40,7 @@ import { freeName } from '../sources.ts'
 import { limitedAmong, pagesAbove } from '../tree/limited.ts'
 import { leaveFolder } from '../tree/page-folder.ts'
 import { placeTree } from '../tree/store.ts'
-import { forgetTexts, sourcesDue } from '../version-texts.ts'
+import { forgetDecided, forgetTexts, sourcesDue } from '../version-texts.ts'
 import { asRequirement, titleOfPage } from './requirement-text.ts'
 import { liveText, openSuggestions } from './text.ts'
 
@@ -136,13 +137,18 @@ async function attachedTo(tx: OrgTx, fileId: string): Promise<string[]> {
 /** A file that is no page goes with its current version and everything read from it. */
 async function moveFile(tx: OrgTx, env: PrivateEnv, actor: KnowledgeActor, file: FileRow, to: { projectId: string; folderId: string | null; name: string; published: boolean }, now: Date): Promise<void> {
   const along: FileRow[] = []
-  for (const id of await attachedTo(tx, file.id)) along.push(await requireFile(tx, id, { lock: true }))
+  for (const id of await attachedTo(tx, file.id)) {
+    if (!to.published) await holdReading(tx, file.projectId!, id)
+    along.push(await requireFile(tx, id, { lock: true }))
+  }
   checkLimits(env.knowledge, await usageOf(tx, to.projectId), { newFiles: 1 + along.length, addBytes: 0 })
   for (const f of along) {
     if (to.published ? !isReady(f) : f.onlyOpenedBy !== actor.userId || (await isInUse(tx, f))) throw to.published ? notReady() : refuse('opened', 'Others could read what was attached to this already, so it cannot become private.')
   }
   for (const f of [file, ...along]) {
     if (to.published) await forgetVersions(tx, env.objects, f.id, f.currentVersion)
+    // those are rows of the project
+    else await forgetDecided(tx, f.id)
     // a name that is taken there is no reason to leave an attachment behind
     const name = f.id === file.id ? to.name : await freeName(tx, to.projectId, f.name, null)
     await place(tx, f.id, { projectId: to.projectId, folderId: to.folderId, name }, now)
@@ -336,6 +342,7 @@ async function isInUse(tx: OrgTx, file: FileRow): Promise<boolean> {
       or exists (select 1 from demand_sections x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from demands x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from open_point_sides x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
+      or exists (select 1 from spec_meeting_points x where x.org_id = ${tx.orgId} and x.file_id = ${file.id} and x.state in ('asked', 'done'))
       or exists (select 1 from vendor_upgrade_notes x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from vendor_upgrade_findings x where x.org_id = ${tx.orgId} and x.said_file = ${file.id})
       or exists (select 1 from old_spec_files x where x.org_id = ${tx.orgId} and (x.file_id = ${file.id} or x.copy_of = ${file.id}))
@@ -347,6 +354,10 @@ async function isInUse(tx: OrgTx, file: FileRow): Promise<boolean> {
 /** A new file or page of the project goes into the area of who added it, while nobody else has opened it. `mayHave` throws when they can have none there. */
 export async function keepPrivate(env: PrivateEnv, actor: KnowledgeActor, orgId: string, fileId: string, mayHave: (tx: OrgTx, projectId: string) => Promise<void>): Promise<KnowledgeFile> {
   const ownNew = async (tx: OrgTx, lock: boolean): Promise<{ file: FileRow; projectId: string }> => {
+    if (lock) {
+      const { projectId } = await requireFile(tx, fileId)
+      if (projectId !== null) await holdReading(tx, projectId, fileId)
+    }
     const file = await requireFile(tx, fileId, { lock })
     if (file.privateIn !== null) throw refuse('already_private', 'Only you see this already.')
     if (file.attachedTo) throw refuse('attached', 'This was attached to an email. Keep the email private, and it goes with it.')

@@ -579,6 +579,91 @@ describe('keeping a new file private', () => {
     expect(refused(await keepIt(note.id))).toEqual(conflict('in_use'))
   })
 
+  /** What an agent leaves after it read the file (specs/meetings/store.ts). */
+  const decidedIn = async (fileId: string) => {
+    const [reading, point] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await p.w.t.admin`
+      insert into spec_meeting_readings (id, org_id, project_id, file_id, file_version, words_hash, parts, parts_read, started_by, started_at, updated_at)
+      values (${reading}, ${p.A}, ${p.project.id}, ${fileId}, 1, ${'0'.repeat(64)}, 1, 1, ${p.P.pia.userId}, now(), now())`
+    await p.w.t.admin`
+      insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, title, text, short, quote)
+      values (${point}, ${p.A}, ${p.project.id}, ${reading}, ${fileId}, 0, 1, 'page', 'Tansy', 'The tansy waits.', 'the tansy waits', 'The tansy waits until spring.')`
+    return point
+  }
+  test('a meeting in which an agent looked for decisions, until one of them became something or somebody was asked', async () => {
+    const pointsAs = async (who: Who, fileId: string) => {
+      const { status, body } = await call(who, 'GET', p.of(p.project.id, `/meetings/${fileId}`))
+      return { status, notReadable: body.notReadable, points: body.points?.length }
+    }
+    const words = '# Weekly\n\nThe tansy waits until spring.\n'
+    for (const meeting of [await page('meeting', words, p.project.id), await p.upload(p.P.pia, p.project.id, name('transcript'), words)]) {
+      await p.runJobs(meeting.id)
+      await decidedIn(meeting.id)
+      expect(await pointsAs('pia', meeting.id)).toEqual({ status: 200, notReadable: null, points: 1 })
+      expect((await keepIt(meeting.id)).status).toBe(200)
+      expect(await p.w.t.admin`select id from spec_meeting_readings where file_id = ${meeting.id}`).toHaveLength(0)
+      expect(await p.w.t.admin`select id from spec_meeting_points where file_id = ${meeting.id}`).toHaveLength(0)
+      expect((await pointsAs('eddie', meeting.id)).status).toBe(404)
+      expect(await pointsAs('pia', meeting.id)).toEqual({ status: 200, notReadable: 'private', points: 0 })
+      // a page is indexed once in five seconds
+      p.w.clock.now += 6_000
+      await p.runJobs(meeting.id)
+      // an agent can look for them again once everybody reads it
+      expect((await publishIt(meeting.id)).status).toBe(200)
+      p.w.clock.now += 6_000
+      await p.runJobs(meeting.id)
+      expect(await pointsAs('eddie', meeting.id)).toEqual({ status: 200, notReadable: null, points: 0 })
+    }
+
+    for (const state of ['asked', 'done']) {
+      const used = await page(state, '# Weekly\n\nThe tansy waits until spring.\n', p.project.id)
+      const point = await decidedIn(used.id)
+      await p.w.t.admin`update spec_meeting_points set state = ${state} where id = ${point}`
+      expect({ state, ...refused(await keepIt(used.id)) }).toEqual({ state, ...conflict('in_use') })
+      await p.w.t.admin`update spec_meeting_points set state = 'dropped' where id = ${point}`
+      expect({ state, status: (await keepIt(used.id)).status }).toEqual({ state, status: 200 })
+    }
+  })
+
+  test('while an agent still writes down what it found, it waits for that', async () => {
+    const meeting = await page('written', '# Weekly\n', p.project.id)
+    const point = await decidedIn(meeting.id)
+    let kept: ReturnType<typeof keepIt> | undefined
+    await p.w.t.admin.begin(async (tx) => {
+      await tx`select id from spec_meeting_points where id = ${point} for update`
+      kept = keepIt(meeting.id)
+      await p.until(async () => (await p.w.t.admin`select 1 from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%spec_meeting_points%' and query not ilike '%pg_stat_activity%'`).length > 0, 'the one who waits for the point')
+      // a new row about the file needs the file
+      await tx`
+        insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, title, text, short, quote)
+        select ${Bun.randomUUIDv7()}, org_id, project_id, reading_id, file_id, 0, 2, 'page', 'Yarrow', 'The yarrow waits.', 'the yarrow waits', 'The yarrow waits.' from spec_meeting_points where id = ${point}`
+    })
+    expect((await kept!).status).toBe(200)
+    expect(await p.w.t.admin`select id from spec_meeting_points where file_id = ${meeting.id}`).toHaveLength(0)
+  })
+
+  test('whatever names a file in the database is thought of here', async () => {
+    const rows = (await p.w.t.admin`
+      select c.conrelid::regclass::text || '.' || a.attname as name from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[2]
+      where c.confrelid = 'knowledge_files'::regclass order by 1`) as Array<{ name: string }>
+    // of the project, which rests on it: `isInUse` asks for each of these before a file is kept private
+    const uses = [
+      'demand_sections.file_id', 'demands.file_id', 'design_standards.file_id', 'knowledge_files.superseded_by', 'knowledge_links.file_id', 'old_spec_files.copy_of', 'old_spec_files.file_id', 'open_point_sides.file_id',
+      'requirement_sources.file_id', 'spec_meeting_points.file_id', 'spec_past_versions.proof_file_id', 'vendor_upgrade_findings.said_file', 'vendor_upgrade_notes.file_id',
+    ]
+    // what the file is made of or was read from it, and what is asked again in the other place: nobody reads these rows who cannot read the file
+    const own = [
+      'knowledge_chapters.file_id', 'knowledge_chunks.file_id', 'knowledge_files.attached_to', 'knowledge_fingerprints.file_id', 'knowledge_folders.page_id', 'knowledge_pages.file_id', 'knowledge_parts.file_id', 'knowledge_passages.file_id',
+      'knowledge_picture_descriptions.file_id', 'knowledge_reads.file_id', 'knowledge_recording_parts.file_id', 'knowledge_recordings.file_id', 'knowledge_similar_files.file_id', 'knowledge_similar_files.other_id', 'knowledge_version_texts.file_id',
+      'knowledge_versions.file_id', 'program_given_files.file_id', 'spec_meeting_readings.file_id',
+    ]
+    // these come with a source of a requirement, which counts above; a ticket's file is brought once more for the next person who needs it
+    const others = ['requirement_source_files.file_id', 'requirement_source_files.now_file_id', 'tracker_files.file_id']
+    expect(rows.map((r) => r.name)).toEqual([...uses, ...own, ...others].sort())
+    const asked = await Bun.file(new URL('../../../knowledge/private/service.ts', import.meta.url)).text()
+    for (const name of uses) expect(asked).toMatch(new RegExp(`from ${name.split('.')[0]} x where [^\n]*x\\.${name.split('.')[1]} = `))
+  })
+
   test('gets a number when the area has a file of its name', async () => {
     const mine = await page('same', '# Mine\n')
     const theirs = await p.note(p.P.pia, p.project.id, mine.name, '# The project\n')

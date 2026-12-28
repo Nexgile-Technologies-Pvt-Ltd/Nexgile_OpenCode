@@ -48,8 +48,13 @@ export async function forgetText(tx: OrgTx, at: VersionRef): Promise<void> {
 export async function forgetPassages(tx: OrgTx, fileId: string): Promise<void> {
   await forgetCited(tx, fileId)
   await forgetOutline(tx, fileId)
-  await tx.readFilesAs('platform', () => tx.named('knowledge.meeting_points.forget')`delete from spec_meeting_readings where org_id = ${tx.orgId} and file_id = ${fileId}`)
+  await forgetDecided(tx, fileId)
   await forgetFollowed(tx, [fileId])
+}
+
+/** What an agent found that a meeting decided. */
+export async function forgetDecided(tx: OrgTx, fileId: string): Promise<void> {
+  await tx.readFilesAs('platform', () => tx.named('knowledge.meeting_points.forget')`delete from spec_meeting_readings where org_id = ${tx.orgId} and file_id = ${fileId}`)
 }
 
 /** What became of the words that requirements quote from these files: `sourcesDue` has it found out again. */
