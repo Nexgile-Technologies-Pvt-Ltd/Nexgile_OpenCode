@@ -1748,8 +1748,7 @@ The base tables:
   tenant convention, with `area_limit` and `own_only`: which things of the list "Waits for you" a person put off until their next
   day. A row has the kind and the id of the thing and the moment it comes back, and no word of it; nobody else reads it, and it goes with the
   project, with the person, or with the next thing they put off once its day has come. Expand only.
-- `0438_agent_chat_helpers.sql` (LIV-3, [ask-the-agent.md](../specs/ask-the-agent.md#helpers)) adds
-- `0439_agent_chat_helpers.sql` (LIV-3, [ask-the-agent.md](../specs/ask-the-agent.md#helpers)) adds
+- `0443_agent_chat_helpers.sql` (LIV-3, [ask-the-agent.md](../specs/ask-the-agent.md#helpers)) adds
   `spec_agent_chat_helpers`, the helpers an answer of the agent asked (at most 8 rows an answer; they go with it):
   what each looks into, how it ended, its cost and what it told the agent. `helpers_seq` on `spec_agent_chat_messages` is
   where in the answer's stream the last change of one is, `helper` on `spec_agent_chat_steps` whose step it is, and
