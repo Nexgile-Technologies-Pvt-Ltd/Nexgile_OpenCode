@@ -154,6 +154,17 @@ describe('a film goes to the platform', () => {
     }
   })
 
+  it('sends the parts again when the platform has not all of them at the end', async () => {
+    at.fail((call, nth) => {
+      if (call !== 'POST /:id/complete' || nth > 1) return undefined
+      at.only().parts.delete(2) // the storage lost one
+      return at.refuse(409, 'parts_missing')
+    })
+    await send(tried())
+    expect(said()).toEqual(['waits parts_missing 1', 'sent 2'])
+    whole()
+  })
+
   it('waits longer each time, at most a minute and a half, and gives up after an hour', async () => {
     at.fail(() => 'no answer')
     await send(tried())

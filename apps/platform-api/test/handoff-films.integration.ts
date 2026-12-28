@@ -26,7 +26,7 @@ import { createObjectsService } from '../src/modules/storage/objects-service.ts'
 import { createMemoryStore } from '../src/modules/storage/local-stores.ts'
 import { createRunFilms } from '../../cloud-runner/src/run-films.ts'
 import { handoffWorld, type HandoffWorld } from './helpers/handoff-world.ts'
-import { BASE, type Person, type WorldApp } from './helpers/two-orgs.ts'
+import { addMember, BASE, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
 setDefaultTimeout(60_000)
 const DAY = 86_400_000
@@ -42,7 +42,29 @@ const jpeg = (seed = 1, size = 3000) => file([0xff, 0xd8, 0xff], size, seed)
 
 let h: HandoffWorld
 let app: WorldApp
+/** In the organisation, and in none of its private projects. */
+let colleague: Person
 const store = createMemoryStore({ baseUrl: BASE, now: () => h.w.clock.now })
+/** The uploads of videos that were begun, and neither finished nor dropped: their parts cost room that nobody sees. */
+const openUploads = new Set<string>()
+/** What a new upload waits for before it is given. */
+let uploadBegins: ((nth: number) => Promise<unknown>) | null = null
+const { createMultipart, completeMultipart, abortMultipart } = store
+store.createMultipart = async (...args) => {
+  const begun = await createMultipart.apply(store, args)
+  openUploads.add(begun.uploadId)
+  await uploadBegins?.(openUploads.size)
+  return begun
+}
+store.completeMultipart = async (...args) => {
+  const done = await completeMultipart.apply(store, args)
+  openUploads.delete(args[2])
+  return done
+}
+store.abortMultipart = async (...args) => {
+  await abortMultipart.apply(store, args)
+  openUploads.delete(args[2])
+}
 /** An app whose runners sign in as `runner-session:<orgId>:<workspaceId>` (PLT-15's own tokens are checked in runner-control tests). */
 function appWith(o: { bytesMax?: number } = {}): WorldApp {
   const runnerControl = new Proxy(h.w.deps.runnerControl, {
@@ -63,6 +85,8 @@ function appWith(o: { bytesMax?: number } = {}): WorldApp {
 beforeAll(async () => {
   h = await handoffWorld('film')
   app = appWith()
+  colleague = await h.w.signIn(`film-colleague-${h.A.slice(-6)}@a.test`)
+  await addMember(h.w, h.A, colleague, 'editor')
 }, 120_000)
 afterAll(async () => {
   await h?.close()
@@ -157,6 +181,8 @@ const filmOf = async (run: RunRow, id: string) => {
 async function fileOf(who: Person | null, path: string, org = h.A): Promise<Uint8Array | number> {
   const res = await get(who, path, org)
   if (res.status !== 302) return res.status
+  // a browser that kept the address would show a video whose days are over
+  expect(res.headers.get('cache-control')).toBe('private, no-store')
   const got = await app.fetch(res.headers.get('location')!)
   expect(got.status).toBe(200)
   return new Uint8Array(await got.arrayBuffer())
@@ -245,8 +271,13 @@ describe('a film comes', () => {
 
   test('two of everything at the same moment make one film', async () => {
     const { run, at } = await triedRun({ film: null })
-    const begun = await Promise.all([1, 2, 3].map(() => begin(run, { at })))
+    openUploads.clear()
+    // each of them has begun an upload before the first one is written down
+    const all = Promise.withResolvers<void>()
+    uploadBegins = (nth) => { if (nth === 3) all.resolve(); return Promise.race([all.promise, Bun.sleep(5000)]) }
+    const begun = await Promise.all([1, 2, 3].map(() => begin(run, { at }))).finally(() => { uploadBegins = null })
     expect(new Set(begun.map((b) => b.id)).size).toBe(1)
+    expect(openUploads.size).toBe(1)
     const id = begun[0]!.id
     const pictures = await Promise.all([1, 2].map(() => runner(run, 'PUT', `/${id}/pictures/0`, jpeg(1), { type: 'image/jpeg' })))
     expect(pictures.map((p) => p.status).sort()[0]).toBe(200)
@@ -347,6 +378,9 @@ describe('without a video', () => {
     const id = await send(run, { at }, small)
     expect(await noteOf(run)).toEqual({ id, video: 'none', noRoom: true, until: null, pictures: 2 })
     expect((await h.row(run.id)).status).toBe('running')
+    // it is said before the video is sent
+    const told = await triedRun({ film: null })
+    expect((await begin(told.run, { at: told.at, pictures: [] }, small)).video).toBeNull()
     // there was room when it began, and none when it came
     const second = await triedRun({ film: null })
     const wanted = await begin(second.run, { at: second.at, pictures: [] })
@@ -362,6 +396,8 @@ describe('without a video', () => {
     expect(await noteOf(run)).toMatchObject({ video: 'coming' })
     const { id } = await begin(run, { at })
     good(await runner(run, 'PUT', `/${id}/pictures/0`, jpeg(1), { type: 'image/jpeg' }))
+    // begun again, only what did not come is asked for
+    expect(await begin(run, { at })).toMatchObject({ id, pictures: [1] })
     h.w.clock.now += FILM_ARRIVES_MS + 1000
     expect(await noteOf(run)).toEqual({ id, video: 'none', noRoom: false, until: null, pictures: 1 })
     const other = await triedRun({ film: null })
@@ -386,11 +422,33 @@ describe('which film', () => {
 
   test('an upload that another try overtakes leaves nothing', async () => {
     const { run, at } = await triedRun({ film: null })
+    openUploads.clear()
     const old = await begin(run, { at, video: webm(9000) })
+    expect(openUploads.size).toBe(1)
     const later = new Date((h.w.clock.now += 5000)).toISOString()
     await begin(run, { at: later, time: 2, video: null, pictures: [] })
     expect((await runner(run, 'PUT', `/${old.id}/parts/1`, webm(9000))).status).toBe(404)
     expect(await objectsOf(old.id)).toEqual([])
+    expect([...openUploads]).toEqual([])
+  })
+
+  test('a film that a later try replaces while its parts are joined leaves nothing', async () => {
+    const { run, at } = await triedRun({ film: null })
+    const { id } = await begin(run, { at, pictures: [] })
+    good(await runner(run, 'PUT', `/${id}/parts/1`, webm(9000)))
+    let done: Promise<Sent> | null = null
+    await h.w.t.admin.begin(async (tx) => {
+      await tx`select 1 from work_item_runs where id = ${run.id} for update`
+      done = runner(run, 'POST', `/${id}/complete`)
+      const waits = async () => ((await tx`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }])[0].n
+      for (let i = 0; i < 200 && (await waits()) === 0; i++) await Bun.sleep(25)
+      expect(await waits()).toBe(1)
+      // what the first words of a later try do
+      await tx`delete from work_item_run_films where id = ${id}`
+    })
+    expect(await done).toMatchObject({ status: 409, body: { error: { details: { reason: 'film_replaced' } } } })
+    expect((await objectsOf(id)).filter((o) => o.state === 'ready')).toEqual([])
+    expect(await noteOf(run)).toMatchObject({ id: null, video: 'coming' })
   })
 
   test('a run that was stopped takes none; one that finished does', async () => {
@@ -424,12 +482,9 @@ describe('who may see it', () => {
     const { run, id } = await triedRun()
     const { run: another } = await triedRun()
     const paths = [`${run.id}/films/${id}`, `${run.id}/films/${id}/video`, `${run.id}/films/${id}/pictures/0`]
-    // in the organisation, without a role on the project
-    const nobody = h.P.admin
-    await h.w.t.admin`delete from spec_project_members where project_id = ${h.projectId} and user_id = ${nobody.userId}`
     for (const path of paths) {
       for (const who of [h.P.viewer, h.P.ravi, h.P.owner]) expect([path, (await get(who, path)).status]).toEqual([path, path.endsWith(id) ? 200 : 302])
-      for (const [who, org, status] of [[h.P.outsider, h.A, 404], [h.P.outsider, h.c.orgB.id, 404], [null, h.A, 401]] as const) {
+      for (const [who, org, status] of [[colleague, h.A, 404], [h.P.outsider, h.A, 404], [h.P.outsider, h.c.orgB.id, 404], [null, h.A, 401]] as const) {
         const res = await get(who, path, org)
         expect([path, res.status]).toEqual([path, status])
         expect(res.text).not.toContain('basket')
@@ -451,7 +506,7 @@ describe('who may see it', () => {
     const find = (who: Person | null, id = run.id) => app.call(who, 'GET', `/api/v1/me/cloud-runs/${id}`)
     const [org] = (await h.w.t.admin`select slug from organizations where id = ${h.A}`) as Array<{ slug: string }>
     for (const who of [h.P.dana, h.P.viewer, h.P.owner]) expect(await find(who)).toMatchObject({ status: 200, body: { orgSlug: org!.slug, projectKey: h.projectKey, itemKey: key, runId: run.id } })
-    expect((await find(h.P.outsider)).status).toBe(404)
+    for (const who of [colleague, h.P.outsider]) expect((await find(who)).status).toBe(404)
     expect((await find(null)).status).toBe(401)
     expect((await find(h.P.dana, Bun.randomUUIDv7())).status).toBe(404)
     expect((await find(h.P.dana, 'x')).status).toBe(400)
@@ -491,6 +546,23 @@ describe('how long it is kept', () => {
     await settings({ days: 90 })
   })
 
+  test('a project that keeps them longer while the night is at work loses no other one', async () => {
+    const [first, second] = [await triedRun(), await triedRun()]
+    await h.w.t.admin`update work_item_run_films set arrived_at = ${new Date(h.w.clock.now - 91 * DAY)} where id = ${first.id}`
+    await h.w.t.admin`update work_item_run_films set arrived_at = ${new Date(h.w.clock.now - 90.5 * DAY)} where id = ${second.id}`
+    const { objects } = app.deps
+    let longer: { status: number } | null = null
+    const swept = await sweepFilms(
+      { objects: { abortServerUpload: objects.abortServerUpload.bind(objects), delete: async (tx, org, id) => { longer ??= await settings({ days: 365 }); return objects.delete(tx, org, id) } } },
+      { db: h.w.t.db, signal: new AbortController().signal, now: () => new Date(h.w.clock.now) },
+    )
+    expect(longer).toMatchObject({ status: 200 })
+    expect(swept.videos).toBe(1)
+    expect([(await noteOf(first.run))!.video, (await noteOf(second.run))!.video]).toEqual(['gone', 'there'])
+    await settings({ days: 90 })
+    expect((await sweep()).videos).toBe(1)
+  })
+
   test('who may manage the project says it, with a record; a wrong number changes nothing', async () => {
     const audits = async () => (await h.w.t.admin`select details from audit_events where action = 'specs.run_videos.settings_changed' and org_id = ${h.A} order by occurred_at, id`) as Array<{ details: Record<string, unknown> }>
     const before = (await audits()).length
@@ -513,7 +585,9 @@ describe('how long it is kept', () => {
     const again = await triedRun()
     const kept = await triedRun()
     const lost = await triedRun({ film: null })
+    openUploads.clear()
     const { id: lostId } = await begin(lost.run, { at: lost.at })
+    expect(openUploads.size).toBe(1)
     good(await runner(lost.run, 'PUT', `/${lostId}/pictures/0`, jpeg(1), { type: 'image/jpeg' }))
     await h.w.t.admin`delete from work_item_runs where id = ${gone.run.id}`
     await h.tried(again.run, { lines: LINES, time: 2, state: 'not_started', why: 'It ended.', at: new Date(h.w.clock.now + 1000).toISOString() })
@@ -523,6 +597,7 @@ describe('how long it is kept', () => {
     const swept = await sweep()
     expect(swept.films).toBeGreaterThan(0)
     expect(swept.uploads).toBeGreaterThan(0)
+    expect([...openUploads]).toEqual([])
     expect(swept.files).toBeGreaterThan(0)
     h.w.clock.now = now
     for (const { id } of [gone, again]) expect((await objectsOf(id)).map((o) => o.state)).toEqual(['deleting', 'deleting', 'deleting'])
