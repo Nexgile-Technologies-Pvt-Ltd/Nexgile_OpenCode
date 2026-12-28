@@ -10,7 +10,8 @@ const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('ba
 
 export interface KeyFile { client_email: string; private_key: string; private_key_id: string; token_uri: string }
 
-export function googleOf(apps: () => FakeApps) {
+/** `now`: the clock of the made-up services, where a test does not leave it at today. */
+export function googleOf(apps: () => FakeApps, now: () => number = Date.now) {
   const authorize = (key: string, scopes: readonly string[], more: Record<string, string> = {}) =>
     ask(`${apps().at('accounts.google.com')}/o/oauth2/v2/auth?${form({ client_id: clientId, response_type: 'code', redirect_uri: BACK, scope: scopes.map(scopeOf).join(' '), state: 's', access_type: 'offline', as: key, ...more })}`)
   const token = (fields: Record<string, string>) => ask(`${apps().at('oauth2.googleapis.com')}/token`, 'POST', form(fields))
@@ -22,8 +23,8 @@ export function googleOf(apps: () => FakeApps) {
   }
   /** The statement with which the service account asks for a token. */
   const statement = (file: KeyFile, claims: Record<string, unknown>, more: { key?: KeyObject; kid?: string } = {}) => {
-    const now = Math.floor(Date.now() / 1000)
-    const text = `${part({ alg: 'RS256', typ: 'JWT', kid: more.kid ?? file.private_key_id })}.${part({ iss: file.client_email, aud: file.token_uri, iat: now, exp: now + 3600, ...claims })}`
+    const iat = Math.floor(now() / 1000)
+    const text = `${part({ alg: 'RS256', typ: 'JWT', kid: more.kid ?? file.private_key_id })}.${part({ iss: file.client_email, aud: file.token_uri, iat, exp: iat + 3600, ...claims })}`
     return `${text}.${sign('sha256', Buffer.from(text), more.key ?? createPrivateKey(file.private_key)).toString('base64url')}`
   }
   const state = (assertion: string) => token({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion })
