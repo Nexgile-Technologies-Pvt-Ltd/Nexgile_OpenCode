@@ -16,6 +16,7 @@ import type { ProjectStage } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { steady } from '../support/waits.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 
@@ -35,9 +36,12 @@ const said = async (page: Page, stage: ProjectStage) => ((await cell(page, stage
 /** The lines of the list that is open, each of them loaded. */
 async function lines(page: Page, stage: ProjectStage): Promise<number> {
   if (stage === 'work') {
-    const grid = page.getByRole('grid')
-    await expect(grid).toBeVisible()
-    return Number(await grid.getAttribute('aria-rowcount')) - 1
+    // it stands in groups, and those that are finished may be folded
+    const items = page.locator('[data-work-list] [data-work-item-row]')
+    const folded = page.locator('[data-work-list] [data-list-fold][aria-expanded="false"]')
+    await expect(items.or(folded).first()).toBeVisible()
+    while (await folded.count()) await folded.first().click()
+    return steady(() => items.count(), 500)
   }
   if (stage === 'feedback') {
     await expect(page.locator('[data-feedback-table]')).toBeVisible()

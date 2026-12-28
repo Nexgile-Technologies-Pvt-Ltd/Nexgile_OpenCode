@@ -56,14 +56,14 @@ async function shopOf(team: SpecsTeam, key: string, person = EDITOR) {
 }
 
 /** An automation whose webhook goes nowhere: a run of it is tried again for minutes, so it is going all the time. */
-const nightShift = (team: SpecsTeam, projectId: string) =>
+const nightShift = (team: SpecsTeam, projectId: string, url: string | { secretRef: string } = 'https://hooks.example.test/night') =>
   clientOf(team).call('specs.automations.create', {
     params: { orgId: team.orgId, projectId },
     body: {
       name: 'Tell the night shift',
       enabled: true,
       trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Europe/London' },
-      action: { type: 'webhook', url: 'https://hooks.example.test/night', method: 'POST', headers: {}, bodyTemplate: '' },
+      action: { type: 'webhook', url, method: 'POST', headers: {}, bodyTemplate: '' },
       restrictions: { maxCostUsdPerRun: 1, maxRunsPerDay: 24, cloudTaskPermissionMode: 'safe', mayChangeWorkItemStatus: false, mayOpenPullRequests: false, webhookAllowedHosts: ['hooks.example.test'], allowedSourceSlugs: [] },
     },
   })
@@ -246,9 +246,18 @@ test('a run that failed says why in one sentence and offers to try again to who 
   // the same for who may only read: the sentence, and nothing to press again
   const viewer = team.people[VIEWER]!.page
   await openShown(viewer, team, url, read(viewer, 3))
+  await mark(viewer)
   expect(await states(viewer)).toEqual(['waits', 'failed', 'failed'])
   await expect(viewer.locator('[data-work-below]').first()).toBeVisible()
   await expect(viewer.locator('[data-work-again]')).toHaveCount(0)
+
+  // the platform's own: an automation that goes to an address that nobody entered yet
+  const { automation } = await nightShift(team, project.id, { secretRef: 'NIGHT_ADDRESS' })
+  await clientOf(team).call('specs.automations.runNow', { params: { orgId: team.orgId, automationId: automation.id } })
+  const own = lines(viewer).filter({ hasText: 'Tell the night shift' })
+  await expect(own).toHaveAttribute('data-work-state', 'failed', LIVE)
+  await expect(own.locator('[data-work-below]')).toHaveText(en('specs.automations.runErrors.webhookSecretMissing'))
+  expect(await isSamePage(viewer)).toBe(true)
 })
 
 test('nothing runs: no box at all, one line once an automation is on, and the box goes when the last thing of the day is a day old', async ({ browser, specsTeam }) => {
