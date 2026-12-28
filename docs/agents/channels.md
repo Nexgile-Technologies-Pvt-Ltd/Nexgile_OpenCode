@@ -108,7 +108,7 @@ Whoever has no role in the area any more, or a closed account, gets no answer fr
 | It refuses one message, or the bot is not in that place any more | That message is given up, and a refusal is a problem of the area |
 | It asks to wait while an answer grows | The step is left out, and the last text still gets there |
 | Somebody deletes the message that grows | The whole answer comes as a new one |
-| A program of the Runtime is stopped, by you or by a failure | Another one, or the next start, goes on. An answer that was being sent is looked for in the chat program first. Where a chat program cannot say whether it has a message, a person may read one twice: that is better than never |
+| A program of the Runtime is stopped, by you or by a failure | Another one, or the next start, goes on, within a minute or so. An answer that was being sent is looked for in the chat program first. Where a chat program cannot say whether it has a message, a person may read one twice: that is better than never |
 | The database came back from a backup | Nothing that waited in it is sent: the people have the answers already, or have asked again |
 
 The log names channels, areas, numbers and times, and never what somebody wrote. `channels.not_sent` says why a message did not go out, in the word of the chat program. `channels.event_failed` says that an event could not be worked on; it is tried six times. Then the operators hear of it, and whoever asked reads that something went wrong.
