@@ -243,6 +243,10 @@ On the page of a run, a read of documents names each document with its owner and
 
 The page **Memory** (`areas/<area>/memory`) shows operators and auditors [what agents remember](memory.md) from one case for the next one. They search by the subject, such as the number of a customer, or by words of an entry. An operator corrects an entry, deletes it, or deletes everything that an agent remembers about a subject, each with a reason. Somebody who was slower than another person or than an agent hears so, and nothing is written over.
 
+## Channels
+
+The page **Channels** (`areas/<area>/channels`) is there when the area has the part [`channels`](channels.md). Administrators, operators and auditors see each chat program in which agents of the area answer: whether it works, how many people are linked, which agents answer, and when the last message came. Administrators and operators send themselves a test message. **Who is who** shows administrators and auditors which account belongs to each person who has written to a bot, 50 at a time and with a search; administrators undo a link. Everybody with a role sees and undoes their own.
+
 ## People and keys
 
 The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role and when they were here for the last time, and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.

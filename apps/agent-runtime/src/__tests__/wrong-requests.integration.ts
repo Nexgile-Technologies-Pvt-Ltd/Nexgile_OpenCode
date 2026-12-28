@@ -10,7 +10,7 @@ import type { Route } from '../http/routes.ts'
 import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, NOBODY, type TestCaller } from './callers.ts'
-import { madeUpChannels } from './made-up-channels.ts'
+import { madeUpChannels, withChannels } from './made-up-channels.ts'
 import { ROUTE_FIXTURES } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
@@ -76,7 +76,7 @@ let t: TestInstallation
 let program: Program
 let people: Record<'person' | 'worker' | 'outside_agent' | 'anyone', TestCaller>
 beforeAll(async () => {
-  t = await createInstallation()
+  t = await createInstallation(withChannels)
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   await workerConnection(program, 'finance')
   people = {

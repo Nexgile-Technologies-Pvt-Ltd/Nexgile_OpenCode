@@ -8,7 +8,7 @@ import { startFakeSignIn, type FakeSignIn } from '../../../../infra/dev/fake-sig
 import type { Program } from '../program.ts'
 import { TestBrowser, type Visit } from './browser.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
-import { madeUpChannels, type MadeUpChannels, seenThere, sendEvent } from './made-up-channels.ts'
+import { madeUpChannels, type MadeUpChannels, seenThere, sendEvent, withChannels } from './made-up-channels.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -30,7 +30,7 @@ beforeAll(async () => {
   const front = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => fetch(new URL(new URL(request.url).pathname + new URL(request.url).search, behind), { method: request.method, headers: request.headers, body: request.body, redirect: 'manual', decompress: false }) })
   address = `${front.url.origin}/agents`
   t = await createInstallation((text) =>
-    text.replace('https://tools.example.com/agents', address).replace('https://sign-in.example.com', service.issuer).replace('administrator: { people: [owner@acme.test] }\n', `administrator: { people: [owner@acme.test] }\n      operator: { people: [${PEOPLE.mia.email}, ${PEOPLE.eddie.email}] }\n`))
+    withChannels(text).replace('https://tools.example.com/agents', address).replace('https://sign-in.example.com', service.issuer).replace('administrator: { people: [owner@acme.test] }\n', `administrator: { people: [owner@acme.test] }\n      operator: { people: [${PEOPLE.mia.email}, ${PEOPLE.eddie.email}] }\n`))
   made = madeUpChannels()
   program = await t.start({ fetch: (url, init) => fetch(url, init), channels: made })
   behind = program.url
@@ -365,4 +365,18 @@ test('nothing that somebody wrote, and no secret of a link, stands in the log or
   const tables = (await t.owner`select tablename as name from pg_tables where schemaname = 'public' and tablename like 'channel%'`) as Array<{ name: string }>
   expect(tables).toHaveLength(6)
   for (const { name } of tables) expect(JSON.stringify(await t.owner.unsafe(`select to_jsonb(x)::text as row from ${name} x`))).not.toMatch(new RegExp(`Donaudampfschifffahrt|${link}`))
+})
+
+// the last one: it starts the program anew
+test('without the switch, an area has nothing of it: no route, no event, no message, and nobody at the chat program is asked', async () => {
+  const link = (await call(program, admin, 'GET', `${AREA}/channel-links?limit=1`)).body.links[0].id as string
+  const { areas, ...settings } = program.runtime.settings
+  await program.stop()
+  const other = madeUpChannels()
+  other.chat.about = () => Promise.reject(new Error('Nobody asks'))
+  program = await t.start({ fetch: (url, init) => fetch(url, init), channels: other }, { ...settings, areas: areas.map((area) => ({ ...area, features: [] })) })
+  for (const [method, path] of [['GET', '/channels'], ['GET', '/channel-links'], ['DELETE', `/channel-links/${link}`], ['GET', '/my-channel-links']] as const) expect((await call(program, admin, method, `${AREA}${path}`)).status).toBe(404)
+  expect((await sendEvent(program, other.chat.event({ key: 'off', text: 'Hello' }))).status).toBe(401)
+  expect((await call(program, admin, 'GET', '/api/v1/me')).body.areas[0]).not.toHaveProperty('features')
+  expect(other.chat.sent).toEqual([])
 })

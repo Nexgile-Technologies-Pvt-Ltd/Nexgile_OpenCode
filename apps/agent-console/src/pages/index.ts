@@ -53,6 +53,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'sources', title: 'sources.title', needs: 'sources.list_changes', load: async () => (await import('./Sources.tsx')).Sources },
   { path: 'pages', title: 'documents.title', needs: 'pages.list', load: async () => (await import('./Documents.tsx')).Documents },
   { path: 'memory', title: 'memory.title', needs: 'memory.list', load: async () => (await import('./Memory.tsx')).Memory },
+  { path: 'channels', title: 'channels.title', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await import('./Channels.tsx')).Channels },
   { path: 'access', title: 'access.title', needs: 'people.list', load: async () => (await import('./Access.tsx')).Access },
 ]
 

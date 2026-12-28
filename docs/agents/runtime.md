@@ -203,7 +203,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | Name | What it is |
 | --- | --- |
 | `a2a` | Agents of other companies |
-| `channels` | People talk with agents in the chat program that they use anyway |
+| `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
 | `chat` | Conversations with agents |
 | `connections` | Connections to more business systems, set up in the Console |
 | `files` | Runs that begin with a file, and files that agents write |
@@ -284,7 +284,8 @@ Whoever has no role any more, or a closed account:
 
 - decides nothing and gets no email. When too few people are left for something that waits, the operators [hear it](approvals.md#time);
 - answers for no agent any more. The operators are told, and the agent works on for [14 days](identities.md#when-somebody-leaves-and-when-the-time-is-over);
-- has no [access of their own](person-access.md#when-it-ends) to business systems any more: a call for them is refused at once, and what was kept is deleted within an hour.
+- has no [access of their own](person-access.md#when-it-ends) to business systems any more: a call for them is refused at once, and what was kept is deleted within an hour;
+- gets no answer in a [chat program](channels.md#when-somebody-leaves) any more.
 
 What they have decided before counts, and the record names them. [Access keys](#access-keys) that they made go on, because programs use them: look at the list, and end those that only they used.
 

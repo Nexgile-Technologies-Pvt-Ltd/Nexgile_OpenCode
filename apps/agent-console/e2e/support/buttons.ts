@@ -446,6 +446,41 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => page.getByRole('button', { name: 'Take every role away' }), shows: says(page, `${leaves} has no role in this area any more.`), count: async () => ((await get(`people?search=${leaves}`)).people.length === 0 ? 1 : 0) }
     },
   },
+  'a test message': {
+    route: 'channels.test',
+    hears: /^The message is on its way to you\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, id } = await at(bench, context, AREA, 'channels', ['operator'])
+      const link = await bench.tell('channelPerson', { area: AREA, name: unique('pia'), person: id })
+      // two of them do no harm: it counts whether there is one
+      return { page, button: () => page.getByRole('button', { name: 'Send a test message in Made-up chat' }), shows: says(page, /^The message is on its way to you\./), count: async () => Math.min(1, (await bench.tell('channelSays', { area: AREA, kind: 'chat', link: link.id })).texts.length) }
+    },
+  },
+  'the link of somebody': {
+    route: 'channel_links.undo',
+    hears: / gets no answers in Made-up chat any more\./,
+    async open(bench, context) {
+      const name = unique('ludo')
+      const { id: person } = await bench.tell('person', { name: 'Ludo', roles: { [AREA]: ['approver'] } })
+      await bench.tell('channelPerson', { area: AREA, name, person })
+      const { page, get } = await at(bench, context, AREA, 'channels', ['administrator'])
+      await page.getByRole('button', { name: `Undo the link of ${name} in Made-up chat` }).click()
+      return { page, button: () => page.getByRole('button', { name: 'Undo the link', exact: true }), shows: says(page, `${name} gets no answers in Made-up chat any more.`), count: async () => (await get(`channel-links?search=${name}&state=not_linked`)).links.length }
+    },
+  },
+  'an own link': {
+    route: 'my_channel_links.undo',
+    hears: /^Your link in Made-up chat is undone\./,
+    async open(bench, context) {
+      const name = unique('Pia')
+      const { page, id, get } = await at(bench, context, AREA, 'overview', ['approver'], { name })
+      await bench.tell('channelPerson', { area: AREA, name, person: id })
+      await page.goto(`${bench.address}/areas/${AREA}/channels`)
+      await page.getByRole('button', { name: 'Undo your link in Made-up chat' }).click()
+      return { page, button: () => page.getByRole('button', { name: 'Undo the link', exact: true }), shows: says(page, 'Your link in Made-up chat is undone.'), count: async () => 1 - (await get('my-channel-links')).links.length }
+    },
+  },
   'values in the traces': {
     route: 'telemetry.show_content',
     hears: /^The traces hold the values of the cases until/,

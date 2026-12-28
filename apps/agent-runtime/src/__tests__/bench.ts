@@ -27,6 +27,7 @@ import { changedTool } from './changed-tool.ts'
 import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './inbox-things.ts'
 import { freePort } from './free-port.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
+import { madeUpChannels, seenThere, sendEvent } from './made-up-channels.ts'
 import { activate } from './orders.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
@@ -73,11 +74,16 @@ BOOKING_AREAS.push('dairy', 'mill')
 BOOKING_AREAS.push('ramp')
 // and that of the many starts, among which a person looks for one (#1712)
 BOOKING_AREAS.push('fort')
+// and those of the channels (#1989): with three of them, with a thousand people in one, and with none yet. The buttons are pressed in `echo`
+BOOKING_AREAS.push('lagoon', 'atoll', 'geyser')
+const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['teams', 'Microsoft Teams'], ['slack', 'Slack'], ['telegram', 'Telegram']], atoll: [['teams', 'Microsoft Teams']], geyser: [] })
+channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
+const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${channels.areas.has(id) ? '    features: [channels]\n' : ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** Beside the model that `withLedgerly` gives to `finance`. */
 const withBookings = (text: string): string =>
@@ -148,7 +154,7 @@ const asking = new Map<string, Refunds>()
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: LEDGERLY_ENV, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: LEDGERLY_ENV, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -558,6 +564,33 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** An entry for the operators, as the Runtime writes them: `{ area, code, about, message }`. */
   async trouble({ area, ...trouble }) {
     await program!.runtime.store.inArea(area, (tx) => addTrouble(tx, { ...trouble, at: new Date() }))
+  },
+  /** Somebody has written to the bot: `{ area, kind, name, person, at }`. `person`: whom they are linked with, if they are. Gives the id of the link. */
+  async channelPerson({ at, ...more }) {
+    return { id: await seenThere(program!, { ...more, ...(at && { at: new Date(at) }) }) }
+  },
+  /** So many people of a chat program, `person.0001` and on, each of whom wrote a minute after the one before. The first `linked` are linked with those of `crowd`. */
+  async channelCrowd({ area, kind, count, linked = 0 }) {
+    await installation.owner`insert into channel_people (area_id, id, kind, outside_id, name, person_id, linked_at, first_at, last_at)
+      select ${area}, ${area} || '-link-' || i, ${kind}, 'T1/' || i, 'person.' || lpad(i::text, 4, '0'), case when i <= ${linked}::int then ${area} || '-' || i end, case when i <= ${linked}::int then now() end, now(), now() - interval '2 days' + i * interval '1 minute'
+      from generate_series(1, ${count}::int) i`
+    await installation.owner`analyze channel_people`
+  },
+  /** The bot is asked who it is: `{ area, kind, fault: 'login', bot }`. */
+  async channelIs({ area, kind, fault, bot }) {
+    const channel = channelOf(area, kind)
+    if (bot) channel.bot = bot
+    if (fault) channel.faults.push(fault)
+    await program!.runtime.channels.lookAtBots()
+  },
+  /** An event whose proof is wrong. */
+  async wrongEvent({ area, kind }) {
+    const response = await sendEvent(program!, channelOf(area, kind).event({ key: crypto.randomUUID() }, { secret: 'another one' }), { place: area, channel: kind })
+    return { status: response.status }
+  },
+  /** What the bot has sent to one person alone. */
+  async channelSays({ area, kind, link }) {
+    return { texts: channelOf(area, kind).in(`dm:T1/${link}`) }
   },
   async letAnswer() {
     letAnswer()

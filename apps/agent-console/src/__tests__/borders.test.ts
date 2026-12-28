@@ -42,7 +42,7 @@ test('a dialog opens in one way, which keeps Chromium from reading out again wha
 test('a part of a page that takes the focus from a part that goes away waits until a screen reader knows it', () => {
   // The first is the question itself, which stands in `Lingers`. The second opens with its page
   const takes = placesOf(/\bautoFocus\b/, ['ui/Question.tsx', 'shell/AfterRestore.tsx']).toSorted()
-  expect(takes).toEqual(['documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx'])
+  expect(takes).toEqual(['channels/pages/UndoLink.tsx', 'documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx'])
   expect(takes.filter((file) => !placesOf(/<Lingers isShown/).includes(file))).toEqual([])
   expect(placesOf(/<Question\b/).filter((file) => !takes.includes(file))).toEqual([])
 })
@@ -65,7 +65,7 @@ test('each page has an address of its own, and shows for the roles that may ask 
   }
   const shown = (roles: string[], sees: AreaOfMe['sees']) => PAGES.filter((page) => isInNavigation(page, { roles, sees })).map(({ path }) => path)
   const [all, none] = [{ starts: true, runs: true }, { starts: false, runs: false }]
-  expect(shown(['auditor', 'finance-lead'], all)).toEqual(PAGES.filter((page) => maySee(page, ['auditor'])).map(({ path }) => path))
+  expect(shown(['auditor', 'finance-lead'], all)).toEqual(PAGES.filter((page) => page.feature === undefined && maySee(page, ['auditor'])).map(({ path }) => path))
   expect(shown(['employee'], all)).toEqual(['inbox', 'runs', 'starts', 'tools', 'sources', 'pages'])
   expect(shown(['employee'], { starts: false, runs: true })).toEqual(['inbox', 'runs', 'tools', 'sources', 'pages'])
   expect(shown(['finance-lead'], none)).toEqual(['inbox', 'tools', 'sources', 'pages'])
