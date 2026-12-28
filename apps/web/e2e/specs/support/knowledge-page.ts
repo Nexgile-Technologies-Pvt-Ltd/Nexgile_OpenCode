@@ -224,6 +224,8 @@ export async function pressAction(page: Page, name: string, action: FileAction):
   if (!hasTree(page)) return file.locator(ACTIONS[action].row).click()
   await file.locator('[data-bar-part="menu"]').click()
   await page.getByRole('menuitem', { name: ACTIONS[action].menu }).click()
+  // a menu that is still closing takes the next Escape for itself
+  await expect(page.locator('[data-page-bar-entries]')).toHaveCount(0)
 }
 
 /** Shows the versions of the file: behind a button of its row, or in the tab History beside its page. */

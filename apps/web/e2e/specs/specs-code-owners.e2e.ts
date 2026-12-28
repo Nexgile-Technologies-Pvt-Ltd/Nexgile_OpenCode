@@ -266,7 +266,7 @@ test('RPO-12: owners in the settings, on a recovery run and where review is aske
       await expect.poll(async () => (await client.call('specs.codeOwners.get', { params })).enabled, { timeout: 30_000 }).toBe(false)
       await openShown(adam.page, team, settings, adam.page.locator('[data-repositories-settings] [data-repository-name]'))
       await expect(setting(adam.page)).toHaveCount(0)
-      await reloadShown(eddie.page, team, eddie.page.locator('[data-workflow-phase="requirements"]'))
+      await reloadShown(eddie.page, team, eddie.page.locator('[data-workflow-phase="requirements"], [data-phase-line]').filter({ visible: true }).first())
     } finally {
       await setFlag(FLAG, '--remove-deny-org', team.orgSlug)
     }
