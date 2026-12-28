@@ -1163,6 +1163,12 @@
   "spec_imports": {
     "optional": true
   },
+  "spec_meeting_points": {
+    "optional": true
+  },
+  "spec_meeting_readings": {
+    "optional": true
+  },
   "spec_migration_rehearsals": {
     "optional": true
   },

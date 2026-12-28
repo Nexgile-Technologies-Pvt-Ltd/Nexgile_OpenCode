@@ -464,6 +464,7 @@ const CALLERS: readonly Caller[] = [...FIXTURE_PEOPLE, 'anonymous']
 
 const addSourceAs = (who: Person | null, documentId: string) => api(who, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/sources`, { anchor: '#introduction', target: { kind: 'statement', statement: 'Agreed in the kick-off' } })
 
+const meetingPath = (s: Pick<Scene, 'projectId' | 'knowledgeFileId'>) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/meetings/${s.knowledgeFileId}`
 const checksPath = (s: Pick<Scene, 'projectId'>) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/rule-checks`
 /** RUL-3: the scene's rule waits for this person, whatever they may do. */
 async function aCheckFor(s: Pick<Scene, 'ruleId'>, who: Person | null): Promise<string> {
@@ -926,6 +927,11 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.secondLook.start': { action: 'document.suggest', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look`) },
   'specs.secondLook.take': { action: 'document.suggest', ok: 404, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look/take`, { jobId: crypto.randomUUID(), as: 'suggestion', rules: [0] }) },
   'specs.ruleWhy.keep': { action: 'document.edit', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/why/source`, { jobId: crypto.randomUUID() }) },
+  // KNW-4: what a meeting decided; the scene's note has no text yet, and nothing was found (the rest: meetings/__tests__/meetings.integration.ts)
+  'specs.meetings.get': { action: 'project.view', ok: 200, fresh: { knowledge: true }, call: (s, who) => api(who, 'GET', meetingPath(s)) },
+  'specs.meetings.read': { action: 'document.suggest', ok: 409, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/read`, {}) },
+  'specs.meetings.update': { action: 'project.view', ok: 404, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${meetingPath(s)}/points/${crypto.randomUUID()}`, { ticked: false }) },
+  'specs.meetings.suggest': { action: 'project.view', ok: 404, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/suggest`, { points: [crypto.randomUUID()] }) },
   // RUL-3: rules sent to people who know them (the rest of their cases: rule-checks/__tests__/rule-checks.integration.ts)
   'specs.ruleChecks.progress': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', checksPath(s)) },
   'specs.ruleChecks.areas': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', `${checksPath(s)}/areas`) },

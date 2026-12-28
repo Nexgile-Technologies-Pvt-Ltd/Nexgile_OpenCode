@@ -432,7 +432,7 @@ audit rows until retention or OPS-07 removes them.
 | `browser_project_file.revoked` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `content_hash` |  | The workspace owner took back the approval of a project's .nexgile/browser.json (RUN-18). |
 | `specs.project.created` | `spec_project` | `visibility` |  | A spec project was created; its creator is its first owner, and it starts with the three writing-rules skills (SSK-2). |
 | `specs.project.copied` | `spec_project` | `project_id`, `source_project_id`, `parts`, `status` |  | A spec project was made as a copy of another one (SPJ-1): the project it was copied from, the parts copied (documents, skills, templates, labels, phases, settings, automations) and whether every part asked for was copied. Never a name or a text. |
-| `specs.project.updated` | `spec_project` | `fields` |  | A spec project's name, description, visibility or key changed (which fields; never their text). |
+| `specs.project.updated` | `spec_project` | `fields` |  | A spec project's name, description, visibility, key or whether who speaks in a meeting is named changed (which fields; never their text). |
 | `specs.project.archived` | `spec_project` | `specs` |  | A spec project was deleted (archived); it is purged after 30 days. |
 | `specs.project.restored` | `spec_project` | `specs` |  | An archived spec project was restored before its purge date, with its specs, members and settings (SPJ-2). |
 | `specs.private_area.handed_over` | `spec_project` | `project_id`, `from_user_id`, `to_user_id`, `files`, `reason` |  | Support gave what somebody who left a project (`project_id`) had kept there for themselves (`from_user_id`) to a colleague (`to_user_id`), as an owner of the organisation asked in writing (KNW-3). The target is the private project it became, whose Owner is the colleague. |
@@ -842,7 +842,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.view.shared` | `saved_view` | `viewId`, `kind`, `shared` |  | A saved view was shared with the project (`shared: true`) or made personal again (`shared: false`). |
 | `specs.view.deleted` | `saved_view` | `viewId`, `kind`, `shared` |  | A saved view was deleted (by its owner, or a shared one by an admin). |
 | `specs.phase.created` | `phase` | `phaseId`, `fields` |  | Someone added a phase to a project's work items (which fields were set; never its name). |
-| `specs.phase.updated` | `phase` | `phaseId`, `fields` |  | A phase was renamed, moved among the others or given other dates (which fields). |
+| `specs.phase.updated` | `phase` | `phaseId`, `fields` |  | A phase was renamed, moved among the others or given other dates or another note (which fields). |
 | `specs.phase.deleted` | `phase` | `phaseId`, `items` |  | A phase was deleted; `items` work items moved to "No phase". |
 | `specs.work_item_statuses.updated` | `work_item_statuses` | `project_id`, `statuses`, `added`, `renamed`, `reordered`, `removed`, `itemsMoved`, `defaultCategory`, `first` |  | A project's work item statuses were replaced: how many it has now, how many were added, renamed, moved or removed, how many items moved to another status of their category with a removed one, the default's category, and whether the project customised them for the first time. |
 | `specs.work_item_statuses.reset` | `work_item_statuses` | `project_id`, `removed`, `items` |  | A project's work item statuses went back to the seven built-in ones: how many of its own were removed, and how many items had one (each keeps its category). |

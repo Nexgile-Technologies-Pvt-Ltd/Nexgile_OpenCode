@@ -198,6 +198,8 @@ export interface CreateAgentJobInput {
   secondLook?: { repository: { id: string; gitRepositoryId: string; fullName: string }; others: readonly string[] }
   /** RVW-5's `review_questions`: the findings of the document that the agent writes a question for (never taken from a request body). */
   reviewFindings?: readonly string[]
+  /** KNW-4's `meeting_points`: the reading of a meeting that goes on (never taken from a request body). */
+  meetingReadingId?: string
   /** RVW-6's `comment_checks`: the comments on the document that the agent looks at (never taken from a request body). */
   commentChecks?: readonly string[]
   /** MAP-4's `design_update`: the finished specs that a design takes in (never taken from a request body). */
@@ -364,6 +366,8 @@ export interface AgentJobKind {
   textsOf?(reply: string, context: unknown): string[]
   /** TRC-9: the kind writes for others and nobody is asked: its job gets no file that is restricted in its project. */
   openFilesOnly?: boolean
+  /** KNW-4: the one file that a job of an `openFilesOnly` kind gets all the same: its result is shown only to who may open that one. */
+  aboutFile?(tx: OrgTx, job: Pick<AgentJobRow, 'result'>): Promise<string | null>
   /** DRD-8: the kind may work in the organisation's knowledge project (KB-3) besides a project of people. */
   knowledgeProject?: boolean
   /** Checks the input and the person's permission and finds the target, in the request's transaction; throws the refusals of step 4. */

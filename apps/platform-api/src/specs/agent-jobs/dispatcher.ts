@@ -386,8 +386,8 @@ async function leftOutOfJob(env: AgentJobsEnv, orgId: string | null, jobId: stri
   const row = await env.db.withOrg(
     orgId,
     async (tx) =>
-      (await tx.named('specs.agent_jobs.left_out')<{ files: string[]; kind: string; projectId: string; userId: string | null }>`
-        select left_out_files as files, kind, project_id as "projectId", requested_by as "userId" from agent_jobs where org_id = ${tx.orgId} and id = ${jobId} and status = 'queued'`)[0],
+      (await tx.named('specs.agent_jobs.left_out')<{ files: string[]; kind: string; projectId: string; userId: string | null; result: AgentJobRow['result'] }>`
+        select left_out_files as files, kind, result, project_id as "projectId", requested_by as "userId" from agent_jobs where org_id = ${tx.orgId} and id = ${jobId} and status = 'queued'`)[0],
     { name: 'specs.agent_jobs.left_out' },
   )
   const userId = row?.userId
@@ -397,7 +397,8 @@ async function leftOutOfJob(env: AgentJobsEnv, orgId: string | null, jobId: stri
     orgId,
     async (tx) => {
       const all = await tx.named('specs.agent_jobs.files_at_hand')<{ id: string }>`select id from knowledge_files where org_id = ${tx.orgId} and status <> 'deleted' and (project_id = ${row.projectId} or project_id is null)`
-      const files = (await restrictedAmong(tx, row.projectId, await peopleOf(tx, row.projectId), all.map((f) => f.id))).map((f) => f.id)
+      const about = (await agentJobKind(row.kind)?.aboutFile?.(tx, row)) ?? null
+      const files = (await restrictedAmong(tx, row.projectId, await peopleOf(tx, row.projectId), all.map((f) => f.id).filter((id) => id !== about))).map((f) => f.id)
       if (files.length > 0) await tx.named('specs.agent_jobs.leave_out')`update agent_jobs set left_out_files = ${textArray(files)}::uuid[] where org_id = ${tx.orgId} and id = ${jobId}`
       return files
     },

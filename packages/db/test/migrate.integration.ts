@@ -442,6 +442,8 @@ describe('bun run db:migrate', () => {
       'spec_impact_reports',
       'spec_impact_repositories',
       'spec_imports',
+      'spec_meeting_points',
+      'spec_meeting_readings',
       'spec_migration_rehearsals',
       'spec_overlaps',
       'spec_past_versions',

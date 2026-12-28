@@ -173,6 +173,7 @@ import { startCodeOwners } from './specs/code-owners/service.ts'
 import { startCommentChecks } from './specs/comment-checks/env.ts'
 import { startFeatureDesigns } from './specs/feature-designs/env.ts'
 import { registerDesignUpdateJobs } from './specs/feature-designs/updates.ts'
+import { startMeetings } from './specs/meetings/env.ts'
 import { startReviewWalks } from './specs/review-walk/env.ts'
 import { startSecondLooks } from './specs/second-look/env.ts'
 import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
@@ -761,6 +762,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RVW-5: the agent writes a question with answers for each finding of a review
     const stopReviewWalks = startReviewWalks(deps)
     deps.lifecycle.onShutdown('specs.review_walk', async () => stopReviewWalks())
+    // KNW-4: the agent says what a meeting decided, one part of it after the other
+    const stopMeetings = startMeetings(deps)
+    deps.lifecycle.onShutdown('specs.meetings', async () => stopMeetings())
     // RVW-6: a person asks the agent whether a comment is right
     const stopCommentChecks = startCommentChecks(deps)
     deps.lifecycle.onShutdown('specs.comment_checks', async () => stopCommentChecks())

@@ -63,6 +63,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('role_request.made', { ...SAMPLE_PAYLOADS['role_request.made'], personName: null }, ctx)
   one('member.joined', { ...SAMPLE_PAYLOADS['member.joined'], memberName: null }, ctx)
   one('specs.knowledge_source.asked', { ...SAMPLE_PAYLOADS['specs.knowledge_source.asked'], actorName: null }, ctx)
+  one('specs.meeting.asked', { ...SAMPLE_PAYLOADS['specs.meeting.asked'], count: 1, actorName: null }, ctx)
   one('specs.phase.approval_outdated', { ...SAMPLE_PAYLOADS['specs.phase.approval_outdated'], stepName: '' }, ctx)
   one('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason: 'something_new' }, ctx)
   one('workspace.transferred', { ...SAMPLE_PAYLOADS['workspace.transferred'], byName: '' }, ctx)

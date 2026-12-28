@@ -1403,6 +1403,18 @@ down on our own servers and then deleted.
   back at once; those of specs that changed meanwhile are found with the next change of one of them. Per organisation
   with a rule. Guide: [../specs/overlaps.md](../specs/overlaps.md).
 
+### specs.meeting_points
+
+- **When**: reading meetings for decisions (KNW-4) misbehaves: decisions land on the wrong pages, what was only talked about is
+  called decided, or the readings cost too much.
+- **What people see**: the panel **From this meeting** is gone, its routes answer 403 `feature_disabled`, a reading that is at work
+  ends without a result, and no line about a meeting waits at home. **Keeps working**: files, their text and the players of
+  recordings, asking about a file in a chat, and every suggestion, comment, page and work item that was made from a meeting. What
+  was found stays stored.
+- **Command and back on**: `kill specs.meeting_points` (or `set specs.meeting_points --deny-org <slug>` for one organisation), then
+  `set specs.meeting_points --enabled true`: the cards are as they were, and a reading that stopped goes on when somebody presses.
+  Guide: [knowledge.md](../specs/knowledge.md#what-a-meeting-decided).
+
 ### specs.rule_checks
 
 - **When**: sending rules to the people who know them (RUL-3) misbehaves: answers confirm the wrong rule, corrections land

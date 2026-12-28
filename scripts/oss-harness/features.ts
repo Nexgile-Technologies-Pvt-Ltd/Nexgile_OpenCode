@@ -131,7 +131,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams', 'specs/connect-mcp', 'specs/other-systems',
     ],
     routes: [
-      'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.drawings', 'specs.systems', 'specs.feedback',
+      'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.meetings', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.drawings', 'specs.systems', 'specs.feedback',
       'specs.feedbackLinks', 'specs.feedbackSenders', 'specs.feedbackAlarms', 'specs.feedbackMail', 'specs.themes', 'specs.themeQuotes', 'specs.themeProposals', 'specs.themeCases', 'specs.themeVerdicts', 'specs.themeAnswers', 'specs.oldSpecs', 'specs.pastVersions', 'specs.topics', 'specs.ownTopics',
     ],
     channels: [],

@@ -828,6 +828,27 @@ Tests: `packages/spec-model/src/__tests__/features.test.ts` (the prompt), `src/s
 off, a feature or spec deleted or reopened before the job, another job running, a link made after the finish, the
 create route per role and other organisation).
 
+**What a meeting decided (KNW-4, `src/specs/meetings/`, migration `0498_meeting_points.sql`;
+[docs/specs/knowledge.md](../../docs/specs/knowledge.md#what-a-meeting-decided)).**
+
+- **The reading.** `spec_meeting_readings` holds one row for a file and a project. The agent job `meeting_points` reads one part of the text (32,000
+  characters) with the pages that share its words, and answers a list; `kind.ts` checks each point against the words of the part and the place it
+  names, and leaves out what nobody said. The next part is a job of its own, started by the system for the person who asked for the first.
+- **The points.** `spec_meeting_points` is only what was found. Row-level security shows a point to whoever may open its file.
+- **A press** (`take.ts`) writes each point while its row is held: a suggestion with its source, a comment of the kind `contradicts`, the draft of a
+  new page, the note of a phase or a work item. The point is looked at once more there: whether the statement still stands, whether the words
+  are still in the file, and whether the person may suggest on that page. Two presses at once make one result.
+- **Who may not suggest** on a page asks somebody who may: the points wait on that person's home (`meeting`) with one notice (`specs.meeting.asked`).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/meetings/:fileId` | `specs.meetings.get` (how far the reading is, and the points as the person may see them) | `specs.project.view` and the file |
+| `POST …/read` | `specs.meetings.read` (`{ again }`; 409 when it has no text or only the person can open it; while it is being read nothing new starts) | `specs.document.suggest` in the project |
+| `PATCH …/points/:pointId` | `specs.meetings.update` (a tick, or another place) | as `suggest` |
+| `POST …/suggest` | `specs.meetings.suggest` (`{ points }`, at most 100) | `specs.document.suggest` on each page; asks somebody else where it is missing |
+
+Tests: `src/specs/meetings/__tests__` and `packages/spec-model/src/__tests__/meeting-points.test.ts` with three made-up meetings.
+
 **A finished spec updates designs (MAP-4, `src/specs/feature-designs/`, migrations `0483_feature_designs.sql` and `0484_feature_design_indexes.sql`;
 [docs/specs/features.md](../../docs/specs/features.md#how-a-feature-works-inside)).**
 

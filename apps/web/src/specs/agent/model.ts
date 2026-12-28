@@ -168,6 +168,7 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   rewrite_rules: 'specs.agent.panel.kindRewriteRules',
   // RVW-5: the agent writes a question with answers for each finding of a review
   review_questions: 'specs.agent.panel.kindReviewQuestions',
+  meeting_points: 'specs.agent.panel.kindMeetingPoints',
   comment_checks: 'specs.agent.panel.kindCommentChecks',
   // MAP-4: the design of a feature follows a finished spec
   design_update: 'specs.agent.panel.kindDesignUpdate',

@@ -384,6 +384,7 @@ export const PROJECT_WAIT_KINDS = [
   'restricted_text',
   'contract_clause',
   'difference',
+  'meeting',
   'suggestion',
   'status_proposal',
   'skill_proposal',
@@ -446,6 +447,8 @@ export const ProjectWait = z.discriminatedUnion('kind', [
     /** The words it is about; null for a comment on the whole document. */
     quote: z.string().max(200).nullable(),
   }),
+  /** KNW-4: decisions of a meeting that are on no page yet. `title` is the file's name; `person` asked for it, null for the reader's own. */
+  z.strictObject({ ...WaitFields, kind: z.literal('meeting'), fileId: Id, waiting: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('blocked_item'), key: z.string().max(40), reason: z.string().max(300) }),
   z.strictObject({ ...WaitFields, kind: z.literal('automation_call'), runId: Id, tool: z.string().max(64), test: z.boolean(), expiresAt: Timestamp }),
   z.strictObject({ ...WaitFields, kind: z.literal('question_set'), setId: Id, waiting: z.number().int().min(1) }),

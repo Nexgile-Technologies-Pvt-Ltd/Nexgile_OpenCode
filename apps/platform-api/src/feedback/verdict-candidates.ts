@@ -24,7 +24,7 @@ export const REQUIREMENT_KINDS = ['requirements', 'bugfix', 'feature'] as const
 const FOUND_DOCUMENTS = 8
 /** Places of one document that a prompt holds, so that one long document does not take all the room. */
 const PLACES_PER_DOCUMENT = 5
-const QUESTION_CHARS = 4_000
+export const QUESTION_CHARS = 4_000
 
 export interface RequirementDocument {
   id: string
@@ -117,7 +117,7 @@ async function documentsBy(tx: OrgTx, projectId: string, which: ReturnType<OrgTx
 }
 
 /** The documents and work items whose passages have one of the words, the best first. */
-async function foundByWords(tx: OrgTx, projectId: string, words: string): Promise<{ documents: string[]; workItems: string[] }> {
+export async function foundByWords(tx: OrgTx, projectId: string, words: string): Promise<{ documents: string[]; workItems: string[] }> {
   const asked = words.slice(0, QUESTION_CHARS)
   const q = await anyWordQueries(tx, breakTags(plainWords(asked) ?? asked), anyRun(asked))
   if (!q) return { documents: [], workItems: [] }

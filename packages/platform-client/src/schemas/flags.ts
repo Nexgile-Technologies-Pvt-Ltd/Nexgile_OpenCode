@@ -151,6 +151,7 @@ export const FLAG_KEYS = [
   'specs.design_in_step',
   'specs.design_references',
   'specs.suggestion_answers',
+  'specs.meeting_points',
   'specs.requirement_sources',
   'specs.open_points',
   'specs.change_requests',

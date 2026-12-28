@@ -62,6 +62,9 @@ const GOES = [
   'old_spec_files',
   'old_spec_findings',
   'old_spec_rules',
+  // what an agent found in it that a meeting decided (KNW-4)
+  'spec_meeting_readings',
+  'spec_meeting_points',
   'objects',
 ]
 
@@ -92,7 +95,7 @@ const HOLDS_NONE: Record<string, string> = {
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_unit_people org_unit_rules studio_project_people studio_access_settings`,
   'settings and names that people choose': `knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
-    org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
+    org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files
     spec_folders spec_folder_items spec_put_offs spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
@@ -254,13 +257,17 @@ async function fileEverywhere(mark: string) {
   await sql`insert into feature_rules (id, org_id, project_id, document_id, section, text, position) values (${said}, ${org}, ${project}, ${feature}, 'requirements', 'A deal closes in May.', 1)`
   await sql`insert into old_spec_rules (id, org_id, project_id, plan_id, rule_id, text_key, state, plan_file_id, version, quote, heading_path, looked_at) values (gen_random_uuid(), ${org}, ${project}, ${plan}, ${said}, ${KEY}, 'same', ${compared}, 1, ${sentence}, ${`{"The ${mark} deal"}`}::text[], now())`
 
+  const meeting = Bun.randomUUIDv7()
+  await sql`insert into spec_meeting_readings (id, org_id, project_id, file_id, file_version, words_hash, parts, parts_read, started_at, updated_at) values (${meeting}, ${org}, ${project}, ${file}, 2, ${KEY}, 1, 1, now(), now())`
+  await sql`insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, text, short, quote, heading, speaker) values (gen_random_uuid(), ${org}, ${project}, ${meeting}, ${file}, 1, 1, 'discussed', ${sentence}, ${`The end of the ${mark} deal`}, ${sentence}, ${`The ${mark} deal`}, ${`Ada ${mark}`})`
+
   // TRC-9: what an agent wrote from the file and nobody let through yet
   await sql`insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, tool, content, file_ids, expires_at)
     values (gen_random_uuid(), ${org}, ${project}, ${P.admin.userId}, 'program', 'token:x', 'add_comment', ${{ arguments: { text: sentence } }}::jsonb, array[${file}]::uuid[], now() + interval '30 days')`
 
   const before = await tablesWith(mark)
   // each table of the lists has the words now (or a row of the file, where it keeps no words)
-  const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes', 'old_spec_files']
+  const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes', 'old_spec_files', 'spec_meeting_readings']
   expect([...GOES, ...CLEARED].filter((t) => !before.includes(t) && !wordless.includes(t))).toEqual([])
   for (const t of wordless.filter((x) => x !== 'design_standard_results')) expect([t, Number(((await sql.unsafe(`select count(*)::int as n from ${t} where org_id = $1`, [org])) as Array<{ n: number }>)[0]!.n) > 0]).toEqual([t, true])
   const keys = (await sql`select o.id, o.key, o.bucket from knowledge_versions v join objects o on o.id = v.object_id where v.file_id = ${file}`) as Array<{ id: string; key: string; bucket: 'objects' }>
@@ -459,6 +466,7 @@ describe('what the report reads', () => {
     // ids, times and numbers alone in `seen`, `evidence`, `places` and `counts`
     skill_proposals: 'kind state seen evidence helped',
     skill_learning_runs: 'stage places counts checks',
+    spec_project_phases: '',
     repository_creations: 'template_name full_name host_group_id state',
     handover_things: 'kind object_id state from_name',
     library_skills: 'state target',

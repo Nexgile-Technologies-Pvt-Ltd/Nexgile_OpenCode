@@ -1943,6 +1943,11 @@ The base tables:
   `spec_drawing_versions` (each one a whole page of at most 2 MB, with what the agent drafted and nobody kept yet) and
   `spec_drawing_comments`. A guest who was given the document sees its drawings and the versions that were kept, and no comments. Expand
   only.
+- `0498_meeting_points.sql` (KNW-4, [knowledge.md](../specs/knowledge.md#what-a-meeting-decided)) adds `spec_meeting_readings`, one for a file and
+  a project, and `spec_meeting_points`, what an agent found in it with the words it rests on and what became of it. Tenant convention, with
+  `private_area`, `area_limit`, `kept_from_model` and `source_readers`: whoever may not open the file reads neither. Both go with the file.
+  `spec_project_phases.note` is what a meeting said about a phase's time, and `spec_projects.speaker_names` whether a card names who said it.
+  Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

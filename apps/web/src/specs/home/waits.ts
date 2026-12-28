@@ -13,7 +13,7 @@ import { documentPath } from '../agent/chat/answer-changes'
 import { toolWords } from '../automations/model'
 import { sawWords } from '../automations/proposals-model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
-import { askedApprovalPath, automationRunPath, differencePath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { askedApprovalPath, automationRunPath, differencePath, meetingPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -42,6 +42,7 @@ export const CHIP_KEYS: Readonly<Record<ProjectWaitKind | 'code_differs', string
   contract_clause: 'specs.project.waits.chip.contractClause',
   difference: 'specs.pieces.kind.differs',
   code_differs: 'specs.project.waits.chip.codeDiffers',
+  meeting: 'specs.project.waits.chip.meeting',
   suggestion: 'specs.project.waits.chip.suggestion',
   status_proposal: 'specs.project.waits.chip.statusProposal',
   skill_proposal: 'specs.project.waits.chip.skillProposal',
@@ -60,6 +61,7 @@ export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   restricted_text: 'specs.project.waits.kind.restrictedText',
   contract_clause: 'specs.project.waits.kind.contractClause',
   difference: 'specs.project.waits.kind.difference',
+  meeting: 'specs.project.waits.kind.meeting',
   suggestion: 'specs.project.waits.kind.suggestion',
   status_proposal: 'specs.project.waits.kind.statusProposal',
   skill_proposal: 'specs.project.waits.kind.skillProposal',
@@ -69,7 +71,7 @@ export type ChipTone = 'urgent' | 'approve' | 'differs' | 'proposed' | 'plain'
 /** What a line's chip shows: what is wrong with a passage has the look it has everywhere (UIK-3). */
 export type WaitChip = { finding: FindingKind } | { key: string; tone: ChipTone }
 
-const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', blocked_item: 'urgent', approval: 'approve', difference: 'differs', suggestion: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
+const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', blocked_item: 'urgent', approval: 'approve', difference: 'differs', meeting: 'proposed', suggestion: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
 
 export function chipOf(wait: ProjectWait): WaitChip {
   if (wait.kind === 'comment' && wait.finding) return { finding: wait.finding }
@@ -104,6 +106,8 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
       return demandsHref(orgSlug, projectKey, { list: wait.listId, demand: wait.demandId })
     case 'difference':
       return differencePath(orgSlug, projectKey, wait.number)
+    case 'meeting':
+      return meetingPath(orgSlug, projectKey, wait.fileId)
     case 'suggestion':
       return suggestionHref(pathOf(wait.document), wait.suggestionId)
     case 'status_proposal':
@@ -151,6 +155,7 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
     case 'difference':
     case 'question_set':
     case 'automation_call':
+    case 'meeting':
       return wait.title ?? t(CHIP_KEYS[wait.kind])
   }
 }
@@ -220,6 +225,8 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
         { text: name ? t('specs.project.attention.askedBy', { name, when }) : wait.pullRequest ? t('specs.project.waits.foundInPullRequest', { number: wait.pullRequest, when }) : t('specs.project.waits.found', { when }) },
       ]
     }
+    case 'meeting':
+      return [{ text: t('specs.project.waits.decisions', { count: wait.waiting }) }, name ? asked : { text: t('specs.project.waits.meetingRead', { when }) }]
     case 'suggestion':
       return [{ text: t(wait.byAgent ? 'specs.project.waits.proposedAgent' : name ? 'specs.project.waits.proposedBy' : 'specs.project.waits.proposed', { count: wait.pending, name, when }) }]
     case 'status_proposal':

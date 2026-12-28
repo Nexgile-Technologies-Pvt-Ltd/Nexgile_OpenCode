@@ -1610,6 +1610,17 @@ export const FLAGS = [
     enforcedIn: 'specs/suggestions.ts (checkCreate: a create that names a thread; resolveAnswered: the resolve when a suggestion is accepted)',
   },
   {
+    key: 'specs.meeting_points',
+    description:
+      'What a meeting decided (KNW-4): while off, no agent reads a recording, a transcript or notes for decisions, the panel "From this meeting" is not there, and its routes answer 403 feature_disabled. What was found and what it became are kept. Files, their text and the players of recordings are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.meetings.get', 'specs.meetings.read', 'specs.meetings.update', 'specs.meetings.suggest'] },
+    enforcedIn: 'the four route gates above, specs/meetings/reading.ts (the next part of a long meeting), specs/meetings/kind.ts (what an agent found) and specs/home-waits/read.ts (what waits)',
+  },
+  {
     key: 'specs.requirement_sources',
     description:
       'The sources of a requirement (TRC-1): while off, no source can be added (feature_disabled), the lists of a document and of a version answer none, and the agent is neither asked for sources nor may it name any. Sources that exist are kept and still follow their text, a suggestion takes its own along when it is decided, and one can still be removed.',

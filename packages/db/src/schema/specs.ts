@@ -20,6 +20,8 @@ export interface SpecProjectRow {
   description: string | null
   visibility: SpecProjectVisibility
   kind: SpecProjectKind
+  /** KNW-4: whether cards and sources name who said something in a meeting. */
+  speakerNames: boolean
   nextItemNumber: number
   createdBy: string | null
   archivedAt: Date | null

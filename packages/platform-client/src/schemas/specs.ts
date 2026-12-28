@@ -146,6 +146,8 @@ export const SpecProject = z.strictObject({
    * project of the system that took its place, null when the caller may not see it. Absent for every other project.
    */
   switchedOff: z.strictObject({ on: z.string(), replacedBy: z.strictObject({ key: z.string(), name: z.string(), planId: Id }).nullable() }).optional(),
+  /** KNW-4: nobody is named with what was said in a meeting. Absent where names are kept. */
+  speakerNames: z.literal(false).optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -248,6 +250,8 @@ export const UpdateSpecProjectBody = z.strictObject({
   visibility: SpecProjectVisibilitySchema.optional(),
   /** Refused with 409 `key_locked` once a work item of the project exists. */
   key: z.string().max(32).optional(),
+  /** KNW-4: whether cards and sources name who said something in a meeting. */
+  speakerNames: z.boolean().optional(),
 })
 
 export const SpecProjectArchived = z.strictObject({

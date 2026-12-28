@@ -362,7 +362,7 @@ const TestBugDetails = z.strictObject({
   workItemOrigin: z.enum(TEST_BUG_LINK_ORIGINS).optional(),
 })
 const SavedViewDetails = z.strictObject({ viewId: Uuid, kind: z.enum(['table', 'board', 'roadmap']), shared: z.boolean() })
-const PhaseDetails = z.strictObject({ phaseId: Uuid, fields: z.array(z.enum(['name', 'position', 'startDate', 'targetDate'])).max(4) })
+const PhaseDetails = z.strictObject({ phaseId: Uuid, fields: z.array(z.enum(['name', 'position', 'startDate', 'targetDate', 'note'])).max(5) })
 const WorkItemLinkDetails = WorkItemDetails.extend({ linkId: Uuid, linkKind: z.enum(WORK_ITEM_LINK_KINDS), origin: z.enum(WORK_ITEM_LINK_ORIGINS) })
 const WorkItemContextDetails = WorkItemDetails.extend({ linkId: Uuid, contextKind: z.enum(WORK_ITEM_CONTEXT_KINDS), targetId: Uuid })
 const SuggestionDetails = z.strictObject({
@@ -1559,8 +1559,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.project.updated': {
     targetType: 'spec_project',
-    details: z.strictObject({ fields: z.array(z.enum(['name', 'description', 'visibility', 'key'])).min(1).max(4) }),
-    description: "A spec project's name, description, visibility or key changed (which fields; never their text).",
+    details: z.strictObject({ fields: z.array(z.enum(['name', 'description', 'visibility', 'key', 'speakerNames'])).min(1).max(5) }),
+    description: "A spec project's name, description, visibility, key or whether who speaks in a meeting is named changed (which fields; never their text).",
     sample: { fields: ['name', 'visibility'] },
   },
   'specs.project.archived': {
@@ -4241,7 +4241,7 @@ export const AUDIT_ACTIONS = {
   'specs.phase.updated': {
     targetType: 'phase',
     details: PhaseDetails,
-    description: 'A phase was renamed, moved among the others or given other dates (which fields).',
+    description: 'A phase was renamed, moved among the others or given other dates or another note (which fields).',
     sample: { phaseId: '01a2273d-97a2-7000-9e62-918f72541cb1', fields: ['targetDate'] },
   },
   'specs.phase.deleted': {

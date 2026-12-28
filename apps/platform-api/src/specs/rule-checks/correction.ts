@@ -67,65 +67,77 @@ export interface RuleInText {
   nth: number
 }
 
-/** A rule's line in the live document: where its text starts, its letters, and where a suggestion waits to add some. */
-interface RuleLine {
+/** A line of the live document: where its text starts, its letters, and where a suggestion waits to add some. */
+export interface TextLine {
   start: number
   letters: Letter[]
   inserted: number[]
 }
 
-type LiveWriter = (live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind) => SuggestionWriter
+export type LiveWriter = (live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind) => SuggestionWriter
 
-/** Writes on the rule's own line. The writer answers false when the rule is not there with these words, or its line is being taken away. */
-function onRuleLine(rule: RuleInText, write: (tr: Parameters<SuggestionWriter>[0], id: string, line: RuleLine) => boolean): LiveWriter {
+/** The text that begins at `start`; null where no text does. */
+export function lineAt(doc: ReturnType<CollabDocAdapter['read']>, start: number): TextLine | null {
+  const $at = doc.resolve(start)
+  if (!$at.parent.isTextblock) return null
+  const letters: Letter[] = []
+  const inserted: number[] = []
+  $at.parent.forEach((node, offset) => {
+    const pos = start + offset
+    const parts = node.marks.map(suggestionPartKind)
+    if (parts.includes('insert')) inserted.push(pos)
+    else if (!node.isText) letters.push({ char: '\ufffc', pos, fixed: true })
+    // by code units, as the document counts its places
+    else for (let i = 0; i < node.text!.length; i++) letters.push({ char: node.text![i]!, pos: pos + i, fixed: parts.includes('delete') })
+  })
+  return { start, letters, inserted }
+}
+
+/** Writes on the line `lineOf` of the text (from 0). The writer answers false when there is none, or the line is being taken away. */
+export function onLine(lineOf: (markdown: string) => number | null | undefined, write: (tr: Parameters<SuggestionWriter>[0], id: string, line: TextLine) => boolean): LiveWriter {
   return (live, adapter, kind) => {
     const { markdown, of } = textBlocks(live, adapter, kind)
-    const line = rulesWithValues(markdown).filter((r) => r.ref === rule.ref && wordingKey(r.text.slice(0, FEATURE_RULE_LIMITS.ruleChars)) === rule.key)[rule.nth]
-    const block = line ? of(line.line) : null
+    const line = lineOf(markdown) ?? null
+    const block = line === null ? null : of(line)
     return (tr, id) => {
-      if (!block || block.leaving) return false
-      const $at = tr.doc.resolve(block.pos)
-      if (!$at.parent.isTextblock) return false
-      const letters: Letter[] = []
-      const inserted: number[] = []
-      $at.parent.forEach((node, offset) => {
-        const pos = block.pos + offset
-        const parts = node.marks.map(suggestionPartKind)
-        if (parts.includes('insert')) inserted.push(pos)
-        else if (!node.isText) letters.push({ char: '\ufffc', pos, fixed: true })
-        // by code units, as the document counts its places
-        else for (let i = 0; i < node.text!.length; i++) letters.push({ char: node.text![i]!, pos: pos + i, fixed: parts.includes('delete') })
-      })
-      return write(tr, id, { start: block.pos, letters, inserted })
+      const text = block && !block.leaving ? lineAt(tr.doc, block.pos) : null
+      return text !== null && write(tr, id, text)
     }
   }
 }
 
+/** The line of the rule with these words. */
+const ruleLine = (rule: RuleInText) => (markdown: string) => rulesWithValues(markdown).filter((r) => r.ref === rule.ref && wordingKey(r.text.slice(0, FEATURE_RULE_LIMITS.ruleChars)) === rule.key)[rule.nth]?.line
+
+/** Suggests `right` for the letters `start` to `end` of a line, only where the words differ. False when they do not, or are being changed already. */
+export function rewordLine(tr: Parameters<SuggestionWriter>[0], id: string, { start: lineStart, letters, inserted }: TextLine, { start, end }: { start: number; end: number }, right: string): boolean {
+  const change = changedWords(letters.slice(start, end).map((l) => l.char).join(''), right)
+  if (!change) return false
+  const gone = letters.slice(start + change.from, start + change.to)
+  if (gone.length === 0) {
+    const before = letters[start + change.from - 1]
+    const after = letters[start + change.from]
+    if (before?.fixed && after?.fixed) return false
+    const at = after?.pos ?? (before ? before.pos + 1 : lineStart)
+    proposeSuggestion(tr, { id, kind: 'insert', from: at, to: at, text: change.text })
+    return true
+  }
+  const range = { from: gone[0]!.pos, to: gone.at(-1)!.pos + 1 }
+  if (gone.some((l) => l.fixed) || inserted.some((pos) => pos > range.from && pos < range.to)) return false
+  proposeSuggestion(tr, { id, kind: change.text === '' ? 'delete' : 'replace', ...range, ...(change.text === '' ? {} : { text: change.text }) })
+  return true
+}
+
 /** Writes `right` as a suggestion on the rule's line. The writer answers false also when its words are being changed already. */
 export const correctRule = (rule: RuleInText, right: string): LiveWriter =>
-  onRuleLine(rule, (tr, id, { start: lineStart, letters, inserted }) => {
-    const text = letters.map((l) => l.char).join('')
-    const start = text.length - splitRuleRef(text.trimStart()).rest.length
-    const change = changedWords(text.slice(start), ruleWords(right))
-    if (!change) return false
-    const gone = letters.slice(start + change.from, start + change.to)
-    if (gone.length === 0) {
-      const before = letters[start + change.from - 1]
-      const after = letters[start + change.from]
-      if (before?.fixed && after?.fixed) return false
-      const at = after?.pos ?? (before ? before.pos + 1 : lineStart)
-      proposeSuggestion(tr, { id, kind: 'insert', from: at, to: at, text: change.text })
-      return true
-    }
-    const range = { from: gone[0]!.pos, to: gone.at(-1)!.pos + 1 }
-    if (gone.some((l) => l.fixed) || inserted.some((pos) => pos > range.from && pos < range.to)) return false
-    proposeSuggestion(tr, { id, kind: change.text === '' ? 'delete' : 'replace', ...range, ...(change.text === '' ? {} : { text: change.text }) })
-    return true
+  onLine(ruleLine(rule), (tr, id, line) => {
+    const text = line.letters.map((l) => l.char).join('')
+    return rewordLine(tr, id, line, { start: text.length - splitRuleRef(text.trimStart()).rest.length, end: text.length }, ruleWords(right))
   })
 
 /** Puts a line in italics that says why in the place of the rule, its id included. The writer answers false also when anything on the line waits for a decision. */
 export const takeRuleOut = (rule: RuleInText, why: string): LiveWriter =>
-  onRuleLine(rule, (tr, id, { letters, inserted }) => {
+  onLine(ruleLine(rule), (tr, id, { letters, inserted }) => {
     if (letters.length === 0 || inserted.length > 0 || letters.some((l) => l.fixed && l.char !== '\ufffc')) return false
     const { schema } = tr.doc.type
     const to = letters.at(-1)!.pos + 1

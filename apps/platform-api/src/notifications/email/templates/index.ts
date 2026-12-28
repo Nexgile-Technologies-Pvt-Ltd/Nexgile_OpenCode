@@ -663,6 +663,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
   'specs.knowledge_source.withdrawal': (data, ctx) => knowledgeSourceEmail('withdrawal', data, ctx),
   'specs.knowledge_source.asked': knowledgeSourceAskedEmail,
+  'specs.meeting.asked': meetingAskedEmail,
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
@@ -1160,6 +1161,24 @@ function knowledgeSourceAskedEmail(data: NotificationPayload<'specs.knowledge_so
     heading: subject,
     paragraphs: [{ key: `${P}.specs.knowledge_source.asked.body`, params }],
     action: { label: { key: `${P}.specs.knowledge_source.asked.action` }, href: knowledgeSourcesPath(ctx, { projectKey: null }) },
+    reason: reason(ctx),
+  }
+}
+
+/** What a meeting decided, beside its text (KNW-4): `/o/:orgSlug/specs/:projectKey/knowledge/:fileId?panel=meeting`. */
+export function meetingPath(ctx: RenderContext, data: { projectKey: string; fileId: string }): string {
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/knowledge/${enc(data.fileId)}?panel=meeting`
+}
+
+/** KNW-4: decisions of a meeting that the recipient may suggest, and who asks may not. */
+function meetingAskedEmail(data: NotificationPayload<'specs.meeting.asked'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, count: data.count, actorName: data.actorName ?? String(ctx.t(`${P}.specs.meeting.asked.someone`)) }
+  const subject: Msg = { key: `${P}.specs.meeting.asked.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.meeting.asked.body`, params }],
+    action: { label: { key: `${P}.specs.meeting.asked.action` }, href: meetingPath(ctx, data) },
     reason: reason(ctx),
   }
 }

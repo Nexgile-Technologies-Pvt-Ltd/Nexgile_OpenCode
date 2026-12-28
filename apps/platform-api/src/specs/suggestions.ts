@@ -639,8 +639,8 @@ async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAc
  * once).
  */
 async function checkCreate(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, answersThreadId?: string): Promise<DocumentInfo> {
-  // RVW-4: a person pressed the button of a finding: the words are the agent's, writing them is not its work
-  const pressed = actor.sourceDetails?.offer !== undefined
+  // RVW-4: a person pressed the button of a finding, or KNW-4 of a meeting: the words are the agent's, writing them is not its work
+  const pressed = actor.sourceDetails?.offer !== undefined || actor.sourceDetails?.meeting === true
   // an automation's agent job (SAG-04) is the agent's work too: the same kill switch stops it
   const agentWork = !pressed && (actor.source === 'agent' || (actor.source === 'automation' && Boolean(actor.sourceDetails?.agentRunId)))
   if (agentWork && env.flagEnabled && !env.flagEnabled('specs.agent_drafting', { orgId, userId: actor.userId })) {
@@ -862,19 +862,19 @@ export async function createBlockSuggestion(
   documentId: string,
   input: { place: BlockSuggestionPlace; note?: string; id?: string; answersThreadId?: string | undefined; quiet?: boolean | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
 ): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip }> {
-  const { place: placeOf, ...rest } = input
-  return createWrittenSuggestion(env, actor, orgId, documentId, {
-    ...rest,
-    write: () => (tr, id, kind) => {
-      const place = placeOf(tr.doc, kind)
-      if (!place) return false
-      // agents begin a text with an empty line to say that it is lines of its own: read, that line is an empty block, which no document takes
-      const markdown = asWritten(place.markdown.replace(/^(?:[ \t]*\r?\n)+/, ''), kind)
-      const blocks = markdown ? (parseSpecMarkdown(markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
-      proposeBlocksChange(tr, { id, from: place.from, to: place.to, blocks, numbersStay: kindNamesItems(kind) })
-      return true
-    },
-  })
+  const { place, ...rest } = input
+  return createWrittenSuggestion(env, actor, orgId, documentId, { ...rest, write: () => blocksWriter(place) })
+}
+
+/** Writes whole blocks at the place that is found in the document. */
+export const blocksWriter = (placeOf: BlockSuggestionPlace): SuggestionWriter => (tr, id, kind) => {
+  const place = placeOf(tr.doc, kind)
+  if (!place) return false
+  // agents begin a text with an empty line to say that it is lines of its own: read, that line is an empty block, which no document takes
+  const markdown = asWritten(place.markdown.replace(/^(?:[ \t]*\r?\n)+/, ''), kind)
+  const blocks = markdown ? (parseSpecMarkdown(markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
+  proposeBlocksChange(tr, { id, from: place.from, to: place.to, blocks, numbersStay: kindNamesItems(kind) })
+  return true
 }
 
 /** Writes a suggestion's marks into the live document's transaction; false when it does not fit there any more. */

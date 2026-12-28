@@ -327,11 +327,12 @@ The order is always the same, for everybody and for the agent:
    within a day.
 2. **Somebody cannot go on without you**: an approval that you were asked for, a comment that asks you something, a blocked work item
    of yours, a call of an automation that waits, questions, rules to confirm, texts from restricted sources, a clause that is
-   due within 14 days.
+   due within 14 days, decisions of a meeting that somebody asked you to put into pages.
 3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
    agent says what is wrong with a text.
 4. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
-   [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it.
+   [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it, and
+   [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
 
 Of the same weight, the one that waits longest is first.
 
@@ -339,7 +340,7 @@ Of the same weight, the one that waits longest is first.
 | --- | --- |
 | **Decide** | the difference, the call of the automation in its run, or the texts that wait for your word |
 | **Answer** | the comment in its document, your questions, or the rules that you were asked about |
-| **Review** | the document that waits for your approval, the first suggestion in its document, or the proposal for a status |
+| **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
 | **Read** | a clause of a contract, what was made of your answers, or a proposal of what the agents learned |
 | **Unblock** | your blocked work item |

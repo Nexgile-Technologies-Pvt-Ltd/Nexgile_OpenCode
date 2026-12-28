@@ -322,6 +322,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'member.access_ending': (payload, { locale }) => day(payload.endsOn, locale) ? { key: 'web.notifications.inbox.lastDay', values: { date: day(payload.endsOn, locale) } } : null,
   'specs.question_set.sent': counting('web.notifications.email.specs.question_set.sent.subject'),
   'specs.question_set.reminder': counting('web.notifications.email.specs.question_set.reminder.subject'),
+  'specs.meeting.asked': counting('web.notifications.email.specs.meeting.asked.subject'),
   'specs.rule_checks.sent': counting('web.notifications.email.specs.rule_checks.sent.subject'),
   'specs.rule_checks.reminder': counting('web.notifications.email.specs.rule_checks.reminder.subject'),
   'specs.rule_samples.asked': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.rule_samples.asked.subject', values: { projectKey: textOf(payload, 'projectKey') ?? '', actorName: personName(payload.actorName, somebody) } }),
