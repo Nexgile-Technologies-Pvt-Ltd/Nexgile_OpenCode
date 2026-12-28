@@ -28,7 +28,7 @@ sees its tries. Whoever may change the package starts, answers and stops them.
 7. **Go on from there.** At a step, "Try again from this step" begins a new try [in the middle](#begin-in-the-middle). "Try again with this
    input" fills in the form. When somebody saved a newer version meanwhile, the page says so and offers to try that one; what runs stays on its version.
 8. **Make a test case of it.** The page writes the input, the answers and what came of it into a [test](test-sets.md), and opens it in the editor.
-   Take out what is about a real person: a test stays in the project when the try is deleted.
+   Take out what is about a real person: a test stays in the project when the try is deleted. [Files](#files) go along when they are made up.
 
 Under the form stand the tries of the last 30 days, the newest first: 50, and **Show older tries** brings the 50 before (`GET …/tries?before=<id>`).
 Those that were started together stay together, so a part can be a little shorter.

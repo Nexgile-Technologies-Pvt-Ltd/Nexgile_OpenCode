@@ -3,6 +3,7 @@
  * `index.ts`. All of it is about a made-up case in an area for tests, on test systems: somebody asked for it, so the values are in it.
  */
 import { z } from 'zod'
+import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import { ID_PATTERN } from '../schema/text.ts'
 
 export const TRY_LIMITS = {
@@ -19,6 +20,10 @@ export const TRY_LIMITS = {
   /** What a person may say while a try runs, and wait for. */
   said: 100,
   progressBytes: 8 * 1024 * 1024,
+  /** Files of one input or of one answer. */
+  files: 50,
+  /** Bytes of one of them. */
+  fileBytes: 20 * 1024 * 1024,
 } as const
 const L = TRY_LIMITS
 
@@ -29,6 +34,18 @@ const At = z.iso.datetime()
 /** The key of a step in its run: its id, with the item of an `each`, the round of a `repeat`, and `>` before a step of a run that it started. */
 const StepKey = z.string().min(1).max(2_000)
 const Usd = z.string().regex(/^\d{1,12}(?:\.\d{1,20})?$/)
+
+/**
+ * A file in the input of a try or in an answer to it, at the place `path`. Either it is made up, and only its text is said, as in a test (#1691): without
+ * `text`, nothing can be read in it. Or somebody handed it in: then `kept` names it, and the Runtime fetches it from Studio.
+ */
+export const StudioLinkFile = z.object({
+  path: z.array(z.union([z.string().max(200), z.int().min(0).max(1_000)])).min(1).max(20),
+  name: z.string().min(1).max(300),
+  text: z.string().max(PACKAGE_LIMITS.documentText).optional(),
+  kept: z.object({ id: z.uuid(), bytes: z.int().min(1).max(L.fileBytes), digest: z.string().regex(/^[0-9a-f]{64}$/) }).optional(),
+})
+export type StudioLinkFile = z.infer<typeof StudioLinkFile>
 
 /** A value to look at. A long one comes as the beginning of its JSON and its size. */
 export const TryValue = z.union([z.object({ cut: z.string(), bytes: z.int().min(1) }), z.object({ value: z.unknown() })])
@@ -113,6 +130,8 @@ export const TryStep = z.object({
   models: list(z.object({ role: Name, model: z.string().max(2_100).nullable(), inputTokens: z.int().min(0), outputTokens: z.int().min(0), costUsd: Usd.nullable(), failure: z.string().max(100).nullable() })),
   tools: list(tool),
   asks: list(asked),
+  /** The names of the files whose numbers stand in the input or the output, by their number. A Runtime from before #2022 does not say it. */
+  files: z.record(z.string().max(100), Name).optional(),
   /** How many of `rules`, `memory`, `models`, `tools` and `asks` are left out. */
   leftOut: z.int().min(0),
   /** What it waits for beside people. Somebody who tries a draft can say "go on now". */
@@ -153,7 +172,8 @@ export type TryResult = z.infer<typeof TryResult>
 export const TrySaid = z.discriminatedUnion('do', [
   /** Whether an action of the try may be done. A no needs a reason. */
   z.object({ do: z.literal('decide'), ask: z.string().max(100), answer: z.enum(['yes', 'no']), reason: z.string().max(2_000).nullable() }),
-  z.object({ do: z.literal('answer'), ask: z.string().max(100), answer: z.record(z.string(), z.unknown()) }),
+  /** `files`: those of the form, whose fields are empty in `answer`. */
+  z.object({ do: z.literal('answer'), ask: z.string().max(100), answer: z.record(z.string(), z.unknown()), files: z.array(StudioLinkFile).max(L.files).optional() }),
   /** The step waits no more. `brings`: what the event has with it, for a step that waits for one. */
   z.object({ do: z.literal('go_on'), step: StepKey, brings: z.record(z.string(), z.unknown()).optional() }),
 ])

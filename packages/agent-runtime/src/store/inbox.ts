@@ -7,6 +7,7 @@
  */
 import type { Json } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
+import type { ToldFile } from './files.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
@@ -405,18 +406,20 @@ export interface QuestionFile {
   type: string
   digest: string
   size: number
+  /** As of `FileRow`. */
+  told: ToldFile | null
   addedAt: Date
 }
 
-export async function addQuestionFile(tx: AreaTx, f: QuestionFile): Promise<void> {
+export async function addQuestionFile(tx: AreaTx, f: Omit<QuestionFile, 'told'> & Partial<Pick<QuestionFile, 'told'>>): Promise<void> {
   await sqlOf(tx)`
-    insert into question_files (area_id, id, question_id, person_id, field, name, type, digest, size, added_at)
-    values (${tx.area}, ${f.id}, ${f.questionId}, ${f.personId}, ${f.field}, ${f.name}, ${f.type}, ${f.digest}, ${f.size}, ${f.addedAt})`
+    insert into question_files (area_id, id, question_id, person_id, field, name, type, digest, size, told, added_at)
+    values (${tx.area}, ${f.id}, ${f.questionId}, ${f.personId}, ${f.field}, ${f.name}, ${f.type}, ${f.digest}, ${f.size}, ${f.told ?? null}, ${f.addedAt})`
 }
 
 export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise<QuestionFile[]> {
   const rows = await sqlOf(tx)<Omit<QuestionFile, 'size'> & { size: string | number }>`
-    select id, question_id as "questionId", person_id as "personId", field, name, type, digest, size, added_at as "addedAt"
+    select id, question_id as "questionId", person_id as "personId", field, name, type, digest, size, told, added_at as "addedAt"
     from question_files where area_id = ${tx.area} and question_id = ${questionId} order by added_at, id`
   return rows.map(row => ({ ...row, size: Number(row.size) }))
 }
@@ -424,7 +427,7 @@ export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise
 /** One of them, with the run that asked for it. */
 export async function getQuestionFile(tx: AreaTx, id: string): Promise<(QuestionFile & { runId: string; caseId: string; givenBy: string | null }) | null> {
   return one(await sqlOf(tx)<QuestionFile & { runId: string; caseId: string; givenBy: string | null }>`
-    select f.id, f.question_id as "questionId", f.person_id as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.added_at as "addedAt",
+    select f.id, f.question_id as "questionId", f.person_id as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.added_at as "addedAt",
       q.run_id as "runId", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
     from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
     where f.area_id = ${tx.area} and f.id = ${id}`)

@@ -1,14 +1,14 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
 import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { type Evidence, evidenceOf, type Look, type OpenAsk, type Room, type RunFacts, type SeenRun, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { type Evidence, evidenceOf, type GivenFiles, type Look, type OpenAsk, type Room, type RunFacts, type SeenRun, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { sum } from '@nexgile/agent-runtime/models'
+import { bytesTold } from '@nexgile/agent-runtime/files'
 import type { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import { type AgentPackage, mediaTypeOf, readPart, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
-import { bytesOf, type TestFiles } from './files.ts'
 import type { OpenSystems } from './systems.ts'
 import type { RoomWorkers } from './workers.ts'
 import type { Writes } from './writes.ts'
@@ -43,8 +43,8 @@ export interface RoomParts {
   agentAlone: string | null
   systems: OpenSystems
   writes: Writes
-  /** Where the agents of this test read the files that somebody gives in it. */
-  files: TestFiles
+  /** Those of the input, by the numbers that it names. */
+  files: GivenFiles
   /** Null: the package uses no functions of a worker. */
   workers: RoomWorkers | null
   /** Who starts the run, and nobody else. */
@@ -76,8 +76,12 @@ export class ProgramRoom implements Room {
   }
 
   async start({ input }: Parameters<Room['start']>[0]): Promise<string> {
-    const { runtime, areaId, workflow, starter, isForStarter } = this.parts
+    const { runtime, areaId, workflow, starter, isForStarter, files } = this.parts
     await this.parts.writes.begin()
+    for (const [id, file] of files) {
+      const told = await runtime.files.tell(areaId, { kind: 'person', id: starter }, file, id)
+      if (told.kind === 'refused') throw new Error(`The run did not start: the file "${file.name}" cannot be taken. ${told.message}`)
+    }
     const started = await runtime.starts.start({ areaId, workflow, input, by: { kind: 'person', id: starter }, inTheirName: isForStarter })
     if (started.kind === 'refused') throw new Error(`The run did not start: ${started.message}${(started.fields ?? []).map(({ field, message }) => ` ${field}: ${message}`).join('')}`)
     return (this.runId = started.runId)
@@ -182,7 +186,7 @@ export class ProgramRoom implements Room {
 
   /** Gives the files of the answer first, as the page of the question does. In a filled form, only a file has fields of its own. */
   private async withFiles(questionId: string, person: string, value: JsonObject | null): Promise<{ kind: 'taken'; value: JsonObject | null } | Exclude<Awaited<ReturnType<Runtime['questions']['addFile']>>, { kind: 'taken' }>> {
-    const { runtime: { questions }, areaId, files } = this.parts
+    const { runtime: { questions }, areaId } = this.parts
     const filled: JsonObject = {}
     for (const [field, given] of Object.entries(value ?? {})) {
       const file = typeof given === 'object' ? readPart(TestFileSchema, given) : null
@@ -190,9 +194,8 @@ export class ProgramRoom implements Room {
         filled[field] = given
         continue
       }
-      const added = await questions.addFile({ areaId, questionId, person, field, name: file.value.name, type: mediaTypeOf(file.value.name), bytes: bytesOf(file.value) })
+      const added = await questions.addFile({ areaId, questionId, person, field, name: file.value.name, type: mediaTypeOf(file.value.name), ...bytesTold(file.value) })
       if (added.kind !== 'taken') return added
-      files.give(areaId, added.file.id, file.value)
       filled[field] = added.file.id
     }
     return { kind: 'taken', value: value && filled }

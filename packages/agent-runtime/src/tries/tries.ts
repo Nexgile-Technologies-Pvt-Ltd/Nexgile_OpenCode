@@ -8,20 +8,21 @@
  * - Approvals and questions go to made-up people (`people/testers.ts`), and the person who tries it answers for them.
  */
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step } from '@nexgile/agent-spec/schema'
-import { type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
+import { type StudioLinkFile, type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
 import { whyInputHeld } from '../agent-step/index.ts'
 import { saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
 import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, lookAtEvent, PROGRAM, type RunStart } from '../interpreter/index.ts'
-import { type AnswerProblem, TESTERS } from '../people/index.ts'
+import { type AnswerProblem, type PostgresQuestions, TESTERS } from '../people/index.ts'
 import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
 import { connectionsOf, problemsInArchive, sayProblem } from '../releases/index.ts'
 import { folderOf, openByDigest } from '../releases/releases.ts'
-import { addRelease, addRun, addTryCase, type AreaTx, findReleaseByDigest, forgetHiddenValues, getRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, putPerson, type RunRow, sha256, shareTryWorlds, type Store } from '../store/index.ts'
+import { addRelease, addRun, addTryCase, type AreaTx, findReleaseByDigest, forgetHiddenValues, getRun, giveFilesToRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, putPerson, type RunRow, sha256, shareTryWorlds, type Store } from '../store/index.ts'
 import { OrderFailed, OrderLeft, type OrderInput, type OrderRunner } from '../studio-link/orders.ts'
 import { runStart } from '../triggers/starts.ts'
 import { aloneId, asTried, draftDigest } from './draft.ts'
+import { bringIn, type FetchKept, fileOfAnswer, FileNotTaken, type TryFiles, withPlaces } from './given-files.ts'
 import { TrySteps, type StepsOptions, shown } from './steps.ts'
 
 const MINUTE = 60_000
@@ -48,7 +49,8 @@ export interface TriesOptions extends StepsOptions {
   engine: Pick<DurableEngine, 'start' | 'signal'>
   content: Pick<ContentChecks, 'check'>
   approvals: StepsOptions['approvals'] & Pick<Approvals, 'decide'>
-  questions: StepsOptions['questions'] & Pick<Questions, 'answer'>
+  questions: StepsOptions['questions'] & Pick<Questions, 'answer'> & Pick<PostgresQuestions, 'addFile'>
+  files: TryFiles
   clock: Clock
   /** The areas of the settings that are for tests, with the roles of their models. */
   areas: ReadonlyArray<{ id: string; forTests: boolean; models: readonly string[] }>
@@ -84,7 +86,7 @@ export class Tries {
 
   /** The runner of the orders `try`. It gives how the run ended (`TryResult`), after it has told every step. */
   readonly run: OrderRunner<'try'> = async (input) => {
-    const begun = await this.begin(input.order, input.archive)
+    const begun = await this.begin(input.order, input.archive, input.file)
     this.watched.set(begun.runId, begun.areaId)
     try {
       return await this.watch(begun, input)
@@ -97,7 +99,7 @@ export class Tries {
     }
   }
 
-  private async watch(begun: Begun, { said, tell, stopped, closing, leaving }: OrderInput<'try'>): Promise<TryResult> {
+  private async watch(begun: Begun, { file, said, tell, stopped, closing, leaving }: OrderInput<'try'>): Promise<TryResult> {
     const { clock } = this.options
     const { lookMs, slowMs, longestMs } = this.times
     const { areaId, runId, workflow, pkg } = begun
@@ -108,7 +110,7 @@ export class Tries {
       stopped.throwIfAborted()
       if (ended.aborted) throw new OrderLeft('Another program goes on with this try.')
       const heard = []
-      for (const { number, what } of said.take()) heard.push({ number, problem: await this.hear(begun, steps, testers, number, what) })
+      for (const { number, what } of said.take()) heard.push({ number, problem: await this.hear(begun, steps, testers, number, what, file) })
       const { run, costUsd, steps: news } = await steps.news()
       const isNew = news.length > 0 || heard.length > 0
       if (isNew) for (const part of partsOf(news)) await tell({ steps: part, said: heard.splice(0), costUsd })
@@ -139,7 +141,7 @@ export class Tries {
   // --- Begin ------------------------------------------------------------------------------------------------------------------------------
 
   /** The run of this order: the one that is there, or a new one. */
-  private async begin(order: TryOrder, archive: Uint8Array): Promise<Begun> {
+  private async begin(order: TryOrder, archive: Uint8Array, fetch: FetchKept): Promise<Begun> {
     const { store, engine, clock, areas, content } = this.options
     const { id: runId, area: areaId, start, model } = order
     const area = areas.find(({ id }) => id === areaId)
@@ -165,38 +167,47 @@ export class Tries {
     if (model !== undefined && !area.models.includes(model)) throw new OrderFailed('input_refused', `The settings of the Runtime name no model "${model}" for the area "${areaId}".`)
 
     const at = there?.createdAt ?? clock.now()
-    const checked = async (value: unknown, form: ObjectData, what: string): Promise<Pick<RunStart, 'content'> & { input: JsonObject }> => {
+    const checked: Checked = async (given, files = [], form, what) => {
       const refuse = (words: string) => new OrderFailed('input_refused', `${what} ${words}`)
-      const wrong = checkData(form, value ?? {})
+      if (files.length > 0 && !this.options.files.isOn(areaId)) throw refuse(`has a file, and the settings of the area "${areaId}" do not take files yet.`)
+      // what stands in a file is looked at when an agent reads it
+      const value = withPlaces(form, given, files)
+      const wrong = checkData(form, value)
       if (wrong.length > 0) throw refuse(`does not fit: ${placesOf(wrong)}`)
-      const { value: input, ...note } = await content.check({ areaId, caseId, place: 'input', value: (value ?? {}) as JsonObject })
+      const { value: input, ...note } = await content.check({ areaId, caseId, place: 'input', value })
       if (note.verdict === 'refuse') throw refuse(whyInputHeld(note))
       const left = checkData(form, input)
       if (left.length > 0) throw refuse(`has values that the area hides, and what is left does not fit: ${placesOf(left)}`)
       return { input: input as JsonObject, content: saysSomething(note) ? note : null }
     }
+    const bring = (shape: ObjectData, value: JsonObject, given: readonly StudioLinkFile[] = []) => bringIn(this.options.files, { areaId, shape, value, given, fetch })
     try {
-      const first = await checked(order.input, pkg.workflows[workflow]!.input, 'The input')
-      const { caseId: earlierCase, ...given } = order.from ? await this.startOf(begun, order.from, checked) : {}
-      const from = order.from && { runId: order.from.order, step: order.from.step, ...given }
+      const { input: shape } = pkg.workflows[workflow]!
+      const first = await checked(order.input, order.files, shape, 'The input')
+      const goesOn = order.from ? await this.startOf(begun, order.from, checked) : null
+      const ofStep = goesOn?.input && (await bring(goesOn.input.form, goesOn.input.value, order.from!.files))
+      // the run has them already when the program stopped just after it was written down
+      const { value: whole, ofRun } = there ? { value: (await store.load(areaId, there.input)) as JsonObject, ofRun: [] } : await bring(shape, first.input, order.files)
+      const files = [...ofRun, ...(ofStep?.ofRun ?? [])]
+      const from = order.from && { runId: order.from.order, step: order.from.step, ...(ofStep && { input: ofStep.value }) }
       const digest = draftDigest(opened.digest)
       if (!there) {
-        const kept = await store.keep(areaId, `runs/${runId}`, first.input)
-        await this.write(begun, { archive, digest, version: opened.model.manifest.version, format: opened.model.manifest.format, caseId, earlierCase, input: kept, at })
-      }
+        const kept = await store.keep(areaId, `runs/${runId}`, whole)
+        await this.write(begun, { archive, digest, version: opened.model.manifest.version, format: opened.model.manifest.format, caseId, earlierCase: goesOn?.caseId, input: kept, files, at })
+      } else await store.inArea(areaId, (tx) => giveFilesToRun(tx, files, { runId, caseId }), 'tries.files')
       const trial = { ...(model !== undefined && { model }), ...(from && { from }) }
-      const input: RunStart = { ...runStart({ areaId, runId, caseId, workflow, releaseDigest: digest, startedBy: STUDIO, forPerson: null, ...first, createdAt: at }), trial }
+      const input: RunStart = { ...runStart({ areaId, runId, caseId, workflow, releaseDigest: digest, startedBy: STUDIO, forPerson: null, ...first, input: whole, createdAt: at }), trial }
       await engine.start({ runId, program: PROGRAM, input: input as unknown as Json })
       return begun
     } catch (error) {
       // of a case that did not come into being, nothing stays
-      if (error instanceof OrderFailed && !there) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'tries.forget')
-      throw error
+      if ((error instanceof OrderFailed || error instanceof FileNotTaken) && !there) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'tries.forget')
+      throw error instanceof FileNotTaken ? new OrderFailed('input_refused', error.message) : error
     }
   }
 
   /** Whether the try can begin at this step, the input that the step gets in place of its own, and the case of the earlier try. */
-  private async startOf({ areaId, workflow, pkg }: Begun, { order: earlier, step: id, input }: NonNullable<TryOrder['from']>, checked: (value: unknown, form: ObjectData, what: string) => Promise<{ input: JsonObject }>): Promise<{ input?: JsonObject; caseId: string }> {
+  private async startOf({ areaId, workflow, pkg }: Begun, { order: earlier, step: id, input, files }: NonNullable<TryOrder['from']>, checked: Checked): Promise<{ input?: { form: ObjectData; value: JsonObject }; caseId: string }> {
     const step = checkedWorkflow(pkg, workflow).notAfter(id) && pkg.workflows[workflow]!.steps.find((one) => one.id === id)
     if (!step) throw new OrderFailed('input_refused', `The draft has no step "${id}" to begin at. A step that stands in another one is begun with that one.`)
     const there = await this.options.store.inArea(areaId, async (tx) => {
@@ -206,14 +217,14 @@ export class Tries {
     if (!there) throw new OrderFailed('input_refused', 'The try that this one goes on from is not kept here, or it was one of another workflow. Start one from the beginning.')
     if (there.worlds.some(({ takenAwayAt }) => takenAwayAt !== null)) throw new OrderFailed('input_refused', 'The business systems that were made for the earlier try are gone, and with them what it did there. Start one from the beginning.')
     const { caseId } = there
-    if (input === undefined) return { caseId }
+    if (input === undefined && !files?.length) return { caseId }
     const form = inputOf(pkg, step)
     if (!form) throw new OrderFailed('input_refused', `The step "${id}" takes no input of its own.`)
-    return { caseId, input: (await checked(input, form, `The input of the step "${id}"`)).input }
+    return { caseId, input: { form, value: (await checked(input, files, form, `The input of the step "${id}"`)).input } }
   }
 
   /** The files of the draft, the case, the run and the people who answer for it, all at once. */
-  private async write({ areaId, runId, workflow, pkg }: Begun, { archive, digest, version, format, caseId, earlierCase, input, at }: { archive: Uint8Array; digest: string; version: string; format: string; caseId: string; earlierCase: string | undefined; input: Kept; at: Date }): Promise<void> {
+  private async write({ areaId, runId, workflow, pkg }: Begun, { archive, digest, version, format, caseId, earlierCase, input, files, at }: { archive: Uint8Array; digest: string; version: string; format: string; caseId: string; earlierCase: string | undefined; input: Kept; files: Array<{ id: string; field: string }>; at: Date }): Promise<void> {
     const { store } = this.options
     const sum = sha256(archive)
     const name = pkg.manifest.name
@@ -231,9 +242,10 @@ export class Tries {
       })
       const draft = added.isAdded ? releaseId : added.there.id
       // two programs that got the same order: the run is there already, and it is the same
-      if (await addTryCase(tx, { package: name, workflow, key: `try ${runId}`, caseId, runId, until: new Date(at.getTime() + this.times.leftMs), at })) {
+      if (await addTryCase(tx, { package: name, workflow, key: `try ${runId}`, caseId, runId, until: new Date(at.getTime() + this.times.leftMs), at, fromTry: earlierCase })) {
         if (earlierCase !== undefined) await shareTryWorlds(tx, { from: earlierCase, to: caseId })
         await addRun(tx, { id: runId, caseId, releaseId: draft, package: name, workflow, state: 'queued', startedBy: STUDIO, isTest: true, input, at, deadlineAt: new Date(at.getTime() + checkedWorkflow(pkg, workflow).deadlineMs) })
+        await giveFilesToRun(tx, files, { runId, caseId })
       }
       return draft
     }, 'tries.begin')
@@ -243,7 +255,7 @@ export class Tries {
   // --- What the person says ---------------------------------------------------------------------------------------------------------------
 
   /** Null: it is done. Else why it is not. It can come again after a stop of a program: then it changes nothing. */
-  private async hear({ areaId, caseId }: Begun, steps: TrySteps, testers: Map<string, number[]>, number: number, value: unknown): Promise<string | null> {
+  private async hear({ areaId, caseId }: Begun, steps: TrySteps, testers: Map<string, number[]>, number: number, value: unknown, fetch: FetchKept): Promise<string | null> {
     const { approvals, questions, engine, content } = this.options
     const { data: what } = TrySaid.safeParse(value)
     if (!what) return 'This version of the Runtime does not know what this means. Install a newer one.'
@@ -263,8 +275,22 @@ export class Tries {
     }
     if (!steps.hasAsked(what.ask)) return 'This try has not asked that.'
     if (what.do === 'answer') {
-      const answer = await questions.answer({ areaId, questionId: what.ask, person: TESTERS[0], answer: what.answer as Json })
-      return answer.kind === 'refused' ? wordsOf(answer.problem) : answer.kind === 'late' ? 'This question is not open any more.' : null
+      const filled: Record<string, unknown> = { ...what.answer }
+      if (what.files?.length && !this.options.files.isOn(areaId)) return 'The settings of this area do not take files yet.'
+      for (const given of what.files ?? []) {
+        try {
+          const file = await fileOfAnswer(given, fetch)
+          const added = await questions.addFile({ areaId, questionId: what.ask, person: TESTERS[0], ...file })
+          if (added.kind === 'late') return LATE_QUESTION
+          if (added.kind === 'refused') return `"${file.field}": ${added.problem.message}`
+          filled[file.field] = added.file.id
+        } catch (error) {
+          if (error instanceof FileNotTaken) return error.message
+          throw error
+        }
+      }
+      const answer = await questions.answer({ areaId, questionId: what.ask, person: TESTERS[0], answer: filled as Json })
+      return answer.kind === 'refused' ? wordsOf(answer.problem) : answer.kind === 'late' ? LATE_QUESTION : null
     }
     // the second yes is that of the second person. The same yes that comes again stays that of the first
     const before = testers.get(what.ask) ?? []
@@ -331,6 +357,9 @@ function inputOf(pkg: AgentPackage, step: Step): ObjectData | null {
   }
 }
 
+type Checked = (value: unknown, files: readonly StudioLinkFile[] | undefined, form: ObjectData, what: string) => Promise<Pick<RunStart, 'content'> & { input: JsonObject }>
+
+const LATE_QUESTION = 'This question is not open any more.'
 const MOST_PLACES = 5
 /** A refusal, with the fields of the form that it is about. */
 function wordsOf({ message, details }: Problem): string {

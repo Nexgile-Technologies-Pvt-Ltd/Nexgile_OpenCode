@@ -1,7 +1,7 @@
 /** The files with which runs begin (FIL-1). */
 export { BroughtFiles, type BroughtInput, type FetchFile, MOST_AS_BASE64, MOST_WITH_A_START } from './brought.ts'
 export { eventOfFile } from './event.ts'
-export { type FileProblem, type FileRefused, Files, type FilesOptions, type NewComer } from './files.ts'
+export { bytesTold, type FileProblem, type FileRefused, Files, type FilesOptions, type NewComer } from './files.ts'
 export { fieldOf, type FileFieldCode, type FileFieldProblem, fileIdsIn, type FileBeside, type FilePlace, filePlaces, fileProblems, isWaiting, whyRefused, withFilesBeside } from './in-input.ts'
 export { fileName, MOST_OF_A_NAME } from './name.ts'
 export { FileLost, FileParts } from './parts.ts'

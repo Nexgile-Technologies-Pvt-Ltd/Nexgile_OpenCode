@@ -147,7 +147,8 @@ export const fileRoutes = [
     errors: ['conflict'],
     async handle(ctx) {
       const found = await fileOf(ctx, ctx.params.file)
-      const { name } = found.file
+      // of one that somebody made up for a try, its text is here, and no program for a PDF opens that
+      const name = found.file.told === null ? found.file.name : `${found.file.name}.txt`
       const body = found.kind === 'start' ? await contentOf(ctx, found.file) : await loadFile(ctx.runtime.store.objects, ctx.area, found.file)
       if (body === null) {
         ctx.runtime.log.error('given_file_lost', { area: ctx.area, run: found.file.runId, file: found.file.id })

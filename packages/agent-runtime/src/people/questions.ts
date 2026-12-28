@@ -134,7 +134,7 @@ export class PostgresQuestions implements Questions {
    * Keeps a file for a field of an open question, before the answer that names it by the id which comes back. Only the person who gave it can
    * use it. The bytes go with the run.
    */
-  async addFile(input: { areaId: string; questionId: string; person: string; field: string; name: string; type: string; bytes: Uint8Array }): Promise<{ kind: 'taken'; file: QuestionFile } | { kind: 'late' } | Refused> {
+  async addFile(input: { areaId: string; questionId: string; person: string; field: string; name: string; type: string; bytes: Uint8Array; /** A made-up one, for a try or a test: nobody looks into it. */ told?: QuestionFile['told'] }): Promise<{ kind: 'taken'; file: QuestionFile } | { kind: 'late' } | Refused> {
     const { areaId, questionId } = input
     if (input.bytes.length === 0) return refused('file_empty', 'This file is empty. Choose the file again.')
     if (input.bytes.length > FORM_LIMITS.fileBytes) return refused('file_too_large', `This file is larger than ${FORM_LIMITS.fileBytes / 1024 / 1024} MB.`)
@@ -143,7 +143,8 @@ export class PostgresQuestions implements Questions {
     const question = await this.deps.store.inArea(areaId, tx => getQuestion(tx, { id: questionId }), 'questions.get')
     if (question === null) return NOT_FOUND
     const { form, details = {} } = await askedIn(this.deps, areaId, question)
-    const lookInto = this.deps.looksIntoFiles?.(areaId) ?? null
+    const { told = null } = input
+    const lookInto = told === null ? (this.deps.looksIntoFiles?.(areaId) ?? null) : null
     /** `type` null: nobody has said yet what it is. */
     const look = async (tx: AreaTx, hold: 'no' | 'wait', type: string | null) => {
       const row = (await getQuestion(tx, { id: questionId }, hold))!
@@ -181,7 +182,7 @@ export class PostgresQuestions implements Questions {
       if (now.kind !== 'open') return now
       const file: QuestionFile = {
         id, questionId, personId: input.person, field: input.field, name, type: /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type.toLowerCase() : 'application/octet-stream',
-        digest, size: input.bytes.length, addedAt: this.deps.clock.now(),
+        digest, size: input.bytes.length, told, addedAt: this.deps.clock.now(),
       }
       await addQuestionFile(tx, file)
       return { kind: 'taken', file }

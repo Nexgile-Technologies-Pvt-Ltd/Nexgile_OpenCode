@@ -61,11 +61,11 @@ export async function getCase(tx: AreaTx, caseId: string): Promise<CaseRow | nul
   )
 }
 
-/** The case of one try of a draft. False: it is there. `until`: some program watches the try until then (`keepTries`). */
-export async function addTryCase(tx: AreaTx, input: CaseKey & { caseId: string; runId: string; until: Date; at: Date }): Promise<boolean> {
+/** The case of one try of a draft. False: it is there. `until`: some program watches the try until then (`keepTries`). `fromTry`: the case of the try that it goes on from. */
+export async function addTryCase(tx: AreaTx, input: CaseKey & { caseId: string; runId: string; until: Date; at: Date; fromTry?: string | undefined }): Promise<boolean> {
   const rows = await sqlOf(tx)`
-    insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at, is_try)
-    values (${tx.area}, ${input.caseId}, ${input.package}, ${input.workflow}, ${input.key}, ${input.runId}, ${input.until}, ${input.at}, true)
+    insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at, is_try, from_try)
+    values (${tx.area}, ${input.caseId}, ${input.package}, ${input.workflow}, ${input.key}, ${input.runId}, ${input.until}, ${input.at}, true, ${input.fromTry ?? null})
     on conflict (area_id, package, workflow, key) do nothing returning id`
   return rows.length > 0
 }
@@ -92,6 +92,17 @@ export async function listOldTries(tx: AreaTx, before: Date): Promise<Array<{ ca
 
 export async function isTryCase(tx: AreaTx, caseId: string): Promise<boolean> {
   return (await sqlOf(tx)`select 1 from cases where area_id = ${tx.area} and id = ${caseId} and is_try`).length > 0
+}
+
+/** Whether this case is that of a try, and the other one that of a try before it: what the first one took over can name files of the second. */
+export async function hasGoneOnFrom(tx: AreaTx, caseId: string, before: string): Promise<boolean> {
+  const rows = await sqlOf(tx)`
+    with recursive earlier as (
+      select from_try as id from cases where area_id = ${tx.area} and id = ${caseId} and is_try
+      union
+      select c.from_try from earlier e join cases c on c.area_id = ${tx.area} and c.id = e.id)
+    select 1 from earlier where id = ${before}`
+  return rows.length > 0
 }
 
 export interface NewRun {

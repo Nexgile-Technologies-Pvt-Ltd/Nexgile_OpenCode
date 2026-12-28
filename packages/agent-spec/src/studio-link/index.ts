@@ -9,6 +9,7 @@
  * POST /api/v1/studio-link/agents                    the numbers of each agent, and whether it answers; an older Studio says 404
  * GET  /api/v1/studio-link/releases/:digest          the file of a release that stands in the list
  * GET  /api/v1/studio-link/orders/:orderId/package   the draft that an order is about, as `packPackage` makes it, without a signature
+ * GET  /api/v1/studio-link/orders/:orderId/files/:fileId   a file with which somebody tries it (FIL-1)
  * POST /api/v1/studio-link/orders/:orderId/progress  how far a try is (`tries.ts`)
  * POST /api/v1/studio-link/orders/:orderId/answer    what came of an order
  *
@@ -31,8 +32,9 @@
  */
 import { z } from 'zod'
 import { ID_PATTERN } from '../schema/text.ts'
-import { TRY_LIMITS } from './tries.ts'
+import { StudioLinkFile, TRY_LIMITS } from './tries.ts'
 
+export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from './files.ts'
 export * from './tries.ts'
 
 /** The messages of this file. */
@@ -136,6 +138,8 @@ export const StudioLinkArea = z.object({
   active: z.array(z.object({ package: Id, version: PackageVersion, digest: Digest })).max(L.packages),
   /** The models of an area for tests, by the role that a package names. The first programs do not say it. */
   models: z.array(z.object({ role: Id, model: z.string().max(2_048) })).max(L.models).optional(),
+  /** A try can begin with a file, and a question of it can be answered with one. Only of an area for tests. */
+  files: z.boolean().optional(),
 })
 export type StudioLinkArea = z.infer<typeof StudioLinkArea>
 
@@ -251,10 +255,12 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
   /** One run of a draft (STU-10). */
   z.object({
     do: z.literal('try'), ...order, start: z.union([z.object({ workflow: Id }), z.object({ agent: Id })]), input: z.unknown(),
+    /** The files of `input`, whose places are empty in it. A Runtime from before #2022 does not see them, and refuses the input. */
+    files: z.array(StudioLinkFile).max(TRY_LIMITS.files).optional(),
     /** The role of a model of the area (`StudioLinkArea.models`) that every agent gets in place of its own. */
     model: Id.optional(),
-    /** Begins at a step: what an earlier try of the same draft did before it is taken over. `input`: what this step gets in place of its own. */
-    from: z.object({ order: Uuid, step: Id, input: z.record(z.string(), z.unknown()).optional() }).optional(),
+    /** Begins at a step: what an earlier try of the same draft did before it is taken over. `input`: what this step gets in place of its own, and `files` are those of it. */
+    from: z.object({ order: Uuid, step: Id, input: z.record(z.string(), z.unknown()).optional(), files: z.array(StudioLinkFile).max(TRY_LIMITS.files).optional() }).optional(),
   }),
   /**
    * The tests of a draft (EVL-1), for the report that a release needs. `tests` null: all of them. `times`: how often each one runs. `locked`:

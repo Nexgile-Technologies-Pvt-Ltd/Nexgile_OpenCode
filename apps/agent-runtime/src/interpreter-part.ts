@@ -3,7 +3,7 @@
  * open runs go on at once.
  */
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
-import { agentRequests, type CaseFiles } from '@nexgile/agent-runtime/agent-step'
+import { agentRequests } from '@nexgile/agent-runtime/agent-step'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import { StoredChatTurns } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
@@ -37,8 +37,6 @@ export interface InterpreterBase {
   clock: Clock
   /** What stands around the calls of functions and the runs that a step starts, such as a recording. */
   around?: { functions(functions: Functions): Functions; runs(runs: InnerRuns): InnerRuns }
-  /** The same for the files that people gave: in the tests of a package, they stand in the test. */
-  aroundFiles?: (files: CaseFiles) => CaseFiles
 }
 
 /** What the rest of the program needs from the runs of workflows. */
@@ -64,7 +62,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     rights: new StoredRights({ store, clock }),
     budgets: new StoredBudgets({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
-    files: base.aroundFiles?.(files) ?? files,
+    files,
     memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys }),
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock }),
     journal, events, runs: base.around?.runs(runs) ?? runs,

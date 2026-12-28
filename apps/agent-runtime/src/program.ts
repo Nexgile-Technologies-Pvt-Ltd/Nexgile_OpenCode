@@ -42,7 +42,7 @@ import { keyCaller } from './http/caller.ts'
 import { requestHandler } from './http/handler.ts'
 import { RouteTable, type Route } from './http/routes.ts'
 import { createInbox } from './inbox-part.ts'
-import { connectInterpreter, type InterpreterBase } from './interpreter-part.ts'
+import { connectInterpreter } from './interpreter-part.ts'
 import { sayKeyProblem } from './keys-command.ts'
 import { keysPart } from './keys-part.ts'
 import { cleaning } from './cleaning.ts'
@@ -111,8 +111,6 @@ export interface ProgramOptions {
   aroundCalls?: GatewayParts['aroundCalls']
   /** The same for the calls to models. */
   aroundModels?: (client: ModelClient) => ModelClient
-  /** The same for the files that people gave with an answer, when an agent reads them. */
-  aroundFiles?: InterpreterBase['aroundFiles']
   /** Finds names and addresses in place of the process that does it. */
   meanings?: MeaningFinder
   /** What the runs of an area take instead of the package that is installed there. All tests of a package install the same release, and each adds its start. */
@@ -350,14 +348,14 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: actions, gateway, facts, ledger } = await createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys, daysOf: (area) => areaSettings.of(area, 'observationDays') }), connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, operators: recoveries, documents: search.documents, log, time })
     const approvedPages = new StoredPages({ store, clock })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: approvedPages, ownersOf: (area) => areaSettings.of(area, 'pageOwners') })
-    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, clock, ...(tape ? { around: tape } : {}), ...(options.aroundFiles && { aroundFiles: options.aroundFiles }) })
+    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, clock, ...(tape ? { around: tape } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)
     // the open door for agents of other kits (ADK-7): they act through the same gateway
     const { door, part: doorPart } = createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, clock, log })
     await lookAtEventSecrets(settings, secretsOf, log)
     const { part: startKeeper, starts, line, eventDoor } = createStarts({ settings, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
-    const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, workflows, systems: trySystems, clock, log }, options.tryTimes)
+    const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, files, workflows, systems: trySystems, clock, log }, options.tryTimes)
     const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal) })
     const studio: StudioLink | null = createStudio({
       settings, areaSettings, store, network, releases, clock, log, runners: { try: tries.run, ...(tests && { tests }) },

@@ -12,6 +12,8 @@ export interface OrderInput<K extends StudioLinkOrderKind = StudioLinkOrderKind>
   order: Extract<StudioLinkOrder, { do: K }>
   /** The draft as `packPackage` makes it. It is not signed, so nothing but this order may run it. */
   archive: Uint8Array
+  /** The bytes of a file that the order, or what somebody says to it, names. Null: Studio does not have it any more. */
+  file(id: string): Promise<Uint8Array | null>
   /** What the person who waits for it says meanwhile. */
   said: OrderTalk
   /** Tells how far it is. It is said again until Studio has it, and ends when the order does. */

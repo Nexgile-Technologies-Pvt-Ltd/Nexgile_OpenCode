@@ -15,6 +15,9 @@ export type FileGiver = { kind: 'person' | 'api' | 'event'; id: string }
  */
 export type FileRefusal = 'virus' | 'two_kinds' | 'changed' | 'not_looked_at' | 'not_taken' | 'lost'
 
+/** A file that somebody made up, for a try or a test: only what stands in it was said, and nobody made a PDF for it. `nothing`: nobody can read anything in it. */
+export type ToldFile = 'text' | 'nothing'
+
 export interface FilePart {
   name: string
   size: number
@@ -29,6 +32,8 @@ export interface FileRow {
   received: number
   digest: string | null
   hasPassword: boolean
+  /** Null: the bytes are the file, as somebody sent it. */
+  told: ToldFile | null
   parts: FilePart[]
   dataKey: { ciphertext: Uint8Array; keyId: string } | null
   givenBy: FileGiver
@@ -61,10 +66,11 @@ const fromRow = ({ parts, dataKey, keyId, givenAs, giver, ...row }: Row): FileRo
 })
 
 const columnsOf = (tx: AreaTx) => partOf(tx)`
-  id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", parts::text as parts, data_key as "dataKey", key_id as "keyId",
+  id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", told, parts::text as parts, data_key as "dataKey", key_id as "keyId",
   given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field`
 
 export interface NewFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'digest' | 'givenBy' | 'addedAt'> {
+  told?: ToldFile | null
   dataKey: NonNullable<FileRow['dataKey']>
   until: Date
 }
@@ -84,8 +90,8 @@ export async function addFile(tx: AreaTx, f: NewFile, most: MostUnused): Promise
     select count(*)::int as files, coalesce(sum(size), 0)::float8 as bytes from files where area_id = ${tx.area} and given_by = ${f.givenBy.id} and run_id is null and state in ('coming', 'waiting', 'ready')`
   if (held!.files >= most.files || held!.bytes + f.size > most.bytes) return false
   await sql`
-    insert into files (area_id, id, state, name, type, size, digest, data_key, key_id, given_as, given_by, added_at, until)
-    values (${tx.area}, ${f.id}, 'coming', ${f.name}, ${f.type}, ${f.size}, ${f.digest}, ${f.dataKey.ciphertext}, ${f.dataKey.keyId}, ${f.givenBy.kind}, ${f.givenBy.id}, ${f.addedAt}, ${f.until})`
+    insert into files (area_id, id, state, name, type, size, digest, told, data_key, key_id, given_as, given_by, added_at, until)
+    values (${tx.area}, ${f.id}, 'coming', ${f.name}, ${f.type}, ${f.size}, ${f.digest}, ${f.told ?? null}, ${f.dataKey.ciphertext}, ${f.dataKey.keyId}, ${f.givenBy.kind}, ${f.givenBy.id}, ${f.addedAt}, ${f.until})`
   return true
 }
 

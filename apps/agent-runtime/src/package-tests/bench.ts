@@ -23,7 +23,6 @@ import type { Runtime } from '../runtime.ts'
 import { SettingsError, type AreaSettings, type Settings } from '../settings.ts'
 import { SharedTime, TestClock } from './clock.ts'
 import { type Shelf, TestDocuments } from './documents.ts'
-import { TestFiles } from './files.ts'
 import { type Tested, TestReleases, throwawayKey, type TestKey } from './release.ts'
 import { openRunsOf, ProgramRoom } from './room.ts'
 import { isShared, openSystems } from './systems.ts'
@@ -131,7 +130,6 @@ export class ProgramBench implements Bench {
   /** What a test may reach. The others are not even known in its area. */
   private readonly connections: ConnectionSettings[]
   private readonly documents = new TestDocuments()
-  private readonly files = new TestFiles()
   private running: Running | null = null
   private key: Promise<{ key: TestKey; releases: TestReleases }> | null = null
   /** Of the rooms that are open, by their areas. */
@@ -226,9 +224,8 @@ export class ProgramBench implements Bench {
         if (active.kind === 'refused') throw new CannotTest('not_active', `The package cannot be active: ${active.message}`)
         const { store, clock } = runtime
         const workers = functions.length === 0 ? null : new RoomWorkers(this.options.workers!, { areaId, exchange: runtime.workers, needs: functions, now: () => clock.now(), inArea: (work) => store.inArea(areaId, work, 'tests.worker'), madeBy: STARTER })
-        for (const [id, file] of files) this.files.give(areaId, id, file)
         return new ProgramRoom({
-          areaId, runtime, time, pkg, workflow, outputOf, agentAlone: test.agent ?? null, systems, writes, workers, files: this.files,
+          areaId, runtime, time, pkg, workflow, outputOf, agentAlone: test.agent ?? null, systems, writes, workers, files,
           inbox, starter: person?.account ?? STARTER, isForStarter: person !== undefined,
           peopleOf: (role) => peopleWith(role),
           close: async () => {
@@ -237,7 +234,6 @@ export class ProgramBench implements Bench {
               await endRuns(runtime, areaId).finally(() => workers?.close()).finally(() => systems.close())
             } finally {
               this.writes.delete(areaId)
-              this.files.forget(areaId)
               leave()
             }
           },
@@ -335,6 +331,8 @@ export class ProgramBench implements Bench {
     const [judgeArea, ...free] = areas as [string, ...string[]]
     const clock = new TestClock(at ?? undefined)
     await assertDatabaseForTests(settings)
+    // a test can begin with a file, whatever the area itself takes
+    const withFiles = [...new Set([...area.features, 'files' as const])]
     const own: Settings = {
       ...settings,
       listen: { host: '127.0.0.1', port: 0 },
@@ -344,9 +342,9 @@ export class ProgramBench implements Bench {
       telemetry: { record: null, openTelemetry: null },
       releases: { keys: [(await this.key!).key.trust] },
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])) },
-      areas: areas.map((id) => ({ ...area, id, name: id, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
+      areas: areas.map((id) => ({ ...area, id, name: id, features: withFiles, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundModels: this.aroundModels, aroundFiles: (stored) => this.files.around(stored), workerTimes: TIMES_IN_TESTS, documentsFetch: this.documents.fetch, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, documentsFetch: this.documents.fetch, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log } = program.runtime
     this.running = { program, judgeArea, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }

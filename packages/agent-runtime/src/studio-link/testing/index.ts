@@ -39,6 +39,8 @@ export class MadeUpStudio {
   readonly answers = new Map<string, StudioLinkAnswer[]>()
   /** What came of tries while they ran, by order. */
   readonly progress = new Map<string, TryProgress[]>()
+  /** What somebody handed in for tries, by its number. */
+  readonly handedIn = new Map<string, Uint8Array>()
   /** The drafts of orders; without one, `DRAFT`. */
   readonly drafts = new Map<string, Uint8Array>()
   private readonly saying = new Map<string, unknown[]>()
@@ -164,9 +166,11 @@ export class MadeUpStudio {
       for (const { id, agents } of areas) this.agents.set(id, agents)
       return new Response(null, { status: 204 })
     }
-    const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders)\/([^/]+)(?:\/(package|answer|progress))?$/.exec(path) ?? []
+    const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders)\/([^/]+)(?:\/(package|answer|progress|files\/[^/]+))?$/.exec(path) ?? []
     if (kind === 'releases') return this.files.has(name!) ? new Response(this.files.get(name!)) : refuse(404, 'not_found')
     const order = this.waiting.get(name ?? '')
+    const handedIn = /\/files\/([^/]+)$/.exec(path)?.[1]
+    if (handedIn !== undefined) return order?.takenUntil && this.handedIn.has(handedIn) ? new Response(this.handedIn.get(handedIn)) : refuse(404, 'not_found')
     if (what === 'package') return order?.takenUntil ? new Response(this.drafts.get(name!) ?? (DRAFT.ok ? DRAFT.archive : null)) : refuse(404, 'not_found')
     if (what === 'progress') {
       if (order?.takenUntil) this.progress.set(name!, [...(this.progress.get(name!) ?? []), JSON.parse(body) as TryProgress])
