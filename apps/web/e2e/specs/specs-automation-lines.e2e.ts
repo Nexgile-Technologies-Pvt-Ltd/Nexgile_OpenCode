@@ -143,8 +143,9 @@ test('LRN-1: the six lines: what is missing, two presses, a slow answer, a secon
   await expect(line(owner, 'compare').locator('[data-line-missing] a')).toHaveAttribute('href', specsPaths.settings(team.orgSlug, 'ORD', 'repositories'))
   await button(owner, 'sort').click({ force: true })
   await expect(lines(owner).locator('[data-line-ask]')).toHaveCount(0)
-  for (const [id, text] of [['runs', '0'], ['ended_well', '0'], ['waited', '0'], ['cost', '$0']]) await expect(figure(owner, id!).locator('[data-figure-value]')).toHaveText(text!)
-  await expect(figure(owner, 'found')).toHaveCount(0)
+  // four zeros say nothing about a project without an automation: what automations are for stands in their place (HLP-3)
+  await expect(owner.locator('[data-place-empty="automations"]')).toBeVisible()
+  await expect(owner.locator('[data-automation-figure]')).toHaveCount(0)
 
   // with a repository and an AI connection only Build it still needs something, a workspace
   await connectModel(team, await scriptedModel(() => undefined, { reply: 'ok' }))
@@ -201,6 +202,9 @@ test('LRN-1: the six lines: what is missing, two presses, a slow answer, a secon
     }).toPass({ timeout: 20_000 })
     await expect(line(page, 'sort').locator('[data-line-switched]')).toContainText('by Eddie Editor')
   }
+  // with the first one the numbers are there: nothing ran yet, and Sort may cost $20 a month
+  for (const [id, text] of [['runs', '0'], ['ended_well', '0'], ['waited', '0'], ['cost', '$0 of $20']]) await expect(figure(owner, id!).locator('[data-figure-value]')).toHaveText(text!)
+  await expect(figure(owner, 'found')).toHaveCount(0)
 
   // by keyboard: Space opens the question on its button, Escape closes it on the switch; a limit that is none is said at the field
   await button(owner, 'weekly').focus()

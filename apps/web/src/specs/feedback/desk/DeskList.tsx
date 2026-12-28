@@ -145,7 +145,7 @@ export function DeskList(props: DeskListProps) {
       <section aria-labelledby="desk-themes" className="flex min-w-0 flex-col gap-1.5" data-desk-themes={themes?.length}>
         <h2 id="desk-themes" className={HEADING}>{t('specs.feedback.desk.themes.title')}</h2>
         {!shown ? props.themesProblem ? <FeedbackProblemNotice problem={props.themesProblem} onRetry={props.onRetry} /> : <SkeletonRows rows={3} label={t('specs.feedback.themes.loading')} /> : shown.length === 0 ? (
-          <p className="px-3 text-label-sm text-secondary">{t('specs.feedback.desk.themes.none')}</p>
+          <p className="px-3 text-label-sm text-secondary">{t(props.themes?.length ? 'specs.feedback.desk.themes.noneOpen' : 'specs.feedback.desk.themes.none')}</p>
         ) : (
           <ul className="flex min-w-0 flex-col gap-0.5">
             {shown.map((theme) => <ThemeRow key={theme.id} theme={theme} place={place} isOpen={theme.key === openKey} canTriage={canTriage} now={props.now} />)}

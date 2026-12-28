@@ -368,6 +368,53 @@ test('a search or a filter that finds nothing says what was looked for, and one 
   await expect(nothing(page).getByRole('status')).toHaveText(says('filters', { filters: en('specs.tests.field.status') }))
 })
 
+test('empty for another reason has another sentence: everything is archived, and the place is switched off', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  const project = await shop(team)
+  const client = clientOf(team)
+  const at = { orgId: team.orgId, projectId: project.id }
+
+  // Feedback: the one message is in a theme, and the theme is archived
+  await openShown(page, team, `${home(team)}/feedback`, mainWay(page))
+  await expect(empty(page)).toContainText(words('feedback.sentence'))
+  const { theme } = await client.call('specs.themes.create', { params: at, body: { title: 'The basket forgets' } }, { idempotencyKey: 'empty-pages-theme' })
+  const sent = await client.call('specs.feedback.submit', { params: at, body: { title: 'My basket was empty', body: 'It was gone.' } }, { idempotencyKey: 'empty-pages-message' })
+  const { item } = await client.call('specs.feedback.get', { params: { orgId: team.orgId, itemId: sent.item.id } })
+  await client.call('specs.feedback.update', { params: { orgId: team.orgId, itemId: item.id }, body: { themeId: theme.id, updatedAt: item.updatedAt } })
+  await client.call('specs.themes.update', { params: { orgId: team.orgId, themeId: theme.id }, body: { status: 'archived' } })
+  await openShown(page, team, `${home(team)}/feedback`, mainWay(page))
+  await expect(empty(page)).toContainText(words('feedback.sentenceDone'))
+  await expect(empty(page)).not.toContainText(words('feedback.sentence'))
+  await expect(ways(page)).toHaveText([words('feedback.seeAll'), words('feedback.seeThemes')])
+  await expectNoSeriousViolations(page)
+  await mainWay(page).click()
+  await expect(page.getByText('My basket was empty').first()).toBeVisible()
+  // a new message arrives: the list is back, and does not say that there never was a theme
+  await openShown(page, team, `${home(team)}/feedback`, mainWay(page))
+  await client.call('specs.feedback.submit', { params: at, body: { title: 'It forgets again', body: 'Gone after lunch.' } }, { idempotencyKey: 'empty-pages-again' })
+  await expect(page.locator('[data-desk-list]')).toContainText('It forgets again', { timeout: 30_000 })
+  await expect(empty(page)).toHaveCount(0)
+  await expect(page.locator('[data-desk-themes]')).toContainText(en('specs.feedback.desk.themes.noneOpen'))
+
+  // Automations: switched off for the organisation. The page says that, and offers nothing that would be refused.
+  await openShown(page, team, `${home(team)}/automations`, mainWay(page))
+  await expect(ways(page)).toHaveText([words('automations.choose'), words('automations.write')])
+  await setFlag('specs.automations', '--deny-org', team.orgSlug)
+  try {
+    const off = empty(page).getByText(en('specs.automations.errors.featureDisabled'))
+    await expect.poll(async () => {
+      await openShown(page, team, `${home(team)}/automations`, empty(page))
+      return off.isVisible()
+    }, { timeout: 60_000 }).toBe(true)
+    await expect(empty(page)).toContainText(words('automations.sentence'))
+    await expect(empty(page)).not.toContainText(en('specs.help.empty.who'))
+    await expect(ways(page)).toHaveText([en('specs.pieces.tip.example')])
+  } finally {
+    await setFlag('specs.automations', '--remove-deny-org', team.orgSlug)
+  }
+})
+
 test('an empty folder says so and offers to write in it; All tools and the two windows explain themselves', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])

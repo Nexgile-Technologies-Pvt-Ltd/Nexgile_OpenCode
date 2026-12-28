@@ -244,6 +244,10 @@ describe('the list at the left', () => {
 
   test('nothing in a group, a list that did not come, and whether the agent sorts', () => {
     expect(textOf(list())).toContain('No theme yet.')
+    // themes there are, and none of them waits: "No theme yet" would be wrong
+    const over = textOf(list({ themes: [theme(1, { status: 'archived' }), theme(2, { status: 'shipped', peopleThisWeek: 0 })] }))
+    expect(over).toContain('No theme waits for a decision.')
+    expect(over).not.toContain('No theme yet.')
     expect(textOf(list())).toContain('Everything is sorted.')
     expect(list({ themes: null, themesProblem: { key: 'specs.common.error' } as never })).toContain('data-feedback-problem')
     for (const [sorts, word] of [['on', 'On'], ['paused', 'Paused'], ['off', 'Off']] as const) expect(textOf(list({ sorts })).replace(/\s+/g, ' ')).toContain(`The agent sorts new items at once ${word}`)

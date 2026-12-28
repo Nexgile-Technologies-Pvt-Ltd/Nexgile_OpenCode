@@ -199,6 +199,8 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
   const catalogue = recommended.parts.state
   // HLP-3: the figures of a project without an automation are five zeros
   const isBare = ready !== null && ready.items.length === 0
+  // the platform switched automations off: nothing is offered that would be refused
+  const isOff = ready !== null && ready.overview.lines.every((line) => line.missing === 'switched_off')
   const learning = ready?.items.find((a) => a.recommended?.entryId === LEARNING_ENTRY)
   const learns: ProposalsBoxProps['learns'] = {
     automationId: learning?.id ?? null,
@@ -250,7 +252,8 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
           {isBare ? (
             <PlaceEmpty
               place="automations"
-              ways={ready.overview.canManage ? [
+              note={isOff ? t('specs.automations.errors.featureDisabled') : undefined}
+              ways={ready.overview.canManage && !isOff ? [
                 { label: t('specs.help.empty.automations.choose'), onPress: showRecommended },
                 { label: t('specs.help.empty.automations.write'), href: automationPath(org.slug, project.key, null) },
               ] : []}
