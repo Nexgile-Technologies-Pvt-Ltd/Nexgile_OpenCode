@@ -14,8 +14,9 @@ test('what is looked for in texts, and what not', async ({ browser, bench }) => 
     const section = page.getByRole('region', { name: title })
     await expect(section.getByRole('heading', { name: nobody })).toBeVisible()
     await expect(section.getByRole('listitem').filter({ hasText: limit })).toBeVisible()
-    await expect(section.getByRole('term')).toHaveCount(11)
+    await expect(section.getByRole('term')).toHaveCount(6)
     await expect(section.getByRole('definition').first()).toHaveText(card)
+    await expect(section.getByRole('table').getByRole('row').nth(1)).toContainText(card)
     // nothing is cut off on a narrow page
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
     await expectAccessible(page)

@@ -1,15 +1,15 @@
 /** What the Runtime looks for in the texts of an area, what happens with it, and what nobody looks at (docs/agents/content-checks.md). */
-import type { Answer } from '../api/client.ts'
 import { useTexts } from '../state/console.tsx'
+import type { Content, Kind, Place } from './kinds.ts'
+import { keysOf, PersonalData, StaysReadable } from './PersonalData.tsx'
 
-type Content = Answer<'area.get'>['content']
-type Place = keyof Content['places']
-type Kind = keyof Content['places'][Place]
 type Mark = keyof Content['marks']
 
-const keysOf = <K extends string>(value: Record<K, unknown>): K[] => Object.keys(value) as K[]
+/** Where the list of what stays readable means something. */
+const NEEDS_READABLE: readonly Kind[] = ['name', 'address', 'user_name', 'email', 'phone']
 
-export function ContentRules({ places, marks, own, topics, limits }: Content) {
+export function ContentRules(content: Content) {
+  const { places, marks, own, topics, limits, readable } = content
   const { t } = useTexts()
   const all = keysOf<Place>(places)
   /** `Hidden everywhere`, or each rule with its places. */
@@ -19,22 +19,23 @@ export function ContentRules({ places, marks, own, topics, limits }: Content) {
   }
   const named = (at: readonly Place[]): string => at.map((place) => t(`content.place.${place}`)).join(', ')
   return (
-    <section aria-labelledby="content" className="mt-8 max-w-prose">
+    <section aria-labelledby="content" className="mt-8 max-w-3xl">
       <h2 id="content" className="mb-2 text-label-lg font-semibold">
         {t('content.title')}
       </h2>
       <p className="mb-3 text-secondary">{t('content.intro')}</p>
+      <PersonalData {...content} />
+      {(readable.length > 0 || all.some((place) => NEEDS_READABLE.some((kind) => places[place][kind] !== 'let_through'))) && <StaysReadable readable={readable} />}
+      <h3 className="mt-4 mb-2 font-medium">{t('content.others')}</h3>
       <dl className="divide-y divide-subtle rounded-lg border bg-paper">
-        {keysOf<Kind>(places[all[0]!]).map((kind) => (
-          <div key={kind} className="px-4 py-3">
-            <dt className="font-medium">{t(`content.kind.${kind}`)}</dt>
-            {rulesOf((place) => places[place][kind]).map((rule) => (
-              <dd key={rule} className="text-secondary">
-                {rule}
-              </dd>
-            ))}
-          </div>
-        ))}
+        <div className="px-4 py-3">
+          <dt className="font-medium">{t('content.kind.secret')}</dt>
+          {rulesOf((place) => places[place].secret).map((rule) => (
+            <dd key={rule} className="text-secondary">
+              {rule}
+            </dd>
+          ))}
+        </div>
         {keysOf<Mark>(marks).map((mark) => (
           <div key={mark} className="px-4 py-3">
             <dt className="font-medium">{t(`content.mark.${mark}`)}</dt>

@@ -1,0 +1,166 @@
+/**
+ * The kinds of personal data of an area, what happens with each of them and where, and the list of what stays readable. Kinds with the same
+ * rules stand in one line, and what only goes through stands at the end: an area that hides nothing has one line and not nineteen.
+ */
+import { useState } from 'react'
+import { useTexts } from '../state/console.tsx'
+import { Button } from '../ui/Button.tsx'
+import { Notice } from '../ui/Notice.tsx'
+import { visible } from '../ui/outside.ts'
+import { Said } from '../ui/Voice.tsx'
+import { type Content, type Kind, kindsInWords, PERSONAL, type Place, type Rule } from './kinds.ts'
+
+export const keysOf = <K extends string>(value: Record<K, unknown>): K[] => Object.keys(value) as K[]
+
+/** What only the small model finds. */
+const BY_MEANING: readonly Kind[] = ['name', 'address', 'user_name']
+
+/** What is hidden in some texts only has the look of `ask`: it goes on somewhere. */
+const LOOKS: Record<Rule, string> = {
+  hide: 'bg-destructive-tint text-destructive',
+  refuse: 'bg-destructive-tint text-destructive',
+  ask: 'bg-info-tint text-info',
+  note: 'bg-fill-selected',
+  let_through: 'text-secondary',
+}
+
+const STRICTEST_FIRST: readonly Rule[] = ['refuse', 'hide', 'ask', 'note', 'let_through']
+
+export interface Line {
+  kinds: Kind[]
+  /** Each rule with its places. Where a kind only goes through is left out, unless it does so everywhere. */
+  rules: Array<{ rule: Rule; at: Place[] }>
+}
+/** Kinds with the same rules are one line. Those that go through everywhere are the last one. */
+export function linesOf(places: Content['places'], kinds: readonly Kind[] = PERSONAL): Line[] {
+  const all = keysOf<Place>(places)
+  const lines = [...Map.groupBy(kinds, (kind) => all.map((place) => places[place][kind]).join())].map(([, same]): Line => ({
+    kinds: same,
+    rules: [...Map.groupBy(all, (place) => places[place][same[0]!])]
+      .map(([rule, at]) => ({ rule, at }))
+      .filter(({ rule, at }) => rule !== 'let_through' || at.length === all.length)
+      .toSorted((a, b) => STRICTEST_FIRST.indexOf(a.rule) - STRICTEST_FIRST.indexOf(b.rule)),
+  }))
+  const isQuiet = ({ rules }: Line) => rules[0]!.rule === 'let_through'
+  return [...lines.filter((line) => !isQuiet(line)), ...lines.filter(isQuiet)]
+}
+
+const wordsOf = (rule: Rule, at: readonly Place[], all: number) => {
+  if (rule === 'hide' && at.length === all) return 'content.everywhere.hide'
+  return rule === 'hide' && at.length === 1 && at[0] === 'to_model' ? 'content.hiddenFromModels' : (`content.rule.${rule}` as const)
+}
+
+export function PersonalData({ places, namesNotPossible, shownToPeople }: Content) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const placesOf = (at: readonly Place[]) => new Intl.ListFormat(language, { type: 'unit', style: 'long' }).format(at.map((place) => t(`content.at.${place}`)))
+  const lines = linesOf(places)
+  const count = keysOf<Place>(places).length
+  const isInPart = lines.some(({ rules }) => rules.reduce((sum, { at }) => sum + at.length, 0) < count)
+  const missing = namesNotPossible === null ? [] : BY_MEANING.filter((kind) => keysOf<Place>(places).some((place) => places[place][kind] !== 'let_through'))
+  const hides = shownToPeople.filter((kind) => keysOf<Place>(places).some((place) => places[place][kind] === 'hide'))
+  return (
+    <>
+      {namesNotPossible !== null && (
+        <Notice kind="bad" title={t('content.notPossible', { kinds: kindsInWords(texts, missing) })}>
+          <p>{t(`content.notPossible.${namesNotPossible}`)}</p>
+          <p>{t('content.notPossible.then')}</p>
+        </Notice>
+      )}
+      <div className="mt-4 rounded-lg border bg-paper">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-4 pt-3">
+          <h3 id="personal" className="font-medium">
+            {t('content.personal')}
+          </h3>
+          <p className="text-label text-secondary">{t('content.personal.count', { count: PERSONAL.length })}</p>
+        </div>
+        {/* a phone is too narrow for three columns: the lines stand below each other there, and the roles say that it is a table all the same */}
+        <table role="table" aria-labelledby="personal" className="mt-1 w-full border-collapse text-start max-sm:block">
+          <thead role="rowgroup" className="max-sm:sr-only">
+            <tr role="row" className="text-label text-secondary">
+              {(['kind', 'where', 'what'] as const).map((column) => (
+                <th key={column} role="columnheader" scope="col" className="border-0 px-4 py-1.5 text-start font-normal">
+                  {t(`content.column.${column}`)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody role="rowgroup" className="max-sm:block">
+            {lines.map(({ kinds, rules }) =>
+              rules.map(({ rule, at }, index) => (
+                <tr key={`${kinds[0]}/${rule}`} role="row" className={`max-sm:block max-sm:px-4 max-sm:py-2 ${index === 0 ? 'border-t border-subtle' : 'max-sm:pt-0'}`}>
+                  {index === 0 && (
+                    <th role="rowheader" scope="rowgroup" rowSpan={rules.length} className="min-w-0 border-0 px-4 py-2 text-start align-top font-normal break-words max-sm:block max-sm:p-0">
+                      {kindsInWords(texts, kinds, true)}
+                    </th>
+                  )}
+                  <td role="cell" className="border-0 px-4 py-2 align-top text-secondary sm:w-52 max-sm:inline max-sm:p-0 max-sm:pe-2">
+                    {at.length === count ? t('content.allTexts') : placesOf(at)}
+                  </td>
+                  <td role="cell" className="border-0 px-4 py-2 align-top max-sm:inline-block max-sm:p-0 sm:w-52">
+                    <span className={`inline-block rounded-md px-2 py-0.5 text-label font-medium ${rule === 'hide' && at.length < count ? LOOKS.ask : LOOKS[rule]}`}>{t(wordsOf(rule, at, count))}</span>
+                  </td>
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+      </div>
+      {isInPart && <p className="mt-3 text-secondary">{t('content.elsewhere')}</p>}
+      {hides.length > 0 && <p className="mt-3 text-secondary">{t('content.shownToPeople', { kinds: kindsInWords(texts, hides) })}</p>}
+    </>
+  )
+}
+
+/** So many of the list at first, and so many more with each press. */
+const FIRST = 20
+const MORE = 200
+
+/** The company, its products and its own people. */
+export function StaysReadable({ readable }: Pick<Content, 'readable'>) {
+  const { t, language } = useTexts()
+  const [search, setSearch] = useState('')
+  const [most, setMost] = useState(FIRST)
+  const words = search.trim().toLocaleLowerCase(language)
+  const found = words === '' ? readable : readable.filter((entry) => entry.toLocaleLowerCase(language).includes(words))
+  const shown = found.length <= most + 2 ? found : found.slice(0, most)
+  return (
+    <section aria-labelledby="readable" className="mt-4">
+      <h3 id="readable" className="mb-1 font-medium">
+        {t('content.readable')}
+      </h3>
+      <p className="mb-2 text-secondary">{t(readable.length === 0 ? 'content.readable.none' : 'content.readable.why')}</p>
+      {readable.length > FIRST && (
+        <label className="mb-2 block text-label">
+          <span className="mb-1 block text-secondary">{t('content.readable.search')}</span>
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value)
+              setMost(FIRST)
+            }}
+            className="min-h-8 w-full max-w-sm rounded-md border border-control bg-paper px-2 pointer-coarse:min-h-11"
+          />
+        </label>
+      )}
+      {readable.length > 0 && (
+        <>
+          <Said className="mb-1 text-label text-secondary">{t(found.length === 0 ? 'content.readable.nothing' : 'content.readable.count', { count: found.length })}</Said>
+          <ul className="divide-y divide-subtle rounded-lg border bg-paper empty:hidden">
+            {shown.map((entry) => (
+              <li key={entry} className="px-4 py-1.5 break-words">
+                <bdi>{visible(entry)}</bdi>
+              </li>
+            ))}
+          </ul>
+          {shown.length < found.length && (
+            <Button className="mt-2" onClick={() => setMost(most + MORE)}>
+              {t('content.readable.more', { count: Math.min(MORE, found.length - shown.length) })}
+            </Button>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

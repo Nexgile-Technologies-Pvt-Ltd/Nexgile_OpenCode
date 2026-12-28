@@ -12,7 +12,7 @@ import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { roleName, type Question } from '../words.ts'
 import { AnswerForm } from './AnswerForm.tsx'
-import { CaseLine, Section, Until, Ways, type InboxPlace } from './parts.tsx'
+import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { LongText, OutsideBox, Values } from './Values.tsx'
 
 const EVERY_MS = 5000
@@ -35,6 +35,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
               <LongText text={view.text} />
             </OutsideBox>
           )}
+          <TrueValues kinds={view.trueValues} />
           <div className="text-label">
             {view.about && (
               <p className="break-words">

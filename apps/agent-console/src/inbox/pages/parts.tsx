@@ -7,6 +7,7 @@ import { nameOfRun } from '../../runs/name.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
 import type { Times } from '../../runs/times.ts'
 import { API_ROUTES } from '../../api/routes.ts'
+import { kindsInWords } from '../../pages/kinds.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -25,6 +26,13 @@ export interface InboxPlace {
   search: string
   /** Opens the next one that waits for the person, with a sentence about the last. `done`: what is not to be opened. */
   goOn(text: string, done: readonly string[]): Promise<void>
+}
+
+/** That the person reads what the model did not. Nothing where nothing was hidden. */
+export function TrueValues({ kinds }: { kinds: Approval['trueValues'] }) {
+  const texts = useTexts()
+  if (kinds.length === 0) return null
+  return <p className="text-label text-secondary">{texts.t('inbox.trueValues', { kinds: kindsInWords(texts, kinds) })}</p>
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {

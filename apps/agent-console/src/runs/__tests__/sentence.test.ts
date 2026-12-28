@@ -16,7 +16,10 @@ const EVENT_NAMES = all<EventName>({
 })
 const REFUSALS = all<Refusal>({ stopped: true, cannot_undo: true, not_valid: true, not_named: true, no_access: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, data_changed: true, over_limit: true, unavailable: true })
 const LEFT_OUT = all<LeftOut>({ not_approved: true, other_version: true, other_case: true, not_now: true, draft: true, not_read: true, no_room: true })
-const CONTENT_KINDS = all<ContentKind>({ card: true, iban: true, us_ssn: true, email: true, phone: true, secret: true, own: true })
+const CONTENT_KINDS = all<ContentKind>({
+  card: true, iban: true, us_ssn: true, email: true, phone: true, secret: true, name: true, address: true, birth_date: true, user_name: true, tax_id: true, national_id: true, health_id: true, passport: true,
+  driving_licence: true, number_plate: true, bank_code: true, ip_address: true, mac_address: true, location: true, own: true,
+})
 const CONTENT_MARKS = all<ContentMarkKind>({ speaks_to_model: true, invisible_characters: true, unseen_text: true, coded_part: true, foreign_sign: true, topic: true })
 const CONTENT_GAPS = all<ContentGapKind>({ picture: true, outside_check_failed: true, own_check_failed: true, too_deep: true })
 const CONTENT_PLACES = all<ContentPlace>({ input: true, from_outside: true, to_model: true, to_system: true })

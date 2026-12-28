@@ -102,6 +102,20 @@ export interface ApiRoutes {
             email: "let_through" | "note" | "hide" | "ask" | "refuse"
             phone: "let_through" | "note" | "hide" | "ask" | "refuse"
             secret: "let_through" | "note" | "hide" | "ask" | "refuse"
+            name: "let_through" | "note" | "hide" | "ask" | "refuse"
+            address: "let_through" | "note" | "hide" | "ask" | "refuse"
+            birth_date: "let_through" | "note" | "hide" | "ask" | "refuse"
+            user_name: "let_through" | "note" | "hide" | "ask" | "refuse"
+            tax_id: "let_through" | "note" | "hide" | "ask" | "refuse"
+            national_id: "let_through" | "note" | "hide" | "ask" | "refuse"
+            health_id: "let_through" | "note" | "hide" | "ask" | "refuse"
+            passport: "let_through" | "note" | "hide" | "ask" | "refuse"
+            driving_licence: "let_through" | "note" | "hide" | "ask" | "refuse"
+            number_plate: "let_through" | "note" | "hide" | "ask" | "refuse"
+            bank_code: "let_through" | "note" | "hide" | "ask" | "refuse"
+            ip_address: "let_through" | "note" | "hide" | "ask" | "refuse"
+            mac_address: "let_through" | "note" | "hide" | "ask" | "refuse"
+            location: "let_through" | "note" | "hide" | "ask" | "refuse"
           }
           from_outside: {
             card: "let_through" | "note" | "hide" | "ask" | "refuse"
@@ -110,6 +124,20 @@ export interface ApiRoutes {
             email: "let_through" | "note" | "hide" | "ask" | "refuse"
             phone: "let_through" | "note" | "hide" | "ask" | "refuse"
             secret: "let_through" | "note" | "hide" | "ask" | "refuse"
+            name: "let_through" | "note" | "hide" | "ask" | "refuse"
+            address: "let_through" | "note" | "hide" | "ask" | "refuse"
+            birth_date: "let_through" | "note" | "hide" | "ask" | "refuse"
+            user_name: "let_through" | "note" | "hide" | "ask" | "refuse"
+            tax_id: "let_through" | "note" | "hide" | "ask" | "refuse"
+            national_id: "let_through" | "note" | "hide" | "ask" | "refuse"
+            health_id: "let_through" | "note" | "hide" | "ask" | "refuse"
+            passport: "let_through" | "note" | "hide" | "ask" | "refuse"
+            driving_licence: "let_through" | "note" | "hide" | "ask" | "refuse"
+            number_plate: "let_through" | "note" | "hide" | "ask" | "refuse"
+            bank_code: "let_through" | "note" | "hide" | "ask" | "refuse"
+            ip_address: "let_through" | "note" | "hide" | "ask" | "refuse"
+            mac_address: "let_through" | "note" | "hide" | "ask" | "refuse"
+            location: "let_through" | "note" | "hide" | "ask" | "refuse"
           }
           to_model: {
             card: "let_through" | "note" | "hide" | "ask" | "refuse"
@@ -118,6 +146,20 @@ export interface ApiRoutes {
             email: "let_through" | "note" | "hide" | "ask" | "refuse"
             phone: "let_through" | "note" | "hide" | "ask" | "refuse"
             secret: "let_through" | "note" | "hide" | "ask" | "refuse"
+            name: "let_through" | "note" | "hide" | "ask" | "refuse"
+            address: "let_through" | "note" | "hide" | "ask" | "refuse"
+            birth_date: "let_through" | "note" | "hide" | "ask" | "refuse"
+            user_name: "let_through" | "note" | "hide" | "ask" | "refuse"
+            tax_id: "let_through" | "note" | "hide" | "ask" | "refuse"
+            national_id: "let_through" | "note" | "hide" | "ask" | "refuse"
+            health_id: "let_through" | "note" | "hide" | "ask" | "refuse"
+            passport: "let_through" | "note" | "hide" | "ask" | "refuse"
+            driving_licence: "let_through" | "note" | "hide" | "ask" | "refuse"
+            number_plate: "let_through" | "note" | "hide" | "ask" | "refuse"
+            bank_code: "let_through" | "note" | "hide" | "ask" | "refuse"
+            ip_address: "let_through" | "note" | "hide" | "ask" | "refuse"
+            mac_address: "let_through" | "note" | "hide" | "ask" | "refuse"
+            location: "let_through" | "note" | "hide" | "ask" | "refuse"
           }
           to_system: {
             card: "let_through" | "note" | "hide" | "ask" | "refuse"
@@ -126,6 +168,20 @@ export interface ApiRoutes {
             email: "let_through" | "note" | "hide" | "ask" | "refuse"
             phone: "let_through" | "note" | "hide" | "ask" | "refuse"
             secret: "let_through" | "note" | "hide" | "ask" | "refuse"
+            name: "let_through" | "note" | "hide" | "ask" | "refuse"
+            address: "let_through" | "note" | "hide" | "ask" | "refuse"
+            birth_date: "let_through" | "note" | "hide" | "ask" | "refuse"
+            user_name: "let_through" | "note" | "hide" | "ask" | "refuse"
+            tax_id: "let_through" | "note" | "hide" | "ask" | "refuse"
+            national_id: "let_through" | "note" | "hide" | "ask" | "refuse"
+            health_id: "let_through" | "note" | "hide" | "ask" | "refuse"
+            passport: "let_through" | "note" | "hide" | "ask" | "refuse"
+            driving_licence: "let_through" | "note" | "hide" | "ask" | "refuse"
+            number_plate: "let_through" | "note" | "hide" | "ask" | "refuse"
+            bank_code: "let_through" | "note" | "hide" | "ask" | "refuse"
+            ip_address: "let_through" | "note" | "hide" | "ask" | "refuse"
+            mac_address: "let_through" | "note" | "hide" | "ask" | "refuse"
+            location: "let_through" | "note" | "hide" | "ask" | "refuse"
           }
         }
         marks: {
@@ -150,6 +206,9 @@ export interface ApiRoutes {
           places: Array<"input" | "from_outside" | "to_model" | "to_system">
           then: "refuse" | "approval" | "note"
         }>
+        readable: Array<string>
+        shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+        namesNotPossible: "too_little_memory" | "does_not_start" | "closed" | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words">
       }
       features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "outside_index" | "quality" | "runs" | "sealed_box" | "signs">
@@ -3243,6 +3302,7 @@ export interface ApiRoutes {
       id: string
       state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
       values: "shown" | "not_yet" | "no_right" | "deleted"
+      trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
       title: string
       action: string
       takesBack: boolean
@@ -3460,6 +3520,7 @@ export interface ApiRoutes {
         id: string
         state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
         values: "shown" | "not_yet" | "no_right" | "deleted"
+        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
         title: string
         action: string
         takesBack: boolean
@@ -3652,6 +3713,7 @@ export interface ApiRoutes {
         id: string
         state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
         values: "shown" | "not_yet" | "no_right" | "deleted"
+        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
         title: string
         action: string
         takesBack: boolean
@@ -3842,6 +3904,7 @@ export interface ApiRoutes {
         id: string
         state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
         values: "shown" | "not_yet" | "no_right" | "deleted"
+        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
         title: string
         action: string
         takesBack: boolean
@@ -4112,6 +4175,7 @@ export interface ApiRoutes {
       id: string
       state: "open" | "answered" | "over" | "withdrawn"
       values: "shown" | "not_yet" | "no_right" | "deleted" | "other_person"
+      trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
       title: string
       text: string
       form: Record<string, unknown>
@@ -4193,6 +4257,7 @@ export interface ApiRoutes {
         id: string
         state: "open" | "answered" | "over" | "withdrawn"
         values: "shown" | "not_yet" | "no_right" | "deleted" | "other_person"
+        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
         title: string
         text: string
         form: Record<string, unknown>

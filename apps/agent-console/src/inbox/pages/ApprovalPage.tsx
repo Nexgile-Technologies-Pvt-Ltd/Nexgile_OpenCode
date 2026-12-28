@@ -19,7 +19,7 @@ import { Before as DidBefore } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
 import { NowOfAll, NowOfOne, useNowOf } from './Now.tsx'
-import { CaseLine, Section, Until, Ways, type InboxPlace } from './parts.tsx'
+import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
@@ -43,6 +43,7 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
         <div className="max-w-3xl space-y-6">
           <Standing place={place} view={view} times={times} />
           <Head place={place} view={view} times={times} />
+          <TrueValues kinds={view.trueValues} />
           {view.values === 'shown' && <Basis place={place} view={view} times={times} />}
           <DidBefore place={place} view={view} times={times} />
           <SaidBefore view={view} times={times} />
