@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from nexgile_adk._yaml import Json
-from nexgile_adk.entries import Connection
 from nexgile_adk.part import Answered, Condition, Given, Role, Value, checked_id, maybe_expression, value_with, written
+from nexgile_adk.resources import Connection
 
 __all__ = ["Trigger", "api", "app", "event", "manual", "schedule"]
 

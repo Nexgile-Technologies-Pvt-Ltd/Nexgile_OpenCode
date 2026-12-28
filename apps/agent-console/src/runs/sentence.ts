@@ -2,9 +2,9 @@
  * One sentence for each event of a run, made by code and never by a model. A sentence says what happened, to what and by whom. The values
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
-import type { ContentFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { ContentFinding, HarmFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { kindName } from '../files/words.ts'
-import type { TextKey } from '../i18n/index.ts'
+import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { sizeOf } from '../ui/FormField.tsx'
 import { goesBack } from './run-index.ts'
 import type { RunEventView } from './types.ts'
@@ -26,12 +26,25 @@ export interface Asked {
   action(requestKey: string): EventOf<'action.asked'> | undefined
   /** Whether at first nobody knew if it had happened. */
   wasUnknown(requestKey: string): boolean
+  /** Whether another model answers from this call on, or the first one again. */
+  isOtherModel(event: RunEvent): boolean
 }
 
 type Said = ReadonlyArray<Fact | null | Fact[]>
 
 /** The name of the row that holds when none of the others fits. */
 const OTHERWISE = 'otherwise'
+
+/** Why the models before this one did not answer, for a sentence that goes on after "because". Two with one name say their connections too. */
+function whyPassedOver({ model, passedOver }: Extract<EventOf<'model.called'>, { v: 2 }>, words: Words): string {
+  const all = [...(model ? [model] : []), ...passedOver]
+  const isTwice = (name: string) => all.filter((one) => one.model === name).length > 1
+  return words.list(passedOver.map(({ connection, model: name, reason, since }) => {
+    const values = { model: isTwice(name) ? `${name} (${connection})` : name }
+    if (reason === 'away' && since !== null) return words.t('runs.story.passed.awaySince', { ...values, at: words.times.moment(since) })
+    return words.t(keyNamed(`runs.story.passed.${reason}`) ?? 'runs.story.passed.away', values)
+  }))
+}
 
 export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, asked: Asked, words: Words): Sentence {
   const { event, actor } = view
@@ -68,6 +81,16 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const { field, name, mediaType, size, lookedBy } = event
       const values = { kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
       return say('plain', lookedBy === null ? sentence('runs.story.fileNotLooked', values) : sentence('runs.story.fileGiven', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
+    }
+    case 'file.read': {
+      const { words: count, unsure, unread } = event
+      const values = { words: count, unsure, unread }
+      return say('plain', count === 0 ? sentence(unread === 0 ? 'runs.story.fileEmpty' : 'runs.story.fileUnread') : unread === 0 ? sentence('runs.story.fileRead', values) : sentence('runs.story.fileReadPartly', values))
+    }
+    case 'file.corrected': {
+      const { page, was, now } = event
+      const noWord = was === '' && now === '' ? null : words.t('runs.value.noWord')
+      return say('plain', sentence('runs.story.wordChecked', { who: words.person('id' in actor ? actor.id : ''), page }), fact('runs.fact.wordWas', was || noWord), fact('runs.fact.wordNow', now || noWord))
     }
     case 'step.started':
       return say('plain', sentence('runs.story.stepStarted', { step: words.step(event.step) }))
@@ -126,7 +149,13 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
     }
     case 'model.called': {
       const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
-      return event.failure === null ? say('plain', sentence('runs.story.modelAnswered', { model })) : say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
+      if (event.v === 2 && event.passedOver.length > 0) {
+        const reasons = whyPassedOver(event, words)
+        if (event.failure === null) return say('plain', sentence('runs.story.modelInstead', { model, reasons }))
+        return say('bad', event.model ? sentence('runs.story.modelInsteadFailed', { model, code: event.failure, reasons }) : sentence('runs.story.modelNobody', { role: words.quoted(event.role), reasons }))
+      }
+      if (event.failure === null) return say('plain', sentence(asked.isOtherModel(event) ? 'runs.story.modelBack' : 'runs.story.modelAnswered', { model }))
+      return say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
     }
     case 'action.asked': {
       const tool = words.tool(event.tool)
@@ -295,18 +324,25 @@ function contentSentence(event: EventOf<'content.checked'>, words: Words): Sente
   const { sentence } = bound(words)
   const counted = (found: readonly ContentFinding[]): string => words.list(found.map(({ kind, by, count }) => (kind === 'own' ? words.t('runs.content.kind.own', { count, name: by ?? '' }) : words.t(`runs.content.kind.${kind}`, { count }))))
   const by = (rule: ContentFinding['rule']): ContentFinding[] => event.found.filter((finding) => finding.rule === rule)
+  const harms = event.harms ?? []
+  const named = (found: readonly HarmFinding[]): string[] => found.map(({ harm, level }) => words.t('runs.content.harm', { harm: words.t(`runs.content.harm.${harm}`), level: words.t(`content.harm.level.${level}`) }))
+  const isHeld = ({ rule }: HarmFinding): boolean => (event.verdict === 'refuse' && rule === 'refuse') || (event.verdict === 'ask' && rule === 'ask')
+  const held = named(harms.filter(isHeld))
+  const went = named(harms.filter((one) => !isHeld(one)))
   const parts: string[] = []
   // what holds the text back comes first
+  if (held.length > 0) parts.push(sentence(event.verdict === 'refuse' ? 'runs.story.contentRefuse' : 'runs.story.contentAsk', { what: words.list(held) }))
   if (event.verdict === 'refuse' && by('refuse').length > 0) parts.push(sentence('runs.story.contentRefuse', { what: counted(by('refuse')) }))
   if (by('ask').length > 0) parts.push(sentence('runs.story.contentAsk', { what: counted(by('ask')) }))
   if (by('hide').length > 0) parts.push(sentence('runs.story.contentHid', { what: counted(by('hide')) }))
   if (by('note').length > 0) parts.push(sentence('runs.story.contentNoted', { what: counted(by('note')) }))
+  if (went.length > 0) parts.push(sentence(event.verdict === 'pass' ? 'runs.story.contentHarmNoted' : 'runs.story.contentHarmAlso', { what: words.list(went) }))
   const orders = event.marks.filter(({ kind }) => kind !== 'topic')
   const topics = event.marks.filter(({ kind }) => kind === 'topic')
   if (orders.length > 0) parts.push(sentence('runs.story.contentMarks', { what: words.list([...new Set(orders.map(({ kind }) => words.t(`runs.content.mark.${kind}`)))]) }))
   if (topics.length > 0) parts.push(sentence('runs.story.contentTopics', { what: words.list(topics.map(({ by: name }) => words.t('runs.content.mark.topic', { name: name ?? '' }))) }))
   if (event.gaps.length > 0) parts.push(sentence('runs.story.contentGaps', { what: words.list([...new Set(event.gaps.map(({ kind }) => words.t(`runs.content.gap.${kind}`)))]) }))
-  if (event.verdict === 'refuse' && by('refuse').length === 0) parts.push(sentence('runs.story.contentStopped'))
+  if (event.verdict === 'refuse' && by('refuse').length === 0 && held.length === 0) parts.push(sentence('runs.story.contentStopped'))
   if (event.raisesApproval) parts.push(sentence('runs.story.contentRaises'))
   return { text: parts.join(' '), tone: event.verdict === 'pass' ? 'plain' : event.verdict === 'ask' ? 'waiting' : 'bad', facts: words.facts(words.fact('runs.fact.details', words.t(`runs.content.place.${event.place}`))) }
 }

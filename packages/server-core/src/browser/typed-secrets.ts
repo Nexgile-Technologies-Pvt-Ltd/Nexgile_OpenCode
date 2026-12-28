@@ -18,6 +18,7 @@
 
 import { browserProjectApprovalState, readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
 import { ACCOUNT_FIELDS, fillName, parseSecretRef, type ParsedBrowserProjectFile, type SecretRef } from '@nexgile/shared/config/browser-project-file'
+import { tryOutBrowsingOf } from './try-out-sessions'
 import type { SpecTestAccounts } from '@nexgile/shared/specs/test-execution-runner'
 import {
   environmentForUrl,
@@ -48,6 +49,10 @@ export interface TypedSecretsProject {
   approved: boolean
   /** #793: a test run's session of a project's agent workspace: the project's settings stand for the person's. */
   project?: { secrets: ReadonlyMap<string, string> }
+  /** CWK-4: the session tries a change out: the accounts are those of the local environment, whose address is the application's now. */
+  tryOut?: true
+  /** Passwords that `seed` and `generate` gave already, by fill name (CWK-4): the application was started with them. */
+  made?: ReadonlyMap<string, string>
 }
 
 /** Sessions of a project's agent workspace whose test accounts the platform sent (#793), by session id. */
@@ -85,6 +90,8 @@ export function projectTestAccountSessions(): number {
  * approved one, the same check `browser-project-approval.ts` makes against the person's config.json.
  */
 export function readTypedSecretsProject(folder: string | null | undefined, sessionId?: string | null): TypedSecretsProject | null {
+  const tried = tryOutBrowsingOf(sessionId)
+  if (tried) return tryOutAccounts(tried.folder, tried.address, tried.made)
   if (!folder) return null
   try {
     const read = readBrowserProjectFile(folder)
@@ -95,6 +102,27 @@ export function readTypedSecretsProject(folder: string | null | undefined, sessi
       return { folder: read.folder, parsed: read.parsed, approved, project: { secrets: fromProject.secrets } }
     }
     return { folder: read.folder, parsed: read.parsed, approved: browserProjectApprovalState(read) === 'trusted' }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * CWK-4: the test accounts for trying a change out in the application that runs at `address`: those of the first local environment of
+ * the checkout's file. Approved as in any chat of the checkout; before that, the accounts whose values are not secret are typed all the same.
+ */
+export function tryOutAccounts(folder: string, address: string, made: ReadonlyMap<string, string>): TypedSecretsProject | null {
+  try {
+    const read = readBrowserProjectFile(folder)
+    const local = read.exists ? read.parsed.environments.find(environment => environment.kind === 'local') : undefined
+    if (!local) return null
+    return {
+      folder: read.folder,
+      parsed: { ...read.parsed, environments: [{ ...local, url: address, sites: [] }] },
+      ...(browserProjectApprovalState(read) === 'trusted' ? { approved: true } : { approved: false, project: { secrets: new Map() } }),
+      tryOut: true,
+      made,
+    }
   } catch {
     return null
   }
@@ -224,6 +252,10 @@ export const testAccountNotApprovedError = (name: string): string =>
 export const projectTestAccountNotApprovedError = (name: string): string =>
   `${name} is a test account of this project's .nexgile/browser.json, whose value is secret, and a project admin has not approved the file as it is now (or it changed since). Nothing was typed. A project admin approves it in the project's settings (Test accounts). Until then only accounts whose values are not secret (seed, generate, a plain email or user name) can be typed: if the case needs this sign-in, record it Blocked and say that the test accounts are not approved.`
 
+/** CWK-4: where a change is tried out, a secret account of a file that nobody approved. */
+export const tryOutAccountNotApprovedError = (name: string): string =>
+  `${name} is a test account of this project's .nexgile/browser.json, whose value is secret, and nobody approved the file as it is now. Nothing was typed. Record what needs this sign-in with could_not_try and say that the test account is not approved.`
+
 export function originOf(url: string): string {
   try {
     return new URL(url).origin
@@ -302,7 +334,8 @@ export async function resolveTypedText(options: ResolveTypedTextOptions): Promis
   if (!project.approved) {
     // #793: a test run's session types the accounts whose values are not secret before the project admin's approval
     if (!project.project || !isNonSecretRef(target.ref)) {
-      throw new TypedSecretError(project.project ? projectTestAccountNotApprovedError(target.name) : testAccountNotApprovedError(target.name), 'not_approved', target)
+      const refused = project.tryOut ? tryOutAccountNotApprovedError : project.project ? projectTestAccountNotApprovedError : testAccountNotApprovedError
+      throw new TypedSecretError(refused(target.name), 'not_approved', target)
     }
   }
   const environment = environmentForUrl(project.parsed, pageUrl)
@@ -310,7 +343,8 @@ export async function resolveTypedText(options: ResolveTypedTextOptions): Promis
     throw new TypedSecretError(testAccountWrongEnvironmentError(target, pageUrl), 'wrong_environment', target)
   }
   const resolve = options.resolveValue ?? resolveFillValue
-  const value = await resolve(target, { folder: project.folder, parsed: project.parsed, generated: options.generated })
+  const made = project.made?.get(target.name)
+  const value = made ?? await resolve(target, { folder: project.folder, parsed: project.parsed, generated: options.generated })
   // A plain email or user name is not a secret: the agent may see it (to check "Signed in as …")
   if (target.ref.kind !== 'literal') options.registry.remember(value, target.name)
   return { text: value, target }

@@ -12,6 +12,13 @@ test('agents for which nobody answers: the list with exactly those', () => {
   expect(linkFor({ type: 'studio.agents.nobody', payload: { personName: 'Kim', count: 2 } } as unknown as InboxItem, ORG)).toBe('/o/acme-dev/studio/agents?owner=nobody')
 })
 
+test('a note that names somebody: the picture with this note open, and an id that is none to Studio', () => {
+  const to = (payload: object) => linkFor({ type: 'studio.note.named', payload: { name: 'Refunds', actorName: 'Ada', ...payload } } as unknown as InboxItem, ORG)
+  expect(to({ projectId: PROJECT, noteId: 'plant-kiel' })).toBe(`/o/acme-dev/studio/projects/${PROJECT}?note=plant-kiel`)
+  expect(to({ projectId: PROJECT, noteId: 'a&step=b#c' })).toBe(`/o/acme-dev/studio/projects/${PROJECT}?note=a%26step%3Db%23c`)
+  expect(to({ projectId: '../../../account', noteId: 'plant-kiel' })).toBe('/o/acme-dev/studio')
+})
+
 describe('a release', () => {
   test('its own page, for both kinds of notices', () => {
     for (const type of ['studio.release.waits', 'studio.release.decided']) {

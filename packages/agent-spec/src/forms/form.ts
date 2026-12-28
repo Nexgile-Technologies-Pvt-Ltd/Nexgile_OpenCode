@@ -4,7 +4,7 @@ import { lookAt } from '../files/look.ts'
 import type { PackageFiles } from '../files/read.ts'
 import { at, Here, withText } from '../hints/here.ts'
 import { isFields, type JsonSchema } from '../hints/json-schema.ts'
-import { fieldNamesAt, namesAt, type Name } from '../hints/names.ts'
+import { columnsAt, fieldNamesAt, namesAt, type Name } from '../hints/names.ts'
 import { dataFor, placeFor } from '../hints/references.ts'
 import type { DataSchema } from '../schema/data.ts'
 import { partOfPath, type PartName } from '../schema/package.ts'
@@ -100,7 +100,9 @@ function textForm({ pattern, format, maxLength }: JsonSchema, path: StepPath): T
   if (format === 'date') return 'date'
   if (format === 'date-time') return 'moment'
   if (pattern !== undefined) return PATTERNS.get(pattern) ?? 'code'
-  return (maxLength ?? 0) > LONG && !ONE_LINE.has(String(name)) && path.at(-2) !== 'headers' ? 'lines' : 'line'
+  // a header, an example of a column, and a value that a word of a column means
+  const isValue = path.at(-2) === 'headers' || path.at(-2) === 'examples' || path.at(-4) === 'value_words'
+  return (maxLength ?? 0) > LONG && !ONE_LINE.has(String(name)) && !isValue ? 'lines' : 'line'
 }
 
 /** How a value is filled in whose shape the package itself describes. */
@@ -173,6 +175,11 @@ class Form {
       if (!place) {
         // A condition in a cell of a decision table
         if (part === 'rules' && field.name === 'expr') field.takes = { form: 'expression', into: null }
+        // A condition over the rows of a table, or a formula
+        else if (field.input.kind === 'text' && columnsAt(filled, field.path)) {
+          field.takes = { form: 'expression', into: null }
+          field.input.form = 'expression'
+        }
         continue
       }
       field.takes = { form: place.form, into: dataFor(place, field.path) }

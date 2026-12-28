@@ -11,7 +11,7 @@
 import { z } from 'zod'
 import { BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
-import { CONTENT_GAPS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '../contracts/content.ts'
+import { CONTENT_GAPS, CONTENT_HARMS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES, HARM_LEVELS, HARM_RULES } from '../contracts/content.ts'
 
 const personalFields = new WeakSet<z.ZodType>()
 
@@ -59,6 +59,7 @@ const program = z.string().max(300_000)
 const printed = z.string().max(70_000_000)
 const codeFiles = z.array(z.strictObject({ name, bytes: count, digest: name })).max(10_000)
 const milliseconds = z.number().min(0)
+const modelCalled = { step: name, role: name, model: model.nullable(), usage: usage.nullable(), costUsd: decimal.nullable(), failure: name.nullable() }
 const decision = z.strictObject({
   person: name,
   answer: z.enum(['yes', 'no']),
@@ -102,6 +103,8 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       lookedBy: name.nullable(),
     }),
   },
+  'file.read': { 1: z.strictObject({ type: z.literal('file.read'), v: v1, file: name, pages: count, words: count, unsure: count, unread: count }) },
+  'file.corrected': { 1: z.strictObject({ type: z.literal('file.corrected'), v: v1, file: name, page: count, word: count, was: personal(words), now: personal(words) }) },
   'step.started': { 1: z.strictObject({ type: z.literal('step.started'), v: v1, step: name, kind: name }) },
   'step.finished': {
     1: z.strictObject({
@@ -150,7 +153,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       does: z.enum(['recall', 'remember']),
       memory: name.nullable(),
       entries: z.array(name).max(1_000),
-      refused: z.enum(['known', 'not_there', 'full', 'hidden', 'marked', 'of_a_person', 'changed']).nullable(),
+      refused: z.enum(['known', 'not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person', 'changed']).nullable(),
       input: personal(jsonObject),
       output: personal(jsonObject),
     }),
@@ -199,15 +202,12 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
   },
   'model.called': {
-    1: z.strictObject({
+    1: z.strictObject({ type: z.literal('model.called'), v: v1, ...modelCalled }),
+    2: z.strictObject({
       type: z.literal('model.called'),
-      v: v1,
-      step: name,
-      role: name,
-      model: model.nullable(),
-      usage: usage.nullable(),
-      costUsd: decimal.nullable(),
-      failure: name.nullable(),
+      v: z.literal(2),
+      ...modelCalled,
+      passedOver: z.array(z.strictObject({ connection: name, model: name, reason: name, since: time.nullable() })).min(1).max(10),
     }),
   },
   'action.asked': {
@@ -431,6 +431,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       place: z.enum(CONTENT_PLACES),
       verdict: z.enum(['pass', 'ask', 'refuse']),
       found: z.array(z.strictObject({ kind: z.enum(CONTENT_KINDS), by: name.optional(), rule: z.enum(CONTENT_RULES), count, paths: places })).max(100),
+      harms: z.array(z.strictObject({ harm: z.enum(CONTENT_HARMS), level: z.enum(HARM_LEVELS), rule: z.enum(HARM_RULES), count, paths: places })).max(CONTENT_HARMS.length).optional(),
       marks: z.array(z.strictObject({ kind: z.enum(CONTENT_MARKS), count, paths: places, by: name.optional() })).max(1_000),
       gaps: z.array(z.strictObject({ kind: z.enum(CONTENT_GAPS), count, paths: places, by: name.optional() })).max(1_000),
       raisesApproval: z.boolean(),

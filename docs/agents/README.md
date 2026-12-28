@@ -15,7 +15,7 @@ Nobody has to begin with an empty page: Studio's [app store](app-store.md) has w
 Before you build one, look whether your company has it already: [all agents](agents-list.md) of every project stand in one list.
 What holds for the whole company, such as how it writes to customers, is written once: [shared texts](shared-texts.md). A project can be for
 only some people and groups: [members of a project](project-members.md). During an audit it can be [locked](project-locks.md).
-A build server or a script can do the same with a token: [Studio for programs](studio-for-programs.md).
+A build server or a script can do the same with a token: [Studio for programs](studio-for-programs.md) and [from a build server](build-server.md).
 
 ## Your page
 
@@ -81,6 +81,6 @@ What is not there yet, although you may look for it:
 
 ## For those who set it up
 
-[Install the Runtime](install.md), [how large it has to be](sizing.md), [settings](runtime.md), [settings that administrators change in the Console](area-settings.md), [what can go wrong and what holds it back](security.md), [hide names, addresses and the numbers of a person from a model](personal-data.md), [bring it back from a backup](restore.md), [change its keys and passwords](change-secrets.md), [connect it with Studio](connect-studio.md), [let people talk with agents in their chat program](channels.md), [let customers and auditors answer without an account](outside-answers.md), [let runs begin with files, and look for viruses in them](files.md), [let programs run in sealed boxes](sealed-box.md), [let agents search by meaning](search.md). To try everything on one machine: [the local stack](local-stack.md), with [made-up chat, mail, calendar and file services](made-up-apps.md). For whoever builds a new part: [what was decided, how it is switched on, and which files have to change](new-parts.md).
+[Install the Runtime](install.md), [how large it has to be](sizing.md), [settings](runtime.md), [settings that administrators change in the Console](area-settings.md), [budgets for a day, a week and a month](budgets.md), [what can go wrong and what holds it back](security.md), [hide names, addresses and the numbers of a person from a model](personal-data.md), [look for hate, threats, sexual content and self-harm](harmful-content.md), [bring it back from a backup](restore.md), [change its keys and passwords](change-secrets.md), [connect it with Studio](connect-studio.md), [let people talk with agents in their chat program](channels.md), [let customers and auditors answer without an account](outside-answers.md), [let runs begin with files, and look for viruses in them](files.md), [let programs run in sealed boxes](sealed-box.md), [let agents search by meaning](search.md). To try everything on one machine: [the local stack](local-stack.md), with [made-up chat, mail, calendar and file services](made-up-apps.md). For whoever builds a new part: [what was decided, how it is switched on, and which files have to change](new-parts.md).
 
 For whoever adds an outside system: [how it comes into the catalogue of ready connections](ready-connections.md).

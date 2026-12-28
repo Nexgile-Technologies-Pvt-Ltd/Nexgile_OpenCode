@@ -12,6 +12,8 @@
  *
  * RVW-2, behind `useNewScreens()`: the open findings (threads with a kind) stand above as cards (`FindingCards.tsx`), and Open below lists
  * the comments without a kind. Resolved, Mine and Mentions me hold both. RVW-4: between them stands what the last press on an offered change did.
+ * RVW-5: below the cards is the way into the questions, one for each finding (`walk/`), which stand in the place of all this while the person goes
+ * through them.
  */
 import { serverNow } from '../../server-clock'
 import { LoadingStatus } from '../../shell/LoadingState'
@@ -54,6 +56,10 @@ import { MembersOnlyBadge, ThreadView, type ThreadViewProps } from './ThreadView
 import { commentRead } from './read-event'
 import { useFindings, usePlaceAt } from './useFindings'
 import { useOffers } from './useOffers'
+import { isUnderWay, leftToAsk } from './walk/model'
+import { useWalk } from './walk/useWalk'
+import { WalkPanel } from './walk/WalkPanel'
+import { WalkStart, type WalkStartProps } from './walk/WalkStart'
 
 /** A body as one line of plain text (mentions as names, no Markdown), for the list. */
 export function plainSnippet(body: string, max = 140): string {
@@ -85,6 +91,8 @@ export interface CommentsPanelViewProps {
   onRetry(): void
   /** RVW-2: the open findings, which then are not among the open comments of the list. Absent where the kinds are not shown. */
   findings?: FindingCardsProps | undefined
+  /** RVW-5: the way into the questions, below the findings. */
+  walk?: WalkStartProps | undefined
   /** PGE-3: where the open comment, or the new one, stands: beside its line, or here. */
   place?: ((now: ReactNode) => ReactNode) | undefined
   /** SGN-3.3: opens the dialog that brings comments back from a Word file; absent where that is not offered. */
@@ -156,6 +164,7 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
       {findings && now}
       {findings?.offers && <OffersSaid offers={findings.offers} />}
       {findings && props.status === 'ready' && <FindingCards {...findings} />}
+      {findings && props.status === 'ready' && props.walk && <WalkStart {...props.walk} isInList />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="spec-comments-heading" className="text-label-lg font-semibold">
           {t('specs.comments.panel.heading', { count: props.counts.open })}
@@ -271,6 +280,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const found = useFindings(store)
   const placeAt = usePlaceAt(ctx, hasKinds && found.all > 0)
   const offers = useOffers(client, ctx, store)
+  const walk = useWalk(client, ctx, store, hasKinds && found.all > 0)
   // the open findings have their cards above
   const isListed = useCallback((x: SpecCommentThread, f: CommentFilter) => inFilter(x, f, userId) && !(hasKinds && f === 'open' && isOpenFinding(x)), [hasKinds, userId])
   const counts = useMemo(() => Object.fromEntries(COMMENT_FILTERS.map((f) => [f, threads.filter((x) => isListed(x, f)).length])) as Record<CommentFilter, number>, [threads, isListed])
@@ -473,7 +483,14 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     store.select(id)
     void showThreadText(ctx.editor, store, id)
   }
+  /** From the list, which may be long: the open comment stands above it, or beside its line. */
+  const openFromList = (id: string) => {
+    open(id)
+    if (hasKinds) focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] h3`))
+  }
   const existing = error?.existing
+  // RVW-5: the questions stand in the place of everything else, as long as the person goes through them
+  if (hasKinds && walk?.state.isOpen && offers) return <WalkPanel ctx={ctx} client={client} comments={store} walk={walk} offers={offers} people={readers} placeAt={placeAt} plain={plainSnippet} />
   const view = (
     <CommentsPanelView
       status={store.loaded() ? 'ready' : store.failed() ? 'error' : 'loading'}
@@ -517,7 +534,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           : null
       }
       onFilter={setFilter}
-      onOpen={open}
+      onOpen={openFromList}
       findings={
         hasKinds
           ? {
@@ -535,12 +552,23 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
               // a document that is shared with the person has no page of a project around it, which the sheet stands in
               hasSheet: !ctx.shared && !ctx.guest,
               onView: (change) => ('kind' in change ? showKind(ctx, store, change.kind ?? null, positions) : store.setView(change)),
-              onOpen: open,
+              onOpen: openFromList,
               onReply: (id) => {
                 open(id)
                 focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] textarea`))
               },
               onNotAProblem: dismiss,
+            }
+          : undefined
+      }
+      walk={
+        walk
+          ? {
+              left: leftToAsk(walk.state.walk, userId),
+              isUnderWay: isUnderWay(walk.state.walk),
+              isBusy: walk.state.busy !== null,
+              problem: walk.state.said?.kind === 'failed' ? walk.state.said.reason : null,
+              onStart: () => void walk.store.start(),
             }
           : undefined
       }

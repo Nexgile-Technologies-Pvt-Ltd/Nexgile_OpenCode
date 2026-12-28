@@ -660,6 +660,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
+  'specs.work_item.start_asked': workItemStartAskedEmail,
   'specs.work_item.raised': workItemRaisedEmail,
   'specs.test_case.assigned': (data, ctx) => testCaseEmail('assigned', data, ctx),
   'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
@@ -713,6 +714,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
   'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
+  'studio.note.named': (data, ctx) => studioNoteEmail(data, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx, data.kind === 'declined' ? data.connectionName : undefined),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -1008,6 +1010,19 @@ function themeAnswerAskedEmail(data: NotificationPayload<'specs.theme_answer.ask
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.theme_answer.asked.body`, params }],
+    action: { label: { key: `${P}.specs.work_item.action` }, href: `${workItemPath(ctx, data)}?runInCloud=1` },
+    reason: reason(ctx),
+  }
+}
+
+/** DFT-4: somebody who may not start Cowork asks somebody who may. The link opens the item with what a run costs. */
+function workItemStartAskedEmail(data: NotificationPayload<'specs.work_item.start_asked'>, ctx: RenderContext): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.work_item.someone`)), itemKey: data.itemKey }
+  const subject: Msg = { key: `${P}.specs.work_item.start_asked.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.work_item.start_asked.body`, params }],
     action: { label: { key: `${P}.specs.work_item.action` }, href: `${workItemPath(ctx, data)}?runInCloud=1` },
     reason: reason(ctx),
   }
@@ -1328,6 +1343,19 @@ function studioLetInEmail(data: NotificationPayload<'studio.access.let_in'>, ctx
     heading: subject,
     paragraphs: [{ key: `${P}.studio.access.let_in.${data.may}`, params }, { key: `${P}.studio.access.let_in.body`, params }],
     action: { label: { key: `${P}.studio.access.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/members` },
+    reason: reason(ctx),
+  }
+}
+
+/** FLW-8: that a note on a picture names the recipient. Its words are read beside the picture. */
+function studioNoteEmail(data: NotificationPayload<'studio.note.named'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.note.subject`, params } : { key: `${P}.studio.note.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.note.body` }],
+    action: { label: { key: `${P}.studio.note.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}?note=${enc(data.noteId)}` },
     reason: reason(ctx),
   }
 }

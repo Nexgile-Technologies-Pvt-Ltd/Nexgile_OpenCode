@@ -24,8 +24,8 @@ One row per store. A new data store needs a row here (OPS-05's review checklist)
 | Store | Holds | Backed up by |
 |---|---|---|
 | PostgreSQL (D7) | accounts, organisations, members, workspaces, tasks index, specs documents and co-editing updates (SPC-02 stores its updates here unless its ADR says otherwise), work items, audit log, flags | PITR, daily dump, copies |
-| Bucket `objects` (PLT-17) | lasting files: knowledge files (SAG-02), attachments (SPC-17, SAG-05), skill bundles (SAG-03) | versioning, replication |
-| Bucket `exports` (PLT-17) | data exports (OPS-07, 7-day life) and large-file transfers (WEB-14, 1-day life) | none (recreated on request) |
+| Bucket `objects` (PLT-17) | lasting files: knowledge files (SAG-02), attachments (SPC-17, SAG-05), skill bundles (SAG-03), the rows of test data (OLD-8) | versioning, replication |
+| Bucket `exports` (PLT-17) | data exports (OPS-07, 7-day life) and large-file transfers (WEB-14, 1-day life), files that test data is made from (OLD-8, 1-day life) | none (recreated on request; what was uploaded for test data must be gone after a day) |
 | Buckets `web-static` and `web-frames` | built web app and frames site | none (rebuilt from the release manifest, OPS-03) |
 | Workspace volumes (OPS-11) | config folder, sessions, threads, repository checkout | snapshots, copies |
 | Secrets manager and key management (PLT-09, OPS-02) | GitHub App private key, OIDC client secret, data keys | deletion protection, recovery procedure |

@@ -1,0 +1,73 @@
+id: price-order
+title: Price an order
+time_zone: Europe/Berlin
+case: { key: "${input.orderId}" }
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-shop, kind: api }
+deadline: 1h
+input:
+  type: object
+  properties:
+    orderId: { type: string, minLength: 1, maxLength: 40 }
+  required: [orderId]
+steps:
+  - id: order
+    title: Read the order
+    kind: read
+    read: get-order
+    after: []
+    with: { orderId: "${input.orderId}" }
+
+  - id: prices
+    title: Read the price book
+    kind: read
+    read: list-prices
+    after: []
+
+  - id: together
+    title: Put lines and prices together
+    kind: data
+    after: [order, prices]
+    results:
+      # Every line of the order, with its price when the price book has one.
+      all: 'merge(${steps.order.output.lines}, ${steps.prices.output}, "part = number", "left")'
+      marked:
+        each: ${steps.together.output.all}
+        fields: { has_price: "not is_missing(${item.price})" }
+        only: true
+      without_price: 'len(where(${steps.together.output.marked}, "has_price", "==", false))'
+      lines:
+        each: 'where(${steps.together.output.all}, "price")'
+        fields:
+          total: ${item.quantity} * ${item.price}
+          delivery: format_date(${item.delivery}, "dd.MM.yyyy HH:mm", "Europe/Berlin")
+      plants: 'group_sum(${steps.together.output.lines}, "plant, currency", "quantity, total")'
+      remarks:
+        value: parse_json(${steps.order.output.remarks})
+        schema:
+          type: object
+          properties:
+            gift: { type: boolean }
+            discount: { type: string, format: decimal }
+          required: [gift]
+    on_failure: stop
+
+  - id: supplier-list
+    title: Write the list for the supplier
+    description: The supplier opens it in a German table program, so numbers have a comma and columns a semicolon.
+    kind: data
+    when: len(${steps.together.output.lines}) > 0
+    results:
+      table: 'to_csv(${steps.together.output.lines}, "part = Part number, quantity = Pieces, total = Amount, currency = Currency, delivery = Delivery", ";", "de")'
+
+  - id: done
+    title: Done
+    kind: end
+    result: priced
+output:
+  lines: ${steps.together.output.lines}
+  plants: ${steps.together.output.plants}
+  without_price: ${steps.together.output.without_price}
+  table: ${steps.supplier-list.output.table}
+  gift: ${steps.together.output.remarks.gift}

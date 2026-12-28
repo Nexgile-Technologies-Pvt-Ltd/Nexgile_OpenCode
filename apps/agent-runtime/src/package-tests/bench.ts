@@ -9,13 +9,14 @@ import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
 import { settingsAt } from '@nexgile/agent-runtime/connectors'
 import { type Bench, CannotTest, type GivenFiles, type Judge, type JudgingPrices, modelJudge, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
-import { pricesFor } from '@nexgile/agent-runtime/models'
+import { pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
 import { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, TestDocumentsSchema } from '@nexgile/agent-spec/schema'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
+import { hasFeature } from '../features.ts'
 import { startProgram, type PartsBase, type Program, type ProgramOptions } from '../program.ts'
 import type { Part } from '../parts.ts'
 import { releasesPart } from '../releases-part.ts'
@@ -187,7 +188,8 @@ export class ProgramBench implements Bench {
   /** The models that worked, as a test report names them. */
   models(roles: readonly string[]): ReturnType<ReleaseBench['models']> {
     const chosen = this.settings.models.areas[this.area.id] ?? {}
-    return Object.fromEntries(roles.flatMap((role) => (Object.hasOwn(chosen, role) ? [[role, { name: chosen[role]!.model, version: this.versions.get(role) ?? null }]] : [])))
+    const hasValues = hasFeature(this.settings, this.area.id, 'models')
+    return Object.fromEntries(roles.flatMap((role) => (Object.hasOwn(chosen, role) ? [[role, { name: chosen[role]!.model, version: this.versions.get(role) ?? null, ...(hasValues && { values: reportValuesOf(chosen[role]!) }) }]] : [])))
   }
 
   /** What a model that judges costs here. */

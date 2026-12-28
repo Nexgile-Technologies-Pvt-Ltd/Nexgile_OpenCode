@@ -30,6 +30,9 @@ export function clockLine(t: TFunction, behindMs: number | null): string | null 
 /** The kinds that the Runtime has, in the same words as in its Console. A newer one may have others: they are shown with their code. */
 const TROUBLES: Readonly<Record<string, string>> = {
   'area.recovering': 'studio.runtimes.trouble.area.recovering',
+  'budget.near': 'studio.runtimes.trouble.budget.near',
+  'budget.used_up': 'studio.runtimes.trouble.budget.used_up',
+  'connection.account': 'studio.runtimes.trouble.connection.account',
   'connection.refused': 'studio.runtimes.trouble.connection.refused',
   'event.refused': 'studio.runtimes.trouble.event.refused',
   'files.scanner_away': 'studio.runtimes.trouble.files.scanner_away',
@@ -48,7 +51,9 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'model.model_gone': 'studio.runtimes.trouble.model.model_gone',
   'model.no_price': 'studio.runtimes.trouble.model.no_price',
   'model.not_allowed': 'studio.runtimes.trouble.model.not_allowed',
+  'model.not_for_agent': 'studio.runtimes.trouble.model.not_for_agent',
   'model.not_set_up': 'studio.runtimes.trouble.model.not_set_up',
+  'model.not_tested': 'studio.runtimes.trouble.model.not_tested',
   'pages.nobody': 'studio.runtimes.trouble.pages.nobody',
   'record.not_kept': 'studio.runtimes.trouble.record.not_kept',
   'record.wrong': 'studio.runtimes.trouble.record.wrong',
@@ -65,6 +70,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'search.no_pgvector': 'studio.runtimes.trouble.search.no_pgvector',
   'secret.line_break': 'studio.runtimes.trouble.secret.line_break',
   'secret.unreadable': 'studio.runtimes.trouble.secret.unreadable',
+  'start.not_asked': 'studio.runtimes.trouble.start.not_asked',
   'start.refused': 'studio.runtimes.trouble.start.refused',
   'studio.clock': 'studio.runtimes.trouble.studio.clock',
   'studio.refused': 'studio.runtimes.trouble.studio.refused',

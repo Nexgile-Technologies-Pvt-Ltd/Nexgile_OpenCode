@@ -190,6 +190,18 @@ function Texts({ record }: { record: Suggestion }) {
   )
 }
 
+/** RVW-5: the question of a review that it answers, the answer that somebody took, and what spoke for it. */
+function Answered({ record: { sourceRef } }: { record: Pick<Suggestion, 'sourceRef'> }) {
+  const { t } = useTranslation()
+  const { answerTo: question, answer, because } = sourceRef
+  if (!question) return null
+  return (
+    <p className="break-words text-label-sm text-foreground/80" data-suggestion-answer="">
+      <span className="font-medium">{question}</span> {answer ? t(because ? 'specs.suggestions.panel.answerBecause' : 'specs.suggestions.panel.answer', { answer, because }) : t('specs.suggestions.panel.answerOwn')}
+    </p>
+  )
+}
+
 function When({ at, now }: { at: string; now: number }) {
   const { i18n } = useTranslation()
   return (
@@ -239,6 +251,7 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
           )}
         </p>
       )}
+      <Answered record={record} />
       <SuggestionBasis basis={basisOf(record.id, props.proposed ?? [])} pathname={props.pathname ?? ''} />
       {record.answersThreadId && (
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-label-sm text-foreground/80" data-suggestion-answers={record.answersThreadId}>
@@ -297,6 +310,7 @@ function DecidedItem({ record, now, chatHref, isAsked = false }: { record: Sugge
         <Badge record={record} chatHref={chatHref ?? null} />
       </div>
       <Texts record={record} />
+      <Answered record={record} />
       <p className="flex flex-wrap items-baseline gap-x-1.5 text-label-sm text-foreground/80">
         <span data-suggestion-decision="">{decidedWords(record, t)}</span>
         <When at={record.decidedAt ?? record.updatedAt} now={now} />
@@ -568,7 +582,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const me = session?.user.id ?? null
   const { project } = useAgentDrawer()
   const askPage = project && project.projectId === ctx.projectId && !ctx.shared ? askPath(project.orgSlug, project.projectKey) : null
-  const answersOn = useFlag('specs.suggestion_answers', ctx.orgId)
+  const answersOn = useFlag('specs.suggestion_answers', ctx.guest ? null : ctx.orgId)
   const { proposed } = useSourcesSnapshot(sourcesStoreFor(client, ctx.orgId, ctx.documentId))
   const pathname = useShellPath()
   const right = useDecideRight(client, ctx)

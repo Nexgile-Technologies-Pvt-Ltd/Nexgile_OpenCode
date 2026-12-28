@@ -26,7 +26,7 @@ test('the examples in it are whole, with their references', () => {
 test('no section of the format is left out, but those that are not for a model', () => {
   const all = FORMAT_PARTS.map(formatHelp).join('\n')
   const page = readFileSync(join(root, 'docs/agents/package-format.md'), 'utf8')
-  const headings = page.replaceAll(/```[\s\S]*?```/g, '').match(/^###? .+$/gm)!
+  const headings = page.replaceAll(/^```[\s\S]*?^```/gm, '').match(/^###? .+$/gm)!
   expect(headings.filter((heading) => !all.includes(`${heading}\n`))).toEqual(['## Your first package', '## Notes', '## From a package to a release', '## Editors', '## For the developers of this repository: changing the format'])
 })
 
@@ -34,6 +34,6 @@ test('the image of the service has the pages', () => {
   const dockerfile = readFileSync(join(root, 'infra/Dockerfile.api'), 'utf8')
   const ignored = readFileSync(join(root, '.dockerignore'), 'utf8').split('\n')
   const copied = /^COPY ((?:docs\/agents\/\S+\.md )+)docs\/agents\/$/m.exec(dockerfile)![1]!.trim().split(' ')
-  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md'])
+  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md'])
   for (const page of copied) expect(ignored.indexOf(`!/${page}`)).toBeGreaterThan(ignored.indexOf('/docs/'))
 })

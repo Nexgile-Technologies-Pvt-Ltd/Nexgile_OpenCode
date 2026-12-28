@@ -115,16 +115,19 @@ const EACH_KIND: readonly (readonly [kind: StepKind, step: string, words: string
   ['each', 'every', 'max: 10', 'max: 12', 'at most 12'],
   ['repeat', 'again', 'max: 2\n', 'max: 3\n', 'at most 3 times'],
   ['wait', 'rest', 'for: 1h', 'for: 3h', '3 hours'],
+  ['data', 'reshape', 'base64_encode', 'url_encode', 'texts for addresses'],
   ['code', 'compute', 'function: sum', 'function: add', 'add in own'],
   ['workflow', 'more', 'title: More', 'title: More of it', 'More of it'],
   ['end', 'over', 'result: closed', 'result: shut', 'Result: shut'],
 ]
+/** Kinds that are younger than the example, whose digest stays as it is. They stand before its last step. */
+const YOUNGER = '  - { id: reshape, title: Reshape, kind: data, after: [compute], results: { number: "base64_encode(${input.orderId})" } }\n'
 
 test('each kind of step: what is written in the text is in the picture, and what the picture changes is in the text', async ({ page, org }) => {
   test.setTimeout(150_000)
   expect(EACH_KIND.map(([kind]) => kind)).toEqual([...STEP_KINDS])
   const EVERYTHING = 'workflows/everything.yaml'
-  const files = example('everything')
+  const files = example('everything').map((file) => (file.path === EVERYTHING ? { ...file, content: file.content.replace('  - { id: over,', `${YOUNGER}  - { id: over,`) } : file))
   const before = files.find(({ path }) => path === EVERYTHING)!.content
   const project = await makeProject(page.request, org, 'Everything', files)
   await page.goto(codePath(org, project, EVERYTHING))

@@ -1,0 +1,7 @@
+# What three tables mean, and two numbers that the whole company works out in one way.
+format: nexgile.agents/v1
+name: sales
+version: "1.0.0"
+title: Questions about sales
+description: Which tables agents may be asked about, what their columns mean, and which rows each role sees.
+owner: role:sales-head

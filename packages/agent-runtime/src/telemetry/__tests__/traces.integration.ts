@@ -71,6 +71,8 @@ const finished = (step: string, result: 'done' | 'failed' | 'skipped' = 'done', 
 const begins: RunEvent = { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'person', id: 'person-1' }, input: { customer: 'Ada Example' } }
 const ends = (result: 'done' | 'failed' = 'done'): RunEvent => ({ type: 'run.finished', v: 1, result, output: null, problem: result === 'done' ? null : { code: 'step_failed', message: 'Ada Example' }, costUsd: '0.0125' })
 const called: RunEvent = { type: 'model.called', v: 1, step: 'read', role: 'reasoning', model: { connection: 'models', model: 'model-a', version: 'model-a-2026' }, usage: { input: 100, output: 20, cacheRead: 900, cacheWrite: 50, estimated: false }, costUsd: '0.0042', failure: null }
+/** The first two models of the list are away, and a package can call a model as it likes. */
+const second = { ...called, v: 2, passedOver: [{ connection: 'house', model: 'model-b', reason: 'away', since: '2027-01-04T08:00:00.000Z' }, { connection: 'models', model: 'of Ada Example', reason: 'limit', since: null }] } as RunEvent
 const asked = (requestKey: string, step: string, id: string, kind: 'read' | 'action' = 'action'): RunEvent => ({ type: 'action.asked', v: 1, requestKey, step, tool: { kind, id }, agentId: null, forPerson: null, input: { customer: 'Ada Example' }, undoes: null })
 const done = (requestKey: string): RunEvent => ({ type: 'action.done', v: 1, requestKey, receipt: 'R-1', output: { to: 'Ada Example' }, allowedBy: ['small'], saw: null })
 const unknown = (requestKey: string): RunEvent => ({ type: 'action.unknown', v: 1, requestKey, attemptId: 'a', problem: { code: 'timeout', message: 'x' } })
@@ -82,7 +84,7 @@ async function tenDays(): Promise<void> {
   await then(4 * SECOND, called)
   await then(SECOND, asked('read/look/1', 'read', 'get-invoice', 'read'))
   await then(2 * SECOND, done('read/look/1'))
-  await then(3 * SECOND, called)
+  await then(3 * SECOND, second)
   await then(SECOND, finished('read'))
   await then(SECOND, started('book', 'action'))
   await then(SECOND, asked('book', 'book', 'book-refund'))
@@ -126,6 +128,7 @@ describe('the trace of a case', () => {
       'gen_ai.operation.name': 'chat', 'gen_ai.provider.name': 'models', 'gen_ai.request.model': 'model-a', 'gen_ai.response.model': 'model-a-2026',
       'gen_ai.usage.input_tokens': '1050', 'gen_ai.usage.output_tokens': '20', 'gen_ai.usage.cache_read.input_tokens': '900', 'gen_ai.usage.cache_creation.input_tokens': '50',
     })
+    expect(all.filter((span) => span.name === 'chat model-a').map((span) => said_(span)['nexgile.model.passed_over'])).toEqual([undefined, 'house/model-b:away models/_OTHER:limit'])
     expect(said_(all.find((span) => span.name === 'execute_tool book-refund')!)).toMatchObject({ 'nexgile.waited': String((9 * DAY) / SECOND) })
     expect(said_(all.find((span) => span.name === 'approval')!)).toMatchObject({ 'nexgile.result': 'given', 'nexgile.role': 'finance-lead' })
     expect(said_(all.at(-1)!)).toMatchObject({ 'nexgile.result': 'done', 'nexgile.run.started_by': 'person', 'nexgile.cost.usd': 0.0125, 'nexgile.release': run.releaseDigest })

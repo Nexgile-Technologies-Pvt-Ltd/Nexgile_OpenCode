@@ -243,6 +243,32 @@ export function threadHasRunSteps(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.get(sessionId)?.step !== undefined;
 }
 
+/** Whether the session runs a thread whose change can be tried out in the running application (CWK-4: it is offered `try_it_out`). */
+export function threadTriesOut(sessionId: string | undefined): boolean {
+  return !!sessionId && threadReportCallbacks.get(sessionId)?.tryOut !== undefined;
+}
+
+// CWK-4: the sessions that try a thread's change out, and where their results go. Kept apart from the per-agent callbacks for the
+// same reason as the threads' above: the tool list reads it before the first turn.
+const tryOutCallbacks = new Map<string, import('@nexgile/session-tools-core').TryOutToolCallbacks>();
+
+/** Mark (or, with undefined, unmark) a session as the one that tries a change out. */
+export function setTryOutCallbacks(sessionId: string, callbacks: import('@nexgile/session-tools-core').TryOutToolCallbacks | undefined): void {
+  if (callbacks) tryOutCallbacks.set(sessionId, callbacks);
+  else tryOutCallbacks.delete(sessionId);
+}
+
+/** Where the results of a session that tries a change out go; undefined for any other session. */
+export function getTryOutCallbacks(sessionId: string): import('@nexgile/session-tools-core').TryOutToolCallbacks | undefined {
+  return tryOutCallbacks.get(sessionId);
+}
+
+/** What the session tries a change out with: `commands` for what has no pages; undefined for any other session. */
+export function sessionTriesOut(sessionId: string | undefined): 'pages' | 'commands' | undefined {
+  const callbacks = sessionId ? tryOutCallbacks.get(sessionId) : undefined;
+  return callbacks && (callbacks.command ? 'commands' : 'pages');
+}
+
 // GRN-2: sessions whose turns nobody watches mid-turn besides threads (Ask the agent's chat turns, which ask the
 // person with the Specs tool `ask_questions` and end): the app's own question tools are not offered to them, or a call
 // would wait for nobody and name-clash with the Specs tool.

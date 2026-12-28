@@ -1,0 +1,308 @@
+/**
+ * KNW-1: a knowledge file in the middle of its project's page: its name with one line of facts, what stands in its way and what to do
+ * about it, and then what it says: its text, its pages, or the recording with what was said. A note is written here. What else is known
+ * of the file stands under **About this file** in the tab Connections, with everything that people say of it, and its versions in History.
+ */
+import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
+import { useTranslation } from 'react-i18next'
+import { CircleHelp, Download, ExternalLink, FolderInput, ImageIcon, Pencil, RotateCw, Scale, TextCursorInput, Trash2 } from 'lucide-react'
+import type { KnowledgeFileDetail, KnowledgeFolder } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
+import { LoadingStatus } from '../../shell/LoadingState'
+import { useFlag } from '../../shell/flags'
+import { SecondaryButton } from '../../pages/page-parts'
+import { EmptyWays } from '../components/EmptyWays'
+import { PageBar, type PageBarAction, type PageBarGroup, type PageBarProps } from '../components/PageBar'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { InDocumentMenu, type DocumentMenuEntry } from '../editor/document-menu'
+import { InFrame, useDocumentFrame } from '../editor/DocumentFrame'
+import { useOpenAtText } from '../editor/open-at-text'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { knowledgePath, type KnowledgePlace } from '../paths'
+import { specsProblem } from '../specs-errors'
+import { AttachedFiles } from './AttachedFiles'
+import { changedAt, fileFact, fileState, kindWords } from './file-facts'
+import { FileLanguage } from './FileLanguage'
+import { recordingPath } from './FileRecording'
+import { FileReadersLine } from './FileReaders'
+import { DescriptionForm, FileSaid, FileTrouble, FileVersions, RecordingOf, type FileRowProps } from './FileRow'
+import { FileSource } from './FileSource'
+import { folderPath } from './folders-model'
+import { FileContent } from './KnowledgeFilePage'
+import { KnowledgePreview, previewOffered, type KnowledgePreviewClient } from './KnowledgePreview'
+import { canRetry, isImageFile, knowledgeDownloadPath, knowledgeProblem, originalHref, stillWorking } from './model'
+import { canRename } from './name-model'
+import { hasSpeakers } from './recordings-model'
+import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
+import type { FileActionProps } from './useFileActions'
+import { useKnowledgeNote } from './use-knowledge-note'
+import type { OpenFile } from './use-open-file'
+import { useKnowledgeText } from './use-knowledge-text'
+
+// the editor and everything around it: most of what is here is read and not written
+const NoteEditor = lazy(() => import('./NoteEditor'))
+
+/** What the page asks for in a window of its own. */
+export interface FileAsks {
+  onRename(): void
+  onMove(): void
+  onDelete(): void
+}
+
+export interface KnowledgeFileViewProps extends FileAsks {
+  orgSlug: string
+  projectKey: string
+  client: SpecsClient & KnowledgePreviewClient
+  detail: KnowledgeFileDetail
+  /** What can be done to it. */
+  actions: FileActionProps
+  /** The version and the passage that the address names. */
+  place: KnowledgePlace
+  folders: readonly KnowledgeFolder[]
+  connections: PageBarAction | null
+  /** The heading of what is open gets the focus (`use-middle-heading.ts`). */
+  headingRef: Ref<HTMLHeadingElement>
+}
+
+/** Follows an address as a press on a link does; `isOutside`: in a new tab, which learns nothing of this page. */
+function follow(href: string, isOutside = false): void {
+  const link = document.createElement('a')
+  link.href = href
+  if (isOutside) {
+    link.target = '_blank'
+    link.rel = 'noopener noreferrer nofollow'
+    link.referrerPolicy = 'no-referrer'
+  }
+  link.click()
+}
+
+interface FileBar extends Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actions'> {
+  menu: PageBarGroup[]
+}
+
+/** The way to the file itself, and the menu of everything that can be done with it. */
+function useFileBar({ detail, actions, connections, onRename, onMove, onDelete }: KnowledgeFileViewProps): FileBar {
+  const { t } = useTranslation()
+  const frame = useDocumentFrame()
+  const { file, versions } = detail
+  const { orgId, canManage, locale } = actions
+  const canDownload = versions.find((v) => v.version === file.currentVersion)?.downloadable === true
+  const original = originalHref(file.atSource?.url ?? null)
+  const itself: PageBarAction | null = original
+    ? { id: 'original', label: t('specs.knowledge.page.openOriginal'), icon: ExternalLink, onSelect: () => follow(original, true), data: { 'data-knowledge-at-source': '' } }
+    : canDownload && file.kind === 'file'
+      ? { id: 'download', label: t('specs.knowledge.versions.download'), icon: Download, onSelect: () => follow(knowledgeDownloadPath(orgId, file.id, file.currentVersion)), data: { 'data-knowledge-file-download': '' } }
+      : null
+  const busy = actions.busy
+  const menu: PageBarGroup[] = [
+    {
+      id: 'see',
+      entries: [
+        file.pictures > 0 && actions.onPictures && { id: 'pictures', label: t('specs.knowledge.pictures.open', { count: file.pictures }), icon: ImageIcon, onSelect: () => actions.onPictures?.() },
+        { id: 'about', label: t('specs.knowledge.page.about'), icon: CircleHelp, onSelect: () => frame?.reveal('connections') },
+      ],
+    },
+    {
+      id: 'change',
+      entries: canManage
+        ? [
+            canRetry(file) && { id: 'retry', label: t('specs.knowledge.page.retry'), icon: RotateCw, busy, onSelect: actions.onRetry, data: { 'data-knowledge-retry': '' } },
+            canRename(file) && { id: 'rename', label: t('specs.knowledge.rename.open'), icon: Pencil, onSelect: onRename },
+            file.source === null || file.source.kind === 'api' ? { id: 'move', label: t('specs.knowledge.folders.move'), icon: FolderInput, onSelect: onMove } : null,
+            isImageFile(file) && {
+              id: 'describe',
+              label: t(file.description ? 'specs.knowledge.describe.edit' : 'specs.knowledge.page.describe'),
+              icon: TextCursorInput,
+              onSelect: () => {
+                frame?.reveal('connections')
+                actions.onDescribe?.()
+              },
+            },
+          ]
+        : [],
+    },
+    {
+      id: 'remove',
+      entries: canManage
+        ? [
+            { id: 'delete', label: t('specs.knowledge.delete'), icon: Trash2, danger: true, onSelect: onDelete },
+            actions.onEraseAsk && { id: 'erase', label: t('specs.knowledge.removal.legal.open'), icon: Scale, danger: true, onSelect: () => actions.onEraseAsk?.() },
+          ]
+        : [],
+    },
+  ]
+  return { title: file.name, state: fileState(t, file, locale), fact: fileFact(t, file, actions.addedBy, locale), actions: [itself, connections], menu }
+}
+
+const NOTHING = () => undefined
+
+export function KnowledgeFileView(p: KnowledgeFileViewProps) {
+  const { file } = p.detail
+  return file.kind === 'note' && file.documentId !== null ? <NoteView {...p} documentId={file.documentId} /> : <FileView {...p} />
+}
+
+function FileView(p: KnowledgeFileViewProps) {
+  const { t } = useTranslation()
+  const { detail, actions, client, place } = p
+  const { file } = detail
+  const bar = useFileBar(p)
+  const row: FileRowProps = { ...actions, file, expanded: true, versions: detail.versions, onToggleVersions: NOTHING }
+  const { onOpen } = actions
+  // KB-3: a note from before the editor gets its document when somebody opens it, and is written here from then on
+  const isOldNote = file.kind === 'note' && file.status !== 'uploading'
+  const asked = useRef<string | null>(null)
+  useEffect(() => {
+    if (!isOldNote || asked.current === file.id) return
+    asked.current = file.id
+    onOpen?.()
+  }, [isOldNote, file.id, onOpen])
+  const canListen = file.recording?.isKept === true && hasSpeakers(file)
+  return (
+    <>
+      <InFrame part="bar"><PageBar {...bar} headingRef={p.headingRef} /></InFrame>
+      <InFrame part="about"><AboutFile {...p} row={row} /></InFrame>
+      <FileTabs file={file} row={row} />
+      <div className="flex min-w-0 flex-col gap-4 font-sans text-foreground" data-knowledge-file-page={file.id} data-knowledge-file-status={file.status}>
+        <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
+        {stillWorking([file]) && <LoadingStatus data-knowledge-file-reading="">{t(file.status === 'uploading' ? 'specs.knowledge.page.arriving' : 'specs.knowledge.page.reading')}</LoadingStatus>}
+        {canListen && <audio controls preload="metadata" src={recordingPath(actions.orgId, file.id)} aria-label={t('specs.knowledge.page.listen', { name: file.name })} className="w-full" data-knowledge-player="" />}
+        {(file.status === 'ready' || place.version !== null) && (
+          <FileBody key={`${file.id}:${file.currentVersion}:${file.language ?? ''}:${place.version ?? ''}:${place.passage ?? ''}`} detail={detail} place={place} projectKey={p.projectKey} client={client} actions={actions} />
+        )}
+      </div>
+    </>
+  )
+}
+
+function FileBody({ detail, place, projectKey, client, actions }: Pick<KnowledgeFileViewProps, 'detail' | 'place' | 'projectKey' | 'client' | 'actions'>) {
+  const { t } = useTranslation()
+  const { file } = detail
+  const isOn = useFlag(KNOWLEDGE_PASSAGES_FLAG, actions.orgId)
+  const read = useKnowledgeText(client, actions.orgId, file.id, place, detail)
+  const { state } = read
+  const { person, onCorrected, canManage } = actions
+  const look = useMemo(() => ({ canManage, ...(person ? { person } : {}), ...(onCorrected ? { onCorrected } : {}) }), [canManage, person, onCorrected])
+  // while the text cannot be read here, the file is shown as it looks
+  if (!isOn) return previewOffered(file) ? <KnowledgePreview orgId={actions.orgId} client={client} file={file} downloadHref={knowledgeDownloadPath(actions.orgId, file.id, file.currentVersion)} locale={actions.locale} {...look} /> : <p className="text-label-sm text-foreground/70">{t('specs.knowledge.page.noText')}</p>
+  if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.knowledge.file.opening')} />
+  if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void read.reload()} />
+  return <FileContent detail={detail} text={state.text} read={read} projectKey={projectKey} passageId={place.passage ?? null} asked={place.version ?? null} client={client} look={look} />
+}
+
+/** What can be done with a file, in the menu that the editor of a note has: before what the editor has there itself. */
+const IN_DOCUMENT_MENU: Record<string, DocumentMenuEntry['group']> = { see: 'see', change: 'place', remove: 'danger' }
+const noteEntries = (menu: readonly PageBarGroup[]) => menu.flatMap(({ id, entries }) => entries.map((entry) => entry && { ...entry, id: `knowledge-${entry.id}`, group: IN_DOCUMENT_MENU[id]!, order: 0 }))
+
+/** A note in the editor of the documents, which has the bar, the comments and the history. */
+function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
+  const { t } = useTranslation()
+  const { detail, actions, client, documentId } = p
+  const { file } = detail
+  const { note, load } = useKnowledgeNote(client, actions.orgId, documentId)
+  const { menu, ...bar } = useFileBar(p)
+  const row: FileRowProps = { ...actions, file, expanded: true, versions: detail.versions, onToggleVersions: NOTHING }
+  const page = useRef<HTMLDivElement>(null)
+  useOpenAtText(page, note.status === 'ready' ? documentId : null)
+  // the editor brings the bar with it; until it is here the file has its own
+  const ownBar = <InFrame part="bar"><PageBar {...bar} menu={menu} isHeading={false} /></InFrame>
+  const waits = <SkeletonRows rows={6} label={t('specs.knowledge.notePage.loading')} />
+  return (
+    <>
+      {note.status === 'ready' ? <InDocumentMenu owner="knowledge" entries={noteEntries(menu)} /> : ownBar}
+      <InFrame part="about"><AboutFile {...p} row={row} /></InFrame>
+      <div ref={page} className="flex min-w-0 flex-col gap-4 font-sans text-foreground" data-knowledge-file-page={file.id} data-knowledge-note-page={documentId} data-knowledge-file-status={file.status}>
+        {/* its text begins with the name as a rule, and the bar has it in any case */}
+        <h1 ref={p.headingRef} tabIndex={-1} className="sr-only">{file.name}</h1>
+        <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
+        {note.status === 'loading' && waits}
+        {note.status === 'error' && <SpecsProblemNotice problem={knowledgeProblem(note.error)} onRetry={() => void load(false)} />}
+        {(note.status === 'notFound' || note.status === 'ended') && <p className="text-label-sm">{t('specs.knowledge.notePage.ended')}</p>}
+        {note.status === 'ready' && <Suspense fallback={<>{ownBar}{waits}</>}><NoteEditor note={note.value} documentId={documentId} onRightsChanged={() => void load(true)} bar={bar} /></Suspense>}
+      </div>
+    </>
+  )
+}
+
+/** What is known of the file, and what people say of it. */
+function AboutFile({ detail, actions, folders, row }: KnowledgeFileViewProps & { row: FileRowProps }) {
+  const { t } = useTranslation()
+  const { file } = detail
+  const { locale } = actions
+  const isImage = isImageFile(file)
+  const path = folderPath(folders, file.folderId)
+  const fact = (id: string, name: string, what: ReactNode) => (
+    <div className="flex min-w-0 flex-wrap gap-x-2" key={id} data-knowledge-fact={id}>
+      <dt className="text-foreground/70">{name}</dt>
+      <dd className="min-w-0 wrap-anywhere">{what}</dd>
+    </div>
+  )
+  return (
+    <section aria-labelledby="about-file" className="flex min-w-0 flex-col gap-4 text-label-sm" data-knowledge-about="">
+      <h2 id="about-file" className="text-label font-semibold">{t('specs.knowledge.page.about')}</h2>
+      <dl className="flex min-w-0 flex-col gap-1">
+        {fact('kind', t('specs.knowledge.page.facts.kind'), kindWords(t, file, locale))}
+        {file.documentId === null && fact('version', t('specs.knowledge.page.facts.version'), formatNumber(file.currentVersion, { locale }))}
+        {fact('added', t('specs.knowledge.page.facts.added'), t('specs.knowledge.page.facts.addedBy', { person: actions.addedBy, when: changedAt(file, locale) }))}
+        {path.length > 0 && fact('folder', t('specs.knowledge.page.facts.folder'), path.join(' / '))}
+      </dl>
+      <div className="flex min-w-0 flex-col gap-2 empty:hidden">
+        <FileSource name={file.name} source={file.source} withdrawn={file.withdrawn !== null} canManage={actions.canManage} locale={locale} openedElsewhere={file.atSource !== undefined} />
+        {actions.loadReaders && <FileReadersLine key={`readers:${file.id}`} file={file} load={actions.loadReaders} />}
+        {actions.loadAttached && actions.onShowFile && <AttachedFiles key={`attached:${file.id}`} file={file} load={actions.loadAttached} onShow={actions.onShowFile} />}
+      </div>
+      <div key={`said:${file.id}`} className="flex min-w-0 flex-col items-start gap-3 empty:hidden" data-knowledge-said="">
+        <FileSaid {...row} />
+        {file.status === 'ready' && <FileLanguage file={file} locale={locale} busy={actions.busy} {...(actions.canManage && actions.onLanguage ? { onChange: actions.onLanguage } : {})} />}
+      </div>
+      {isImage && !actions.describing && (
+        <p className="whitespace-pre-line break-words" data-knowledge-description={file.description ? 'given' : 'none'}>
+          {file.description ? <><span className="font-medium">{t('specs.knowledge.describe.shown')}</span> {file.description}</> : t('specs.knowledge.describe.none')}
+        </p>
+      )}
+      {isImage && actions.describing && (
+        <DescriptionForm name={file.name} initial={file.description} busy={actions.busy} error={actions.describeError ?? null} onSave={(text) => actions.onSaveDescription?.(text)} onCancel={() => actions.onCancelDescribe?.()} />
+      )}
+      <RecordingOf {...row} />
+    </section>
+  )
+}
+
+/** The tabs of a file that is no document: it has versions, and nobody comments on it (PGE-3). */
+function FileTabs({ file, row }: { file: KnowledgeFileDetail['file']; row: FileRowProps }) {
+  const { t } = useTranslation()
+  const { reveal } = useDocumentFrame() ?? {}
+  return (
+    <>
+      <InFrame part="comments">
+        <div className="flex min-w-0 flex-col items-start gap-2 text-label-sm" data-knowledge-no-comments="">
+          <p className="text-muted-foreground">{t('specs.knowledge.page.noComments')}</p>
+          <SecondaryButton onClick={() => reveal?.('connections')}>{t('specs.knowledge.page.about')}</SecondaryButton>
+        </div>
+      </InFrame>
+      <InFrame part="history">
+        <section key={file.id} aria-labelledby="versions-of-file" className="flex min-w-0 flex-col gap-2 text-label-sm" data-knowledge-versions="">
+          <h2 id="versions-of-file" className="text-label font-semibold">{t('specs.knowledge.page.versions')}</h2>
+          <FileVersions {...row} />
+        </section>
+      </InFrame>
+    </>
+  )
+}
+
+/** The file of the address is being read, or it is not there for this person, or not any more. `name`: what the tree calls it. */
+export function NoFile({ open, name, orgSlug, projectKey, headingRef, onRetry }: { open: Exclude<OpenFile, { state: 'ready' }>; name: string | null; orgSlug: string; projectKey: string; headingRef: Ref<HTMLHeadingElement>; onRetry(): void }) {
+  const { t } = useTranslation()
+  const title = (open.state === 'gone' ? open.name : name) ?? t(open.state === 'loading' ? 'specs.knowledge.file.opening' : 'specs.knowledge.file.title')
+  return (
+    <>
+      <InFrame part="bar"><PageBar title={title} headingRef={headingRef} /></InFrame>
+      {open.state === 'loading' && <SkeletonRows rows={6} label={t('specs.knowledge.file.opening')} />}
+      {open.state === 'failed' && <SpecsProblemNotice problem={specsProblem(open.error)} onRetry={onRetry} />}
+      {open.state === 'gone' && (
+        <div data-knowledge-file-gone="">
+          <EmptyWays icon={CircleHelp} heading={t('specs.knowledge.page.gone.title')} sentence={t('specs.knowledge.page.gone.text')} main={{ label: t('specs.knowledge.page.gone.back'), href: knowledgePath(orgSlug, projectKey) }} />
+        </div>
+      )}
+    </>
+  )
+}

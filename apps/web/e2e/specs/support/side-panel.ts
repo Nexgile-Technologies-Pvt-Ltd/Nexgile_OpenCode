@@ -9,11 +9,15 @@
  * - `showTab(page, 'history')` is for what the page itself has in a tab (the steps of an approval, the signatures, the place in the
  *   repository, the details). It does nothing on a page of before, which has all of that beside the text.
  * - `commentsBeside(page)`: after a page was opened, as `openSpec` does.
+ * - `panelsOffered(page)`: the ids of all panels that this person has. `SIDE_PANEL`: the panel itself.
  * - `inPanel(page, 'history', look)`: the same for a narrow window: `look` sees it, and then the panel is closed again.
  */
 import type { Page } from '@playwright/test'
 import { expect } from '../../support/fixtures.ts'
 import { placeOfPanel, type SideTab } from '../../../src/specs/editor/side-panel-places.ts'
+
+/** The panel itself, on both screens. */
+export const SIDE_PANEL = '[data-side-panel], .frame-panel'
 
 interface How {
   /** With Tab and Enter instead of the mouse. */
@@ -32,11 +36,10 @@ async function hasFourTabs(page: Page): Promise<boolean> {
 export async function showTab(page: Page, tab: SideTab, { byKey = false }: How = {}): Promise<void> {
   if (!(await isNewPage(page))) return
   const button = page.locator(`[data-frame-tab="${tab}"]`)
-  if (!(await button.isVisible())) {
-    const edge = page.locator(`[data-frame-edge] [data-frame-open="${tab}"]`)
-    if (await edge.isVisible()) await edge.click()
-    else await page.locator('.frame-bar [data-frame-open]').click()
-  }
+  // the window may just have another width: one of the three is there in a moment
+  const way = page.locator(`[data-frame-tab="${tab}"], [data-frame-edge]:not([inert]) [data-frame-open="${tab}"], .frame-bar [data-frame-open]`).filter({ visible: true }).first()
+  await expect(way).toBeVisible({ timeout: 30_000 })
+  if (!(await button.isVisible())) await way.click()
   if (byKey) {
     const open = page.locator('[data-frame-tab][aria-selected="true"]')
     await open.focus()
@@ -63,6 +66,12 @@ export async function openPanel(page: Page, id: string, { byKey = false }: How =
   await showTab(page, tab, { byKey })
   if (isTab) return
   const section = page.locator(`[data-side-section="${id}"]`)
+  // what the agent did last is a line, until somebody opens it
+  const last = page.locator('[data-agent-job-last]')
+  if (id === 'agent') {
+    await expect(section.or(last)).toBeVisible()
+    if (await last.isVisible()) await (byKey ? last.press('Enter') : last.click())
+  }
   await expect(section).toBeVisible()
   const fold = section.locator('[data-side-section-fold]')
   if ((await fold.count()) > 0 && (await fold.getAttribute('aria-expanded')) === 'false') {
@@ -85,6 +94,17 @@ export async function expectNoPanel(page: Page, id: string): Promise<void> {
   if (!(await hasFourTabs(page))) return expect(page.locator(`[data-side-panel-tab="${id}"]`)).toHaveCount(0)
   await showTab(page, placeOfPanel(id).tab)
   await expect(page.locator(`[data-side-section="${id}"]`)).toHaveCount(0)
+}
+
+/** The ids of all panels that this person has, on whichever tab they stand. The tab that was open is open again. */
+export async function panelsOffered(page: Page): Promise<string[]> {
+  if (!(await hasFourTabs(page))) return page.locator('[data-side-panel-tab]').evaluateAll((all) => all.map((one) => one.getAttribute('data-side-panel-tab')!))
+  const open = (await page.locator('[data-frame-tab][aria-selected="true"]').getAttribute('data-frame-tab')) as SideTab
+  const tabs = await page.locator('[data-frame-tab]').evaluateAll((all) => all.map((one) => one.getAttribute('data-frame-tab') as SideTab))
+  // what a tab holds is drawn when it opens
+  for (const tab of tabs) await showTab(page, tab)
+  await showTab(page, open)
+  return page.locator('[data-side-section]').evaluateAll((all) => all.map((one) => one.getAttribute('data-side-section')!))
 }
 
 export async function inPanel(page: Page, tab: SideTab, look: () => Promise<void>): Promise<void> {

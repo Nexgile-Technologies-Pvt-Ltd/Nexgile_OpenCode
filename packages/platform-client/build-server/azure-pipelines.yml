@@ -1,0 +1,32 @@
+# azure-pipelines.yml
+#
+# Edit the pipeline, Variables: STUDIO_URL and STUDIO_PROJECT, and STUDIO_TOKEN with "Keep this value secret".
+trigger:
+  # one build after the other: the second one is made from what the first one sent
+  batch: true
+  branches:
+    include: [main]
+  paths:
+    include: [agents/refunds]
+
+pr:
+  branches:
+    include: [main]
+  paths:
+    include: [agents/refunds]
+
+pool:
+  vmImage: ubuntu-latest
+
+jobs:
+  - job: studio
+    timeoutInMinutes: 45
+    steps:
+      - checkout: self
+      - script: sh ci/send-to-studio.sh agents/refunds "azure-$BUILD_BUILDID-$SYSTEM_JOBATTEMPT" "$BUILD_SOURCEVERSIONMESSAGE"
+        displayName: Send the package
+        env:
+          # a secret reaches a script only when it is named here
+          STUDIO_TOKEN: $(STUDIO_TOKEN)
+          ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+            STUDIO_UNTIL: check

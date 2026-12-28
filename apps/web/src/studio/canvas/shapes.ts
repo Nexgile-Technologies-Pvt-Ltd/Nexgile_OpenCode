@@ -1,5 +1,5 @@
 /** The outline and the icon of each kind of step. Together with the word on the card they tell the kinds apart without a colour. */
-import { AppWindow, Bot, CircleHelp, CirclePlay, Clock, Columns3, Database, Flag, Gauge, GitFork, ListOrdered, Repeat2, Scale, SquareFunction, UserRound, Workflow, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bot, CircleHelp, CirclePlay, Clock, Columns3, Database, Flag, Gauge, GitFork, ListOrdered, Repeat2, Scale, SquareFunction, Table2, UserRound, Workflow, type LucideIcon } from 'lucide-react'
 import type { StepKind } from '@nexgile/agent-spec/schema'
 import type { FactName } from './size'
 
@@ -8,7 +8,7 @@ export const START_ICON = CirclePlay
 export const FACT_ICONS: Partial<Record<FactName, LucideIcon>> = { limit: Gauge, approval: UserRound }
 export const KIND_ICONS: Readonly<Record<StepKind, LucideIcon>> = {
   agent: Bot, read: Database, rule: Scale, action: AppWindow, ask: UserRound, choose: GitFork, parallel: Columns3, each: ListOrdered, repeat: Repeat2,
-  wait: Clock, code: SquareFunction, workflow: Workflow, end: Flag,
+  wait: Clock, data: Table2, code: SquareFunction, workflow: Workflow, end: Flag,
 }
 export const iconOf = (known: StepKind | null): LucideIcon => (known ? KIND_ICONS[known] : CircleHelp)
 
@@ -33,6 +33,8 @@ export function shapeOf(known: StepKind | null, width: number, height: number): 
     case 'each': return { outline: rounded(width - 5, height - 5, 8, 0, 5), behind: rounded(width - 5, height - 5, 8, 5, 0) }
     case 'repeat': return { outline: rounded(width, height, 14), more: `M5 16V${height - 16}M${width - 5} 16V${height - 16}` }
     case 'wait': return { outline: `M4 0H${width - 26}Q${width} 0 ${width} ${height / 2}T${width - 26} ${height}H4a4 4 0 0 1 -4 -4V4a4 4 0 0 1 4 -4Z` }
+    // A table: a line below its head and one beside its first column
+    case 'data': return { outline: rounded(width, height, 4), more: `M6 0V${height}M0 6H${width}` }
     case 'code': return { outline: rounded(width, height, 4), more: `M6 0V${height}M${width - 6} 0V${height}` }
     case 'workflow': return { outline: rounded(width - 5, height - 5, 6, 0, 5), behind: rounded(width - 5, height - 5, 6, 5, 0), more: `M6 5V${height}` }
     case 'end': return { outline: rounded(width, height, 28), more: rounded(width - 8, height - 8, 24, 4, 4) }

@@ -42,7 +42,7 @@ import {
   setReviewed, setTakenBack, setWithdrawn, statementOf, type NewReport, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
-import { lastRun, placesOf, workPlacesOf } from './test-runs-view.ts'
+import { lastRun, placesOf, reportIdOf, workPlacesOf } from './test-runs-view.ts'
 import { runRelease } from './run.ts'
 
 /** Somebody who is signed in, with their role in the organisation and their right on the project. */
@@ -214,6 +214,29 @@ async function knownRelease(tx: OrgTx, projectId: string, id: string): Promise<R
   const row = await findRelease(tx, projectId, id)
   if (!row) throw new ApiError('not_found', 'This project has no such release.')
   return row
+}
+
+/** One release as the list shows it, for whoever only wants to know how far it is (OPN-1). */
+export async function releaseOf(tx: OrgTx, projectId: string, id: string): Promise<StudioRelease> {
+  const project = await openProject(tx, projectId)
+  return releaseJson(await knownRelease(tx, projectId, id), await digestOf(tx, project))
+}
+
+/**
+ * The report that a run of the tests brought (OPN-1), with what it proves about the version that ran, by the limits and the locked cases of
+ * now. Null: it brought none, or the project keeps newer ones now.
+ */
+export async function reportOfRun(env: ReleaseEnv, tx: OrgTx, projectId: string, runId: string): Promise<StudioTestReport | null> {
+  const project = await openProject(tx, projectId)
+  const id = await reportIdOf(env, tx, projectId, runId)
+  const row = id === null ? null : await findReport(tx, projectId, id)
+  if (!row) return null
+  const tested = { id: projectId, version: row.projectVersion ?? project.version }
+  const looked = await runRelease({
+    task: 'look', files: await textsOf(tx, tested), digest: await digestOf(tx, tested), report: row.report, locked: (await casesAsTests(tx, project)).locked, now: env.now(),
+  })
+  const days = await reportDays(tx)
+  return looked.report && reportJson(row, looked.report, reasonsWith(looked, days), days)
 }
 
 export async function detailsOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string): Promise<StudioReleaseDetails> {

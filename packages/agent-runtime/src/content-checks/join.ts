@@ -4,6 +4,7 @@
  */
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
 import type { Json } from '../contracts/json.ts'
+import { joinHarm, looserHarm, writeHarmPolicy } from './harm/rules.ts'
 import type { OwnRule } from './own-rules.ts'
 import { type ContentPolicy, type MarkRule, type Topic, TOPIC_RULES } from './policy.ts'
 import { READABLE_KINDS } from './readable.ts'
@@ -54,6 +55,7 @@ export function joinPolicies(one: ContentPolicy, other: ContentPolicy): ContentP
     topics: both(one.topics, other.topics, keepsAsMuch),
     readable: other.readable.filter(mayStay(one)),
     shownToPeople: other.shownToPeople.filter(maySee(one)),
+    harm: joinHarm(one.harm, other.harm),
     outsideCheckFails: stricter(FAILS, one.outsideCheckFails, other.outsideCheckFails),
   }
 }
@@ -79,6 +81,7 @@ export function looserPlaces(from: ContentPolicy, to: ContentPolicy): LooserPlac
   for (const topic of from.topics) if (!to.topics.some((one) => keepsAsMuch(topic, one))) say(['topics', topic.name], 'is missing, or keeps out less than before')
   const [stayed, seen] = [mayStay(from), maySee(from)]
   for (const [index, entry] of to.readable.entries()) if (!stayed(entry)) say(['readable', index], 'would stay readable, and before it did not')
+  for (const { path, message } of looserHarm(from.harm, to.harm)) say(['harm', ...path], message)
   for (const kind of to.shownToPeople) if (!seen(kind)) say(['shownToPeople', kind], 'would be shown to people, and before it was not')
   return places
 }
@@ -90,13 +93,14 @@ const findsAsMuch = (was: OwnRule, is: OwnRule): boolean =>
 const keepsAsMuch = (was: Topic, is: Topic): boolean => was.about === is.about && was.places.every((place) => is.places.includes(place)) && !isLooser(TOPIC_ORDER, was.then, is.then)
 
 /** As the settings file writes it: `parseContentPolicy` gives the same again. */
-export function writeContentPolicy({ places, marks, own, topics, readable, shownToPeople, outsideCheckFails }: ContentPolicy): { [name: string]: Json } {
+export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, outsideCheckFails }: ContentPolicy): { [name: string]: Json } {
   return {
     places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...places[place] }])),
     marks: { ...marks },
     ...(own.length === 0 ? {} : { own: own.map((rule) => ({ name: rule.name, ...(rule.words.length === 0 ? {} : { words: [...rule.words] }), ...(rule.pattern === null ? {} : { pattern: rule.pattern }), places: eachPlace((place) => rule.places[place]) })) }),
     ...(topics.length === 0 ? {} : { topics: topics.map((topic) => ({ name: topic.name, about: topic.about, places: [...topic.places], then: topic.then })) }),
     ...(readable.length === 0 ? {} : { readable: [...readable] }),
+    ...(harm === null ? {} : { harm: writeHarmPolicy(harm) }),
     shownToPeople: [...shownToPeople],
     outsideCheckFails,
   }

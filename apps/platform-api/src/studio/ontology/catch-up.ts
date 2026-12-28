@@ -18,9 +18,12 @@ import { filePath, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import { ApiError } from '../../http/errors.ts'
 import type { ProjectRow } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
+import { contentOfFile, isGroup } from './file-content.ts'
 import { changedFiles, digestOf, lockMap, readEntries, readHead, setHead, writeEntries, type MapHead, type MapRow, type NewRow } from './store.ts'
 
-const PARTS: Readonly<Record<EntryKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions' }
+export { contentOfFile } from './file-content.ts'
+
+const PARTS: Readonly<Record<EntryKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers' }
 const KINDS = new Map(Object.entries(PARTS).map(([kind, part]) => [part as PartName, kind as EntryKind]))
 
 export const partOfKind = (kind: EntryKind): PartName => PARTS[kind]
@@ -31,14 +34,6 @@ export function entryOfFile(path: string): { kind: EntryKind; id: string } | nul
   const found = partOfPath(path)
   const kind = found ? KINDS.get(found.part) : undefined
   return kind && found?.id !== undefined ? { kind, id: found.id } : null
-}
-
-const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/** What a file says about its entry, without `state` and `approved`. A half-written file has at least the id, which is its name. */
-export function contentOfFile(value: unknown, id: string): EntryContent {
-  const { state: _state, approved: _approved, ...content } = isGroup(value) ? value : {}
-  return { ...content, id, title: typeof content.title === 'string' ? content.title : '' }
 }
 
 /** Somebody who changed a file. The map asks only whether it was a person: what a person wrote is never overwritten by a machine. */
@@ -137,6 +132,11 @@ export async function currentMap(tx: OrgTx, project: Parameters<typeof holdMap>[
   return head && head.version >= project.version ? head : holdMap(tx, project)
 }
 
+/** Whether the entry stands in the package with the words that somebody approved here. */
+export async function isApprovedHere({ inPackage, removed, entry }: Pick<MapRow, 'inPackage' | 'removed' | 'entry'>): Promise<boolean> {
+  return inPackage && !removed && entry.state === 'approved' && entry.approved !== undefined && entry.approved.digest === (await digestOf(entry))
+}
+
 /**
  * Which entries of the newest version somebody approved here, and which not: for a release (STU-8), which needs all of them approved. The
  * word `approved` in a file says nothing: anybody who may edit can write it.
@@ -147,9 +147,8 @@ export async function approvedHere(tx: OrgTx, project: Parameters<typeof holdMap
   const notApproved: string[] = []
   for (const row of await readEntries(tx, project.id)) {
     if (!row.inPackage || row.removed) continue
-    const { kind, content, state, approved: approval } = row.entry
-    const holds = state === 'approved' && approval !== undefined && approval.digest === (await digestOf(row.entry))
-    ;(holds ? approved : notApproved).push(fileOf(kind, content.id))
+    const { kind, content } = row.entry
+    ;((await isApprovedHere(row)) ? approved : notApproved).push(fileOf(kind, content.id))
   }
   return { approved, notApproved }
 }

@@ -90,6 +90,8 @@ export async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise
       where org_id = ${tx.orgId} and proof_file_id = ${fileId} and state = 'taken_over' returning 1
     )
     select ((select count(*) from sources) + (select count(*) from sides) + (select count(*) from history))::int as n`
+  // LIV-5: undoing a decision brings its suggestions back, without the sources that quoted the file
+  await tx.named('knowledge.removal.decision_undos')`update spec_decision_undos set sources = null where org_id = ${tx.orgId} and sources->'files' ? ${fileId}`
   // RVW-1: a comment that says that these words contradict a document keeps what it says, without the words
   await tx.named('knowledge.removal.comment_places')`
     update spec_comment_threads set other = other - 'quote' where org_id = ${tx.orgId} and other ->> 'type' = 'file' and other ->> 'fileId' = ${fileId}`

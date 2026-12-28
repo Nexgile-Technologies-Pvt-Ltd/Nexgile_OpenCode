@@ -59,7 +59,7 @@ export interface Back {
 /** What the call of an action needs beside what the package says. */
 type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
-type Parts = Pick<GatewayParts, 'aroundCalls' | 'clock' | 'connectors' | 'content' | 'log' | 'signIns' | 'trySystems'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
+type Parts = Pick<GatewayParts, 'aroundCalls' | 'clock' | 'connectors' | 'content' | 'log' | 'signIns' | 'trySystems' | 'uses'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
 
 export class Systems {
   constructor(private readonly parts: Parts) {}
@@ -69,13 +69,18 @@ export class Systems {
     return this.parts.trySystems?.has(areaId, account) === true || this.parts.facts.isForTests(areaId, account)
   }
 
-  /** Why the settings of the area have nothing now that can speak with this system. Null: they have. */
-  async whyNotThere({ scope: { areaId }, accounts, onlyForTests }: Asking, name: string, kind: string): Promise<string | null> {
+  /**
+   * Why the settings of the area have nothing now that can speak with this system (`isThere: false`), or what of these operations an administrator
+   * has not opened there. Null: nothing stands against it.
+   */
+  async whyNot({ scope: { areaId }, accounts, onlyForTests }: Asking, { name, kind }: PreparedRead['connection'], operations: readonly JsonObject[]): Promise<{ isThere: boolean; message: string } | null> {
     const account = accounts.get(name)
     if (account === undefined || (onlyForTests && this.parts.trySystems?.has(areaId, account))) return null
     const connector = await this.parts.connectors.of(areaId, account)
-    if (!connector) return notSetUp(name)
-    return connector.kind === kind ? null : otherKind(name, connector.kind, kind)
+    if (!connector) return { isThere: false, message: notSetUp(name) }
+    if (connector.kind !== kind) return { isThere: false, message: otherKind(name, connector.kind, kind) }
+    const [message] = operations.flatMap((operation) => connector.notAllowed?.(operation) ?? [])
+    return message === undefined ? null : { isThere: true, message }
   }
 
   /** One read. Rejects when the content of the answer cannot be checked. `onlyPages`: for a decision, the approved documents that may be in the answer. */
@@ -108,6 +113,7 @@ export class Systems {
     }
     const { aroundCalls } = this.parts
     const outcome = asNotSent(await this.inTime(asking, tool, call, () => (aroundCalls ? aroundCalls('read', call, send) : send())))
+    this.noteUse(asking, call, outcome)
     await this.tellIfRefused(asking, call, outcome)
     return outcome.kind === 'done' ? { kind: 'done', document: outcome.documents?.[0] ?? null } : { ...outcome, message: await this.words(asking, outcome.message) }
   }
@@ -247,8 +253,14 @@ export class Systems {
     const { aroundCalls } = this.parts
     const send = (): Promise<ToolOutcome> => to.connector[way](to.call, asking.signal)
     const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write'))
+    this.noteUse(asking, to.call, outcome)
     await this.tellIfRefused(asking, to.call, outcome)
     return outcome
+  }
+
+  /** A try is no work of the area, and what never left has used nothing. */
+  private noteUse({ onlyForTests }: Asking, { areaId, connection }: ToolCall, { kind }: ToolOutcome): void {
+    if (!onlyForTests && kind !== 'not_sent') this.parts.uses?.note(areaId, connection)
   }
 
   /**
@@ -275,6 +287,8 @@ export class Systems {
     const { connector } = found
     if (!connector) return { kind: 'not_sent', code: 'no_connection', message: notSetUp(name) }
     if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: otherKind(name, connector.kind, kind) }
+    const closed = connector.notAllowed?.(tool.operation) ?? null
+    if (closed !== null) return { kind: 'not_sent', code: 'no_access', message: closed }
     const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
     return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, from: { runId, requestKey }, ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }

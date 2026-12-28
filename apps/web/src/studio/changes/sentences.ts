@@ -9,6 +9,7 @@ import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioTextPiece } from '@nexgile/platform-client'
+import { resultWords } from '../data-words'
 import type { StepTitles } from '../words'
 import * as v from './values'
 import type { Phrase, Speaker } from './values'
@@ -36,11 +37,12 @@ const PLAIN: How = { as: v.plain }
 
 const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // names, titles, versions and references by their id
-  ...all('action.connection action.object action.depends_on.value agent.model agent.skills agent.title branch.title', PLAIN),
+  ...all('action.connection action.object action.depends_on.value agent.model agent.model_labels agent.skills agent.temperature agent.top_p agent.title branch.title', PLAIN),
   ...all('fact.from fact.link fact.to thing.about thing.also thing.kind thing.name', PLAIN),
   ...all('call.action call.columns call.digest call.function call.method call.path call.resource call.table call.tool call.version check.read connection.app connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
   ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),
   ...all('prompt.prompt prompt.digest', PLAIN),
+  ...all('number.also number.day number.object number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
   ...all('link.from.object link.to.object manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column', PLAIN),
   ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.read step.result step.rule step.title', PLAIN),
   ...all('step.version step.workflow test.action test.agent test.expect.judge test.expect.result test.rule test.title test.workflow trigger.time_zone trigger.title', PLAIN),
@@ -143,7 +145,15 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['entry.source', { as: v.sources }],
   ['fact', { facts: { from: inside('from', v.plain), link: inside('link', v.plain), to: inside('to', v.plain) } }],
   ['link', { as: v.link }],
+  ['number', { facts: { formula: inside('formula', v.formula), object: inside('object', v.plain) } }],
+  ['number.formula', { as: v.formula }],
+  ['number.known', { as: v.known }],
+  ['number.where', { as: v.rowsCondition }],
   ['object', { as: v.objectFields }],
+  ['object.questions', { as: v.asked }],
+  ['object.questions.rows', { as: v.rowsOfRole }],
+  ['object_field.agents_may', { as: v.rights }],
+  ['object_field.value_words', { as: v.wordOfValues }],
   ['object_field', { as: v.dataType }],
   ['read', { facts: { connection: inside('connection', v.plain) } }],
   ['row', { as: v.row }],
@@ -158,6 +168,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['step.after', { as: v.after }],
   ['step.kind', { as: v.step }],
   ['step.otherwise', { as: v.otherwiseTitle }],
+  ['step.results', { as: resultWords }],
   ['step.retry', { as: v.retry }],
   ['trigger', { as: v.trigger }],
   ['trigger.cron', { as: v.schedule }],

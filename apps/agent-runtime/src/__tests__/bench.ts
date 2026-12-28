@@ -12,10 +12,13 @@ import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/cont
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
 import { sealSetting } from '@nexgile/agent-runtime/area-settings'
+import { madeUpPart } from '@nexgile/agent-runtime/releases/testing'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
+import { readPackage } from '@nexgile/agent-spec/files'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
+import { startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { DEV_TODOIST, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
@@ -112,25 +115,69 @@ const SETTING_AREAS: Record<string, string> = {
   registry: '',
   salon: '',
 }
+// and those of harmful content (#2036): where the page alone says it, for each test one; where the settings file says it too; and where only the file may
+const HARM_IN_FILE = "{ places: { input: { hate: { medium: refuse }, threats: refuse, sexual: refuse, self_harm: ask }, from_outside: { hate: { medium: refuse }, threats: refuse, sexual: refuse, self_harm: ask }, to_system: { hate: { medium: refuse }, threats: refuse, sexual: refuse } }, says: { self_harm: { de: 'Bitte rufen Sie uns gleich an: 0800 123. Wir sind Tag und Nacht da.', en: 'Please call us now: 0800 123. We are there day and night.' } }, tell: [operator, care-team] }"
+for (const area of ['haven', 'refuge', 'shelter', 'cloister', 'abode', 'nest']) SETTING_AREAS[area] = ''
+SETTING_AREAS.bastion = `    content: { harm: ${HARM_IN_FILE} }\n`
+SETTING_AREAS.convent = `    locked: [content]\n    content: { harm: ${HARM_IN_FILE} }\n`
 BOOKING_AREAS.push(...Object.keys(SETTING_AREAS))
-// and those of the ready connections (#2011), with the made-up Todoist
-const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glassworks', 'hatchery']
+// and those of the ready connections (#2011), with the made-up Todoist. The last one has none yet
+const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glassworks', 'grindery', 'hatchery']
 BOOKING_AREAS.push(...APP_AREAS)
+// and those of the models (#2030): each has a list for `main`, with made-up vendors
+const models = await startVendors()
+const [CHEAP, DEAR] = ["prices: { input: '1.00', output: '5.00' }", "prices: { input: '3.00', output: '15.00' }"]
+const MAIN_LIST = `main: { connection: azure, model: large, ${DEAR}, temperature: 0.2, next: [{ connection: bedrock, model: large, ${DEAR}, when: [away, slow] }, { connection: in-our-network, model: medium, ${CHEAP}, when: [away] }] }`
+const MODEL_AREAS: Record<string, { is?: string; roles: string }> = {
+  forge: { roles: `{ ${MAIN_LIST}, judge: { connection: in-our-network, model: medium, ${CHEAP} } }` },
+  kiln: { roles: `{ ${MAIN_LIST} }` },
+  loom: { roles: `{ ${MAIN_LIST} }` },
+  mint: { is: '    twoPeople: [models.main]\n', roles: `{ ${MAIN_LIST} }` },
+  press: { roles: `{ ${MAIN_LIST} }` },
+  anvil: { roles: `{ ${MAIN_LIST} }` },
+  lathe: { is: '    locked: [models.main]\n', roles: `{ ${MAIN_LIST} }` },
+  spindle: { roles: '{}' },
+  bellows: { roles: `{ ${MAIN_LIST} }` },
+  tongs: { roles: `{ ${MAIN_LIST} }` },
+  hammer: { roles: `{ ${MAIN_LIST}, ${Array.from({ length: 999 }, (_, i) => `role-${String(i + 1).padStart(4, '0')}: { connection: in-our-network, model: medium-${i + 1}, ${CHEAP} }`).join(', ')} }` },
+}
+/** Where the settings file alone says the models. */
+const WITHOUT_SETTINGS = 'loom'
+BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
+const MODEL_CONNECTIONS = `    azure: { kind: azure-openai, address: '${models.address}', key: { env: MADE_UP_MODELS }, labels: [eu, no-training] }
+    bedrock: { kind: amazon-bedrock, region: eu-central-1, address: '${models.address}', access: { key: { env: MADE_UP_MODELS } }, labels: [eu] }
+    in-our-network: { kind: openai-compatible, address: '${models.address}/v1', key: none, labels: [eu, no-training] }
+`
+/** What goes wrong at one of these connections, and with one of its models: `azure`, `azure/large`. */
+const troubles = new Map<string, VendorPlan>()
+models.otherwise = ({ body, path, headers }) => {
+  const connection = path.startsWith('/model/') ? 'bedrock' : headers['api-key'] === undefined ? 'in-our-network' : 'azure'
+  const model = connection === 'bedrock' ? decodeURIComponent(path.split('/')[2]!) : String(body.model)
+  const asksForTool = JSON.stringify(body.tools ?? body.toolConfig ?? []).includes('"note"')
+  return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? (asksForTool ? { kind: 'tool', name: 'note', input: '{"word":"ready"}' } : { kind: 'text' })
+}
 const apps = await startFakeApps({ port: 0 })
 const APPS_ENV = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie') }
 const appsIn = (area: string): string => {
-  if (!APP_AREAS.includes(area)) return ''
-  const todoist = (name: string, signIn: string, secret: string) => `      ${name}: { kind: app, settings: { app: todoist, sign_in: ${signIn}, made_up: '${apps.url}' }, secret: { env: ${secret} }, test: true }\n`
-  return todoist('to-dos', `{ area: { client_id: ${DEV_TODOIST.clientId} } }`, 'TODOIST_CLIENT') + todoist('with-key', 'key', 'TODOIST_KEY')
+  if (!APP_AREAS.slice(0, -1).includes(area)) return ''
+  const todoist = (name: string, signIn: string, secret: string, more = '') => `      ${name}: { kind: app, settings: { app: todoist, sign_in: ${signIn}, made_up: '${apps.url}'${more} }, secret: { env: ${secret} }, test: true }\n`
+  const client = `client_id: ${DEV_TODOIST.clientId}`
+  return [
+    todoist('to-dos', `{ area: { ${client} } }`, 'TODOIST_CLIENT'),
+    todoist('with-key', 'key', 'TODOIST_KEY'),
+    // each person with an account of their own, and one that may do little
+    todoist('of-each', `{ person: { ${client} } }`, 'TODOIST_CLIENT'),
+    todoist('few', 'key', 'TODOIST_KEY', `, actions: [find-tasks, make-task], only: { make-task: { project: [6XGgm6PHrGgMpCFX] } }`),
+  ].join('')
 }
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) ? ['settings'] : []), ...(APP_AREAS.includes(area) ? ['connections'] : [])]
+const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && area !== WITHOUT_SETTINGS) ? ['settings'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) ? ['connections'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${SETTING_AREAS[id] ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${SETTING_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -150,8 +197,8 @@ const CLINIC = `  clinic:
 /** Beside the model that `withLedgerly` gives to `finance`. */
 const withBookings = (text: string): string =>
   `${text
-    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n`)
-    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n$&${BOOKING_AREAS.map((id) => `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}network: { noProxy: [127.0.0.1] }\n${boxes.settings}`
+    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${MODEL_CONNECTIONS}`)
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n$&${BOOKING_AREAS.map((id) => MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}network: { noProxy: [127.0.0.1] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
 const READ_AS_PERSON = {
@@ -218,7 +265,7 @@ Object.assign(installation.env, boxes.env)
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, MADE_UP_MODELS: 'made-up' }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -330,6 +377,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { caseId } = await scopeOf(program!, run, 'clinic')
     const { value: input } = await runtime.content.check({ areaId: 'clinic', caseId, place: 'to_model', value: letter as JsonObject })
     return { run, input, id: await askApproval(program!, { run, area: 'clinic', role, input, amount: null, limits: [], actionId: 'send-letter', title: 'Send the letter', askedBy: 'action:send-letter', because: null }) }
+  },
+  /** Another administrator changes what happens with harmful content in an area: at once, or it waits for a second one when more goes through. `harm` null: nobody looks any more. */
+  async harm({ area, harm, reason = 'For a test' }) {
+    const { settingsDesk } = program!.runtime
+    const { value, change } = settingsDesk.one(area, 'content')
+    const { id } = await addPerson(program!, 'Quinn', { [area]: ['administrator'] })
+    const answer = await settingsDesk.change(area, { name: 'content', value: { ...(value as JsonObject), harm }, replaces: change?.row.number ?? null, reason, by: id })
+    if (answer.kind === 'refused') throw new Error(JSON.stringify(answer))
+    return answer
   },
   /** `reads`: as for `ask`. */
   async question({ caseKey, run, reads = [], ...options }) {
@@ -479,6 +535,17 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const files = { ...workflow({ triggers, key: '${input.order}' }), 'connections.yaml': `connections:\n${connections.map((name) => `  ${name}: { kind: app, app: todoist, title: Tasks of the team, access: itself }\n`).join('')}` }
     await activate(program!, files, area)
   },
+  /** The package `tasks` of the format, with its reads and actions over this connection. A person agrees before a task is ticked off. */
+  async tasksRelease({ area, connection = 'with-key' }: { area: string; connection?: string }) {
+    const folder = join(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/tasks')
+    const files = Object.fromEntries([...new Bun.Glob('**/*').scanSync(folder)].map((path): [string, string] => [path, readFileSync(join(folder, path), 'utf8').replaceAll('connection: to-do\n', `connection: ${connection}\n`)]))
+    files['connections.yaml'] = files['connections.yaml']!.replace('to-do:', `${connection}:`)
+    files['ontology/actions/tick-off.yaml'] = files['ontology/actions/tick-off.yaml']!.replace(/approval: .*/, 'approval: { when: always, by: role:approver, deadline: 24h, stand_in: role:operator }')
+    const { releases } = program!.runtime
+    const releaseId = await installedRelease(program!, { files: new Map(Object.entries(files).map(([path, text]) => [path, new TextEncoder().encode(text)])) }, area)
+    const result = await releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+    if (result.kind === 'refused') throw new Error(result.message)
+  },
   /** A command of the made-up Todoist, such as `finish_task`. */
   async todoist({ command, ...input }: { command: string }) {
     return apps.do('todoist', command, input)
@@ -627,6 +694,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
         if (result.kind === 'refused') throw new Error(result.message)
       }
     }
+    return { releaseId }
+  },
+  /** The same package in an area with other models: its tests ran with the first of them, and once more with each of the others, as if it stepped in. */
+  async testedBookings({ area, models: [first, ...others] }) {
+    const files = bookingFiles({ readers: 5 })
+    const read = readPackage(files)
+    if (!read.ok) throw new Error('The package is broken')
+    const values = { thinking: 'off' as const, temperature: 0.2 }
+    const part = (name: string, more = {}) => madeUpPart(read.package.model, { main: name }, new Date(), { models: { main: { name, version: null, values } }, ...more })
+    const releaseId = await installedRelease(program!, { files, tested: { parts: [part(first), ...others.map((name: string) => part(name, { reserveFor: 'main' }))] } }, area)
+    const result = await program!.runtime.releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+    if (result.kind !== 'active') throw new Error(JSON.stringify(result))
     return { releaseId }
   },
   /**
@@ -790,6 +869,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await areaSettings.look()
     return answers
   },
+  /** From now on a made-up vendor, or one model there, answers so. Without a plan it is well again: `{ at: 'azure/large', plan: { kind: 'hang_up' } }`. */
+  async models({ at, plan }) {
+    if (plan) troubles.set(at, plan)
+    else troubles.delete(at)
+  },
+  /** How often somebody asked them for an answer. */
+  async askedModels() {
+    return { count: models.seen.length }
+  },
   /** A version of the Runtime that comes later has stored a setting that this one does not know. */
   async newerSetting({ area, by }) {
     const { store, clock, areaSettings, settings } = program!.runtime
@@ -844,4 +932,5 @@ await apps.stop()
 await business.stop()
 await boxes.stop()
 await scanner.close()
+await models.close()
 process.exit(0)

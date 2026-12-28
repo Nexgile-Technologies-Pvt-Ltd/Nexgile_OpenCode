@@ -7,7 +7,7 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { i18n } from '@nexgile/shared/i18n'
 import * as v from './changes/values'
 import type { Phrase, Speaker } from './changes/values'
-import type { StepTitles } from './words'
+import { expressionWords, fixedCondition, type StepTitles } from './words'
 
 /**
  * A draft can hold any text where the format has a few words, and any field. A word that is none of ours stands for itself: asking for its
@@ -36,7 +36,7 @@ const typeWords: Phrase = (value, say) => {
 }
 /** Everything about a value except its type and what is inside it: how small and how large it may be, and what somebody wrote about it. */
 function detailWords(value: Json | undefined, say: Speaker): string {
-  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, currency_field, sent_as, types, max_bytes, database, column, ignore_changes, personal } = fieldsOf(value)
+  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, currency_field, sent_as, types, max_bytes, database, column, ignore_changes, personal, also, agents_may, examples, value_words } = fieldsOf(value)
   return sentences([
     ...boundWords([
       [minimum, v.bound, 'atLeast'], [maximum, v.bound, 'atMost'],
@@ -54,6 +54,10 @@ function detailWords(value: Json | undefined, say: Speaker): string {
     column === undefined ? '' : say.t('studio.words.data.column', { column: v.plain(column, say) }),
     sent_as === undefined ? '' : say.t('studio.words.data.sentAs', { form: v.word('sentAs')(sent_as, say) }),
     ignore_changes === true ? say.t('studio.words.data.ignoreChanges') : '',
+    agents_may === undefined ? '' : agents_may === 'never' ? say.t('studio.words.data.agentsNever') : say.t('studio.words.data.agentsMay', { rights: v.rights(agents_may, say) }),
+    also === undefined ? '' : say.t('studio.words.data.also', { words: v.names(also, say) }),
+    examples === undefined ? '' : say.t('studio.words.data.examples', { values: v.names(examples, say) }),
+    ...itemsOf(value_words).map((one) => `${v.wordOfValues(one, say)}.`),
   ])
 }
 /** One line for a value, and one for each that is inside it: "sku of each of lines: text." */
@@ -82,6 +86,19 @@ export function shapeLines(value: Json | undefined, say: Speaker): string[] {
   // that an input has fields goes without saying
   const type = inside.length === 0 || fieldsOf(value).type !== 'object' ? typeWords(value, say) : ''
   return [type, detailWords(value, say), ...inside].filter((line) => line !== '')
+}
+
+/** One result of a step `data`: its value, what it takes out of each item, or a value and the shape that it has to have. */
+export function resultWords(value: Json | undefined, say: Speaker): string {
+  const said = (one: Json | undefined): string => {
+    if (typeof one !== 'string' || one === '') return v.any(one, say)
+    return v.yesNo(fixedCondition(one) ?? expressionWords(say.t, one, say.titles), say)
+  }
+  const { each, fields, only, value: inside, schema } = fieldsOf(value)
+  if (each !== undefined) {
+    return say.t(only === true ? 'studio.canvas.result.only' : 'studio.canvas.result.each', { list: said(each), fields: Object.entries(fieldsOf(fields)).map(([name, one]) => `${name} = ${said(one)}`).join('; ') })
+  }
+  return schema !== undefined ? say.t('studio.canvas.result.shaped', { value: said(inside), shape: shapeLines(schema, say).join(' ') }) : said(value)
 }
 
 /** One field of a form: "Which one (has to be filled in): one of these: The X (x), The Y (y). Take one." */

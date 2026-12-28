@@ -27,7 +27,7 @@ export interface Line {
 /** An email with hundreds of links is read by nobody. */
 export const MOST_LINES = 20
 
-const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map', page: 'approved documents' }
+const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map', page: 'approved documents', harm: 'a text' }
 const upper = (text: string): string => text[0]!.toUpperCase() + text.slice(1)
 
 const CHANGED = 'The sources of these entries of the business map are not as they were when the entries were approved. Say whether each one is still right, or have it changed.'
@@ -37,8 +37,9 @@ const PAGES: ReadonlyArray<readonly [PageNeed, string]> = [
   ['over', 'The last day of approved documents is over, so no agent decides with them any more. Approve them again if they still hold, or withdraw them.'],
   ['ends', 'The last day of approved documents is near. After it no agent decides with them. Approve them for longer if they still hold.'],
 ]
+const HARM = 'A text came in that can hurt somebody, or that says that somebody may hurt themselves. Look at it now, and help if somebody needs it.'
 const WORDS: Record<NoticeKind, (thing: string) => string> = {
-  asked: thing => (thing === THING.stop ? 'Runs are stopped until you decide. Let them go on, or end them.' : `${upper(thing)} waits for you.`),
+  asked: thing => (thing === THING.harm ? HARM : thing === THING.stop ? 'Runs are stopped until you decide. Let them go on, or end them.' : `${upper(thing)} waits for you.`),
   remind: thing => `${upper(thing)} still waits for you. Half of the time is over.`,
   stand_in: thing => `${upper(thing)} waits for you as a stand-in.`,
   answered: () => 'Your question was answered. The approval still waits for you.',
@@ -96,7 +97,8 @@ export function mailText(input: { area: { name: string; timeZone: string }; line
   ]
   // the name of an area is one that an administrator wrote, and a subject is one line
   const name = area.name.replace(/\s+/g, ' ').trim()
-  const subject = hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? (lines[0]!.own?.subject ?? `${name}: ${(SUBJECTS[lines[0]!.kind] ?? (thing => `${thing} waits`))(THING[lines[0]!.about])}`) : `${name}: ${lines.length} things wait`
+  const isUrgent = lines.some(({ about }) => about === 'harm')
+  const subject = isUrgent ? `${name}: look at a text now, somebody may need help` : hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? (lines[0]!.own?.subject ?? `${name}: ${(SUBJECTS[lines[0]!.kind] ?? (thing => `${thing} waits`))(THING[lines[0]!.about])}`) : `${name}: ${lines.length} things wait`
   const shown = lines.map(line => [...inFull(line), ...(line.until === null ? [] : [`Until ${when.format(line.until)}`]), line.link].join('\n'))
   if (hasMore) shown.push('More is in your inbox.')
   return { subject, text: `${shown.join('\n\n')}\n\nEverything that waits for you: ${inbox}\n\nThis email was sent by a program. Answers to it are not read.\n` }

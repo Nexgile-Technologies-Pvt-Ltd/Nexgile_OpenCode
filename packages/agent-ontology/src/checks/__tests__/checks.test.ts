@@ -4,20 +4,22 @@ import { entryDigest, type BusinessMap, type EntryContent, type MapEntry } from 
 import { ConnectionLost, type DatabaseReader, type TableDescription } from '../../from-sql/index.ts'
 import { memoryDatabase, table, type MadeTable } from '../../from-sql/__tests__/memory-database.ts'
 import { checkMap, perhapsSame, sqlServerRows, timeColumns, withFewer, withResults, type Answer, type CheckOptions, type Fill, type Partners, type RowQuestions, type Twice } from '../index.ts'
+import { exactOf } from '../../questions/index.ts'
 import { withPersonalMarks } from '../private.ts'
 import { listed, percent, shownValue } from '../say.ts'
 import { keepsOldRows } from '../time.ts'
 
 const TODAY = '2026-12-25'
 const source = { kind: 'database', ref: 'shop' } as const
-const entry = (kind: 'object' | 'link', content: EntryContent): MapEntry => ({ kind, content: { source, ...content }, state: 'draft', writtenBy: { kind: 'program', name: 'test' }, writtenAt: '2026-12-25T00:00:00Z' })
+const entry = (kind: 'object' | 'link' | 'number', content: EntryContent): MapEntry => ({ kind, content: { source, ...content }, state: 'draft', writtenBy: { kind: 'program', name: 'test' }, writtenAt: '2026-12-25T00:00:00Z' })
 const text = { type: 'string', nullable: true }
 
-interface Said { fill?: Partial<Fill>; twice?: Partial<Twice>; partners?: Partial<Partners> }
-const rowsThat = ({ fill, twice, partners }: Said): RowQuestions => ({
+interface Said { fill?: Partial<Fill>; twice?: Partial<Twice>; partners?: Partial<Partners>; number?: string | null }
+const rowsThat = ({ fill, twice, partners, number = null }: Said): RowQuestions => ({
   fill: async ({ columns, times }) => ({ ok: true, value: { rows: 100, all: true, empty: columns.map(() => 0), newest: times.map(() => null), ...fill, same: (fill?.same ?? []).filter((pair) => pair.every((name) => columns.includes(name))) } }),
   twice: async () => ({ ok: true, value: { rows: 100, all: true, twice: 0, empty: 0, examples: [], ...twice } }),
   partners: async () => ({ ok: true, value: { rows: 100, all: true, found: 100, several: 0, without: [], withSeveral: [], ...partners } }),
+  number: async () => ({ ok: true, value: number === null ? null : exactOf(number) }),
 })
 const SHOP: MadeTable[] = [table('public.orders', { id: 'integer', customer: 'text?', note: 'text?', changed_at: 'moment?', wanted_on: 'date?' }), table('public.customers', { id: 'text', name: 'text?' })]
 const order = entry('object', { id: 'order', title: 'Order', table: 'public.orders', key: ['id'], fields: { id: { type: 'integer' }, customer: text, note: text } })
@@ -229,4 +231,34 @@ test('SQL Server gives its numbers in columns, and its examples as JSON', async 
   expect(await rows.twice({ table: orders, columns: ['id', 'note'], show: ['id'] })).toEqual({ ok: true, value: { rows: 20, all: true, twice: 2, empty: 3, examples: [['7']] } })
   expect(await rows.partners({ from: { table: orders, columns: ['customer'] }, to: { table: SHOP[1]!, columns: ['id'] }, when: { column: 'note', equals: 'x' }, show: ['id', 'customer'] })).toEqual({ ok: true, value: { rows: 20, all: true, found: 19, several: 1, without: [['1', null]], withSeveral: [] } })
   expect(texts.filter((one) => /\b(?:insert|update|delete|drop|alter|exec)\b/i.test(one))).toEqual([])
+})
+
+describe('a number with one meaning', () => {
+  const fields = { id: { type: 'integer', agents_may: ['add_up'] }, customer: { ...text, agents_may: ['show'] }, note: text }
+  const asked = entry('object', { ...order.content, fields, questions: { connection: 'shop', rows: [] } })
+  const number = (more: object = {}) => entry('number', { id: 'total', title: 'Total', object: 'order', formula: 'sum(id)', unit: 'EUR', ...more })
+  const said = async (more: object, value: string | null, objects = [asked]) => (await look({ number: value }, [...objects, number(more)])).get('number/total')!.results.map(({ name, outcome, note }) => [name, outcome, note ?? ''].join(' | '))
+  const known = { known: { is: '1200.50' } }
+
+  test('the known answer is compared up to its last digit, and the text says both', async () => {
+    expect(await said(known, '1200.5049')).toEqual(['formula | passed | ', 'known answer | passed | '])
+    expect(await said(known, '1200.51')).toEqual(['formula | passed | ', 'known answer | failed | The known answer is 1,200.50 EUR, and it comes out at 1,200.51 EUR. Either the formula is not the one that gave it, or somebody has changed the data of that time.'])
+    expect((await said(known, null))[1]).toContain('there is no number')
+    expect(await said({}, '7')).toEqual(['formula | passed | Over all rows it is 7 EUR now. Nobody has written down a known answer, so nobody notices when it changes.'])
+  })
+  test('without examples the distance is said, and never the number', async () => {
+    const at = async (value: string) => (await look({ number: value }, [asked, number(known)], undefined, { examples: false })).get('number/total')!.results[1]!.note
+    expect([await at('1200.51'), await at('1100'), await at('1'), await at('-1200.49')].map((note) => /differently[^.]*/.exec(note!)![0])).toEqual(['differently, by less than 1%', 'differently, by less than 10%', 'differently, by more than 10%', 'differently'])
+  })
+  test('a formula with a mistake, a table that is not there, and an object that nobody has', async () => {
+    expect(await said({ formula: 'sum(note)' }, '7')).toEqual([expect.stringContaining('formula | failed | "formula": Agents may never use "note"')])
+    expect(await said({ formula: 'sum(' }, '7')).toEqual([expect.stringContaining('formula | failed | "formula"')])
+    expect(await said(known, '7', [entry('object', { ...asked.content, table: 'public.gone' })])).toEqual([expect.stringContaining('formula | failed | "Order" cannot be looked at.')])
+    expect(await said(known, '7', [])).toEqual(['formula | failed | The object over whose rows it goes is not in the map.'])
+    expect((await said({ ...known, object: 7 }, '7'))[0]).toStartWith('formula | failed')
+  })
+  test('a table without a key can be added up, when agents may ask for it', async () => {
+    const keyOf = async (object: MapEntry) => (await look({}, [object])).get('object/order')!.results.find(({ name }) => name === 'key')!.outcome
+    expect([await keyOf(entry('object', { ...asked.content, key: [] })), await keyOf(entry('object', { ...order.content, key: [] }))]).toEqual(['passed', 'failed'])
+  })
 })

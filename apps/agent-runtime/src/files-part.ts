@@ -1,11 +1,13 @@
-/** The files with which runs begin (FIL-1): the service that takes them in, and the part that deletes those that no run has begun with. */
+/** The files with which runs begin (FIL-1): the service that takes them in, the one that reads the pictures among them (FIL-2), and the part that deletes those that no run has begun with. */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
+import { createPageShower, type PageShower, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
+import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type FileGiver, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { hasFeature } from './features.ts'
-import { rulesOf } from './files-settings.ts'
+import { rulesOf, USUAL_FILES } from './files-settings.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -19,10 +21,14 @@ export type FileDesk = Files & {
   /** Who looks for viruses in the files of an area. Null: nobody does. */
   lookedBy(areaId: string): string | null
   broughtBy(areaId: string, by: FileGiver): BroughtFiles
+  /** The text of scans and photos, page by page, what people say about it, and the pages as pictures. */
+  pages: ReadPages
+  corrections: WordCorrections
+  shower: PageShower
 }
 
 /** `fetchFile`: that of the connectors. */
-export function createFiles({ settings, store, clock, log, fetchFile }: { settings: Pick<Settings, 'areas' | 'encryptionKeys'>; store: Store; clock: Clock; log: Log; fetchFile: Connectors['fetchFile'] }): { part: Part; files: FileDesk } {
+export function createFiles({ settings, store, record, clock, log, fetchFile }: { settings: Pick<Settings, 'areas' | 'encryptionKeys'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; fetchFile: Connectors['fetchFile'] }): { part: Part; files: FileDesk } {
   const rules = new Map<string, FileRules>(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const rulesIn = (areaId: string): FileRules => rules.get(areaId) ?? USUAL_FILE_RULES
@@ -30,6 +36,9 @@ export function createFiles({ settings, store, clock, log, fetchFile }: { settin
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
     broughtBy: (areaId: string, by: FileGiver) => new BroughtFiles(files, fetchForEvent, areaId, by),
+    pages: new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: (areaId) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures.languages }),
+    corrections: new WordCorrections({ store, record, clock, keys: settings.encryptionKeys }),
+    shower: createPageShower(),
   })
   const stopped = new AbortController()
   const fetchForEvent: FetchFile = async ({ areaId, address }, take) => {

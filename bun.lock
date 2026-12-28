@@ -128,6 +128,7 @@
       "name": "@nexgile/agent-console",
       "version": "0.0.0",
       "dependencies": {
+        "@nexgile/agent-connectors": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "react": "^18.3.1",
         "react-dom": "^18.3.1",
@@ -150,6 +151,7 @@
         "@nexgile/agent-runtime": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
+        "@nexgile/text-recognition": "workspace:*",
         "jose": "^6.0.0",
         "yaml": "^2.8.2",
         "zod": "4.6.7",
@@ -597,7 +599,7 @@
     },
     "packages/feedback-button": {
       "name": "@nexgile/feedback-button",
-      "version": "1.0.0",
+      "version": "1.0.1",
     },
     "packages/pi-agent-server": {
       "name": "@nexgile/pi-agent-server",
@@ -808,6 +810,7 @@
         "@tesseract.js-data/deu": "1.0.0",
         "@tesseract.js-data/eng": "1.0.0",
         "@tesseract.js-data/osd": "1.0.0",
+        "heic-decode": "2.1.0",
         "tesseract.js-core": "7.0.0",
       },
     },

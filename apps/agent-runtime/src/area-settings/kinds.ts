@@ -1,10 +1,14 @@
 /** What this program knows of each setting that a page of the Console may change (BAS-2, #1981). The names stand in names.ts. */
 import { keyedKind, oneKind, type LiveSettings, type OneKind, type SettingKind } from '@nexgile/agent-runtime/area-settings'
+import { systemClock } from '@nexgile/agent-runtime/clock'
+import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { type Budget, BUDGET_ID, budgetSchema } from '@nexgile/agent-runtime/budgets'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
-import { isSameReserve, type ModelChoice, modelChoice, roleProblem, SAME_RESERVE } from '@nexgile/agent-runtime/models'
+import { choiceProblems, isSameReserve, labelProblems, type ModelChoice, modelChoice, PART_MODELS, SAME_RESERVE } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, readValue, type Settings } from '../settings.ts'
+import { connectionsKind, type ServerRules } from './connections.ts'
 import type { SettingOfPages } from './names.ts'
 
 const JUDGE = 'judge'
@@ -14,7 +18,7 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, models }: Pick<Settings, 'areas' | 'models'>) {
+export function areaSettingKinds({ areas, models, development }: Pick<Settings, 'areas' | 'models' | 'development'>, clock: Pick<Clock, 'now'> = systemClock, rules?: ServerRules) {
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
   const ofFile = <Name extends keyof OfArea>(name: Name) => (id: string): OfArea[Name] => byId.get(id)?.[name] ?? WITHOUT_AREA[name]
@@ -34,6 +38,16 @@ export function areaSettingKinds({ areas, models }: Pick<Settings, 'areas' | 'mo
     })
 
   return {
+    // nobody has to ask for more or less: a budget gives no right, and whoever changes one says why
+    budgets: keyedKind<Budget>({
+      key: BUDGET_ID,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: (id) => byId.get(id)?.budgets ?? {},
+      read: (_id, value) => readValue(budgetSchema, value),
+      write: (value) => withoutMissing(value),
+    }),
     confirmWithinDays: oneKind<number>({
       console: { how: 'free' },
       second: 'never',
@@ -43,6 +57,7 @@ export function areaSettingKinds({ areas, models }: Pick<Settings, 'areas' | 'mo
       read: (_id, value) => readValue(AREA_VALUES.confirmWithinDays, value),
       write: (value) => value,
     }),
+    connections: connectionsKind({ areas, development }, clock, rules),
     content: oneKind<ContentPolicy>({
       console: { how: 'stricter', than: 'always', join: joinPolicies },
       looser: looserPlaces,
@@ -62,12 +77,17 @@ export function areaSettingKinds({ areas, models }: Pick<Settings, 'areas' | 'mo
       second: 'never',
       forRuns: 'kept',
       ofFile: (id) => models.areas[id] ?? {},
-      read(_id, value, key) {
+      read(id, value, key) {
         const reading = readValue(modelChoice, value)
         if (!reading.ok) return reading
-        if (!Object.hasOwn(models.connections, reading.value.connection)) return { ok: false, problems: [{ path: ['connection'], message: 'is no connection of "models.connections" in the settings file' }] }
-        const problem = roleProblem(key!, models.connections[reading.value.connection]!.kind, reading.value)
-        return problem ? { ok: false, problems: [{ path: [problem.at], message: problem.message }] } : reading
+        const { features = [], modelLabels = [] } = byId.get(id) ?? {}
+        const part = features.includes('models') ? undefined : PART_MODELS.find((name) => reading.value[name] !== undefined)
+        const problems = [
+          ...(part ? [{ path: [part], message: 'is a new part of the models, which is off in this area. The settings file switches it on: "features: [models]"' }] : []),
+          ...choiceProblems(key!, models.connections, reading.value, () => 'is no connection of "models.connections" in the settings file'),
+          ...labelProblems(models.connections, reading.value, modelLabels),
+        ]
+        return problems.length > 0 ? { ok: false, problems } : reading
       },
       write: (value) => withoutMissing(value),
       needs(_id, would, now, key) {

@@ -15,6 +15,7 @@ import { en } from '../support/session-checks.ts'
 import { pressStep, stepAction, stepsOffered } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
+import { waitsAtHome } from './support/waits.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -124,8 +125,8 @@ test('SGN-8: Mia sets a deputy, who approves for her; both are asked and both ar
   for (const email of [MIA, EDDIE]) await expect.poll(async () => (await notices(team, email, 'specs.review.requested')).length, { timeout: 15_000, message: email }).toBe(1)
   const asked = await inboxItem(eddie, team, en('web.notifications.types.specs.review.requested.title'))
   await expect(asked.locator('[data-inbox-detail]')).toHaveText(en('web.notifications.inbox.standsInFor', { name: 'Mia Member' }))
-  await openShown(eddie, team, specsPaths.project(team.orgSlug, 'BIL'), eddie.locator('[data-home-attention]'))
-  await expect(eddie.locator('[data-home-attention]')).toContainText(en('specs.deputies.home.why', { name: 'Mia Member' }))
+  await openShown(eddie, team, specsPaths.project(team.orgSlug, 'BIL'), waitsAtHome(eddie, 'approval'))
+  await expect(waitsAtHome(eddie, 'approval')).toContainText(en('specs.deputies.home.why', { name: 'Mia Member' }))
 
   // Eddie approves for her, and reads it before he does
   await openSpec(eddie, team, 'BIL', refunds.slug, 'requirements')

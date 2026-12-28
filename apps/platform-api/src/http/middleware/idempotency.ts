@@ -82,8 +82,10 @@ export function canonicalJson(value: unknown): string {
 }
 
 /** SHA-256 of the route id, the parsed path parameters, query and body. */
-export function requestHash(routeId: string, input: { params?: unknown; query?: unknown; body?: unknown }): Uint8Array {
-  const text = canonicalJson([routeId, input.params ?? null, input.query ?? null, input.body ?? null])
+export function requestHash(routeId: string, input: { params?: unknown; query?: unknown; body?: unknown; file?: Uint8Array | undefined }): Uint8Array {
+  // the file of a form counts by its bytes: what stands around it, such as the boundary, is another one each time
+  const file = input.file ? [createHash('sha256').update(input.file).digest('hex')] : []
+  const text = canonicalJson([routeId, input.params ?? null, input.query ?? null, input.body ?? null, ...file])
   return new Uint8Array(createHash('sha256').update(text).digest())
 }
 

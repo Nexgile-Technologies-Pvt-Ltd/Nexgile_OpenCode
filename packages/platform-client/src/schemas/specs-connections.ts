@@ -19,11 +19,16 @@
  * - Over {@link CONNECTIONS_MAX_NODES} things the largest kinds are cut: `groups` says how many there are of each and in
  *   which state, and `group=<kind>&offset=` answers them page by page, with their edges.
  * - `missing` names what could not be read just now, `closed` what the person may not read at all (tests, feedback).
+ *
+ * GET …/connections/evidence?of=&paper=&timeZone=      specs.connections.evidence        specs.document.read   (LNK-4)
+ * GET …/connections/evidence/check?sha256=             specs.connections.checkEvidence   specs.document.read
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { AcceptRestrictedQuery } from './specs-restricted.ts'
 import { REQUIREMENT_SOURCE_KINDS } from './specs-sources.ts'
+import { TimeZone } from './workspaces.ts'
 
 export const CONNECTION_KINDS = ['knowledge', 'source', 'theme', 'feedback', 'feature', 'spec', 'page', 'requirement', 'criterion', 'design', 'work_item', 'pull_request', 'code', 'test'] as const
 export type ConnectionKind = (typeof CONNECTION_KINDS)[number]
@@ -89,6 +94,8 @@ export const ConnectionPlace = z.strictObject({
   url: z.string().max(2048).optional(),
   repository: z.string().max(512).optional(),
   path: z.string().max(400).optional(),
+  /** The commit at which the lines of code were read. */
+  commit: z.string().max(64).optional(),
 })
 export type ConnectionPlace = z.infer<typeof ConnectionPlace>
 
@@ -172,16 +179,86 @@ export const Connections = z.strictObject({
 })
 export type Connections = z.infer<typeof Connections>
 
+// ── the file of evidence (LNK-4) ────────────────────────────────────────────
+
+/** The requirements that one file holds, a part for each: about twenty pages. */
+export const EVIDENCE_MAX_PARTS = 30
+export const EVIDENCE_PAPERS = ['a4', 'letter'] as const
+export type EvidencePaper = (typeof EVIDENCE_PAPERS)[number]
+export const EVIDENCE_MEDIA_TYPE = 'application/pdf'
+/** How often a person may have one made in a minute. */
+export const EVIDENCE_PER_MINUTE = 20
+
+export const EvidenceQuery = AcceptRestrictedQuery.extend({
+  /** A page (`document:`, `feature:`, `design:`, `page:`), a spec (its requirements), or a `requirement:` or `criterion:` of one. */
+  of: Ref,
+  paper: z.enum(EVIDENCE_PAPERS).default('a4'),
+  /** The time zone the days are said in (IANA); else UTC. */
+  timeZone: TimeZone.optional(),
+})
+export type EvidenceQuery = z.infer<typeof EvidenceQuery>
+
+/** A file that was made here, as its bytes name it. */
+export const EvidenceMade = z.strictObject({
+  /** The number at the end of the file: `7F3A 91C2 …`. */
+  number: z.string().max(64),
+  madeAt: Timestamp,
+  /** Null once the person's account is gone. */
+  madeBy: z.string().max(200).nullable(),
+  /** How many requirements it is about. */
+  parts: z.number().int().min(0),
+})
+export type EvidenceMade = z.infer<typeof EvidenceMade>
+
+export const EvidenceCheckQuery = z.strictObject({
+  /** The SHA-256 of the file's bytes, in hex. The file itself is not sent. */
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+})
+export const EvidenceCheck = z.strictObject({
+  /** Null: no file with these bytes was made in this project, or something in it was changed since. */
+  made: EvidenceMade.nullable(),
+})
+export type EvidenceCheck = z.infer<typeof EvidenceCheck>
+
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+
 export const SPECS_CONNECTION_ROUTES = {
   'specs.connections.get': defineRoute({
     id: 'specs.connections.get',
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/connections',
-    params: z.strictObject({ orgId: Id, projectId: Id }),
+    params: ProjectParams,
     query: ConnectionsQuery,
     response: Connections,
     auth: 'session_or_token',
     scopes: ['specs:read'],
+    scope: 'org',
+  }),
+  /**
+   * Everything connected as a PDF that can be kept: what was true when it was made, for somebody outside. 422 `limit_reached` with
+   * `details` `{ limit: 'evidence_parts', count, max }` for a page of more than `EVIDENCE_MAX_PARTS` requirements.
+   */
+  'specs.connections.evidence': defineRoute({
+    id: 'specs.connections.evidence',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/connections/evidence',
+    params: ProjectParams,
+    query: EvidenceQuery,
+    response: { kind: 'stream', contentTypes: [EVIDENCE_MEDIA_TYPE] },
+    // the largest page takes a few seconds, and files are made one after the other
+    answerSeconds: 90,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** Whether a file of evidence is as it was made here. */
+  'specs.connections.checkEvidence': defineRoute({
+    id: 'specs.connections.checkEvidence',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/connections/evidence/check',
+    params: ProjectParams,
+    query: EvidenceCheckQuery,
+    response: EvidenceCheck,
+    auth: 'session',
     scope: 'org',
   }),
 } as const

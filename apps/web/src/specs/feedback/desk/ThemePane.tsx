@@ -10,6 +10,7 @@ import { Notice } from '../../../pages/page-parts'
 import { usePagedList } from '../../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { navigateShell } from '../../../shell/router'
+import { typingIn } from '../../../shell/page-heading'
 import { serverNow } from '../../../server-clock'
 import type { RowAction } from '../../components/ListRow'
 import { ShellLink, SkeletonRows } from '../../components/parts'
@@ -26,6 +27,7 @@ import { FeedbackProblemNotice, LabelledSelect, ThemeStatusBadge } from '../part
 import { useThemeWork, type ThemeViewProps } from '../ThemePage'
 import { ThemeDetails } from '../theme-fields'
 import { countsWords } from '../ThemesPage'
+import { useEachMinute } from '../use-each-minute'
 import { Connected } from './Connected'
 import { HowOften } from './HowOften'
 import { answerProblem, holdsMore } from './model'
@@ -148,6 +150,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   }, [read, reportList])
   // a work item that was finished, a new message, a decision in another window
   useProjectEvents(org.orgId, project.id, () => void refresh())
+  useEachMinute(reports.items.some((report) => report.source === 'alarm'), () => void reportList.refresh().then(() => setNow(serverNow())))
   // what was moved belongs to another theme now
   const moved = useRef(moves.result)
   useEffect(() => {
@@ -176,7 +179,8 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   useEffect(() => onTitle(title), [title, onTitle])
   const isThere = theme !== null
   useEffect(() => {
-    if (isThere && takesFocus) heading.current?.focus({ preventScroll: true })
+    // the agent beside it can be what took the list's room, with a question in its box
+    if (isThere && takesFocus && !typingIn(document.activeElement)) heading.current?.focus({ preventScroll: true })
   }, [isThere, takesFocus])
 
   // **Link something** of the sheet of connections, which is closed by then

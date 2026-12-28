@@ -24,6 +24,7 @@ import {
   REFUSAL_KEPT_MS, runnerSideRefusal, startRunnerBrowserNetwork, type RunnerBrowserHost, type RunnerBrowserNetwork,
 } from '../browser.ts'
 import type { RunnerBrowserConfig } from '../config.ts'
+import { setTryOutBrowsing } from '@nexgile/server-core/browser/try-out-sessions'
 import { setDisabledFeatures } from '../disabled-features.ts'
 import { clearSecretValues, logEvent, setLogWriters } from '../log.ts'
 
@@ -284,6 +285,28 @@ describe('the browser proxy and the gateway', () => {
       expect((await get(other, 'http://host.docker.internal:4120/', credentialOf(other))).status).not.toBe(200)
     }
     expect(gateway.seen).toEqual([])
+  })
+
+  it('a chat that tries a change out gets no connection outside but to what the project allows it, and other chats go on (CWK-4)', async () => {
+    const network = await started({ runnerMode: 'dev', browser: gatewayConfig(gateway.port), metrics: new BrowserMetrics(), ports: { connect: async () => null, answers: async () => false, listening: async () => false } })
+    const as = (sessionId: string) => {
+      const user = network.network.contextProxy!(sessionId)!
+      return basic(user.username!, user.password!)
+    }
+    const refused: string[] = []
+    setTryOutBrowsing('trying', { appOwner: 'app', folder: '/work/shop', address: 'http://localhost:4001', sites: ['shop.test'], production: ['live.test'], made: new Map(), refused: host => { refused.push(host) } })
+    try {
+      expect((await get(network, 'http://shop.test/fonts.css', as('trying'))).status).toBe(200)
+      expect((await get(network, 'http://other.test/', as('trying'))).status).toBe(403)
+      expect((await get(network, 'http://live.test/', as('trying'))).status).toBe(403)
+      expect(await connect(network, 'other.test:443', as('trying'))).toMatch(/^HTTP\/1\.1 403/)
+      expect((await get(network, 'http://other.test/', as('another'))).status).toBe(200)
+      expect(refused).toEqual(['other.test', 'live.test', 'other.test'])
+      expect(gateway.seen.map(seen => seen.target)).toEqual(['http://shop.test/fonts.css', 'http://other.test/'])
+    } finally {
+      setTryOutBrowsing('trying', undefined)
+    }
+    expect((await get(network, 'http://other.test/', as('trying'))).status).toBe(200)
   })
 
   it('refuses at the proxy what the runner refuses, before the gateway', async () => {

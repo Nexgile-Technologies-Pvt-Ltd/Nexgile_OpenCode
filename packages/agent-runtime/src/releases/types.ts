@@ -23,12 +23,22 @@ export interface ReleaseProblem {
   fix?: string
 }
 
+export interface LabelsMissing {
+  role: string
+  /** Who asks for them. */
+  agent: string
+  /** What the first model of the role lacks. */
+  labels: string[]
+}
+
 /** What a release asks for and the area does not have. */
 export interface Missing {
   /** Names of `connections.yaml` that nobody has set up in the area, or only as another kind. */
   connections: string[]
   /** Roles of `models.yaml` that agents use and that have no model in the settings of the area. */
   models: string[]
+  /** Roles whose models all lack a label that an agent asks for (`model_labels`): none of them would answer for it. */
+  labels: LabelsMissing[]
   /** Roles that only stand in for a model. Without them it works, and nothing answers when that model is away. */
   reserves: string[]
   /** Its agents and workflows that call a system and may not: without access each of these calls is refused. In an area for tests nobody needs it. */
@@ -64,6 +74,7 @@ export type ChangeRefusal =
   | 'release_revoked'
   | 'missing_connections'
   | 'missing_models'
+  | 'missing_labels'
   | 'missing_features'
   /** Its tests did not pass, or they are no proof in this area. `reasons` says why. */
   | 'tests_not_passed'
@@ -99,8 +110,10 @@ export interface ReleasesOptions {
   clock: Clock
   /** The keys of the settings, the revoked ones too. */
   keys: readonly TrustedKey[]
-  /** The exact name of the model that does the work of each role in the area. */
+  /** The model that does the work of each role in the area. */
   models(areaId: string): AreaModels
+  /** What the model of this role lacks of these labels, the first one of a list. Without it, nobody looks. */
+  lacksLabels?(areaId: string, role: string, labels: readonly string[]): readonly string[]
   /** What one unit of a currency is worth, by the settings. Without it, nobody looks for the currencies of the budgets. */
   dollarsFor?(currency: string): string | null
   /** The parts that are switched on in the area. Without it, nobody looks for those that a package needs, and no area has emails in own words (`flows`). */

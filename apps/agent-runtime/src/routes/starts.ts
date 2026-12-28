@@ -9,8 +9,8 @@ import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type Sta
 import { z } from 'zod'
 import { MAX_BODY } from '../http/body.ts'
 import { actorOf, type Caller, keyCaller } from '../http/caller.ts'
-import { HttpError, type HttpErrorCode } from '../http/errors.ts'
-import { Id, Time } from '../http/fields.ts'
+import { HttpError, type HttpErrorCode, overBudget } from '../http/errors.ts'
+import { BudgetStop, Id, Time } from '../http/fields.ts'
 import { boundaryOf, type FormPart, partsOfForm } from '../http/multipart.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { hasFeature } from '../features.ts'
@@ -37,9 +37,11 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   other_input: 'conflict',
   busy: 'unavailable',
   files_wait: 'unavailable',
+  budget_over: 'too_many',
 }
 
-export const refusedStart = ({ reason, message, fields }: StartRefused): HttpError => new HttpError(CODES[reason], message, { reason, ...(fields ? { fields } : {}), ...(reason === 'files_wait' ? { headers: { 'retry-after': '10' } } : {}) })
+export const refusedStart = ({ reason, message, fields, stop, say }: StartRefused): HttpError =>
+  new HttpError(CODES[reason], message, { reason, ...(say !== undefined && { say }), ...(fields ? { fields } : {}), ...(reason === 'files_wait' ? { headers: { 'retry-after': '10' } } : {}), ...(stop && overBudget(stop)) })
 
 /** The name that a caller gives to a request, so that it can send it again after an answer that did not arrive. */
 export function idempotencyKey(request: Request): string | undefined {
@@ -49,7 +51,13 @@ export function idempotencyKey(request: Request): string | undefined {
   return key
 }
 
-const Started = z.object({ runId: Id, /** False: the case had this run already, and nothing was started. */ isNew: z.boolean() })
+const Started = z.object({
+  runId: Id,
+  /** False: the case had this run already, and nothing was started. */
+  isNew: z.boolean(),
+  /** The run is written down, and begins by itself when this budget of the area has something free. */
+  waitsFor: BudgetStop.optional(),
+})
 
 /** Which starts a caller may use. Null: every one. The others are open to a person by a role that the start itself names (`open_to`), never to an access key. */
 function openFor(caller: Caller, area: string): readonly string[] | null {
@@ -92,8 +100,7 @@ async function startRun({ runtime, request, caller, area, params }: StartContext
     ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }),
   })
   if (result.kind === 'refused') throw refusedStart(result.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchWorkflow(params.workflow) : result)
-  const { runId, isNew } = result
-  return Response.json(Started.parse({ runId, isNew }), { status: isNew ? 201 : 200 })
+  return Response.json(Started.parse(result), { status: result.isNew ? 201 : 200 })
 }
 
 /** Of the body of an event with a file in it, as base64, and its other fields. */
@@ -293,7 +300,7 @@ export const startRoutes = [
     }),
     anyText: 'the input goes into the run as it came, as that of an event does, and the key of its case is one that can be saved',
     answer: { own: '201: the run is new. 200: the case had this run already.', json: { 200: Started, 201: Started } },
-    errors: ['conflict', 'unavailable'],
+    errors: ['conflict', 'too_many', 'unavailable'],
     handle: (ctx) => startRun(ctx, ctx.body),
   }),
   route({
@@ -348,7 +355,7 @@ export const startRoutes = [
     anyText: 'an address that cannot be saved is one that nobody has, and a stranger hears the same about it as about every other',
     file: { type: 'application/json', max: MOST_OF_AN_EVENT, maxHere: ({ files }, { address = '' }) => (files.isOn(address.split('.')[0]!) ? MOST_OF_AN_EVENT : MAX_BODY) },
     answer: { own: '202: the run is written down, and its work begins. The same event again gives the same run.', json: { 202: Started } },
-    errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict'],
+    errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict', 'too_many'],
     async handle({ runtime, request: { headers }, params, file: body }) {
       const { areaId, trigger } = placeOfEvent(params.address)
       const key = await keyCaller(runtime, headers.get('authorization'))
@@ -365,8 +372,7 @@ export const startRoutes = [
       })
       if (result.kind === 'not_proven') throw notProven()
       if (result.kind === 'refused') throw refusedStart(result)
-      const { runId, isNew } = result
-      return Response.json(Started.parse({ runId, isNew }), { status: 202 })
+      return Response.json(Started.parse(result), { status: 202 })
     },
   }),
   route({

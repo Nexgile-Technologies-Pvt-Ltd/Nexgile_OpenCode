@@ -2,16 +2,17 @@
 import { SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useNewScreens } from '../hooks/useNewScreens'
-import { useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
+import { useSpecsProject } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
 import { ConnectionsSheet } from './ConnectionsSheet'
+import type { ConnectionsClient } from './EvidenceBar'
 import { useConnectionsAction } from './useConnectionsAction'
 
 interface KnowledgeConnectionsProps {
   org: CurrentOrg
   projectKey: string
   fileId: string
-  client: SpecsClient
+  client: ConnectionsClient
 }
 
 export function KnowledgeConnections(props: KnowledgeConnectionsProps) {

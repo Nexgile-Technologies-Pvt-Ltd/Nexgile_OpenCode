@@ -1,0 +1,110 @@
+/** What the tables that agents are asked about say together: numbers without a table, words with two meanings, links by which nothing can be joined. */
+import { rightsOf } from '../meanings/index.ts'
+import { PACKAGE_PARTS, filePath, sameWord, type BusinessObject, type ObjectField, type PackageNumber, type ProblemPath } from '../schema/index.ts'
+import { HERE, type Add } from './finding.ts'
+import type { Known } from './known.ts'
+
+/** A thing that a question can mean, with a word for it. */
+interface Said {
+  /** `the column "net_amount"`. Two words of one thing are no contradiction. */
+  thing: string
+  word: string
+  file: string
+  path: ProblemPath
+  isTitle: boolean
+}
+
+export function checkQuestions(known: Known, add: Add): void {
+  const { pkg } = known
+  const asked = Object.values(pkg.objects).filter(({ questions }) => questions !== undefined)
+  const numbers = Object.values(pkg.numbers)
+
+  for (const { id, fields, questions } of asked) {
+    const file = filePath('objects', id)
+    if (questions!.rows.length === 0) {
+      add({
+        code: 'TABLE_ANSWERS_NOTHING', file, path: ['questions', 'rows'],
+        message: `Agents may be asked about "${id}", and no role sees a row of it. Every answer would be empty.`,
+        fix: `Write ${HERE} which rows a role sees: { who: role:sales, where: region == "DE" }, or { who: role:finance, all: true } for every row.`,
+      })
+    }
+    if (!Object.values(fields).some((field) => rightsOf(field).length > 0)) {
+      add({
+        code: 'TABLE_ANSWERS_NOTHING', file, path: ['fields'],
+        message: `Agents may be asked about "${id}", and nothing says what they may do with one of its fields. Every question would be refused.`,
+        fix: `Write "agents_may" for the fields that a question may use, such as agents_may: [show, group] ${HERE}.`,
+      })
+    }
+    // the number keeps the word: it is the one that says how to work it out
+    sameWords([...numbers.filter(({ object }) => object === id).flatMap(ofNumber), ...columnsOf(file, fields)], add, isSaidElsewhere)
+    sameWords(Object.entries(fields).flatMap(([name, { value_words }]) => (value_words ?? []).map(({ word }, index): Said => ({ thing: `values of "${name}"`, word, file, path: ['fields', name, 'value_words', index, 'word'], isTitle: false }))), add)
+  }
+  for (const connection of new Set(asked.map(({ questions }) => questions!.connection))) {
+    sameWords(asked.filter(({ questions }) => questions!.connection === connection).flatMap(ofTable), add)
+  }
+  sameWords(numbers.flatMap(ofNumber), add)
+
+  for (const { id, object, known: answer } of numbers) {
+    const file = filePath('numbers', id)
+    if (known.is('objects', object) === 'there' && pkg.objects[object]!.questions === undefined) {
+      add({
+        code: 'TABLE_NOT_ASKED', file, path: ['object'],
+        message: `The number "${id}" is worked out over "${object}", and agents are not asked about this object.`,
+        fix: `Add "questions" to ${filePath('objects', object)}: the connection in which its table lies, and which rows each role sees.`,
+      })
+    }
+    if (answer === undefined) {
+      add({
+        code: 'NUMBER_WITHOUT_ANSWER', file, path: [],
+        message: `Nobody has said one right answer of the number "${id}", so nothing shows when it is worked out in a wrong way.`,
+        fix: `Add "known" to ${file}: the days of a time that is over ("from" and "to"), and the answer that finance or its owner has for them ("is").`,
+      })
+    }
+  }
+
+  for (const link of Object.values(pkg.links)) {
+    const sides = (['from', 'to'] as const).map((side) => ({ side, ...link[side], entry: Object.hasOwn(pkg.objects, link[side].object) ? pkg.objects[link[side].object] : undefined }))
+    const [from, to] = sides.map(({ entry }) => entry?.questions?.connection)
+    // one query goes to one database
+    if (from === undefined || from !== to) continue
+    for (const { side, object, fields, entry } of sides) {
+      const at = fields.findIndex((name) => { const field = entry!.fields[name]; return field !== undefined && field.agents_may !== 'never' && !rightsOf(field).includes('join') })
+      if (at === -1) continue
+      add({
+        code: 'LINK_NOT_JOINED', file: filePath('links', link.id), path: [side, 'fields', at],
+        message: `Agents are asked about "${link.from.object}" and "${link.to.object}", and may not join them by this link: "${fields[at]}" of "${object}" does not say "join".`,
+        fix: `Add "join" to "agents_may" of "${fields[at]}" in ${filePath('objects', object)}, or write agents_may: never there when nobody may ask about both at once.`,
+      })
+      break
+    }
+  }
+}
+
+const said = (thing: string, file: string, title: { word: string; path: ProblemPath }, also: readonly string[] | undefined, at: ProblemPath): Said[] => [
+  { thing, file, ...title, isTitle: true },
+  ...(also ?? []).map((word, index) => ({ thing, file, word, path: [...at, index], isTitle: false })),
+]
+const ofNumber = ({ id, title, also }: PackageNumber): Said[] => said(`the number "${id}"`, filePath('numbers', id), { word: title, path: ['title'] }, also, ['also'])
+const ofTable = ({ id, title, questions }: BusinessObject): Said[] => said(`the table "${id}"`, filePath('objects', id), { word: title, path: ['title'] }, questions?.also, ['questions', 'also'])
+const columnsOf = (file: string, fields: Readonly<Record<string, ObjectField>>): Said[] =>
+  Object.entries(fields).flatMap(([name, field]) => (rightsOf(field).length === 0 ? [] : said(`the column "${name}"`, file, { word: field.title ?? name, path: ['fields', name, ...(field.title === undefined ? [] : ['title'])] }, field.also, ['fields', name, 'also'])))
+
+/** Two titles of columns are `SAME_TITLE`, and two numbers are compared among all numbers. */
+const isSaidElsewhere = (first: Said, second: Said): boolean => (first.file === second.file ? first.isTitle && second.isTitle : second.file.startsWith(PACKAGE_PARTS.numbers.before))
+
+/** One finding for each word that means two things, at the later one. */
+function sameWords(all: readonly Said[], add: Add, isKnown: (first: Said, second: Said) => boolean = () => false): void {
+  const seen = new Map<string, Said>()
+  for (const one of all) {
+    const key = sameWord(one.word)
+    const first = seen.get(key)
+    if (!first) seen.set(key, one)
+    if (!first || first.thing === one.thing || isKnown(first, one)) continue
+    const word = one.word.slice(0, 80)
+    add({
+      code: 'SAME_WORD', file: one.file, path: one.path,
+      message: `"${word}" means ${first.thing} and ${one.thing}. Whoever asks for "${word}" can get the wrong one.`,
+      fix: `Take "${word}" away from one of the two, or write a longer word: ${HERE}${first.file === one.file ? '' : `, or in ${first.file}`}.`,
+    })
+  }
+}

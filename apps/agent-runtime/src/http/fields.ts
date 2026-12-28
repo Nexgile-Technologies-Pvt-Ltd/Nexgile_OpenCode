@@ -1,4 +1,5 @@
 /** Fields that several routes have. */
+import { BUDGET_FOR, BUDGET_PER } from '@nexgile/agent-runtime/budgets'
 import { z } from 'zod'
 import { ROLE } from '../settings.ts'
 
@@ -38,6 +39,23 @@ export const RunNames = {
 export const runNames = (run: { caseKey: string; subject: string | null } | undefined) => ({ caseKey: run?.caseKey ?? '', subject: run?.subject ?? null })
 /** A text of one line that a person gives something as its name. */
 export const Name = z.string().trim().min(1).max(200).regex(/^[^\p{Cc}\p{Cf}\p{Cs}]*$/u, 'has signs in it that nobody can see')
+/**
+ * The budget of the area that holds a run back (docs/agents/budgets.md). Whoever starts a run or writes in a chat gets it, so it says no
+ * amount: how large a budget is and what is left of it is for those who look after the area.
+ */
+export const BudgetStop = z.object({
+  /** Whose budget it is. `other_packages`: the one that all packages without a budget of their own share. */
+  for: z.enum(BUDGET_FOR),
+  package: z.string().optional(),
+  agent: z.string().optional(),
+  per: z.enum(BUDGET_PER),
+  /** Then the next day, week or month begins. */
+  until: z.iso.datetime(),
+  /** What is left is set aside for runs at work, so there may be something free long before `until`. */
+  isHeld: z.boolean(),
+  /** One sentence for the person. */
+  message: z.string(),
+})
 /** One of the five roles of the Runtime, or one that packages name, such as finance-lead. */
 export const RoleName = z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')
 /** Why a person does something, for the record. It may have several lines. */

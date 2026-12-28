@@ -1,6 +1,11 @@
 // Written by `bun run catalogue` in packages/agent-connectors from the files in apps. Change those.
 import type { AppDescription } from '../../schema/index.ts'
+import type { ShownExamples } from '../example.ts'
 
 export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {
   "todoist": () => import('./todoist.ts'),
+}
+
+export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: ShownExamples }>>> = {
+  "todoist": () => import('./todoist.examples.ts'),
 }

@@ -199,7 +199,44 @@ With the new screens, on the card of the finding and in its open thread:
 - A settled finding says **Settled by this change**, with **Show it**, which leads to the suggestion in the Decided list, and **Take it back**.
 
 The [API](../cloud/rest-api.md): `specs.offers.take` and `specs.offers.takeBack`, and `suggestion` of a thread: the change that waits or that
-settled it. Its ids are left out for whoever may not open the document it is in.
+settled it. Its ids are left out for whoever may not open the document it is in. `waiting` of `specs.offers.take` names the suggestions that
+wait, to accept those and no other: also an answer to the question of a finding.
+
+### Go through them, one question at a time
+
+Seven findings with ten buttons are still work. **Start** in the row "Go through all 7, one question at a time" turns each open finding into
+one question with two or three answers. It is for people of the project who may suggest changes: a share of the document is not enough.
+
+- **The agent writes all questions at once**, as an agent job ([agent-jobs.md](agent-jobs.md)), when the walk starts. So each next card is
+  there when it is needed. Each answer has what speaks for it and against it, and the change it makes in the text. The one that the agent
+  would take is marked, with its reason. A card has at most 90 words. The agent takes no answer itself.
+- **The order**: contradictions first, then what is missing, what is unclear, what is said twice, what differs, and within a kind as in the
+  text. A finding that depends on another one, or that an answer to another one can settle, comes after that one.
+- **An answer is a suggestion** in the text at once, as if the change of the finding had been [taken](#take-the-offered-change): with
+  **Accept at once** it is in the text. Its source is the question, the answer and the reason. It goes in only where the words still stand that
+  it was written for.
+- **It can settle other findings.** They need no answer any more, and a line says so. They are resolved when the suggestion is accepted, and open
+  again when it is rejected or taken back.
+- **Own words** always work: after the passage or in its place. A finding on the whole document, or on words that are gone, is answered with a
+  comment.
+- **Skip** leaves a finding for later, for you alone. **Ask somebody** writes the question and its answers under the finding and mentions
+  a person who can read the document; the walk goes on, and the finding waits for what they write. Whoever is asked can also answer it in the walk.
+- **Everybody shares the walk** of a document. What somebody answered comes to nobody else, and the next card says who answered. Stop, close
+  the page, come back tomorrow: it goes on with the next open one, with the findings that came since. When all are done, the next
+  **Start** begins a new walk.
+- **When words change**, the answers for the old ones cannot be taken. The next **Start** or **Go on** has the agent write that question again.
+- **Without the agent** the walk goes on with the change that the finding offers and own words: no AI connection, a limit that is used up,
+  another agent job at work on the document, or a finding that the agent wrote no question for. The card says why, and **Ask the agent again** tries once more.
+
+The card stands in the place of the list, and the text beside it is at its passage, with the chosen answer shown in it before anything is written.
+The number keys choose an answer, Enter goes on; in the field for own words Ctrl+Enter does (Cmd+Enter on macOS). `?walk=1` in the address of a
+document opens the walk, also after a reload.
+
+A question is about the document it belongs to. Whoever may not open the other place that a finding contradicts does not see its question.
+An answer that holds what looks like a password or a key is left out.
+
+The [API](../cloud/rest-api.md): `specs.reviewWalk.get`, `.start`, `.answer`, `.skip` and `.ask`; an answer is taken back with
+`specs.offers.takeBack`.
 
 ### Not a problem
 

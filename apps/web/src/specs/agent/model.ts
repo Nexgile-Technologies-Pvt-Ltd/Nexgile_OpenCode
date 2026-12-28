@@ -164,6 +164,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   // OLD-3: the agent reads rules beside their code, and writes those again that are wrong
   check_rules: 'specs.agent.panel.kindCheckRules',
   rewrite_rules: 'specs.agent.panel.kindRewriteRules',
+  // RVW-5: the agent writes a question with answers for each finding of a review
+  review_questions: 'specs.agent.panel.kindReviewQuestions',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {

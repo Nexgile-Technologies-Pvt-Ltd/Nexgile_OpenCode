@@ -14,6 +14,7 @@
  *   texts                          the shared texts (#1771)
  *   texts/new                      the form for a new one
  *   texts/:textId                  one of them
+ *   programs                       what a program may do with a token, and examples for a build server (OPN-1), of which `?rights=` and `?example=` name what is chosen
  *   access                         who sees new projects, the groups, and the projects that are shut to an Owner or Admin (ORG-1)
  *   access/groups/:groupId         the people of a group
  *   store/:entryId                 one that the organisation put in, in its newest version or in `?version=`
@@ -27,7 +28,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'programs' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -40,6 +41,7 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (parts.length === 0) return { page: 'home' }
   if (rest === 'start' || rest === 'start/') return { page: 'start' }
   if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
+  if (rest === 'programs' || rest === 'programs/') return { page: 'programs' }
   if (parts[0] === 'agents') {
     const [, first, second] = parts
     if (parts.length === 1) return { page: 'agents' }
@@ -78,6 +80,7 @@ export const studioStartPath = (orgSlug: string): string => `${studioPath(orgSlu
 export const studioAccessPath = (orgSlug: string): string => `${studioPath(orgSlug)}/access`
 export const studioGroupPath = (orgSlug: string, groupId: string): string => `${studioAccessPath(orgSlug)}/groups/${groupId}`
 export const studioRuntimesPath = (orgSlug: string): string => `${studioPath(orgSlug)}/runtimes`
+export const studioProgramsPath = (orgSlug: string): string => `${studioPath(orgSlug)}/programs`
 
 type Place = Readonly<Record<string, string | null | undefined>>
 const queryOf = (place: Place): string => {

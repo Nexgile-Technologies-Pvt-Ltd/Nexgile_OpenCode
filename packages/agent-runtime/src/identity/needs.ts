@@ -8,27 +8,40 @@ export interface AccessNeed extends IdentityKey {
   connections: string[]
 }
 
-/** Each agent, and each workflow with a step that calls a system itself. Who uses no system is not here. */
-export function needsOf(pkg: AgentPackage): AccessNeed[] {
+/** A read or an action that somebody uses, or null for a step with code, which goes through the connection by itself. */
+export interface ToolUse {
+  connection: string
+  tool: { part: 'reads' | 'actions'; id: string } | null
+}
+
+/** Each agent, and each workflow with a step that calls a system itself, with everything that it calls. Who uses no system is not here. */
+export function toolUsesOf(pkg: AgentPackage): Array<Omit<AccessNeed, 'connections'> & { uses: ToolUse[] }> {
   const name = pkg.manifest.name
-  const connectionOf = (kind: string, id: string): string[] => {
-    const tool = kind === 'read' ? pkg.reads[id] : kind === 'action' ? pkg.actions[id] : undefined
+  const useOf = (kind: string, id: string): ToolUse[] => {
+    const part = kind === 'read' ? 'reads' : kind === 'action' ? 'actions' : null
+    const tool = part && pkg[part][id]
     // whoever acts has to look at what became of it, with this access or with that of somebody else in the package. The documents of the
     // package came with it, and nobody gives an access to them
-    return tool && pkg.connections?.connections[tool.connection]?.kind !== 'documents' ? [tool.connection] : []
+    return tool && pkg.connections?.connections[tool.connection]?.kind !== 'documents' ? [{ connection: tool.connection, tool: { part, id } }] : []
   }
   // a helper needs the access of the agent that asks it beside its own
-  const needs = Object.values(pkg.agents).map(({ id, title, tools, team, prompts }): AccessNeed => ({ kind: 'agent', package: name, id, title, connections: [...tools, ...promptReadsOf({ prompts }), ...(team?.tools ?? [])].map(toolOf).flatMap((ref) => connectionOf(ref.kind, ref.id)) }))
-  for (const workflow of Object.values(pkg.workflows)) {
-    const connections: string[] = []
+  const all = Object.values(pkg.agents).map(({ id, title, tools, team, prompts }) => ({
+    kind: 'agent' as const, package: name, id, title, uses: [...tools, ...promptReadsOf({ prompts }), ...(team?.tools ?? [])].map(toolOf).flatMap((tool) => useOf(tool.kind, tool.id)),
+  }))
+  const workflows = Object.values(pkg.workflows).map((workflow) => {
+    const uses: ToolUse[] = []
     walkSteps(workflow, (step) => {
-      if (step.kind === 'read') connections.push(...connectionOf('read', step.read))
-      if (step.kind === 'action') connections.push(...connectionOf('action', step.action))
-      if (step.kind === 'code') connections.push(step.connection)
+      if (step.kind === 'read') uses.push(...useOf('read', step.read))
+      if (step.kind === 'action') uses.push(...useOf('action', step.action))
+      if (step.kind === 'code') uses.push({ connection: step.connection, tool: null })
     })
-    needs.push({ kind: 'workflow', package: name, id: workflow.id, title: workflow.title, connections })
-  }
-  return needs.map((need) => ({ ...need, connections: [...new Set(need.connections)].sort() })).filter(({ connections }) => connections.length > 0)
+    return { kind: 'workflow' as const, package: name, id: workflow.id, title: workflow.title, uses }
+  })
+  return [...all, ...workflows].filter(({ uses }) => uses.length > 0)
+}
+
+export function needsOf(pkg: AgentPackage): AccessNeed[] {
+  return toolUsesOf(pkg).map(({ uses, ...who }) => ({ ...who, connections: [...new Set(uses.map(({ connection }) => connection))].sort() }))
 }
 
 /**

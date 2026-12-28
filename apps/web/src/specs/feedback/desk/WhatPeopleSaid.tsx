@@ -1,13 +1,13 @@
 /**
- * What people said in a theme (FDB-2): the words quoted from each message, or how the message begins, with where it came from. A
- * message can be dragged onto another theme, moved with its menu, or chosen together with others.
+ * What people said in a theme (FDB-2): the words quoted from each message, or how the message begins, with where it came from. An
+ * alarm from production (BTN-4) nobody said: it stands with its title, and how often it came. A message can be dragged onto another theme, moved with its menu, or chosen together with others.
  *
  * All of it was written outside the organisation: it is shown as text.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDraggable } from '@dnd-kit/core'
-import { ArrowRightLeft, ExternalLink, GripVertical, ListChecks, Quote, Undo2 } from 'lucide-react'
+import { ArrowRightLeft, ExternalLink, GripVertical, ListChecks, Quote, Siren, Undo2 } from 'lucide-react'
 import type { ThemeReport } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatDateTime, formatNumber } from '../../../format'
@@ -17,6 +17,7 @@ import type { RowAction } from '../../components/ListRow'
 import { ShellLink, SkeletonRows } from '../../components/parts'
 import { SPECS_LINK_ACTION } from '../../components/specs-styles'
 import { feedbackItemPath } from '../../paths'
+import { comesWords } from '../alarm-model'
 import { feedbackProblem } from '../model'
 import { FeedbackProblemNotice } from '../parts'
 import { fromWords, isLong } from './model'
@@ -64,6 +65,7 @@ function Report({ report, ...props }: SaidProps & { report: ThemeReport }) {
     ...(canTriage && report.quoteIds.length > 0 ? [{ id: 'remove-quotes', label: t('specs.feedback.desk.said.removeQuotes', { count: report.quoteIds.length }), icon: Quote, danger: true, apart: true, run: () => props.onRemoveQuotes(report) }] : []),
   ]
   const isChosen = props.chosen.has(report.id)
+  const isAlarm = report.source === 'alarm'
   return (
     <li
       ref={drag.setNodeRef}
@@ -78,12 +80,13 @@ function Report({ report, ...props }: SaidProps & { report: ThemeReport }) {
         </span>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        {report.words.map((words, n) => <SaidWords key={report.quoteIds[n] ?? n} words={words} isCut={!report.quoted && report.cut} />)}
+        {isAlarm && <p className="flex min-w-0 items-start gap-1.5 text-label" data-desk-alarm=""><Siren aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" /><span className="min-w-0 wrap-anywhere" dir="auto">{report.title}</span></p>}
+        {(!isAlarm || report.quoted) && report.words.map((words, n) => <SaidWords key={report.quoteIds[n] ?? n} words={words} isCut={!report.quoted && report.cut} />)}
         <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-label-sm text-secondary">
           <span className="min-w-0 wrap-anywhere" dir="auto" data-desk-from="">{fromWords(report, t)}<span aria-hidden="true">&nbsp;·</span></span>
           <span className="whitespace-nowrap"><ShellLink href={href} className="rounded-sm font-mono underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent">{report.key}</ShellLink><span aria-hidden="true">&nbsp;·</span></span>
-          <time dateTime={report.createdAt} title={formatDateTime(report.createdAt)}>{relativeTime(report.createdAt, now, i18n.language)}{report.times > 1 && <span aria-hidden="true">&nbsp;·</span>}</time>
-          {report.times > 1 && <span>{t('specs.feedback.desk.said.times', { count: report.times, n: formatNumber(report.times) })}</span>}
+          {isAlarm ? <time dateTime={report.lastAt} title={formatDateTime(report.lastAt)}>{comesWords(report, now, i18n.language, t)}</time> : <time dateTime={report.createdAt} title={formatDateTime(report.createdAt)}>{relativeTime(report.createdAt, now, i18n.language)}{report.times > 1 && <span aria-hidden="true">&nbsp;·</span>}</time>}
+          {!isAlarm && report.times > 1 && <span>{t('specs.feedback.desk.said.times', { count: report.times, n: formatNumber(report.times) })}</span>}
         </p>
       </div>
       {isMovable && (

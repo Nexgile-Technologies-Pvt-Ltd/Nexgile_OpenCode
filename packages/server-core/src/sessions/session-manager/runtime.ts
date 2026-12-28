@@ -50,6 +50,8 @@ export interface SessionRuntimeHooks {
   workItemThreadChanged?: (change: import('../../threads/work-item-events').WorkItemThreadChanged) => void
   /** CWK-2: the steps of a cloud run's thread changed: the cloud runner sends them as `work_item_thread.steps`. */
   workItemThreadStepsChanged?: (steps: import('../../threads/work-item-events').WorkItemThreadStepsChanged) => void
+  /** CWK-4: how a cloud run's change was tried out in the running application: the cloud runner sends it as `work_item_thread.tried`. */
+  workItemThreadTried?: (tried: import('../../threads/work-item-events').WorkItemThreadTried) => void
   /**
    * Spec task runs (the Specs panel's Run all Tasks), for `spec_checkpoint`: whether a spec's tasks
    * are running, and starting a run (resolves with what started, throws why it did not).

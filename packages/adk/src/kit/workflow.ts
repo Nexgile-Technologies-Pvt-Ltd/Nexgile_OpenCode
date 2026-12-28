@@ -6,12 +6,13 @@
  * So `if` and a loop of JavaScript decide when the package is built, not in a run. A loop that makes ten steps is fine. A decision about
  * a value of the case is the step `choose`.
  */
-import { formShape, type FormField } from '@nexgile/agent-spec/schema'
+import { formShape, type DataSchema, type FormField } from '@nexgile/agent-spec/schema'
 import type { AgentEntry } from './agent.ts'
 import { askingOf, type MailSpec, type OutsideSpec, type QuestionMailWords } from './asks.ts'
 import { dataOf, objectOf, type DecimalText, type Day, type Described, type Duration, type Fields, type FieldSpec, type OptionalNames, type Shape } from './data.ts'
 import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
-import { conditionText, describing, expressionText, itemsOf, passedOn, root, runRoot, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type ListExpr, type ObjectExpr, type RunExpr, type UnknownExpr, type ValueFor } from './expr.ts'
+import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue, passedOn, pathOf, root, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type ListExpr, type NamedExpr, type ObjectExpr, type RunExpr, type SpecOf, type UnknownExpr, type ValueFor } from './expr.ts'
+import type { With as WithMore } from './list-types.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 
@@ -27,6 +28,7 @@ export const STEP_FIELDS = {
   each: ['atOnce', 'max'],
   repeat: ['max'],
   wait: ['for', 'until', 'event', 'key', 'deadline', 'output'],
+  data: ['only'],
   code: ['connection', 'function', 'version', 'with', 'output'],
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
@@ -128,6 +130,33 @@ export interface Branch<I extends Shape = Shape, Given = unknown> {
 type Way<I extends Shape, Given = unknown> = Steps<I, Given> | { title?: string; steps: Steps<I, Given> }
 /** What the function of a branch gave back: mostly a step of the branch that the code after it needs. */
 type GivenBy<W> = W extends (...args: never[]) => infer Given ? Given : W extends { steps: (...args: never[]) => infer Given } ? Given : undefined
+
+type ResultFields = { readonly [field: string]: AnyExpr | string }
+type FieldsMade<Made> = { readonly [Name in keyof Made]: SpecOf<Made[Name]> }
+/** What later steps can use of a step `data`: all that its function gave back. */
+type ResultsOf<Given> = [Given] extends [ResultFields] ? NamedExpr<Given> : UnknownExpr
+
+/** The functions that write the results of a step `data` down. A result that is written here can be used by those after it. */
+export interface ResultBuilder {
+  /**
+   * One result with its name. `holds` says what is in it when nobody can know that, such as the value of a text of JSON.
+   *
+   * @example
+   * const large = data.result('large', every.output.where('total', '>', '100'))
+   */
+  result<const Holds extends FieldSpec>(name: string, value: AnyExpr | string, holds: Holds): ExprOf<Holds>
+  result(name: string, value: string): UnknownExpr
+  result<Value extends AnyExpr>(name: string, value: Value): Value
+  /**
+   * A list with fields that are calculated for each item. The item keeps its other fields, or holds `only` the new ones.
+   *
+   * @example
+   * const halves = data.each('halves', large, (invoice) => ({ half: invoice.total.dividedBy('2').rounded(2) }))
+   */
+  each<Item extends FieldSpec, Made extends ResultFields>(name: string, items: ListExpr<Item>, fields: (item: ExprOf<Item>, index: IntegerExpr) => Made, options: { only: true }): ListExpr<FieldsMade<Made>>
+  each<Item extends FieldSpec, Made extends ResultFields>(name: string, items: ListExpr<Item>, fields: (item: ExprOf<Item>, index: IntegerExpr) => Made, options?: { only?: boolean }): ListExpr<WithMore<Item, FieldsMade<Made>>>
+  each(name: string, items: UnknownExpr | string, fields: (item: UnknownExpr, index: IntegerExpr) => ResultFields, options?: { only?: boolean }): ListExpr
+}
 
 /** The functions that write steps down. `w` in `workflow(id, spec, (w) => …)`, and `b` inside a branch, a loop or `onFailure`. */
 export interface StepBuilder<I extends Shape = Shape> {
@@ -238,6 +267,19 @@ export interface StepBuilder<I extends Shape = Shape> {
    * w.wait('cool-off', { for: '2d' })
    */
   wait<const O extends Shape = {}>(id: string, what: ({ for: Duration } | { until: AnyExpr | string } | { event: string; key: AnyExpr | string; deadline: Duration; output?: Described<O> }) & StepOptions<I>): Step<ObjectExpr<O>>
+  /**
+   * Reshapes what is there: puts lists together, groups them, writes days and numbers in another form. It reads and changes nothing outside.
+   * What the function gives back are the results that later steps use. One that another result needs is written down before, with `data.result`
+   * or `data.each`.
+   *
+   * @example
+   * const open = w.data('open', (data) => {
+   *   const large = data.result('large', every.output.where('total', '>', '100').sortedBy('total', 'down'))
+   *   return { large, total: large.sum('total'), table: large.asCsv('id = Invoice, total = Amount', { separator: ';', language: 'de' }) }
+   * })
+   * // what it gave back is there after the step: open.output.total
+   */
+  data<Given>(id: string, results: (data: ResultBuilder) => Given, options?: StepOptions<I>): Step<ResultsOf<Given>>
   /**
    * Calls a function of the company that only reads or calculates.
    *
@@ -363,6 +405,8 @@ class Whole {
   private readonly places = new Map<string, CodePlace | null>()
   /** The lists that are being written, from the outside to the inside. Only the innermost one takes steps. */
   private readonly open: Builder[] = []
+  /** The results that are being written, if any. */
+  private calculating: ResultList | null = null
   readonly id: string
   readonly input: Fields
   readonly compiler: Compiler
@@ -388,8 +432,27 @@ class Whole {
     return { steps: builder.steps, given: result, result: isGroup(result) && !('id' in result && 'output' in result) ? result : undefined }
   }
 
+  /** Calls the function that writes the results of a step `data` down. A step has no place in it. */
+  resultsOf(list: ResultList, write: (data: ResultList) => unknown): Record<string, unknown> {
+    this.calculating = list
+    try {
+      const given = describing(() => {
+        const made = write(list)
+        // said before the values that it took are looked at: they are in the promise
+        if (made instanceof Promise) throw new DescriptionError('The function of a step "data" is "async" or gives a promise. A workflow is written down at once and waits for nothing: take "async" and "await" out.')
+        return made
+      }, touch)
+      list.give(given)
+    } finally {
+      this.calculating = null
+    }
+    if (list.shapes.size === 0) throw new DescriptionError('The function of a step "data" gives back at least one result: return { total: w.input.lines.sum(\'price\') }.')
+    return list.results
+  }
+
   /** A step for a list of steps, in the function that writes this list. */
   claim(id: string, place: CodePlace | null, builder: Builder): void {
+    if (this.calculating) throw new DescriptionError(`The step "${id}" is written inside the function that gives the results of a step "data". Results are calculated there and no step is done: write it before or after that step.`)
     // a step written with the builder of the list around it would stand after the branch, and not in it
     if (this.open.at(-1) !== builder) {
       throw new DescriptionError(
@@ -589,6 +652,12 @@ class Builder {
     }), () => this.out(id, shape, 'what the event brought'), FAILING)
   }
 
+  data(id: string, results: unknown, options?: StepOptions) {
+    if (typeof results !== 'function') throw new DescriptionError(`The step "${id}" has a function that gives its results: w.data('${id}', (data) => ({ total: w.input.lines.sum('price') })).`)
+    const written = new ResultList(id)
+    return this.add(id, 'data', options, () => ({ results: this.whole.resultsOf(written, results as (data: ResultList) => unknown) }), () => this.out(id, { type: 'object', properties: Object.fromEntries(written.shapes) }, 'its results'), FAILING)
+  }
+
   code(id: string, call: Record<string, unknown> & WorkOptions) {
     if (!isGroup(call)) throw new DescriptionError(`The step "${id}" calls a function: { connection: 'worker', function: 'riskScore', version: '3', output: { score: 'integer' } }.`)
     needs(call, 'connection', 'function', 'version', 'output')
@@ -602,6 +671,57 @@ class Builder {
     only(options, `The end "${result}"`, STEP_FIELDS.end)
     const { id = result, state, message, ...rest } = options
     this.add(id as string, 'end', rest, () => said({ result, state, message: message === undefined ? undefined : templateText(message, `"message" of the end "${result}"`) }), () => undefined, STEP_FIELDS.end)
+  }
+}
+
+/** The results of one step `data`, in the order in which they are written down. */
+class ResultList {
+  readonly results: Record<string, unknown> = {}
+  readonly shapes = new Map<string, DataSchema | undefined>()
+  private readonly step: string
+
+  constructor(step: string) {
+    this.step = step
+  }
+
+  private write(name: string, value: unknown, schema: DataSchema | undefined, of?: unknown): unknown {
+    if (typeof name !== 'string') throw new DescriptionError(`The first argument of a result is its name, a text such as "lines". This is ${name === null ? 'null' : typeof name}.`)
+    if (this.shapes.has(name)) throw new DescriptionError(`The step "${this.step}" has two results that are called "${name}". Each one has a name of its own.`)
+    this.results[name] = value
+    this.shapes.set(name, schema)
+    return namedValue(this.pathTo(name), of, schema, `the result "${name}" of the step "${this.step}"`)
+  }
+  private pathTo(name: string): string {
+    return `steps.${this.step}.output.${name}`
+  }
+
+  result(name: string, value: unknown, holds?: FieldSpec): unknown {
+    const text = expressionText(value, `The result "${name}" of the step "${this.step}"`)
+    const schema = holds === undefined ? undefined : dataOf(holds)
+    return this.write(name, schema ? { value: text, schema } : text, schema ?? schemaOfValue(value), value)
+  }
+
+  each(name: string, items: unknown, fields: unknown, options: { only?: boolean } = {}): unknown {
+    const what = `the result "${name}" of the step "${this.step}"`
+    if (typeof fields !== 'function') throw new DescriptionError(`For ${what} a function says what is calculated for each item: data.each('${name}', list, (item) => ({ total: item.quantity.times(item.price) })).`)
+    if (!isGroup(options)) throw new DescriptionError(`The options of ${what} are an object: { only: true }.`)
+    only(options, `The result "${name}" of the step "${this.step}"`, STEP_FIELDS.data)
+    const item = itemsOf(items)
+    const made: unknown = describing(() => (fields as (item: unknown, index: unknown) => unknown)(root('item', item as never, `one item of ${what}`), root('index', { type: 'integer' } as never, 'the place of the item')), touch)
+    if (!isGroup(made) || isExpr(made)) throw new DescriptionError(`The function of ${what} gives back fields by name: (item) => ({ total: item.quantity.times(item.price) }).`)
+    const known = Object.entries(made)
+    const kept = options.only || item?.type !== 'object' ? {} : item.properties
+    // the new fields are named and the others are not known when nobody has said what an item holds
+    const schema = options.only || item?.type === 'object' ? { type: 'object' as const, properties: { ...kept, ...Object.fromEntries(known.map(([field, value]) => [field, schemaOfValue(value)])) } as Record<string, DataSchema> } : undefined
+    const written = Object.fromEntries(known.map(([field, value]) => [field, expressionText(value, `The field "${field}" of ${what}`)]))
+    return this.write(name, said({ each: expressionText(items, `The list of ${what}`), fields: written, only: options.only }), schema && { type: 'array', items: schema }, items)
+  }
+
+  /** What the function gave back: what has no name yet gets it now. */
+  give(given: unknown): void {
+    if (given === undefined) return
+    if (!isGroup(given) || isExpr(given)) throw new DescriptionError(`The function of the step "${this.step}" gives back its results by name: return { lines, plants }.`)
+    for (const [name, value] of Object.entries(given)) if (pathOf(value) !== this.pathTo(name)) this.result(name, value)
   }
 }
 

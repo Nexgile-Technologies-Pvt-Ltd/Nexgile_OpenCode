@@ -1,8 +1,10 @@
 /**
- * A picture as grey dots, and as a smaller one for a model that can see. What Bun decodes itself (JPEG, PNG, WebP, GIF, BMP) needs no package.
- * A file comes from people, so this runs only in a process of its own that has no secret.
+ * A picture as grey dots. Bun opens JPEG, PNG, WebP, GIF and BMP itself, and `tiff.ts` and `heic.ts` the others. A file comes from people, so this runs
+ * only in a process of its own that has no secret.
  */
 import { inflateSync } from 'node:zlib'
+import { greyOfHeic, isHeic } from './heic.ts'
+import { isTiff, pagesOfTiff, pngOfTiff } from './tiff.ts'
 
 /** One byte a dot, 0 is black. */
 export interface Grey {
@@ -11,18 +13,55 @@ export interface Grey {
   height: number
 }
 
+/** Dots in a row, from the left above. */
+export interface Dots {
+  data: Uint8Array | Uint8ClampedArray
+  width: number
+  height: number
+  /** Bytes of a dot: grey, grey and how clear it is, colours, colours and how clear it is. */
+  channels: 1 | 2 | 3 | 4
+}
+
 /** A larger one is not opened: as dots in four colours it would fill the memory of the process. */
 export const PICTURE_MAX_PIXELS = 80_000_000
 
-/** Bun takes no picture as dots out of its decoder, but it writes a PNG without packing it. */
-export async function greyOf(file: Uint8Array): Promise<Grey> {
-  return greyOfPng(await new Bun.Image(file, { maxPixels: PICTURE_MAX_PIXELS }).png({ compressionLevel: 0 }).bytes())
+/** A larger picture is made smaller at once, or its dots alone would take 1.4 GB. An A3 page at 350 dots an inch still stays as it is. */
+const MOST_DOTS = 25_000_000
+
+/** The kinds of pictures that are opened here, by their media types. */
+export const PICTURE_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/tiff', 'image/heic']
+
+/** Only a TIFF can have more than one. */
+export const pagesOfPicture = (file: Uint8Array): number => (isTiff(file) ? pagesOfTiff(file).length : 1)
+
+/** Bun takes no picture as dots out of its decoder, but it writes a PNG without packing it. A photo that says which way up it was taken comes that way. */
+export async function greyOf(file: Uint8Array, page = 1): Promise<Grey> {
+  if (isHeic(file)) return greyOfHeic(file, PICTURE_MAX_PIXELS)
+  const { png, higher } = isTiff(file) ? await pngOfTiff(file, page) : { png: file, higher: 1 }
+  const open = () => new Bun.Image(png, { maxPixels: PICTURE_MAX_PIXELS })
+  const { width, height } = await open().metadata()
+  const scale = Math.min(1, Math.sqrt(MOST_DOTS / (width * height * higher)))
+  const [w, h] = [Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale * higher))]
+  const picture = higher !== 1 ? open().resize(w, h, { fit: 'fill' }) : scale < 1 ? open().resize(Math.max(w, h), Math.max(w, h), { fit: 'inside' }) : open()
+  return greyOfPng(await picture.png({ compressionLevel: 0 }).bytes())
 }
 
-const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 4: 2, 6: 4 }
+const CHANNELS: Readonly<Record<number, Dots['channels']>> = { 0: 1, 2: 3, 4: 2, 6: 4 }
 
 /** Of a PNG with 8 bits a channel and without a palette, which is what Bun writes. A clear dot is paper. */
 export function greyOfPng(png: Uint8Array): Grey {
+  const { data: dots, width, height, channels } = dotsOfPng(png)
+  const data = new Uint8Array(width * height)
+  for (let i = 0, at = 0; i < data.length; i++, at += channels) {
+    const shade = channels < 3 ? dots[at]! : (dots[at]! * 77 + dots[at + 1]! * 151 + dots[at + 2]! * 28) >> 8
+    const clear = channels === 4 ? dots[at + 3]! : channels === 2 ? dots[at + 1]! : 255
+    data[i] = clear === 255 ? shade : (shade * clear + 255 * (255 - clear)) / 255
+  }
+  return { data, width, height }
+}
+
+/** The dots of such a PNG as they are. */
+export function dotsOfPng(png: Uint8Array): Dots {
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength)
   const [width, height] = [view.getUint32(16), view.getUint32(20)]
   const channels = CHANNELS[png[25]!]
@@ -35,20 +74,16 @@ export function greyOfPng(png: Uint8Array): Grey {
   }
   const lines = inflateSync(Buffer.concat(packed))
   const stride = width * channels
-  const data = new Uint8Array(width * height)
   let before = new Uint8Array(stride)
   for (let y = 0; y < height; y++) {
     const start = y * (stride + 1)
     const line = lines.subarray(start + 1, start + 1 + stride)
     unfilter(lines[start]!, line, before, channels)
-    for (let x = 0, at = 0; x < width; x++, at += channels) {
-      const shade = channels < 3 ? line[at]! : (line[at]! * 77 + line[at + 1]! * 151 + line[at + 2]! * 28) >> 8
-      const clear = channels === 4 ? line[at + 3]! : channels === 2 ? line[at + 1]! : 255
-      data[y * width + x] = clear === 255 ? shade : (shade * clear + 255 * (255 - clear)) / 255
-    }
     before = line
   }
-  return { data, width, height }
+  // the lines move together over the byte before each of them that names its filter
+  for (let y = 0; y < height; y++) lines.copyWithin(y * stride, y * (stride + 1) + 1, (y + 1) * (stride + 1))
+  return { data: lines.subarray(0, height * stride), width, height, channels }
 }
 
 /** The five filters of PNG (RFC 2083, 6). */

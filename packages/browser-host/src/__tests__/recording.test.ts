@@ -151,6 +151,20 @@ describe('recordings of the cloud browser (RUN-18)', () => {
   beforeEach(() => { t = setup() })
   afterEach(() => { rmSync(t.dir, { recursive: true, force: true }) })
 
+  test('CWK-4: the app records what the agent does for as long as it says, and the agent is told nothing of its end', async () => {
+    const { recordings, browser, timers, told } = t
+    await recordings.start(browser, { format: 'webm', by: 'agent', app: { maxMs: 15 * 60_000 } })
+    expect(recordings.isTheApps(browser.id)).toBe(true)
+    await timers.advance(RECORDING_LIMITS.maxMs + 1_000)
+    expect(recordings.isRecording(browser.id)).toBe(true)
+    await timers.advance(5 * 60_000)
+    await flush()
+    expect(recordings.isTheApps(browser.id)).toBe(false)
+    const ended = recordings.takeEndedForAgent(browser.id)
+    expect(ended).toMatchObject({ reason: 'time', summary: { durationMs: 15 * 60_000 } })
+    expect(told).toEqual([])
+  })
+
   test('a GIF: frames with the clock and the caption, then the file in parts and its sidecar, with no typed value', async () => {
     const { recordings, browser, timers, frame } = t
     browser.title = `Home (${SECRET})`

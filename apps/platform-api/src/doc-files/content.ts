@@ -101,6 +101,10 @@ export interface DocFileHead {
   language: string
   words: DocFileWords
   appendices: DocFileAppendix[]
+  /** The paper of a PDF without a template; A4 when nothing is said. */
+  paper?: 'a4' | 'letter'
+  /** False for a short PDF: no list of what is in it, and the text begins under the title. */
+  hasContents?: false
   /** ISO. A file about something frozen says that it was made then, and is the same file each time (Word only); else it is made now. */
   madeAt?: string
 }

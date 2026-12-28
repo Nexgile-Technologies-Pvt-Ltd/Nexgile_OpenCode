@@ -188,10 +188,14 @@ export interface CreateAgentJobInput {
   forkCellId?: string
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
   openPoint?: number
+  /** DFT-4's `difference_changes`: the differences whose answers say that a text is wrong (never taken from a request body). */
+  differences?: readonly string[]
   /** DBR-3.2's `explain_rule`: the rule of a feature document that somebody asked about (never taken from a request body). */
   ruleWhy?: { documentId: string; ruleId: string }
   /** RUL-6's `feature_second_look`: the repository whose code is read again for a feature document, and the ones with code of it that are not (never taken from a request body). */
   secondLook?: { repository: { id: string; gitRepositoryId: string; fullName: string }; others: readonly string[] }
+  /** RVW-5's `review_questions`: the findings of the document that the agent writes a question for (never taken from a request body). */
+  reviewFindings?: readonly string[]
   /** RPO-16's `compare_features`: the comparison whose rules the agent compares (never taken from a request body). */
   comparisonId?: string
   /** RUL-5's `expert_questions` and `expert_answers`: the interview they write questions or read answers for (never taken from a request body). */

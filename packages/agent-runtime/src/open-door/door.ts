@@ -68,9 +68,10 @@ export interface DoorRuns {
    * - Restart: the run is there.
    *
    * Null: the case belongs to a run that is not this agent's, such as one that the Runtime itself works on. Only then: an agent that hears
-   * "taken" takes another id for its case, and that helps with nothing else.
+   * "taken" takes another id for its case, and that helps with nothing else. `overBudget`: a budget of the area lets no new run begin now,
+   * in one sentence. A case that is open goes on.
    */
-  open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | null>
+  open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | { overBudget: string } | null>
   /** A read of this run gave an observation. */
   saw(scope: RunScope, observationId: string): Promise<void>
   /**
@@ -228,6 +229,7 @@ export class OpenDoor {
     if (call.caseId !== null && (await this.isNewWithHidden(agent, call.caseId))) return { state: 'refused', code: 'bad_input', message: HIDDEN_IN_CASE }
     const run = await this.parts.runs.open(agent, releases.active, call.caseId === null ? null : spelled(call.caseId))
     if (!run) return { state: 'refused', code: 'case_taken', message: 'Somebody else works on the case with this id. Take another id for yours.' }
+    if ('overBudget' in run) return { state: 'refused', code: 'budget_over', message: run.overBudget }
     // The gateway checks by the release of the run that the call got. That is the one looked at above, unless the run began or ended in between
     const ofRun = run.scope.releaseDigest === releases.own.digest ? releases : await this.releasesOf(agent, call.caseId, run.scope.releaseDigest)
     const tool = ofRun ? named(ofRun) : undefined

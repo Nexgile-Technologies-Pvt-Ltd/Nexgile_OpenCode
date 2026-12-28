@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { CLOUD_RUN_POLL_MS } from '../../cloud-run-model'
 import { RUN_OVER_POLL_MS, RUN_STEPS_POLL_MS } from '../run-model'
 import { AnswerOrder, keepReading, readAgainAfter, type Seen } from '../run-live'
-import { before, cloudRun, finishedRun, NOW, PR_URL } from './fixtures'
+import { before, cloudRun, finishedRun, NOW, PR_URL, step } from './fixtures'
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
@@ -30,6 +30,10 @@ describe('when a run is read again', () => {
     expect(readAgainAfter(finishedRun({ steps: [] }), NOW)).toBeNull()
     expect(readAgainAfter(null, NOW)).toBeNull()
     expect(readAgainAfter(undefined, NOW)).toBeNull()
+  })
+  test('a run that finished while its last step is still to be reported: as soon as one at work', () => {
+    const steps = finishedRun().steps.map((s) => (s.step === 'pull_request' ? step('pull_request', 'running') : s))
+    expect(readAgainAfter(finishedRun({ steps }), NOW)).toBe(RUN_STEPS_POLL_MS)
   })
   test('a run that just finished until its pull request is there, and one whose thread goes on', () => {
     expect(readAgainAfter(finishedRun({ prUrl: null, finishedAt: before(0) }), NOW)).toBe(CLOUD_RUN_POLL_MS)

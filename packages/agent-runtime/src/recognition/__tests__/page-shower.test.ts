@@ -1,0 +1,36 @@
+/** The process that draws a page for somebody who looks at it: photos, PDFs, limits, and what cannot be drawn. What ends the process is tried in `page-reader.test.ts`. */
+import { describe, expect, test } from 'bun:test'
+import { madeUpPicture } from '@nexgile/text-recognition/testing'
+import { pdfFile } from '../../testing/made-up-documents.ts'
+import { createPageShower, type ShownPage } from '../index.ts'
+
+const shower = createPageShower()
+const formOf = async (answer: ShownPage) => (answer.ok ? { ...(await new Bun.Image(answer.webp).metadata()), says: [answer.width, answer.height] } : answer.why)
+
+describe('a page is drawn', () => {
+  test('from a photo of a phone, a fax and a PDF, at most as large as asked, two at the same time and the third behind them', async () => {
+    const pdf = pdfFile([{ lines: ['A letter'] }, { lines: ['Its second page'] }])
+    const [heic, fax, page, small] = await Promise.all([
+      shower.show(await madeUpPicture('photo.heic').bytes(), { form: 'picture', page: 1, mostSide: 600 }),
+      shower.show(await madeUpPicture('two-pages.tif').bytes(), { form: 'picture', page: 2, mostSide: 400 }),
+      shower.show(pdf, { form: 'pdf', page: 2, mostSide: 1000 }),
+      shower.show(pdf, { form: 'pdf', page: 1, mostSide: 100 }),
+    ])
+    for (const [answer, side] of [[heic, 600], [fax, 400], [page, 1000], [small, 100]] as const) {
+      const form = await formOf(answer!)
+      expect(form).toMatchObject({ format: 'webp' })
+      const { width, height, says } = form as { width: number; height: number; says: number[] }
+      expect([Math.max(width, height), says]).toEqual([side, [width, height]])
+    }
+  }, 60_000)
+
+  test('and not from what is damaged, has no such page or takes too much', async () => {
+    const photo = await madeUpPicture('photo.heic').bytes()
+    const pdf = pdfFile([{ lines: ['one page'] }])
+    const order = { page: 1, mostSide: 500 }
+    expect(await formOf(await shower.show(photo.subarray(0, 900), { ...order, form: 'picture' }))).toBe('broken')
+    expect(await formOf(await shower.show(pdf, { ...order, form: 'pdf', page: 2 }))).toBe('broken')
+    expect(await formOf(await createPageShower({ mostMs: 50 }).show(photo, { ...order, form: 'picture' }))).toBe('too_much')
+    await expect(shower.show(photo, { ...order, form: 'picture' }, AbortSignal.timeout(20))).rejects.toThrow()
+  }, 60_000)
+})

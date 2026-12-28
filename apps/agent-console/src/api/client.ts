@@ -31,6 +31,8 @@ export class ApiError extends Error {
     readonly requestId: string | null,
     /** A word that says more than the code, for some routes: `unknown_key`. */
     readonly reason: string | null = null,
+    /** What the area says to whoever sent it, in their language. */
+    readonly say: string | null = null,
   ) {
     super(message)
   }
@@ -88,7 +90,7 @@ function errorIn(status: number, body: unknown): ApiError | null {
   const error = isObject(body) ? body.error : null
   if (!isObject(error) || typeof error.code !== 'string' || typeof error.message !== 'string') return null
   const fields = Array.isArray(error.fields) ? error.fields.filter(isObject).map((one) => ({ field: String(one.field), message: String(one.message), ...(typeof one.code === 'string' && { code: one.code }) })) : []
-  return new ApiError(status, error.code, error.message, fields, typeof error.requestId === 'string' ? error.requestId : null, typeof error.reason === 'string' ? error.reason : null)
+  return new ApiError(status, error.code, error.message, fields, typeof error.requestId === 'string' ? error.requestId : null, typeof error.reason === 'string' ? error.reason : null, typeof error.say === 'string' ? error.say : null)
 }
 
 /** A route whose answer stays open, and tells what happens in pieces (`text/event-stream`). */

@@ -17,7 +17,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { bar, cardKinds, cards, chipsInText, comment, findingsPage, type FindingsPage } from './support/findings.ts'
 import { clientOf, expect, openSpec, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
-import { expectPanelOpen, openPanel } from './support/side-panel.ts'
+import { expectPanelOpen, openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -372,13 +372,12 @@ test('phones, 200 % zoom, light and dark, a contrast theme', async ({ browser, s
   await page.emulateMedia({ forcedColors: 'none' })
 
   // 1280 at 200 % is 640; then the phones. The list lies folded there (PGE-1), and opens over the text
-  const openList = () => page.locator(page.viewportSize()!.width === 640 ? '[data-frame-open="page"]' : '.frame-bar [data-frame-open]').click()
   for (const width of [640, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
     await expect(bar(page)).toBeInViewport()
     await expect(cards(page).first()).toBeHidden()
     const inText = await tooSmall(page, '[data-findings-bar] button, [data-finding-chip]')
-    await openList()
+    await showTab(page, 'comments')
     await expect(cards(page).first()).toBeVisible()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `nothing moves sideways at ${width}`).toBeLessThanOrEqual(0)
     expect([...inText, ...(await tooSmall(page, '[data-finding-card] [data-finding-actions] button'))], `at ${width}`).toEqual([])
@@ -390,7 +389,7 @@ test('phones, 200 % zoom, light and dark, a contrast theme', async ({ browser, s
   await expect.poll(() => chipsInText(page)).toEqual(['Unclear, 1 of 2', 'Unclear, 2 of 2'])
   await kindButton(page, 'unclear').click()
 
-  await openList()
+  await showTab(page, 'comments')
   // the other place covers the page there, and its arrow leads back
   await page.locator('[data-finding-other="document"] a').first().click()
   await expect(page.locator('[data-passage-there]')).toBeVisible()

@@ -9,6 +9,8 @@ export interface Spot {
 export type RunField = 'id' | 'caseId' | 'startedAt'
 /** When it is over, as people of the language read it: `30 December 2026` and `30 December 2026, 17:00`. */
 export type DeadlineField = 'day' | 'time'
+/** What is known of the person who asks, for the rows that they may see. */
+export type PersonField = 'id' | 'email'
 
 /** What stands inside `${…}`. `path` holds the names of the fields below it, from the outside to the inside. */
 export type Reference =
@@ -17,6 +19,9 @@ export type Reference =
   | { root: 'run'; field: RunField }
   | { root: 'deadline'; field: DeadlineField }
   | { root: 'index' }
+  /** A column of a table, in a condition over its rows and in the formula of a number. It is written without `${…}`: `region == "DE"`. */
+  | { root: 'row'; path: string[] }
+  | { root: 'person'; field: PersonField }
 
 export type CompareOp = '==' | '!=' | '<' | '<=' | '>' | '>='
 export type MathOp = '+' | '-' | '*' | '/'
@@ -37,6 +42,10 @@ export type Expr = Spot &
     | { kind: 'call'; name: string; args: Expr[] }
   )
 
+/** Words of the language, and those of other languages that people write by mistake. A column with such a name is written as `${row.not}`. */
+const KEPT_WORDS: ReadonlySet<string> = new Set(['and', 'or', 'not', 'true', 'false', 'null', 'none', 'nil', 'undefined', 'if', 'in'])
+export const isKeptWord = (name: string): boolean => KEPT_WORDS.has(name.toLowerCase())
+
 /** The reference as it is written in a package: `${steps.read-invoice.output.amount}`. */
 export function writeReference(reference: Reference): string {
   switch (reference.root) {
@@ -44,6 +53,8 @@ export function writeReference(reference: Reference): string {
     case 'run':
     case 'deadline': return `\${${reference.root}.${reference.field}}`
     case 'index': return '${index}'
+    case 'row': return reference.path.some(isKeptWord) ? `\${row.${reference.path.join('.')}}` : reference.path.join('.')
+    case 'person': return `\${person.${reference.field}}`
     default: return `\${${[reference.root, ...reference.path].join('.')}}`
   }
 }

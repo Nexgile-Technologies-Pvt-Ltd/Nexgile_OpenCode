@@ -114,6 +114,18 @@ A reserve model does the same work with other answers, so it has to pass the sam
 package and one for each reserve model. When the part of a reserve model fails, the release can still be passed: this model is then not used,
 and the runs [wait until the main model is back](agent-step.md#a-model-that-is-away). `passedWithReserve(report, 'main', 'made-up-small-1')` says whether it may be used.
 
+## The models of a list
+
+In an area with a [list of models](models.md#models-in-their-order) for a role, the same holds for each model of the list: the test command runs the cases with each one, in their order, and the report has a part for each. A model whose part failed or is missing does not step in for the runs of this release. The others do.
+
+A model can pass as the first one of a role and step in later, when somebody changes the order. Then its part counts, and nothing has to run again. The other way round it does not: what passed as a stand-in for one role says nothing about the whole package.
+
+## The values of a model
+
+With the part `models`, a report also says with which values each model worked (`values`): how much it thinks, temperature, top-p, and how far an agent may go. When the area gives a model other values, the report says nothing about it any more, and the release needs new tests (`another_model`). So nobody can make a tested agent wilder with one number in the settings. A report without `values`, from an area without this part, counts as before.
+
+What an agent asks for in its own file stands in the package, so a change of it is a new version with new tests.
+
 ## Locked cases
 
 The people and the assistant who improve an agent do not see the locked cases. A release goes to many people, so the report holds only a number

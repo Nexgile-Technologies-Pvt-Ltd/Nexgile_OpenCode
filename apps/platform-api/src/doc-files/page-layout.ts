@@ -9,6 +9,9 @@ export interface PageSetup {
 
 export const A4: PageSetup = { width: 11906, height: 16838, margins: { top: 1440, right: 1247, bottom: 1304, left: 1247, header: 680, footer: 567, gutter: 0 } }
 
+/** The paper of North America, with the same margins. */
+export const LETTER: PageSetup = { ...A4, width: 12240, height: 15840 }
+
 /** The page's width without its margins. */
 export const textWidthOf = ({ width, margins }: PageSetup): number => width - margins.left - margins.right - margins.gutter
 

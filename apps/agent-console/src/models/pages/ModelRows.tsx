@@ -1,0 +1,226 @@
+/** The models of a role in the order in which they step in. The order changes with the pointer, with the arrow keys, and with a choice in the details. */
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as Pointer } from 'react'
+import { useConsole, useNow, useTexts } from '../../state/console.tsx'
+import { Dot } from '../../runs/pages/StateMark.tsx'
+import { Icon } from '../../ui/Icon.tsx'
+import { visible } from '../../ui/outside.ts'
+import { agoIn, clockIn } from '../../ui/time.ts'
+import { type Connection, type Draft, keyOf, moved } from '../draft.ts'
+import { type Line, toneOf } from '../standing.ts'
+import { namesIn, priceText, problemText, secondsIn, whenText, whereOf } from '../words.ts'
+import { EditModel } from './ModelDialog.tsx'
+
+const COLUMNS = 'sm:grid sm:grid-cols-[1rem_minmax(0,5fr)_minmax(0,4fr)_minmax(0,5fr)_2.25rem] sm:gap-x-3'
+/** Closer than this it was a click with an unsteady hand. */
+const DRAG_FROM_PX = 6
+
+interface RowsProps {
+  area: string
+  /** The name of the role. */
+  of: string
+  lines: readonly Line[]
+  draft: Draft
+  connections: readonly Connection[]
+  timeZone: string
+  isOpen: boolean
+  /** Others can step in for the first one. */
+  hasList: boolean
+  change(draft: Draft): void
+}
+
+export function ModelRows({ lines, draft, connections, timeZone, isOpen, hasList, change, of }: RowsProps) {
+  const texts = useTexts()
+  const { t } = texts
+  const { voice } = useConsole()
+  const list = useRef<HTMLOListElement>(null)
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
+  const [details, setDetails] = useState<string | null>(null)
+  /** Whose handle gets the focus back: the browser takes it from an element that moves. */
+  const focusOn = useRef<number | null>(null)
+  const wasDragged = useRef(false)
+  const count = lines.length
+  const canMove = isOpen && hasList && count > 1
+
+  useLayoutEffect(() => {
+    if (focusOn.current === null) return
+    handleAt(focusOn.current)?.focus()
+    focusOn.current = null
+  })
+  const handleAt = (index: number): HTMLButtonElement | null => list.current?.children[index]?.querySelector<HTMLButtonElement>('button[data-handle]') ?? null
+  const move = (from: number, to: number): void => {
+    if (to < 0 || to >= count || to === from) return
+    focusOn.current = to
+    change(moved(draft, from, to))
+    voice.say(t('models.moved', { model: visible(draft.models[from]!.model), place: to + 1, count }), { from: list })
+  }
+
+  const onKeyDown = (event: KeyboardEvent, index: number): void => {
+    const to = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : null
+    if (to === null || !canMove) return
+    event.preventDefault()
+    move(index, to)
+  }
+  const onPointerDown = (event: Pointer, from: number): void => {
+    wasDragged.current = false
+    if (!canMove || event.button !== 0) return
+    const { clientY: start, pointerId } = event
+    let to = from
+    // on the window, because the pointer leaves the handle at once
+    const ends = new AbortController()
+    const { signal } = ends
+    const stop = (isDone: boolean): void => {
+      ends.abort()
+      setDrag(null)
+      if (isDone && wasDragged.current) move(from, to)
+    }
+    window.addEventListener('pointermove', (at) => {
+      if (at.pointerId !== pointerId || (!wasDragged.current && Math.abs(at.clientY - start) < DRAG_FROM_PX)) return
+      wasDragged.current = true
+      const middles = [...(list.current?.children ?? [])].map((row) => row.getBoundingClientRect()).map(({ top, height }) => top + height / 2)
+      const above = middles.filter((middle, index) => index !== from && middle < at.clientY).length
+      to = above
+      setDrag({ from, to })
+    }, { signal })
+    window.addEventListener('pointerup', (at) => at.pointerId === pointerId && stop(true), { signal })
+    window.addEventListener('pointercancel', () => stop(false), { signal })
+    window.addEventListener('keydown', (key) => key.key === 'Escape' && stop(false), { signal })
+  }
+
+  const names = [t('models.column.model'), t('models.column.when'), t('models.column.test')] as const
+  return (
+    <div className="px-4 pb-3">
+      <div aria-hidden className={`hidden border-b border-subtle pb-1.5 text-label text-secondary ${COLUMNS}`}>
+        <span />
+        {names.map((name) => (
+          <span key={name}>{name}</span>
+        ))}
+      </div>
+      <ol ref={list} aria-label={t('models.order', { role: visible(of) })}>
+        {lines.map((line, index) => {
+          const { one } = line
+          const key = keyOf(one)
+          // where it would come to stand
+          const mark = drag === null || drag.to !== index || drag.to === drag.from ? '' : drag.to < drag.from ? 'shadow-[inset_0_2px_0_var(--color-accent)]' : 'shadow-[inset_0_-2px_0_var(--color-accent)]'
+          return (
+            <li key={key} className={`relative border-b border-subtle py-2.5 last:border-b-0 ${COLUMNS} ${mark} ${drag?.from === index ? 'opacity-50' : ''}`}>
+              <span aria-hidden className="absolute text-label text-secondary tabular-nums sm:static sm:pt-0.5">
+                {index + 1}
+              </span>
+              <div className="min-w-0 ps-6 pe-12 sm:p-0">
+                <Name line={line} connection={connections.find(({ name }) => name === one.connection)} />
+              </div>
+              <Cell name={names[1]}>{whenText(texts, index, one.when)}</Cell>
+              <Cell name={names[2]}>
+                <LastTest line={line} index={index} timeZone={timeZone} />
+              </Cell>
+              {isOpen && (
+                <span className="absolute end-0 top-1 sm:static">
+                  <button
+                    type="button"
+                    data-handle
+                    aria-haspopup="dialog"
+                    aria-label={t(canMove ? 'models.handle' : 'models.handle.one', { model: visible(one.model), place: index + 1, count })}
+                    title={t(canMove ? 'models.handle.hint' : 'models.handle.hint.one')}
+                    onPointerDown={(event) => onPointerDown(event, index)}
+                    onKeyDown={(event) => onKeyDown(event, index)}
+                    onClick={() => {
+                      if (!wasDragged.current) setDetails(key)
+                    }}
+                    className={`inline-flex size-9 items-center justify-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground pointer-coarse:size-11 ${canMove ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+                  >
+                    <Icon name="handle" className="stroke-[3]" />
+                  </button>
+                  {details === key && (
+                    <EditModel
+                      draft={draft}
+                      at={index}
+                      line={line}
+                      connection={connections.find(({ name }) => name === one.connection)}
+                      hasList={hasList}
+                      change={change}
+                      close={(to) => {
+                        setDetails(null)
+                        if (to !== null) focusOn.current = Math.min(to, count - 1)
+                      }}
+                    />
+                  )}
+                </span>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
+
+/** Above the columns there are names; on a phone each value has its own. */
+const Cell = ({ name, children }: { name: string; children: React.ReactNode }) => (
+  <div className="mt-1 min-w-0 ps-6 wrap-anywhere sm:mt-0 sm:p-0">
+    <span className="text-label text-secondary sm:sr-only">{name}: </span>
+    {children}
+  </div>
+)
+
+function Name({ line: { one, price }, connection }: { line: Line; connection: Connection | undefined }) {
+  const texts = useTexts()
+  const more = [whereOf(texts, connection), price && priceText(texts, price), ...(connection?.labels ?? []).map(visible)].filter(Boolean)
+  return (
+    <>
+      <p className="wrap-anywhere">
+        <strong className="font-semibold">{visible(one.model)}</strong> <span aria-hidden>·</span> <span>{visible(one.connection)}</span>
+      </p>
+      <p className="text-label text-secondary wrap-anywhere">{more.join(' · ')}</p>
+    </>
+  )
+}
+
+function LastTest({ line, index, timeZone }: { line: Line; index: number; timeZone: string }) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const now = useNow()
+  const { test, known, staysOut, isTesting } = line
+  const isNext = index > 0
+  const said = isTesting
+    ? t('models.test.isTesting')
+    : test === null
+      ? t(isNext ? 'models.test.never.next' : 'models.test.never')
+      : test.problem
+        ? `${problemText(texts, test.problem)}${isNext ? ` ${t('models.staysOut')}` : ''}`
+        : t('models.test.good', { time: secondsIn(language, test.ms) })
+  const at = test && Date.parse(test.at)
+  const notFor = isNext ? (known?.notFor ?? []) : (known?.notFor ?? []).filter(({ why }) => why === 'labels')
+  const [byTests, byLabels] = [notFor.filter(({ why }) => why === 'tests'), notFor.filter(({ why }) => why === 'labels')]
+  return (
+    <div className="space-y-1">
+      <p className="flex items-baseline gap-2">
+        <Dot tone={toneOf(line, index)} />
+        <span className="min-w-0">
+          {said}
+          {at !== null && !isTesting && (
+            <span className="text-label text-secondary" title={`${clockIn(language, at, timeZone)}${test?.by ? `, ${visible(test.by.name ?? test.by.id)}` : ''}`}>
+              {' '}
+              {agoIn(language, now - at)}
+            </span>
+          )}
+        </span>
+      </p>
+      {staysOut === 'no_price' && <p className="text-label font-medium">{t('models.noPrice')}</p>}
+      {known?.stopped && <p className="text-label font-medium text-destructive wrap-anywhere">{t('models.stopped', { who: visible(known.stopped.by ?? t('undo.somebody')), reason: visible(known.stopped.reason) })}</p>}
+      {known?.away && <p className="text-label font-medium">{t(`models.away.${known.away.reason}`, { since: clockIn(language, Date.parse(known.away.since), timeZone), next: clockIn(language, Date.parse(known.away.nextTryAt), timeZone) })}</p>}
+      {(byLabels.length > 0 || byTests.length > 0) && (
+        <details className="text-label">
+          <summary className="cursor-pointer font-medium pointer-coarse:py-2">{t(known?.moreNotFor ? 'models.notFor.more' : 'models.notFor', { count: notFor.length })}</summary>
+          <ul className="mt-1 list-disc space-y-1 ps-5 text-secondary">
+            {byLabels.map((one) => (
+              <li key={`${one.package}/${one.agent}`} className="wrap-anywhere">
+                {t('models.notFor.labels', { agent: visible(one.agent ?? ''), package: visible(one.package), labels: namesIn(texts, one.labels), count: one.labels.length })}
+              </li>
+            ))}
+            {byTests.length > 0 && <li className="wrap-anywhere">{t('models.notFor.tests', { packages: namesIn(texts, byTests.map((one) => one.package)) })}</li>}
+          </ul>
+        </details>
+      )}
+    </div>
+  )
+}

@@ -1775,6 +1775,9 @@ The base tables:
   right in a folder. `area_hidden_files_of` keeps its rule and answers at once for who has no part of a project, which every question
   about knowledge files asks: 5 ms less for each. Expand only.
 - `0448_knowledge_pages_in_pages_index.sql` builds the unique index of `page_id` `concurrently`: a note is the page of one folder.
+- `0449_finding_offers.sql` (RVW-4, [comments.md](../specs/comments.md#take-the-offered-change)) adds to `spec_comment_threads` the
+  suggestion that settled a finding (`settled_by`), to `spec_suggestions` what undoes an accepted change (`undo`), and to `users`
+  whether they accept an offered change at once. Expand only.
 - `0450_test_data.sql` (OLD-8, [../specs/test-data.md](../specs/test-data.md)) adds four tables on the tenant convention:
   `test_data_sets` (a set of test data: how it was made, how far it is, its plan and seed, or what its uploaded columns hold and what
   was decided for each), `test_data_files` (the uploads, for as long as they are there), `test_data_tables` (the finished tables: columns,
@@ -1807,6 +1810,26 @@ The base tables:
 - `0459_line_tests.sql` (WRK-3, [../specs/tests.md](../specs/tests.md#tests-in-a-work-item)) adds two tables on the tenant convention, with
   `area_limit`: `test_case_item_lines` (which line of an item's Done when a test case checks, known by the line's words; a row goes with
   the link between the case and the item) and `work_item_ticks` (who ticked which line, in which words, when). Expand only.
+- `0460_studio_sent_packages.sql` (OPN-1, [../agents/build-server.md](../agents/build-server.md)) adds `studio_projects.sent_version`: the version
+  that has exactly the files that a program sent last. As long as it is the newest one, the next package takes its place without a question;
+  null when no program sent one, or when changes of others went into it. Expand only.
+- `0461_spec_decision_undos.sql` (LIV-5, [../specs/suggestions.md](../specs/suggestions.md#undo-a-decision)) adds `spec_decision_undos` on the tenant
+  convention, with `area_limit` and `private_area`: for each decision of a person on suggestions, the text at the places that it changed
+  as it was and as it is, and the sources that waited with them, so that this person can undo it. The hourly job `privacy.retention`
+  deletes a row a day after its decision. Expand only.
+- `0462_review_walk.sql` (RVW-5, [comments.md](../specs/comments.md#go-through-them-one-question-at-a-time)) adds three tables on the
+  tenant convention, with `area_limit` and `private_area`. `spec_review_questions`: the question that an agent wrote for a finding, with
+  its answers and the passage they fit, one for each finding. `spec_review_walks`: which findings of a document are gone through, in which
+  order. `spec_review_passes`: what somebody skipped, asked somebody about or answered with a comment. `spec_suggestions` gets
+  `settles_thread_ids`, the other findings that an answer settles. Everything goes with the document; people are set to null, and what
+  somebody skipped goes with them. Expand only.
+- `0463_studio_map_numbers.sql` (DAT-4, [../agents/questions.md](../agents/questions.md)) lets the business map hold numbers with one meaning, and entries
+  that wait alone because they say who sees which rows.
+- `0466_feedback_alarms.sql` (BTN-4, [../specs/feedback.md](../specs/feedback.md#alarms-from-production)) adds two tables on the tenant convention,
+  with `area_limit`. `feedback_alarm_addresses`: the address a project's monitoring posts its alarms to, of whose secret only the SHA-256
+  is kept. `feedback_alarms`: a row beside each `feedback_items` row that is an alarm, with the mark that makes two alarms the same, whether
+  it goes on, how often it came in each of the last 60 minutes, and what was merged shortly before it began. `feedback_items` takes the source
+  `alarm` and the submitter `monitoring`. Everything goes with the item and the project; who made an address is set to null. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

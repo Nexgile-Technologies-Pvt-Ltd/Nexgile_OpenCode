@@ -54,7 +54,7 @@ Each message of the person is one run of the agent, with one step. So stops, bud
 
 | `state` of an answer | Means |
 | --- | --- |
-| `in_line` | An earlier message is answered first |
+| `in_line` | An earlier message is answered first, or a [budget](budgets.md) of the area has nothing free: then `waitsFor` says which, and since the answer begins by itself nobody has to write again |
 | `works` | The agent is at work |
 | `waits` | A person has to approve or to answer something. The part `approval` says what, and who is asked |
 | `held` | An operator has [stopped](stops.md) the agent or the area. The answer comes when the stop is taken away |
@@ -88,7 +88,7 @@ A model that cannot send its answer in pieces sends it whole, and it appears at 
 
 Where the area has [`files`](files.md) switched on beside `chat`, a message can bring up to 10 files of at most 25 MB, also without a word. The person [hands each one in first](files.md#hand-in-a-file) and names its number in `files`. Whoever may talk with an agent of the area may hand in files.
 
-- **The agent reads their text** with the message, and again with every later message of the conversation, the newest files first: 10 files and 100,000 characters at most, 40,000 of one. It hears when something is left out, and when a file holds no text, such as a photo. Each time it is read, it costs money.
+- **The agent reads their text** with the message, and again with every later message of the conversation, the newest files first: 10 files and 100,000 characters at most, 40,000 of one. It hears when something is left out, and when a file holds no text, such as a photo of a damage. [Scans and photos](files.md#scans-and-photos) are read too. Each time it is read, it costs money.
 - **The file belongs to the conversation.** The person gets it back as `files/<file>/content`, and nobody else does, also not the roles in `textsFor`: they read its name. Whoever decides about an action that names the file can open it. It is deleted with the conversation.
 - **The same checks hold** as for [every file](files.md): what it is by its content, the look for viruses, and the content checks of the area when the agent reads it.
 
@@ -139,7 +139,7 @@ A message that is refused is not written down. The error has a sentence for the 
 | `reason` | Means |
 | --- | --- |
 | `empty`, `too_long` | There is no letter and no file in it, or it has more than 100,000 characters |
-| `content_refused` | The content checks of the area do not let it in |
+| `content_refused` | The content checks of the area do not let it in. When it is [a text that hurts people](harmful-content.md), `say` holds the words of the area for whoever wrote it |
 | `header_wrong` | A header of the request that [goes on to a system](starts.md#headers-that-go-on-to-the-systems) cannot go through. Each message brings its own |
 | `files_wrong` | A file cannot come with it. `fields` names each of them, such as `files.0`, with a sentence and one of [these codes](files.md#what-a-start-says-about-its-files) |
 | `files_wait` | 503: the program that looks for viruses is not done yet. Send it again after the seconds in `Retry-After` |

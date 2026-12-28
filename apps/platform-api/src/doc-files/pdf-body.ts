@@ -28,6 +28,8 @@ const PIXEL = 0.75
 /** The size of the text, in points, and the width of a character of code (`pdf-look.ts`), with the box around it. */
 const TEXT_SIZE = 10.5
 const CODE_CHARACTER = 5.6
+/** The width of a character of code within a line, as a part of the size of the text around it: exact, so that a key that fits is one piece when it is copied. */
+const INLINE_CODE_CHARACTER = 0.6 * 0.92
 /** PDF knows headings of six levels. */
 const DEEPEST = 6
 
@@ -38,6 +40,8 @@ export interface PdfBodyParts {
   documents: ReadonlyMap<string, number>
   /** The language of the file (BCP 47). */
   language: string
+  /** The first document begins under the title of the file. */
+  goesOn?: boolean
   /** The name a picture has in the source. */
   picture: (bytes: Uint8Array, extension: Picture['extension']) => string
 }
@@ -91,7 +95,7 @@ export class PdfBody {
     // a document without any keeps the language of the one before: the tables at the end follow the last
     this.eastAsian = eastAsianLanguage(textOfTree(blocks)) ?? this.eastAsian
     this.take(parts.comments, blocks, item.title)
-    const out: string[] = ['pagebreak(weak: true)']
+    const out: string[] = index === 1 && this.file.goesOn ? [] : ['pagebreak(weak: true)']
     for (const chapter of item.chapters ?? []) {
       out.push(this.plainHeading(chapter.text, chapter.level))
       if (chapter.about !== null) out.push(this.paragraph(chapter.about, () => [this.words(chapter.about!)]))
@@ -240,7 +244,7 @@ export class PdfBody {
 
   private inline(item: TreeInline, change: TreeChange | undefined, bold: boolean): string {
     if (item.type === 'break') return 'linebreak()'
-    let content = item.type === 'picture' ? this.picture(item) : item.code ? `code(${str(this.breakable(item.text))})` : this.words(item.text)
+    let content = item.type === 'picture' ? this.picture(item) : item.code ? `code(${str(this.breakable(item.text, () => INLINE_CODE_CHARACTER * this.room.size))})` : this.words(item.text)
     if (item.type === 'text') {
       if (item.bold || bold) content = `strong(${content})`
       if (item.italic) content = `emph(${content})`

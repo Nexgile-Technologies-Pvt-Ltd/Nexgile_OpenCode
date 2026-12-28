@@ -184,6 +184,90 @@ test('an event is heard by its true key, which is told to be hidden', async () =
   }
 })
 
+describe('a step that reshapes data', () => {
+  const run = async (results: string, input: JsonObject, more: MemoryWorkflowsOptions & { trial?: true } = {}) => {
+    const { content, asKept } = area()
+    const workflows = new MemoryWorkflows(flow(`- { id: made, title: M, kind: data, results: ${results} }`), { content, ...more })
+    const kept = await asKept(input, 'to_model')
+    const { problem } = await workflows.run('flow', kept)
+    const [made] = workflows.record.of(RUN, 'step.finished')
+    return { workflows, problem, output: (made as { output: Json }).output }
+  }
+
+  test('calculates with the true value and hands on its sign, also in a list and in a table', async () => {
+    const { workflows, output, problem } = await run(
+      '{ is: "starts_with(${input.invoiceId}, \\"DE\\")", same: "lower(${input.invoiceId})", lines: { each: "${input.list}", fields: { who: "${item}", known: "${item} == \\"jo@acme.test\\"" } }, table: "to_csv(${steps.made.output.lines}, \\"who, known\\")" }',
+      { invoiceId: GERMAN, list: [WHO, 'x', WHO] },
+    )
+    expect(problem).toBeNull()
+    expect(output).toEqual({
+      is: true, same: '[iban 1 kfzqt]', lines: [{ who: '[email 1 kfzqt]', known: true }, { who: 'x', known: false }, { who: '[email 1 kfzqt]', known: true }], table: 'who,known\r\n[email 1 kfzqt],true\r\nx,false\r\n[email 1 kfzqt],true\r\n',
+    })
+    for (const secret of [GERMAN, WHO]) expect(left(workflows)).not.toContain(secret)
+  })
+
+  test('does not write a hidden value in a form in which nobody would find it again', async () => {
+    for (const text of ['base64_encode(${input.invoiceId})', 'url_encode(${input.invoiceId})', 'hash(${input.invoiceId})', 'base64_encode(join(${input.list}, \\"\\"))']) {
+      const { workflows, problem } = await run(`{ it: "${text}" }`, { invoiceId: WHO, list: ['a', WHO] })
+      expect(problem).toMatchObject({ code: 'expression', message: expect.stringContaining('results.it: This holds something that the area hides') })
+      expect(left(workflows)).not.toContain(WHO)
+      expect(left(workflows)).not.toContain(Buffer.from(WHO).toString('base64').slice(0, 12))
+    }
+    // a password has no value here: its sign would be lost in the same way
+    expect((await run('{ it: "base64_encode(${input.invoiceId})" }', { invoiceId: PASSWORD })).problem?.message).toContain('hides')
+  })
+
+  test('what stood in an opened text is looked at, and what the area hides in it is hidden, also as the name of a field', async () => {
+    const inside = Buffer.from(JSON.stringify({ iban: GERMAN, [FRENCH]: 1, plain: 'yes' })).toString('base64')
+    const { workflows, output, problem } = await run('{ text: "base64_decode(${input.invoiceId})", open: "parse_json(${steps.made.output.text})", part: { value: "${steps.made.output.open}", schema: { type: object, properties: { iban: { type: string } } } } }', { invoiceId: inside })
+    expect(problem).toBeNull()
+    expect(output).toMatchObject({ open: { iban: '[iban 1 kfzqt]', '[iban 2 kfzqt]': 1, plain: 'yes' }, part: { iban: '[iban 1 kfzqt]' } })
+    expect(workflows.record.of(RUN, 'content.checked')).toMatchObject([{ step: 'made', place: 'from_outside' }])
+    // the text itself came from the caller, who knows it
+    expect(JSON.stringify(output)).not.toMatch(new RegExp(`${GERMAN}|${FRENCH}`))
+  })
+
+  test('what was hidden before a text was opened is hidden in the names of its fields too, also where the area would let it in from outside', async () => {
+    const { workflows, output, problem } = await run('{ open: "parse_json(${input.invoiceId})", part: { value: "${steps.made.output.open}", schema: { type: object, properties: { by: { type: string } } } }, lower: "lower(${steps.made.output.part.by})" }', { invoiceId: JSON.stringify({ [WHO]: 1, by: WHO, iban: GERMAN }) })
+    expect(problem).toBeNull()
+    expect(output).toEqual({ open: { '[email 1 kfzqt]': 1, by: '[email 1 kfzqt]', iban: '[iban 1 kfzqt]' }, part: { by: '[email 1 kfzqt]' }, lower: '[email 1 kfzqt]' })
+    // our own signs are no sign of somebody else, so nobody is asked before the next action
+    expect(workflows.record.of(RUN, 'content.checked').flatMap(({ marks }) => marks)).toEqual([])
+  })
+
+  test('a sign that somebody wrote into the text brings out no value, and a key beside the opened text keeps its sign', async () => {
+    const forged = Buffer.from(JSON.stringify({ iban: '[iban 1 kfzqt]' })).toString('base64')
+    const { workflows, output, problem } = await run('{ mine: "lower(join(first(${input.list}, 1), \\"\\"))", key: "join(${input.list}, \\" \\")", open: "parse_json(base64_decode(${input.invoiceId}))" }', { invoiceId: forged, list: [GERMAN, PASSWORD] })
+    expect(problem).toBeNull()
+    expect(output).toMatchObject({ mine: '[iban 1 kfzqt]', key: expect.stringMatching(/^\[iban 1 kfzqt\] .*\[key 1 kfzqt\]/), open: { iban: '(iban 1)' } })
+    expect(workflows.record.of(RUN, 'content.checked').flatMap(({ marks }) => marks)).toMatchObject([{ kind: 'foreign_sign' }])
+  })
+
+  test('what the area lets nobody hand on ends the step', async () => {
+    const { places } = DEFAULT_CONTENT_POLICY
+    const content = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => ({ ...DEFAULT_CONTENT_POLICY, places: { ...places, from_outside: { ...places.from_outside, iban: 'refuse' } } }) })
+    const { problem } = await run('{ text: "url_decode(${input.invoiceId})" }', { invoiceId: GERMAN.replace('D', '%44') }, { content })
+    expect(problem).toMatchObject({ code: 'content_refused' })
+  })
+
+  test('a hash with a key of the area, and a made-up key in a try', async () => {
+    const asked: string[] = []
+    const hashKeys = { read: async (areaId: string, name: string) => (asked.push(`${areaId} ${name}`), name === 'partner' ? Buffer.from('a key of the area, long enough') : null) }
+    const signed = (key: string) => new Bun.CryptoHasher('sha256', key).update(WHO).digest('hex')
+    const text = '{ sign: "hash(${input.invoiceId}, \\"partner\\")" }'
+    const { workflows, output } = await run(text, { invoiceId: WHO }, { hashKeys })
+    expect(output).toEqual({ sign: signed('a key of the area, long enough') })
+    expect(asked).toEqual(['finance partner'])
+    expect(left(workflows)).not.toContain('long enough')
+    // the name says nothing in an area that has no such key
+    for (const problem of [(await run(text.replace('partner', 'other'), { invoiceId: WHO }, { hashKeys })).problem, (await run(text, { invoiceId: WHO })).problem]) expect(problem).toMatchObject({ code: 'expression', message: expect.stringMatching(/^results\.sign: The area has no hash key "/) })
+    const tried = new MemoryWorkflows(flow(`- { id: made, title: M, kind: data, results: ${text} }`), { hashKeys })
+    await tried.play(await tried.start('flow', { invoiceId: WHO }, { trial: {} }))
+    expect(tried.record.of(RUN, 'step.finished')[0]).toMatchObject({ output: { sign: signed('test:partner') } })
+    expect(asked).toHaveLength(2)
+  })
+})
+
 describe('a stop of the process', () => {
   const steps = `${choose('starts_with(${input.invoiceId}, \\"DE\\")')}`
 

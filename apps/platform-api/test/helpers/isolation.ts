@@ -20,6 +20,7 @@ import type { Decision } from '../../src/authz/authorize.ts'
 import { roleAllows } from '../../src/authz/policy.ts'
 import { isOrgAuthz, type HandlerDef } from '../../src/http/bind-routes.ts'
 import type { Principal, RequestContext } from '../../src/http/context.ts'
+import { packageForm } from './package-form.ts'
 import type { FixtureRequest, FixtureSetup, IsolationFixture } from '../isolation-fixtures.ts'
 import type { Answer, Person, TwoOrgContext, WorldApp } from './two-orgs.ts'
 
@@ -56,7 +57,7 @@ export function requestFor(route: AnyRouteDef, req: FixtureRequest): { method: s
   let path = route.path
   for (const name of pathParamNames(route.path)) path = path.replace(`:${name}`, encodeURIComponent(req.params?.[name] ?? ZERO))
   const query = req.query ? `?${new URLSearchParams(req.query).toString()}` : ''
-  const body = req.body !== undefined ? req.body : route.body ? {} : undefined
+  const body = req.body !== undefined ? req.body : route.form ? packageForm(new TextEncoder().encode('no archive')) : route.body ? {} : undefined
   return { method: route.method, path: `${path}${query}`, body }
 }
 
@@ -205,6 +206,8 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'tv1' || row_to_json(t)::text from feedback_theme_verdicts t where org_id = ${a}
       union all select 'ta1' || row_to_json(t)::text from feedback_theme_answers t where org_id = ${a}
       union all select 'fs1' || row_to_json(t)::text from feedback_senders t where org_id = ${a}
+      union all select 'fa1' || row_to_json(t)::text from feedback_alarm_addresses t where org_id = ${a}
+      union all select 'fa2' || row_to_json(t)::text from feedback_alarms t where org_id = ${a}
       union all select 'op1' || row_to_json(t)::text from open_points t where org_id = ${a}
       union all select 'op2' || row_to_json(t)::text from open_point_sides t where org_id = ${a}
       union all select 'op3' || row_to_json(t)::text from open_point_links t where org_id = ${a}

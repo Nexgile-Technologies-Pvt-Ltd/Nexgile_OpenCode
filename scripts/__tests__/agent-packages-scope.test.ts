@@ -116,14 +116,14 @@ describe('made-up repositories', () => {
   test('the console takes types of the Runtime, and nothing else of it', () => {
     const console = (text: string) => problemsWith({ 'apps/agent-console/src/a.ts': text })
     expect(console("import type { open } from '@nexgile/agent-runtime'\nexport type Open = typeof open\n")).toEqual([])
-    const may = 'apps/agent-console may import only @nexgile/agent-spec, @nexgile/ui, types of @nexgile/agent-runtime'
+    const may = 'apps/agent-console may import only @nexgile/agent-spec, @nexgile/agent-connectors, @nexgile/ui, types of @nexgile/agent-runtime'
     // With this repository's compiler settings, `import { type a }` still loads the module
     for (const statement of ["import { open } from '@nexgile/agent-runtime'", "import { type open } from '@nexgile/agent-runtime'", "import '@nexgile/agent-runtime'"]) expect(console(`${statement}\n`)).toEqual([`apps/agent-console/src/a.ts:1: imports "@nexgile/agent-runtime", but ${may}`])
   })
 
   test('the console takes a file of @nexgile/ui that reaches nothing forbidden, not its index, and names it only in devDependencies', () => {
     expect(problemsWith({ 'apps/agent-console/src/a.ts': "import { session } from '@nexgile/ui'\nexport { session }\n" })).toEqual([
-      'apps/agent-console/src/a.ts:1 > packages/ui/src/index.ts:1: imports "@nexgile/shared", but apps/agent-console may import only @nexgile/agent-spec, @nexgile/ui, types of @nexgile/agent-runtime',
+      'apps/agent-console/src/a.ts:1 > packages/ui/src/index.ts:1: imports "@nexgile/shared", but apps/agent-console may import only @nexgile/agent-spec, @nexgile/agent-connectors, @nexgile/ui, types of @nexgile/agent-runtime',
     ])
     const [first] = problemsWith({ 'apps/agent-console/package.json': manifest('@nexgile/agent-console', { dependencies: { react: '18.3.1', ...uses('@nexgile/ui') } }) })
     expect(first).toBe('apps/agent-console/package.json: brings @anthropic-ai/claude-agent-sdk, a coding agent (@nexgile/agent-console > @nexgile/ui > @nexgile/shared > @anthropic-ai/claude-agent-sdk)')
@@ -131,7 +131,7 @@ describe('made-up repositories', () => {
 
   test('a style sheet is read too, without its comments', () => {
     expect(problemsWith({ 'apps/agent-console/src/index.css': "/* one\n two */\n@import url('@nexgile/shared/a.css');\n" })).toEqual([
-      'apps/agent-console/src/index.css:3: imports "@nexgile/shared/a.css", but apps/agent-console may import only @nexgile/agent-spec, @nexgile/ui, types of @nexgile/agent-runtime',
+      'apps/agent-console/src/index.css:3: imports "@nexgile/shared/a.css", but apps/agent-console may import only @nexgile/agent-spec, @nexgile/agent-connectors, @nexgile/ui, types of @nexgile/agent-runtime',
     ])
   })
 

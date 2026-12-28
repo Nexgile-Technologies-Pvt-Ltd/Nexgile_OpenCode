@@ -1,15 +1,15 @@
 /**
  * In which order a person reviews the map, and what nobody approves together with something else.
  *
- * What can do harm comes first: actions, and rules about money. Then what a machine guessed, then links, and names last. Within the same
+ * What can do harm comes first: actions, rules and numbers about money, and who sees which data. Then what a machine guessed, then links, and names last. Within the same
  * risk, what a model wrote comes before what a key of the database proves.
  */
 import type { EntryKind } from '../kinds.ts'
 import type { EntryContent, MapEntry } from './entry.ts'
 import { RISKS, type Risk } from './open.ts'
 
-/** Why an entry is decided alone and never with a click for many: it changes something, it is a rule about money, or a machine guessed. */
-export const ALONE = ['action', 'money', 'guess'] as const
+/** Why an entry is decided alone and never with a click for many: it changes something, it is a rule or a number about money, it says who sees which data, or a machine guessed. */
+export const ALONE = ['action', 'money', 'access', 'guess'] as const
 export type Alone = (typeof ALONE)[number]
 
 /** Fields of the format that say "this is money". */
@@ -33,20 +33,28 @@ type Reviewed = Pick<MapEntry, 'kind' | 'content' | 'open'>
 export function aloneBecause({ kind, content, open }: Reviewed): Alone | null {
   if (kind === 'action') return 'action'
   if (kind === 'rule' && hasMoney(withoutSource(content))) return 'money'
+  if (kind === 'number' && typeof content.unit === 'string' && /^[A-Z]{3}$/.test(content.unit)) return 'money'
+  if (kind === 'object' && isAsked(content)) return 'access'
   return open?.some((point) => point.kind === 'guess') ? 'guess' : null
 }
+
+/** Agents may answer questions out of the table of this object. Then it says which rows each role sees, and which columns nobody does. */
+const isAsked = (content: EntryContent): boolean => typeof content.questions === 'object' && content.questions !== null
+/** Something about a person that agents may use. */
+const showsPersonal = ({ fields }: EntryContent): boolean =>
+  typeof fields === 'object' && fields !== null && Object.values(fields as Record<string, { personal?: unknown; agents_may?: unknown } | null>).some((field) => field?.personal === true && Array.isArray(field.agents_may) && field.agents_may.length > 0)
 
 const foundBy = (content: EntryContent): string | undefined => (Array.isArray(content.source) ? content.source[0] : content.source)?.found_by?.method
 
 /** How much harm a mistake in this entry can do, as far as one can see it. */
 export function riskOf(entry: Reviewed): Risk {
   const { kind, content, open } = entry
-  if (kind === 'action' || aloneBecause(entry) === 'money') return 'high'
-  const least: Risk = kind === 'rule' || foundBy(content) === 'model' ? 'middle' : 'low'
+  if (kind === 'action' || aloneBecause(entry) === 'money' || (kind === 'object' && isAsked(content) && showsPersonal(content))) return 'high'
+  const least: Risk = kind === 'rule' || kind === 'number' || (kind === 'object' && isAsked(content)) || foundBy(content) === 'model' ? 'middle' : 'low'
   return (open ?? []).reduce<Risk>((most, { risk }) => (RISKS.indexOf(risk) < RISKS.indexOf(most) ? risk : most), least)
 }
 
-const KINDS: readonly EntryKind[] = ['action', 'rule', 'link', 'read', 'object']
+const KINDS: readonly EntryKind[] = ['action', 'rule', 'number', 'link', 'read', 'object']
 /** From the way that proves the least to the one that proves the most. Nothing: a person wrote it. */
 const METHODS = ['model', 'match', 'description', 'person', undefined, 'key']
 

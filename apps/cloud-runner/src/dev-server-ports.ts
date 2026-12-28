@@ -23,6 +23,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import type { BrowserLocalAnswer, BrowserRequestScreen } from '@nexgile/browser-host'
+import { tryOutBrowsingOf } from '@nexgile/server-core/browser/try-out-sessions'
 import { connectThroughInbound, createPortRouter, type InboundSocketSource, type PortRouter, type PortRouterOptions } from '@nexgile/server-core/dev-servers/port-router'
 import type { EgressPortRoute, EgressPortRouteAnswer } from '@nexgile/shared/sandbox/egress-proxy'
 import { logEvent } from './log.ts'
@@ -179,7 +180,9 @@ export function devServerRoute(options: DevServerRouteOptions): EgressPortRoute 
         options.refused(port, 'origin', sessionId)
         return { ...nothingListensPage(port), reason: 'origin' }
       }
-      const stream = await options.ports.connect(port, { preferOwner: sessionId })
+      // CWK-4: a change is tried out in the application that was started for it, and in no other on that port
+      const tried = tryOutBrowsingOf(sessionId)
+      const stream = await options.ports.connect(port, tried ? { onlyOwner: tried.appOwner } : { preferOwner: sessionId })
       if (!stream) {
         options.refused(port, 'no_listener', sessionId)
         return nothingListensPage(port)

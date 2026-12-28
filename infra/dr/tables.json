@@ -307,6 +307,12 @@
   "feedback_attachments": {
     "optional": true
   },
+  "feedback_alarm_addresses": {
+    "optional": true
+  },
+  "feedback_alarms": {
+    "optional": true
+  },
   "feedback_counters": {
     "optional": true
   },
@@ -1015,6 +1021,10 @@
   "spec_comments": {
     "optional": true
   },
+  "spec_decision_undos": {
+    "optional": true,
+    "counts": false
+  },
   "spec_design_categories": {
     "optional": true
   },
@@ -1150,7 +1160,16 @@
   "spec_releases": {
     "optional": true
   },
+  "spec_review_passes": {
+    "optional": true
+  },
+  "spec_review_questions": {
+    "optional": true
+  },
   "spec_review_requests": {
+    "optional": true
+  },
+  "spec_review_walks": {
     "optional": true
   },
   "spec_rule_changes": {

@@ -1,7 +1,7 @@
 /**
  * What every kind of step and every kind of trigger can say, said at each kind. The package next to it (everything.ts) has each field
  * once. The schema of the format repeats a field at each kind that takes it, so this one writes them there too: steps of its own after a
- * failure at eleven kinds of step, the kind of error to try again after at each kind that tries again, and the limit per hour at each trigger.
+ * failure at twelve kinds of step, the kind of error to try again after at each kind that tries again, and the limit per hour at each trigger.
  */
 import { action, agent, agentPackage, list, money, object, policy, read, role, rule, text, workflow } from '@nexgile/adk'
 
@@ -98,6 +98,7 @@ export const eachKind = workflow(
       return { until: one.output.status.is('closed') }
     })
     w.wait('rest', { for: '1h', onFailure: { steps: (f) => f.end('rest-failed'), then: 'continue' } })
+    w.data('count', () => ({ notes: look.output.notes.length() }), { onFailure: { steps: (f) => f.end('count-failed'), then: 'continue' } })
     w.code('compute', { connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { ...TRY, errors: 'any_error' }, onFailure: { steps: (f) => f.end('compute-failed'), then: 'continue' } })
     w.workflow('more', tell, with_, { onFailure: { steps: (f) => f.end('more-failed'), then: 'continue' } })
     w.end('done')

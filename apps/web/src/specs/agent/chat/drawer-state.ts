@@ -297,7 +297,7 @@ export function openAgentDrawer(opts: { from?: Element | null } = {}): void {
   set({ open: true, folded: false, focusRequest: state.focusRequest + 1 })
 }
 
-/** PGE-1: its tab was chosen: it opens, and the focus stays on the tab. */
+/** PGE-1: its tab was reached with the arrow keys, or something in it was asked for: it opens, and the focus stays where it is. */
 export function showAgentDrawer(): void {
   keep(true, state.width)
   set({ open: true, folded: false })

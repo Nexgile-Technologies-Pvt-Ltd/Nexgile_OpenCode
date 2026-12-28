@@ -19,7 +19,7 @@ export const PACKAGE_LIMITS = {
 
   agents: 50,
   workflows: 100,
-  /** Objects, reads, rules and actions, each. */
+  /** Objects, links, reads, rules, actions and numbers, each. */
   entries: 1_000,
   policies: 500,
   /** Characters of one policy file. */
@@ -27,6 +27,8 @@ export const PACKAGE_LIMITS = {
   connections: 100,
   models: 20,
   skills: 100,
+  /** Labels that the models of one agent must have. */
+  modelLabels: 20,
   /** Prompts of servers in the instructions of one agent. */
   promptsOfAgent: 10,
   /** Characters of the text of one skill. */
@@ -39,6 +41,13 @@ export const PACKAGE_LIMITS = {
   factsOfDocument: 2_000,
   /** Other names of one thing. */
   otherNames: 20,
+  /** What a table says for questions: example values of a column, words for its values, values of one such word, and roles with rows of their own. */
+  exampleValues: 20,
+  valueWords: 100,
+  wordValues: 100,
+  roleRows: 50,
+  /** Characters of the unit of a number. */
+  unit: 40,
   /** What one read of the facts gives, and how many links it goes from one thing to another. */
   factsOfRead: 200,
   factSteps: 4,
@@ -72,6 +81,9 @@ export const PACKAGE_LIMITS = {
   branches: 60,
   /** Rounds of one `repeat` step. */
   rounds: 50,
+  /** Named results of one `data` step, and the fields that one of them writes into each item. */
+  results: 50,
+  resultFields: 100,
   /** Items or branches that run side by side. */
   atOnce: 100,
   /** Attempts of one step, with the first. */

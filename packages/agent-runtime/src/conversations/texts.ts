@@ -40,7 +40,7 @@ export class TalkTexts {
 
   /** These give null for what nobody can read any more: it was deleted, or its key or its bytes are lost. */
   openSaid = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<SaidText | null> => (await this.open(place, key, 'said', bytes)) as unknown as SaidText | null
-  openAnswer = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<{ text: string; sources: AnswerSource[] } | null> => (await this.open(place, key, 'answered', bytes)) as unknown as ChatAnswer | null
+  openAnswer = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<ChatAnswer | null> => (await this.open(place, key, 'answered', bytes)) as unknown as ChatAnswer | null
   openShown = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<ChatAnswer | null> => (await this.open(place, key, 'shown', bytes)) as unknown as ChatAnswer | null
   openPiece = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<AnswerPiece | null> => (await this.open(place, key, 'piece', bytes)) as unknown as AnswerPiece | null
   openSource = async (place: Place, key: Uint8Array | null, bytes: Uint8Array): Promise<AnswerSource | null> => (await this.open(place, key, 'source', bytes)) as unknown as AnswerSource | null

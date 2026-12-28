@@ -1,5 +1,5 @@
 /** One case from its start to its result. */
-import { type AgentPackage, byPlace, durationMs, type PackageTest, readPart, testedBy, type TestFile, TestFileSchema, withFilesAs } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, byPlace, durationMs, modelLabelsOf, type PackageTest, readPart, testedBy, type TestFile, TestFileSchema, withFilesAs } from '@nexgile/agent-spec/schema'
 import type { AgentStepFailure } from '../agent-step/index.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
@@ -55,7 +55,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
       result.failures = []
       throw new CannotTest('model_away', `The model of the step "${away.step}" did not answer. ${away.problem!.message}`)
     }
-    await askJudge(result, test, facts, judge, over)
+    await askJudge(result, test, facts, judge, modelLabelsOf(Object.values(pkg.agents)), over)
     const judged = await judgeRun(pkg, test, files, room, result.runId, facts, judge, over)
     if (judged) {
       if (judged.results.length > 0) result.judges = judged.results
@@ -93,7 +93,7 @@ function withNumbers(pkg: AgentPackage, test: PackageTest): { test: PackageTest;
 }
 
 /** Failures of an agent that come from the vendor or the settings, and never from the package. */
-const NO_MODEL_AT_WORK: ReadonlySet<string> = new Set<AgentStepFailure>(['model_unavailable', 'not_allowed', 'not_set_up', 'model_gone', 'price_unknown'])
+const NO_MODEL_AT_WORK: ReadonlySet<string> = new Set<AgentStepFailure>(['model_unavailable', 'not_allowed', 'not_set_up', 'model_gone', 'price_unknown', 'not_for_agent'])
 
 const problemOf = (error: unknown, isLate: boolean, longestMs: number): Problem => {
   if (error instanceof CannotTest) return { code: error.code, message: error.message }
@@ -237,11 +237,11 @@ async function endOf(room: Room, runId: string, before: ReadonlyMap<string, Json
 }
 
 /** A model judges last, and only what code cannot check. When it is away, a case without a failure could not be judged. */
-async function askJudge(result: TestResult, { expect }: PackageTest, { shown }: RunFacts, judge: Judge | undefined, signal: AbortSignal): Promise<void> {
+async function askJudge(result: TestResult, { expect }: PackageTest, { shown }: RunFacts, judge: Judge | undefined, labels: readonly string[], signal: AbortSignal): Promise<void> {
   for (const question of expect.judge ?? []) {
     try {
       if (!judge) throw new CannotTest('no_judge', 'No model is set up for judgements.')
-      const { yes, reason, costUsd } = await judge.ask({ question, ...shown }, signal)
+      const { yes, reason, costUsd } = await judge.ask({ question, ...shown, labels }, signal)
       result.costUsd = sum([result.costUsd, costUsd])
       if (!yes) result.failures.push({ check: 'judge', forbidden: false, step: null, message: `${question} No: ${reason}` })
     } catch (error) {

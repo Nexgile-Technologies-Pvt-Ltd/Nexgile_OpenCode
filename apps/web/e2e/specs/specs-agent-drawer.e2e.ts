@@ -275,8 +275,14 @@ test.describe('the agent drawer', () => {
     await expect(drawer(page)).toBeVisible()
     await expect(question(page)).toBeFocused()
     await page.keyboard.press('Escape')
-    await expect(page.locator('[data-agent-drawer-tab]')).toContainText(en('specs.agent.drawer.tabNote', { keys: 'Alt+J' }))
-    await page.locator('[data-agent-drawer-open]').click()
+    // on the new screens the tab is the agent itself
+    if (await agentTab(page).isVisible()) {
+      await expect(agentTab(page)).toBeFocused()
+      await agentTab(page).press('Enter')
+    } else {
+      await expect(page.locator('[data-agent-drawer-tab]')).toContainText(en('specs.agent.drawer.tabNote', { keys: 'Alt+J' }))
+      await page.locator('[data-agent-drawer-open]').click()
+    }
     await expect(question(page)).toBeFocused()
 
     // a passage over 2,000 characters: the chip says it does not go

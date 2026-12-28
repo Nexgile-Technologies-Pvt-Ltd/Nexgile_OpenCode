@@ -1,0 +1,31 @@
+id: get-order
+title: Read an order with its lines
+object: order
+connection: shop
+call: { method: GET, path: "/orders/{orderId}" }
+input:
+  type: object
+  properties:
+    orderId: { type: string, minLength: 1, maxLength: 40 }
+  required: [orderId]
+output:
+  type: object
+  properties:
+    orderId: { type: string }
+    # The shop keeps its own words here, as a text of JSON.
+    remarks: { type: string, maxLength: 20000 }
+    lines:
+      type: array
+      items:
+        type: object
+        properties:
+          part: { type: string }
+          plant: { type: string }
+          quantity: { type: integer }
+          delivery: { type: string, format: date-time }
+        required: [part, plant, quantity, delivery]
+  required: [orderId, remarks, lines]
+state: approved
+source: { kind: service, ref: shop, place: "GET /orders/{orderId}" }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

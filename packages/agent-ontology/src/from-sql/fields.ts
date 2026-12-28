@@ -2,10 +2,16 @@
 import { PACKAGE_LIMITS, fieldNameProblem, textProblem, type DataSchema } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { ColumnDescription, TableDescription } from './describe.ts'
+import { speaksToModel } from '../orders.ts'
+import type { ProposedRight } from './meanings.ts'
 import { looksPersonal } from './personal.ts'
 
 /** A field of an object as a draft has it: the shape, with where it lies. */
-export type FieldDraft = DataSchema & { column?: string; personal?: boolean; ignore_changes?: boolean }
+export type FieldDraft = DataSchema & {
+  column?: string; personal?: boolean; ignore_changes?: boolean
+  // for questions in plain language (meanings.ts)
+  agents_may?: ProposedRight; also?: string[]; examples?: (string | number)[]; value_words?: { word: string; values: (string | number)[] }[]
+}
 
 export interface FieldsOfTable {
   fields: Record<string, FieldDraft>
@@ -68,11 +74,15 @@ export function fieldNameOf(column: string, taken: ReadonlySet<string>): string 
   return free
 }
 
+/** A comment that speaks to a model and not to people. No model gets to see it, and the draft of the table says so. */
+export const isOrder = (comment: string | undefined): boolean => comment !== undefined && speaksToModel(withoutStrange(comment.toWellFormed()))
+
 /** A comment of the database as a description: one that a package may hold, or nothing. */
 export function descriptionFrom(comment: string | undefined): { description?: string } {
   // A comment is a text of somebody else. Signs that nobody can see, and that turn or hide a part of it, do not come along
   const text = comment === undefined ? undefined : withoutStrange(comment.toWellFormed().replace(/\r\n?/g, '\n')).trim()
-  if (!text) return {}
+  // An agent reads the description
+  if (!text || isOrder(comment)) return {}
   const letters = [...text]
   return { description: letters.length <= PACKAGE_LIMITS.description ? text : `${letters.slice(0, PACKAGE_LIMITS.description - 1).join('')}…` }
 }

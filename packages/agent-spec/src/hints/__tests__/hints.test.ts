@@ -97,7 +97,7 @@ describe('fields', () => {
 describe('values', () => {
   test('the kinds of a step: the one that its fields speak for is the best', () => {
     const { labels, pick } = ask(refund, REFUND, '    kind: rule\n', '    kind: §\n')
-    expect(labels).toHaveLength(13)
+    expect(labels).toHaveLength(14)
     expect([pick('rule').isBest, pick('read').isBest]).toEqual([true, undefined])
     expect(ask(refund, REFUND, '    kind: rule\n    rule: refund-allowed\n', '    kind: re§\n').replaced).toBe('re')
   })
@@ -326,4 +326,36 @@ test('5,000 lines are read in a moment', () => {
   }).sort((a, b) => a - b)
   console.log(`hints in 5,000 lines: ${times.map((ms) => ms.toFixed(0)).join(', ')} ms`)
   expect(times[2]!).toBeLessThan(1_000)
+})
+
+describe('conditions over rows and formulas', () => {
+  const sales = good('sales')
+  const [ORDER, TURNOVER] = ['ontology/objects/order.yaml', 'ontology/numbers/turnover.yaml']
+  test('a formula gets the columns of its table by their names, and the functions of a formula', () => {
+    const inside = ask(sales, TURNOVER, 'sum(net_amount)', 'sum(ne§)')
+    expect(inside.replaced).toBe('ne')
+    expect(inside.pick('net_amount')).toMatchObject({ kind: 'name', title: 'Net amount', about: 'What the customer pays without tax.' })
+    expect(inside.labels).toEqual(expect.arrayContaining(['sum', 'count_different', 'is_missing', 'and']))
+    expect(inside.labels).not.toContain('matches')
+    expect(checkedWith(sales, TURNOVER, inside.take('net_amount'))).toEqual([])
+    expect(ask(sales, TURNOVER, 'state != "cancelled"', 'sta§ != "cancelled"').labels).not.toContain('sum')
+  })
+  test('the rows of a role can name the person who asks, and a number cannot', () => {
+    const person = ask(sales, ORDER, '${person.email}', '${§}')
+    expect(person.labels).toEqual(['person.email', 'person.id'])
+    expect(checkedWith(sales, ORDER, person.take('person.id'))).toEqual([])
+    expect(ask(sales, ORDER, 'where: region == "DE"', 'where: reg§ == "DE"').pick('region').title).toBe('Region')
+    expect(ask(sales, TURNOVER, 'state != "cancelled"', '"${§}"').found).toBeNull()
+  })
+  test('names: the database, the tables that are asked, the columns that hold a day', () => {
+    expect(ask(sales, ORDER, 'connection: warehouse', 'connection: §').labels).toEqual(['warehouse'])
+    expect(ask(sales, TURNOVER, 'object: order', 'object: §').labels).toEqual(['customer', 'order', 'product'])
+    expect(ask(sales, TURNOVER, 'day: order_day', 'day: §').labels).toEqual(['order_day', 'promised_day', 'shipped_day'])
+    const values = ask(sales, ORDER, 'column: qty, also: [quantity], agents_may: [show, add_up]', 'column: qty, also: [quantity], agents_may: [§]').labels
+    expect(values).toEqual(['show', 'group', 'add_up', 'join'])
+  })
+  test('a column with the name of a word of the language', () => {
+    const files = new Map(sales).set(ORDER, bytes(text(sales.get(ORDER)).replace('  pieces: {', '  not: { type: boolean, agents_may: [show] }\n  pieces: {')))
+    expect(ask(files, TURNOVER, 'state != "cancelled"', 'n§').pick('not').insert).toBe('${row.not}')
+  })
 })

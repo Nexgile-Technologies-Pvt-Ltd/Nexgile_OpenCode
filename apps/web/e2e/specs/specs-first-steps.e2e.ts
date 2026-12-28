@@ -25,6 +25,7 @@ import { projectTabs } from './support/project-tabs.ts'
 import { editorContent, pasteHtml, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { showTab } from './support/side-panel.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -189,8 +190,8 @@ test('each button leads to the exact control in one press, or to the document wi
     await expect(drawer(page)).toHaveCount(0)
     // the box is emptied for the next step
     await question(page).fill('')
-    // on a document's page the agent lies in the panel, whose other tab takes its place
-    await page.locator('[data-frame-tab="page"]').click()
+    // on a document's page the agent lies in the panel, where another tab takes its place
+    await showTab(page, 'comments')
     await expect(step(page, 'documents')).toBeVisible()
   }
 
@@ -232,7 +233,7 @@ test('each button leads to the exact control in one press, or to the document wi
   await page.locator('[data-frame-tab="agent"]').click()
   await expect(question(page)).toBeVisible()
   await leadsTo('work_items', at(planned, 'tasks'), makes)
-  await expect(page.locator('[data-frame-tab="page"]')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('[data-frame-tab="connections"]')).toHaveAttribute('aria-selected', 'true')
   await page.setViewportSize({ width: 800, height: 900 })
   await leadsTo('work_items', at(planned, 'tasks'), makes)
   await page.setViewportSize({ width: 1440, height: 900 })

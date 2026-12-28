@@ -5,10 +5,10 @@ import { join } from 'node:path'
 import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
 import { appIds, APPS, readApp, readExamples } from '../../scripts/read.ts'
 import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../scripts/catalogue.ts'
-import { accountIn, ask, entryFrom, entryInEvent, isChosen, isMeant, listIn, loadApp, nameOfEntry, nextPage, refusalIn, requestOf, SUMMARIES, timeOfEntry, valueAt, withCodes } from '../index.ts'
+import { accountIn, ask, entryFrom, entryInEvent, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, refusalIn, requestOf, shownExamples, SUMMARIES, timeOfEntry, valueAt, withCodes } from '../index.ts'
 import ALL from '../catalogue/files/all.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { type ActionDescription, entryOf, GROUPS, isList } from '../schema/index.ts'
+import { type ActionDescription, entryOf, type Examples, GROUPS, isList } from '../schema/index.ts'
 import { difference, withRun } from '../testing/index.ts'
 
 const RUN = { key: 'key-1', uuid: '0b7e51a4-0f3c-4b7e-9a55-3f3f0a3f1c11', attempt: 'attempt-1', version: null, since: '2027-03-30T10:00:00Z', until: '2027-03-30T11:00:00Z' }
@@ -120,7 +120,21 @@ test('one system is loaded alone, and gives the same as all together', async () 
     expect(await loadApp(id)).toEqual(ALL[id]!)
     expect(GROUPS).toContain(group)
   }
-  for (const wrong of ['', 'constructor', '__proto__', '../todoist', 'Todoist']) expect(await loadApp(wrong)).toBeNull()
+  for (const wrong of ['', 'constructor', '__proto__', '../todoist', 'Todoist']) expect([await loadApp(wrong), await loadExamples(wrong)]).toEqual([null, null])
+})
+
+test('a page gets one example of each action and each start, with what is sent as a person reads it', async () => {
+  for (const { id, actions, starts } of SUMMARIES) {
+    const shown = (await loadExamples(id))!
+    expect(Object.keys(shown.actions).sort()).toEqual(actions.map((one) => one.id).sort())
+    expect(Object.keys(shown.starts).sort()).toEqual(starts.map((one) => one.id).sort())
+  }
+  const request = { method: 'POST', path: '/tasks', query: { q: 'late order', id: ['1', '2'] }, body: { a: 1 } } as const
+  const examples = { actions: { find: [{ input: { a: 'b' }, request, output: [] }, { input: {}, request: { method: 'GET', path: '/' }, output: null }] }, starts: { begins: [{ input: {}, output: { x: 1 } }] } } as unknown as Examples
+  expect(shownExamples(examples)).toEqual({
+    actions: { find: { input: { a: 'b' }, sent: { method: 'POST', path: '/tasks?q=late order&id=1&id=2', body: { a: 1 } }, output: [] } },
+    starts: { begins: { input: {}, sent: null, output: { x: 1 } } },
+  })
 })
 
 describe('a version that a release may name', () => {

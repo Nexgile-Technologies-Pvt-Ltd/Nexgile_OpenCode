@@ -1290,6 +1290,8 @@ describe('browser build', () => {
     // the coding agents' setup snippets, which only the Connect a coding agent page and the guide's test read.
     expect(pkg.exports).toEqual({
       '.': './src/index.ts',
+      // the files for a build server, which one page of Studio shows (OPN-1)
+      './build-server': './src/build-server.generated.ts',
       './connect-snippets': './src/connect-snippets.ts',
       './internal': './src/internal/index.ts',
       './mcp-tools': './src/mcp-tools.ts',

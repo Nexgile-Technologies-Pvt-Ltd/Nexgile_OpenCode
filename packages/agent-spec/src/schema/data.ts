@@ -247,9 +247,12 @@ function dataProblems(schema: DataSchema, ctx: Report): void {
   }
 }
 
-/** The shape of one value, with more fields beside its own (a field of a business object says its column too). */
-export function dataSchemaWith<Extra extends z.ZodRawShape>(extra: Extra): z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>>> {
-  const kinds = [textData, integerData, booleanData, listData, objectData].map((shape) => z.strictObject({ ...shape, ...extra }))
+/** The shape of one value, with more fields beside its own (a field of a business object says its column too). `ofValues`: for a text and for a whole number. */
+export function dataSchemaWith<Extra extends z.ZodRawShape, OfText extends z.ZodRawShape = {}, OfInteger extends z.ZodRawShape = {}>(
+  extra: Extra,
+  ofValues?: { string: OfText; integer: OfInteger },
+): z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>> & Partial<z.infer<z.ZodObject<OfText>> | z.infer<z.ZodObject<OfInteger>>>> {
+  const kinds = [{ ...textData, ...extra, ...ofValues?.string }, { ...integerData, ...extra, ...ofValues?.integer }, ...[booleanData, listData, objectData].map((shape) => ({ ...shape, ...extra }))].map((shape) => z.strictObject(shape))
   return z
     .discriminatedUnion('type', kinds as unknown as readonly [z.ZodObject<{ type: z.ZodLiteral<DataSchema['type']> }>], {
       error: (issue) => {
@@ -258,7 +261,7 @@ export function dataSchemaWith<Extra extends z.ZodRawShape>(extra: Extra): z.Zod
         return (typeof type === 'string' && Object.hasOwn(TYPE_HINTS, type) ? TYPE_HINTS[type] : undefined) ?? 'The type is one of "string", "integer", "boolean", "array" and "object".'
       },
     })
-    .superRefine((value, ctx) => dataProblems(value as unknown as DataSchema, ctx)) as unknown as z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>>>
+    .superRefine((value, ctx) => dataProblems(value as unknown as DataSchema, ctx)) as unknown as z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>> & Partial<z.infer<z.ZodObject<OfText>> | z.infer<z.ZodObject<OfInteger>>>>
 }
 
 /** The shape of one value. */

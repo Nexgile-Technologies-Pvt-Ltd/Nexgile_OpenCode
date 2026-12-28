@@ -111,7 +111,7 @@ import { configureTestAgent, registerTestAgentJobs, testAgentEnvOf } from './tes
 import { registerRulePointsJob } from './testing/rule-sightings.ts'
 import { registerTestDataJobs } from './testing/test-data/routes.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
-import { registerDifferences, registerDifferencesExportPart, startDifferencePushes } from './drift/differences/index.ts'
+import { registerDifferences, registerDifferencesExportPart, startDifferencePushes, startDifferenceWork } from './drift/differences/index.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
@@ -164,6 +164,7 @@ import { registerSkillTryKind } from './specs/skill-learning/tries.ts'
 import { codeOwnersOn } from './specs/code-owners/files.ts'
 import { readOwnersAfterPush } from './specs/code-owners/pushes.ts'
 import { startCodeOwners } from './specs/code-owners/service.ts'
+import { startReviewWalks } from './specs/review-walk/env.ts'
 import { startSecondLooks } from './specs/second-look/env.ts'
 import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
 import { startExpertInterviews } from './specs/expert-interviews/service.ts'
@@ -197,6 +198,7 @@ import { automationActionsOf } from './automations/actions/env.ts'
 import { registerAutomationActionJobs, startAutomationRunWatch } from './automations/actions/index.ts'
 import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from './feedback/attachments.ts'
 import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
+import { alarmLookEnvOf, registerAlarmLookJob } from './feedback/alarms/look.ts'
 import { registerThemeVerdictJob, startThemeVerdicts, verdictEnvOf } from './feedback/verdict-work.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { registerEmbedJob } from './knowledge/embed/fill.ts'
@@ -730,12 +732,18 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.code_sorts', async () => stopCodeSorts())
     const stopRuleVerdicts = startRuleVerdicts(deps)
     deps.lifecycle.onShutdown('specs.rule_verdicts', async () => stopRuleVerdicts())
+    // DFT-4: what follows from the answer to a difference between code and documents, until it is carried out
+    const stopDifferenceWork = startDifferenceWork(deps)
+    deps.lifecycle.onShutdown('drift.differences.work', async () => stopDifferenceWork())
     // OLD-1: the steps of an old system that go on by themselves
     const stopOldSystems = watchOldSystems(deps)
     deps.lifecycle.onShutdown('specs.old_system', async () => stopOldSystems())
     // RPO-15: the agent reads what the fork of a customer does differently
     const stopProductForks = startProductForks(deps)
     deps.lifecycle.onShutdown('specs.product_forks', async () => stopProductForks())
+    // RVW-5: the agent writes a question with answers for each finding of a review
+    const stopReviewWalks = startReviewWalks(deps)
+    deps.lifecycle.onShutdown('specs.review_walk', async () => stopReviewWalks())
     // RUL-6: the agent reads the code of a feature again without seeing its rules
     const stopSecondLooks = startSecondLooks(deps)
     deps.lifecycle.onShutdown('specs.second_look', async () => stopSecondLooks())
@@ -809,6 +817,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
     // FDB-1: what a theme is, some seconds after a change
     registerThemeVerdictJob(registry, () => verdictEnvOf(deps))
+    // BTN-4: what was merged before an alarm began, some seconds after it came
+    registerAlarmLookJob(registry, () => alarmLookEnvOf(deps))
     // REG-1: the people whose open point is due in two days, hourly
     registerOpenPointsJob(registry, () => openPointRemindersEnv(deps))
     // RPL-9: the archives of closed systems, read once a year, and their data deleted at its end

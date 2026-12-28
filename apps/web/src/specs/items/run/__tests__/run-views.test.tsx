@@ -86,6 +86,17 @@ describe('the box in the item', () => {
     const refused = box(cloudRun({ status: 'refused', errorCode: 'folder_not_trusted', steps: [step('plan', 'waits')] }))
     expect(refused).toContain('data-run-trust')
   })
+  test('a run that came to its end with tests that fail says so, and has no tick', () => {
+    const steps = [step('plan', 'done'), step('build', 'done'), step('tests', 'failed', { reason: 'tests_failed', numbers: { failed: 2, total: 22, passed: 20 } }), step('pull_request', 'done')]
+    const html = box(finishedRun({ steps }))
+    expect(text(html)).toContain('Tests: 2 of 22 tests failed.')
+    expect(html).toContain('data-trouble')
+    expect(html).not.toContain('lucide-circle-check')
+    expect(box(finishedRun())).toContain('lucide-circle-check')
+    expect(box(finishedRun())).not.toContain('data-trouble')
+    // while it is at work the step can still come right
+    expect(box(cloudRun({ steps }))).not.toContain('data-trouble')
+  })
   test('the runs before it are links to their pages, also those without steps', () => {
     const old = cloudRun({ id: '00000000-0000-4000-8000-00000000cc02', steps: [], status: 'failed', errorCode: 'thread_failed' })
     const html = box([cloudRun(), old])

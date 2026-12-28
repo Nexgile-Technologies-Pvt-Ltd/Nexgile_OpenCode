@@ -13,7 +13,7 @@ import init, { get_font_info, TypstCompilerBuilder } from '@myriaddreamin/typst-
 import type { DocFileHead } from './content.ts'
 import { fontBytes, NoFont, PDF_FONTS } from './fonts.ts'
 import { appendixHeadings, headingsOf, levelShift, textOfTree, type FileItem } from './items.ts'
-import { A4 } from './page-layout.ts'
+import { A4, LETTER } from './page-layout.ts'
 import { PdfBody } from './pdf-body.ts'
 import { finishPdf } from './pdf-finish.ts'
 import { builtInEdges, INK, lookSource, type PdfLook } from './pdf-look.ts'
@@ -75,13 +75,14 @@ export async function makePdf(head: DocFileHead, items: readonly FileItem[], tem
     }
     return name
   }
-  const look: PdfLook = template ? await lookOfTemplate(head, template, picture) : { page: A4, ink: INK, headingColour: INK, ...builtInEdges(head) }
+  const look: PdfLook = template ? await lookOfTemplate(head, template, picture) : { page: head.paper === 'letter' ? LETTER : A4, ink: INK, headingColour: INK, ...builtInEdges(head) }
   const body = new PdfBody({
     words: head.words,
     page: look.page,
     documents: new Map(items.map((item, i) => [item.id, i + 1])),
     language: head.language,
     picture,
+    goesOn: head.hasContents === false,
   })
   const add = (path: string, code: string) => compiler.add_source(path, shown(code, fonts))
   const start = '#import "/look.typ": *\n'
@@ -117,7 +118,7 @@ export async function makePdf(head: DocFileHead, items: readonly FileItem[], tem
           ]
         : []),
       ...(authors.length > 0 ? [`par(${block([`small(${str(`${head.words.suggestions} `)})`, `added(${str(head.words.suggestionAdded)})`, '" · "', `gone(${str(head.words.suggestionGone)})`, `small(${str(` · ${authors.join(', ')}`)})`])})`] : []),
-      ...(headings > 0 ? [`outline(title: ${str(head.words.contents)}, indent: 11pt)`] : []),
+      ...(headings > 0 && head.hasContents !== false ? [`outline(title: ${str(head.words.contents)}, indent: 11pt)`] : []),
       ...files.map((file) => `include ${str(file)}`),
       'include "/end.typ"',
     ].join('\n')}\n}\n`,

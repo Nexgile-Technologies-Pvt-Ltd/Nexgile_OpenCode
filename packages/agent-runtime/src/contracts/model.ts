@@ -1,4 +1,4 @@
-import type { Decimal, Json, JsonObject } from './json.ts'
+import type { Decimal, Json, JsonObject, Time } from './json.ts'
 
 export interface ModelToolCall {
   /** Given by the model. Its result goes back under the same id. */
@@ -45,6 +45,13 @@ export interface ModelRequest {
   maxOutputTokens: number
   /** False: the model answers at once, also when the settings of the area let it think. For a question whose answer matters little. */
   thinks?: false
+  /** What the agent asks for in its package. What the settings of the area do not allow becomes the nearest value that they do. */
+  temperature?: number
+  topP?: number
+  /** What has to hold for a connection before a text of this agent goes there, such as `eu`. A model without one of them is never asked. */
+  labels?: readonly string[]
+  /** There is no money left for a second model when the first one took the question and gave no answer. */
+  onePaid?: true
   /** Of whoever asks the same again after a while: since when nothing has answered. It is for the operators, and no vendor sees it. */
   awaySince?: Date
 }
@@ -86,6 +93,8 @@ export type ModelFailure =
   | 'not_set_up'
   /** A person stopped this model or its connection (RTM-10). */
   | 'stopped'
+  /** The connection of the model lacks a label that the agent asks for. Nothing was sent. */
+  | 'not_for_agent'
   | 'bad_request'
 
 /** One request that was sent to a vendor. */
@@ -96,7 +105,39 @@ export interface ModelTry {
   failure: ModelFailure | null
 }
 
-export type ModelAnswer =
+/** Why a model of the list did not answer (MDL-2). The last ones: nobody asked it, because it may not or cannot step in. */
+export type PassedOverReason = 'away' | 'slow' | 'limit' | 'stopped' | 'not_allowed' | 'not_set_up' | 'model_gone' | 'bad_request' | 'too_long' | 'not_tested' | 'not_for_agent' | 'price_unknown'
+
+export interface PassedOver {
+  connection: string
+  model: string
+  reason: PassedOverReason
+  /** Since when it has not answered anybody. Null when that says nothing. */
+  since: Time | null
+}
+
+/** A model that took the question, and was left before its answer was there. The vendor may count what it did. */
+export interface LeftCall {
+  model: ModelName
+  failure: ModelFailure
+  usage: ModelUsage
+  costUsd: Decimal | null
+  /** What the rest of the call cost, without this. */
+  restUsd: Decimal | null
+}
+
+/** What a model does not take, and so did not get. */
+export type LeftOutValue = 'temperature' | 'top_p'
+
+interface OfList {
+  /** The models of the list that did not answer in this call, in their order. Missing when there is none. */
+  passedOver?: PassedOver[]
+  /** Its cost is a part of `costUsd`. At most one in a call. */
+  left?: LeftCall
+}
+
+export type ModelAnswer = OfList & AnswerOfOne
+type AnswerOfOne =
   | {
       kind: 'answer'
       message: Extract<ModelMessage, { role: 'assistant' }>
@@ -109,8 +150,9 @@ export type ModelAnswer =
       usage: ModelUsage
       /** In US dollars, or null when nobody set a price for the model. */
       costUsd: Decimal | null
-      /** Every request that was sent, in their order. More than one: something was repeated, or the reserve model answered. */
+      /** Every request that was sent, in their order. More than one: something was repeated, or another model of the list answered. */
       tries: ModelTry[]
+      leftOut?: LeftOutValue[]
     }
   | {
       kind: 'failed'
@@ -131,7 +173,13 @@ export type ModelAnswer =
  * not begun anew by the client: whoever calls knows what of it was shown.
  */
 export interface ModelWatch {
-  /** The next piece of the words, as the vendor sent it. A vendor that sends no pieces gives all of them at once. It must not throw. */
+  /**
+   * The next piece of the words, as the vendor sent it. A vendor that sends no pieces gives all of them at once. It must not throw.
+   *
+   * - Repeat: a call that is made again gives its pieces from the beginning.
+   * - Restart: the pieces are lost, and the call is made again.
+   * - Cancel: no more pieces come once the signal has fired.
+   */
   text(piece: string): void
   /** Fires when the reader wants no more. The call ends at once, with what came until then and what was used for it. */
   enough: AbortSignal
@@ -141,17 +189,18 @@ export interface ModelWatch {
 export interface ModelClient {
   /**
    * The most that this call can cost, for the check of a budget before it is made. `price_unknown` when the settings hold no price: an agent
-   * with a limit of money then does not call. `0` when the call would end with `not_set_up`.
+   * with a limit of money then does not call. `0` when the call would end with `not_set_up`. `usdOfTwo`: when a model may be left for the next
+   * one after it began to work, and both are paid. Who has no money for that asks with `onePaid`.
    *
    * - Repeat: the same request costs the same, until somebody changes the price.
    * - Restart: nothing is kept.
    * - Cancel: does not concern it.
    */
-  highestCost(request: ModelRequest): Promise<{ kind: 'cost'; usd: Decimal } | { kind: 'price_unknown'; model: ModelName }>
+  highestCost(request: ModelRequest): Promise<{ kind: 'cost'; usd: Decimal; usdOfTwo?: Decimal } | { kind: 'price_unknown'; model: ModelName }>
 
   /**
    * One call. A failure is an answer, not an exception; it rejects only for a cancel. It repeats what may pass (429, 5xx, no connection) by
-   * itself for a short time, and takes the reserve model only when the settings and the release allow it.
+   * itself for a short time, and takes another model of the list, or the reserve, only when the settings and the release allow it.
    *
    * - Repeat: a second call costs money again. The caller keeps the answer as a durable step.
    * - Restart: an answer that was not kept is lost and paid.

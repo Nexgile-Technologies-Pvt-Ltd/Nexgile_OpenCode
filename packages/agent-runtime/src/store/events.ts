@@ -429,6 +429,15 @@ export async function listAreaEvents(tx: AreaTx, page: { before?: number; types?
   return rows.map(toAreaEvent)
 }
 
+/** What people did to the account and the secret of a connection, the newest first. */
+export async function listConnectionEvents(tx: AreaTx, connection: string, page: { before?: number | null; limit?: number } = {}): Promise<AreaEventRow[]> {
+  const rows = await sqlOf(tx)<RawAreaEvent>`
+    select number, at, type, v, actor_kind, actor_id, details::text as details, previous_digest, digest from area_events
+    where area_id = ${tx.area} and details ? 'connection' and details ->> 'connection' = ${connection} and type like 'connection.%' and number < ${page.before ?? 2_147_483_647}
+    order by number desc limit ${pageSize(page.limit, 200)}`
+  return rows.map(toAreaEvent)
+}
+
 /** The oldest first, those after the number `after`: for a check and for an export. */
 export async function followAreaEvents(tx: AreaTx, page: { after: number; limit?: number }): Promise<AreaEventRow[]> {
   const rows = await sqlOf(tx)<RawAreaEvent>`

@@ -93,9 +93,16 @@ describe('with the answer to a question', () => {
     for (const { input } of heard) expect(input).toEqual({ letter: expect.stringMatching(/^file-[\da-f-]{36}$/) })
   }, 60_000)
 
-  test('a photo and a scan: the agent hears that there is no text', async () => {
+  test('a photo and a scan: the agent hears that nobody can read them', async () => {
     expect(saysOf(await run({ photo: withLetter('{ name: damage.jpg }', '"${output.days} == 0"'), scan: withLetter('{ name: scan.pdf }', '"${output.days} == 0"') }))).toEqual([['photo', 'passed'], ['scan', 'passed']])
-    expect(heard.map(letterIn).toSorted().map((text) => /\[No text of this file is here\. ([^.]*\.)/.exec(text)?.[1])).toEqual(['No text is read from this kind of file.', 'It holds pictures of pages, and no text.'])
+    expect(heard.map(letterIn).toSorted().map((text) => /\[No text of this file is here\. ([^.]*\.)/.exec(text)?.[1])).toEqual(['It is a picture in which a program finds no text that it can read for sure: a photo of something else, handwriting, or a dark or blurred picture.', 'It holds pictures of pages, and no text.'])
+  }, 60_000)
+
+  test('a photo of a note, with what a program would recognise in it', async () => {
+    const tests = { note: withLetter('{ name: note.jpg, text: Back in 14 days. }', '"${output.days} == 14"') }
+    expect(checkPackage(inFiles(tests)).findings).toEqual([])
+    expect(saysOf(await run(tests))).toEqual([['note', 'passed']])
+    expect(letterIn(heard[0]!)).toContain('>\nBack in 14 days.\n</')
   }, 60_000)
 
   test('the form refuses it as it would refuse the file of a person', async () => {

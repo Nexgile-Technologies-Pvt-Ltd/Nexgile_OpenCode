@@ -4,21 +4,27 @@
  * refused with who decided.
  *
  * The right depends on the answer: "the code is wrong" makes work (`workItem.write`), "a text is wrong" and "no difference"
- * are about the documents (`suggestion.decide`), and for all else either is enough. DFT-4 does what follows from an answer.
+ * are about the documents (`suggestion.decide`), and for all else either is enough. What follows from an answer (work.ts) is
+ * started, and taken back, in the same transaction.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { DecideDifferenceBody } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
+import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { eventActor } from '../../specs/activity.ts'
 import { allowedSpecsActions, findLiveProject, projectPeople, type SpecsAction, type SpecsActor } from '../../specs/authz.ts'
 import type { SpecsChangeActor } from '../../specs/store.ts'
+import { mayOnTests } from '../../testing/authz.ts'
 import type { DifferencesEnv } from './env.ts'
-import { askToTell } from './queue.ts'
+import { askToTell, askToWithdraw } from './queue.ts'
 import { changed, openAgain, recordOf, type Who } from './states.ts'
 import { placesOf, readDifference, type DifferenceRow } from './store.ts'
 import { tellPerson } from './tell.ts'
+import { reportOf, sayingOf, takeTest } from './changes.ts'
+import { rightPlaceOf } from './sides.ts'
+import { askSomebodyToStart, startWork, takeWorkBack, type DifferenceWorkEnv } from './work.ts'
 
 type Answer = z.output<typeof DecideDifferenceBody>
 
@@ -76,7 +82,7 @@ async function refuseUnlessASide(tx: OrgTx, row: DifferenceRow, answer: 'code_wr
 }
 
 /** Keeps an answer. The state is as it was when the same answer is there already. */
-export async function decide(tx: OrgTx, env: DifferencesEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number, body: Answer): Promise<void> {
+export async function decide(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number, body: Answer): Promise<void> {
   const row = await lockFor(tx, actions, projectId, number, RIGHT_FOR[body.answer])
   const at = new Date(env.now())
   if (body.answer === 'asked') {
@@ -103,6 +109,12 @@ export async function decide(tx: OrgTx, env: DifferencesEnv, actor: SpecsChangeA
     update drift_differences set state = ${body.answer}, decided_by = ${actor.userId}, decided_at = ${at}, decide_reason = ${kept(body.reason)}, right_position = ${right}, ${changed(tx, at)}
     where org_id = ${tx.orgId} and id = ${row.id}`
   await recordOf(tx, env.events, whoOf(actor), row, 'specs.difference.decided', { was: row.state, answer: body.answer, ...(right === null ? {} : { right }) })
+  if (body.answer === 'not_a_difference') return
+  await startWork(tx, env, actor, row)
+  if (body.answer === 'code_wrong' && body.askToStart) {
+    const now = await readDifference(tx, projectId, number)
+    if (now) await askSomebodyToStart(tx, env, actor, now)
+  }
 }
 
 /** Somebody else looks after it from now on, or nobody. */
@@ -121,12 +133,51 @@ export async function handOver(tx: OrgTx, env: DifferencesEnv, actor: SpecsChang
 }
 
 /** Takes an answer back, or says that one that ended is still there. */
-export async function reopen(tx: OrgTx, env: DifferencesEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number): Promise<void> {
+export async function reopen(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number): Promise<void> {
+  // the bug first: whoever deletes one holds it, and asks for its difference next
+  const seen = await readDifference(tx, projectId, number)
+  if (seen?.workItemId) await tx.named('drift.differences.item_lock')`select id from work_items where org_id = ${tx.orgId} and id = ${seen.workItemId} for update`
   const row = await lockFor(tx, actions, projectId, number, EITHER)
   if (row.state === 'open') return
   if (row.state === 'gone' && row.endedWhy !== 'agree') refuseGone(row)
+  if (row.state === 'code_wrong') await takeWorkBack(tx, env, actor, row)
   const at = new Date(env.now())
   const isOwn = row.responsibleId === actor.userId
   await openAgain(tx, env.events, whoOf(actor), row, 'person', at, isOwn)
   if (!isOwn && !row.beforeMerge) await askToTell(tx, projectId, `opened:${row.id}:${row.version + 1}`, env.now())
+}
+
+/** Starts what follows from an answer again: the agent could not suggest anything, what it suggested is out of date, or no bug could be made. */
+export async function workAgain(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number): Promise<void> {
+  const seen = await readDifference(tx, projectId, number)
+  if (!seen) throw new ApiError('not_found')
+  const row = await lockFor(tx, actions, projectId, number, seen.state === 'code_wrong' ? RIGHT_FOR.code_wrong : seen.state === 'text_wrong' ? RIGHT_FOR.text_wrong : EITHER)
+  const nothing = () => conflict('nothing_to_do', 'Nothing has to be started for this difference now.')
+  if ((row.state !== 'code_wrong' && row.state !== 'text_wrong') || row.beforeMerge) throw nothing()
+  if (row.state === 'code_wrong') {
+    if (row.workItemId) throw nothing()
+  } else if (row.changesJobId) {
+    const [job] = await tx.named('drift.differences.job_state')<{ isFinished: boolean; status: string; result: Record<string, unknown> | null; pending: boolean }>`
+      select finished_at is not null as "isFinished", status, result,
+        exists (select 1 from spec_suggestions s where s.org_id = j.org_id and s.id = any(${uuidArray(row.suggestionIds)}::uuid[]) and s.status = 'pending') as pending
+      from agent_jobs j where org_id = ${tx.orgId} and id = ${row.changesJobId}`
+    if (job && !job.isFinished) throw conflict('at_work', 'The agent is writing the suggestions now.')
+    const right = rightPlaceOf(row, (await placesOf(tx, [row.id])).get(row.id) ?? [])
+    const was = reportOf(job?.result ?? null).differences?.find((d) => d.id === row.id)
+    const isOutdated = right !== null && was !== undefined && sayingOf(right) !== was.right
+    if (job?.status === 'succeeded' && job.pending && !isOutdated) throw nothing()
+    await askToWithdraw(tx, { differenceId: row.id, jobId: row.changesJobId })
+  }
+  await tx.named('drift.differences.work_again')`update drift_differences set ${changed(tx, new Date(env.now()))} where org_id = ${tx.orgId} and id = ${row.id}`
+  await startWork(tx, env, actor, row)
+}
+
+/** Takes over what the agent would change in a test case: who may change tests may. */
+export async function takeOverTest(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, projectId: string, number: number, testId: string): Promise<void> {
+  const row = await readDifference(tx, projectId, number, { lock: true })
+  if (!row) throw new ApiError('not_found')
+  if (!env.testsOn(tx.orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.tests' } })
+  if (!(await mayOnTests(tx, actor.userId, projectId, 'tests.write'))) throw new ApiError('forbidden')
+  if (row.state !== 'text_wrong' && row.state !== 'gone') throw conflict('nothing_to_do', 'The answer that this change follows from does not count any more.')
+  await takeTest(tx, env, actor, row, testId.toLowerCase())
 }

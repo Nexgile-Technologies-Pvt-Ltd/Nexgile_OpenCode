@@ -414,3 +414,49 @@ describe('the whole package', () => {
     expect(describeChanges(broken.package, broken.package).unreadable).toEqual([])
   })
 })
+
+describe('what agents may ask about', () => {
+  const sales = example('v1/sales')
+  const [ORDER, TURNOVER] = ['ontology/objects/order.yaml', 'ontology/numbers/turnover.yaml']
+  const saysOf = (path: string, edits: Edit[], expected: string[]) => says(path, edits, expected, sales)
+
+  test('more rows for a role is riskier, and fewer is safer', () => {
+    saysOf(ORDER, [['where: region == "DE"', 'where: "one_of(region, \'DE\', \'AT\')"']], ['unclear object.questions.rows changed'])
+    saysOf(ORDER, [['where: region == "DE"', 'where: region == "DE" and pieces > 3']], ['safer object.questions.rows changed'])
+    saysOf(ORDER, [['where: region == "DE"', 'all: true']], ['riskier object.questions.rows changed'])
+    saysOf(ORDER, [['    - { who: role:finance-lead, all: true }\n', '']], ['safer object.questions.rows removed'])
+    saysOf(ORDER, [['who: role:finance-lead', 'who: role:employee']], ['safer object.questions.rows removed', 'riskier object.questions.rows added'])
+  })
+  test('a condition that is written in another way is no change', () => {
+    const after = edited(ORDER, [['where: region == "DE"', "where: region   ==  'DE'"]], sales)
+    expect(between(sales, after)).toMatchObject({ changes: [], form: [ORDER] })
+    expect(between(sales, edited(TURNOVER, [['formula: sum(net_amount)', 'formula: sum( net_amount )']], sales))).toMatchObject({ changes: [], form: [TURNOVER] })
+  })
+  test('what agents may do with a column', () => {
+    saysOf(ORDER, [['column: qty, also: [quantity], agents_may: [show, add_up]', 'column: qty, also: [quantity], agents_may: [show, add_up, group]']], ['riskier object_field.agents_may changed pieces'])
+    const turned = edited(ORDER, [['column: qty, also: [quantity], agents_may: [show, add_up]', 'column: qty, also: [quantity], agents_may: [add_up, show]']], sales)
+    expect(between(sales, turned)).toMatchObject({ changes: [], form: [ORDER] })
+    saysOf(ORDER, [['column: net_amt, agents_may: [show, add_up]', 'column: net_amt, agents_may: [group]']], ['unclear object_field.agents_may changed net_amount'])
+    saysOf(ORDER, [['column: iban, personal: true, agents_may: never', 'column: iban, agents_may: [show]']], ['riskier object_field.personal changed bank_account', 'riskier object_field.agents_may changed bank_account'])
+    expect(between(sales, edited(ORDER, [['column: iban, personal: true, agents_may: never', 'column: iban, personal: true']], sales)).changes).toEqual([])
+    saysOf(ORDER, [['also: [country, market]', 'also: [country, sales area]'], ['examples: [DE, AT, CH, FR]', 'examples: [DE, AT, CH]'], ['word: Germany, values: [DE]', 'word: Germany, values: [DE, AT]']],
+      ['neutral object_field.also removed region', 'neutral object_field.also added region', 'neutral object_field.examples removed region', 'unclear object_field.value_words changed region'])
+  })
+  test('a table that agents could not ask before', () => {
+    const text = textOf(sales, ORDER)
+    const without = new Map(sales).set(ORDER, bytes(text.replace(/questions:\n(?: .*\n)+/, ''))).set(TURNOVER, bytes(textOf(sales, TURNOVER).replace('object: order', 'object: customer')))
+    expect(between(without, sales).changes.map(line)).toEqual(['riskier object.questions added', 'unclear number.object changed'])
+    expect(between(sales, without).changes.map(line)).toEqual(['safer object.questions removed', 'unclear number.object changed'])
+    const absent = new Map([...sales].filter(([file]) => file !== ORDER))
+    expect(between(absent, sales).changes.map(line)).toEqual(['riskier object added'])
+  })
+  test('each part of a number', () => {
+    saysOf(TURNOVER, [['sum(net_amount)', 'sum(pieces)'], ['state != "cancelled"', 'state == "shipped"'], ['unit: EUR', 'unit: pieces'], ['day: order_day', 'day: shipped_day'], ['[sales, revenue]', '[sales]'], ['"4812330.10"', '"5.00"']],
+      ['unclear number.formula changed', 'unclear number.where changed', 'unclear number.unit changed', 'unclear number.day changed', 'neutral number.also removed', 'unclear number.known changed'])
+    saysOf(TURNOVER, [['known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }\n', '']], ['riskier number.known removed'])
+  })
+  test('a new name of an object goes along to its numbers', () => {
+    const renamed = new Map([...sales].map(([file, content]) => (file === ORDER ? ['ontology/objects/sale.yaml', bytes(textOf(sales, ORDER).replace('id: order', 'id: sale'))] : [file, bytes(textOf(sales, file).replaceAll('object: order,', 'object: sale,').replace('object: order\n', 'object: sale\n'))]) as [string, Uint8Array]))
+    expect(between(sales, renamed).changes.map(line)).toEqual(['neutral object renamed'])
+  })
+})

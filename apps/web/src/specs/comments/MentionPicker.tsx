@@ -58,6 +58,8 @@ export interface CommentComposerProps {
   /** The send button's words. */
   sendLabel: string
   people: readonly MentionCandidate[]
+  /** The letters behind an "@", for who asks the server for `people`. */
+  onMention?(query: string): void
   drafts: DraftStore
   draftKey: string
   /** The text it starts with when no draft is kept (an edit's body). */
@@ -90,6 +92,11 @@ export function CommentComposer(props: CommentComposerProps) {
   const query = useMemo(() => mentionTyped(shown, caret), [shown, caret])
   const candidates = useMemo(() => (query ? mentionCandidates(props.people, query.query) : []), [props.people, query])
   const open = query !== null && closed !== query.start
+  const { onMention } = props
+  const asked = open ? query.query : null
+  useEffect(() => {
+    if (asked !== null) onMention?.(asked)
+  }, [asked, onMention])
   const [chosen, choose] = useChosenIndex(query?.query)
   const active = chosen < candidates.length ? chosen : 0
   const left = charactersLeft(body)

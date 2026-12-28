@@ -1,7 +1,7 @@
 # Run in cloud
 
 How a work item runs as a thread in one of your cloud workspaces, for support and for the web app's help link. The web
-app side is `apps/web/src/specs/items/` (`RunInCloudButton.tsx`, `RunInCloudDialog.tsx`, `CloudRunPanel.tsx`); the
+app side is `apps/web/src/specs/items/` (`RunInCloudButton.tsx`, `RunInCloudDialog.tsx`, `CloudRunPanel.tsx`, `run/`); the
 service and its API are `apps/platform-api/src/handoff/` (HND-02). Work items themselves are
 [work-items.md](work-items.md); what to do when runs fail is the runbook
 [handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md).
@@ -86,6 +86,64 @@ A story, which is a requirement of a spec, can be handed over as a whole from th
   else), none is, and the card says why. The budget is for each story.
 - **More stories than may run at once.** You can hand them all over: those for which the organisation has no room now wait
   for their turn ([limits](#limits)).
+
+## The six steps
+
+A run that builds goes through six steps, always in this order. The item and the page of the run show how each of them stands, in the
+item from `apps/web/src/specs/items/run/` (`CloudRunBox.tsx`, `CloudRunPage.tsx`, on the new screens); the
+service keeps them in `work_item_run_steps` (`apps/platform-api/src/handoff/steps.ts`), and the workspace reports them
+(`packages/server-core/src/threads/run-steps.ts`).
+
+| Step | What happens | When it is done |
+|---|---|---|
+| Plan | Two agents that may change nothing read first: the requirement, the design, meetings that led to them, and the code. The builder makes one plan of what they found. It stands on the item as a comment. | Two agents have read and answered, and there is a plan. |
+| Build | The builder writes the code, on a branch of its own. | A file on the branch is not as it was. |
+| Second agent checks | An agent that did not build it looks at the work. | Not there yet: no run shows this step. |
+| Tests | The builder runs the tests that the change can break, also its new ones. | The last tests that ran all pass, and no file was changed after them. |
+| Tries it out | An agent uses the application as a person would. | Not there yet: no run shows this step. |
+| Pull request | It is opened, or gets the new commits. | Specs knows the pull request, and it holds the last commit. |
+
+**The agent's word is not enough.** It says when a step is over, but what can be counted is counted: the files and lines of the branch, the
+tests from what the test program printed, the agents that read, the pull request at the Git host. When the agent says "done" and the
+count says otherwise, the step stays open, and the agent is told what is missing.
+
+A step that cannot be done says why, and the run goes on with the next one:
+
+| What it says | Why |
+|---|---|
+| It built without the two agents having read first. | The builder changed a file before the plan. |
+| No file was changed. | It found nothing to change; its report says why. |
+| No test ran. | Mostly: the repository has no tests. |
+| Tests ran, but how many passed could not be read. | The test program prints its result in a way that is not known here. |
+| 2 of 22 tests failed. | Also when the agent says that they failed before its change. |
+| The code was changed after the tests ran. | They have to run again before anybody can rely on them. |
+| The Git host did not take the branch. | The push was refused: a rule of the repository, or the right to push is missing. |
+| No pull request was opened. / Nobody asked for a pull request. | The work is on its branch. |
+| The last changes are not in the pull request. | Commits, or files without a commit, are left in the workspace. |
+
+- **In the item** the box **Cowork builds this** has one bar for each step, one line on what goes on now ("Now: 14 of 22 tests pass"), how
+  long the agents worked and what it cost of what it may ("18 minutes, $1.40 of $5"), **Watch** and **Stop**. A step is on the screen
+  within five seconds. Time in which a run waits, for a person or for its turn, does not count.
+- **Watch**, later **See what was done**, opens the page of the run: what started it, each step with its time, its numbers and a sentence of the
+  agent, **Ask for a change** and **Read pull request 219**. Its address can be sent to anybody who may see the item.
+- **What it costs** is shown to people who may change the project's work items. A Viewer watches the same steps without amounts.
+- A run that was made before there were steps, one that only reads, and one of a workspace whose program is older than the steps
+  have the panel below.
+- An organisation can have the steps turned off (the kill switch `specs.run_steps`).
+
+### Ask for a change
+
+When a run has ended, a person who may change the item and may work in the run's workspace (its owner or an editor) can ask for
+something different, on the page of the run. The words, at most 4,000 characters, go to the same agent, which still knows what it did; it works
+on the same branch and the same pull request. That is a new **round** with steps of its own: build, tests, pull request, without a
+plan. The rounds before it stay on the page, folded, each with the words that were asked. The item goes back to In progress.
+
+- The budget is that of the run, not a new one. When less than a fifth of it is left the window says so; at its end the agent stops and
+  asks in its thread whether it may spend more.
+- A run takes at most 19 changes. It takes none when its pull request is merged, when the item is Done or Canceled, when another
+  run of the item is going, or when its workspace no longer has the thread. Then start a new run.
+- Words that look like a password or a key are not sent.
+- A round that has to wait, because the organisation has as many runs going as it may, starts by itself like a new run.
 
 ## The Cloud run panel
 

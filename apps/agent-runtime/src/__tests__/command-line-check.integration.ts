@@ -164,7 +164,7 @@ test('rules are tried on past cases, in the same call or alone', async () => {
   expect(stateOf('ontology/rules/small.yaml')).toBe('tested')
 
   // a database says nothing about a rule
-  expect(await check(...STOCKLY, '--entry', 'object/product', '--entry', 'rule/small')).toEqual({ exit: 2, out: '', error: 'rule/small cannot be checked with this: a database is for objects and links, --cases is for rules, and reads and actions are checked in a Runtime.\n' })
+  expect(await check(...STOCKLY, '--entry', 'object/product', '--entry', 'rule/small')).toEqual({ exit: 2, out: '', error: 'rule/small cannot be checked with this: a database is for objects, links and numbers, --cases is for rules, and reads and actions are checked in a Runtime.\n' })
 
   rule('smaller', '200')
   const both = await check('--cases', cases, ...STOCKLY)
@@ -179,7 +179,7 @@ test('rules are tried on past cases, in the same call or alone', async () => {
 test('what cannot be meant is wrong use, and nothing is written', async () => {
   const before = command.files()
   const says = async (...args: string[]) => { const { exit, out, error } = await check(...args); return [exit, out, error.split('\n')[0]] }
-  expect(await says()).toEqual([2, '', 'Say what to check with: --from-sql <variable> for objects and links, --cases <file> for rules, or both.'])
+  expect(await says()).toEqual([2, '', 'Say what to check with: --from-sql <variable> for objects, links and numbers, --cases <file> for rules, or both.'])
   expect(await says('--name', 'x', '--cases', 'y')).toEqual([2, '', '--name belongs to --from-sql.'])
   expect(await says('--from-sql', 'STOCKLY', '--name', 'shop')).toEqual([2, '', 'No object and no link of this map is from "shop". Say with --name which one it is: stockly.'])
   expect(await says(...STOCKLY, '--entry', 'object/gone')).toEqual([2, '', 'There is no object/gone in the package.'])
@@ -190,4 +190,51 @@ test('what cannot be meant is wrong use, and nothing is written', async () => {
   writeFileSync(empty, 'amount\n1\n')
   expect(await says('--cases', empty)).toEqual([2, '', '--cases is for rules, and this map has none.'])
   expect(command.files()).toEqual(before)
+})
+
+test('a number with one meaning: its known answer is compared with what the database gives, by the clock that somebody names', async () => {
+  const path = 'ontology/objects/purchase-order.yaml'
+  const table = command.files()[path]!
+  const asked = (text: string, name: string, more: string) => text.replace(new RegExp(`^  ${name}: \\{ (.*) \\}$`, 'm'), `  ${name}: { $1, ${more} }`)
+  let file = asked(asked(asked(table, 'ordered_at', 'agents_may: [show, group]'), 'total', 'currency: EUR, agents_may: [show, add_up]'), 'supplier_id', 'agents_may: [show, join]')
+  file = file.replace(/^ {4}enum: .*$/m, '$&\n    agents_may: [show, group]').replace(/^state: \w+$/m, 'questions: { connection: stockly, time_zone: Europe/Berlin, rows: [{ who: role:buyer, all: true }] }\n$&')
+  writeFileSync(join(command.folder, path), file)
+  mkdirSync(join(command.folder, 'ontology/numbers'), { recursive: true })
+  const number = (known: string, formula = 'sum(total)') => writeFileSync(join(command.folder, 'ontology/numbers/bought.yaml'), [
+    'id: bought', 'title: Bought', 'object: purchase-order', `formula: ${formula}`, 'where: status != "cancelled"', 'unit: EUR', 'day: ordered_at', `known: { from: 2026-07-01, to: 2026-09-30, is: "${known}" }`,
+    'state: draft', 'source: { kind: person, ref: The head of purchasing }', '',
+  ].join('\n'))
+  const admin = new SQL(database.url, { max: 1 })
+  const [{ right }] = (await admin`select sum(total)::text as right from purchase_orders where status <> 'cancelled' and (ordered_at at time zone 'Europe/Berlin')::date between '2026-07-01' and '2026-09-30'`) as unknown as [{ right: string }]
+  await admin.close()
+  const only = [...STOCKLY, '--entry', 'number/bought']
+  const said = right.replace(/\B(?=(\d{3})+\.)/g, ',')
+
+  number(right)
+  expect(await check(...only)).toEqual({ exit: 0, out: '', error: '1 entry checked: 1 passed, 0 failed, 0 not known.\n' })
+  expect(stateOf('ontology/numbers/bought.yaml')).toBe('tested')
+
+  // somebody has changed what counts, or what is booked
+  number('1.00')
+  const wrong = await check(...only, '--results', join(command.folder, '../numbers.json'), '--with-examples')
+  expect(wrong.exit).toBe(1)
+  expect(wrong.out).toContain(`known answer, failed: The known answer is 1.00 EUR, and it comes out at ${said} EUR.`)
+  await check(...only, '--results', join(command.folder, '../numbers.json'))
+  const results = readFileSync(join(command.folder, '../numbers.json'), 'utf8')
+  expect(results).toContain('"known answer"')
+  expect(results).not.toContain(said)
+
+  // a column that no question may touch: what it adds up to is not said either
+  writeFileSync(join(command.folder, path), file.replace('    agents_may: [show, group]\n', '    agents_may: never\n'))
+  expect((await check(...only)).out).toContain('it comes out differently, by more than 10%.')
+  writeFileSync(join(command.folder, path), file)
+
+  // a column that is not there is said before anybody asks the database
+  number(right, 'sum(totl)')
+  expect((await check(...only)).out).toContain('This table has no column "totl". Did you mean "total"?')
+  expect(await check(...only, '--time-zone', 'Europe/Nowhere')).toMatchObject({ exit: 2, out: '' })
+  expect(await check('--time-zone', 'Europe/Berlin', '--cases', 'x.csv')).toMatchObject({ exit: 2, error: expect.stringContaining('--time-zone belongs to --from-sql.') })
+
+  rmSync(join(command.folder, 'ontology/numbers'), { recursive: true })
+  writeFileSync(join(command.folder, path), table)
 })

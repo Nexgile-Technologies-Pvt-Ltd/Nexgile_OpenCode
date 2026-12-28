@@ -54,6 +54,12 @@ export interface CreateTokenDialogProps {
   role: OrgRole | MemberStanding
   /** The scopes to choose from (default: all of them); a guest is offered those that reach something of their project. */
   scopes?: readonly ApiTokenScopeInfo[]
+  /** The scopes that are ticked at first (default: none). One above the role stays without a tick. */
+  chosen?: readonly ApiTokenScope[]
+  /** What the person typed here before a sign-in again or a reload (OPN-1): the form begins with it. */
+  typed?: TokenFormValues | null
+  /** Each change, for a page that keeps what was typed. */
+  onTyped?(values: TokenFormValues): void
   /** What a disabled scope says (default: "Your role does not allow this."). */
   scopeNotAllowed?: string
   /** Sends the create; the default makes the person's own token (`me.apiTokens.create`). */
@@ -72,7 +78,7 @@ export interface CreateTokenDialogProps {
 
 export const TOKEN_FIELD = 'h-10 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPES, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
+export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPES, chosen = [], typed, onTyped, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
   const { t } = useTranslation()
   const wording = space ? spaceWording(space) : {}
   const id = useId()
@@ -80,7 +86,12 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
   const studioOn = useSetFlag('studio.enabled', orgId)
   const studioTokens = useSetFlag('studio.gaps.opn', orgId)
   const studio = studioOn && studioTokens
-  const [values, setValues] = useState<TokenFormValues>(initialTokenForm)
+  const [values, setValues] = useState<TokenFormValues>(() => typed ?? { ...initialTokenForm(), scopes: [...chosen] })
+  const change = (next: Partial<TokenFormValues>) => {
+    const changed = { ...values, ...next }
+    setValues(changed)
+    onTyped?.(changed)
+  }
   const [checks, setChecks] = useState<TokenFormProblems>({})
   const [problem, setProblem] = useState<TokenProblem | null>(null)
   const [busy, setBusy] = useState(false)
@@ -173,7 +184,7 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
             autoComplete="off"
             spellCheck={false}
             error={nameError}
-            onChange={event => setValues(v => ({ ...v, name: event.target.value }))}
+            onChange={event => change({ name: event.target.value })}
             className="min-h-10 w-full min-w-0 rounded-lg"
             data-create-token-name=""
           />
@@ -187,7 +198,7 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
               value={expiryValue}
               onChange={event => {
                 const next = event.target.value
-                setValues(v => ({ ...v, expiry: next === 'date' ? { kind: 'date', date: v.expiry.kind === 'date' ? v.expiry.date : '' } : { kind: 'days', days: Number(next) } }))
+                change({ expiry: next === 'date' ? { kind: 'date', date: values.expiry.kind === 'date' ? values.expiry.date : '' } : { kind: 'days', days: Number(next) } })
               }}
               aria-invalid={expiryError && values.expiry.kind === 'days' ? true : undefined}
               aria-describedby={expiryError ? `${id}-expiry-error` : undefined}
@@ -207,7 +218,7 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
                 min={bounds.min}
                 max={bounds.max}
                 value={values.expiry.date}
-                onChange={event => setValues(v => ({ ...v, expiry: { kind: 'date', date: event.target.value } }))}
+                onChange={event => change({ expiry: { kind: 'date', date: event.target.value } })}
                 aria-invalid={expiryError ? true : undefined}
                 aria-describedby={expiryError ? `${id}-expiry-error` : undefined}
                 data-create-token-date=""
@@ -252,7 +263,7 @@ export function CreateTokenDialog({ orgId, space, role, scopes = API_TOKEN_SCOPE
                           checked={allowed && values.scopes.includes(info.scope)}
                           aria-labelledby={`${box}-name`}
                           aria-describedby={allowed ? `${box}-description` : `${box}-description ${box}-locked`}
-                          onChange={event => setValues(v => ({ ...v, scopes: event.target.checked ? [...v.scopes, info.scope] : v.scopes.filter(s => s !== info.scope) }))}
+                          onChange={event => change({ scopes: event.target.checked ? [...values.scopes, info.scope] : values.scopes.filter(s => s !== info.scope) })}
                         />
                         <span className="min-w-0 flex-1 wrap-anywhere">
                           <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

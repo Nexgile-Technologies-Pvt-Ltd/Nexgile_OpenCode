@@ -5,10 +5,10 @@
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { writeFile } from 'node:fs/promises'
-import { connect, createServer, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 import { type EmbeddingVendors, handbookFiles, startEmbeddingVendors } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
+import { cable } from './cable.ts'
 import { addPerson, call as callProgram, type TestCaller } from './callers.ts'
 import { newRelease } from './installed-release.ts'
 import { createInstallation, type LogLine, type TestInstallation } from './test-program.ts'
@@ -153,43 +153,6 @@ test(`killed ${KILLS} times while it reads documents: nothing is lost, and nothi
     expect(await child.exited).toBe(0)
   }
 })
-
-/** The way to the database, which somebody can cut. */
-async function cable(url: string) {
-  const { hostname, port } = new URL(url)
-  const sockets = new Set<Socket>()
-  let isCut = false
-  const server = createServer((client) => {
-    if (isCut) return void client.destroy()
-    const database = connect(Number(port || 5432), hostname)
-    for (const [one, other] of [[client, database], [database, client]] as const) {
-      sockets.add(one)
-      one.on('error', () => {}).on('close', () => {
-        sockets.delete(one)
-        other.destroy()
-      })
-    }
-    client.pipe(database).pipe(client)
-  })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const { port: own } = server.address() as { port: number }
-  return {
-    through(address: string): string {
-      const changed = new URL(address)
-      changed.host = `127.0.0.1:${own}`
-      return changed.toString()
-    },
-    cut() {
-      isCut = true
-      for (const socket of sockets) socket.destroy()
-    },
-    mend: () => void (isCut = false),
-    close() {
-      this.cut()
-      server.close()
-    },
-  }
-}
 
 test(`the database is away for ${AWAY_MS / 1000} seconds in the middle: the same program goes on by itself, and nothing is asked twice but what was on its way`, async () => {
   const way = await cable(t.env.DB_URL!)

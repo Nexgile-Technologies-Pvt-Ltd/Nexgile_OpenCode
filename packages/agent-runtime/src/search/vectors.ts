@@ -23,6 +23,8 @@ export interface VectorModel {
   readonly name: string
   /** Nothing that it reads leaves this machine. */
   readonly isHere: boolean
+  /** What holds for all that it reads, by the settings of its connection, such as `eu`. */
+  readonly labels: readonly string[]
   /** A part that is less like the question than this says something else. Null: nobody has measured it for this model. */
   readonly least: number | null
   /** Texts in one call, and calls at the same time. */

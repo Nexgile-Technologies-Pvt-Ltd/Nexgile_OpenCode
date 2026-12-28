@@ -22,12 +22,15 @@ export { continueSignal, type Stop, type StopPlace, type StopQuestion, type Stop
 export { MOST_OBSERVATIONS, type Change, type Comparison, type Counts, type Observation, type Observations } from './observations.ts'
 export {
   CONTENT_GAPS,
+  CONTENT_HARMS,
   CONTENT_KINDS,
   CONTENT_MARKS,
   CONTENT_MEANINGS,
   CONTENT_PLACES,
   CONTENT_RULES,
   CONTENT_SHAPES,
+  HARM_LEVELS,
+  HARM_RULES,
   ORDER_MARKS,
   type Checked,
   type ContentAllowed,
@@ -36,6 +39,7 @@ export {
   type ContentFinding,
   type ContentGap,
   type ContentGapKind,
+  type ContentHarm,
   type ContentKind,
   type ContentMark,
   type ContentMarkKind,
@@ -43,9 +47,12 @@ export {
   type ContentRequest,
   type ContentRule,
   type ContentShape,
+  type HarmFinding,
+  type HarmLevel,
+  type HarmRule,
   type OrderMark,
   type RevealedValue,
 } from './content.ts'
-export type { ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch } from './model.ts'
+export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, PassedOver, PassedOverReason } from './model.ts'
 export { type CodeFile, neverEvent, NOT_ASKED, type NotAsked, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
 export type { KeptEvent, NewerEvent, RunRecord } from './record.ts'

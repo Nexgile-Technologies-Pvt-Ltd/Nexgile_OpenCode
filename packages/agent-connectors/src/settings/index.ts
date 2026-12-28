@@ -19,15 +19,37 @@ export function fieldProblems({ name, settings = {}, addresses, sign_in }: Pick<
   return problems
 }
 
+/** How a connection signs in: with a key, as a program, with the account to which an administrator of the area agreed, or with that of each person. */
+export type SignInWay = 'key' | 'program' | 'area' | 'person'
+
+/** The ways that a system has, the one for most areas first. */
+export const waysOf = ({ sign_in: { key, program, consent } }: Pick<AppDescription, 'sign_in'>): SignInWay[] => [
+  ...(consent ? (['area', 'person'] as const) : []), ...(program ? (['program'] as const) : []), ...(key ? (['key'] as const) : []),
+]
+
 export interface ExampleSettings {
   app: string
-  sign_in: 'key' | { program: { client_id: string } } | { person: { client_id: string } }
+  sign_in: 'key' | Partial<Record<Exclude<SignInWay, 'key'>, { client_id: string }>>
   fields?: Record<string, string>
 }
 
-/** Settings in the right form, to be filled in: the first way to sign in that the system has, and each field with its example. */
-export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>): ExampleSettings {
-  const client = { client_id: 'the-id-of-your-program' }
+/** Settings in the right form, to be filled in: each field with its example. Without a way, the one that needs the least before a first try. */
+export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>, way: SignInWay = sign_in.key ? 'key' : sign_in.program ? 'program' : 'person'): ExampleSettings {
   const fields = Object.entries(settings).map(([field, { example }]) => [field, example] as const)
-  return { app: id, sign_in: sign_in.key ? 'key' : sign_in.program ? { program: client } : { person: client }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
+  return { app: id, sign_in: way === 'key' ? 'key' : { [way]: { client_id: 'the-id-of-your-program' } }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
+}
+
+/** The same as somebody writes it into the settings file of the Runtime, below `connections` of the area. The secret lies outside, and the file names the place. */
+export function settingsText(app: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>, { name, way }: { name: string; way: SignInWay }): string {
+  const { sign_in, fields = {} } = exampleSettings(app, way)
+  const lines = Object.entries(fields).map(([field, value]) => `      ${field}: ${JSON.stringify(value)}`)
+  return [
+    `${name}:`,
+    '  kind: app',
+    '  settings:',
+    `    app: ${app.id}`,
+    `    sign_in: ${sign_in === 'key' ? 'key' : `{ ${way}: { client_id: ${sign_in[way as Exclude<SignInWay, 'key'>]!.client_id} } }`}`,
+    ...(lines.length > 0 ? ['    fields:', ...lines] : []),
+    `  secret: { env: ${name.toUpperCase().replaceAll('-', '_')}_${way === 'key' ? 'KEY' : 'SECRET'} }`,
+  ].join('\n')
 }

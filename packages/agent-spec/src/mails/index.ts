@@ -51,7 +51,7 @@ function objectBehind(entries: Entries, of: WordsOf, reference: ExprReference['r
 
 /** The kind of a value that stands in no email without a word of the package and of the area. Null: it may stand in every one, or it is a mistake of its own. */
 export function mailKindOf(entries: Entries, of: WordsOf, { reference, type }: Pick<ExprReference, 'reference' | 'type'>): MailKind | null {
-  if (type === null || reference.root === 'run' || reference.root === 'deadline' || reference.root === 'index') return null
+  if (type === null || !('path' in reference)) return null
   const name = reference.path.at(-1)
   const object = objectBehind(entries, of, reference)
   if (own(object?.fields ?? {}, name)?.personal) return 'person'

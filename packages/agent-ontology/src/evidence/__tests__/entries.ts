@@ -6,13 +6,13 @@ import { changesFor, databaseEvidence, needsOf, tablesNeeded, type Change, type 
 /** What an entry says about itself, whatever it is. */
 export const HEAD = { title: 'An entry', state: 'approved', owner: 'role:finance-head', valid: { from: '2026-01-01', until: null } }
 
-export type Parts = Partial<Record<'objects' | 'links' | 'rules' | 'reads' | 'actions', Record<string, object>>>
+export type Parts = Partial<Record<'objects' | 'links' | 'numbers' | 'rules' | 'reads' | 'actions', Record<string, object>>>
 
 /** A package with these entries. `erp` is a database, `ledgerly` a service, `desk` a tool server. */
 export function packageOf(parts: Parts): AgentPackage {
   const own = (entries: Record<string, object> = {}) => Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, { ...HEAD, id, source: { kind: 'person', ref: 'Mia' }, ...entry }]))
   return {
-    objects: own(parts.objects), links: own(parts.links), rules: own(parts.rules), reads: own(parts.reads), actions: own(parts.actions),
+    objects: own(parts.objects), links: own(parts.links), numbers: own(parts.numbers), rules: own(parts.rules), reads: own(parts.reads), actions: own(parts.actions),
     connections: { connections: { erp: { kind: 'sql' }, erp2: { kind: 'sql' }, ledgerly: { kind: 'http' }, desk: { kind: 'mcp' } } },
   } as unknown as AgentPackage
 }

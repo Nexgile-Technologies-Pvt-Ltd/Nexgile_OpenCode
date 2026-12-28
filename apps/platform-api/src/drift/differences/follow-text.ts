@@ -10,9 +10,10 @@ import type { OrgTx } from '@nexgile/db'
 import { followRememberedAnchors, sourceAnchorsOf, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model'
 import { followValue, passageNow, sidesAgree, wordsUnder } from '@nexgile/spec-model/differences'
 import type { SpecsEventContext } from '../../specs/activity.ts'
-import { askToMark, askToTell } from './queue.ts'
+import { UNDO_KEPT_MS } from '../../specs/decision-undos.ts'
+import { AFTER_DECIDED_MS, askToMark, askToSettle, askToTell } from './queue.ts'
 import type { Who } from './states.ts'
-import { changed, endDifference, openAgain } from './states.ts'
+import { answerAgain, changed, endDifference, openAgain } from './states.ts'
 import { isShownOtherwise, lockRows, placesOf, type DifferenceRow, type PlaceRow } from './store.ts'
 import { textSide } from './words.ts'
 
@@ -33,6 +34,9 @@ export function outcome(difference: Pick<DifferenceRow, 'state' | 'endedWhy'>, b
   if (difference.state === 'not_a_difference') return null
   return is === true && was !== true ? 'gone' : null
 }
+
+/** It ended with suggestions that somebody accepted, and whoever did can still undo that (LIV-5). */
+const mayBeUndone = (d: DifferenceRow, at: Date): boolean => d.changesJobId !== null && d.suggestionIds.length > 0 && d.decidedAt !== null && d.endedAt !== null && at.getTime() - d.endedAt.getTime() < UNDO_KEPT_MS
 
 type Passage = Pick<PlaceRow, 'kind' | 'anchor' | 'anchorText' | 'says' | 'value' | 'goneAt'>
 
@@ -89,7 +93,11 @@ export async function followDifferencesInTx(tx: OrgTx, events: SpecsEventContext
     }
     const became = outcome(difference, was, was.map((p) => now.get(p) ?? p))
     if (became === 'gone') await endDifference(tx, events, who, difference, { why: 'agree', documentId: doc.documentId, revision: doc.revision }, doc.at)
-    else if (became === 'open') {
+    else if (became === 'open' && mayBeUndone(difference, doc.at)) {
+      // its suggestions wait again as soon as the undoing is stored, right after this text; if none does, it is open again (settle.ts)
+      await answerAgain(tx, events, who, difference, difference, doc.at)
+      await askToSettle(tx, difference.id, `undone:${difference.version + 1}`, doc.at.getTime() + AFTER_DECIDED_MS)
+    } else if (became === 'open') {
       await openAgain(tx, events, who, difference, 'text', doc.at)
       await askToTell(tx, difference.projectId, `text:${difference.id}:${difference.version + 1}`, doc.at.getTime())
     } else if (isNews) await tx.named('drift.differences.touch')`update drift_differences set ${changed(tx, doc.at)} where org_id = ${tx.orgId} and id = ${difference.id}`

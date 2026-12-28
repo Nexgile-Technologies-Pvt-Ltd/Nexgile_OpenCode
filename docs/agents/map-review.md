@@ -1,6 +1,6 @@
 # The review of the business map
 
-The [business map](business-map.md) says what a company's objects, links, reads, rules and actions are. A program or a person writes an
+The [business map](business-map.md) says what a company's objects, links, reads, rules, actions and [numbers](questions.md) are. A program or a person writes an
 entry, and a person who answers for it approves it. This page is about that decision: who may make it, what it is bound to, and where it is
 kept.
 
@@ -36,8 +36,9 @@ file was deleted. After `reject` it is a draft, whatever its file says.
 | a person who left, or who lost the right | nobody. The entry is given to somebody else first. What that person approved before stays approved: they had the right when they signed |
 | nobody | nobody, until it has an owner |
 
-An entry also needs a source, every field that its kind needs, and a last day that is not over. The answer names what is missing
-(`blocks` and `problems`).
+An entry also needs a source, every field that its kind needs, and a last day that is not over. A [number](questions.md#a-number-with-one-meaning)
+and the rows of a role need columns that their table has, and a formula that can be worked out. The answer names what is missing (`blocks` and
+`problems`).
 
 **An action that cannot be taken back** (`effect: final`) needs two people. An Admin can set one to three for a project. The same person
 counts once. After any change of the entry, everybody approves it again. In a personal space one person is enough, because nobody else is
@@ -69,8 +70,8 @@ and in the history of the entry with the note.
 
 ## The order of the review
 
-What can do the most harm comes first: actions, and rules about money. Then guesses of a machine with a high risk, other rules, links, reads
-and objects. Among equals, what a model wrote comes before what a key of the database proves (`reviewRank`).
+What can do the most harm comes first: actions, and rules and numbers about money. Then guesses of a machine with a high risk, other rules and
+numbers, tables that agents may be asked about, links, reads and objects. Among equals, what a model wrote comes before what a key of the database proves (`reviewRank`).
 
 Who approved how many, and in which time, is there for every member. 50 approvals of one person within two minutes are marked, and written
 to the audit log once.
@@ -81,7 +82,8 @@ to the audit log once.
 with its own `seen` and `revision`, and gets its own line in the history and in the audit log. It is all of them or none: when one cannot be
 approved, the answer names every one that is in the way (`reason: some`, `entries`), and nothing changed.
 
-An action, a rule about money and an entry with a guess are never among them (`alone`): each needs a look of its own.
+An action, a rule or a number about money, a table that agents may be asked about and an entry with a guess are never among them (`alone`):
+each needs a look of its own.
 
 ## Drafts of a program
 

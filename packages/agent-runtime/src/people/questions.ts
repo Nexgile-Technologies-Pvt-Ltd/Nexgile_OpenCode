@@ -8,12 +8,13 @@ import { type ContentNote, noteEvent, saysSomething } from '../content-checks/no
 import type { Json, JsonObject, Question, QuestionRequest, Questions } from '../contracts/index.ts'
 import { fileName, ScannerAway, whyRefused } from '../files/index.ts'
 import {
-  addDecision, addNotices, addQuestion, addQuestionFile, getOutside, getQuestion, listQuestionFiles, listSameQuestions, lockInboxOfRun, outsidePerson, packageBehind, sha256,
+  addDecision, addNotices, addQuestion, addQuestionFile, getOutside, getQuestion, listQuestionFiles, listSameQuestions, lockInboxOfRun, outsidePerson, packageBehind, settleRunState, sha256,
   type AreaTx, type OutsideRow, type PersonInArea, type QuestionFile, type QuestionRow,
 } from '../store/index.ts'
 import { askedOfQuestion, askFirst, finishQuestion, stepQuestion } from './change.ts'
 import { type PeopleDeps, scopeOf } from './deps.ts'
 import { addressesOf, answeredOutside, askOutside, lookedAt, noteLooked, tellNotAsked } from './outside/invite.ts'
+import { harmRefused } from './harm.ts'
 import { checkAnswer, detailsOf, FORM_LIMITS, formProblem, isFileField, takesKind, type AnswerProblem } from './form.ts'
 import { MAY_NOT, NOT_FOUND, refused, whyNotTaken, type Refused } from './refusals.ts'
 import { askedIn, tellRun, toQuestion } from './signals.ts'
@@ -65,8 +66,9 @@ export class PostgresQuestions implements Questions {
         actor: { kind: 'system' },
         event: { type: 'question.asked', v: 1, questionId: newId, step: request.requestKey, title: row.title, role, deadline: row.deadlineAt.toISOString() },
       })
+      if (request.beforeFirstStep) await settleRunState(tx, runId, true)
       await noteLooked(this.deps, tx, row, note)
-      if (note?.verdict === 'refuse' && given.outside && !isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
+      if ((note?.verdict === 'refuse' || note?.verdict === 'ask') && given.outside && !isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
       // Whoever knows it is outside. Half of the time later, people of the area hear of it too
       const isOutside = !isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, people, new Date(deadline), now))
       if (!isOutside) await askFirst(tx, 'question', row, now)
@@ -118,7 +120,10 @@ export class PostgresQuestions implements Questions {
     if (!fits.ok) return refusedAnswer(fits.problems)
     // Only what the area lets in is kept: the answer goes into its row, into the record and to the engine (SHP-3)
     const { value: answer, ...note } = await content.check({ areaId, caseId: seen.row.caseId, place: 'input', value: fits.answer })
-    if (note.verdict === 'refuse') return refusedContent(note)
+    if (note.verdict === 'refuse') {
+      const words = await harmRefused(this.deps, areaId, seen.row, note, fits.answer)
+      return refusedContent(note, words, 'outsideId' in who)
+    }
     // A large answer goes to the object store before its row names it
     const kept = await store.keep(areaId, `runs/${seen.row.runId}`, answer)
 
@@ -227,12 +232,12 @@ export class PostgresQuestions implements Questions {
 }
 
 const NOT_TAKEN = 'The rules of this area do not take what stands here, such as the number of a card.'
-/** Nothing of it is kept, so the person can write it in another way. */
-function refusedContent(note: ContentNote): Refused {
+/** Nothing of it is kept, so the person can write it in another way. `words`: what the area says to whoever wrote a text that can hurt somebody. */
+function refusedContent(note: ContentNote, words: string | null, isOutside: boolean): Refused {
   // the place is a JSON pointer such as `/lines/0`, and the name of a field has no other characters than letters, digits and underscores
   const fields = [...new Set(note.found.filter(({ rule }) => rule === 'refuse').flatMap(({ paths }) => paths.map(path => path.split('/')[1] ?? '')))]
   const problems: AnswerProblem[] = fields.map(field => ({ field, code: 'not_taken', message: NOT_TAKEN }))
-  return { kind: 'refused', problem: { code: 'content_refused', message: `The answer was not kept. ${whyNotTaken(note)}`, details: { problems: problems as unknown as Json } } }
+  return { kind: 'refused', problem: { code: 'content_refused', message: words !== null && isOutside ? words : [`The answer was not kept. ${whyNotTaken(note)}`, ...(words === null ? [] : [words])].join(' '), details: { problems: problems as unknown as Json } } }
 }
 const refusedAnswer = (problems: ReadonlyArray<AnswerProblem>): Refused => ({
   kind: 'refused',

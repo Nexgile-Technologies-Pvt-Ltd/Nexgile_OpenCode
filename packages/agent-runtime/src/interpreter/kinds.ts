@@ -1,13 +1,16 @@
 /** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
 import {
-  type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type EachStep, type EndStep, fitData, formDetails, formShape, type ObjectData, type ParallelStep, type ReadStep,
+  type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, fitData, formDetails, formShape, type ObjectData, type ParallelStep, type ReadStep,
   type RepeatStep, type Retry, type RuleStep, type Step, VALUE_LIMIT, type WaitStep, type WorkflowStep,
 } from '@nexgile/agent-spec/schema'
-import { sizeOf } from '@nexgile/agent-spec/expr'
+import { behindResult, calculateResults, resultPlaces, type ResultPath } from '@nexgile/agent-spec/data-step'
+import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { harmDesk } from '../content-checks/harm/desk.ts'
+import { heldHarms } from '../content-checks/harm/held.ts'
 import { notPutBack } from '../content-checks/signs.ts'
-import { type ActionRequest, approvalSignal, busyPauseMs, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
+import { type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
@@ -20,7 +23,7 @@ import { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf } from './ch
 import { lengthOf } from './checked.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
-import { placeOf, StepProblem } from './problems.ts'
+import { notReadable, placeOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
 import { tooLarge } from './size.ts'
 import { eventSignal, goOnSignal, runSignal } from './services.ts'
@@ -43,11 +46,13 @@ const MOST_APPROVALS = 5
 export const MOST_LEVELS = 5
 /** How long a person has for a rule that a person decides, because a rule names no time. */
 const RULE_ANSWER_MS = 2 * 86_400_000
+/** A step that calculates lets the other runs of this program go on after this time. */
+const TURN_MS = 20
 /** The items that a problem names. The output has all of them. */
 const NAMED_ITEMS = 20
 
 const KINDS: { [Kind in Step['kind']]: (run: WorkflowRun, work: Work<Extract<Step, { kind: Kind }>>) => Promise<Done> } = {
-  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, code, workflow, end,
+  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, code, workflow, end,
 }
 export const doStep = (run: WorkflowRun, work: Work): Promise<Done> => KINDS[work.step.kind](run, work as never)
 
@@ -215,7 +220,7 @@ async function wordsOfFunction(run: WorkflowRun, message: string, signal: AbortS
 
 /** Failures of an agent that a second attempt would only meet again, or must not. */
 const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
-  'content_refused', 'action_unknown', 'not_wanted', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'step_too_large', 'filtered', 'in_circles', 'not_known',
+  'content_refused', 'action_unknown', 'not_wanted', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'not_for_agent', 'step_too_large', 'filtered', 'in_circles', 'not_known',
 ])
 
 /**
@@ -255,6 +260,8 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   })
   if (begun === null) return OVERDUE
   const { before } = begun.value
+  const held = turn ? heldHarms(start.content) : []
+  if (turn && held.length > 0) return { kind: 'done', ...(await run.durable(`${name.key}@area`, async () => run.writeDone(work, await answerOfArea(run, turn, held, 0), []))) }
   const { value } = input as Extract<typeof input, { value: unknown }>
   const rests = before?.observationIds ?? (input as Extract<typeof input, { value: unknown }>).rests
   const words = turn && before ? await readAgain(services.clock, () => chatsOf(run).words(scope, turn, before)) : undefined
@@ -272,7 +279,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, ...run.seen(rests), startedAt: start.startedAt, ...(start.trial?.model !== undefined && { model: start.trial.model }) })
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-    const result = await runAgentStep({ ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), budgets, until: frame.deadline, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
+    const result = await runAgentStep({ ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++
@@ -285,6 +292,9 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     }
     const seen = retries
     const kept = await run.durable(`${key}@end`, async () => {
+      // whoever has written it hears where help is, and not that something has failed. What a document or a system brought is not theirs
+      const theirs = turn && result.kind === 'failed' ? (result.harms ?? []).filter(({ harm }) => start.content?.harms?.some((one) => one.harm === harm)) : []
+      if (turn && theirs.length > 0) return run.writeDone(work, await answerOfArea(run, turn, theirs, result.use.tokens), [])
       const said = turn && (await chatsOf(run).answer(scope, turn, { answer: result.kind === 'done' ? (result.output as unknown as ChatAnswer) : null, tokens: result.use.tokens }))
       if (result.kind === 'done') return run.writeDone(work, turn ? said! : result.output, result.observationIds)
       const isWorthIt = failures < (step.retry?.attempts ?? 1) && mayGoAgain(step.retry, result)
@@ -297,6 +307,14 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     if (kept.by === 'person') failures = 0
     else await ctx.sleepUntil(later(ctx.now(), lengthOf(step.retry!.wait) * 2 ** (failures - 1)))
   }
+}
+
+/** The answer that the area has written, for whoever sent a text that can hurt somebody or got one (SAF-4). No model has seen the message then. */
+async function answerOfArea(run: WorkflowRun, turn: ChatTurn, harms: readonly HarmFinding[], tokens: number): Promise<Json> {
+  const { services: { harm = harmDesk() }, scope } = run
+  const said = await chatsOf(run).words(scope, turn, { turns: [], isCut: false, observationIds: [] })
+  if (said === null) throw new StepProblem('data_deleted', 'What was said in this conversation is deleted.')
+  return chatsOf(run).answer(scope, turn, { answer: { text: harm.answer(scope.areaId, harms, said.message.text), sources: [], by: 'area' }, tokens })
 }
 
 function chatsOf({ services: { chats } }: WorkflowRun): ChatTurns {
@@ -397,7 +415,7 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
     const { value, rests } = input as Extract<typeof input, { value: unknown }>
     const { scope: { runId: id, caseId }, startedAt } = run.start
     const known = await knownValues(run.services.content, run.scope, value)
-    const result = evaluateRule(checked, known.value, { id, caseId, startedAt, timeZone: run.checked.workflow.time_zone })
+    const result = evaluateRule(checked, known.value, { id, caseId, startedAt, timeZone: run.checked.workflow.time_zone }, known.hides)
     if (!result.ok) throw new StepProblem(result.code, result.message)
     const output = known.hide(result.output)
     await ruleDecided(run, work, { by, row: result.row ?? null, person: null, input: value, output })
@@ -405,6 +423,58 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
   })
   return done === null ? OVERDUE : { kind: 'done', ...done.value }
 }
+
+/**
+ * Reshapes what is there: joins lists, groups them, writes days and numbers in another form. It reads and changes nothing outside, so doing
+ * it twice gives the same. It calculates with the true values of what the area hides, and hands on their signs.
+ */
+async function data(run: WorkflowRun, work: Work<DataStep>): Promise<Done> {
+  const { step, frame } = work
+  const places = resultPlaces(step)
+  const { values, signs, rests } = run.taken(step, frame, places)
+  const checkedAt = (path: ResultPath) => run.checked.partOf('expression', step, ...path)!.checked
+  const behind = behindResult(step)
+  /** The results that hold something out of an opened text, also those that use such a one. */
+  const fromOpened = new Set(places.filter(path => opensText(checkedAt(path).expr)).flatMap(([, name]) => [...behind(name!)]))
+  const done = await run.first(work, { value: null, rests }, async signal => {
+    const known = signs && (await knownValues(run.services.content, run.scope, signs))
+    const keys = await hashKeysOf(run, places.flatMap(path => hashKeysIn(checkedAt(path).expr)))
+    const all = { ...values, ...known?.value, ...(known?.hides && { hides: known.hides }), hashKey: (name: string) => keys.get(name) }
+    const outcome = await inTurns(calculateResults(step, checkedAt, all), signal)
+    if (!outcome.ok) throw notReadable(outcome.problem.path, outcome.problem)
+    const those = (areOpened: boolean): JsonObject => Object.fromEntries(Object.entries(outcome.value).filter(([name]) => fromOpened.has(name) === areOpened))
+    // Nobody has looked at what stood in an opened text. It is looked at with the true values: a sign that stands in it is somebody else's.
+    const looked = fromOpened.size > 0 ? ((await run.looked(work, 'from_outside', those(true), signal)) as JsonObject) : {}
+    // the names in it are not those of the package
+    const output: JsonObject = known ? { ...known.hide(those(false)), ...known.hide(looked, 'names too') } : { ...those(false), ...looked }
+    return run.writeDone(work, Object.fromEntries(Object.keys(outcome.value).map(name => [name, output[name]!])), rests)
+  })
+  return done === null ? OVERDUE : { kind: 'done', ...done.value }
+}
+
+/** Does a calculation in pieces, so that a long list holds up no other run, and a run that is canceled ends. */
+async function inTurns<T>(work: Generator<void, T, void>, signal: AbortSignal): Promise<T> {
+  for (let began = performance.now(); ;) {
+    const next = work.next()
+    if (next.done) return next.value
+    if (performance.now() - began < TURN_MS) continue
+    await new Promise<void>(done => setImmediate(done))
+    signal.throwIfAborted()
+    began = performance.now()
+  }
+}
+
+/** Whoever tries a draft gets a made-up key: what a real one has signed would be right for the partner of the area too. */
+async function hashKeysOf({ start, scope, services: { hashKeys } }: WorkflowRun, names: readonly string[]): Promise<Map<string, Uint8Array>> {
+  const keys = new Map<string, Uint8Array>()
+  for (const name of new Set(names)) {
+    const key = start.trial ? madeUpHashKey(name) : await hashKeys?.read(scope.areaId, name)
+    if (key) keys.set(name, key)
+  }
+  return keys
+}
+/** The key that a hash has in tests and in tries: `test:partner`. A test can say with it which signature it expects. */
+export const madeUpHashKey = (name: string): Uint8Array => new TextEncoder().encode(`test:${name}`)
 
 /** Which rule decided, by which row and with what, so that a person can see later why something was allowed. */
 async function ruleDecided(run: WorkflowRun, { step, name }: Work<RuleStep>, decided: Omit<Extract<RunEvent, { type: 'rule.decided' }>, 'type' | 'v' | 'step' | 'rule'>): Promise<void> {

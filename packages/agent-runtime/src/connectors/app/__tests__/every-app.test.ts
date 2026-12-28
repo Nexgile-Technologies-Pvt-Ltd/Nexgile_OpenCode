@@ -1,13 +1,19 @@
 /** Every system of the catalogue passes the common list. A new one is in it with its folder, without a line here. */
 import { describe, expect, test } from 'bun:test'
 import { appIds, readApp, readExamples } from '@nexgile/agent-connectors/files'
-import { exampleSettings } from '@nexgile/agent-connectors/settings'
+import { exampleSettings, settingsText, waysOf } from '@nexgile/agent-connectors/settings'
 import { appTests } from './app-tests.ts'
 import { appSettingsProblem } from '../index.ts'
 
 for (const id of appIds()) {
   const app = readApp(id)
   describe(id, () => appTests(app, readExamples(id)))
-  // `nexgile-agents dev` prints them, and the page of the system shows them
+  // `nexgile-agents dev` prints them
   test(`${id}: the settings that people get as an example are right`, () => expect(appSettingsProblem(exampleSettings(app), { [id]: app })).toBeNull())
+  // the page of the system in the Console has them to copy
+  test.each(waysOf(app))(`${id}: the lines for the settings file are right, signed in by %s`, (way) => {
+    const { settings, ...rest } = (Bun.YAML.parse(settingsText(app, { name: 'our-own', way })) as { 'our-own': { settings: unknown } })['our-own']
+    expect(appSettingsProblem(settings, { [id]: app })).toBeNull()
+    expect(rest).toEqual({ kind: 'app', secret: { env: way === 'key' ? 'OUR_OWN_KEY' : 'OUR_OWN_SECRET' } })
+  })
 }

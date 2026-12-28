@@ -18,6 +18,7 @@
     "lint": "eslint src/ e2e/ scripts/"
   },
   "dependencies": {
+    "@nexgile/agent-connectors": "workspace:*",
     "@nexgile/agent-spec": "workspace:*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

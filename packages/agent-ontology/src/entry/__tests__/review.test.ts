@@ -21,15 +21,20 @@ describe('money in what an entry says', () => {
 })
 
 describe('what is decided alone', () => {
-  test('each action, a rule about money, and what a machine guessed', () => {
-    expect(ALONE).toEqual(['action', 'money', 'guess'])
+  test('each action, a rule or a number about money, who may ask what of a table, and what a machine guessed', () => {
+    expect(ALONE).toEqual(['action', 'money', 'access', 'guess'])
     expect(aloneBecause(entry('action'))).toBe('action')
     expect(aloneBecause(entry('rule', { input: { properties: { amount: { type: 'string', format: 'decimal' } } } }))).toBe('money')
+    expect(aloneBecause(entry('number', { unit: 'EUR' }))).toBe('money')
+    // who sees which rows, and what nobody may use
+    expect(aloneBecause(entry('object', { questions: { connection: 'warehouse', rows: [] } }))).toBe('access')
     expect(aloneBecause(entry('object', {}, [point('guess', 'low')]))).toBe('guess')
     expect(aloneBecause(entry('action', {}, [point('guess', 'high')]))).toBe('action')
   })
   test('nothing else: another rule, an object with amounts, an open question', () => {
     expect(aloneBecause(entry('rule'))).toBeNull()
+    expect(aloneBecause(entry('number', { unit: '%' }))).toBeNull()
+    expect(aloneBecause(entry('object', { questions: null }))).toBeNull()
     expect(aloneBecause(entry('object', { fields: { total: { type: 'string', format: 'decimal' } } }))).toBeNull()
     expect(aloneBecause(entry('link', {}, [point('question', 'high')]))).toBeNull()
     // the words of a document are not what the rule says
@@ -42,6 +47,11 @@ describe('the order of a review', () => {
     expect(riskOf(entry('action'))).toBe('high')
     expect(riskOf(entry('rule', { currency: 'EUR' }))).toBe('high')
     expect(riskOf(entry('rule'))).toBe('middle')
+    expect(riskOf(entry('number', found('key')))).toBe('middle')
+    expect(riskOf(entry('number', { unit: 'EUR' }))).toBe('high')
+    const asked = (name: object) => riskOf(entry('object', { ...found('key'), questions: { rows: [] }, fields: { id: { type: 'string', agents_may: ['show'] }, name } }))
+    expect(asked({ type: 'string', personal: true, agents_may: 'never' })).toBe('middle')
+    expect(asked({ type: 'string', personal: true, agents_may: ['show'] })).toBe('high')
     expect(riskOf(entry('object', found('key')))).toBe('low')
     expect(riskOf(entry('object', found('model')))).toBe('middle')
     expect(riskOf(entry('object', found('key'), [point('question', 'low'), point('guess', 'high'), point('question', 'middle')]))).toBe('high')
@@ -54,6 +64,7 @@ describe('the order of a review', () => {
       ['a rule about money', entry('rule', { currency: 'EUR', ...found('person') })],
       ['a dangerous guess about an object', entry('object', found('match'), [point('guess', 'high')])],
       ['a rule', entry('rule', found('match'))],
+      ['a number', entry('number', found('match'))],
       ['a link of a model', entry('link', found('model'))],
       ['a link with a question', entry('link', found('match'), [point('question', 'middle')])],
       ['an object of a model', entry('object', found('model'))],

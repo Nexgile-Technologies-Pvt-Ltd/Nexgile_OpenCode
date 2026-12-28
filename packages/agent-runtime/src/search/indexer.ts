@@ -46,7 +46,7 @@ export interface SearchIndexerParts {
   areas(): readonly string[]
   releases(areaId: string): Promise<SearchedRelease[]>
   /** What of a text may go to a model over the network, by the rules of the area. Null: nothing of it. */
-  forVendor(areaId: string, text: string): Promise<string | null>
+  forVendor(areaId: string, text: string, model: VectorModel): Promise<string | null>
   /** Somebody has stopped the area, or everything: then no text of it is read. */
   isStopped(areaId: string): Promise<boolean>
   /** Whether PostgreSQL finds the nearest vectors itself. */
@@ -166,7 +166,7 @@ export class SearchIndexer {
       try {
         // with the time in it, so that nobody answers it from memory
         const question = `Is anybody there at ${clock.now().toISOString()}?`
-        const text = model.isHere ? question : await this.parts.forVendor(areaId, question)
+        const text = model.isHere ? question : await this.parts.forVendor(areaId, question, model)
         if (text !== null) await model.question(text, outer)
       } catch (err) {
         if (outer.aborted) return
@@ -274,7 +274,7 @@ export class SearchIndexer {
         parts.map(async ({ number, place, text }) => {
           const heading = [title, place].filter((one) => one !== '').join('\n')
           if (model.isHere) return { number, heading, text }
-          const [above, own] = [await this.parts.forVendor(areaId, heading), await this.parts.forVendor(areaId, text)]
+          const [above, own] = [await this.parts.forVendor(areaId, heading, model), await this.parts.forVendor(areaId, text, model)]
           return own === null ? null : { number, heading: above ?? '', text: own }
         }),
       )

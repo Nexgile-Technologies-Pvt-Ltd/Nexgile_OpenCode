@@ -980,6 +980,38 @@ export function knowledgePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/knowledge`
 }
 
+/** KNW-1: the page of a folder: what is in it (KB-2's address). */
+export function knowledgeFolderPath(orgSlug: string, key: string, folderId: string): string {
+  return `${knowledgePath(orgSlug, key)}?folder=${enc(folderId)}`
+}
+
+/** KNW-1: the page of a connected source. */
+export function knowledgeSourcePath(orgSlug: string, key: string, sourceId: string): string {
+  return `${knowledgePath(orgSlug, key)}?source=${enc(sourceId)}`
+}
+
+/** KNW-1: where a connection is asked for what it copies here. */
+export const knowledgeConnectPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?source=new`
+
+/** KNW-1: what the texts of the files say about `text`. */
+export function knowledgeSearchPath(orgSlug: string, key: string, text: string): string {
+  return text === '' ? knowledgePath(orgSlug, key) : `${knowledgePath(orgSlug, key)}?q=${enc(text)}`
+}
+
+/** KNW-1: what an address of the Knowledge page names. `file`: DOC-4's address of a file from before it had a page. */
+export type KnowledgeAddress = { is: 'folder' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'start' }
+
+export function knowledgeAddressOf(search: string): KnowledgeAddress {
+  const query = new URLSearchParams(search)
+  for (const is of ['file', 'folder', 'source'] as const) {
+    const id = query.get(is)?.toLowerCase()
+    if (id && UUID.test(id)) return { is, id }
+  }
+  if (query.get('source') === 'new') return { is: 'connect' }
+  const text = (query.get('q') ?? '').trim()
+  return text === '' ? { is: 'start' } : { is: 'search', text }
+}
+
 /** TRC-6: what an address of a file's text names: the version, and the passage by its id (a search hit's by its number). */
 export interface KnowledgePlace {
   version?: number | null
@@ -1114,6 +1146,9 @@ export function requirementsWithoutSourcePath(orgSlug: string, key: string): str
 
 /** A document's page with a comment thread open (SPC-05's `?thread=`). */
 export const threadHref = (documentHref: string, threadId: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}thread=${encodeURIComponent(threadId)}`
+
+/** A document's page on which its findings are gone through, one question at a time (RVW-5; read back by `isWalkAddress`). */
+export const reviewWalkHref = (documentHref: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}walk=1`
 
 /** A document's page with its Sources tab open at a place (TRC-2). */
 export const placeHref = (documentHref: string, anchor: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}place=${encodeURIComponent(anchor)}`

@@ -6,7 +6,7 @@
  */
 import { eventOfFile, whyRefused } from '@nexgile/agent-runtime/files'
 import { mayDecide } from '@nexgile/agent-runtime/people'
-import { type FileRow, getFile, getPersonInArea, getQuestionFile, listAskedWithFile, listNamingFile } from '@nexgile/agent-runtime/store'
+import { type FileRow, getFile, getPersonInArea, getQuestionFile, listAskedWithFile, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { Id, Time } from '../http/fields.ts'
@@ -15,6 +15,7 @@ import type { Runtime } from '../runtime.ts'
 import { approvalView } from './approval-view.ts'
 import { giversOf } from './begun-with.ts'
 import { questionView } from './question-view.ts'
+import { seenInList, SeenInList } from './recognised.ts'
 import { sightOf } from './sight.ts'
 
 export const GivenFile = z.object({
@@ -45,6 +46,7 @@ export const GivenFile = z.object({
   until: Time.nullable(),
   /** The run that has it. */
   run: Id.nullable(),
+  ...SeenInList,
 })
 type GivenFile = z.input<typeof GivenFile>
 
@@ -59,19 +61,47 @@ export async function givenFile(runtime: Runtime, area: string, caller: Caller, 
     const answer = await getQuestionFile(tx, id)
     return answer && { kind: 'answer', file: answer }
   }, 'inbox.file')
-  if (!found) return null
+  return found && (await mayOpen(runtime, area, caller, found, new Map())) ? found : null
+}
+
+/** The files of a case that this caller may open, the oldest first: those with which its runs began, and those of the answers. */
+export async function filesOfCase(runtime: Runtime, area: string, caller: Caller, caseId: string): Promise<GivenFile[]> {
+  const all = await runtime.store.inArea(area, async (tx): Promise<Found[]> => [
+    ...(await listGivenFilesOfCase(tx, caseId)).map((file) => ({ kind: 'start' as const, file })), ...(await listQuestionFilesOfCase(tx, caseId)).map((file) => ({ kind: 'answer' as const, file })),
+  ], 'inbox.files')
+  const [open, known]: [Found[], Known] = [[], new Map()]
+  for (const found of all) if (await mayOpen(runtime, area, caller, found, known)) open.push(found)
+  return viewsOfFiles(runtime, area, open)
+}
+
+/** What was found out for another file of the same run or the same question, and holds for all of them. */
+type Known = Map<string, Promise<unknown>>
+
+async function mayOpen(runtime: Runtime, area: string, caller: Caller, found: Found, known: Known): Promise<boolean> {
+  const once = <T>(key: string, look: () => Promise<T>): Promise<T> => {
+    if (!known.has(key)) known.set(key, look())
+    return known.get(key) as Promise<T>
+  }
   const personId = caller.kind === 'person' ? caller.id : null
   if (found.kind === 'answer') {
-    if (personId === null) return null
-    if ((await questionView(runtime, area, personId, found.file.questionId))?.files.some((one) => one.id === id)) return found
-    return (await isNamedFor(runtime, area, personId, found.file)) ? found : null
+    if (personId === null) return false
+    const { id, questionId } = found.file
+    return (await once(`question ${questionId}`, () => questionView(runtime, area, personId, questionId)))?.files.some((one) => one.id === id) === true || (await isNamedFor(runtime, area, personId, found.file))
   }
-  const { runId, caseId, givenBy } = found.file
-  if (runId === null) return caller.kind !== 'nobody' && givenBy.id === caller.id && givenBy.kind === (caller.kind === 'person' ? 'person' : 'api') ? found : null
+  const { id, runId, caseId, givenBy } = found.file
+  if (runId === null) return caller.kind !== 'nobody' && givenBy.id === caller.id && givenBy.kind === (caller.kind === 'person' ? 'person' : 'api')
   // it belongs to its case now, and not to who gave it
-  if (await maySeeValuesOf(runtime, area, runId, { event: eventOfFile(found.file), number: 1 }, caller)) return found
-  if (personId === null) return null
-  return (await decidesWith(runtime, area, personId, { id, runId })) || (await isNamedFor(runtime, area, personId, { id, caseId: caseId!, questionId: '' })) ? found : null
+  if (await once(`run ${runId}`, () => maySeeValuesOf(runtime, area, runId, { event: eventOfFile(found.file), number: 1 }, caller))) return true
+  return personId !== null && (await isAskedWith(runtime, area, personId, { id, runId, caseId: caseId! }))
+}
+
+const isAskedWith = async (runtime: Runtime, area: string, personId: string, { id, runId, caseId }: { id: string; runId: string; caseId: string }): Promise<boolean> =>
+  (await decidesWith(runtime, area, personId, { id, runId })) || (await isNamedFor(runtime, area, personId, { id, caseId, questionId: '' }))
+
+/** Whether this person is asked something that shows the file, or has given it with their answer. Whoever only sees every case of the area is not. */
+export async function askedAboutFile(runtime: Runtime, area: string, personId: string, { kind, file }: Found): Promise<boolean> {
+  if (kind === 'answer') return file.personId === personId || (await isNamedFor(runtime, area, personId, file))
+  return file.runId !== null && file.caseId !== null && (await isAskedWith(runtime, area, personId, { id: file.id, runId: file.runId, caseId: file.caseId }))
 }
 
 /** Whether this person reads the values of an approval that shows the file. */
@@ -100,19 +130,22 @@ async function isNamedFor(runtime: Runtime, area: string, personId: string, file
 
 const names = (value: unknown, id: string): boolean => JSON.stringify(value).includes(id)
 
-export async function viewOfFile(runtime: Runtime, area: string, found: Found): Promise<GivenFile> {
-  if (found.kind === 'answer') {
-    const { id, name, type, size, digest, givenBy, addedAt, questionId, runId } = found.file
-    return { id, name, type, size, givenBy, addedAt, question: questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null, run: runId }
-  }
-  const { id, name, type, size, digest, addedAt, state, received, why, hasPassword, lookedBy, until, runId } = found.file
-  return {
-    id, name, type, size, addedAt, received, hasPassword, lookedBy, until, question: null, run: runId, state: state === 'gone' ? 'refused' : state,
-    // until somebody has looked, it is only what the sender said
-    digest: state === 'ready' ? digest : null,
-    problem: why && { code: why, message: whyRefused(found.file) },
-    givenBy: await runtime.store.inArea(area, async (tx) => (await giversOf(tx, [found.file]))(found.file), 'files.giver'),
-  }
+export const viewOfFile = async (runtime: Runtime, area: string, found: Found): Promise<GivenFile> => (await viewsOfFiles(runtime, area, [found]))[0]!
+
+async function viewsOfFiles(runtime: Runtime, area: string, all: readonly Found[]): Promise<GivenFile[]> {
+  const { giver, seen } = await runtime.store.inArea(area, async (tx) => ({ giver: await giversOf(tx, all.flatMap(({ kind, file }) => (kind === 'start' ? [file] : []))), seen: await seenInList(tx, all.map(({ file }) => file)) }), 'files.view')
+  return all.map(({ kind, file }) => {
+    const { id, name, type, size, digest, addedAt, runId } = file
+    const both = { id, name, type, size, addedAt, run: runId, ...seen(file) }
+    if (kind === 'answer') return { ...both, givenBy: file.givenBy, question: file.questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null }
+    const { state, received, why, hasPassword, lookedBy, until } = file
+    return {
+      ...both, received, hasPassword, lookedBy, until, question: null, state: state === 'gone' ? 'refused' : state, givenBy: giver(file),
+      // until somebody has looked, it is only what the sender said
+      digest: state === 'ready' ? digest : null,
+      problem: why && { code: why, message: whyRefused(file) },
+    }
+  })
 }
 
 /** How a browser takes it: saved under its name, and never opened as a page of ours, whatever it is. */

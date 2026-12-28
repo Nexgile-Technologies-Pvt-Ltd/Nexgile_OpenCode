@@ -123,6 +123,16 @@ describe('what a step did', () => {
     expect(reasonWords(step('tests', 'failed', { reason: 'tests_failed' }), t, 'en')).toBe('The tests did not run to the end.')
     expect(reasonWords(step('tests', 'done'), t, 'en')).toBeNull()
   })
+  test('tried out: how many lines hold; what the step says itself is not said twice', () => {
+    expect(facts(step('try', 'done', { numbers: { lines: 3, held: 3, findings: 0 } }))).toBe('All 3 "Done when" lines hold')
+    expect(facts(step('try', 'done', { numbers: { lines: 1, held: 1 } }))).toBe('The "Done when" line holds')
+    expect(facts(step('try', 'failed', { reason: 'does_not_hold', numbers: { lines: 3, held: 0, findings: 3 } }))).toBe('0 of 3 "Done when" lines hold')
+    expect(facts(step('try', 'not_possible', { reason: 'not_started' }))).toBe('')
+    const why = 'The application could not be started: `npm run dev` ended with exit code 1.'
+    expect(reasonWords(step('try', 'not_possible', { reason: 'not_started', summary: why }), t, 'en')).toBeNull()
+    expect(reasonWords(step('try', 'not_possible', { reason: 'not_started' }), t, 'en')).toBe('The application could not be started, so only the tests ran.')
+    expect(reasonWords(step('try', 'not_possible', { reason: 'try_outdated', summary: 'Signed in.' }), t, 'en')).toBe('The code was changed after it was tried out.')
+  })
   test('a plan that was not made is not called two agents that read', () => {
     expect(stepTitle(step('plan', 'not_possible', { reason: 'no_plan' }), t, 'en')).toBe('Plan')
     expect(stepTitle(step('plan', 'running'), t, 'en')).toBe('2 agents read first')

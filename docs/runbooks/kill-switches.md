@@ -1981,6 +1981,17 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   organisation), then `set specs.feedback_button --enabled true`; senders that are on take messages again at once.
   Runbook: [specs-feedback.md](specs-feedback.md#messages-from-customers-applications).
 
+### specs.feedback_alarms
+
+- **When**: alarms of customers' monitoring (BTN-4) come as a wave that their own limits do not hold, are joined wrongly, or the reading of
+  what was merged before them is in the way of a Git host.
+- **What people see**: `POST /api/v1/feedback/alarms/:secret` answers 403 `feature_disabled` and stores nothing; the tools show a failed
+  webhook, and most of them send again later. No repository is read for an alarm. **Keeps working**: the inbox with every alarm that
+  came before, everything else of feedback, and making, switching and removing an address.
+- **Command and back on**: `kill specs.feedback_alarms` (or `set specs.feedback_alarms --deny-org <slug>` for one
+  organisation), then `set specs.feedback_alarms --enabled true`; the addresses take alarms again at once.
+  Runbook: [specs-feedback.md](specs-feedback.md#alarms-from-customers-monitoring).
+
 ### specs.feedback_agent
 
 - **When**: the project agent's feedback changes (FB-3) do harm: triage that puts items in the wrong themes at scale,
@@ -2705,13 +2716,16 @@ platform's key (`PLATFORM_HOSTED_MODEL_API_KEY`); without the key the flag chang
 
 ### specs.run_steps
 
-Not a kill switch yet: the six steps of a cloud run and **Ask for a change** (CWK-2), off by default until the screens that show them
-are there.
+The six steps of a cloud run that builds a work item, and **Ask for a change** (CWK-2,
+[run-in-cloud.md](../specs/run-in-cloud.md#the-six-steps)).
 
-- **While it is off**: a new run works as before and has no steps, no run shows any, and a change is refused (403
-  `feature_disabled`). Runs that work go on, with their steps kept. Runbook of the runs: [handoff-cloud-runs.md](handoff-cloud-runs.md).
-- **To look at them**: for one organisation, `set specs.run_steps --enabled true --allow-org <slug>`; for everyone,
-  `set specs.run_steps --enabled true --percent 100`.
+- **When**: the plan of two agents costs too much, steps say "done" and are not, or changes go wrong. When runs themselves are the
+  trouble, turn `specs.run_in_cloud` off instead.
+- **What people see**: a new run works as before the steps: one agent, no plan, no steps. No run shows any, so the item has the panel
+  of before, and a change is refused (403 `feature_disabled`, "Run in cloud is turned off for now."). Runs that work go on, and their
+  steps are kept: they are there again when the switch is back on.
+- **Command and back on**: `kill specs.run_steps` (or `set specs.run_steps --deny-org <slug>` for one organisation), then
+  `set specs.run_steps --enabled true --percent 100`. Runbook of the runs: [handoff-cloud-runs.md](handoff-cloud-runs.md).
 
 ### specs.new_screens
 

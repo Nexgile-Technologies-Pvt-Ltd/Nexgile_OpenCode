@@ -36,6 +36,7 @@ export interface MadeUpVectorsOptions {
   /** The numbers in one vector. */
   size?: number
   isHere?: boolean
+  labels?: readonly string[]
   least?: number | null
   atOnce?: number
   sideBySide?: number
@@ -43,11 +44,11 @@ export interface MadeUpVectorsOptions {
   before?(kind: 'question' | 'passage', texts: readonly string[], signal: AbortSignal): Promise<void> | void
 }
 
-export function madeUpVectorModel({ name = 'made-up@1:384', size = SIZE, isHere = true, least = 0.5, atOnce = 4, sideBySide = 2, before }: MadeUpVectorsOptions = {}): MadeUpVectorModel {
+export function madeUpVectorModel({ name = 'made-up@1:384', size = SIZE, isHere = true, labels = [], least = 0.5, atOnce = 4, sideBySide = 2, before }: MadeUpVectorsOptions = {}): MadeUpVectorModel {
   const questions: string[] = []
   const calls: PassageText[][] = []
   return {
-    name, isHere, least, atOnce, sideBySide, questions, calls,
+    name, isHere, labels, least, atOnce, sideBySide, questions, calls,
     async question(text, signal) {
       questions.push(text)
       await before?.('question', [text], signal)

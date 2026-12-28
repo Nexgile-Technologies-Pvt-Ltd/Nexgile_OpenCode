@@ -34,21 +34,37 @@ export interface Tesseract {
   api: TessBaseAPI
 }
 
-/** The engine with its languages loaded (about 0.3 seconds); it throws for a language without a file. */
-export async function openTesseract(languages: readonly string[], dir: string | null): Promise<Tesseract> {
+async function coreWith(languages: readonly string[], dir: string | null): Promise<TesseractCore> {
   const core = await loadCore()
-  for (const code of [...languages, ORIENTATION]) {
+  for (const code of languages) {
     const path = languageFile(code, dir)
     if (!path) throw new Error(`no language file for ${code}`)
     core.FS.writeFile(`${code}.traineddata`, languageData(path))
   }
+  return core
+}
+
+/** The engine with its languages loaded (about 0.3 seconds); it throws for a language without a file. */
+export async function openTesseract(languages: readonly string[], dir: string | null): Promise<Tesseract> {
+  const core = await coreWith([...languages, ORIENTATION], dir)
   const api = new core.TessBaseAPI()
   if (api.Init(null, readingOrder(languages).join('+'), NEURAL_ENGINE) !== 0) throw new Error('the languages could not be loaded')
   return { core, api }
 }
 
+/** Opens a picture of a kind that Bun does not know, and gives it as a PNG. */
+export async function pngBy(file: Uint8Array): Promise<Uint8Array> {
+  const core = await coreWith([ORIENTATION], null)
+  // no picture is opened before an engine is there, although nothing is read
+  const api = openTurner({ core })
+  core.FS.writeFile('/input', file)
+  if (api.SetImageFile(1, 0, false) !== 0) throw new Error('the picture could not be read')
+  api.WriteImage(0)
+  return core.FS.readFile('/image.png')
+}
+
 /** A second engine that says which way up a page is. */
-export function openTurner({ core }: Tesseract): TessBaseAPI {
+export function openTurner({ core }: Pick<Tesseract, 'core'>): TessBaseAPI {
   const api = new core.TessBaseAPI()
   if (api.Init(null, ORIENTATION, OLDER_ENGINE) !== 0) throw new Error('the file for the orientation could not be loaded')
   return api

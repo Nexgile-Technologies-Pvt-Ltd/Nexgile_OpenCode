@@ -19,7 +19,8 @@ type Content = Readonly<Record<string, unknown>>
 const NOT_HERE = new Set(['id', 'owner', 'title', 'description', 'valid'])
 /** What decides comes first; how a program calls the system comes last. */
 const FIRST: Readonly<Record<StudioMapKind, readonly string[]>> = {
-  object: ['fields'],
+  object: ['questions', 'fields'],
+  number: ['object', 'formula', 'where', 'unit', 'day', 'known', 'also'],
   link: ['from', 'to', 'many', 'when'],
   read: ['object', 'use'],
   rule: ['expressions', 'table', 'decided_by'],

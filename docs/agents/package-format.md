@@ -96,6 +96,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `ontology/reads/<id>.yaml` | [One way to read](#reads) from a business system |
 | `ontology/rules/<id>.yaml` | [One rule](#rules): expressions, a decision table, or a person who decides |
 | `ontology/actions/<id>.yaml` | [One action](#actions): a change in a business system |
+| `ontology/numbers/<id>.yaml` | [One number with one meaning](#numbers), such as turnover: how it is worked out |
 | `policies/<id>.cedar` | [Who may do what](policies.md), in the language [Cedar](https://www.cedarpolicy.com/). Without a policy that allows it, a read or an action is refused |
 | `connections.yaml` | [The business systems](#connections-and-models) by name. Never an address or a secret |
 | `models.yaml` | [The models](#connections-and-models) by role |
@@ -106,7 +107,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `judges/<id>.yaml` | [One judge](#judges): how it is decided whether what an agent wrote is good |
 | `notes/<id>.yaml` | [One note](#notes) of a person on the picture of a workflow. No release has them |
 
-The five folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
+The six folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
 
 The files are YAML, saved as UTF-8, with one thing in each file. Comments are welcome: a program that changes a file changes
 only the lines that differ, and a comment goes with the field or the step below it. Some parts of YAML are refused, because
@@ -221,6 +222,9 @@ timeout: 5m
 | `role` | yes | text | Who the agent is, in a few sentences. |
 | `instructions` | yes | text | What the agent has to do, and what it must not do. |
 | `model` | yes | text | The role of the model in models.yaml, such as "main". |
+| `model_labels` |  | list: text | Labels that each model of this agent and of its helpers must have, such as "eu". An administrator of the area says which connection has them. A model without one of them never answers for this agent, also when all others are away. |
+| `temperature` |  | text | How different the answers of the model may be, in quotes: "0" nearly always gives the same one, "1" more than one. An area says how far an agent may go. Without it, the setting of the area holds. A model that does not know it answers without it. |
+| `top_p` |  | text | From how many of the likely next words the model chooses, in quotes: "0.9" leaves out the most unlikely ones. Without it, the setting of the area holds. Choose this or "temperature": many models take only one of them. |
 | `mode` | yes | `read`, `act` | "read": it can only look. "act": it may also use the actions in its list. |
 | `tools` | yes | list: text | Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible. |
 | `knows` |  | list: text | Objects and rules that the agent is told about: "object:invoice". |
@@ -548,6 +552,8 @@ Every start has `kind` and these fields:
 
 ### The kinds of steps
 
+What a step does and when it fails is on [the page about the interpreter](interpreter.md#what-each-kind-does). A step `data` has [a page with examples](reshape-data.md).
+
 <!-- fields: steps -->
 
 Every step has `kind` and these fields:
@@ -581,13 +587,13 @@ For `agent`, `read`, `action`, `code`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `code`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `code`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -709,6 +715,17 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `deadline` |  | text | For an event: how long to wait. After it the step fails. |
 | `output` |  | [shape](#shapes-of-data) of the type `object` | For an event: what it brings. |
 
+**`kind: data`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `results` | yes | by name: text or fields | Each result with its name. A later step uses it as "${steps.&lt;id>.output.&lt;name>}", and so does another result of this step. |
+| `results.<name>.value` | yes | text | An expression whose type nobody knows before, such as "parse_json(${input.body})". |
+| `results.<name>.schema` | yes | [shape](#shapes-of-data) | The shape that it has to have. Fields that are not named here are left out. |
+| `results.<name>.each` | yes | text | The list. Inside, "${item}" is one of its items and "${index}" its place, from 0. |
+| `results.<name>.fields` | yes | by name: text | What each item gets: a new field, or one that is written in another way. |
+| `results.<name>.only` |  | `true` | True: an item has these fields and no others. |
+
 **`kind: code`**
 
 | Field | Needed | What stands there | Meaning |
@@ -824,7 +841,7 @@ Every field of a form has `kind` and these fields:
 
 ### What every entry says
 
-Objects, links, reads, rules and actions are entries of the map. Each of them says where it comes from, who stands for it and
+Objects, links, reads, rules, actions and numbers are entries of the map. Each of them says where it comes from, who stands for it and
 from when it holds. A machine may write a `draft`. Only an entry that a named person approved leads to an action.
 
 <!-- fields: entry -->
@@ -885,13 +902,80 @@ valid: { from: 2027-01-01, until: null }
 A field has a [shape](#shapes-of-data), and may also say `column` (its name in the source), `personal: true` (it says
 something about a person) and `ignore_changes: true` (it changes all the time and decides nothing).
 
+An object with `questions` is a table that agents may be asked about. Then each field says with `agents_may` what a question may do
+with it, and may name other words for itself (`also`) and for its values (`value_words`). What nobody has said is not allowed: a field
+without `agents_may` is as good as `never`, and a role that is not under `rows` sees no row. A condition over rows names the fields
+without `${ }`: `region == "DE"`. [Questions about data](questions.md) explains all of it.
+
+<!-- example: sales/ontology/objects/order.yaml -->
+
+```yaml
+id: order
+title: Orders
+description: What a customer has ordered from us, one row for each order.
+table: sales.orders
+key: [order_no]
+fields:
+  order_no: { type: string, title: Order number, column: ord_no, agents_may: [show] }
+  order_day:
+    type: string
+    format: date-time
+    title: Order day
+    description: When the order came in. It counts by the clock of Hamburg.
+    column: ord_ts
+    also: [date of the order]
+    agents_may: [show, group]
+  customer: { type: string, title: Customer, description: The number of the customer who ordered., column: cust_id, agents_may: [show, join] }
+  product: { type: string, title: Product, description: The number of the product., column: prod_id, agents_may: [show, join] }
+  sales_person: { type: string, title: Sales person, description: The address of the one who looks after the customer., column: rep_mail, personal: true, agents_may: never }
+  region:
+    type: string
+    title: Region
+    description: The country to which we deliver.
+    column: ctry_cd
+    also: [country, market]
+    agents_may: [show, group]
+    examples: [DE, AT, CH, FR]
+    value_words:
+      - { word: DACH, values: [DE, AT, CH] }
+      - { word: Germany, values: [DE] }
+  net_amount: { type: string, format: decimal, currency: EUR, title: Net amount, description: What the customer pays without tax., column: net_amt, agents_may: [show, add_up] }
+  pieces: { type: integer, title: Pieces, column: qty, also: [quantity], agents_may: [show, add_up], examples: [1, 12], value_words: [{ word: a dozen, values: [12] }] }
+  state: { type: string, enum: [open, shipped, cancelled], title: State, column: st, agents_may: [show, group] }
+  promised_day: { type: string, format: date, title: Promised day, description: The day on which we promised to deliver., column: prom_dt, agents_may: [show, group] }
+  shipped_day: { type: string, format: date, nullable: true, title: Shipped day, description: Empty while the goods are still here., column: ship_dt, agents_may: [show, group] }
+  bank_account: { type: string, title: Bank account, column: iban, personal: true, agents_may: never }
+questions:
+  connection: warehouse
+  also: [sales orders]
+  time_zone: Europe/Berlin
+  rows:
+    - { who: role:sales-de, where: region == "DE" }
+    - { who: role:sales-person, where: "sales_person == ${person.email}" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: warehouse, place: sales.orders }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+```
+
+<!-- end -->
+
 <!-- fields: objects -->
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `table` |  | text | Where it lies in its source, exactly as it is written there: "finance.invoices". |
-| `key` | yes | list: text | The fields that make one of them different from all others. |
+| `key` | yes | list: text | The fields that make one of them different from all others. An empty list, [], only for a table that agents are asked about and that has no key. |
 | `fields` | yes | by name: fields | The fields by name. |
+| `questions` |  | fields | Agents may answer questions out of this table. Without this field they may not. |
+| `questions.connection` | yes | text | A database in connections.yaml. |
+| `questions.also` |  | list: text | Other words that people use for these rows. |
+| `questions.rows` | yes | list: fields | Which rows each role sees. Who has several of these roles sees the rows of all of them. A role that is not here sees none. |
+| `questions.rows[].who` | yes | text | A role, such as "role:finance-lead". The settings of the area say who has it. |
+| `questions.rows[].where` |  | text | The rows that this role sees: region == "DE", or sales_person == ${person.email}. A name without quotes is a field of this object. |
+| `questions.rows[].all` |  | `true` | This role sees every row. |
+| `questions.time_zone` |  | text | By which clock a day begins, for columns that hold a time: "Europe/Berlin". UTC when nothing stands here. |
 
 <!-- end -->
 
@@ -1373,6 +1457,54 @@ the system shows now, and compares.
 
 <!-- end -->
 
+### Numbers
+
+A number that means one thing for the whole company. An agent that is asked for the turnover takes this formula, and never one of its own.
+
+<!-- example: sales/ontology/numbers/turnover.yaml -->
+
+```yaml
+id: turnover
+title: Turnover
+description: What customers pay for their orders, without tax. An order that was cancelled does not count.
+object: order
+formula: sum(net_amount)
+where: state != "cancelled"
+unit: EUR
+day: order_day
+also: [sales, revenue]
+known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
+state: approved
+source: { kind: person, ref: The head of finance, quote: Cancelled orders are no turnover. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }
+```
+
+<!-- end -->
+
+<!-- fields: numbers -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `object` | yes | text | The business object over whose rows it is worked out: a file in ontology/objects/ with "questions". |
+| `formula` | yes | text | How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. |
+| `where` |  | text | Which rows count, always: state != "cancelled". Without it, every row counts. |
+| `unit` |  | text | What it is counted in: a currency such as "EUR", "days", "%". |
+| `day` |  | text | The field that says on which day a row counts, for "in 2025" or "last month". |
+| `also` |  | list: text | Other words that people use for it, such as "sales" and "revenue" for turnover. |
+| `known` |  | fields | One answer that somebody knows to be right, of a time that is over. The checks of the map work the number out and compare. |
+| `known.from` |  | day | The first day of the rows that count for this answer. |
+| `known.to` |  | day | The last day. |
+| `known.where` |  | text | Only these rows, beside the days: region == "DE". |
+| `known.is` | yes | text | The right answer, in quotes: "4812330.10". |
+
+<!-- end -->
+
+A formula has the functions `sum`, `average`, `min`, `max`, `count` and `count_different`, joined by `+ - * /`. What stands inside one is
+worked out for each row, and a second value is a condition: `count(shipped_day <= promised_day) / count()`. More in
+[Questions about data](questions.md#a-number-with-one-meaning).
+
 ## Connections and models
 
 <!-- example: refund/connections.yaml -->
@@ -1730,7 +1862,7 @@ answers:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `name` | yes | text | Its name. The ending says what kind of file it is: "letter.pdf", "damage.jpg". |
-| `text` |  | text | Its text, as an agent reads it. Without this field the file has none, as a photo or a scan. |
+| `text` |  | text | Its text, as an agent reads it. Of a photo or a scan it is what a program recognises. Without this field nobody can read anything in it. |
 
 <!-- end -->
 
@@ -1938,7 +2070,7 @@ note whose step or workflow is gone stays, and says so.
 | Bytes of all files | 20,971,520 |
 | Agents | 50 |
 | Workflows | 100 |
-| Objects, links, reads, rules and actions, each | 1,000 |
+| Objects, links, reads, rules, actions and numbers, each | 1,000 |
 | Steps of a workflow, with those inside others | 200 |
 | Branches of a step | 60 |
 | Rounds of `repeat` | 50 |
@@ -1951,6 +2083,10 @@ note whose step or workflow is gone stays, and says so.
 | Fields of an object, an input or an output | 200 |
 | Rows of a decision table | 1,000 |
 | Rows that one read asks for | 1,000 |
+| Other words for a table, a column or a number | 20 |
+| Example values of a column | 20 |
+| Words for the values of a column | 100 |
+| Roles with rows of a table | 50 |
 
 <!-- end -->
 

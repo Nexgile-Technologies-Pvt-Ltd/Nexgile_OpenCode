@@ -1,5 +1,5 @@
 /**
- * CWK-2: follows the thread of a cloud run through its steps (`@nexgile/shared/threads/run-steps`): plan, build, tests, pull request.
+ * CWK-2: follows the thread of a cloud run through its steps (`@nexgile/shared/threads/run-steps`): plan, build, tests, try, pull request.
  *
  * What a step is comes from what this process sees of the thread's chat and checkout, never from the agent's word alone:
  *
@@ -7,6 +7,7 @@
  * - the first change in the checkout ends the plan and begins the build, also when a command or a sub-task made it;
  * - a run of the tests is read from its output (`readTestOutput`), and what the checkout held then is kept as a Git tree, so a later
  *   change of anything but documents makes it outdated;
+ * - the try is what another agent found in the running application (CWK-4, `try-out.ts`), and the checkout as it was then;
  * - the pull request is the thread's own (`ThreadRunner.refreshPr`), and the step is done once the Git host has the last commit.
  *
  * The agent says that a step is over with `report_step` (`report`), with a sentence for people. A step that it calls done and that is not
@@ -22,10 +23,11 @@ import { classifyModeTool, EXPLORE_MODE_SLUG } from '@nexgile/shared/modes'
 import { parseMcpToolName } from '@nexgile/shared/agent/tool-categories'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import {
-  beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, testNumbers,
+  beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, testNumbers, tryNumbers, waitAgain,
   REPORTED_RUN_STEPS, RUN_PLAN_READERS, RUN_STEP_LIMITS,
   type ReportedRunStep, type RunStepFacts, type RunStepNumbers, type RunTests, type ThreadRunSteps,
 } from '@nexgile/shared/threads/run-steps'
+import { countTry, judgeTryOut, START_FILE, trySummary, TRY_OUT_LIMITS, type TryOut } from '@nexgile/shared/threads/try-out'
 import { countNewTests, isDocumentPath, isTestCommand, readTestOutput } from '@nexgile/shared/threads/test-output'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { cutText } from '@nexgile/shared/threads'
@@ -126,6 +128,15 @@ export async function branchChanges(folder: string, base: string, committed = fa
   }
   return all
 }
+
+/** The files that differ between two states of a checkout, or null when Git cannot say it. */
+export async function changedBetween(folder: string, before: string, now: string): Promise<string[] | null> {
+  if (before === now) return []
+  return (await git(folder, ['diff-tree', '-r', '--name-only', '-z', before, now]))?.split('\0').filter(Boolean) ?? null
+}
+
+/** Whether a changed file can change what the tests or a try found: no document can, nor the note on how the application starts. */
+export const mattersToRun = (path: string): boolean => !isDocumentPath(path) && path !== START_FILE && !path.endsWith(`/${START_FILE}`)
 
 /** The lines of a new file as Git counts them once it is added; none of one that is no text or very large. */
 function linesOf(path: string): number {
@@ -459,14 +470,18 @@ export class RunStepsKeeper {
     facts.newTests = countNewTests(diff?.diff ?? '')
     if (runSteps.fromTree) facts.changedInRound = now === undefined || now !== runSteps.fromTree
     const { tests } = runSteps
-    if (tests?.tree && now) facts.changedSinceTests = tests.tree !== now && await this.differs(folder, tests.tree, now)
+    if (tests?.tree && now) facts.changedSinceTests = await this.differs(folder, tests.tree, now)
+    const { tryOut } = runSteps
+    if (tryOut) {
+      facts.tryOut = tryOut
+      facts.changedSinceTry = !tryOut.tree || !now || await this.differs(folder, tryOut.tree, now)
+    }
     return facts
   }
 
-  /** Whether anything but documents differs between two states of the checkout. */
+  /** Whether anything that matters differs between two states of the checkout. */
   private async differs(folder: string, before: string, now: string): Promise<boolean> {
-    const names = await git(folder, ['diff-tree', '-r', '--name-only', '-z', before, now])
-    return names === null || names.split('\0').filter(Boolean).some(path => !isDocumentPath(path))
+    return (await changedBetween(folder, before, now))?.some(mattersToRun) ?? true
   }
 
   /** The Git host has the last commit, and nothing that the work needs is left uncommitted. */
@@ -475,7 +490,7 @@ export class RunStepsKeeper {
     if (thread.pr?.state === 'merged') return true
     const [status, head] = await Promise.all([git(folder, ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '-z']), git(folder, ['rev-parse', 'HEAD'])])
     if (status === null || !head) return false
-    if (status.split('\0').some(entry => entry.length > 3 && !isDocumentPath(entry.slice(3)))) return false
+    if (status.split('\0').some(entry => entry.length > 3 && mattersToRun(entry.slice(3)))) return false
     if ((await git(folder, ['branch', '--remotes', '--contains', 'HEAD', '--format=%(refname:short)']))?.trim()) return true
     // A checkout that fetches one branch only has no record of the others: the host itself says it
     const there = thread.branch ? await git(folder, ['ls-remote', 'origin', `refs/heads/${thread.branch}`]) : null
@@ -526,6 +541,67 @@ export class RunStepsKeeper {
       return `Recorded: ${step} is ${verdict.state === 'done' ? 'done' : 'not done, and your words say why'}. ${NEXT[next ?? ''] ?? 'Go on, and end with your report.'}`
     })
     return { message: answer ?? 'The step was not recorded: the app could not look at the checkout. Go on with your work, and report it again later.' }
+  }
+
+  // ─── Trying it out (CWK-4) ────────────────────────────────────────────────
+
+  /**
+   * The change is about to be tried out. The steps before it end as they stand when the app begins it (`app`: the thread has reported);
+   * the thread's agent has to have reported them first. Answers why it cannot begin, for that agent.
+   */
+  async tryBegins(threadId: string, by: 'agent' | 'app'): Promise<string | undefined> {
+    const answer = await this.queue(threadId, async () => {
+      const thread = this.host.thread(threadId)
+      if (!thread?.runSteps || !runStepOf(thread.runSteps, 'try')) return { refused: 'Nothing is tried out in this run. Go on with the next step.' }
+      const open = REPORTED_RUN_STEPS.find(step => ['waits', 'running'].includes(runStepOf(thread.runSteps!, step)?.state ?? ''))
+      if (open && by === 'agent') return { refused: `Not started: ${open === 'tests' ? 'run the tests first, then report the step "tests"' : `report the step "${open}" first`} (report_step). Then call try_it_out again.` }
+      const facts = open ? await this.facts(thread) : undefined
+      const at = this.host.now().toISOString()
+      this.host.change(threadId, record => {
+        for (const step of REPORTED_RUN_STEPS) {
+          const row = runStepOf(record, step)
+          if (facts && (row?.state === 'waits' || row?.state === 'running')) endRunStep(record, step, judgeRunStep(step, facts), at)
+        }
+        beginRunStep(record, 'try', at)
+        return true
+      })
+      return {}
+    })
+    return answer ? answer.refused : 'Not started: the app could not look at the checkout. Go on with your work, and call try_it_out again later.'
+  }
+
+  /**
+   * It was tried out: what came of it is kept, and the step ends, or waits again while the building agent repairs what does not hold. `before`:
+   * the checkout before the application ran; the tests that ran on it still count when the application itself wrote files. Answers
+   * how often it can still be tried in this round.
+   */
+  async tried(threadId: string, tried: { tryOut: TryOut; summary: string; before?: string }): Promise<number> {
+    const left = await this.queue(threadId, async () => {
+      const { tryOut } = tried
+      const verdict = judgeTryOut(tryOut, false)
+      const at = this.host.now().toISOString()
+      let more = 0
+      this.host.change(threadId, record => {
+        record.tryOut = tryOut
+        record.tries = (record.tries ?? 0) + 1
+        if (tried.before && tryOut.tree && record.tests?.tree === tried.before) record.tests.tree = tryOut.tree
+        const wrong = verdict.state === 'failed'
+        if (wrong) record.sentBack = (record.sentBack ?? 0) + 1
+        more = Math.max(0, Math.min(TRY_OUT_LIMITS.sendBacks + 1 - (record.sentBack ?? 0), TRY_OUT_LIMITS.tries - record.tries))
+        const { held, total } = countTry(tryOut.lines)
+        const summary = cutText(tryOut.state === 'tried' && held === total && tried.summary ? tried.summary : trySummary(tryOut), RUN_STEP_LIMITS.summaryChars)
+        endRunStep(record, 'try', { ...verdict, summary, numbers: tryNumbers(tryOut) }, at)
+        const next = record.steps.slice(record.steps.findIndex(row => row.step === 'try') + 1).find(row => row.state === 'waits')
+        if (wrong && more > 0) {
+          // It is repaired, tested and tried again; what was found stays to be read meanwhile
+          for (const again of ['tests', 'try'] as const) waitAgain(record, again)
+          beginRunStep(record, 'build', at)
+        } else if (next && !runStepAtWork(record)) beginRunStep(record, next.step, at)
+        return true
+      })
+      return more
+    })
+    return left ?? 0
   }
 
   /**
@@ -585,10 +661,10 @@ export class RunStepsKeeper {
   }
 
   /**
-   * A change that somebody asked for begins `round`. The same round again changes nothing (a retry after a lost answer). `takeBack`
-   * undoes it when the words did not reach the chat.
+   * A change that somebody asked for (`askedFor`, their words) begins `round`. The same round again changes nothing (a retry after a lost
+   * answer). `takeBack` undoes it when the words did not reach the chat.
    */
-  async begin(threadId: string, round: number): Promise<{ began: boolean; takeBack(): void }> {
+  async begin(threadId: string, round: number, askedFor = ''): Promise<{ began: boolean; takeBack(): void }> {
     let before: ThreadRunSteps | undefined
     let began = false
     await this.queue(threadId, async () => {
@@ -598,9 +674,10 @@ export class RunStepsKeeper {
       const place = this.host.checkout(thread)
       const fromTree = place ? await this.host.stateTree(place.folder, `round-${threadId}`).catch(() => undefined) : undefined
       const at = this.host.now().toISOString()
+      const words = cutText(redactSecretsInText(askedFor.trim()), RUN_STEP_LIMITS.changeChars)
       this.host.change(threadId, record => {
         before = structuredClone(record)
-        const next = beginRunRound({ round, at, opensPullRequest: !thread.noPullRequest, spentUsd: record.spentUsd, ...(fromTree ? { fromTree } : {}) })
+        const next = beginRunRound({ round, at, opensPullRequest: !thread.noPullRequest, spentUsd: record.spentUsd, before: record, ...(fromTree ? { fromTree } : {}), ...(words ? { askedFor: words } : {}) })
         for (const key of Object.keys(record)) delete (record as Record<string, unknown>)[key]
         Object.assign(record, next)
         began = true
@@ -627,5 +704,6 @@ export class RunStepsKeeper {
 const NEXT: Readonly<Record<string, string>> = {
   build: 'Now build it, then report the step "build".',
   tests: 'Now run the tests, all that your change can break, then report the step "tests".',
+  try: 'Now call try_it_out: another agent tries your change out in the running application, and answers what does not hold.',
   pull_request: 'Now commit what is left, push and open the pull request as your landing rules say, then end with your report.',
 }

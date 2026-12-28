@@ -44,23 +44,29 @@ export const NEW_ITEMS_PAGE = 20
 /** From this width of the page on, the list and the theme stand beside each other. */
 export const BESIDE_FROM = 880
 
+const WEEK_MS = 7 * 86_400_000
+
 /**
- * The themes that may need a decision, those that most people wrote about this week first. An archived theme is no question any
- * more, and one that is live only becomes one when people write again. "Not now" waits at the end until its day.
+ * The themes that may need a decision, those that most people wrote about this week first; an alarm from production that came
+ * this week counts like one person here (BTN-4). An archived theme is no question any more, and one that is live only
+ * becomes one when somebody writes again. "Not now" waits at the end until its day.
  */
-export function growingThemes(themes: readonly Theme[]): Theme[] {
+export function growingThemes(themes: readonly Theme[], now: number): Theme[] {
   const waits = (theme: Theme) => (theme.answered?.answer === 'not_now' ? 1 : 0)
+  const grows = (theme: Theme) => theme.peopleThisWeek + (theme.alarms && now - Date.parse(theme.alarms.lastAt) < WEEK_MS ? 1 : 0)
   return themes
-    .filter((theme) => theme.status !== 'archived' && (theme.status !== 'shipped' || theme.peopleThisWeek > 0))
-    .sort((a, b) => waits(a) - waits(b) || b.peopleThisWeek - a.peopleThisWeek || b.people - a.people || b.number - a.number)
+    .filter((theme) => theme.status !== 'archived' && (theme.status !== 'shipped' || grows(theme) > 0))
+    .sort((a, b) => waits(a) - waits(b) || grows(b) - grows(a) || b.people - a.people || b.number - a.number)
 }
 
-/** "14 people, 6 this week"; without the week when nobody wrote in it. */
-export function peopleWords(theme: Pick<Theme, 'people' | 'peopleThisWeek'>, t: T): string {
-  const { people, peopleThisWeek } = theme
-  if (people === 0) return t('specs.feedback.desk.people.none')
+/** "14 people, 6 this week"; without the week when nobody wrote in it, and with the alarms that came from production. */
+export function peopleWords(theme: Pick<Theme, 'people' | 'peopleThisWeek' | 'alarms'>, t: T): string {
+  const { people, peopleThisWeek, alarms: came } = theme
+  const alarms = came && t('specs.feedback.desk.people.alarms', { count: came.times, n: formatNumber(came.times) })
+  if (people === 0) return alarms ?? t('specs.feedback.desk.people.none')
   const all = t('specs.feedback.desk.people.all', { count: people, n: formatNumber(people) })
-  return peopleThisWeek > 0 ? t('specs.feedback.desk.people.withWeek', { all, n: formatNumber(peopleThisWeek) }) : all
+  const wrote = peopleThisWeek > 0 ? t('specs.feedback.desk.people.withWeek', { all, n: formatNumber(peopleThisWeek) }) : all
+  return alarms ? t('specs.feedback.desk.people.withAlarms', { people: wrote, alarms }) : wrote
 }
 
 export type ChipTone = 'good' | 'wait' | 'neutral' | 'accent'

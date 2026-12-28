@@ -11,5 +11,18 @@
       "feedback-1.0.0.js": "sha384-QTsgKoeNGpk5XhxXinQHND0SlYc7/yhBIVI0qUVv5nniswvhVPG86Xyc7rSMJUyC"
     },
     "source": "5bc57fec32aee727c6463b8ddb72daf050e52ed38125ecbd3f6224066094834f"
+  },
+  {
+    "version": "1.0.1",
+    "files": {
+      "window-1.0.1.js": "sha384-zV4yIUlaORsru8Ynxx8pFa2EqsptSEf06s8CkS8e05hBQf643cYSvd00K29r4gJ/",
+      "words-de-1.0.1.js": "sha384-ihdhA8mK+F4QpNtvlbR2S1IwilQP0Rap/iRxUOoT3tfjwX4R6ZjmuLoyqaaB9npX",
+      "words-es-1.0.1.js": "sha384-Qt8tbPIhSsNGXYH9Tjs00g7K2C398meVYaYRHK8OBh0jSMHusT9WRiFTvqVx7mcY",
+      "words-fr-1.0.1.js": "sha384-iOwk1SS4pUnp9bqGvRy1txPvhqDSGmgbr7MyydMMNf5Bq9f5LL9fPUysJmxUsf4f",
+      "words-hi-1.0.1.js": "sha384-iVPQCL/YZw8XFr7AuvZ6Qyz3DM1KdpfuiV8GmFjHt+lxQTHg+eBzvSUNmSuexvAK",
+      "words-ar-1.0.1.js": "sha384-7AZg/Hn7g6VQVNYg00Cq7zQx2IukbkBuumMj+pnjrahFAJ6LCvuLSU9mPR1UXYWa",
+      "feedback-1.0.1.js": "sha384-09VYKIYhTE6gA/dHUIEQNvCVlBiU+P9RIbaSNMiHrAFfrc1UmXvSgfok+yhf597h"
+    },
+    "source": "c84db3670105b6d67df5051eb46405f08a72577c0f2ce3aaf8a4a5ac3051ad19"
   }
 ]

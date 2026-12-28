@@ -84,7 +84,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     routes: [
       'specs.projects', 'specs.specs', 'specs.connections', 'specs.designMap', 'specs.contents', 'specs.document', 'specs.documentFiles', 'specs.documentMarks', 'specs.activity', 'specs.workflows', 'specs.collab', 'specs.events',
       'specs.suggestions', 'specs.projectDocs', 'specs.designDocs', 'specs.designCategories', 'specs.templates', 'specs.orgTemplates', 'specs.writingStandard',
-      'specs.contracts', 'specs.terms', 'specs.orgTerms', 'specs.comments', 'specs.offers', 'specs.versions', 'specs.attachments', 'specs.wordTemplate', 'specs.returnedFiles',
+      'specs.contracts', 'specs.terms', 'specs.orgTerms', 'specs.comments', 'specs.offers', 'specs.reviewWalk', 'specs.versions', 'specs.attachments', 'specs.wordTemplate', 'specs.returnedFiles',
       'specs.checks', 'specs.traceability', 'specs.standards', 'activity',
     ],
     channels: ['specs'],
@@ -132,7 +132,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     ],
     routes: [
       'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.systems', 'specs.feedback',
-      'specs.feedbackLinks', 'specs.feedbackSenders', 'specs.themes', 'specs.themeQuotes', 'specs.themeProposals', 'specs.themeCases', 'specs.themeVerdicts', 'specs.themeAnswers', 'specs.oldSpecs', 'specs.pastVersions', 'specs.topics', 'specs.ownTopics',
+      'specs.feedbackLinks', 'specs.feedbackSenders', 'specs.feedbackAlarms', 'specs.themes', 'specs.themeQuotes', 'specs.themeProposals', 'specs.themeCases', 'specs.themeVerdicts', 'specs.themeAnswers', 'specs.oldSpecs', 'specs.pastVersions', 'specs.topics', 'specs.ownTopics',
     ],
     channels: [],
   },
@@ -193,7 +193,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'tests-and-operation',
     title: 'Test cases, test runs and bugs; plans, limits, operation of the cloud',
     pages: [
-      'specs/tests', 'specs/test-accounts-file', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
+      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
       'cloud/observability', 'cloud/slo', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
       'cloud/infrastructure', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack',
     ],

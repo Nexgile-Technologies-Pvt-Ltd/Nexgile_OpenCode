@@ -68,7 +68,9 @@ Routes take a session cookie (`auth: 'session'`), or a session cookie or `Author
   `csrf_invalid`).
 - **No credential:** the two routes of a feedback sender (`POST /api/v1/feedback/:key` and its files,
   [feedback.md](../specs/feedback.md#from-your-own-application)) are for pages of other sites. They read no cookie and no token,
-  and answer CORS only to the addresses their sender allows, whatever `CORS_ALLOWED_ORIGINS` says.
+  and answer CORS only to the addresses their sender allows, whatever `CORS_ALLOWED_ORIGINS` says. The address for alarms (`POST
+  /api/v1/feedback/alarms/:secret`, [feedback.md](../specs/feedback.md#alarms-from-production)) is for monitoring tools: the secret in it
+  is all it reads, and it answers no other site.
 
 A bad token answers 401 with `WWW-Authenticate: Bearer error="invalid_token"`, the same body whatever the reason. A
 missing scope answers 403 with `WWW-Authenticate: Bearer error="insufficient_scope"` and `details.requiredScopes`.
@@ -140,7 +142,11 @@ Without `expected` the new settings always replace the old ones. A `PATCH` compa
 route that takes API tokens. It is generated from `ROUTES` (`apps/platform-api/src/http/openapi.ts`):
 - request schemas are `z.toJSONSchema(…, { io: 'input' })` and responses `io: 'output'`;
 - security is the `bearerAuth` scheme, with each route's scopes in `x-required-scopes`;
-- the error body is the `Error` component.
+- the error body is the `Error` component;
+- each route of Studio has a sentence that says what it does, and an example of its body and its answer, made from its schemas (`examples.ts` beside it)
+  or written by hand (`apps/platform-api/src/studio/programs/words.ts`). A test reads each example with the schemas of its route.
+
+`GET /api/v1/openapi.json?area=studio` is the same document with the routes of Studio alone: [Studio for programs](../agents/studio-for-programs.md).
 
 `apps/platform-api/test/__snapshots__/openapi.json` holds it, so every contract change shows in a pull request's
 diff. Regenerate it with:

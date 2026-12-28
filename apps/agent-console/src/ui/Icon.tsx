@@ -5,6 +5,7 @@ const PATHS = {
   picture: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7.4 10a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M4 19l6-6 4 4 3-3 4 4',
   warning: 'M12 3 2 20h20zM12 10v4M12 17v.5',
   cross: 'M6 6l12 12M18 6 6 18',
+  handle: 'M9 5.5v.01M15 5.5v.01M9 12v.01M15 12v.01M9 18.5v.01M15 18.5v.01',
 } as const
 
 export function Icon({ name, className = '' }: { name: keyof typeof PATHS; className?: string }) {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ROUTES, STUDIO_MAP_LIMITS, STUDIO_PACKAGE_WORK, type AnyRouteDef } from '@nexgile/platform-client'
+import { ROUTES, STUDIO_MAP_LIMITS, STUDIO_PACKAGE_WORK, STUDIO_PIPELINE_LIMITS, type AnyRouteDef } from '@nexgile/platform-client'
 import type { HandlerDef } from '../../../http/bind-routes.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { createPackagePlaces, needPlace, READS_PACKAGES, WAIT_MS, withPlaces, type PackagePlaces, type PlaceOf } from '../places.ts'
@@ -120,8 +120,11 @@ describe('places for requests that read whole packages', () => {
 
   test('the browser waits for the longest wait and the longest work of each of these routes, and gives up after 15 seconds on every other one (#1673)', () => {
     const studio = Object.entries(ROUTES as Record<string, AnyRouteDef>).filter(([id]) => id.startsWith('studio.'))
-    // these read no package and wait for a server outside (CNX-12) or for the program that reads a file (FIL-1), so they take no place and have limits of their own
-    const waitsOutside = { 'studio.map.serviceFile': STUDIO_MAP_LIMITS.serviceFileSeconds + 5, 'studio.tryFiles.text': 100 }
+    // these read no package and wait for a server outside (CNX-12), for the program that reads a file (FIL-1), or for tests and people when somebody asks for that (OPN-1), so they take no place and have limits of their own
+    const waitsOutside = {
+      'studio.map.serviceFile': STUDIO_MAP_LIMITS.serviceFileSeconds + 5, 'studio.tryFiles.text': 100,
+      'studio.pipeline.tests': STUDIO_PIPELINE_LIMITS.waitSeconds + 10, 'studio.pipeline.release': STUDIO_PIPELINE_LIMITS.waitSeconds + 10,
+    }
     expect(studio.filter(([, route]) => route.answerSeconds !== undefined).map(([id]) => id).sort()).toEqual([...READS_PACKAGES, ...Object.keys(waitsOutside)].sort())
     for (const [id, seconds] of Object.entries(waitsOutside)) expect([id, (ROUTES as Record<string, AnyRouteDef>)[id]?.answerSeconds]).toEqual([id, seconds])
     for (const id of READS_PACKAGES) expect([id, (ROUTES as Record<string, AnyRouteDef>)[id]?.answerSeconds]).toEqual([id, STUDIO_PACKAGE_WORK.answerSeconds])

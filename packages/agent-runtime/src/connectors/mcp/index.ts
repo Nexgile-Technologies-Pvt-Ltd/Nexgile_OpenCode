@@ -3,5 +3,6 @@ export type { McpConnection, McpConnector, McpConnectorOptions, McpLook, McpOffe
 export type { ServerAbout } from './client.ts'
 export type { SeenPrompt } from './texts.ts'
 export * from './sign-in/index.ts'
-export { McpSettingsSchema, mcpSettingsProblem, NEWER, OLDER } from './settings.ts'
-export type { McpSettings } from './settings.ts'
+export { McpSettingsSchema, mcpSettingsProblem, NEWER, notAllowed, OLDER } from './settings.ts'
+export type { McpAllow, McpSettings } from './settings.ts'
+export { signInAddresses } from '../settings.ts'

@@ -25,6 +25,7 @@ const CODES: Record<string, AnswerProblem['code']> = {
   model_gone: 'model_not_ready',
   not_set_up: 'model_not_ready',
   price_unknown: 'model_not_ready',
+  not_for_agent: 'model_not_ready',
   bad_request: 'model_not_ready',
   filtered: 'model_refused',
   too_many_calls: 'too_much',

@@ -20,7 +20,7 @@ export interface ChangeWords {
   after: string | null
 }
 
-const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', links: 'link', manifest: 'manifest', models: 'model', objects: 'object', policies: 'policy', reads: 'read', rules: 'rule', skills: 'skill', tests: 'test', workflows: 'workflow' }
+const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', links: 'link', manifest: 'manifest', models: 'model', numbers: 'number', objects: 'object', policies: 'policy', reads: 'read', rules: 'rule', skills: 'skill', tests: 'test', workflows: 'workflow' }
 /** A thing inside a file, by the key under which its name stands. The rest are fields of something. */
 const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', row: 'row', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement' }
 
@@ -90,7 +90,7 @@ function standing(texts: Texts, value: Record<string, unknown>): string {
 
 /** Why the Runtime said no to something with a release, in words of the Console: `reason` of the answer (docs/agents/releases.md). */
 const REFUSALS = new Set([
-  'another_is_active', 'bad_signature', 'digest_differs', 'format_too_new', 'in_use', 'key_expired', 'key_revoked', 'missing_connections', 'missing_features', 'missing_models', 'not_a_release', 'package_invalid', 'release_revoked', 'release_unusable', 'taken_back', 'test_report_missing',
+  'another_is_active', 'bad_signature', 'digest_differs', 'format_too_new', 'in_use', 'key_expired', 'key_revoked', 'missing_connections', 'missing_features', 'missing_labels', 'missing_models', 'not_a_release', 'package_invalid', 'release_revoked', 'release_unusable', 'taken_back', 'test_report_missing',
   'tests_not_passed', 'unknown_key', 'version_taken',
 ])
 export const refusalText = ({ t }: Texts, reason: string | null): string | null => (reason !== null && REFUSALS.has(reason) ? t(`agents.release.refused.${reason}` as TextKey) : null)

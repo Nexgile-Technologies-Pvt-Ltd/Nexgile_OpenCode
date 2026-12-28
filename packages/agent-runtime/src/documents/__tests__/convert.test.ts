@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { zipSync } from 'fflate'
 import type { Converted, FileText } from '@nexgile/agent-spec/documents'
 import { convert, formOf, type Form } from '../convert.ts'
-import { cut, partsOf } from '@nexgile/agent-spec/documents'
+import { cut, noteOfScans, partsOf } from '@nexgile/agent-spec/documents'
 import { docxFile, heading, lockedDocx, oldWord, paragraph, pdfFile, run, table } from '../../testing/made-up-documents.ts'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -117,10 +117,10 @@ describe('PDF', () => {
   })
 
   test('a page that is only a picture is told, also when it has a stamp', async () => {
-    const { notes, blocks } = await textOf('pdf', pdfFile([{ lines: ['Written text'] }, { isScan: true }, { isScan: true, lines: ['Received 4 May'] }]))
-    expect(notes).toEqual(['The pages 2, 3 of 3 are pictures without a text. What stands there is not known.'])
+    const { scans, notes, blocks } = await textOf('pdf', pdfFile([{ lines: ['Written text'] }, { isScan: true }, { isScan: true, lines: ['Received 4 May'] }]))
+    expect([scans, notes]).toEqual([{ pages: [2, 3], of: 3 }, []])
+    expect([noteOfScans(scans!), noteOfScans({ pages: [4], of: 9 })]).toEqual(['The pages 2, 3 of 3 are pictures without a text. What stands there is not known.', 'Page 4 of 9 is a picture without a text. What stands there is not known.'])
     expect(blocks.map(({ text }) => text)).toEqual(['Written text', 'Received 4 May'])
-    expect((await textOf('pdf', pdfFile([{ lines: ['Written text'] }, { isScan: true }]))).notes).toEqual(['Page 2 of 2 is a picture without a text. What stands there is not known.'])
   })
 
   test('a scan with a text of its own, as a good scanner makes it, is a text', async () => {
@@ -140,7 +140,7 @@ describe('PDF', () => {
     ['one that is no PDF', () => bytes('no PDF at all'), 'damaged'],
     ['nothing at all', () => new Uint8Array(), 'damaged'],
   ])('%s is told as what it is', async (_, file, why) => {
-    expect(await read('pdf', file())).toEqual({ kind: 'unreadable', why: why as never })
+    expect(await read('pdf', file())).toEqual({ kind: 'unreadable', why: why as never, ...(why === 'scan' && { scans: { pages: [1, 2], of: 2 } }) })
   })
 })
 

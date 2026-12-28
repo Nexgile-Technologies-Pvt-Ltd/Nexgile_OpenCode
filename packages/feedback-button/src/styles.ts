@@ -12,6 +12,7 @@ dialog::backdrop{background:none}dialog *{box-sizing:border-box}
 .row{display:flex;align-items:center;gap:8px}.row>.grow{flex:1;min-width:0}
 h2{margin:0;font-size:17px;line-height:1.3;font-weight:650}h2:focus{outline:none}
 p{margin:0}.quiet{color:var(--m);font-size:13px}.quiet svg{vertical-align:-2px}.bad{color:var(--w);font-size:14px}p:empty{display:none}
+.mail{flex-wrap:wrap;justify-content:flex-end}.mail>.grow{flex:1 1 auto;display:grid}.mail .grow>*{grid-area:1/1}.mail span{height:0;overflow:hidden;white-space:nowrap;padding:0 14px}
 textarea,input{width:100%;margin:0;padding:9px 11px;border:1px solid var(--b);border-radius:8px;background:var(--s);color:inherit;font:inherit}
 textarea{display:block;min-height:84px;resize:vertical}::placeholder{color:var(--m);opacity:1}
 [aria-invalid=true]{border-color:var(--w)}
@@ -25,6 +26,6 @@ ul{list-style:none;margin:0;padding:0}li{display:flex;gap:8px;align-items:flex-s
 pre{margin:0;padding:10px;max-height:220px;overflow:auto;border-radius:8px;background:var(--k);font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;direction:ltr;text-align:left}
 .paper{position:relative;align-self:center;max-width:100%;line-height:0;direction:ltr}.paper canvas{max-height:min(60vh,560px);touch-action:none;cursor:crosshair}
 .mark{position:absolute;border:2px dashed #fff;background:rgba(51,64,62,.7);pointer-events:none}.point{position:absolute;width:15px;height:15px;margin:-8px 0 0 -8px;border:2px solid #fff;outline:2px solid #17211f;border-radius:50%;pointer-events:none}
-@media(max-width:480px),(pointer:coarse){button:not(.link),.go{min-height:44px}.plain{min-width:44px}textarea,input{min-height:44px;font-size:16px}.link{padding:12px 0;margin:-12px 0}}
+@media(max-width:480px),(pointer:coarse){button:not(.link),.go{min-height:44px}.plain{min-width:44px}textarea,input,.mail span{font-size:16px}textarea,input{min-height:44px}.link{padding:12px 0;margin:-12px 0}}
 @media(max-width:480px){dialog::backdrop{background:rgba(0,0,0,.35)}.panel,.left .panel,.right .panel{inset:auto 0 0;width:100%;max-height:calc(100% - 24px);border-radius:16px 16px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}}
 @media(forced-colors:active){.mark{border-color:Highlight}}`

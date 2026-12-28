@@ -180,6 +180,18 @@ export interface ToolConnector {
   isSameRecord?(read: Pick<ToolCall, 'operation' | 'input'>, write: Pick<ToolCall, 'operation' | 'input'>): boolean
 
   /**
+   * Why an administrator of the area does not let this operation be used, for a connection that says what of a system is open: words for a person,
+   * or null. The gateway asks before it asks anybody for an approval; a call of it is refused as well. A connector without this method has no such list.
+   *
+   * It only compares and asks no system.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  notAllowed?(operation: ToolCall['operation']): string | null
+
+  /**
    * Looks for what a write has done, by the number of the attempt (`attemptId`) that the connector left beside the record. It gets the same
    * call as `write`. Null: such a write leaves no number, so only the check of the package can tell. The same holds for a connector without
    * this method. It must not change anything in the system.

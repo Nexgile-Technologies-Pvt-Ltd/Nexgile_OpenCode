@@ -34,8 +34,9 @@ Open **Problems**. Each line says what is wrong and leads to the place.
 | Runs that hang, or that failed | Open the run. The system's own words stand beside the step. Repair the cause, then press **Try the step again**. What was done stays done |
 | Many runs that failed | A system was away. When it is back, press **Let many of them go on at once**. They stand there by their cause: take out what somebody has done by hand in the meantime, and let the others go on with one reason |
 | Results that nobody knows | See below |
-| A model that has not answered for a while | Ask its vendor. The cases that need it wait, and go on by themselves when it answers again |
+| A model that has not answered for a while | Ask its vendor. When another model does its work, the entry says so. Else the cases that need it wait, and go on by themselves when it answers again |
 | A model that is not set up, is gone, has no price, or whose key is refused | Tell the administrator. The cases that need it wait, and go on by themselves when it is repaired |
+| A model in a list has no good test, or lacks a label that an agent asks for | Tell the administrator. The page **Models** says which one, and what is missing |
 | The settings do not have what a release needs | The same: a connection or a model is missing in the settings, and the cases wait there |
 | Changed sources, changed tools | The owner of the entry looks at it, not you. Until then the agent does without it |
 | A release was taken back | Nothing new starts with it. Install another one, or step back |

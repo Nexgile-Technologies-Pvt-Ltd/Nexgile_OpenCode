@@ -2,7 +2,7 @@
 import { actionOf, appOf, NO_APPS, type AppActionFacts, type AppCatalogue } from '../apps/index.ts'
 import { PACKAGE_PARTS, filePath, isAppCall, partOfPath, toolOf, walkSteps, type Action, type Agent, type AgentPackage, type Connection, type PartName, type Read, type Rule, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 
-type Named = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | 'documents' | 'facts' | 'policies' | 'tests' | 'judges'
+type Named = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'numbers' | 'skills' | 'documents' | 'facts' | 'policies' | 'tests' | 'judges'
 
 export interface PlacedStep {
   step: Step

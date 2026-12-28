@@ -51,7 +51,7 @@ import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
-import { workItemStepsNotifier, workItemThreadNotifier } from './work-item-events.ts'
+import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
 import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { GitHubAccessHandle } from './github/access.ts'
@@ -1255,6 +1255,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
           eventsFlusher?.kick()
         },
       }),
+      // CWK-4: and how its change was tried out
+      workItemThreadTried: workItemTriedNotifier({
+        emit: (events) => {
+          enqueueRunnerEvents(events)
+          eventsFlusher?.kick()
+        },
+      }),
     })
     setSearchPlatform(platform)
     setImageProcessor(platform.imageProcessor)
@@ -1329,7 +1336,9 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       apps: {
         answers: port => portRouter.answers(port),
         isPortFree: async port => !(await portRouter.listening(port)),
+        open: (port, owner) => portRouter.connect(port, { onlyOwner: owner }),
       },
+      triesOut: true,
     },
   }),
   // RUN-14: the Browser panel and the live view on the same browser host the sessions use

@@ -5,7 +5,7 @@
 import { checkData } from '../schema/data-check.ts'
 import type { DataSchema } from '../schema/data.ts'
 import type { Rule } from '../schema/rules.ts'
-import { checkExpression, checkValue, decide, evaluate, evaluateValue, typeOfData, whyNotInto, whyTooLarge, writeInto } from '../expr/index.ts'
+import { checkExpression, checkValue, decide, evaluate, evaluateValue, typeOfData, whyNotInto, whyNotOpened, whyTooLarge, writeInto } from '../expr/index.ts'
 import type { CheckedExpression, CheckedValue, DecisionTable, ExprProblem, ExprTypes, ExprValues, Json } from '../expr/index.ts'
 import { checkCell } from './cells.ts'
 
@@ -51,6 +51,8 @@ export function checkRule(rule: Pick<Rule, 'id' | 'input' | 'output' | 'expressi
     for (const [name, text] of Object.entries(rule.expressions)) {
       const check = checkExpression(text, types)
       add(errors, check.errors, ['expressions', name])
+      const opened = check.expression && check.type?.kind !== 'boolean' ? whyNotOpened(check.expression.expr) : null
+      if (opened) add(errors, [opened], ['expressions', name])
       add(warnings, check.warnings, ['expressions', name])
       const field = Object.hasOwn(rule.output.properties, name) ? rule.output.properties[name] : undefined
       const why = field && check.expression ? whyNotInto(check.expression.type, field) : null
@@ -91,10 +93,10 @@ export type RuleResult =
   | { ok: false; code: 'input' | 'output' | 'expression' | 'value_too_large' | 'no_row' | 'several_rows' | 'needs_person'; message: string; rows?: string[] }
 
 /** What the rule decides for this input. It never throws. */
-export function evaluateRule({ rule, way }: CheckedRule, input: Json, run: NonNullable<ExprValues['run']>): RuleResult {
+export function evaluateRule({ rule, way }: CheckedRule, input: Json, run: NonNullable<ExprValues['run']>, hides?: ExprValues['hides']): RuleResult {
   const [wrong] = checkData(rule.input, input)
   if (wrong) return { ok: false, code: 'input', message: `The input does not fit the rule "${rule.id}"${wrong.path.length > 0 ? `, at "${wrong.path.join('.')}"` : ''}. ${wrong.message}` }
-  const values: ExprValues = { input, run }
+  const values: ExprValues = { input, run, ...(hides && { hides }) }
   let gives: Json
   let row: string | undefined
   if (way.by === 'person') return { ok: false, code: 'needs_person', message: `This rule is decided by a person: ${way.role}.` }

@@ -27,7 +27,10 @@ function given(value: Value | undefined, tools: Tools): string {
   return is
 }
 
-const ofText = (name: string, help: string, run: (is: string, tools: Tools) => string): ExprFunction => ({
+const always = () => true
+
+const ofText = (name: string, help: string, how: Pick<ExprFunction, 'rewrites' | 'opens'>, run: (is: string, tools: Tools) => string): ExprFunction => ({
+  ...how,
   usage: `${name}(text)`,
   help,
   min: 1,
@@ -104,15 +107,24 @@ function cellValue(cell: string, { type }: Column, language: string | null): Jso
   }
 }
 
+/** A program for tables would read a text that begins like this as a formula, and do what it says. */
+const FORMULA = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/
+
 function writeCell(json: unknown, type: ExprType, language: string | null, tools: Tools): string {
   if (isMissing(json)) return ''
   if (typeof json === 'boolean' && type.kind === 'boolean') return String(json)
   if (type.kind === 'whole' || type.kind === 'decimal' || type.kind === 'money') {
     const number = parseExact(String(json))
     if (!number) return tools.fail('wrong_value', 'A cell of the table is no number.')
-    return language === null ? String(json) : inLanguage(String(json), language)
+    const [plain, written] = [String(json), language === null ? String(json) : inLanguage(String(json), language)]
+    if (written !== plain) tools.rewritten(plain)
+    return written
   }
-  return typeof json === 'string' ? json : tools.fail('wrong_value', 'A cell of the table is no simple value.')
+  if (typeof json !== 'string') return tools.fail('wrong_value', 'A cell of the table is no simple value.')
+  // a cell writes each quotation mark twice
+  if (json.includes('"')) tools.rewritten(json)
+  // a table with numbers in a language is for people, who open it. One for a program has each text as it is
+  return language !== null && FORMULA.test(json) ? `'${json}` : json
 }
 
 const rowOf = (columns: readonly Column[]): ExprType => ({ kind: 'object', fields: Object.fromEntries(columns.map(({ field, type, mayBeEmpty }): [string, ExprField] => [field, { type, ...(mayBeEmpty && { optional: true }) }])) })
@@ -122,6 +134,8 @@ const isCell = ({ kind }: ExprType): boolean => kind !== 'list' && kind !== 'obj
 export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
   hash: {
     usage: 'hash(text) or hash(text, "name of a key") or hash(text, "name of a key", "base64")',
+    // whoever tries all phone numbers finds the one that has this hash, unless there is a key in it
+    rewrites: (args) => args.length < 2,
     help: 'The SHA-256 of the text as 64 hexadecimal digits: the same for the same text, and nobody can read the text out of it. With a name, the HMAC with this hash key of the area, for a signature. Only a step "data" can use a key.',
     min: 1,
     max: 3,
@@ -129,7 +143,7 @@ export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
       wantText(value, complain)
       const is = quoted(name)
       if (name && is === null) complain('wrong_arguments', 'The name of the key stands in quotes. It cannot come from a value.', name)
-      else if (is !== null && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(is)) complain('wrong_arguments', 'This is no name of a key. It stands in the settings of the area under "hash_keys", and has small letters, digits and "-".', name)
+      else if (is !== null && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(is)) complain('wrong_arguments', 'This is no name of a key. It stands in the settings of the area under "hashKeys", and has small letters, digits and "-".', name)
       if (form && !['hex', 'base64'].includes(quoted(form) ?? '')) complain('wrong_arguments', 'The bytes are written as "hex" or as "base64".', form)
       return TEXT
     },
@@ -139,13 +153,13 @@ export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
       return text(textIn(form) === 'base64' ? toBase64(bytes) : hexOf(bytes))
     },
   },
-  base64_encode: ofText('base64_encode', 'The text in base64, as some systems want it: base64_encode("a:b") is "YTpi".', (is) => toBase64(new TextEncoder().encode(is))),
-  base64_decode: ofText('base64_decode', 'The text that stands in base64. Something that is no base64 or no text is an error.', (is, tools) => {
+  base64_encode: ofText('base64_encode', 'The text in base64, as some systems want it: base64_encode("a:b") is "YTpi".', { rewrites: always }, (is) => toBase64(new TextEncoder().encode(is))),
+  base64_decode: ofText('base64_decode', 'The text that stands in base64. Something that is no base64 or no text is an error.', { opens: true }, (is, tools) => {
     const bytes = fromBase64(is.replace(/\s+/g, ''))
     return bytes === null ? tools.fail('wrong_value', 'This is no base64.') : (textOfBytes(bytes) ?? tools.fail('wrong_value', 'What stands in this base64 is no text.'))
   }),
-  url_encode: ofText('url_encode', 'The text as it can stand in an address: url_encode("a b&c") is "a%20b%26c".', (is) => encodeURIComponent(is.toWellFormed()).replace(/[!'()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`)),
-  url_decode: ofText('url_decode', 'The text that stands in a part of an address: url_decode("a%20b") is "a b". A "+" stays one.', (is, tools) => {
+  url_encode: ofText('url_encode', 'The text as it can stand in an address: url_encode("a b&c") is "a%20b%26c".', { rewrites: always }, (is) => encodeURIComponent(is.toWellFormed()).replace(/[!'()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`)),
+  url_decode: ofText('url_decode', 'The text that stands in a part of an address: url_decode("a%20b") is "a b". A "+" stays one.', { opens: true }, (is, tools) => {
     const wrong = /%(?![0-9A-Fa-f]{2})/.exec(is)
     if (wrong) return tools.fail('wrong_value', `At character ${wrong.index + 1} a "%" stands without two digits behind it.`)
     try {
@@ -159,6 +173,7 @@ export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
     help: 'The value that stands in a text of JSON. A number with digits after the point becomes a text such as "12.50", as amounts are. Say its shape with "schema" in a step "data", so that later steps can use its fields. A text that is no JSON is an error with its line.',
     min: 1,
     max: 1,
+    opens: true,
     check: ([arg], complain) => (wantText(arg, complain), { kind: 'unknown' }),
     run: ([value], tools) => {
       const read = readJsonText(given(value, tools))
@@ -208,7 +223,7 @@ export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
   },
   to_csv: {
     usage: 'to_csv(list, "part, price") or to_csv(list, "part = Part number, price", ";", "de")',
-    help: 'The items of a list as a table in CSV, with these fields as columns and a first line with the headings. Behind it the sign between the cells, and the language in which numbers are written. An empty field is an empty cell.',
+    help: 'The items of a list as a table in CSV, with these fields as columns and a first line with the headings. Behind it the sign between the cells, and the language in which numbers are written: with a language the table is for people, and a text that a table program would take for a formula gets an apostrophe in front. An empty field is an empty cell.',
     min: 2,
     max: 4,
     check: ([from, columns, separator, language], complain) => {
@@ -246,6 +261,7 @@ export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
   },
   format_number: {
     usage: 'format_number(number, "de") or format_number(number, "de", 2)',
+    rewrites: always,
     help: 'The number or amount as people write it in this language: format_number(1234.5, "de", 2) is "1.234,50". With digits it is rounded to so many after the point, and without them it keeps its own.',
     min: 2,
     max: 3,
@@ -264,6 +280,7 @@ export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
   },
   parse_number: {
     usage: 'parse_number(text, "de")',
+    rewrites: always,
     help: 'The exact number that people wrote in this language: parse_number("1.234,50", "de") is 1234.50. Everything else is an error, and never another number.',
     min: 2,
     max: 2,

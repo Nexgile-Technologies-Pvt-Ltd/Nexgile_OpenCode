@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_REGISTRY_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -96,11 +96,11 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   },
   opn: {
     about: 'Open for others: interfaces for programs, pipelines and agents of other makers. While it is off, no API token reaches Studio, and none is made with a right for it.',
-    routes: [],
+    routes: Object.keys(STUDIO_PIPELINE_ROUTES),
     tokenRoutes: STUDIO_TOKEN_ROUTE_IDS,
     enforcedIn: 'modules/api-tokens/handlers.ts (a new token with a right for Studio)',
   },
-  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, and notes on the picture.', routes: ['studio.versions.download'] },
+  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, and notes on the picture.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES)] },
   sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
   lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms.', routes: Object.keys(STUDIO_REGISTRY_ROUTES) },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
@@ -1554,7 +1554,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-28',
-    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen'] },
+    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen', 'specs.differences.work', 'specs.differences.takeTest'] },
     enforcedIn: 'also drift/differences/ (what checks write down, the pushes and the notice), per organisation',
   },
   {
@@ -2151,6 +2151,16 @@ export const FLAGS = [
     gates: { routes: ['specs.feedback.send', 'specs.feedback.sendFile'] },
   },
   {
+    key: 'specs.feedback_alarms',
+    description:
+      "Alarms from production as feedback (BTN-4): while off, an alarm that a monitoring tool posts to a project's address answers 403 feature_disabled and nothing is stored, and no repository is read for what was merged before one. Making, changing and removing an address, and the feedback that came before, keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.feedback.alarm'] },
+  },
+  {
     key: 'specs.feedback_agent',
     description:
       "The project agent's feedback changes (FB-3): while off, triage_feedback, update_feedback_theme and merge_feedback_themes are not listed and a call answers feature_disabled, an Ask the agent chat's feedback proposal is not applied (feature_disabled), and the Recommended automation Triage feedback is not listed, added (404) or updated, its runs skipped feature_disabled. The agent is not asked what a theme is (FDB-1: `specs.themeVerdicts.ask` answers feature_disabled unless the dates decide it); what the dates and the links say is still worked out. Reading feedback (get_feedback_item, get_feedback_theme) and people's own triage keep working.",
@@ -2608,10 +2618,9 @@ export const FLAGS = [
     description:
       'The six steps of a cloud run that builds a work item (CWK-2): plan with two agents that only read, build, a second agent checks, tests, tries it out, pull request; and Ask for a change, which gives a run that ended another round. Off: new runs work as before and have no steps, no run shows any, and a change is refused (feature_disabled); runs that work go on.',
     owner: OWNER,
-    killSwitch: false,
-    defaultOn: false,
+    killSwitch: true,
+    defaultOn: true,
     created: '2026-12-28',
-    expires: '2027-06-25',
     gates: { routes: ['specs.cloudRuns.askForChange'] },
     enforcedIn: 'handoff/ (createCloudRun, which makes the steps of a new run, changes.ts, and the answers of the cloud run routes)',
   },

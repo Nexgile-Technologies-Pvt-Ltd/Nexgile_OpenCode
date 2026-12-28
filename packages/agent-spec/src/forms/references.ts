@@ -1,8 +1,10 @@
 /** What a person can choose for a value or an expression at one place: a field of the input, or what a step before gives. */
 import type { PackageFiles } from '../files/read.ts'
 import { Here, withText } from '../hints/here.ts'
+import { columnsAt } from '../hints/names.ts'
 import { around, fits, FUNCTIONS } from '../hints/references.ts'
-import type { ExprType } from '../expr/index.ts'
+import { typeOfData, writeReference, type ExprType } from '../expr/index.ts'
+import { DataSchemaSchema } from '../schema/data.ts'
 import type { StepPath } from '../schema/workflows.ts'
 import { hereIn } from './form.ts'
 
@@ -27,7 +29,10 @@ export interface Reference {
 export function referencesFor(files: PackageFiles, file: string, path: StepPath): Reference[] {
   const now = hereIn(files, file)
   if (!now) return []
-  const found = around(new Here(files, now.part, now.id, withText(now.file, path)), path)
+  const here = new Here(files, now.part, now.id, withText(now.file, path))
+  const rows = columnsAt(here, path)
+  if (rows) return referencesInRows(rows)
+  const found = around(here, path)
   if (!found) return []
   const { into, kinds, references } = found
   const own = `.${String(path.at(-1))}`
@@ -40,6 +45,21 @@ export function referencesFor(files: PackageFiles, file: string, path: StepPath)
     .map((one, index) => ({ one, index }))
     .sort((a, b) => rank(a.one) - rank(b.one) || a.index - b.index)
     .map(({ one }) => one)
+}
+
+/** In a condition over the rows of a table: its columns as they are written there, and the person who asks. */
+function referencesInRows({ columns, hasPerson }: NonNullable<ReturnType<typeof columnsAt>>): Reference[] {
+  const one = (name: string, text: string, type: ExprType): Reference => ({ name, text, type, isOptional: false, fits: true })
+  return [
+    ...columns.map(({ name, shape }) => one(name, writeReference({ root: 'row', path: [name] }), typeOfColumn(shape))),
+    ...(hasPerson ? (['email', 'id'] as const).map((field) => one(`person.${field}`, `\${person.${field}}`, { kind: 'text' })) : []),
+  ]
+}
+/** Of a column that somebody still writes, the type may not be known yet. */
+function typeOfColumn(shape: unknown): ExprType {
+  const { type, format, enum: values } = (shape ?? {}) as { type?: unknown; format?: unknown; enum?: unknown }
+  const known = DataSchemaSchema.safeParse({ type, ...(format !== undefined && { format }), ...(values !== undefined && { enum: values }) })
+  return known.success ? typeOfData(known.data) : { kind: 'unknown' }
 }
 
 export { FUNCTIONS }

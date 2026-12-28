@@ -27,7 +27,7 @@ const problemsOf = (...lines: string[]): string[] => {
   }
   return []
 }
-const kinds = (...lines: string[]) => areaSettingKinds(read(...lines))
+const kinds = (...lines: string[]) => areaSettingKinds(read('features: [mcp]', ...lines))
 
 describe('the settings file', () => {
   test('every setting of an area is either for pages or for the file alone, and none is for both', () => {
@@ -58,7 +58,12 @@ describe('the settings file', () => {
 
 describe('the kinds', () => {
   const samples: Record<keyof typeof SETTINGS_OF_PAGES, Json[]> = {
+    budgets: [{ for: 'area', per: 'day', money: '20.00', atEnd: 'wait' }, { for: 'agent', package: 'help-desk', agent: 'clerk', per: 'month', tokens: 1_000_000, atEnd: 'refuse' }, { for: 'person', per: 'week', runs: 1, atEnd: 'warn' }],
     confirmWithinDays: [1, 365],
+    connections: [
+      { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' } },
+      { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'bearer', pass_on: ['x-acme-tenant'], allow: { tools: ['a'], texts: ['crm://a/{id}'], prompts: [] } }, secret: 'stored', test: true },
+    ],
     content: [{}, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }], topics: [{ name: 'Law', about: 'A question about the law' }] }],
     doorRequestsPerMinute: [1, 100_000],
     models: [{ connection: 'house', model: 'small' }, { connection: 'other', model: 'x', price: undefined }].map((one) => JSON.parse(JSON.stringify(one)) as Json),
@@ -77,7 +82,7 @@ describe('the kinds', () => {
       }
       // and what the settings file says is a value of its kind
       const file = all[name].ofFile('finance') as object
-      for (const one of name === 'models' ? Object.values(file) : [file]) expect(take('finance', write(one), 'main')).toEqual({ ok: true, value: one })
+      for (const one of SETTINGS_OF_PAGES[name] === 'many' ? Object.values(file) : [file]) expect(take('finance', write(one), 'main')).toEqual({ ok: true, value: one })
     }
   })
 

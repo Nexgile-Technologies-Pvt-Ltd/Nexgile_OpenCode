@@ -19,7 +19,7 @@ import { debug } from '../../utils/debug.ts'
 import { guardLargeResult } from '../../utils/large-response.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import { getSessionScopedTools } from '../session-scoped-tools.ts'
-import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession, threadHasRunSteps } from '../session-scoped-tool-callback-registry.ts'
+import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
 import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
@@ -219,6 +219,9 @@ export async function* chatTurn(
         includeThreadReport: isThreadSession(sessionId),
         // CWK-2: its cloud run has steps
         includeRunSteps: threadHasRunSteps(sessionId),
+        // CWK-4: its change can be tried out here; or this is the agent that tries one
+        includeTryItOut: threadTriesOut(sessionId),
+        includeTryOut: sessionTriesOut(sessionId),
         // #346: no one watches a thread: it asks the person with a blocked report, not mid-turn (nor an Ask the agent
         // turn, GRN-2, which asks with the Specs tool ask_questions)
         forThread: isUnwatchedSession(sessionId),

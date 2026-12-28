@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { NetworkProblem, openNetwork, type Network } from '@nexgile/agent-runtime/http'
-import { createModelClient, localSecrets, SecretMissing, tellOperators, type KeyPlace, type SecretSource } from '@nexgile/agent-runtime/models'
+import { askOne, createModelClient, localSecrets, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -47,7 +47,24 @@ async function warnOfMissing(settings: Settings, secrets: SecretSource, log: Log
   }
 }
 
-export async function createModels(base: { settings: Settings; areaSettings: AreaSettingsNow; env: Environment; network: Network; store: Store; stops: Stops; releases: Pick<StoredReleases, 'reserveTested'>; clock: Clock; /** For the signatures that a vendor checks. */ machineClock: Clock; log: Log }): Promise<ModelClient> {
+interface ModelsBase {
+  settings: Settings
+  areaSettings: AreaSettingsNow
+  env: Environment
+  network: Network
+  store: Store
+  stops: Stops
+  releases: Pick<StoredReleases, 'reserveTested'>
+  clock: Clock
+  /** For the signatures that a vendor checks. */
+  machineClock: Clock
+  log: Log
+}
+
+const statesOf = ({ store, log }: Pick<ModelsBase, 'store' | 'log'>): ModelStates =>
+  statesInStore({ store, say: (error) => log.warn('model_states_failed', { error: (error as Error).message, says: 'What is known of models that are away could not be read or written. This copy of the program remembers for itself until it can.' }) })
+
+export async function createModels(base: ModelsBase): Promise<ModelClient> {
   const { settings, areaSettings, env, network, store, stops, releases, clock, machineClock, log } = base
   const secrets = localSecrets(env, settings.folder)
   await warnOfMissing(settings, secrets, log)
@@ -56,8 +73,22 @@ export async function createModels(base: { settings: Settings; areaSettings: Are
     secrets,
     network,
     reserveTested: (question) => releases.reserveTested(question),
+    states: statesOf(base),
     stops,
     tell: tellOperators({ store, clock }),
     clock: machineClock,
+  })
+}
+
+/** The tests of the models of a list: by the program itself, and when an administrator asks for one. */
+export function createModelTests(base: Omit<ModelsBase, 'releases'>): ModelTests {
+  const { settings, areaSettings, env, network, store, stops, clock, machineClock } = base
+  const { connections } = settings.models
+  return new ModelTests({
+    store,
+    clock: machineClock,
+    states: statesOf(base),
+    ask: askOne({ connections, secrets: localSecrets(env, settings.folder), network, stops, tell: tellOperators({ store, clock }), clock: machineClock }),
+    settingsOf: (area) => ({ connections, roles: areaSettings.of(area, 'models') }),
   })
 }

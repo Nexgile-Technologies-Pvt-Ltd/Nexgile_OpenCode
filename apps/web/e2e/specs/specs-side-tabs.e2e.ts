@@ -137,7 +137,8 @@ test.describe('the four tabs beside a document', () => {
       await openShown(page, team, url, ready(page))
       await expect(page.locator('[data-frame-tab]')).toHaveCount(4)
       expect(await page.locator('[data-frame-tab] .frame-tab-words').allTextContents(), kind).toEqual(SIDE_TABS.map((name) => en(`specs.frame.${name}`)))
-      for (const id of panels.get(kind)!) {
+      // the agent's work on a document is there once it has some (below)
+      for (const id of panels.get(kind)!.filter((one) => one !== 'agent')) {
         await openPanel(page, id)
         await expectPanelOpen(page, id)
       }
@@ -145,6 +146,14 @@ test.describe('the four tabs beside a document', () => {
       const unnamed = await page.locator('[data-side-section]').evaluateAll((all) => all.filter((each) => !each.querySelector('h2, h3')).map((each) => (each as HTMLElement).dataset.sideSection))
       expect(unnamed, `sections of ${kind} without a heading`).toEqual([])
     }
+
+    // a note of Knowledge stands in the same frame
+    const { file } = await clientOf(team).call('specs.knowledge.project.createNote', { params: { orgId: team.orgId, projectId }, body: { name: 'Decisions', markdown: '# Decisions\n\nA basket is kept for ninety days.' } })
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/knowledge/${file.id}`, ready(page))
+    await expect(page.locator('[data-frame-tab]')).toHaveCount(4)
+    for (const id of ['comments', 'suggestions', 'history']) await openPanel(page, id)
+    await showTab(page, 'connections')
+    await expect(page.locator('[data-knowledge-about]')).toBeVisible()
   })
 
   test('the tabs say what is new without a reload: comments, suggestions, versions and an answer of the agent', async ({ page, browser, specsTeam, scriptedModel }) => {
@@ -182,7 +191,7 @@ test.describe('the four tabs beside a document', () => {
     // The agent answers while the comments are open
     await showTab(page, 'agent')
     await question(page).fill('How long do we keep a basket?')
-    await question(page).press('Enter')
+    await question(page).press('Control+Enter')
     const chats = () => clientOf(team).call('specs.agentChats.list', { params: { orgId: team.orgId, projectId }, query: {} })
     await expect.poll(async () => (await chats()).items.length, { timeout: 20_000 }).toBe(1)
     await showTab(page, 'comments')
@@ -196,6 +205,33 @@ test.describe('the four tabs beside a document', () => {
     await expect(drawer(page)).toContainText('Ninety days.')
     await showTab(page, 'comments')
     await expect(tab(page, 'agent').locator('.frame-mark')).toHaveCount(0)
+  })
+
+  test('the work of the agent on the document stands over its chats, and one line leads back to it', async ({ page, browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(180_000)
+    const one = await shop(await specsTeam(browser, TEAM))
+    const { team, projectId, spec } = one
+    await shareConnection(team, await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' }))
+    await page.setViewportSize(NARROW)
+    await openShown(page, team, one.url(), ready(page))
+    const last = page.locator('[data-agent-job-last]')
+    await expect(drawer(page)).toBeVisible()
+    await expect(section(page, 'agent').or(last)).toHaveCount(0)
+
+    const { job } = await clientOf(team).call('specs.agentJobs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'draft', target: 'requirements', specId: spec.id } })
+    await clientOf(team).call('specs.agentJobs.cancel', { params: { orgId: team.orgId, jobId: job.id } })
+    await reloadShown(page, team, ready(page))
+    // What it did last is a line; a press shows all that was there before, and the chats stay below it
+    await expect(last).toHaveText(/\w/, { timeout: 30_000 })
+    await expectNoSeriousViolations(page)
+    await last.press('Enter')
+    await expect(section(page, 'agent').locator('[data-agent-facts]')).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('spec-agent-heading')
+    await expect(question(page)).toBeAttached()
+    await expectNoSeriousViolations(page)
+    await page.locator('[data-agent-job-close]').press('Enter')
+    await expect(section(page, 'agent')).toHaveCount(0)
+    await expect(last).toBeFocused()
   })
 
   test('what was typed and not sent stays, whichever tab is opened, and leads back', async ({ page, browser, specsTeam, scriptedModel }) => {
@@ -261,7 +297,6 @@ test.describe('the four tabs beside a document', () => {
     await openShown(page, team, one.url(), ready(page))
     await expect(tab(page, 'agent')).toHaveAttribute('aria-selected', 'true')
     const wraps = () => editorContent(page).evaluate((element) => [element.clientWidth, element.clientHeight])
-    const before = await wraps()
 
     // One press: the comment with its answer, at the height of its words. The open tab stays, the text keeps its lines
     await mark(page, price.id).click()
@@ -275,7 +310,7 @@ test.describe('the four tabs beside a document', () => {
       return { above: Math.abs(card.y - line.y) < 40, isBeside: card.x >= column.x + column.width }
     }
     await expect.poll(() => apart(PRICE)).toEqual({ above: true, isBeside: true })
-    await expect.poll(wraps).toEqual(before)
+    const withCard = await wraps()
     await expectNoSeriousViolations(page)
 
     // It goes with its line
@@ -292,6 +327,7 @@ test.describe('the four tabs beside a document', () => {
     await expect(beside(page)).toHaveCount(0)
     await expect.poll(() => focused(page)).toBe('mark')
     await expect(page.locator('[data-frame-scroll]')).not.toHaveAttribute('data-has-margin', '')
+    expect(await wraps()).toEqual(withCard)
 
     // Answered there, and a new one is written there
     await mark(page, price.id).click()
@@ -352,19 +388,21 @@ test.describe('the four tabs beside a document', () => {
     await thread(page).locator('[data-comment-send]').click()
     await expect(thread(page).locator('[data-comment-list] > li')).toHaveCount(2)
 
-    await showTab(page, 'agent')
-    await editorContent(page).locator('[data-suggestion-id]').first().click()
-    await expect(tab(page, 'comments')).toHaveAttribute('aria-selected', 'true')
     const card = section(page, 'suggestions').locator('[data-suggestions-pending] > li')
     await expect(card).toHaveCount(1)
-    await expect(card).toBeInViewport()
+    await card.locator('[data-suggestion-show]').click()
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() ?? '')).toContain('one email')
     await card.locator('[data-suggestion-accept]').click()
     await expect(card).toHaveCount(0)
     await expect(count(page, 'comments')).toHaveText('1')
     await untilStored(team, documents.requirements!, (md) => md.includes('send the customer one email'), 'the accepted words')
     await showTab(page, 'history')
-    await expect(section(page, 'history').locator('[data-history-row]').first()).toBeVisible({ timeout: 30_000 })
-    await expect(section(page, 'history')).toContainText(en('specs.versions.source.suggestions'), { timeout: 60_000 })
+    // A version is kept every few minutes, or when somebody names what there is now
+    await section(page, 'history').locator('[data-name-current-version]').click()
+    await page.getByRole('dialog').getByRole('textbox').fill('After the review')
+    await page.locator('[data-name-version-save]').click()
+    const version = section(page, 'history').locator('[data-history-row]').filter({ hasText: 'After the review' })
+    await expect(version).toContainText(en('specs.versions.source.suggestions'))
   })
 
   test('who may only read has all four; a guest has what they were given', async ({ browser, specsTeam }) => {

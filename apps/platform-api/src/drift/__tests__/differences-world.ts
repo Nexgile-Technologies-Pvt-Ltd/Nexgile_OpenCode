@@ -29,7 +29,7 @@ import { gitBlobSha } from '../../specs/repo-sync/git-host.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { differencesEnv, recordDifferences, registerDifferences, startDifferencePushes, type DifferencesEnv, type FoundBy, type FoundDifference } from '../differences/index.ts'
 import { DIFFERENCES_PULL_REQUEST_JOB } from '../differences/pull-request.ts'
-import { DIFFERENCES_MARKS_JOB, DIFFERENCES_PUSH_JOB, DIFFERENCES_TELL_JOB, TELL_AFTER_MS } from '../differences/queue.ts'
+import { DIFFERENCES_MARKS_JOB, DIFFERENCES_PUSH_JOB, DIFFERENCES_SETTLE_JOB, DIFFERENCES_TELL_JOB, DIFFERENCES_WITHDRAW_JOB, TELL_AFTER_MS } from '../differences/queue.ts'
 
 export type Host = 'github' | 'gitlab'
 export type Files = Record<string, FileContent>
@@ -44,7 +44,7 @@ export let app: WorldApp
 export let off: WorldApp
 export let deps: AppDeps
 export let env: DifferencesEnv
-let queue: JobQueue
+export let queue: JobQueue
 let stopPushes: () => void
 export let sctx: SpecsContext
 export let A = ''
@@ -52,7 +52,7 @@ export const on = { differences: true }
 export const P = {} as Record<'owner' | 'admin' | 'editor' | 'commenter' | 'viewer' | 'outsider', Person>
 export const git: Record<Host, string> = { github: '', gitlab: '' }
 export const repo = {} as Record<Host, FakeGitRepository>
-const registry = new JobRegistry()
+export const registry = new JobRegistry()
 export const log = createCapturingLogger({ env: 'test', version: 'test' })
 export const org = () => `/api/v1/orgs/${A}`
 
@@ -175,7 +175,7 @@ export async function nextTest(): Promise<void> {
   on.differences = true
   // the pushes of this test are not looked at for the projects of earlier ones
   await w.t.admin`update spec_projects set archived_at = now() where org_id = ${A} and archived_at is null`
-  await w.t.admin`delete from jobs where kind in (${DIFFERENCES_PUSH_JOB}, ${DIFFERENCES_TELL_JOB}, ${DIFFERENCES_PULL_REQUEST_JOB}, ${DIFFERENCES_MARKS_JOB})`
+  await w.t.admin`delete from jobs where kind in (${DIFFERENCES_PUSH_JOB}, ${DIFFERENCES_TELL_JOB}, ${DIFFERENCES_PULL_REQUEST_JOB}, ${DIFFERENCES_MARKS_JOB}, ${DIFFERENCES_SETTLE_JOB}, ${DIFFERENCES_WITHDRAW_JOB})`
   await toldNow()
   w.clock.now += 3_601_000
 }

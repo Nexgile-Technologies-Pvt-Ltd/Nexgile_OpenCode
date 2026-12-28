@@ -35,6 +35,13 @@ export type AskedForStart =
 
 /** An event as it came. */
 export interface SentEvent {
+  /**
+   * What stands in this header, in whatever case its name is written. Null: it did not come.
+   *
+   * - Repeat: the same.
+   * - Restart: an event that was not taken is sent again by its sender.
+   * - Cancel: nothing to end.
+   */
   headerOf(name: string): string | null
   body: Uint8Array
 }

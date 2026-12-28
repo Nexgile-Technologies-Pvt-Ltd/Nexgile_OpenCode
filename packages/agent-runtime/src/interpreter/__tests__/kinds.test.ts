@@ -135,6 +135,18 @@ const KINDS: Record<string, Kind> = {
     output: { amount: '40.00' },
     fails: { react: async () => false, code: 'no_event' },
   },
+  data: {
+    steps: `- id: it
+  title: It
+  kind: data
+  results:
+    longest: "max(\${steps.it.output.count}, 2)"
+    count: "len(\${input.list})"
+    lines: { each: "\${input.list}", fields: { invoice: "\${item}", place: "\${index} + 1" } }
+    day: 'format_date(\${input.day}, "dd.MM.yyyy")'`,
+    output: { longest: 3, count: 3, lines: [{ invoice: 'R-3', place: 1 }, { invoice: 'R-1', place: 2 }, { invoice: 'R-3', place: 3 }], day: '20.01.2027' },
+    fails: { steps: '- { id: it, title: It, kind: data, results: { mail: "parse_json(${input.invoiceId})" } }', code: 'expression' },
+  },
   code: {
     steps: '- { id: it, title: It, kind: code, connection: own, function: double, version: "1", with: { of: 2 }, output: { type: object, properties: { is: { type: integer } }, required: [is] } }',
     options: () => ({ functions: async ({ input }) => ({ kind: 'done', output: { is: Number(input.of) * 2 } }) }),

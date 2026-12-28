@@ -1,7 +1,7 @@
 /** Which sources an entry rests on, and how changes are named. */
-import { expect, test } from 'bun:test'
-import { changesFor, nameOfChange, nameOfChanges, needsOf, sumOf, type Change, type Evidence, type Facts } from '../index.ts'
-import { needsFor, packageOf } from './entries.ts'
+import { describe, expect, test } from 'bun:test'
+import { changesFor, nameOfChange, nameOfChanges, needsOf, sumOf, type Change, type DatabaseNeed, type Evidence, type Facts } from '../index.ts'
+import { column, lookAt, needsFor, packageOf, table, told } from './entries.ts'
 
 const read = (connection: string, call: object) => ({ connection, call, input: { type: 'object', properties: {} }, output: { type: 'object', properties: {} } })
 
@@ -45,4 +45,26 @@ test('an entry whose source is another one now gives at most a hundred changes, 
   expect(changesFor(fact('text'), now(fact('decimal')))).toHaveLength(100)
   expect(changesFor({}, now(fact('decimal')))).toEqual([])
   expect(changesFor(fact('text'), now({}))).toEqual([])
+})
+
+describe('a number with one meaning', () => {
+  const field = { type: 'string', agents_may: ['show', 'add_up'] }
+  const order = { table: 'public.orders', key: [], questions: { connection: 'erp', rows: [] }, fields: { net: { ...field, format: 'decimal', column: 'net_amt' }, state: { ...field, column: 'st' }, day: { ...field, format: 'date', column: 'ord_dt' }, region: { ...field, column: 'ctry' }, note: field } }
+  const turnover = { object: 'order', formula: 'sum(net, region == "DE")', where: 'state != "x"', day: 'day', source: { kind: 'person', ref: 'Mia' } }
+
+  test('rests on the columns that its formula, its conditions and its day name', () => {
+    const [need] = needsFor({ objects: { order }, numbers: { turnover } }, 'turnover')
+    expect(need).toMatchObject({ kind: 'database', ref: 'erp', tables: [{ table: 'public.orders' }] })
+    expect((need as DatabaseNeed).tables[0]!.columns.map(({ name }) => name).sort()).toEqual(['ctry', 'net_amt', 'ord_dt', 'st'])
+    expect(needsFor({ numbers: { turnover } })).toEqual([])
+  })
+
+  test('its owner hears when somebody gives one of them another name, and nobody asks for a key that the table does not have', () => {
+    const before = table('public.orders', [column('net_amt', 'decimal'), column('st'), column('ord_dt', 'date'), column('ctry'), column('note')])
+    const after = { ...before, columns: before.columns.map((one) => (one.name === 'net_amt' ? { ...one, name: 'net_amount' } : one)) }
+    const needs = (id: string) => needsFor({ objects: { order }, numbers: { turnover } }, id)
+    expect(told(needs('turnover'), [before], [after])).toEqual(['broken: The column "net_amt" of the table "public.orders" is gone. Perhaps it is "net_amount" now: that is new, and also "decimal".'])
+    expect(told(needs('turnover'), [before], [{ ...before, columns: before.columns.filter(({ name }) => name !== 'note') }])).toEqual([])
+    expect(JSON.stringify(lookAt(needs('order'), [before]).facts)).not.toContain('()')
+  })
 })

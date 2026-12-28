@@ -44,6 +44,14 @@ export const CLOUD_RUN_STEP_REASONS = [
   'not_pushed',
   /** Said to be done; the pull request is still being looked up. */
   'awaits_pull_request',
+  /** Tries it out: the application did not start. */
+  'not_started',
+  /** A line does not hold in the running application. */
+  'does_not_hold',
+  /** Nothing could be tried: no browser, no AI model, or no line can be seen from outside. */
+  'not_tried',
+  /** Files were changed after it was tried out. */
+  'try_outdated',
 ] as const
 export type CloudRunStepReason = (typeof CLOUD_RUN_STEP_REASONS)[number]
 
@@ -81,6 +89,9 @@ export const CloudRunStepNumbers = z.strictObject({
   /** A second agent checks, tries it out: how often, and what they found. */
   rounds: count,
   findings: count,
+  /** Tries it out: the "Done when" lines, and those that hold in the running application. */
+  lines: count,
+  held: count,
 })
 export type CloudRunStepNumbers = z.infer<typeof CloudRunStepNumbers>
 

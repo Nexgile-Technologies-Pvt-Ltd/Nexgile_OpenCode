@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { stringify } from 'yaml'
 import { lookAt, readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
-import { STEP_KINDS } from '@nexgile/agent-spec/schema'
+import { STEP_KINDS, type PackageNote } from '@nexgile/agent-spec/schema'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { arrange } from '../arrange'
 import { factsInWords, kindAbout, kindWord, rowsOf, searchText, startWords, titlesOf, type Context } from '../facts'
@@ -40,6 +40,7 @@ function look(files: PackageFiles, id: string, more: Finding[] = []) {
 }
 const refund = look(fixture('refund'), 'refund')
 const everything = look(fixture('everything'), 'everything')
+const orders = look(fixture('orders'), 'price-order')
 
 // React says for each drawing on a server that a layout effect does nothing there, which is what these tests want
 const { error } = console
@@ -55,15 +56,27 @@ const nothing = () => {}
 const html = (node: React.ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
 const details = (shown: typeof refund, id: string) => html(<StepDetails step={shown.step(id)} context={shown.context} files={shown.files} path={shown.path} onClose={nothing} />)
 const drawPicture = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, found: string[] = [], words: ReadonlyMap<string, string> = new Map()) =>
-  html(<PictureView picture={picture} context={context} words={words} arrangement={arrange(picture)} zoom={1} onZoom={nothing} active={null} open={open} found={new Set(found)} onActive={nothing} onOpen={nothing} />)
+  html(<PictureView picture={picture} context={context} words={words} arrangement={arrange(picture)} zoom={1} onZoom={nothing} active={null} open={open} found={new Set(found)} notes={null} onPlace={null} onActive={nothing} onOpen={nothing} />)
 const drawList = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, words: ReadonlyMap<string, string> = new Map()) =>
   html(<ListView picture={picture} context={context} words={words} open={open} found={new Set()} onActive={nothing} onOpen={nothing} renderDetails={(step) => <i data-inside={step.id} />} />)
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map(([, value]) => value!)
 const plain = (text: string) => text.replaceAll('\u00a0', ' ')
 
+describe('notes in the list of steps (FLW-8)', () => {
+  const note = (id: string, at: object) => ({ id, text: `About ${id}`, at: { workflow: 'refund', ...at }, by: 'Mia', on: '2026-12-28' }) as PackageNote
+  const draw = (notes: PackageNote[] | undefined) =>
+    html(<ListView picture={refund.picture} context={refund.context} words={new Map()} open={null} found={new Set()} onActive={nothing} onOpen={nothing} renderDetails={() => null} notes={notes} onNote={nothing} />)
+  test('stand below their step, and the ones at a free place and without their step at the end', () => {
+    const shown = draw([note('free', { x: 1, y: 2 }), note('gone', { step: 'was-here' }), note('invoice', { step: 'invoice' }), note('letter', { step: 'read-letter' })])
+    expect(all(shown, /data-(?:step|note-row|free-notes)="([^"]+)"/g).filter((one) => ['read-letter', 'letter', 'invoice', 'decide', '2', 'free', 'gone'].includes(one))).toEqual(['read-letter', 'letter', 'invoice', 'invoice', 'decide', '2', 'free', 'gone'])
+    expect(plain(shown)).toContain('The step “was-here” is gone')
+  })
+  test('without one the list is what it was', () => expect(draw([])).toBe(draw(undefined)))
+})
+
 describe('the picture and the list', () => {
   test('have the same steps in the same order, with the same facts', () => {
-    for (const shown of [refund, everything]) {
+    for (const shown of [refund, everything, orders]) {
       const [picture, list] = [drawPicture(shown), drawList(shown)]
       const ids = shown.picture.steps.map(({ id }) => id)
       expect(all(picture, /data-step="([^"]*)"/g)).toEqual(ids)
@@ -127,7 +140,7 @@ describe('the picture and the list', () => {
 
 describe('the words about a step', () => {
   test('each kind has a word, a sentence, an icon and an outline of its own', () => {
-    const steps = STEP_KINDS.map((kind) => everything.picture.steps.find((step) => step.known === kind)!)
+    const steps = STEP_KINDS.map((kind) => [...everything.picture.steps, ...orders.picture.steps].find((step) => step.known === kind)!)
     expect(steps.every(Boolean)).toBe(true)
     for (const words of [steps.map((step) => kindWord(t, step)), steps.map((step) => kindAbout(t, step)), STEP_KINDS.map((kind) => JSON.stringify(shapeOf(kind, 272, 90)))]) {
       expect(new Set(words).size).toBe(STEP_KINDS.length)
@@ -135,7 +148,7 @@ describe('the words about a step', () => {
     }
   })
   test('every field of every step is on the side page, and no key of a text', () => {
-    for (const { picture, context } of [refund, everything]) {
+    for (const { picture, context } of [refund, everything, orders]) {
       for (const step of picture.steps) {
         const rows = rowsOf(context, step)
         const labels = rows.map(({ label }) => label)
@@ -146,6 +159,19 @@ describe('the words about a step', () => {
     const labels = (id: string) => rowsOf(everything.context, everything.step(id)).map(({ label }) => label)
     expect(labels('close')).toEqual(['What happens', 'The action', 'Can it be taken back?', 'Limit', 'Approval', 'Taken back by', 'When it is done', 'Begins after', 'What it gets', 'Attempts', 'Longest time of one attempt', 'If it fails'])
     expect(labels('ask')).toEqual(['What happens', 'The question', 'What the person fills in', 'Without any answer it fails after', 'When it is done', 'Begins after', 'If it fails'])
+  })
+  test('a step that reshapes data: in short on its card, and each result on its side page', () => {
+    const [what] = factsInWords(orders.context, orders.step('together'))
+    expect(what!.text).toBe('merge by “part” · group by plant and currency · dates in Berlin time · reads JSON · only some items')
+    const { text } = rowsOf(orders.context, orders.step('together')).find(({ label }) => label === 'What it makes of it')!
+    expect(text).toEqual([
+      'all: “lines” of “Read the order” and the result of “Read the price book” as one list by “part” = “number”, with every item of the first',
+      'marked: for each one of “all” of “Put lines and prices together” only has_price = not (“price” of the item is missing)',
+      'without_price: the length of (the items of “marked” of “Put lines and prices together” where “has_price” is no)',
+      'lines: the items of “all” of “Put lines and prices together” that have “price”, each one with total = “quantity” of the item × “price” of the item; delivery = “delivery” of the item written as “dd.MM.yyyy HH:mm”, in Berlin time',
+      'plants: the sums of “quantity” and “total” in “lines” of “Put lines and prices together” for each “plant” and “currency”',
+      'remarks: what the JSON text “remarks” of “Read the order” holds, in this shape: gift: yes or no. discount: a number or an amount, can be left out.',
+    ])
   })
   test('an agent that asks others: its helpers stand on the side page, by their titles', () => {
     const credit = look(fixture('credit'), 'credit')

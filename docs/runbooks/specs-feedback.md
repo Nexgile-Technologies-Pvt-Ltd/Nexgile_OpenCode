@@ -164,6 +164,33 @@ with a copied key, and what its owner does then, is in [feedback-senders.md](../
   `source = 'application' and sender_id = '<sender>'`.
 - **Everybody's at once**: `specs.feedback_button` ([kill-switches.md](kill-switches.md#specsfeedback_button)).
 
+## Alarms from customers' monitoring
+
+A project has at most one address for alarms (BTN-4), with a secret in it: `POST /api/v1/feedback/alarms/:secret` (`specs.feedback.alarm`), in
+`apps/platform-api/src/feedback/alarms/`: `receive.ts` (the route and the order of its checks), `read.ts` (the forms of the tools), `same.ts`
+(which alarms are the same), `count.ts` (what becomes of them), `look.ts` (what was merged before). The guide is
+[feedback.md](../specs/feedback.md#alarms-from-production).
+
+- **What comes in**: `sum by (tool, outcome) (increase(feedback_alarms_total{job="nexgile-platform-api"}[1h]))`: `new`, `again`, `back`,
+  `resolved`, `many` (beyond 50 different ones an hour), `repeated` (the tool sent a message twice), `unknown` (over, and never heard of).
+- **Refusals by reason**: `sum by (reason) (increase(feedback_alarm_rejected_total{job="nexgile-platform-api"}[1h]))`, and the log line
+  `feedback.alarm_rejected`. `secret`: no such address, replaced, switched off, or its project is closed. `off`: `specs.feedback_alarms` or
+  `specs.enabled`. `rate_limited`: more than 600 calls a minute. `json`: not JSON. `form`: JSON that is no alarm we know.
+- **"Our alarms do not arrive."** Ask for what the tool shows as the answer of the webhook, and look when the address last heard something:
+  `begin; set local app.org_id = '<org>'; select enabled, ends, made_at, last_heard_at, last_heard_from from feedback_alarm_addresses where
+  project_id = '<project>'; rollback;`. `ends` are the last four characters of the address that counts. After a 422 compare the message
+  with the examples in `alarms/__tests__/examples`: a new version of a tool may have another form. Never ask for the whole address.
+- **"Two alarms became one"** or **"one became two"**: the mark is made in `same.ts`, of the tool's own mark where it has one. The customer
+  can give their own (`same` in our form; the labels of the rule in Alertmanager and Grafana). `select fingerprint, tool, service,
+  environment from feedback_alarms where item_id = '<item>'` shows which are the same; the words it was made of are not kept.
+- **"It says nothing of what was merged."** The alarm has no service, no repository of the project is connected and no work item is linked to a
+  pull request, or the job `feedback.alarm_look` did not run: `select status, attempts, last_error from jobs where kind = 'feedback.alarm_look'
+  order by created_at desc limit 5`. It runs 15 seconds after an alarm began, at most every five minutes for a project, and asks a host that is
+  down three times (`feedback.alarm_look_failed`). It reads with `specs.pr_sync` and the switch of the Git host.
+- **A wave through one address**: tell the organisation. Its Editors make a new address or switch it off. A project makes at most 50 items an
+  hour, and one with the list of the rest.
+- **Everybody's at once**: `specs.feedback_alarms` ([kill-switches.md](kill-switches.md#specsfeedback_alarms)).
+
 ## Suggest themes
 
 **Suggest themes** (`POST .../spec-projects/:projectId/feedback/suggest-themes`, for people who may triage) is an

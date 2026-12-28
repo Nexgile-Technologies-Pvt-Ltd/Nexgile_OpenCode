@@ -146,6 +146,8 @@ export interface ToRate {
   known: string | null
   /** The models that wrote the answer: `Evidence.models`. */
   writers: ReadonlySet<string>
+  /** What the model that judges must have: the labels of the models of the agents. */
+  labels?: readonly string[]
 }
 /** `none`: there is no result, and nobody puts another one in its place. `asked`: how often a model was. */
 export type Rated = { asked: number; costUsd: Decimal } & ({ kind: 'rated'; result: number; reason: string } | { kind: 'none'; code: string; message: string })
@@ -153,7 +155,7 @@ export type Rated = { asked: number; costUsd: Decimal } & ({ kind: 'rated'; resu
 /** A model that judges what an agent wrote. */
 export interface Judge {
   /** Answers a question with yes or no. Rejects when no model answers. */
-  ask(input: { question: string; input: Json; output: Json }, signal: AbortSignal): Promise<{ yes: boolean; reason: string; costUsd: Decimal }>
+  ask(input: { question: string; input: Json; output: Json; labels?: readonly string[] }, signal: AbortSignal): Promise<{ yes: boolean; reason: string; costUsd: Decimal }>
   /** Says how good an answer is, on the scale of the judge. */
   rate(input: ToRate, signal: AbortSignal): Promise<Rated>
 }

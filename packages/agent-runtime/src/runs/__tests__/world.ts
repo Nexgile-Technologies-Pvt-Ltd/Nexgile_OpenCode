@@ -6,12 +6,14 @@ import { SQL } from 'bun'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { agentRequests } from '../../agent-step/index.ts'
 import { type ActionGateway, type Clock, type ContentChecks, type ContentKind, type Json, type JsonObject, type KeptEvent, type ModelClient, type Question, type RunEvent, type RunEventType } from '../../contracts/index.ts'
+import { type HarmDesk, harmDesk } from '../../content-checks/index.ts'
+import { type ContentNote, saysSomething } from '../../content-checks/note.ts'
 import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
 import {
   cancelRun, CannotRun, checkedWorkflow, type Functions, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../../interpreter/index.ts'
 import { type PackageSource, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
-import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles } from '../../people/index.ts'
+import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles, tellsOfHarm } from '../../people/index.ts'
 import { recordRetry, type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
 import { StopKeeper, StopSwitches, StoredStops } from '../../stops/index.ts'
 import { addRun, getRun, listSteps, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
@@ -52,6 +54,7 @@ export interface Outside {
   reveal: ContentChecks['reveal']
   settledTo: NonNullable<ContentChecks['settledTo']>
   shownToPeople?: readonly ContentKind[]
+  harm: HarmDesk
 }
 
 const nothingFound: ContentChecks['check'] = async ({ value }) => ({ verdict: 'pass', value: value as never, found: [], marks: [], raisesApproval: false, gaps: [] })
@@ -69,7 +72,9 @@ export class RunsWorld {
     active: async (_area, name) => this.active.get(name) ?? null,
   }
   private readonly added = new Map<AgentPackage, Promise<string>>()
-  outside: Outside = { gateway: new MemoryGateway({}), models: new ScriptedModel([]), functions: async () => ({ kind: 'done', output: 1 }), content: nothingFound, reveal: nothingHidden, settledTo: async () => null }
+  outside: Outside = { gateway: new MemoryGateway({}), models: new ScriptedModel([]), functions: async () => ({ kind: 'done', output: 1 }), content: nothingFound, reveal: nothingHidden, settledTo: async () => null, harm: harmDesk() }
+  /** What the area does with texts that can hurt people, as the test has it now. */
+  readonly harm: HarmDesk = { tells: (...args) => this.outside.harm.tells(...args), answer: (...args) => this.outside.harm.answer(...args) }
   engine!: PostgresEngine
   services!: InterpreterServices
   waits!: StoredEventWaits
@@ -89,7 +94,7 @@ export class RunsWorld {
     readonly sql: SQL,
     private readonly putAsideAfterMs: number | undefined,
   ) {
-    this.record = new StoredRunRecord({ store: t.store, clock: this.clock, keys: KEYS })
+    this.record = new StoredRunRecord({ store: t.store, clock: this.clock, keys: KEYS, tell: tellsOfHarm(this.harm) })
     this.journal = new StoredJournal({ store: t.store, record: this.record, clock: this.clock })
     this.stops = new StoredStops({ store: t.store, record: this.record, clock: this.clock })
     this.switches = new StopSwitches({ store: t.store, clock: this.clock })
@@ -139,7 +144,7 @@ export class RunsWorld {
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
-      content, chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
+      content, harm: this.harm, chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)
@@ -177,7 +182,12 @@ export class RunsWorld {
     const digest = await this.added.get(pkg)!
     const { releaseId } = this.packages.get(digest)!
     const { caseId } = await store.inArea('finance', tx => takeCase(tx, { package: 'refunds', workflow, key: `case of ${runId}`, caseId: Bun.randomUUIDv7(), runId, until: new Date(startedAt.getTime() + 86_400_000), at: startedAt }))
-    if (isLookedAt) input = (await this.outside.content({ areaId: 'finance', caseId, place: 'input', value: input })).value as JsonObject
+    let content: ContentNote | null = null
+    if (isLookedAt) {
+      const { value, ...note } = await this.outside.content({ areaId: 'finance', caseId, place: 'input', value: input })
+      input = value as JsonObject
+      if (saysSomething(note)) content = note
+    }
     await store.inArea('finance', async tx => {
       await addRun(tx, {
         id: runId, caseId, releaseId, package: 'refunds', workflow, state: 'queued', startedBy: { kind: 'person', id: 'mia' }, input: { inline: input }, at: startedAt,
@@ -185,7 +195,7 @@ export class RunsWorld {
       })
     })
     const start: RunStart = {
-      scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: 'mia' }, forPerson: null, input, content: null, startedAt: startedAt.toISOString(), level: 1, parentRunId: null,
+      scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: 'mia' }, forPerson: null, input, content, startedAt: startedAt.toISOString(), level: 1, parentRunId: null,
     }
     await this.engine.start({ runId, program, input: start as unknown as Json })
     return runId

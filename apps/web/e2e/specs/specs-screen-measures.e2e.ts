@@ -30,10 +30,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
-import { setFlag } from '../support/admin.ts'
 import { loadUntilShown } from '../support/load.ts'
 import { controlsAbove, firstTextLine, openStill, overflow, pressesToEach, rowsShown } from './support/measure.ts'
-import { expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 import type { BigProject } from './support/big-project.ts'
 import { isNew, pagesOfRun, problemsOf, SIZES, TARGET, type Measured, type Row, type Size } from './support/screen-rows.ts'
 
@@ -177,8 +176,10 @@ test('every page of a project keeps to its numbers', async ({ browser, page, bro
     const counts = await pressesToEach(page, home, asked.map(addressOf))
     for (const name of asked) presses[name] = counts.get(addressOf(name))!
   }
+  // The pages that are not rebuilt yet are measured as they are today, also in a run that has the new screens on
+  await setNewScreens(shop.team, false)
   const measured = await measureAll(browser, shop, names.filter(name => !isNew(PAGES[name]!)))
-  await setFlag('specs.new_screens', '--enabled', 'true', '--allow-org', shop.team.orgSlug)
+  await setNewScreens(shop.team, true)
   // The presses are counted in the side menu of the new screens (SHL-1)
   const [rebuilt] = await Promise.all([measureAll(browser, shop, names.filter(name => isNew(PAGES[name]!))), readPresses()])
   measured.push(...rebuilt)

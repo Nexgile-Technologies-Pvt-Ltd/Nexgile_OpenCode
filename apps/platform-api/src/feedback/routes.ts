@@ -3,7 +3,7 @@
  * PLT-14 tokens, the inbox, an item and its triage, themes (and the work item or spec made from one), links, and the
  * form's settings. The public form's two routes are in public-form.ts, an item's files in attachments.ts, Suggest
  * themes and its proposals in theme-proposal-routes.ts, the senders of a customer's own application in senders.ts and its
- * messages in send.ts (BTN-1). Quotes (FB-1): a theme's quotes, quoting an item's words in a
+ * messages in send.ts (BTN-1), the alarms of a monitoring tool and their address in alarms/ (BTN-4). Quotes (FB-1): a theme's quotes, quoting an item's words in a
  * theme, and removing a quote.
  *
  * Who may do what is PLT-04's `feedback.read`, `feedback.triage` and `feedback.submit`, given by the resolvers of
@@ -14,7 +14,7 @@
  * after an idempotent replay, which counts nothing), triage, theme, link and form writes 120 a minute per person,
  * reads 600 a minute.
  */
-import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, normalizeExternalUrl, REQUIREMENT_SOURCE_LIMITS, themeKey, workItemKey, type SPECS_FEEDBACK_ROUTES, type SPECS_FEEDBACK_SENDER_ROUTES, type ThemeFixWay } from '@nexgile/platform-client'
+import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, normalizeExternalUrl, REQUIREMENT_SOURCE_LIMITS, themeKey, workItemKey, type SPECS_FEEDBACK_ALARM_ROUTES, type SPECS_FEEDBACK_ROUTES, type SPECS_FEEDBACK_SENDER_ROUTES, type ThemeFixWay } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { decide, orgScope } from '../authz/authorize.ts'
@@ -39,6 +39,9 @@ import {
   FEEDBACK_ITEM_RESOURCE,
   FEEDBACK_THEME_RESOURCE,
 } from './authz.ts'
+import { alarmAddressHandlers } from './alarms/address.ts'
+import { alarmHandlers } from './alarms/receive.ts'
+import { alarmsOfThemes } from './alarms/view.ts'
 import { answeredOf, THEME_WORK_ITEM_KEYS, themeNext, whoMayStart } from './answers.ts'
 import { caseIntroduction, caseOfTheme, caseStatement, caseStates, THEME_CASES_FLAG } from './cases.ts'
 import { coverageOf, coverWord, peopleBehind } from './evidence.ts'
@@ -140,6 +143,7 @@ async function themeDetail(deps: AppDeps, ctx: RequestContext, tx: OrgTx, theme:
     verdict: look.verdict?.verdict ?? null,
     people: next.often.people,
     peopleThisWeek: next.often.weeks.at(-1)!.people,
+    alarms: (await alarmsOfThemes(tx, [theme.id])).get(theme.id) ?? null,
     cover: coverWord(covering),
     answered: next.current && { answer: next.current.answer, lookAgainOn: next.current.lookAgainOn, decidedAt: next.current.decidedAt },
     look,
@@ -245,11 +249,13 @@ export async function specOfTheme(deps: AppDeps, ctx: RequestContext, tx: OrgTx,
   return { spec: { id: created.spec.id, slug: created.spec.slug }, link }
 }
 
-export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_ROUTES & typeof SPECS_FEEDBACK_SENDER_ROUTES> {
+export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_ROUTES & typeof SPECS_FEEDBACK_SENDER_ROUTES & typeof SPECS_FEEDBACK_ALARM_ROUTES> {
   const check = specsCheckOf(deps)
   return {
     ...feedbackSenderHandlers(deps, (ctx) => feedbackEnv(deps, ctx), personOf),
     ...sendFeedbackHandlers(deps, (ctx) => feedbackEnv(deps, ctx)),
+    ...alarmAddressHandlers(deps, (ctx) => feedbackEnv(deps, ctx), personOf),
+    ...alarmHandlers(deps),
     ...publicFormHandlers(deps),
     ...feedbackAttachmentHandlers(deps),
     ...themeProposalHandlers(deps),
@@ -293,7 +299,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const row = await readItem(tx, params.itemId)
         if (!row) throw new ApiError('not_found')
         traceProject(ctx, row.projectId)
-        return { item: await itemJson(tx, row, await canTriage(ctx, tx, row.projectId), viewerOf(ctx)) }
+        return { item: await itemJson(tx, row, await canTriage(ctx, tx, row.projectId), viewerOf(ctx), deps.now()) }
       },
     },
 
@@ -306,7 +312,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const person = personOf(ctx)
         const row = await triageItem(tx, feedbackEnv(deps, ctx), person, params.itemId, body)
         traceProject(ctx, row.projectId)
-        return { item: await itemJson(tx, row, true, person.userId) }
+        return { item: await itemJson(tx, row, true, person.userId, deps.now()) }
       },
     },
 
@@ -362,6 +368,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const states = await caseStates(tx, ids, deps.now())
         const verdicts = await verdictWords(tx, ids)
         const people = await peopleBehind(tx, ids, deps.now())
+        const alarms = await alarmsOfThemes(tx, ids)
         const covers = await coverageOf(tx, params.projectId, ids)
         const answered = await answeredOf(tx, ids, deps.now())
         return {
@@ -371,6 +378,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
             verdict: verdicts.get(t.id) ?? null,
             people: people.get(t.id)!.people,
             peopleThisWeek: people.get(t.id)!.thisWeek,
+            alarms: alarms.get(t.id) ?? null,
             cover: coverWord(covers.get(t.id)),
             answered: answered.get(t.id) ?? null,
           })),

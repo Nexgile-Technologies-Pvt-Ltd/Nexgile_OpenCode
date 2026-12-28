@@ -57,6 +57,8 @@ export const OUR = {
   /** Of the time of a tool, how many seconds it waited for a person. */
   waited: 'nexgile.waited',
   role: 'nexgile.role',
+  /** The models of the list that did not answer before this one, each with its connection and the reason: `house/model-a:away`. */
+  passedOver: 'nexgile.model.passed_over',
   costUsd: 'nexgile.cost.usd',
   /** The number of the event in the record of the run with which the span ends. */
   event: 'nexgile.event.number',

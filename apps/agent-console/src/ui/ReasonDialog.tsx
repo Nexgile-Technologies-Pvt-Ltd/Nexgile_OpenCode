@@ -72,7 +72,8 @@ export function ReasonDialog({ label, look, offBecause = null, confirmLook = loo
   )
 }
 
-function Asking({ look, title, confirm, leave, reasonLabel, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'offBecause' | 'confirmLook' | 'onOpen'> & { close(): void }) {
+/** The dialog alone, for what opens it in another way than with a button that has a name on it. */
+export function Asking({ look, title, confirm, leave, reasonLabel, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'offBecause' | 'confirmLook' | 'onOpen'> & { close(): void }) {
   const { voice, address, texts: { t } } = useConsole()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)

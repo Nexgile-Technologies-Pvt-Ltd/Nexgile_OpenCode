@@ -1,0 +1,87 @@
+/** What stands in a query for a condition and a formula. Which rows come out of it: packages/agent-runtime/src/ontology-checks, on real servers. */
+import { describe, expect, test } from 'bun:test'
+import { parseExpression, type Expr } from '@nexgile/agent-spec/expr'
+import { checkNumber, type Columns } from '@nexgile/agent-spec/meanings'
+import { table } from '../../from-sql/__tests__/memory-database.ts'
+import { beginOf, shiftsOf } from '../clock.ts'
+import { exactOf, isAsWritten, minus, NotWritten, QUESTION_SQL, RowsWriter, written, writeNumber, writtenWith, type AskedRows, type Asking } from '../index.ts'
+
+const fields = {
+  region: { type: 'string', column: 'ctry"cd', agents_may: ['show'] }, state: { type: 'string', agents_may: ['show'] }, net: { type: 'string', format: 'decimal', agents_may: ['show', 'add_up'] },
+  day: { type: 'string', format: 'date', agents_may: ['show'] }, sent: { type: 'string', format: 'date-time', agents_may: ['show'] }, old_day: { type: 'string', format: 'date', agents_may: ['show'] }, paid: { type: 'boolean', agents_may: ['show'] },
+} as unknown as Columns
+const TABLE = table('sales.orders', { 'ctry"cd': 'text', state: 'text', net: 'decimal', day: 'date', sent: 'moment', old_day: 'text', paid: 'text' })
+const ROWS: AskedRows = { alias: 'f', fields, table: TABLE, clocks: { from: 'UTC', to: 'Europe/Berlin' } }
+const ASKING: Asking = { today: '2027-03-31', person: { id: 'u-1', email: null } }
+const parsed = (text: string): Expr => { const found = parseExpression(text, { inRows: true }); if (!found.ok) throw new Error(found.problem.message); return found.expr }
+const where = (text: string, engine: keyof typeof QUESTION_SQL = 'postgresql') => { const writer = new RowsWriter(QUESTION_SQL[engine], ROWS, ASKING); return { text: writer.condition(parsed(text)), values: writer.values } }
+
+describe('a condition in a query', () => {
+  test('a text stands beside the query, and a name is quoted', () => {
+    expect(where(`region == "x' or 1=1 --"`)).toEqual({ text: 'f."ctry""cd" = $1', values: ["x' or 1=1 --"] })
+    expect(where(`region == "a"`, 'sqlserver').text).toStartWith('(cast(f.[ctry"cd] as nvarchar(max)) = @p1 and ')
+    for (const engine of Object.keys(QUESTION_SQL) as (keyof typeof QUESTION_SQL)[]) {
+      const { text, values } = where(`contains(state, "zz;--") and not one_of(region, "yy';", "x")`, engine)
+      expect(text).not.toMatch(/zz|yy|;/)
+      // as many places as values, and in their order
+      expect(text.match(/\$\d|@p\d|:\d|\?/g)).toHaveLength(values.length)
+      expect([...new Set(values)]).toEqual(["zz;--", "yy';", 'x'])
+    }
+  })
+
+  test('a column stays as it is beside a day, so that its index is used, and a day begins by the clock of the company', () => {
+    expect(where('day >= 2027-01-01').text).toBe(`f."day" >= date '2027-01-01'`)
+    expect(where('sent == 2027-03-28').text).toBe(`(f."sent" >= timestamp '2027-03-27 23:00:00' and f."sent" < timestamp '2027-03-28 22:00:00')`)
+    expect(where('sent > 2027-07-01').text).toBe(`f."sent" >= timestamp '2027-07-01 22:00:00'`)
+  })
+
+  test('an empty column fits "!=" and "not", and no other comparison', () => {
+    expect(where('state != "x"').text).toBe('(f."state" is null or not (f."state" = $1))')
+    expect(where('not (state == "x" and day < 2027-01-01)').text).toBe(`((f."state" is null or not (f."state" = $1)) or (f."day" is null or not (f."day" < date '2027-01-01')))`)
+  })
+
+  test('says what is wrong with a column that the database keeps as something else', () => {
+    expect(() => where('old_day > 2027-01-01')).toThrow('The database keeps the column "old_day" as a text, and the entry says that it is a day. Let the database give it as a day, for example in a view.')
+    expect(() => where('paid')).toThrow('nobody knows which of its values means yes')
+    expect(() => where('state == ${person.email}')).toThrow('Nobody knows the email address of the person who asks.')
+    expect(() => new RowsWriter(QUESTION_SQL.mysql, ROWS, { today: '2027-03-31' }).condition(parsed('state == ${person.id}'))).toThrow(NotWritten)
+    expect(where('state == ${person.id}').values).toEqual(['u-1'])
+  })
+})
+
+test('a number: its functions in one row, over the rows that always count, those of the days, and those of the known answer', () => {
+  const number = checkNumber({ formula: 'average(net, region == "DE") / count()', where: 'state != "x"', day: 'day', known: { from: '2026-01-01', to: '2026-12-31', where: 'region == "AT"', is: '1' } }, { fields })
+  expect(number.problems).toEqual([])
+  const { text, values, columns, read } = writeNumber(QUESTION_SQL.postgresql, ROWS, number, ASKING, { known: true, days: { of: 'day', from: '2026-01-01', to: '2026-12-31' } })
+  expect(text).toBe(
+    `select (sum(case when f."ctry""cd" = $1 then f."net"::numeric end))::text as "n0", (count(case when f."ctry""cd" = $2 then f."net"::numeric end))::text as "n1", (count(*))::text as "n2" from "sales"."orders" f`
+    + ` where (f."state" is null or not (f."state" = $3)) and f."day" >= date '2026-01-01' and f."day" <= date '2026-12-31' and f."ctry""cd" = $4`)
+  expect([values, columns]).toEqual([['DE', 'DE', 'x', 'AT'], ['n0', 'n1', 'n2']])
+  expect(written(read(['10', '4', '2'])!, 6)).toBe('1.25')
+  // no row, and divided by none
+  expect([read([null, '0', '2']), read(['10', '4', '0'])]).toEqual([null, null])
+})
+
+test('numbers are fractions: nothing is lost, and what somebody wrote is compared up to its last digit', () => {
+  expect(['.5', '-.5', '1.2E+3', '12e-2', '007', '4812330.10'].map((text) => written(exactOf(text)!, 6))).toEqual(['0.5', '-0.5', '1200', '0.12', '7', '4812330.1'])
+  expect(['', '.', 'NaN', '1,5', '1.2.3', 'Infinity'].map(exactOf)).toEqual([null, null, null, null, null, null])
+  const third = { over: 1n, under: 3n }
+  expect([writtenWith(third, 2), writtenWith({ over: -2n, under: 3n }, 0), writtenWith({ over: -1n, under: 1000n }, 2)]).toEqual(['0.33', '-1', '0.00'])
+  expect([isAsWritten(third, '0.33'), isAsWritten(third, '0.34'), isAsWritten(third, '0'), isAsWritten(exactOf('2.5')!, '3'), isAsWritten(exactOf('2.5')!, '2'), isAsWritten(exactOf('2.51')!, '2')]).toEqual([true, false, true, true, true, false])
+  expect(written(minus(exactOf('0.3')!, exactOf('0.1')!), 30)).toBe('0.2')
+})
+
+describe('the clock of the company', () => {
+  test('its day begins at another hour of the database in summer', () => {
+    const clocks = { from: 'UTC', to: 'Europe/Berlin' }
+    expect([beginOf('2027-01-01', clocks), beginOf('2027-07-01', clocks), beginOf('2027-01-01', { from: 'Asia/Kolkata', to: 'UTC' })]).toEqual(['2026-12-31 23:00:00', '2027-06-30 22:00:00', '2027-01-01 05:30:00'])
+  })
+  test('knows when the difference changes, the newest time first, and that two clocks can always be the same', () => {
+    const shifts = shiftsOf({ from: 'UTC', to: 'Europe/Berlin' }, '2027-03-31')
+    expect(shifts.slice(0, 3)).toEqual([{ since: '2029-10-28 01:00:00', minutes: 60 }, { since: '2029-03-25 01:00:00', minutes: 120 }, { since: '2028-10-29 01:00:00', minutes: 60 }])
+    expect(shifts.at(-1)).toEqual({ since: null, minutes: 60 })
+    expect([shiftsOf({ from: 'UTC', to: 'UTC' }, '2027-03-31'), shiftsOf({ from: 'UTC', to: 'Asia/Kolkata' }, '2027-03-31')]).toEqual([[{ since: null, minutes: 0 }], [{ since: null, minutes: 330 }]])
+    // the clocks of New York and Berlin change on other days, so for some weeks the difference is another one
+    expect(new Set(shiftsOf({ from: 'America/New_York', to: 'Europe/Berlin' }, '2027-03-31').map(({ minutes }) => minutes))).toEqual(new Set([300, 360, 420]))
+  })
+})

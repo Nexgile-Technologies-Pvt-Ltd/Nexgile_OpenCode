@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.errors import WrongPackage
-from nexgile_adk.part import Amount, amount_text, day_text, written
+from nexgile_adk.part import Amount, day_text, maybe_amount, written
 
 __all__ = ["FormField", "choice", "date", "file", "number", "text"]
 
@@ -51,9 +51,7 @@ def number(
     max: Amount | None = None,
 ) -> FormField:
     """An exact number."""
-    return _field(
-        id, "number", label, help, required, min=None if min is None else amount_text(min), max=None if max is None else amount_text(max)
-    )
+    return _field(id, "number", label, help, required, min=maybe_amount(min), max=maybe_amount(max))
 
 
 def date(

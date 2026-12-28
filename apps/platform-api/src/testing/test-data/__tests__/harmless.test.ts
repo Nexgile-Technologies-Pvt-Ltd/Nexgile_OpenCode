@@ -76,7 +76,9 @@ describe('as it is proposed', () => {
     expect(through).toEqual([])
     // nor inside a longer one
     const all = after.map((t) => t.rows.map((r) => r.join('\n')).join('\n')).join('\n').toLowerCase()
-    for (const word of ['@web.example.org', 'schmidt', 'lange straße', '3704 0044', '4111', '856-45', '+49 171', 'spoke']) expect(all).not.toContain(word)
+    // (shorter ones are not looked for: the digits of a stand-in are drawn by chance, and four of them can be the same)
+    expect([...originals].filter((value) => value.length >= 6 && all.includes(value))).toEqual([])
+    for (const word of ['@web.example.org', 'schmidt', 'lange straße', '3704 0044', '4111 1111', '+49 171', 'spoke']) expect(all).not.toContain(word)
   })
 
   test('all rows still fit: each policy has its customer, each payment its policy, and as many as before', () => {

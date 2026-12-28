@@ -8,7 +8,7 @@ import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFi
 import { type AppConnector, createAppConnector } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
-import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
+import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAllowed } from './mcp/index.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { areaSignInOf, personSignInOf, settingsAt } from './sign-in.ts'
@@ -58,6 +58,8 @@ export interface Connectors {
   mcpPrompt: McpConnector['prompt']
   /** For the watch: what a database says about the tables, columns and queries that entries rest on. */
   lookAtDatabase: SqlConnector['look']
+  /** For the drafts and checks of the business map: what a database says about its tables. */
+  catalogueOf: SqlConnector['catalogue']
   /** For the watch: what a service says about itself. */
   descriptionOf: HttpConnector['description']
   /**
@@ -127,6 +129,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
   return {
     async of(areaId, connection) {
       const row = await rowOf(areaId, connection)
+      if (row?.kind === 'mcp') return { ...mcp, notAllowed: (operation) => notAllowed(row.settings, operation) }
       return (row && byKind.get(row.kind)) ?? null
     },
     inspectDatabase: sql.inspect,
@@ -137,6 +140,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
     surveyMcp: mcp.survey,
     mcpPrompt: mcp.prompt,
     lookAtDatabase: sql.look,
+    catalogueOf: sql.catalogue,
     descriptionOf: http.description,
     async fetchFile({ areaId, from, address, signal }, take) {
       const rows = await Promise.all(from.map(async (name) => ({ name, row: await rowOf(areaId, name) })))

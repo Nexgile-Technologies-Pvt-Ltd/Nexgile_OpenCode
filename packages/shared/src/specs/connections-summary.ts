@@ -1,0 +1,119 @@
+/**
+ * What is connected to a page or a requirement, in one sentence (LNK-4): where it was decided, how many people wished it, what builds it
+ * and what its tests say. The same words stand beside the map and at the top of the file that is made of it.
+ *
+ * It says only what the answer knows. A part that could not be read, or that is not for this person, is left out, never called missing.
+ */
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
+interface SummaryNode {
+  ref: string
+  kind: string
+  hidden?: true
+  key?: string | null
+  title?: string
+  state?: string | null
+  fact?: { code: string } | null
+  place?: { spec?: string }
+}
+/** The parts of an answer about connections (`Connections` of the platform client) that the sentence is made of. */
+export interface SummaryOf {
+  of: string
+  nodes: readonly SummaryNode[]
+  edges: ReadonlyArray<{ from: string; to: string; meaning: string }>
+  groups: ReadonlyArray<{ kind: string; count: number; states: Readonly<Record<string, number>> }>
+  missing: readonly string[]
+  closed: readonly string[]
+}
+
+export interface SummaryWords {
+  t: Translate
+  locale: string
+  /** A day in words: "12 December 2026". */
+  day: (iso: string) => string
+  /** Who reads the sentence: the person themselves, or anybody who is given the file they made. */
+  isFile?: boolean
+}
+
+/** `Merge baskets` in the marks of a title; the number of a pull request without its sign. */
+const numberOf = (key: string | null | undefined): string => (key ?? '').replace(/^[#!]/, '')
+
+export function connectionsSummary(answer: SummaryOf, { t, locale, day, isFile = false }: SummaryWords): string {
+  const byRef = new Map(answer.nodes.map((n) => [n.ref, n]))
+  const start = byRef.get(answer.of)
+  const reads = (...parts: string[]) => !parts.some((p) => answer.missing.includes(p) || answer.closed.includes(p))
+  /** The things at the end of the links that mean this, each once. */
+  const by = (meaning: string) => [...new Set(answer.edges.flatMap((e) => (e.meaning === meaning ? [e.to] : [])))].flatMap((ref) => byRef.get(ref) ?? [])
+  const states = (kind: string) => answer.groups.find((g) => g.kind === kind)?.states ?? {}
+  const count = (kind: string) => answer.groups.find((g) => g.kind === kind)?.count ?? 0
+  const isPlace = start?.kind === 'criterion' || start?.kind === 'requirement'
+
+  const decided = (): string[] => {
+    const sources = by('decided_in')
+    const [one] = sources
+    if (!one) return isPlace && reads('sources') ? [t('specs.connections.summary.noSource')] : []
+    if (sources.length > 1) return [t('specs.connections.summary.sources', { count: sources.length })]
+    if (one.hidden) return [t(isFile ? 'specs.connections.summary.hiddenFromMaker' : 'specs.connections.summary.hidden')]
+    const said = one.fact?.code === 'said' ? (one.fact as { name?: string | null; at?: string }) : null
+    if (said?.at) return [said.name ? t('specs.connections.summary.saidBy', { name: said.name, day: day(said.at) }) : t('specs.connections.summary.said', { day: day(said.at) })]
+    return [t('specs.connections.summary.decidedIn', { name: named(one) })]
+  }
+
+  const wished = (): string[] => {
+    const themes = by('asked_by').filter((n) => n.kind === 'theme')
+    const [one] = themes
+    if (!one) return []
+    if (themes.length > 1) return [t('specs.connections.summary.themes', { count: themes.length })]
+    const people = one.fact?.code === 'people' ? ((one.fact as { count?: number }).count ?? 0) : 0
+    return [people > 0 ? t('specs.connections.summary.people', { count: people }) : t('specs.connections.summary.askedIn', { name: named(one) })]
+  }
+
+  const built = (): string[] => {
+    const requests = answer.nodes.filter((n) => n.kind === 'pull_request' && !n.hidden)
+    const { merged = 0, open = 0, draft = 0 } = states('pull_request')
+    const going = open + draft
+    const one = (inState: (state: string) => boolean) => numberOf(requests.find((n) => inState(n.state ?? ''))?.key)
+    if (merged + going > 0) {
+      return [
+        ...(merged === 0 ? [] : [merged === 1 ? t('specs.connections.summary.builtIn', { number: one((s) => s === 'merged') }) : t('specs.connections.summary.builtInMany', { count: merged })]),
+        ...(going === 0 ? [] : [going === 1 ? t(merged === 0 ? 'specs.connections.summary.beingBuiltIn' : 'specs.connections.summary.stillOpen', { number: one((s) => s === 'open' || s === 'draft') }) : t('specs.connections.summary.openMany', { count: going })]),
+      ]
+    }
+    const { done = 0, canceled = 0 } = states('work_item')
+    const items = count('work_item') - canceled
+    if (items > 0) {
+      const item = answer.nodes.find((n) => n.kind === 'work_item' && !n.hidden && n.state !== 'canceled')
+      if (items > 1 || !item) return [t('specs.connections.summary.items', { done, count: items })]
+      return [t(done > 0 ? 'specs.connections.summary.itemDone' : 'specs.connections.summary.itemOpen', { key: item.key ?? '' })]
+    }
+    const files = count('code')
+    if (files > 0) {
+      const file = answer.nodes.find((n) => n.kind === 'code' && !n.hidden)
+      return [files === 1 && file ? t('specs.connections.summary.codeIn', { name: file.title ?? '' }) : t('specs.connections.summary.codeInMany', { count: files })]
+    }
+    // the work is for the requirements of a spec; a rule of a feature is what is there already
+    return isPlace && start?.place?.spec !== undefined && reads('work', 'code') ? [t('specs.connections.summary.notBuilt')] : []
+  }
+
+  const tested = (): string[] => {
+    const all = count('test')
+    if (all === 0) return isPlace && reads('tests') ? [t('specs.connections.summary.noTest')] : []
+    const { proved = 0, was_proved: before = 0, failed = 0, not_run: waiting = 0 } = states('test')
+    if (proved === all) return [t('specs.connections.summary.allPassed', { count: all })]
+    return [
+      ...(failed > 0 ? [t('specs.connections.summary.failed', { count: failed })] : []),
+      ...(proved > 0 ? [t('specs.connections.summary.passed', { count: proved })] : []),
+      ...(before > 0 ? [t('specs.connections.summary.again', { count: before })] : []),
+      ...(waiting > 0 ? [t('specs.connections.summary.waiting', { count: waiting })] : []),
+    ]
+  }
+
+  const parts = [...decided(), ...wished(), ...built(), ...tested()]
+  if (parts.length === 0) return t('specs.connections.summary.nothing')
+  const sentence = new Intl.ListFormat(locale, { type: 'unit', style: 'long' }).format(parts)
+  const [first = ''] = sentence
+  return t('specs.connections.summary.sentence', { words: first.toLocaleUpperCase(locale) + sentence.slice(first.length) })
+}
+
+const named = (node: SummaryNode): string => (node.kind === 'work_item' && node.key ? `${node.key} ${node.title ?? ''}`.trim() : (node.title ?? ''))

@@ -5,7 +5,9 @@
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AccountNeed, Clock } from '../../contracts/index.ts'
-import { type AreaTx, type ConnectionLook, type ConnectionRow, listConnectionLooks, listConnections, listIdentities, putConnectionLook, settleTroubles, type Store } from '../../store/index.ts'
+import {
+  type AreaTx, type ConnectionLook, type ConnectionRow, countPersonAccess, listConnectionLooks, listConnections, listConnectionUses, listIdentities, putConnectionLook, settleTroubles, type Store,
+} from '../../store/index.ts'
 import { type Lacking, openApp, type OpenApp, rightsLackingIn } from '../app/settings.ts'
 import type { AppConnector } from '../app/connector.ts'
 import { digestOf } from '../sign-in.ts'
@@ -34,6 +36,24 @@ export interface Standing {
   look: Omit<ConnectionLook, 'connection' | 'of' | 'granted'> | null
   /** What the connection allows, and its account may not do. Null: nothing is missing, or nobody says what it may do. */
   lacks: Lacking | null
+  allows: Allowed
+  /** How many people have connected an account of their own. Null: nobody does here. */
+  people: number | null
+  /** When an agent or a workflow worked with it the last time, to the minute. */
+  usedAt: Date | null
+  /** Where the system is reached, as the settings name it: `{ site: "acme" }`. */
+  fields: OpenApp['fields']
+  /** It leads to a made-up copy of the system, for tests. */
+  isMadeUp: boolean
+}
+
+/** What the settings of the area allow, by the ids of the catalogue. */
+export interface Allowed {
+  /** Null: all that the catalogue has. */
+  actions: string[] | null
+  starts: string[] | null
+  /** Which values a field may have, for each action or start: `{ "make-task": { project: ["6XG…"] } }`. */
+  only: OpenApp['only']
 }
 
 interface Known {
@@ -120,6 +140,7 @@ export class ReadyConnections {
     if (rows.length === 0) return []
     const looks = new Map((await listConnectionLooks(tx)).map((one) => [one.connection, one]))
     const accounts = new Map((await this.deps.accounts.listIn(tx)).map((one) => [one.connection, one]))
+    const [people, uses] = [await countPersonAccess(tx), await listConnectionUses(tx)]
     return rows.flatMap((row): Known[] => {
       const open = openApp(row.settings)
       if (!open) return []
@@ -131,11 +152,14 @@ export class ReadyConnections {
       const look = found && found.of === digestOf(row) && !isOver ? found : null
       // what somebody agreed to is known without a look
       const granted = scope ?? look?.granted ?? null
-      return [{ row, open, granted, standing: { connection, app: open.app.id, system: open.app.name, way, account: 'state' in account ? account : null, look: look && { problem: look.problem, account: look.account, at: look.at }, lacks: rightsLackingIn(open, granted) } }]
+      return [{ row, open, granted, standing: { connection, app: open.app.id, system: open.app.name, way, account: 'state' in account ? account : null, look: look && { problem: look.problem, account: look.account, at: look.at }, lacks: rightsLackingIn(open, granted),
+        allows: allowedIn(open), people: way === 'person' ? (people.get(row.name) ?? 0) : null, usedAt: uses.get(row.name) ?? null, fields: open.fields, isMadeUp: row.settings.made_up !== undefined,
+      } }]
     })
   }
 }
 
+const allowedIn = ({ allowed: { actions, starts }, only }: OpenApp): Allowed => ({ actions: actions && [...actions], starts: starts && [...starts], only })
 const wayOf = (signIn: unknown): SignInWay => (typeof signIn === 'object' && signIn !== null ? (['program', 'area', 'person'] as const).find((way) => way in signIn)! : 'key')
 const isSame = (a: Standing['account'], b: Standing['account']): boolean => a?.state === b?.state && a?.connectedAt?.getTime() === b?.connectedAt?.getTime()
 

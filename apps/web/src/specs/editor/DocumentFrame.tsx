@@ -64,11 +64,13 @@ interface Frame {
   reveal(tab: SideTab, by?: RevealedBy): void
   /** Shows the outline below the tree, or takes it away. */
   showOutline(isShown: boolean): void
+  /** Shows the tree, because something in it was asked for (KNW-1). */
+  showTree(): void
 }
 const FrameContext = createContext<Frame | null>(null)
 
 /** The frame around, or null on a screen of before. */
-export function useDocumentFrame(): Pick<Frame, 'reveal' | 'showOutline'> | null {
+export function useDocumentFrame(): Pick<Frame, 'reveal' | 'showOutline' | 'showTree'> | null {
   return useContext(FrameContext)
 }
 
@@ -114,10 +116,12 @@ export interface DocumentFrameProps {
   tree: ReactNode
   /** A table, a plan or a source text uses all of the room; a text has lines that can be read. */
   isWide?: boolean
+  /** Nothing is open yet: a phone, which shows one part at a time, begins with the tree (KNW-1). */
+  isTreeFirst?: boolean
   children: ReactNode
 }
 
-export function DocumentFrame({ label, tree, isWide = false, children }: DocumentFrameProps) {
+export function DocumentFrame({ label, tree, isWide = false, isTreeFirst = false, children }: DocumentFrameProps) {
   const { t } = useTranslation()
   const id = useId()
   const userId = useSession().session?.user.id ?? null
@@ -149,6 +153,9 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   const isAgentOpen = hasAgent && drawer.open && !drawer.folded
   const fit = fitFrame(page, { ...choice, panel: { ...choice.panel, isOpen: choice.panel.isOpen || isAgentOpen || askedTab !== null } }, over)
   const { isPhone } = fit
+  useBeforePaint(() => {
+    if (isTreeFirst && isPhone) setOver('tree')
+  }, [isTreeFirst, isPhone])
   const tab: SideTab = askedTab ?? (isAgentOpen ? 'agent' : choice.tab)
   const isPanelShown = fit.panel.place === 'beside' || fit.panel.place === 'over'
   const isTreeShown = fit.tree.place === 'beside' || fit.tree.place === 'over'
@@ -169,13 +176,13 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   /** Another tab was chosen: the drawer closes, and the panel stays. */
   const isSwitching = useRef(false)
 
-  const openTree = () => {
+  const openTree = useCallback(() => {
+    const { fit: at, userId: who } = now.current
+    if (at.tree.place === 'beside' || at.tree.place === 'over') return
     focusNext.current = 'tree'
-    if (canStand(fit.tree.place, page, 'tree')) chooseFrame(userId, 'tree', { isOpen: true })
+    if (canStand(at.tree.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'tree')) chooseFrame(who, 'tree', { isOpen: true })
     else setOver('tree')
-  }
-  const openTreeNow = useRef(openTree)
-  openTreeNow.current = openTree
+  }, [])
   const foldTree = (giveFocus = true) => {
     if (giveFocus) focusNext.current = 'treeToggle'
     if (fit.tree.place === 'beside') chooseFrame(userId, 'tree', { isOpen: false })
@@ -354,9 +361,9 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   const markOf = useSideTabMarks(marks)
   const showOutline = useCallback((isShown: boolean) => {
     chooseInFrame(now.current.userId, { hasOutline: isShown })
-    if (isShown && now.current.fit.tree.place !== 'beside') openTreeNow.current()
-  }, [])
-  const context = useMemo<Frame>(() => ({ slots, reveal, showOutline }), [slots, reveal, showOutline])
+    if (isShown) openTree()
+  }, [openTree])
+  const context = useMemo<Frame>(() => ({ slots, reveal, showOutline, showTree: openTree }), [slots, reveal, showOutline, openTree])
   const { hasOutline } = choice
   const hasMargin = !isWide && roomOfText(page, fit) >= MARGIN_FROM_REM * rem
   const tabsContext = useMemo<FrameTabs>(() => ({ shown: isPanelShown ? tab : null, isDrawn: (which) => drawnTabs.has(which), hasOutline, hasMargin }), [isPanelShown, tab, drawnTabs, hasOutline, hasMargin])
@@ -374,20 +381,27 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   const phoneMark = tabs.find((one) => one.mark?.isUnsent || one.mark?.isNew)?.mark
   const phoneHint = works ? t('specs.agent.chat.helpers.worksHint', { hint: t('specs.frame.openPanel') }) : t('specs.frame.openPanel')
   const phoneWords = phoneMark ? `${phoneHint}. ${phoneMark.words}` : phoneHint
+  /** The tab that the person pressed: nobody has to say its name again. */
+  const pressed = useRef<SideTab | null>(null)
   const onTabKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const at = tabs.findIndex((one) => one.id === tab)
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
     const to = step !== undefined ? tabs[(at + step + tabs.length) % tabs.length] : event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) : undefined
     if (!to) return
     event.preventDefault()
+    pressed.current = to.id
     reveal(to.id)
     event.currentTarget.querySelector<HTMLElement>(`[data-frame-tab="${to.id}"]`)?.focus()
   }
+  /** Who presses the agent goes on in its question box. On a phone that would bring up the keyboard over the chat. */
+  const openTab = (which: SideTab, from: HTMLElement) => {
+    pressed.current = which
+    if (which === 'agent' && !isPhone) openAgentDrawer({ from })
+    else reveal(which)
+  }
   const openPanel = (which: SideTab, from: HTMLElement) => {
-    // the agent's question box takes the focus by itself; on a phone that would bring up the keyboard over the chat
-    if (which === 'agent' && !isPhone) return openAgentDrawer({ from })
-    focusNext.current = 'panel'
-    reveal(which)
+    if (which !== 'agent' || isPhone) focusNext.current = 'panel'
+    openTab(which, from)
   }
 
   // Something in the page opened a tab: who only hears the page is told which. A press on the tab itself says it
@@ -397,8 +411,10 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   useEffect(() => {
     const before = lastShown.current
     lastShown.current = shownTab
+    const isPressed = pressed.current === shownTab
+    pressed.current = null
     if (before === undefined || before === shownTab) return
-    setSaid(shownTab === null || document.activeElement?.closest('[data-frame-tab], [data-frame-open], [data-agent-drawer]') ? '' : t('specs.frame.tabShown', { tab: t(TAB_LOOK[shownTab].words) }))
+    setSaid(shownTab === null || isPressed || document.activeElement?.closest('[data-agent-drawer]') ? '' : t('specs.frame.tabShown', { tab: t(TAB_LOOK[shownTab].words) }))
   }, [shownTab, t])
 
   return (
@@ -470,7 +486,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
                   aria-controls={`${id}-${which}`}
                   tabIndex={which === tab ? 0 : -1}
                   title={hint}
-                  onClick={() => reveal(which)}
+                  onClick={(event) => openTab(which, event.currentTarget)}
                   data-frame-tab={which}
                 >
                   <Icon aria-hidden="true" />

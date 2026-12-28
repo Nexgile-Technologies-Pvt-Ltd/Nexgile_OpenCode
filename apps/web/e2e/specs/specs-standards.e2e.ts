@@ -28,7 +28,7 @@ import { en } from '../support/session-checks.ts'
 import { pressStep } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { expectNoPanel, openPanel } from './support/side-panel.ts'
+import { expectNoPanel, openPanel, SIDE_PANEL } from './support/side-panel.ts'
 
 const ADAM = 'admin@acme.test'
 const EDDIE = 'editor@acme.test'
@@ -232,7 +232,7 @@ test("DSI-2: a company's numbered rules, what a design does with them, and an ex
     await expect(panel(eddie).locator('[data-standards-count]')).toHaveText(en('specs.standards.panel.broken_other', { count: 2 }))
     await ruleIn(eddie, 'breaks', '3').locator('[data-rule-show]').click()
     await expect.poll(() => eddie.evaluate(() => window.getSelection()?.toString() ?? '')).toBe(REGION)
-    await expectNoSeriousViolations(eddie, { include: '[data-side-panel]' })
+    await expectNoSeriousViolations(eddie, { include: SIDE_PANEL })
 
     await ruleIn(eddie, 'breaks', '3').locator('[data-rule-ask]').focus()
     await eddie.keyboard.press('Enter')

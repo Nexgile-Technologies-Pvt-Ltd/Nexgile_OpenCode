@@ -16,7 +16,7 @@ export class Tokens {
   ) {}
 
   /** A token that holds. Calls at the same moment share one question. `refused`: this one was not accepted. */
-  of(client: Client, refused: string | null = null): Promise<Pick<GivenTokens, 'access' | 'scope'>> {
+  of(client: Client, refused: string | null = null): Promise<Pick<GivenTokens, 'access' | 'scope' | 'endsAt'>> {
     const key = keyOf(client)
     const token = this.known.get(key)
     if (token && token.access !== refused && this.now().getTime() < token.renewAt) return Promise.resolve(token)

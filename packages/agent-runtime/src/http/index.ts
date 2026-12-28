@@ -25,6 +25,8 @@ export const networkSettings = z.strictObject({
 })
 export type NetworkSettings = z.output<typeof networkSettings>
 
+export { isOutside, type LookUp, lookUp, type NotOutside, overProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from './outside.ts'
+
 export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
 export interface Network {

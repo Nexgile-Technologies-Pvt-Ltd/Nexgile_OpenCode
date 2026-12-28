@@ -7,11 +7,11 @@ import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type AgentPackage, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
 import { agentProblem } from '../agent-step/index.ts'
 import { CannotRun, checkedWorkflow } from '../interpreter/index.ts'
 import { addressOf } from '../people/outside/address.ts'
-import type { ReleaseProblem } from './types.ts'
+import type { LabelsMissing, ReleaseProblem } from './types.ts'
 
 /** At most so many are named: whoever repairs a package has the check of the command line, which names all. */
 export const MOST_PROBLEMS = 50
@@ -50,6 +50,17 @@ export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: strin
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }
 
+/** What the models of an area lack for the agents of a package: a helper reads what the agent that asks it reads, and needs its labels too. */
+export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: readonly string[]) => readonly string[]): LabelsMissing[] {
+  const callers = new Map<string, Agent[]>()
+  for (const agent of Object.values(pkg.agents)) for (const { agent: helper } of agent.team?.helpers ?? []) callers.set(helper, [...(callers.get(helper) ?? []), agent])
+  return Object.values(pkg.agents).flatMap((agent) => {
+    const asked = modelLabelsOf([agent, ...(callers.get(agent.id) ?? [])])
+    const labels = asked.length === 0 ? [] : lacks(agent.model, asked)
+    return labels.length === 0 ? [] : [{ role: agent.model, agent: agent.id, labels: [...labels] }]
+  })
+}
+
 /**
  * The parts of the Runtime that a package uses and that an area can have switched off, by their names in the settings (`areas.<id>.features`).
  * Such a release can be installed, and is not activated before they are on. A new part adds its line here.
@@ -58,6 +69,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   // its reads compare what the question means, and not only its words
   knowledge: ({ reads }) => Object.values(reads).some(isByMeaning),
   connections: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app'),
+  // without it nobody has said which connection has a label, or how far an agent may go
+  models: ({ agents }) => Object.values(agents).some((agent) => agent.model_labels !== undefined || agent.temperature !== undefined || agent.top_p !== undefined),
 }
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))
 

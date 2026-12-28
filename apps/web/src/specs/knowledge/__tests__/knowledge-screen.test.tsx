@@ -1,0 +1,162 @@
+/**
+ * KNW-1: what the new Knowledge page says of a file: the symbol of its kind, its one sign, the line of facts and the state beside its name;
+ * how far an upload is; where a file or a folder may go. The tree itself is in `tree-model.test.ts` and `tree-store.test.ts`.
+ */
+import { describe, expect, test } from 'bun:test'
+import { AudioLines, Clock, Cloud, CloudAlert, FileText, Folder, FolderOpen, Image, KeyRound, LoaderCircle, Mail, Presentation, Sheet, TriangleAlert, UserSearch } from 'lucide-react'
+import type { KnowledgeFile, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSource, KnowledgeTreeItem } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../__tests__/fixtures'
+import { placeOf } from '../../components/SpecsPageBoundary'
+import { fileFact, fileState, kindWords } from '../file-facts'
+import { placesFor } from '../folders-model'
+import { KnowledgeStrip, percentOf, type KnowledgeStripProps } from '../KnowledgeStrip'
+import { kindIcon, knowledgeLook, NEEDS, sourceSaid } from '../tree-look'
+import type { KnowledgeRow } from '../tree-model'
+
+const aFile = (over: object = {}): KnowledgeFile =>
+  ({
+    id: 'f', projectId: 'p', name: 'rate-limits.pdf', kind: 'file', status: 'ready', currentVersion: 2, contentType: 'application/pdf', sizeBytes: 2.4 * 1024 * 1024, refused: null, failedReason: null,
+    updatedAt: '2026-12-03T11:00:00.000Z', documentId: null, folderId: null, source: null, readingReport: [], pictures: 0, languages: [], language: null,
+    documentState: { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null }, withdrawn: null, personalData: null, replacedBy: null, reading: null, attachedTo: null, attachedFiles: 0, ...over,
+  }) as unknown as KnowledgeFile
+const item = (over: Partial<KnowledgeTreeItem> = {}): KnowledgeTreeItem => ({ kind: 'file', fileId: 'f', folderId: null, documentId: null, name: 'a.pdf', contentType: 'application/pdf', status: 'ready', below: 0, needs: null, connected: false, ...over })
+
+describe('a row says what it is', () => {
+  test('by the symbol of its kind', () => {
+    const of = (contentType: string | null, kind: KnowledgeTreeItem['kind'] = 'file') => kindIcon({ kind, contentType: contentType as KnowledgeTreeItem['contentType'] })
+    expect(of(null, 'folder')).toBe(Folder)
+    expect(of('text/markdown', 'page')).toBe(FileText)
+    expect(of('text/vtt')).toBe(AudioLines)
+    expect(of('application/x-subrip')).toBe(AudioLines)
+    expect(of('audio/mpeg')).toBe(AudioLines)
+    expect(of('image/png')).toBe(Image)
+    for (const sheet of ['text/csv', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.oasis.opendocument.spreadsheet']) expect(of(sheet)).toBe(Sheet)
+    for (const slides of ['application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation']) expect(of(slides)).toBe(Presentation)
+    for (const mail of ['message/rfc822', 'application/vnd.ms-outlook']) expect(of(mail)).toBe(Mail)
+    for (const text of ['application/pdf', 'text/plain', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'something/new']) expect(of(text)).toBe(FileText)
+  })
+
+  const row = (node: object, expanded = false) => ({ key: 'k', node, level: 2, indent: 0, parentKey: null, posinset: 1, setsize: 1, hasChildren: false, expanded }) as unknown as KnowledgeRow
+  const look = (over: Partial<KnowledgeTreeItem>, expanded = false) => knowledgeLook(en, row({ kind: over.kind === 'folder' ? 'folder' : 'item', item: item(over) }, expanded))
+  test('with one sign when it needs somebody, and in words for who does not see it', () => {
+    const words: Record<KnowledgeFileNeed, string> = { secret: 'Holds a secret', unread: 'Could not be read', personal_data: 'Personal data to decide about', old: 'May be out of date' }
+    for (const [need, said] of Object.entries(words)) {
+      const { mark, words: spoken } = look({ needs: need as KnowledgeFileNeed })
+      expect(spoken).toBe(said)
+      expect(render(<>{mark}</>)).toContain(`title="${said}"`)
+    }
+    expect([NEEDS.secret.icon, NEEDS.unread.icon, NEEDS.personal_data.icon, NEEDS.old.icon]).toEqual([KeyRound, TriangleAlert, UserSearch, Clock])
+    expect(look({})).toEqual({ icon: FileText })
+    // that somebody is needed is said before that it is on its way
+    expect(look({ needs: 'personal_data', status: 'processing' }).words).toBe('Personal data to decide about')
+    expect(look({ status: 'uploading' }).words).toBe('Still arriving')
+    expect(look({ status: 'processing' }).words).toBe('Being read')
+  })
+  test('a folder is open or closed, one that is a page looks like the page', () => {
+    expect(look({ kind: 'folder', fileId: null, folderId: 'x' }).icon).toBe(Folder)
+    expect(look({ kind: 'folder', fileId: null, folderId: 'x' }, true).icon).toBe(FolderOpen)
+    expect(look({ kind: 'folder', fileId: 'page', folderId: 'x', contentType: 'text/markdown' }).icon).toBe(Folder)
+  })
+  test('what is missing says how many, and what a press does', () => {
+    const gap = (node: object) => knowledgeLook(en, row(node)).title
+    expect(gap({ kind: 'more', left: 1 })).toBe('Show 1 more')
+    expect(gap({ kind: 'more', left: 240 })).toBe('Show 240 more')
+    expect(gap({ kind: 'more', left: null })).toBe('Show more')
+    expect(gap({ kind: 'failed' })).toBe('This could not be loaded. Try again')
+    expect(knowledgeLook(en, row({ kind: 'waiting' })).icon).toBe(LoaderCircle)
+  })
+  test('a source says how it is, with a sign only when it waits for somebody', () => {
+    const now = Date.parse('2026-12-28T10:00:00.000Z')
+    const sync = { state: 'idle', intervalMinutes: 60, isPaused: false, lastRun: null, nextAt: null, first: null, failure: null }
+    const source = (over: object) => ({ source: { id: 's', name: 'SharePoint', kind: 'sharepoint', connected: true, fileCount: 2, sync: { ...sync, ...over } } as unknown as KnowledgeSource, isShared: false }) as const
+    expect(sourceSaid(en, { source: { id: 'o', name: 'Handbook' } as never, isShared: true }, now)).toEqual({ words: 'Shared by the organisation', waits: false })
+    expect(sourceSaid(en, { source: { id: 'ci', name: 'Script', kind: 'api', sync: null } as never, isShared: false }, now)).toEqual({ words: '', waits: false })
+    expect(sourceSaid(en, { ...source({}), source: { ...source({}).source, connected: false } } as never, now).waits).toBe(true)
+    expect(Cloud).not.toBe(CloudAlert)
+  })
+})
+
+describe('the line above an open file', () => {
+  test('says its kind and how much of it there is', () => {
+    const words = (over: object) => kindWords(en, aFile(over), 'en')
+    expect(words({})).toBe('PDF, 2.4 MB')
+    expect(words({ name: 'no ending', sizeBytes: 12 })).toStartWith('File, ')
+    expect(words({ kind: 'note' })).toBe('Note')
+    expect(words({ name: 'call.vtt', contentType: 'text/vtt' })).toBe('Transcript')
+    expect(words({ name: 'call.mp3', contentType: 'audio/mpeg', recording: null })).toBe('Recording')
+    expect(words({ name: 'call.mp3', contentType: 'audio/mpeg', recording: { seconds: 31 * 60 - 20 } })).toBe('Recording, 31 minutes')
+    expect(words({ name: 'call.mp3', contentType: 'text/markdown', recording: { seconds: 40 } })).toBe('Recording, 1 minute')
+  })
+  test('the state beside its name is what somebody has to do, else how far it is, else its kind', () => {
+    const state = (over: object) => fileState(en, aFile(over), 'en')
+    expect(state({})).toEqual({ label: 'PDF, 2.4 MB', tone: 'neutral' })
+    expect(state({ status: 'failed', failedReason: 'convert' })).toMatchObject({ label: 'Could not be read', tone: 'bad' })
+    expect(state({ status: 'refused', refused: { rule: 'aws-key', line: 3 } })).toMatchObject({ label: 'Holds a secret', tone: 'bad' })
+    expect(state({ withdrawn: { at: 'x' } })).toMatchObject({ label: 'May be out of date', tone: 'wait' })
+    expect(state({ status: 'processing' }).label).toBe('Processing')
+    expect(state({ status: 'uploading' }).tone).toBe('neutral')
+  })
+  test('who checked it, or who added it and when', () => {
+    const fact = (set: object | null) => fileFact(en, aFile({ trust: { level: 'approved', set } }), 'Ann', 'en')
+    expect(fact(null)).toStartWith('Added by Ann, Dec 3, 2026')
+    expect(fact({ level: 'approved', holds: true, personName: 'Olivia Owner' })).toBe('Checked by Olivia Owner')
+    // who said that it counts less did not check it; and what they said of an older version does not hold
+    expect(fact({ level: 'conversation', holds: true, personName: 'Olivia Owner' })).toStartWith('Added by Ann')
+    expect(fact({ level: 'approved', holds: false, personName: 'Olivia Owner' })).toStartWith('Added by Ann')
+    expect(fact({ level: 'approved', holds: true, personName: null })).toStartWith('Added by Ann')
+  })
+})
+
+describe('what one just added', () => {
+  const none = () => undefined
+  const strip = (over: Partial<KnowledgeStripProps> = {}) => render(<KnowledgeStrip orgSlug="acme" progress={null} problem={null} leftOut={{ problems: [], others: false }} added={[]} erased={null} hrefOf={({ id }) => `/k/${id}`} onShow={none} onSeen={none} {...over} />)
+  test('is one line: how many, and how many are still being read', () => {
+    const files = Array.from({ length: 8 }, (_, i) => aFile({ id: `${i}`, name: `f${i}.pdf`, status: i < 3 ? 'processing' : 'ready' }))
+    const html = strip({ added: files })
+    expect(textOf(html)).toContain('8 files added. 3 are still being read.')
+    expect(html).toContain('data-knowledge-added="8"')
+    expect(textOf(html)).toMatch(/and \d more/)
+    expect(html).not.toContain('data-knowledge-added-without-text')
+    expect(textOf(strip({ added: [aFile()] }))).toContain('1 file added.')
+    expect(strip({ added: [aFile()] })).not.toContain('data-knowledge-added-reading')
+  })
+  test('names each file that nobody can search as it is, with the way to the reason', () => {
+    const html = strip({ added: [aFile(), aFile({ id: 'x', name: 'locked.pdf', status: 'failed', failedReason: 'password' })] })
+    expect(html).toContain('data-knowledge-added-without-text="1"')
+    expect(html).toContain('aria-label="See why: locked.pdf"')
+  })
+  test('while it is sent, only how far it is; and nothing at all when there is nothing', () => {
+    const html = strip({ progress: { phase: 'sending', percent: 40 } as never, added: [aFile()] })
+    expect(html).toContain('data-knowledge-progress')
+    expect(html).not.toContain('data-knowledge-added')
+    expect(textOf(strip())).toBe('')
+  })
+  test('of 300 files that go in groups the whole is counted, and never backwards', () => {
+    expect(percentOf({ phase: 'sending', percent: 37 } as never)).toBe(37)
+    const seen: number[] = []
+    for (let done = 0; done < 300; done += 20) for (const percent of [0, 50, 100]) seen.push(percentOf({ phase: 'sending', percent, group: { done, all: 300 } } as never))
+    expect(seen).toEqual([...seen].sort((a, b) => a - b))
+    expect([seen[0], seen.at(-1)]).toEqual([0, 100])
+    // the last group is smaller
+    expect(percentOf({ phase: 'sending', percent: 100, group: { done: 40, all: 45 } } as never)).toBe(100)
+  })
+})
+
+describe('where something can go', () => {
+  const folder = (id: string, parentId: string | null) => ({ id, name: id, parentId, fileCount: 0, folderCount: 0, pageId: null }) as unknown as KnowledgeFolder
+  const chain = ['1', '2', '3', '4', '5'].map((id, i) => folder(id, i === 0 ? null : `${i}`))
+  const told = (folders: KnowledgeFolder[], folderId: string | null) => placesFor(folders, folderId).map((one) => `${'  '.repeat(one.level - 1)}${one.folder.name}${one.isDeep ? ' -' : ''}`)
+  test('a file into every folder, each level by name', () => {
+    expect(told([folder('b', null), ...chain, folder('a', null), folder('z', '1'), folder('C', '1')], null)).toEqual(['1', '  2', '    3', '      4', '        5', '  C', '  z', 'a', 'b'])
+  })
+  test('a folder neither into itself, nor below itself, nor deeper than five levels', () => {
+    expect(told([...chain, folder('own', null), folder('below', 'own')], 'own')).toEqual(['1', '  2', '    3', '      4 -', '        5 -'])
+    expect(told([...chain, folder('own', null)], 'own')).toEqual(['1', '  2', '    3', '      4', '        5 -'])
+    expect(told(chain, '3')).toEqual(['1', '  2'])
+  })
+})
+
+test('an open file belongs to Knowledge in the menu of the project', () => {
+  expect(placeOf({ page: 'knowledgeFile', key: 'SHOP', fileId: 'f' } as never)).toBe('knowledge')
+  expect(placeOf({ page: 'knowledge', key: 'SHOP' } as never)).toBe('knowledge')
+})

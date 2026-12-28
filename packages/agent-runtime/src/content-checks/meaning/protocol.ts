@@ -2,12 +2,19 @@
 import type { FoundMeaning } from './find-meanings.ts'
 import { MEANING_KINDS } from './find-meanings.ts'
 
+/** `meanings`: names, addresses and user names. `harms`: what can hurt people (`../harm/find-harms.ts`). */
+export type LooksFor = 'meanings' | 'harms'
+
 export interface FinderRequest {
   id: number
+  for: LooksFor
   texts: readonly string[]
 }
 
-/** `at`: it works on a long text, and nobody has to think that it hangs. */
+/**
+ * For each text the numbers of what it holds: of `meanings` three for each find (`asNumbers`), of `harms` how many sentences there are of each
+ * subject and level. `at`: it works on a long text, and nobody has to think that it hangs.
+ */
 export type FinderAnswer = { ready: true } | { at: number } | { id: number; found: ReadonlyArray<readonly number[]> }
 
 /** Three numbers for each find: its kind, where it begins and where it ends. */

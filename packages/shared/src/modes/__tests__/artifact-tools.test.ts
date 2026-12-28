@@ -39,7 +39,7 @@ describe('artifact tools by mode (ART-13)', () => {
 
   it('every other visible mode, including ones that name their tools, can make and read artifacts', () => {
     for (const mode of getAllModes()) {
-      if (mode.slug === 'explore' || mode.slug === 'coordinator') continue
+      if (mode.slug === 'explore' || mode.slug === 'coordinator' || mode.slug === 'try-out') continue
       expect({ slug: mode.slug, create: isToolOfferedInMode(mode, 'mcp__session__create_artifact'), read: isToolOfferedInMode(mode, 'mcp__session__read_artifact') })
         .toEqual({ slug: mode.slug, create: true, read: true })
     }

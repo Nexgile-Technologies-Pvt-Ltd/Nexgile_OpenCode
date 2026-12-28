@@ -1,7 +1,7 @@
 /// <reference path="./tesseract-core.d.ts" />
 /** Reads one page: puts it right, reads it twice, and says of every word where it stands and whether it is sure. */
 import type { TessBaseAPI } from 'tesseract.js-core/*.js'
-import { hasInk } from './ink.ts'
+import { hasInk, isEmpty } from './ink.ts'
 import { type Line, linesOf } from './layout.ts'
 import type { Grey } from './picture.ts'
 import { angleOf, evenLight, type Frame, sheetAround, turned, waysOf, wholeFrame } from './straighten.ts'
@@ -146,10 +146,13 @@ function quartersOf({ core, turner: api }: Engine, picture: Grey): number | null
   return found && found.certainty >= SURE_OF_TURN ? found.quarters : null
 }
 
+const nothingOn = ({ width, height }: Grey, isBlank: boolean): PageRead => ({ width, height, angle: 0, lines: [], certainty: 0, isBlank })
+
 function readPage(engine: Engine, picture: Grey): PageRead {
   const { width, height } = picture
   const even = evenLight(picture)
-  if (!hasInk({ grey: even.data, width, height })) return { width, height, angle: 0, lines: [], certainty: 0, isBlank: true }
+  const sheet = { grey: even.data, width, height }
+  if (isEmpty(sheet)) return nothingOn(picture, true)
   const lookScale = Math.min(MOST_SCALE, LOOK_SIDE / Math.max(width, height))
   const look = (angle: number) => ({ angle, words: wordsIn(engine, even, angle, wholeFrame(even, angle), lookScale, ANYWHERE) })
   const askew = angleOf(even)
@@ -164,13 +167,14 @@ function readPage(engine: Engine, picture: Grey): PageRead {
   }
   const { angle } = first
   const good = first.words.filter(({ text, certainty }) => certainty >= HARD_TO_READ && text.length > 1)
-  const sheet = sheetAround(even, angle, good)
+  const text = sheetAround(even, angle, good)
   const sizes = good.map(({ h }) => h).sort((a, b) => a - b)
   const usual = sizes[sizes.length >> 1] ?? (BEST_HEIGHT * 0.8) / lookScale
-  const scale = Math.min(MOST_SCALE, Math.sqrt(MOST_DOTS / (sheet.w * sheet.h)), lookScale * 2, Math.max(lookScale * 0.6, BEST_HEIGHT / usual))
-  const onSheet = first.words.filter(({ x, y, w, h }) => x + w / 2 > sheet.x && x + w / 2 < sheet.x + sheet.w && y + h / 2 > sheet.y && y + h / 2 < sheet.y + sheet.h)
-  const words = agreedWords(wordsIn(engine, even, angle, sheet, scale, LAYOUT), onSheet)
-  if (words.length === 0) return { width, height, angle: 0, lines: [], certainty: 0, isBlank: false }
+  const scale = Math.min(MOST_SCALE, Math.sqrt(MOST_DOTS / (text.w * text.h)), lookScale * 2, Math.max(lookScale * 0.6, BEST_HEIGHT / usual))
+  const onSheet = first.words.filter(({ x, y, w, h }) => x + w / 2 > text.x && x + w / 2 < text.x + text.w && y + h / 2 > text.y && y + h / 2 < text.y + text.h)
+  const words = agreedWords(wordsIn(engine, even, angle, text, scale, LAYOUT), onSheet)
+  // the dust on an empty back looks like a full stop, and nobody has to look at that
+  if (words.length === 0 || (worthOf(words) === 0 && !hasInk(sheet))) return nothingOn(picture, !hasInk(sheet))
 
   const { back } = waysOf(even, angle)
   const placed = ({ cells }: Line): PlacedWord[][] => cells.map((cell) => cell.map(({ text, x, y, w, h, certainty, isSure }) => {
@@ -179,7 +183,7 @@ function readPage(engine: Engine, picture: Grey): PageRead {
   }))
   const lines = linesOf(words)
   const doubts = doubtsOf(lines)
-  const [small, large] = [lookScale, scale].map((size) => wordsIn(engine, even, angle, sheet, size, ONE_LINE, doubts.map(({ place }) => place)))
+  const [small, large] = [lookScale, scale].map((size) => wordsIn(engine, even, angle, text, size, ONE_LINE, doubts.map(({ place }) => place)))
   doubts.forEach(({ cell, from, words: own }, i) => {
     const settled = settledWords(own, small![i]!, large![i]!)
     if (settled) cell.splice(from, own.length, ...settled)

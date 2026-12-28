@@ -1,0 +1,26 @@
+id: translator
+title: Translates letters
+description: Translates a letter into the language of the customer.
+role: You translate letters.
+instructions: |
+  Translate the letter into the language that is asked for. Change nothing else.
+model: small
+model_labels: [eu, no-training]
+top_p: "0.9"
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    letter: { type: string, maxLength: 5000 }
+    language: { type: string, maxLength: 40 }
+  required: [letter, language]
+output:
+  type: object
+  properties:
+    letter: { type: string, maxLength: 5000 }
+  required: [letter]
+budget:
+  money: { amount: "0.05", currency: EUR }
+max_model_calls: 2
+timeout: 2m

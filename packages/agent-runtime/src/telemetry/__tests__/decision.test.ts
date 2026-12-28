@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, Step, Workflow } from '@nexgile/agent-spec/schema'
 import type { RunEvent } from '../../contracts/index.ts'
 import { inWords, said } from '../decision.ts'
 import { DecisionReader, type DecisionRecord, decisionPage } from '../index.ts'
@@ -131,6 +131,26 @@ describe('other ways to an end', () => {
     const words = wordsOf(record)
     for (const sentence of ['Is there an invoice? No invoice fits.', 'This follows from what an artificial intelligence (AI) had written down.', 'No person and no rule decided this.', 'The result follows from what the AI wrote down.']) expect(words).toContain(sentence)
     expect(words).not.toContain('The AI did not decide')
+  })
+
+  test('a step that only writes it in another form does not take the AI out of it', () => {
+    // the same workflow, and between the letter and the rest stands a step "data"
+    const text = JSON.stringify(refund).replaceAll('${steps.read-letter.output.invoiceId}', '${steps.shape.output.id}').replaceAll('${steps.read-letter.output.amount}', '${steps.shape.output.lines.amount}')
+    const workflow = JSON.parse(text) as Workflow
+    const shape: Step = {
+      id: 'shape', title: 'Put it in order', kind: 'data',
+      results: { id: '${steps.shape.output.found}', found: '${steps.read-letter.output.invoiceId}', lines: { each: '${input.lines}', fields: { amount: '${steps.read-letter.output.amount}', place: '${index}' } }, other: '1' },
+    }
+    workflow.steps.splice(1, 0, shape)
+    const of = { ...pkg, workflows: { ...pkg.workflows, refund: workflow } }
+    const none = recordOf([started, ...readBy({ invoiceId: 'none', amount: '0.00' }), done('found', { branch: 'none' }), end('not-found', 'no-invoice', 'You do not get money back now.')], of)
+    expect(none.reasons).toMatchObject([{ kind: 'way', fromAi: true }])
+    expect(wordsOf(none)).toContain('The result follows from what the AI wrote down.')
+    const { data } = recordOf(REFUSED, of)
+    expect(data.find(({ name }) => name === 'Amount')!.from).toEqual([{ kind: 'data', title: 'Put it in order' }, { kind: 'start', title: null }, { kind: 'agent', title: 'Read the letter' }])
+    expect(wordsOf(recordOf(REFUSED, of))).toContain('calculated (Put it in order)')
+    expect(wordsOf(recordOf(REFUSED, of), { language: 'de' })).toContain('berechnet (Put it in order)')
+    expect(wordsOf(recordOf(REFUSED, of))).toContain('the decision rests on what it wrote down')
   })
 
   describe('the run goes back, because the data had changed before the booking', () => {

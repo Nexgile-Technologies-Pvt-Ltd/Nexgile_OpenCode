@@ -7,10 +7,14 @@
  *   any but not_a_difference → gone                                 the sides agree (follow-code.ts, follow-text.ts, a check)
  *   gone, not_a_difference → open                                   the sides differ again
  *   any decided or gone → open                                      a person (decide.ts)
+ *   code_wrong, text_wrong → open                                   its bug was closed without a fix, its suggestions were all rejected (settle.ts)
+ *   gone, open → text_wrong                                         somebody undid what they decided about its suggestions (LIV-5): the answer counts again
  */
 import type { OrgTx } from '@nexgile/db'
+import type { DifferenceReopener } from '@nexgile/platform-client'
+import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { recordSpecsEvent, type SpecsEvent, type SpecsEventContext } from '../../specs/activity.ts'
-import { askToMark } from './queue.ts'
+import { askToMark, askToWithdraw } from './queue.ts'
 import type { DifferenceRow } from './store.ts'
 
 /** Who made a change, as the project's activity and the audit row have it. */
@@ -55,6 +59,7 @@ export async function endDifference(tx: OrgTx, events: SpecsEventContext, who: W
     update drift_differences set state = 'gone', ended_at = ${at}, ended_why = ${end.why}, ended_repository_id = ${code?.repositoryId ?? null}, ended_commit = ${code?.commit ?? null},
       ended_document_id = ${text?.documentId ?? null}, ended_revision = ${text?.revision ?? null}, same_as = ${as?.id ?? null}, ${changed(tx, at)}
     where org_id = ${tx.orgId} and id = ${difference.id}`
+  if (difference.changesJobId) await askToWithdraw(tx, { differenceId: difference.id, jobId: difference.changesJobId })
   await recordOf(tx, events, who, difference, 'specs.difference.gone', {
     was: difference.state,
     why: end.why,
@@ -66,11 +71,25 @@ export async function endDifference(tx: OrgTx, events: SpecsEventContext, who: W
 }
 
 /** It is open as on its first day: an earlier answer, whom somebody asked and what came of it are in the activity. */
-export async function openAgain(tx: OrgTx, events: SpecsEventContext, who: Who, difference: DifferenceRow, by: 'person' | 'check' | 'code' | 'text', at: Date, told = false): Promise<void> {
+export async function openAgain(tx: OrgTx, events: SpecsEventContext, who: Who, difference: DifferenceRow, by: DifferenceReopener, at: Date, told = false): Promise<void> {
   await tx.named('drift.differences.open_again')`
     update drift_differences set state = 'open', asked_user_id = null, asked_by = null, asked_at = null, asked_words = null, decided_by = null, decided_at = null, decide_reason = null, right_position = null,
-      work_item_id = null, suggestion_ids = '{}', ended_at = null, ended_why = null, ended_repository_id = null, ended_commit = null, ended_document_id = null, ended_revision = null, same_as = null,
-      told_at = ${told ? at : null}, ${changed(tx, at)}
+      work_item_id = null, suggestion_ids = '{}', changes_job_id = null, changes_problem = null, ended_at = null, ended_why = null, ended_repository_id = null, ended_commit = null, ended_document_id = null, ended_revision = null, same_as = null,
+      reopened_by = ${by}, reopened_at = ${at}, told_at = ${told ? at : null}, ${changed(tx, at)}
     where org_id = ${tx.orgId} and id = ${difference.id}`
+  if (difference.changesJobId) await askToWithdraw(tx, { differenceId: difference.id, jobId: difference.changesJobId })
   await recordOf(tx, events, who, difference, 'specs.difference.reopened', { was: difference.state, by })
+}
+
+/** The answer that a difference had, as far as the difference itself does not have it any more. */
+export type Answer = Pick<DifferenceRow, 'decidedBy' | 'decidedAt' | 'decideReason' | 'rightPosition' | 'changesJobId' | 'suggestionIds'>
+
+/** The answer that a text is wrong counts again: somebody undid the decision about a suggestion that had ended the difference, or opened it. */
+export async function answerAgain(tx: OrgTx, events: SpecsEventContext, who: Who, difference: DifferenceRow, answer: Answer, at: Date): Promise<void> {
+  await tx.named('drift.differences.answer_again')`
+    update drift_differences set state = 'text_wrong', decided_by = ${answer.decidedBy}, decided_at = ${answer.decidedAt}, decide_reason = ${answer.decideReason}, right_position = ${answer.rightPosition},
+      changes_job_id = ${answer.changesJobId}, changes_problem = null, suggestion_ids = ${uuidArray(answer.suggestionIds)}::uuid[],
+      ended_at = null, ended_why = null, ended_repository_id = null, ended_commit = null, ended_document_id = null, ended_revision = null, same_as = null, reopened_by = null, reopened_at = null, ${changed(tx, at)}
+    where org_id = ${tx.orgId} and id = ${difference.id}`
+  await recordOf(tx, events, who, difference, 'specs.difference.reopened', { was: difference.state, by: 'undo' })
 }

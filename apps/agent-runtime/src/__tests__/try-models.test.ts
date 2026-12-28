@@ -20,7 +20,7 @@ afterAll(async () => {
 beforeEach(() => vendors.reset())
 
 const PRICES = 'prices: { input: "3.00", output: "15.00" }'
-async function tryModels(areas: string, env: Record<string, string> = { CLAUDE_KEY: 'MARKER-key' }, connections = ''): Promise<{ code: number; out: string[]; err: string[] }> {
+async function tryModels(areas: string, env: Record<string, string> = { CLAUDE_KEY: 'MARKER-key' }, connections = '', area = ''): Promise<{ code: number; out: string[]; err: string[] }> {
   const path = join(folder, 'runtime.yaml')
   const models = areas && `models:
   connections:
@@ -28,7 +28,7 @@ async function tryModels(areas: string, env: Record<string, string> = { CLAUDE_K
     own: { kind: openai-compatible, address: '${vendors.address}/v1', key: none }
 ${connections}  areas:
 ${areas}`
-  writeFileSync(path, SOUND + models)
+  writeFileSync(path, SOUND.replace('    name: Finance\n', `    name: Finance\n${area}`) + models)
   const [out, err]: [string[], string[]] = [[], []]
   const code = await main(['try-models', '--settings', path], { out: (text) => out.push(text), err: (text) => err.push(text) }, { ...ENV, ...env })
   return { code, out, err }
@@ -48,6 +48,17 @@ test('each model is asked once, however many roles it has, and a tool call, the 
     expect.stringMatching(/^ok {5}big on "claude" \(finance\.main, sales\.main\): answers and calls tools\. made-up-1-20260930, \d+\.\d seconds, 1000 tokens in and 25 out, 0\.\d+ US dollars$/),
     expect.stringMatching(/^ok {5}small on "own" \(finance\.reserve\): answers, and did not call the tool .* its price is not known: write "prices" for it$/),
   ])
+})
+
+test('those of a list are asked too, each with its place and with the values of the role, and a value that one does not take is named', async () => {
+  vendors.plan({ kind: 'tool', name: 'note', input: '{"word":"ready"}' }, { kind: 'error', status: 400, code: 'unsupported_value', message: "Unsupported value: 'temperature' does not support 0.4 with this model." }, { kind: 'tool', name: 'note', input: '{"word":"ready"}' })
+  const { code, out } = await tryModels(`    finance:
+      main: { connection: own, model: first, temperature: 0.4, next: [{ connection: own, model: second }] }
+`, undefined, undefined, '    features: [models]\n')
+  expect(code).toBe(0)
+  expect(vendors.seen.map(({ body }) => [body.model, body.temperature])).toEqual([['first', 0.4], ['second', 0.4], ['second', undefined]])
+  expect(out[0]).toMatch(/^ok {5}first on "own" \(finance\.main\): answers and calls tools\. /)
+  expect(out[1]).toMatch(/^ok {5}second on "own" \(finance\.main, number 2\): answers and calls tools\. .*\. It does not take temperature, so that is left out$/)
 })
 
 test('one that does not answer is told with its reason and without its key, and the others are asked all the same', async () => {

@@ -23,6 +23,8 @@ export interface NewComponent {
 }
 
 const WRITE = { lineWidth: 0, flowCollectionPadding: false } as const;
+/** The keys at the start of a block, as a new one has them. */
+const ORDER = ['name', 'title', 'kind', 'part_of', 'responsibility'];
 
 /**
  * A component's name made from what people call it: `Payment gateway` is `PaymentGateway`. Null when no letter is left to
@@ -89,5 +91,37 @@ export function addToComponentSource(source: string, add: { part?: PartKind | nu
   if (!changed) return null;
   const out = doc.toString(WRITE).trimEnd();
   // a block that would no longer read (a list over its limit) is left alone
+  return parseDesignBlock('component', out).ok ? out : null;
+}
+
+/**
+ * A block's YAML with another title or another line for what it does (MAP-2, the forms of the map); null takes one away, and
+ * what is not given stays. Null when the block does not read, would not read any more, or says all of it already.
+ */
+export function changeComponentSource(source: string, to: { title?: string; responsibility?: string | null }): string | null {
+  const read = parseDesignBlock('component', source);
+  if (!read.ok || read.block.kind !== 'component') return null;
+  const { name, title, responsibility } = read.block;
+  const doc = parseDocument(source, { version: '1.2', schema: 'core' });
+  if (!isMap(doc.contents)) return null;
+  const map = doc.contents;
+  /** A key that is not there comes after the ones before it in `ORDER`. */
+  const write = (key: 'title' | 'responsibility', value: string | null) => {
+    if (value === null) return void doc.delete(key);
+    if (doc.has(key)) return doc.set(key, value);
+    const at = map.items.findLastIndex((pair) => ORDER.slice(0, ORDER.indexOf(key)).includes(String(isScalar(pair.key) ? pair.key.value : pair.key)));
+    map.items.splice(at + 1, 0, doc.createPair(key, value) as (typeof map.items)[number]);
+  };
+  let changed = false;
+  if (to.title !== undefined && to.title !== (title ?? name)) {
+    write('title', to.title === name ? null : to.title);
+    changed = true;
+  }
+  if (to.responsibility !== undefined && (to.responsibility || null) !== responsibility) {
+    write('responsibility', to.responsibility || null);
+    changed = true;
+  }
+  if (!changed) return null;
+  const out = doc.toString(WRITE).trimEnd();
   return parseDesignBlock('component', out).ok ? out : null;
 }

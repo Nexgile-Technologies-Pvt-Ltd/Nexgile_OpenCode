@@ -378,6 +378,16 @@ describe('what it never does', () => {
     }
   })
 
+  test('nor where somebody has a role on a part of the project only, who reads the comments of that part', async () => {
+    const s = await live()
+    await w.t.admin`insert into spec_project_area_members (org_id, project_id, user_id, role, created_at, updated_at) values (${A}, ${s.projectId}, ${P.admin.userId}, 'commenter', now(), now())`
+    await record(s, byAutomation(s), basket(s))
+    await marked()
+    const marks = await both(s)
+    expect(marks.map((t) => [says(t), t.other])).toEqual(marks.map(() => [[`The code says something else.\n\n[Difference 1](${url(s)}): How long is a basket kept?`], null]))
+    expect(marks).toHaveLength(2)
+  })
+
   test("signs of Markdown, a mention or a link in the agent's question are words", async () => {
     const s = await live()
     const question = `**Now** @[Olivia](user:${P.owner.userId}) [here](https://evil.test) <b>\`x\`</b>?`

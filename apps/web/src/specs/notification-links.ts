@@ -32,7 +32,7 @@
  * - business case types (SCP-8, `specs.theme_case.*`): the theme's Business case, `/o/<slug>/specs/<KEY>/feedback/themes/
  *   <THM-n>#case`, or the project's themes without a usable key;
  * - feedback themes (FDB-2): one whose Not now is over opens the theme, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`;
- *   somebody asked to start Cowork (`specs.theme_answer.asked`) the work item with what that costs, `/o/<slug>/specs/<KEY>/
+ *   somebody asked to start Cowork (`specs.theme_answer.asked`, DFT-4's `specs.work_item.start_asked`) the work item with what that costs, `/o/<slug>/specs/<KEY>/
  *   items/<KEY-n>?runInCloud=1`;
  * - exceptions from the standards (DSI-2): one asked for opens the organisation's Standards page, where the rule's owner
  *   decides without a role on the project; a decided or ending one the project's Standards settings;
@@ -109,8 +109,9 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   if (item.type.startsWith('specs.work_item.') || item.type === 'specs.theme_answer.asked') {
     const itemKey = payloadString(item, 'itemKey')
     if (!itemKey || !isItemKeyOf(key, itemKey)) return home
-    // FDB-2: asked to start Cowork on it: the item opens with what that costs
-    return `${workItemPath(org.slug, key, itemKey)}${item.type === 'specs.theme_answer.asked' ? '?runInCloud=1' : ''}`
+    // FDB-2, DFT-4: asked to start Cowork on it: the item opens with what that costs
+    const isToStart = item.type === 'specs.theme_answer.asked' || item.type === 'specs.work_item.start_asked'
+    return `${workItemPath(org.slug, key, itemKey)}${isToStart ? '?runInCloud=1' : ''}`
   }
   // FDB-2: a theme whose Not now is over
   if (item.type === 'specs.theme_answer.returned') {

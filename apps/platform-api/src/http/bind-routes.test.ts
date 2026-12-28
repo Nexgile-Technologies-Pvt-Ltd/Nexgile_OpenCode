@@ -66,6 +66,12 @@ describe('startup refusals', () => {
     expect(bindError({ 'things.doc': odd }, { 'things.doc': pubHandler }).message).toContain("cors must be 'any'")
   })
 
+  test('a route with a form that does not say how large its file can be: the limit for JSON is not meant for files', () => {
+    const route = defineRoute({ ...postRoute, form: { file: 'package', contentType: 'application/gzip' } })
+    expect(bindError({ 'things.make': route }, { 'things.make': sessionHandler() }).message).toContain('says how large its file can be')
+    expect(() => bind({ 'things.make': defineRoute({ ...route, maxBodyBytes: 1000 }) }, { 'things.make': sessionHandler() })).not.toThrow()
+  })
+
   test('a route without a handler', () => {
     const err = bindError({ 'things.make': postRoute }, {})
     expect(err.message).toContain('things.make')

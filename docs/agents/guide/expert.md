@@ -39,6 +39,8 @@ More: [The review of the business map](../map-review.md).
 
 Set the limit so that the worst day is one that you can explain. It counts for all cases together, whoever wrote the letters. Saving goes by itself. After that, approve the entry again (step 2).
 
+A question to a colleague has its place on the picture too: press **Note** below it, press the step, write `@` and the person's name. They get a message with a link to it ([notes](../notes.md), where your organisation has switched them on).
+
 More: [The canvas](../canvas.md).
 
 ### Give your agents something to read

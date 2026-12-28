@@ -189,6 +189,29 @@ model is asked: it goes by rules, and the same code gives the same parts.
 - It takes the right to suggest (`document.suggest`). At most 40 suggestions a request, then `more` is true; 6 requests a
   minute per person.
 
+### What is written on the map
+
+`POST …/design-map/changes` (MAP-2) writes one thing that a person says of the map into the document it belongs to, so the
+map stays what the documents say:
+
+| Said on the map | Written |
+| --- | --- |
+| a new part | a `component` block in the overview's section for its kind; a project without an overview gets one |
+| a new piece or job of a part | a block in the part's own document; in the overview, with `part_of`, when it has none |
+| another name of a box with a document of its own | the document's title, and its first heading when that said the same |
+| another name of another box | the `title` of its block |
+| another line | the `responsibility` of its block, else the first sentence of its document |
+| a new arrow | an entry of `depends_on` in the block of the box it starts at |
+
+- **An edit or a suggestion.** Whoever may edit the document changes it at once (`result: changed`). Of somebody who may only
+  suggest, and in an approved document, it waits as a suggestion (`suggested`) and is not on the map before somebody accepts it.
+  Another title of a document cannot wait: it takes the right to edit.
+- **What the map does not take** is a 409 with a `reason`: the name is there already (`there_already`), so is the arrow
+  (`arrow_there_already`), one of the two boxes is inside the other (`inside`), nothing would change (`no_change`), the name comes from a
+  list (`name_in_list`), the words are in the sheet of an outside system (`words_in_sheet`), or somebody changes that block just now
+  (`being_changed`).
+- A name has at most 80 characters, a line 160, the words of an arrow 80, each in one line.
+
 ## Integrations
 
 A product works with systems of others: a payment provider, a mail service, a partner's API. Each gets one sheet

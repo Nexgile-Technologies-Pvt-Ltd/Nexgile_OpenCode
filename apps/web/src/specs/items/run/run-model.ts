@@ -18,8 +18,10 @@ export const hasSteps = (run: Pick<CloudRun, 'steps'>): boolean => run.steps.som
 /** The steps of a round that exist here, in their order. */
 export const stepsOf = (run: Pick<CloudRun, 'steps'>, round: number): CloudRunStep[] => run.steps.filter((step) => step.round === round && isShownStep(step))
 
-/** Something of the run may still move: it is active, its pull request is on its way, or its thread goes on. */
-export const isMoving = (run: CloudRun, now: number): boolean => isActiveCloudRunStatus(run.status) || awaitsPullRequest(run, now) || threadGoesOn(run) !== null
+/** A step is at work: in a run that is active, or in one that finished a moment ago, whose last step is reported after its end. */
+export const isInSteps = (run: Pick<CloudRun, 'status' | 'steps' | 'round'>): boolean => hasSteps(run) && (isActiveCloudRunStatus(run.status) || (run.status === 'finished' && stepNow(run) !== null))
+/** Something of the run may still move: it is active, a step or its pull request is on its way, or its thread goes on. */
+export const isMoving = (run: CloudRun, now: number): boolean => isActiveCloudRunStatus(run.status) || isInSteps(run) || awaitsPullRequest(run, now) || threadGoesOn(run) !== null
 
 export const STEP_NAMES: Readonly<Record<CloudRunStepName, string>> = {
   plan: 'specs.cloudRun.steps.plan',
@@ -50,7 +52,13 @@ const REASONS: Readonly<Record<Exclude<CloudRunStepReason, 'not_set_up' | 'tests
   push_refused: 'specs.cloudRun.steps.reason.pushRefused',
   not_pushed: 'specs.cloudRun.steps.reason.notPushed',
   awaits_pull_request: 'specs.cloudRun.steps.reason.awaitsPullRequest',
+  not_started: 'specs.cloudRun.steps.reason.notStarted',
+  does_not_hold: 'specs.cloudRun.steps.reason.doesNotHold',
+  not_tried: 'specs.cloudRun.steps.reason.notTried',
+  try_outdated: 'specs.cloudRun.steps.reason.tryOutdated',
 }
+/** What the step's own sentence always says already, with more of it. */
+const SAID_BY_SUMMARY: ReadonlySet<CloudRunStepReason> = new Set(['not_started', 'does_not_hold', 'not_tried'])
 
 /* ---- times and money ---- */
 
@@ -142,6 +150,9 @@ export function factWords(step: CloudRunStep, t: T, locale: string): string {
     case 'tests':
       if (counted(n.total)) facts.push(testWords(n, t, locale), ...(counted(n.newTests) ? [say('specs.cloudRun.steps.fact.newTests', n.newTests)] : []), ...(counted(n.skipped) ? [say('specs.cloudRun.steps.fact.skipped', n.skipped)] : []))
       break
+    case 'try':
+      if (counted(n.lines)) facts.push(n.held === n.lines ? say('specs.cloudRun.steps.fact.allHeld', n.lines) : t('specs.cloudRun.steps.fact.held', { held: formatNumber(n.held ?? 0, { locale }), total: formatNumber(n.lines, { locale }) }))
+      break
     default:
       if (counted(n.findings)) facts.push(say('specs.cloudRun.steps.fact.findings', n.findings))
   }
@@ -154,8 +165,8 @@ function testWords(n: CloudRunStep['numbers'], t: T, locale: string): string {
 }
 
 /** Why a step is not done, in words; null when nothing says it beside the step's own summary. */
-export function reasonWords(step: Pick<CloudRunStep, 'reason' | 'numbers' | 'state'>, t: T, locale: string): string | null {
-  if (step.reason === null || step.reason === 'not_set_up') return null
+export function reasonWords(step: Pick<CloudRunStep, 'reason' | 'numbers' | 'state' | 'summary'>, t: T, locale: string): string | null {
+  if (step.reason === null || step.reason === 'not_set_up' || (step.summary && SAID_BY_SUMMARY.has(step.reason))) return null
   if (step.reason !== 'tests_failed') return t(REASONS[step.reason])
   const { failed = 0, total = 0 } = step.numbers
   return failed > 0

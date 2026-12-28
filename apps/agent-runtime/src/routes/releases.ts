@@ -51,6 +51,8 @@ const Missing = {
   missingConnections: z.array(z.string()),
   /** Roles of models that it needs and the settings of the area do not name. Until they do, it cannot be activated. */
   missingModels: z.array(z.string()),
+  /** Roles whose models all lack a label that an agent asks for in its file: none of them would answer for it. Until one has it, the release cannot be activated. Not there when it lacks none. */
+  missingLabels: z.array(z.object({ role: z.string(), agent: z.string(), labels: z.array(z.string()) })).optional(),
   /** Roles that stand in for a model. It works without them, until that model is away. */
   missingReserves: z.array(z.string()),
   /** Its agents and workflows that call a system and may not. Each of these calls is refused until an administrator gives the access. Empty in an area for tests. */
@@ -75,7 +77,7 @@ const Missing = {
   }).nullable(),
 }
 /** What of `Missing` is not there when nothing is missing. */
-const lacking = ({ features, accounts }: ReleaseMissing) => ({ ...(features.length > 0 && { missingFeatures: features }), ...(accounts.length > 0 && { missingAccounts: accounts }) })
+const lacking = ({ labels, features, accounts }: ReleaseMissing) => ({ ...(labels.length > 0 && { missingLabels: labels }), ...(features.length > 0 && { missingFeatures: features }), ...(accounts.length > 0 && { missingAccounts: accounts }) })
 
 /** Why the tests of a release are no proof in this area: `failed`, `too_old`, `another_model`, `no_report`. `docs/agents/test-report.md` has all of them. */
 const TestsReason = z.object({ code: z.string(), message: z.string() })
@@ -129,6 +131,7 @@ const CODES: Record<Reason, HttpErrorCode> = {
   release_revoked: 'conflict',
   missing_connections: 'conflict',
   missing_models: 'conflict',
+  missing_labels: 'conflict',
   missing_features: 'conflict',
   tests_not_passed: 'conflict',
   another_is_active: 'conflict',

@@ -1381,6 +1381,12 @@ export const AgentChatChangedDocument = z.strictObject({
     withdrawn: z.number().int().min(0),
     outdated: z.number().int().min(0),
   }),
+  /**
+   * LIV-5: the pending ones by what they do to the text: `adds` only bring something new ("+3"), `takes` delete or replace what is
+   * there ("−1"). Together they are the pending ones.
+   */
+  adds: z.number().int().min(0),
+  takes: z.number().int().min(0),
   /** The comments the chat's agent wrote in the document (deleted ones not counted). */
   comments: z.number().int().min(0),
   firstChangeAt: Timestamp,

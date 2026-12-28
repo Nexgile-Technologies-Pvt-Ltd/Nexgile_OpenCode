@@ -503,6 +503,14 @@ export const PointChangesJobReport = z.object({
 })
 export type PointChangesJobReport = z.infer<typeof PointChangesJobReport>
 
+/** DFT-4's `difference_changes` report (what documents have to say after somebody answered a difference): counts only here. What it suggested is on the difference's page (`specs.differences.get`). */
+export const DifferenceChangesJobReport = z.object({
+  kind: z.literal('difference_changes'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type DifferenceChangesJobReport = z.infer<typeof DifferenceChangesJobReport>
+
 /** DBR-3.2's `explain_rule` report ("Why?" beside a rule): counts only here. The answer is beside its rule (`specs.ruleWhy.get`). */
 export const ExplainRuleJobReport = z.object({
   kind: z.literal('explain_rule'),
@@ -550,6 +558,14 @@ export const SecondLookJobReport = z.object({
 })
 export type SecondLookJobReport = z.infer<typeof SecondLookJobReport>
 
+/** RVW-5's `review_questions` report: for how many findings a question was written. The questions are in `specs.reviewWalk.get`. */
+export const ReviewQuestionsJobReport = z.object({
+  kind: z.literal('review_questions'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type ReviewQuestionsJobReport = z.infer<typeof ReviewQuestionsJobReport>
+
 /** RPO-16's `compare_features` report (the same capability in several systems): counts. The table is in `specs.comparisons.get`, for who may read every one of them. */
 export const CompareFeaturesJobReport = z.object({
   kind: z.literal('compare_features'),
@@ -589,7 +605,7 @@ export const RuleVerdictJobReport = z.object({
 })
 export type RuleVerdictJobReport = z.infer<typeof RuleVerdictJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport])
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

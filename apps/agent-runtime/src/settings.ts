@@ -8,14 +8,16 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
-import { LONGEST_READABLE, parseContentPolicy, READABLE_MOST, SHAPES_FOR_PEOPLE, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
-import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
-import { networkSettings, type NetworkSettings } from '@nexgile/agent-runtime/http'
-import { modelSettings, type ModelSettings } from '@nexgile/agent-runtime/models'
+import { BUDGET_ID, type Budgets, budgetSchema } from '@nexgile/agent-runtime/budgets'
+import { HARM_ANSWERS, harmLevels, isInOrder, LONGEST_READABLE, parseContentPolicy, READABLE_MOST, SHAPES_FOR_PEOPLE, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
+import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
+import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
+import { labelProblems, labelsOfModels, modelSettings, type ModelSettings, PART_MODELS } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { azureAccess, azureSignIn, secretServicesSettings, type AzureAccess, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
+import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
@@ -24,6 +26,7 @@ import { isSettingName, SETTINGS_OF_PAGES } from './area-settings/names.ts'
 import { checkSwitches, connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
+import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
 
@@ -40,6 +43,16 @@ export interface RoleHolders {
   people: string[]
 }
 
+/** What a page may add beside the connections of the file (docs/agents/mcp.md). */
+export interface McpServersSettings {
+  /** Which of the list of well-known servers. Null: all of them. */
+  offered: string[] | null
+  /** Whether also one that is not on the list, by its address. */
+  others: boolean
+  /** Hosts in the network of the Runtime that may be reached all the same, as `plainHost` writes them. */
+  hosts: string[]
+}
+
 export interface AreaSettings {
   id: string
   name: string
@@ -48,22 +61,30 @@ export interface AreaSettings {
   recordDays: number | null
   /** For how many days the Runtime keeps what an agent has read, to compare it before something is changed. */
   observationDays: number
-  /** What happens with personal data, keys and hidden orders in texts. */
+  /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
   content: ContentPolicy
   /** The business systems that its agents and workflows may call, by the names that packages use. */
   connections: ConnectionSettings[]
+  /** Which MCP servers an administrator may add on a page. */
+  mcpServers: McpServersSettings
   /** With which secret other systems sign the events that start its workflows. */
   events: EventSecrets[]
+  /** With which keys its workflows make a hash that nobody else can make, by the names that packages use. */
+  hashKeys: HashKeySetting[]
   /** A folder whose releases are installed by themselves. Null: they come through the API alone. */
   releasesFolder: string | null
   /** Where the texts of the documents lie that rules quote. Null: nobody notices when a quoted sentence is not there any more. */
   documentsFolder: string | null
+  /** What has to hold for the connection of each of its models, such as `eu`. A model without it can have no role here. */
+  modelLabels: string[]
   /** For so many days an entry of the map stays in use while its owner is asked whether it is still right. */
   confirmWithinDays: number
   /** So many requests in a minute may one access key of an agent of another kit send through the open door. */
   doorRequestsPerMinute: number
   /** The roles that may say which documents agents may decide with. Empty: nobody may, and an agent that has to decide finds nothing. */
   pageOwners: string[]
+  /** How much the area, a package, an agent, each person or each access key may use in a day, a week or a month. They count where the feature `budgets` is on. */
+  budgets: Budgets
   /**
    * `textsFor`: the roles that may read what people and agents say in their conversations, beside each person their own. Each look stands in the
    * record of the area. `releaseDays`: for so long a conversation keeps the version of the agent with which it began.
@@ -324,7 +345,21 @@ const topic = z.strictObject({
   places: z.array(z.enum(CONTENT_PLACES)).min(1).optional(),
   then: z.enum(TOPIC_RULES).default('refuse'),
 })
-/** What happens with personal data, keys and hidden orders in texts. */
+/** One rule for every level, or one from a level on: `medium: refuse` lets a low one through. */
+const harmRule = z.union([z.enum(HARM_RULES), partly(HARM_LEVELS, z.enum(HARM_RULES)).refine((levels) => Object.keys(levels).length > 0, 'names no level').refine((levels) => isInOrder(harmLevels(levels)), 'treats a worse text with less care than one of a lower level')], {
+  error: `is one of ${HARM_RULES.join(', ')}, or one of them for each of ${HARM_LEVELS.join(', ')}`,
+})
+const LONGEST_ANSWER = 2_000
+const answerText = z.string().trim().refine((text) => text.length >= 20, 'has fewer than 20 characters: somebody reads it who may be in danger').max(LONGEST_ANSWER)
+/** Hate, threats, sexual content and self-harm (SAF-4). An empty one looks for self-harm alone. */
+const harm = z.strictObject({
+  places: partly(CONTENT_PLACES, partly(CONTENT_HARMS, harmRule)).optional(),
+  away: z.enum(['wait', 'go_on']).optional(),
+  /** One text for everybody, or one for each language: `de`, `en`, and `any` for all others. */
+  says: partly(HARM_ANSWERS, z.preprocess((given) => (typeof given === 'string' ? { any: given } : given), z.record(z.string().regex(/^(?:[a-z]{2,3}|any)$/, 'is not a language, such as de, en or any'), answerText).refine((texts) => Object.keys(texts).length > 0, 'has no text'))).optional(),
+  tell: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(20).refine((roles) => roles.length > 0, 'names nobody').optional(),
+})
+/** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
 export const contentSchema = z
   .strictObject({
     places: partly(CONTENT_PLACES, partly(CONTENT_SHAPES, z.enum(CONTENT_RULES))).optional(),
@@ -334,6 +369,7 @@ export const contentSchema = z
     readable: z.array(z.string().trim().min(2, 'has fewer than 2 characters').max(LONGEST_READABLE, `has more than ${LONGEST_READABLE} characters`)).max(READABLE_MOST).optional(),
     shownToPeople: z.array(z.enum(SHAPES_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
     outsideCheckFails: z.enum(['approval', 'note', 'refuse']).optional(),
+    harm: harm.nullable().optional(),
   })
   .nullish()
   .transform(parseContentPolicy)
@@ -344,6 +380,7 @@ export const AREA_VALUES = {
   pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
+  budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
 }
 
 function schemas({ folder, env }: SettingsSource) {
@@ -451,6 +488,20 @@ function schemas({ folder, env }: SettingsSource) {
     .max(200)
     .nullish()
     .transform((v) => [...new Set(v ?? [])])
+  const known = WELL_KNOWN_SERVERS.map(({ id }) => id)
+  const host = z
+    .string()
+    .max(253)
+    .refine((value) => (value.startsWith('[') || !value.includes(':')) && !/[\s/@?#%\\]/.test(value) && URL.canParse(`https://${value}/`), 'is the name of a host, without "https:" and without a port, such as tools.internal.example.com')
+    .transform((value) => plainHost(value))
+  const mcpServers = z
+    .strictObject({
+      offered: z.array(z.enum(known, { error: `is none of the list: ${known.join(', ')}` })).max(200).nullish().transform((v) => v ?? null),
+      others: z.boolean().default(true),
+      hosts: z.array(host).max(200).default([]),
+    })
+    .nullish()
+    .transform((v): McpServersSettings => v ?? { offered: null, others: true, hosts: [] })
   const area = z.strictObject({
     name: text(200),
     timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
@@ -458,12 +509,16 @@ function schemas({ folder, env }: SettingsSource) {
     observationDays: AREA_VALUES.observationDays.nullish().transform((v) => v ?? DEFAULT_OBSERVATION_DAYS),
     content: contentSchema,
     connections: connectionsSchema,
+    mcpServers,
     events: eventsSchema,
+    hashKeys: hashKeysSchema,
     releasesFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     documentsFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
+    modelLabels: labelsOfModels.nullish().transform((v) => v ?? []),
     pageOwners: AREA_VALUES.pageOwners.nullish().transform((v) => v ?? []),
     confirmWithinDays: AREA_VALUES.confirmWithinDays.nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
+    budgets: AREA_VALUES.budgets.nullish().transform((v) => v ?? {}),
     conversations: z
       .strictObject({
         textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),
@@ -477,7 +532,7 @@ function schemas({ folder, env }: SettingsSource) {
       .refine((names) => new Set(names).size === names.length, 'has the same name twice')
       .nullish()
       .transform((v): AreaFeature[] => (v ?? []).toSorted()),
-    files: filesSchema,
+    files: filesSchema(at),
     locked: settingNames,
     twoPeople: settingNames,
     roles: z.record(z.string(), holders),
@@ -651,6 +706,7 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
         return [{ path: ['connections', name, 'secret'], place: isGroup(connection) ? connection.secret : null }, ...ofEvents, ...ownSecrets.map(([secret, place]) => ({ path: ['connections', name, 'secrets', secret], place }))]
       }),
       ...Object.entries(isGroup(area.events) ? area.events : {}).flatMap(([trigger, event]) => ['secret', 'oldSecret'].map((field) => ({ path: ['events', trigger, field], place: isGroup(event) ? event[field] : null }))),
+      ...Object.entries(isGroup(area.hashKeys) ? area.hashKeys : {}).map(([name, place]) => ({ path: ['hashKeys', name], place })),
     ]
     for (const { path, place } of places) {
       for (const service of ['vault', 'aws', 'azure']) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem(['areas', id, ...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
@@ -684,6 +740,19 @@ function checkStudio({ studio, database }: Partial<Settings>, problem: (path: st
   if (!studio.testDatabase) {
     if (studio.orders.includes('tests')) problem(['studio', 'testDatabase'], 'is missing: for the order "tests", each run of the tests gets a new database on this server')
   } else if (database && databaseOf(studio.testDatabase.url) === databaseOf(database.url)) problem(['studio', 'testDatabase', 'url'], 'is the database of this Runtime. Tests take another one')
+}
+
+/** What the roles of an area say about their models, and the area does not allow. */
+function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  if (!models) return
+  for (const { id, features, modelLabels } of areas) {
+    for (const [role, chosen] of Object.entries(models.areas[id] ?? {})) {
+      const at = (path: ReadonlyArray<string | number>) => ['models', 'areas', id, role, ...path.map(String)]
+      const part = PART_MODELS.find((name) => chosen[name] !== undefined)
+      if (part && !features.includes('models')) problem(at([part]), `is a new part of the models, which is off in this area. Write "features: [models]" in "areas.${id}" to switch it on`)
+      for (const { path, message } of labelProblems(models.connections, chosen, modelLabels)) problem(at(path), message)
+    }
+  }
 }
 
 /** Of the text of a settings file. */
@@ -756,6 +825,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   const settings = { file: source.file ?? null, fileDigest: source.file === undefined ? null : digestOfSettings(text), folder: source.folder, ...found } as unknown as Settings
   checkDevelopment(given, settings, problem)
   checkStudio(settings, problem)
+  checkModels(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }

@@ -10,7 +10,7 @@
 import { LoadingRows } from '../shell/LoadingState'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Check, Info, Minus, Plus, ScrollText, Server, Store, UsersRound, type LucideIcon } from 'lucide-react'
+import { Bot, Braces, Check, Info, Minus, Plus, ScrollText, Server, Store, UsersRound, type LucideIcon } from 'lucide-react'
 import { roleAllows, type StudioAction, type StudioHome } from '@nexgile/platform-client'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../pages/page-parts'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
@@ -29,7 +29,7 @@ import { Problem } from './changes/parts'
 import { DeletedProjects } from './project/DeletedProjects'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
-import { studioAccessPath, studioAgentsPath, studioRuntimesPath, studioSearchPath, studioStartPath, studioStorePath, studioTextsPath } from './paths'
+import { studioAccessPath, studioAgentsPath, studioProgramsPath, studioRuntimesPath, studioSearchPath, studioStartPath, studioStorePath, studioTextsPath } from './paths'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
 
@@ -52,6 +52,10 @@ export interface StudioHomeViewProps {
   mayInvite: boolean
   /** Whether the person may say who sees new projects, and make groups (ORG-1). */
   mayShare?: boolean
+  /** Whether programs may use Studio with a token (OPN-1). */
+  hasPrograms?: boolean
+  /** Whether a project can begin with a file (FLW-8). */
+  canTakeIn?: boolean
   onRetry(): void
   onNew(): void
   /** The words that are searched among the projects. */
@@ -112,7 +116,7 @@ function WayTo({ href, icon: Icon, name, children }: { href: string; icon: Lucid
   )
 }
 
-export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false, onRetry, onNew, search, onSearch, deleted }: StudioHomeViewProps) {
+export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false, hasPrograms = false, canTakeIn = false, onRetry, onNew, search, onSearch, deleted }: StudioHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { home, projects, error, reading } = snapshot
@@ -130,6 +134,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false,
           <WayTo href={studioAgentsPath(orgSlug)} icon={Bot} name="agents">{t('studio.home.agents')}</WayTo>
           <WayTo href={studioTextsPath(orgSlug)} icon={ScrollText} name="texts">{t('studio.texts.title')}</WayTo>
           <WayTo href={studioRuntimesPath(orgSlug)} icon={Server} name="runtimes">{t('studio.home.runtimes')}</WayTo>
+          {hasPrograms && <WayTo href={studioProgramsPath(orgSlug)} icon={Braces} name="programs">{t('studio.home.programs')}</WayTo>}
           {mayShare && <WayTo href={studioAccessPath(orgSlug)} icon={UsersRound} name="access">{t('studio.access.org.title')}</WayTo>}
           {projects.length > 0 && mayCreate && (
             <SecondaryButton onClick={onNew} className={HEADER_ACTION} data-studio-new="">
@@ -158,7 +163,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false,
                 <p className="text-label text-muted-foreground">{mayCreate ? t('studio.home.emptyCreate') : t('studio.home.emptyView')}</p>
               </div>
               {begin}
-              {mayCreate && <button type="button" onClick={onNew} className="text-label-sm font-medium text-accent underline underline-offset-2" data-studio-new="">{t('studio.home.beginEmpty')}</button>}
+              {mayCreate && <button type="button" onClick={onNew} className="text-label-sm font-medium text-accent underline underline-offset-2" data-studio-new="">{t(canTakeIn ? 'studio.home.beginEmptyOrFile' : 'studio.home.beginEmpty')}</button>}
               <p className="max-w-md text-label-sm text-muted-foreground">{mayCreate ? t('studio.home.emptyStore') : t('studio.home.emptyStoreView')} <ShellLink href={studioStorePath(orgSlug)} className="font-medium text-accent underline underline-offset-2" data-studio-empty-store="">{t('studio.home.toStore')}</ShellLink></p>
             </section>
           )}
@@ -187,12 +192,14 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
   // What somebody else shares or takes away, makes or deletes, shows without a reload
   usePeriodicRefresh(() => void store.look(), LOOK_MS)
   const hasAccess = useGap('org', org.orgId) && !org.personal
+  const hasPrograms = useGap('opn', org.orgId)
+  const canTakeIn = useGap('flw', org.orgId)
   const search = new URLSearchParams(useShellSearch()).get('search')?.slice(0, 200) ?? ''
   if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
   return (
     <>
       <StudioHomeView
-        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} mayShare={hasAccess && roleAllows(org.role, 'studio.people.manage')} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words), { replace: true })}
+        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} mayShare={hasAccess && roleAllows(org.role, 'studio.people.manage')} hasPrograms={hasPrograms} canTakeIn={canTakeIn} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words), { replace: true })}
         deleted={<DeletedProjects client={client} orgId={org.orgId} orgSlug={org.slug} />}
       />
       {isMaking && <NewProjectDialog client={client} orgId={org.orgId} orgSlug={org.slug} onClose={() => setIsMaking(false)} />}

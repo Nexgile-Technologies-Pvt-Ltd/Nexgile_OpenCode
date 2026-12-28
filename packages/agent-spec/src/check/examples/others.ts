@@ -39,6 +39,19 @@ const HTTP_LETTERS = 'connection: ledgerly\ncall: { method: GET, path: "/custome
 const SEARCHED_LETTERS = 'connection: handbook\ncall: { search: "${input.customerId}", limit: 5 }\n'
 const HANDBOOK = 'connections:\n  handbook: { kind: sharepoint, title: The letters, access: person }\n'
 const OWN_DOCUMENTS = 'connections:\n  handbook: { kind: documents, access: itself }\n'
+const ORDER = 'ontology/objects/order.yaml'
+const TURNOVER = 'ontology/numbers/turnover.yaml'
+const KNOWN = 'known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }\n'
+const ROWS = `  rows:
+    - { who: role:sales-de, where: region == "DE" }
+    - { who: role:sales-person, where: "sales_person == \${person.email}" }
+    - { who: role:finance-lead, all: true }
+`
+const ORDER_QUESTIONS = `questions:
+  connection: warehouse
+  also: [sales orders]
+  time_zone: Europe/Berlin
+${ROWS}`
 /** Another agent hears what was decided by these. */
 const FACTS = 'facts/depots.yaml'
 /** What the examples with facts need beside the facts. */
@@ -190,6 +203,23 @@ export const OTHER_EXAMPLES: readonly Example[] = [
     title: Look at the invoice
     after: [decide]
     kind: read
+`),
+    ],
+  },
+  {
+    code: 'RESULT_CIRCLE', name: 'two-results-need-each-other', base: 'refund', at: { file: REFUND, path: 'steps[2].results.total' },
+    changes: [
+      swap(REFUND, `  - id: decide
+    title: Is the refund allowed?
+`, `  - id: sums
+    title: Put the numbers together
+    kind: data
+    results:
+      total: "\${steps.sums.output.tax} * 2"
+      tax: "\${steps.sums.output.total} / 2"
+
+  - id: decide
+    title: Is the refund allowed?
 `),
     ],
   },
@@ -651,5 +681,30 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'OUTSIDE_NO_FILE', name: 'the-month-in-place-of-the-report', base: 'offer', at: { file: PUBLISH, path: 'approval.outside.files[0]' },
     changes: [swap(PUBLISH, 'files: ["${input.report}"]', 'files: ["${input.month}"]')],
+  },
+
+  // Questions about tables
+  {
+    code: 'TABLE_NOT_ASKED', name: 'a-number-over-an-object-nobody-asks', base: 'sales', at: { file: TURNOVER, path: 'object' },
+    changes: [swap(ORDER, ORDER_QUESTIONS, ''), swap('ontology/numbers/orders-on-time.yaml', 'object: order\nformula: 100 * count(shipped_day <= promised_day) / count()\nwhere: state == "shipped"', 'object: customer\nformula: count(segment == "key")'), swap('ontology/numbers/orders-on-time.yaml', 'day: shipped_day', 'day: since')],
+    repair: [swap(ORDER, 'state: approved\n', `${ORDER_QUESTIONS}state: approved\n`)],
+  },
+  {
+    code: 'TABLE_ANSWERS_NOTHING', name: 'nobody-sees-a-row', base: 'sales', at: { file: ORDER, path: 'questions.rows' },
+    changes: [swap(ORDER, ROWS, '  rows: []\n')],
+    repair: [swap(ORDER, '  rows: []\n', ROWS)],
+  },
+  {
+    code: 'SAME_WORD', name: 'sales-means-two-numbers', base: 'sales', at: { file: ORDER, path: 'fields.net_amount.also[0]' },
+    changes: [swap(ORDER, 'column: net_amt, agents_may', 'column: net_amt, also: [sales], agents_may')],
+  },
+  {
+    code: 'NUMBER_WITHOUT_ANSWER', name: 'nobody-said-a-right-answer', base: 'sales', at: { file: TURNOVER, path: '' },
+    changes: [swap(TURNOVER, KNOWN, '')],
+    repair: [swap(TURNOVER, 'also: [sales, revenue]\n', `also: [sales, revenue]\n${KNOWN}`)],
+  },
+  {
+    code: 'LINK_NOT_JOINED', name: 'the-customer-may-only-be-shown', base: 'sales', at: { file: 'ontology/links/order-customer.yaml', path: 'from.fields[0]' },
+    changes: [swap(ORDER, 'column: cust_id, agents_may: [show, join]', 'column: cust_id, agents_may: [show]')],
   },
 ]

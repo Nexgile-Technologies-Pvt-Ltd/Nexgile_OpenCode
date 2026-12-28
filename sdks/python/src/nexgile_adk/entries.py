@@ -1,4 +1,4 @@
-"""The business map: objects, links, reads, rules and actions. Each says where it comes from, who is responsible and from when it holds."""
+"""The business map: objects, links, numbers, reads, rules and actions. Each says where it comes from, who is responsible and from when it holds."""
 
 from __future__ import annotations
 
@@ -10,12 +10,14 @@ from typing import ClassVar, Literal, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.approval import Approval
+from nexgile_adk.asking import Formula, Questions, Rows
 from nexgile_adk.call import ActionCall, AnyCall, ReadCall
 from nexgile_adk.data import Fields, Shape, maybe_shape, object_fields, shape_of
 from nexgile_adk.decide import Decision
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.limit import Limit, NoLimit
 from nexgile_adk.part import (
+    Amount,
     Condition,
     Day,
     Duration,
@@ -26,6 +28,7 @@ from nexgile_adk.part import (
     Person,
     Used,
     Value,
+    amount_text,
     checked_id,
     day_text,
     expression_text,
@@ -41,8 +44,8 @@ from nexgile_adk.part import (
 from nexgile_adk.resources import Connection
 
 __all__ = [
-    "Action", "Approved", "BusinessObject", "Check", "Link", "Read", "Rule", "SentAs", "Source", "action", "approved", "business_object", "check", "found_by",
-    "link", "read", "rule", "sent_in_field", "sent_in_header", "source",
+    "Action", "Approved", "BusinessObject", "Check", "KnownAnswer", "Link", "Number", "Read", "Rule", "SentAs", "Source", "action", "approved", "business_object", "check", "found_by",
+    "known", "link", "number", "read", "rule", "sent_in_field", "sent_in_header", "source",
 ]  # fmt: skip
 
 State: TypeAlias = Literal["draft", "tested", "approved", "outdated"]
@@ -134,6 +137,7 @@ def business_object(
     table: str | None = None,
     key: Sequence[str],
     fields: Mapping[str, Shape],
+    questions: Questions | None = None,
     state: State = "draft",
     source: Source | Sequence[Source],
     owner: Owner,
@@ -151,14 +155,17 @@ def business_object(
         )
 
     ``key`` names the fields that make one of them different from all others, and ``table`` says where it lies in its source.
-    ``data.field`` adds the column of a field, and whether it says something about a person.
+    ``data.field`` adds the column of a field, and whether it says something about a person. With ``questions``, agents may answer questions
+    in plain language out of the table.
     """
     value = {
         **_head(id, "an object", title, description),
-        **written(table=table, key=key, fields=object_fields(fields)),
+        **written(table=table, key=key, fields=object_fields(fields), questions=None if questions is None else questions.value),
         **_rest(state, source, owner, valid_from, valid_until, approved),
     }
-    return BusinessObject(id, value, place_of_caller())
+    return BusinessObject(
+        id, value, place_of_caller(), () if questions is None or questions.connection is None else (questions.connection,)
+    )
 
 
 class Link(Part):
@@ -200,6 +207,69 @@ def link(
         **_rest(state, source, owner, valid_from, valid_until, approved),
     }
     return Link(id, value, place_of_caller(), tuple(used.parts))
+
+
+# --- Numbers ------------------------------------------------------------------------------------------------------------------------------
+
+
+class Number(Part):
+    __slots__ = ()
+    kind: ClassVar[str] = "number"
+    before: ClassVar[str] = "ontology/numbers/"
+    after: ClassVar[str] = ".yaml"
+
+
+@dataclass(frozen=True, slots=True)
+class KnownAnswer:
+    value: Mapping[str, Json]
+
+
+def known(answer: Amount, *, from_: Day | None = None, to: Day | None = None, where: Condition[Rows] | None = None) -> KnownAnswer:
+    """One answer that somebody knows to be right, of a time that is over: ``known("4812330.10", from_="2025-01-01", to="2025-12-31")``."""
+    days = {"from_": None if from_ is None else day_text(from_), "to": None if to is None else day_text(to)}
+    return KnownAnswer(written(**days, where=maybe_expression(where, Rows()), is_=amount_text(answer)))
+
+
+def number(
+    id: str,
+    *,
+    title: str | None = None,
+    description: str | None = None,
+    object: BusinessObject | str,
+    formula: Condition[Formula],
+    where: Condition[Rows] | None = None,
+    unit: str | None = None,
+    day: str | None = None,
+    also: Sequence[str] | None = None,
+    known: KnownAnswer | None = None,
+    state: State = "draft",
+    source: Source | Sequence[Source],
+    owner: Owner,
+    valid_from: Day,
+    valid_until: Day | None = None,
+    approved: Approved | None = None,
+) -> Number:
+    """A number that means one thing for the whole company, such as turnover.
+
+    ::
+
+        turnover = number(
+            "turnover", object=order, formula=lambda c: c.sum(c.row.net_amount), where=lambda c: c.row.state != "cancelled",
+            unit="EUR", day="order_day", also=["sales"], known=known("4812330.10", from_="2025-01-01", to="2025-12-31"),
+            source=source("person", "The head of finance"), owner=role("finance-head"), valid_from="2027-01-01",
+        )
+
+    ``where`` says which rows count, always. ``day`` is the field that says on which day a row counts, for "in 2025" or "last month".
+    The checks of the map work the number out and compare it with the ``known`` answer.
+    """
+    used = Used()
+    value = {
+        **_head(id, "a number", title, description),
+        **written(object=used.id(object), formula=expression_text(formula, Formula()), where=maybe_expression(where, Rows())),
+        **written(unit=unit, day=day, also=also, known=None if known is None else known.value),
+        **_rest(state, source, owner, valid_from, valid_until, approved),
+    }
+    return Number(id, value, place_of_caller(), tuple(used.parts))
 
 
 # --- Reads and rules ----------------------------------------------------------------------------------------------------------------------

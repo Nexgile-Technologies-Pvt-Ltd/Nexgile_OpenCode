@@ -8,7 +8,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { Difference, SPECS_DIFFERENCE_ROUTES } from '@nexgile/platform-client'
 import type { z } from 'zod'
-import { scopesOf } from '../../authz/authorize.ts'
+import { decide as mayDo, scopesOf } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -18,10 +18,11 @@ import type { SpecsActor } from '../../specs/authz.ts'
 import { deputiesNow, standsInFor } from '../../specs/deputies/store.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../../specs/http.ts'
 import { readerOf } from '../../specs/requirement-sources.ts'
-import { actionsOf, decide, handOver, reopen } from './decide.ts'
-import { differencesEnv } from './env.ts'
-import { countDifferences, listDifferences, readDifference } from './store.ts'
+import { mayOnTests } from '../../testing/authz.ts'
+import { actionsOf, decide, handOver, reopen, takeOverTest, workAgain } from './decide.ts'
+import { countDifferences, listDifferences, readDifference, type DifferenceRow } from './store.ts'
 import { differencesFor, type DifferenceReader } from './view.ts'
+import { differenceWorkEnv, planFor } from './work.ts'
 
 interface Params {
   orgId: string
@@ -42,16 +43,28 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
       async (tx) => {
         const { actions, isForParts, isGuest } = await actionsOf(tx, actor, params.projectId)
         const away = await standsInFor(tx, userId, params.projectId, deputiesNow(deps, params.orgId))
-        return use(tx, { actions, me: [userId, ...away.map((p) => p.userId)], repositories: isForParts || isGuest ? new Set() : (scope?.readable ?? null), isForParts })
+        return use(tx, { actions, me: [userId, ...away.map((p) => p.userId)], repositories: isForParts || isGuest ? new Set() : (scope?.readable ?? null), isForParts, isGuest })
       },
       { userId, name },
     )
   }
-  const one = async (tx: OrgTx, projectId: string, number: number, reader: DifferenceReader): Promise<z.input<typeof Difference>> => {
+  const one = async (ctx: RequestContext, tx: OrgTx, { projectId, number }: Params & { number: number }, reader: DifferenceReader): Promise<z.input<typeof Difference>> => {
     const row = await readDifference(tx, projectId, number)
     if (!row) throw new ApiError('not_found')
-    return (await differencesFor(tx, projectId, [row], reader))[0]!
+    const { userId } = readerOf(ctx.principal)
+    const planOf = async (of: DifferenceRow, agreed: string | null) => {
+      const mayStart = (await mayDo(tx, ctx.principal, 'workspace.create', { orgId: tx.orgId })).allow
+      return planFor(tx, differenceWorkEnv(deps), of, { userId, mayStart, agreed })
+    }
+    const mayTakeTests = async () => deps.flags.isEnabled('specs.tests', { orgId: tx.orgId, userId }) && (await mayOnTests(tx, userId, projectId, 'tests.write'))
+    return (await differencesFor(tx, projectId, [row], reader, { planOf, mayTakeTests }))[0]!
   }
+  /** Changes one difference, and answers it as it is then. */
+  const change = (ctx: RequestContext, params: Params & { number: number }, name: string, use: (tx: OrgTx, reader: DifferenceReader) => Promise<void>) =>
+    asCaller(ctx, params, name, async (tx, reader) => {
+      await use(tx, reader)
+      return one(ctx, tx, params, reader)
+    })
 
   const authz = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' } as const
   const read = { authz, rateLimit: READS, audit: null } as const
@@ -73,34 +86,36 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
 
     'specs.differences.get': {
       ...read,
-      handle: (ctx, { params }) => asCaller(ctx, params, 'specs.differences.get', (tx, reader) => one(tx, params.projectId, params.number, reader)),
+      handle: (ctx, { params }) => asCaller(ctx, params, 'specs.differences.get', (tx, reader) => one(ctx, tx, params, reader)),
     },
 
     'specs.differences.decide': {
       ...write,
       handle: (ctx, { params, body }) =>
-        asCaller(ctx, params, 'specs.differences.decide', async (tx, reader) => {
-          await decide(tx, differencesEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number, body)
-          return one(tx, params.projectId, params.number, reader)
-        }),
+        change(ctx, params, 'specs.differences.decide', (tx, reader) => decide(tx, differenceWorkEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number, body)),
     },
 
     'specs.differences.handOver': {
       ...write,
       handle: (ctx, { params, body }) =>
-        asCaller(ctx, params, 'specs.differences.handOver', async (tx, reader) => {
-          await handOver(tx, differencesEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number, body.userId)
-          return one(tx, params.projectId, params.number, reader)
-        }),
+        change(ctx, params, 'specs.differences.handOver', (tx, reader) => handOver(tx, differenceWorkEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number, body.userId)),
     },
 
     'specs.differences.reopen': {
       ...write,
       handle: (ctx, { params }) =>
-        asCaller(ctx, params, 'specs.differences.reopen', async (tx, reader) => {
-          await reopen(tx, differencesEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number)
-          return one(tx, params.projectId, params.number, reader)
-        }),
+        change(ctx, params, 'specs.differences.reopen', (tx, reader) => reopen(tx, differenceWorkEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number)),
+    },
+
+    'specs.differences.work': {
+      ...write,
+      handle: (ctx, { params }) =>
+        change(ctx, params, 'specs.differences.work', (tx, reader) => workAgain(tx, differenceWorkEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number)),
+    },
+
+    'specs.differences.takeTest': {
+      ...write,
+      handle: (ctx, { params }) => change(ctx, params, 'specs.differences.takeTest', (tx) => takeOverTest(tx, differenceWorkEnv(deps), actorOf(ctx), params.projectId, params.number, params.testId)),
     },
   }
 }

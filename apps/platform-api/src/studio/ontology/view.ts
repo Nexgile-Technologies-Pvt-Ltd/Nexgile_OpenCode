@@ -2,7 +2,9 @@
 import type { OrgTx } from '@nexgile/db'
 import type { EntryKind } from '@nexgile/agent-ontology'
 import { REFERENCES, aloneBecause, diffContents, fieldOf, riskOf, withStanding, type EntryContent, type FieldChange, type MapEntry, type OpenPoint } from '@nexgile/agent-ontology/entry'
-import { PACKAGE_PARTS, readPart, type Source } from '@nexgile/agent-spec/schema'
+import { checkNumber } from '@nexgile/agent-spec/meanings'
+import { checkRowsOfRoles } from '@nexgile/agent-spec/places'
+import { PACKAGE_PARTS, readPart, type BusinessObject, type PackageNumber, type Source } from '@nexgile/agent-spec/schema'
 import {
   STUDIO_MAP_LIMITS as L, type OrgRole, type StudioMapBlock, type StudioMapChange, type StudioMapDecision, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource, type StudioPerson,
 } from '@nexgile/platform-client'
@@ -50,10 +52,26 @@ export const earliestToday = (now: number): string => new Date(now - 12 * 3_600_
 const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const sourcesIn = (content: EntryContent): Source[] => (Array.isArray(content.source) ? content.source : content.source === undefined ? [] : [content.source]).filter(isGroup)
 
-/** What keeps an entry from being complete, by the format of its file. */
-export function problemsOf(kind: EntryKind, content: EntryContent): StudioMapProblem[] {
+const asProblems = (problems: readonly { path: readonly (string | number)[]; message: string }[]): StudioMapProblem[] => problems.slice(0, L.problems).map(({ path, message }) => ({ path: path.map(String), message }))
+
+/**
+ * What keeps an entry from being complete: by the format of its file, and for a number and the rows that a role sees by the columns that they
+ * name, because a database would find that only when somebody asks. `project`: for the object of a number.
+ */
+export async function problemsOf(tx: OrgTx, projectId: string, { kind, content }: Pick<MapEntry, 'kind' | 'content'>): Promise<StudioMapProblem[]> {
   const read = readPart(PACKAGE_PARTS[partOfKind(kind)].schema, { ...content, state: 'draft' })
-  return read.ok ? [] : read.problems.slice(0, L.problems).map(({ path, message }) => ({ path: path.map(String), message }))
+  if (!read.ok) return asProblems(read.problems)
+  if (kind === 'object') return asProblems(checkRowsOfRoles(read.value as BusinessObject).filter(({ severity }) => severity === 'error'))
+  if (kind !== 'number') return []
+  const number = read.value as PackageNumber
+  const wrong = (message: string) => [{ path: ['object'], message }]
+  const [row] = await readEntries(tx, projectId, [{ kind: 'object', id: number.object }])
+  if (!row || row.removed) return wrong(`The map has no business object "${number.object}".`)
+  const object = readPart(PACKAGE_PARTS.objects.schema, { ...row.entry.content, state: 'draft' })
+  if (!object.ok) return wrong(`Something is missing in the business object "${number.object}", so nobody can work out a number over its rows.`)
+  const table = object.value as BusinessObject
+  if (!table.questions) return wrong(`Agents are not asked about the business object "${number.object}" yet. Say there in which database it lies, and which rows each role sees.`)
+  return asProblems(checkNumber(number, table).problems.filter(({ severity }) => severity === 'error'))
 }
 
 /** How many people have to approve this entry. */
@@ -175,7 +193,7 @@ export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey,
   if (!row) throw new Error(`no row for ${key.kind}/${key.id}`)
   const { entry } = row
   const owner = typeof entry.content.owner === 'string' && entry.content.owner.startsWith('person:') ? await ownerPersonOf(tx, projectId, entry.content.owner) : null
-  const problems = problemsOf(entry.kind, entry.content)
+  const problems = await problemsOf(tx, projectId, entry)
   const approvals = row.digest !== null && entry.state !== 'approved' && !row.removed ? await approvalsOf(tx, projectId, key, row.digest, row.countsFrom) : []
   const closed = await closedDocuments(tx, caller, row, [entry.content, ...(entry.inUse ? [entry.inUse.content] : []), ...(entry.proposals ?? []).map((one) => one.content)])
   const visible = (content: EntryContent) => withoutQuotes(content, closed)

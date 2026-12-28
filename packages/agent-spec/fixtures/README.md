@@ -11,6 +11,10 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/helpdesk` | An agent that people talk with |
 | `v1/offer` | People outside the company answer: a customer a question, and an auditor an approval. With emails in its own words, in two languages |
 | `v1/tasks` | Ready connections: what a system of [the catalogue](../../../docs/agents/ready-connections.md) reads and does |
+| `v1/orders` | Steps that [reshape data](../../../docs/agents/reshape-data.md): two lists as one, sums for groups, dates and numbers of another country. No agent and no model |
+| `v1/helpdesk` | An agent that [people talk with](../../../docs/agents/conversations.md), without a workflow around it |
+| `v1/judges` | One agent, and [judges](../../../docs/agents/judges.md) of every kind that say whether its answers are good |
+| `v1/complaints` | An agent that writes to a customer: a person looks at each answer before it is sent |
 | `v1/everything` | Every field of the format at least once. Its content makes no sense as a process |
 
 `test-reports` holds reports about a release (EVL-3), for pages and tests that need one. `*.json` is the file `.release/test-report.json` of a

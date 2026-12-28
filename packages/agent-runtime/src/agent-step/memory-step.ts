@@ -87,6 +87,7 @@ const WHY: Record<Extract<Remembered, { kind: 'refused' }>['why'], string> = {
   not_there: 'There is no entry with this number. Ask "recall" for the numbers.',
   full: 'The memory is full. Replace an entry that is no longer needed.',
   hidden: 'The text holds a value that is hidden, such as a number of a card or an address. Such values are never remembered. Write it without them.',
+  harmful: 'The text holds something that can hurt people, or that somebody may hurt themselves. Such texts are not remembered. People of this area have to look at them.',
   marked: 'A text in this case looks like a hidden order, so nothing of this case is remembered.',
   of_a_person: 'Something in this case was read with the own access of a person, so nothing of it is remembered for others.',
 }

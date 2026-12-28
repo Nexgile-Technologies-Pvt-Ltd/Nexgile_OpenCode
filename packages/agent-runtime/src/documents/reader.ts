@@ -4,9 +4,8 @@
  */
 import { fileURLToPath } from 'node:url'
 import { ownProcess } from '../own-process/index.ts'
-import { unreadable } from '@nexgile/agent-spec/documents'
+import { noteOfScans, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
 import type { Form } from './convert.ts'
-import type { ReadFile } from '@nexgile/agent-spec/documents'
 
 /** So many files are read at the same time by one program. The others wait. */
 const AT_ONCE = 3
@@ -23,18 +22,25 @@ export interface DocumentReaderOptions {
 }
 
 export interface DocumentReader {
-  /** The text of a file, in parts. Rejects only when the signal ends it. */
+  /** The text of a file, in parts. Pages that are pictures are named in its notes. Rejects only when the signal ends it. */
   read(form: Form, bytes: Uint8Array, signal?: AbortSignal): Promise<ReadFile>
+  /** The same for whoever has such pages read: `scans` names them, and the notes do not. */
+  readApart(form: Form, bytes: Uint8Array, signal?: AbortSignal): Promise<ReadFile>
 }
 
 export function createDocumentReader({ mostMs = MOST_MS, mostMemory = MOST_MEMORY, child = CHILD }: DocumentReaderOptions = {}): DocumentReader {
   const readers = ownProcess({ child, atOnce: AT_ONCE, mostMs, mostMemory })
-  return {
+  const reader: DocumentReader = {
     async read(form, bytes, signal) {
+      const { scans, ...read } = await reader.readApart(form, bytes, signal)
+      return scans && read.kind === 'text' ? { ...read, notes: [noteOfScans(scans), ...read.notes] } : read
+    },
+    async readApart(form, bytes, signal) {
       const answer = await readers.run(bytes, { args: [form], ...(signal && { signal }) })
       if (answer.ok) return JSON.parse(answer.said) as ReadFile
       // it says itself when a file is damaged; when it ends in another way, the file has brought it down
       return unreadable(answer.why === 'broken' ? 'damaged' : 'too_much')
     },
   }
+  return reader
 }

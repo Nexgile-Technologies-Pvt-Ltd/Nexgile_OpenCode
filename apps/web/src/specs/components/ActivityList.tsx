@@ -439,6 +439,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.release.deleted': 'specs.project.activity.releaseDeleted',
   'specs.release.exported': 'specs.project.activity.releaseExported',
   'specs.release.controls_exported': 'specs.project.activity.releaseControlsExported',
+  'specs.connections.evidence_made': 'specs.project.activity.evidenceMade',
   'specs.release_policy.changed': 'specs.project.activity.releasePolicyChanged',
   // the exchange with a repository, and downloads (SPC-13)
   'specs.repo.exported': 'specs.project.activity.repoExported',
@@ -473,6 +474,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.suggestion.rejected': 'specs.project.activity.suggestionRejected',
   'specs.suggestion.withdrawn': 'specs.project.activity.suggestionWithdrawn',
   'specs.suggestion.taken_back': 'specs.project.activity.suggestionTakenBack',
+  'specs.suggestion.reopened': 'specs.project.activity.suggestionReopened',
   'specs.suggestion.outdated': 'specs.project.activity.suggestionOutdated',
   // test cases, runs, bugs and accounts
   'specs.test_accounts.approved': 'specs.project.activity.testAccountsApproved',
@@ -552,6 +554,7 @@ const IN_SPEC_KEYS: Readonly<Record<string, string>> = {
   'specs.suggestion.rejected': 'specs.project.activity.suggestionRejectedInSpec',
   'specs.suggestion.withdrawn': 'specs.project.activity.suggestionWithdrawnInSpec',
   'specs.suggestion.taken_back': 'specs.project.activity.suggestionTakenBackInSpec',
+  'specs.suggestion.reopened': 'specs.project.activity.suggestionReopenedInSpec',
 }
 
 const SOURCE_KEYS: Readonly<Record<string, string>> = {

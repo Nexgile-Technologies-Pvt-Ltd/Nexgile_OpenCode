@@ -21,6 +21,7 @@ build on these cases.
 | Rules | Rules of the project's [feature documents](features.md), each with the limit of the rule that the case is below, at or above ([Cases and rules](#cases-and-rules)) | 20 per case, with the proposals |
 | Variants | Where the project has [variants](variants.md#tests): for all, only for some countries, customers or editions, or not for some | those of the project |
 | Attachments | Images and files, as on work items ([attachments.md](attachments.md)) | 20 per case |
+| Test data | Rows of the project's sets of test data: made up, made harmless or real ([test-data.md](test-data.md)) | 50 rows of a table, 10 tables |
 
 A project holds at most 5,000 test cases (deleted ones not counted). A case also has a **history** (one entry per
 field a change touched, with who made it and how: a person, an agent, an automation, an MCP client or the API; the
@@ -57,7 +58,7 @@ their notifications (`specs.test_case.assigned`); a mention tells the person men
 The **Tests** tab of a spec project (`/o/<organisation>/specs/<project>/tests`, `apps/web/src/specs/tests/`) is shown
 to everyone with a role on the project while the organisation's Tests are on. Its sub-tabs are **Test cases**,
 **Test runs** ([Test runs](#test-runs)), **Bugs** ([Bugs in the web app](#bugs-in-the-web-app)), **Rules**
-([Cases and rules](#cases-and-rules)), and **AI test sets** for features that use AI ([ai-features.md](ai-features.md#test-sets)): the
+([Cases and rules](#cases-and-rules)), **Test data** ([test-data.md](test-data.md)), and **AI test sets** for features that use AI ([ai-features.md](ai-features.md#test-sets)): the
 last run of a test set is a completed test run here, with a test case for each target that names it.
 
 **The list** (`TestCasesPage.tsx`):
@@ -213,7 +214,7 @@ its right end, on the item's page and in the sheet:
 - The circle is a person's. When all tests of a line passed, the line says **Test passed today** and offers **Tick the line**; nothing ticks it by
   itself, no agent and no token can, and the history says who did. A line that is worded anew loses its tick and keeps its tests, which are
   **to check** then. Capital letters and spaces are no difference.
-- **Draft tests for the rest** opens the agent with a request for one case for each line without a test (20 at a time). The person sends it, and
+- **Draft tests for the rest**, under the lines, opens the agent with a request for one case for each line without a test (20 at a time). The person sends it, and
   presses **Create drafts** under the answer: the cases are linked to their lines and stay drafts until somebody makes them Active.
 - Before an item is set to Done, the lines without a test that nobody ticked and the lines with a failed test are named; the person may go on
   ([work-items.md](work-items.md#the-work-items-tab)).

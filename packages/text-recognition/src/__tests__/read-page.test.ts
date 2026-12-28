@@ -100,6 +100,27 @@ describe('a page of another kind', () => {
     for (const file of ['empty.webp', 'empty-grain.webp']) expect(reader.read(await picture(file))).toMatchObject({ isBlank: true, lines: [], certainty: 0 })
   }, 60_000)
 
+  test('one line on a whole sheet is read, also at its edge and on its side, and dust is not', async () => {
+    const letter = await picture('scan-06.webp')
+    const line = reader.read(letter).lines.find((cells) => cells.flat().some(({ text }) => text === 'Dank'))!.flat()
+    const [left, top] = [Math.round(line[0]!.x - line[0]!.w), Math.round(line[0]!.y - 20)]
+    const wide = Math.round(line.at(-1)!.x + line.at(-1)!.w) - left
+    const paper = (at?: [x: number, y: number]): Grey => {
+      const data = new Uint8Array(letter.data.length).fill(250)
+      if (at) for (let y = 0; y < 40; y++) data.set(letter.data.subarray((top + y) * letter.width + left, (top + y) * letter.width + left + wide), (at[1] + y) * letter.width + at[0])
+      return { ...letter, data }
+    }
+    for (const sheet of [paper([200, 300]), paper([600, 20]), quarterTurned(paper([900, 1800]), 1)]) {
+      const { isBlank, lines } = reader.read(sheet)
+      expect([isBlank, lines.map((cells) => cells.flat().map(({ text, isSure }) => (isSure ? text : `${text}?`)).join(' '))]).toEqual([false, ['Vielen Dank für Ihren Auftrag.']])
+    }
+    const dusty = paper()
+    for (let i = 0; i < 40; i++) for (let y = 0; y < 3; y++) dusty.data.fill(40, ((i * 7919) % 2300) * letter.width + y * letter.width + ((i * 104_729) % 1600), ((i * 7919) % 2300) * letter.width + y * letter.width + ((i * 104_729) % 1600) + 3)
+    const started = performance.now()
+    expect(reader.read(dusty)).toMatchObject({ isBlank: true, lines: [] })
+    expect(performance.now() - started).toBeLessThan(15_000)
+  }, 90_000)
+
   test('what was written by hand is not sure', async () => {
     for (const file of ['hand.webp', 'scribbles.webp']) {
       const page = reader.read(await picture(file))

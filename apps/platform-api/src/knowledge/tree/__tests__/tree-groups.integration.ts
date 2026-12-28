@@ -168,12 +168,13 @@ describe('what needs somebody', () => {
 
   /** One file for each reason, and one for each thing that is none. */
   async function aMess() {
-    const names = ['secret', 'hidden data', 'failed', 'lost', 'held', 'listed', 'withdrawn', 'replaced by a word', 'replaced', 'ended', 'last day', 'fine', 'being read', 'arriving', 'from a source'] as const
+    const names = ['secret', 'hidden data', 'failed', 'lost', 'held', 'listed', 'withdrawn', 'replaced by a word', 'replaced', 'ended', 'last day', 'fine', 'being read', 'arriving', 'from a source', 'kept out by its label'] as const
     const id = Object.fromEntries(await Promise.all(names.map(async (name) => [name, await file(`${name}.md`)] as const))) as Record<(typeof names)[number], string>
     await ready(...Object.values(id))
     const set = (name: (typeof names)[number], sql: string) => db().unsafe(`update knowledge_files set ${sql} where id = '${id[name]}'`)
     await set('secret', `status = 'refused', refused_reason = 'aws-key:3'`)
     await set('hidden data', `status = 'refused', refused_reason = 'personal_data:0'`)
+    await set('kept out by its label', `status = 'refused', refused_reason = 'label:0'`)
     await set('failed', `status = 'failed', failed_reason = 'convert_error'`)
     await set('lost', `status = 'uploading'`)
     await db()`update objects set state = 'pending', expires_at = now() - interval '1 hour' where id = (select object_id from knowledge_versions where file_id = ${id.lost})`

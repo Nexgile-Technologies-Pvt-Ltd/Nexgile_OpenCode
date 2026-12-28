@@ -3,7 +3,7 @@
  * texts is said, and everything else is `unknown`: nothing is tried out, and no value is known.
  */
 import { compare, negate, parseExact, type Exact } from '../expr/number.ts'
-import { parseExpression, writeReference, type Expr } from '../expr/index.ts'
+import { parseExpression, writeReference, type Expr, type ParseOptions } from '../expr/index.ts'
 
 export type ConditionChange = 'same' | 'wider' | 'narrower' | 'unknown'
 
@@ -11,9 +11,9 @@ export type ConditionChange = 'same' | 'wider' | 'narrower' | 'unknown'
 const MOST_WORK = 20_000
 
 /** From one condition to another. Undefined is no condition: always true. */
-export function compareConditions(before: string | undefined, after: string | undefined): ConditionChange {
+export function compareConditions(before: string | undefined, after: string | undefined, options?: ParseOptions): ConditionChange {
   if (before === after) return 'same'
-  const [a, b] = [tree(before), tree(after)]
+  const [a, b] = [tree(before, options), tree(after, options)]
   if (!a || !b) return 'unknown'
   const look = new Look()
   const [wider, narrower] = [look.implies(a, b), look.implies(b, a)]
@@ -23,19 +23,19 @@ export function compareConditions(before: string | undefined, after: string | un
 }
 
 /** Two expressions that mean the same and are written in another way: other spaces, `5` and `5.00`. */
-export const sameExpression = (before: string, after: string): boolean => before === after || meaningOf(before) === meaningOf(after)
+export const sameExpression = (before: string, after: string, options?: ParseOptions): boolean => before === after || meaningOf(before, options) === meaningOf(after, options)
 
 /** The same text for two expressions that mean the same. One that cannot be read is only the same as itself. */
-export function meaningOf(text: string): string {
-  const expr = tree(text)
+export function meaningOf(text: string, options?: ParseOptions): string {
+  const expr = tree(text, options)
   return expr ? `= ${meaning(expr)}` : `? ${text}`
 }
 
 const ALWAYS: Expr = { kind: 'literal', type: 'boolean', value: true, from: 0, to: 0 }
 
-function tree(text: string | undefined): Expr | null {
+function tree(text: string | undefined, options?: ParseOptions): Expr | null {
   if (text === undefined) return ALWAYS
-  const parsed = parseExpression(text)
+  const parsed = parseExpression(text, options)
   return parsed.ok ? parsed.expr : null
 }
 

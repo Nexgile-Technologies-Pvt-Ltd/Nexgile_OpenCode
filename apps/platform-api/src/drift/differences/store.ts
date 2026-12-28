@@ -10,7 +10,7 @@
  *   takes its differences next), then the rows of differences in the order of their ids.
  */
 import type { OrgTx } from '@nexgile/db'
-import { DECIDED_DIFFERENCE_STATES, DIFFERENCE_LIMITS, type DifferenceFinder, type DifferencePlaceKind, type DifferenceState, type ListDifferencesQuery } from '@nexgile/platform-client'
+import { DECIDED_DIFFERENCE_STATES, DIFFERENCE_LIMITS, type DifferenceFinder, type DifferencePlaceKind, type DifferenceReopener, type DifferenceState, type ListDifferencesQuery } from '@nexgile/platform-client'
 import type { DifferencePlaceKey } from '@nexgile/spec-model/differences'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
@@ -51,7 +51,15 @@ export interface DifferenceRow {
   /** The position of the place that is right, when somebody named one. */
   rightPosition: number | null
   workItemId: string | null
+  /** The bug that was made of it last, also after it was opened again. */
+  madeItemId: string | null
   suggestionIds: string[]
+  /** The agent job that suggests what the documents have to say; else the code of why there is none. */
+  changesJobId: string | null
+  changesProblem: string | null
+  /** What opened it again last, and when. */
+  reopenedBy: DifferenceReopener | null
+  reopenedAt: Date | null
   endedAt: Date | null
   endedWhy: 'agree' | 'not_merged' | 'same' | null
   endedRepositoryId: string | null
@@ -68,7 +76,8 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   d.pr_repository_id as "prRepositoryId", d.pr_number as "prNumber", d.pr_title as "prTitle", d.pr_author as "prAuthor", d.pr_merged_at as "prMergedAt",
   d.responsible_user_id as "responsibleId", d.responsible_why as "responsibleWhy", d.opinion_side as "opinionSide", d.opinion_reason as "opinionReason",
   d.asked_user_id as "askedId", d.asked_by as "askedBy", d.asked_at as "askedAt", d.asked_words as "askedWords",
-  d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.decide_reason as "decideReason", d.right_position as "rightPosition", d.work_item_id as "workItemId", d.suggestion_ids::text[] as "suggestionIds",
+  d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.decide_reason as "decideReason", d.right_position as "rightPosition", d.work_item_id as "workItemId", d.made_item_id as "madeItemId", d.suggestion_ids::text[] as "suggestionIds",
+  d.changes_job_id as "changesJobId", d.changes_problem as "changesProblem", d.reopened_by as "reopenedBy", d.reopened_at as "reopenedAt",
   d.ended_at as "endedAt", d.ended_why as "endedWhy", d.ended_repository_id as "endedRepositoryId", d.ended_commit as "endedCommit", d.ended_document_id as "endedDocumentId",
   d.ended_revision::int as "endedRevision", d.same_as as "sameAs", d.version, d.updated_at as "updatedAt"`
 
@@ -109,13 +118,14 @@ export async function readDifference(tx: OrgTx, projectId: string, number: numbe
   return row ?? null
 }
 
-/** Differences by id, locked, in the order of their ids. */
-export async function lockRows(tx: OrgTx, ids: readonly string[]): Promise<Map<string, DifferenceRow>> {
+/** Differences by id, in the order of their ids. */
+export async function readRows(tx: OrgTx, ids: readonly string[], opts: { lock?: boolean } = {}): Promise<Map<string, DifferenceRow>> {
   if (ids.length === 0) return new Map()
-  const rows = await tx.named('drift.differences.lock')<DifferenceRow>`
-    select ${COLUMNS(tx)} from drift_differences d where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) order by d.id for update`
+  const rows = await tx.named('drift.differences.by_id')<DifferenceRow>`
+    select ${COLUMNS(tx)} from drift_differences d where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) order by d.id ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
   return new Map(rows.map((r) => [r.id, r]))
 }
+export const lockRows = (tx: OrgTx, ids: readonly string[]): Promise<Map<string, DifferenceRow>> => readRows(tx, ids, { lock: true })
 
 /** Serializes what makes or joins a project's differences; answers the next number and how many nobody decided. */
 export async function lockDifferences(tx: OrgTx, projectId: string): Promise<{ next: number; waiting: number }> {

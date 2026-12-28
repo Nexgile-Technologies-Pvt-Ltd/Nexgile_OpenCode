@@ -26,7 +26,7 @@ const textOf = (lines: ReturnType<typeof changeLines>) => lines.map((line) => (l
 describe('what an entry says', () => {
   test('every field of every example has its label and its words', () => {
     expect(EXAMPLES.length).toBeGreaterThan(28)
-    expect(new Set(EXAMPLES.map(({ kind }) => kind)).size).toBe(5)
+    expect(new Set(EXAMPLES.map(({ kind }) => kind)).size).toBe(6)
     const wrong: string[] = []
     for (const { from, kind, content } of EXAMPLES) {
       const rows = rowsOf(t, kind, content)
@@ -36,7 +36,7 @@ describe('what an entry says', () => {
         const text = lines.join('\n')
         if (label === field || RAW.test(label) || RAW.test(text) || text.trim() === '') wrong.push(`${from} ${field}: ${label}: ${text}`)
         // how a program calls the system stands in a part of its own; everything else is said without the marks of the file
-        if (!technical && /[{}]|role:|person:|\$/.test(text)) wrong.push(`${from} ${field} is not in words: ${text}`)
+        if (!technical && /[{}]|(role|person):\S|\$/.test(text)) wrong.push(`${from} ${field} is not in words: ${text}`)
       }
     }
     expect(wrong).toEqual([])
@@ -48,11 +48,14 @@ describe('what an entry says', () => {
     expect(said('object', example('refund/invoice.yaml').content)).toMatchSnapshot()
     expect(said('link', example('complaints/letter-invoice.yaml').content)).toMatchSnapshot()
     expect(said('read', example('refund/get-invoice.yaml').content)).toMatchSnapshot()
+    expect(said('object', example('sales/order.yaml').content)).toMatchSnapshot()
+    expect(said('number', example('sales/turnover.yaml').content)).toMatchSnapshot()
+    expect(said('number', example('sales/orders-on-time.yaml').content)).toMatchSnapshot()
   })
 
   test('a draft can hold anything in any field, and the page still says it', () => {
     const odd: unknown[] = [null, '', 'text', 0, -5, true, [], {}, [null], [[]], { rows: null }, { rows: [null, 1, {}] }, { properties: null }, { properties: { a: null } }, { object: 5, fields: 'x' }, { from: {}, until: [] }, 'größe 退款 المبلغ 🙂', '\u202e', '${', '{{t}}', '$t(common.cancel)']
-    const fields = ['description', 'fields', 'key', 'table', 'from', 'to', 'many', 'when', 'object', 'input', 'output', 'connection', 'call', 'expressions', 'decided_by', 'effect', 'undo', 'limit', 'approval', 'check', 'depends_on', 'key_sent_as', 'owner', 'valid', 'something_new']
+    const fields = ['description', 'fields', 'key', 'table', 'from', 'to', 'many', 'when', 'object', 'input', 'output', 'connection', 'call', 'expressions', 'decided_by', 'effect', 'undo', 'limit', 'approval', 'check', 'depends_on', 'key_sent_as', 'owner', 'valid', 'questions', 'formula', 'where', 'unit', 'day', 'also', 'known', 'something_new']
     for (const kind of STUDIO_MAP_KINDS) {
       for (const value of odd) {
         const rows = rowsOf(t, kind, { id: 'a', title: 'A', ...Object.fromEntries(fields.map((field) => [field, value])) })

@@ -65,6 +65,8 @@ Every document has the same four tabs, each named by what you ask (`editor/side-
   leads back to it.
 - A comment stands beside its line where there is room, and in the tab where there is none ([comments.md](comments.md#in-the-document)).
 - Where a panel is too narrow for the four words, only the open tab has its word, the others their picture.
+- A note in Knowledge has the same four. A file there has its versions under History and what people say about it under Connections; nobody
+  comments on it.
 - A guest finds in the tabs what was shared with them, and no tab Agent while the organisation keeps the agent from guests.
 - For developers: `registerSpecSidePanel` adds a section to one of the four tabs. A new panel needs a line in `PANEL_PLACES`, or
   `side-panel-places.test.ts` fails. `showSpecSidePanel(id)` opens the tab and goes to the section. What a tab says of itself is given with

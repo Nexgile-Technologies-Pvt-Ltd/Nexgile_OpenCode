@@ -438,10 +438,10 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
           onRetry={() => void cloudRuns.reload()}
         />
       )}
-      {heading && buttonState && !buttonState.disabled && buttonState.kind === 'run' && (
-        <div className="flex min-w-0"><RunInCloudButton ref={runButton} state={buttonState} onRun={startRun} onView={viewRun} /></div>
-      )}
     </>
+  )
+  const toStart = buttonState && !buttonState.disabled && buttonState.kind === 'run' && (
+    <div className="flex min-w-0"><RunInCloudButton ref={runButton} state={buttonState} onRun={startRun} onView={viewRun} /></div>
   )
   const body = (
     <ItemMemoryContext.Provider value={memory}>
@@ -511,6 +511,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
             part={part}
             contextTick={contextTick}
             run={runs}
+            toStart={toStart}
             onPropose={agentChatOn && canEdit ? () => startAgentChat({ question: t('specs.workItems.fields.proposeQuestion', { key: item.key, title: item.title }) }) : null}
             onTick={(line, ticked) => run(() => client.call('specs.workItems.tick', { params, body: { line, ticked } }))}
             onRead={() => {

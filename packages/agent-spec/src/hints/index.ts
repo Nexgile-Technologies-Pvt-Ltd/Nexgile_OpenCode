@@ -10,9 +10,11 @@
  */
 import { partOfPath, PACKAGE_PARTS, type ProblemPath } from '../schema/index.ts'
 import { splitMarkdown, type PackageFiles } from '../files/read.ts'
+import { isKeptWord } from '../expr/index.ts'
+import { NUMBER_HELP, ROW_HELP } from '../meanings/index.ts'
 import { at, Here, listAt, textAt, withText } from './here.ts'
 import { isFields, schemasAt, type JsonSchema } from './json-schema.ts'
-import { fieldNamesAt, namesAt, namesInPolicy, type Name } from './names.ts'
+import { columnsAt, fieldNamesAt, namesAt, namesInPolicy, type Name } from './names.ts'
 import { placeAt, type Place } from './place.ts'
 import { around, fits, FUNCTIONS, type Referred } from './references.ts'
 
@@ -156,8 +158,28 @@ function valueHints(here: Here, schemas: readonly JsonSchema[], path: ProblemPat
 const REFERENCE = /\$\{\s*([^${}\n]*)$/
 const WORD = /[A-Za-z_]*$/
 
+/** Inside a condition over rows, or a formula: the columns by their bare names, and what a database can do with them. */
+function inRows(here: Here, place: Place, text: string, offset: number): Hints | null {
+  const found = columnsAt(here, place.path)
+  if (!found) return null
+  const open = REFERENCE.exec(text.slice(place.from, offset))
+  if (open) {
+    const rest = /^[\w.-]*/.exec(text.slice(offset))![0]
+    const close = text[offset + rest.length] === '}' ? '' : '}'
+    const person = found.hasPerson ? ([['person.email', 'The address of the person who asks.'], ['person.id', 'The name under which the area knows the person who asks.']] as const) : []
+    return { from: offset - open[1]!.length, to: offset + rest.length, hints: person.map(([name, about]) => ({ label: name, kind: 'reference', insert: name + close, type: 'text', about })) }
+  }
+  const word = /\w*$/.exec(text.slice(place.from, offset))![0]
+  const columns = found.columns.map(({ name, title, about }): Hint => ({ label: name, kind: 'name', insert: isKeptWord(name) ? `\${row.${name}}` : name, title, about }))
+  const functions = Object.entries(found.isFormula ? { ...NUMBER_HELP, ...ROW_HELP } : ROW_HELP).map(([name, { usage, help }]): Hint => ({ label: name, kind: 'function', insert: `${name}(`, title: usage, about: help }))
+  const words = ['and', 'or', 'not', 'true', 'false'].map((label): Hint => ({ label, kind: 'value' }))
+  return { from: offset - word.length, to: offset, hints: [...columns, ...functions, ...words] }
+}
+
 /** Inside a text: behind `${`, and the functions of an expression. Null when it is an ordinary value. */
 function inText(here: Here, place: Place, writer: Writer, text: string, offset: number): Hints | null | undefined {
+  const rows = inRows(here, place, text, offset)
+  if (rows) return rows
   const open = REFERENCE.exec(text.slice(place.from, offset))
   const found = around(here, place.path)
   if (open) {

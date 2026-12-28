@@ -1,10 +1,13 @@
 /** What a package is read for (STU-2, STU-3, STU-7, STU-12). Pure: it runs on a thread (`worker.ts`), in a process (`child.ts`), or at once for a small text (`index.ts`). */
 import { unreadableBecause, valueOfFile, type FileProblem } from '@nexgile/agent-spec/files'
 import { joinPackages, type JoinedPackage } from '@nexgile/agent-spec/merge'
+import { newlyNamed, type NewlyNamed } from '@nexgile/agent-spec/notes'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { saveAsFile, type SavedAsFile, type SaveAsFileTask } from '../projects/as-file.ts'
 import { agentsSay, type AgentSays } from '../agents/says.ts'
 import { propose, type Proposed, type ProposeTask } from '../assistant/propose.ts'
+import { keepApprovals, type KeepApprovalsTask } from '../programs/keep-approvals.ts'
+import { receive, type Received, type ReceiveTask } from '../programs/receive.ts'
 import { shelve, type Shelved, type ShelveTask } from '../store/shelve.ts'
 import { letRead, type LetRead, type LetReadTask } from '../texts/let-read.ts'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
@@ -30,6 +33,12 @@ export type ReadingTask =
   | ({ task: 'propose' } & ProposeTask)
   /** What somebody puts in the app store: checked, and without what must not be in it (#1775). */
   | ({ task: 'shelve' } & ShelveTask)
+  /** A package that a program sends whole (OPN-1): unpacked and checked. */
+  | ({ task: 'receive' } & ReceiveTask)
+  /** The people whom notes name now and did not name before (FLW-8). */
+  | { task: 'named'; before: Texts; after: Texts }
+  /** The approvals that stay with a package that a program sends (OPN-1). */
+  | ({ task: 'keepApprovals' } & KeepApprovalsTask)
   /** Agents that read a skill from now on (#1771). */
   | ({ task: 'letRead' } & LetReadTask)
 
@@ -43,20 +52,26 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
         ? Uint8Array | null
         : T extends { task: 'asFile' }
           ? SavedAsFile
+        : T extends { task: 'receive' }
+          ? Received
+        : T extends { task: 'keepApprovals' }
+          ? Texts
         : T extends { task: 'propose' }
           ? Proposed
           : T extends { task: 'shelve' }
             ? Shelved
             : T extends { task: 'agents' }
               ? Array<AgentSays | null>
-              : T extends { task: 'letRead' }
-                ? LetRead
-                : Compared
+              : T extends { task: 'named' }
+                ? NewlyNamed[]
+                : T extends { task: 'letRead' }
+                  ? LetRead
+                  : Compared
 
 const encoder = new TextEncoder()
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Proposed | Shelved | LetRead | null {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | NewlyNamed[] | LetRead | Texts | null {
   switch (task.task) {
     case 'problems':
       return task.files.flatMap(([path, content]) => unreadableBecause(path, encoder.encode(content)))
@@ -78,6 +93,14 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return propose(task)
     case 'shelve':
       return shelve(task)
+    case 'receive':
+      return receive(task)
+    case 'named': {
+      const filesOf = (texts: Texts) => new Map(texts.map(([path, content]) => [path, encoder.encode(content)]))
+      return newlyNamed(filesOf(task.before), filesOf(task.after))
+    }
+    case 'keepApprovals':
+      return keepApprovals(task)
     case 'letRead':
       return letRead(task)
   }

@@ -149,7 +149,7 @@ function makeWindow(env: WindowEnv): FeedbackWindow {
     const wrong = (field: string) => (problem?.field === field ? { 'aria-invalid': 'true', 'aria-describedby': 'problem' } : {})
     const words = h('textarea', { rows: 3, maxlength: MOST_TEXT, 'aria-labelledby': 'title', 'aria-required': 'true', dir: 'auto', oninput: () => (text = words.value), ...wrong('text') })
     words.value = text
-    const address = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, placeholder: t.email, 'aria-label': t.email, class: 'grow', oninput: () => (email = address.value), ...wrong('email') })
+    const address = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, placeholder: t.email, 'aria-label': t.email, oninput: () => (email = address.value), ...wrong('email') })
     address.value = email
     const wait = busy ? { 'aria-disabled': 'true' } : {}
     show(
@@ -162,7 +162,8 @@ function makeWindow(env: WindowEnv): FeedbackWindow {
         : env.setting('picture') !== 'off' && h('div', {}, button(busy === 'picture' ? t.making : t.picture, () => void addPicture(), { id: 'picture', ...wait }, icon(CAMERA))),
       h('p', { class: 'quiet' }, icon(INFO, 13), ` ${alsoSent()} `, button(t.see, showAll, { class: 'link', id: 'see' })),
       ...(alert() || []),
-      h('div', { class: 'row' }, address, button(busy === 'sending' ? t.sending : problem?.canAgain ? t.again : t.send, () => void send(), { class: 'send', id: 'send', ...wait })),
+      // (the words of the field a second time, unseen, make it as wide as they are: the button goes below when both do not fit)
+      h('div', { class: 'row mail' }, h('div', { class: 'grow' }, h('span', { 'aria-hidden': 'true', text: t.email }), address), button(busy === 'sending' ? t.sending : problem?.canAgain ? t.again : t.send, () => void send(), { class: 'send', id: 'send', ...wait })),
       h('p', { role: 'status', class: 'quiet', text: busy === 'sending' ? t.sending : busy === 'picture' ? t.making : '' }),
     )
   }

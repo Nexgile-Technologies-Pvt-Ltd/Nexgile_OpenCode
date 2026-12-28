@@ -1,0 +1,149 @@
+/** What a page may save as a connection of an area (CNX-11, #2019): docs/agents/area-settings.md. */
+import { describe, expect, test } from 'bun:test'
+import { systemClock } from '@nexgile/agent-runtime/clock'
+import type { Json } from '@nexgile/agent-runtime/contracts'
+import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
+import { connectionsKind, serverRules, serversFor, writeConnection } from '../area-settings/connections.ts'
+import type { ConnectionSettings } from '../connectors-part.ts'
+import { parseSettings, SettingsError } from '../settings.ts'
+import { ENV, SOUND } from './sound-settings.ts'
+
+const FINANCE = '    connections:\n      house: { kind: mcp, settings: { url: http://tools.corp/mcp, sign_in: bearer, tls: off }, secret: { env: HOUSE_TOKEN } }\n'
+const settingsWith = (lines = '', features = 'mcp') => parseSettings(SOUND.replace(/^( {4})timeZone: /m, `$1features: [${features}]\n${FINANCE}${lines}$1timeZone: `), { folder: '/tmp', env: ENV })
+const kind = (lines?: string, features?: string) => {
+  const settings = settingsWith(lines, features)
+  return connectionsKind(settings, systemClock, serverRules(settings, async (host) => (host.startsWith('inside.') ? ['10.0.0.7'] : host.startsWith('gone.') ? [] : ['93.184.215.14']), () => false))
+}
+const OPEN: { [name: string]: Json } = { url: 'https://tools.example.com/mcp', sign_in: 'none' }
+const mcp = (settings: { [name: string]: Json }, more: { [name: string]: Json } = {}): Json => ({ kind: 'mcp', settings: { ...OPEN, ...settings }, ...more })
+const said = (value: Json, lines?: string, features?: string): string[] => {
+  const reading = kind(lines, features).read('finance', value, 'tools')
+  return reading.ok ? [] : reading.problems.map(({ path, message }) => `${path.join('.')}: ${message}`)
+}
+const taken = (value: Json, lines?: string): ConnectionSettings => {
+  const reading = kind(lines).read('finance', value, 'tools')
+  if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
+  return reading.value
+}
+const oauth = (more: { [name: string]: Json } = {}): Json => ({ oauth: { token_url: 'https://login.example.com/token', client_id: 'one', issuer: 'https://login.example.com', client_in: 'header', ...more } })
+
+describe('a value from a page', () => {
+  test('is what the settings file would say, and is written back as the same', () => {
+    const value = mcp({ sign_in: oauth(), pass_on: ['x-acme-tenant'], allow: { tools: ['find'], texts: [] } }, { secret: 'stored', test: true })
+    expect(taken(value)).toMatchObject({ name: 'tools', kind: 'mcp', secret: 'stored', forTests: true, test: true })
+    expect(writeConnection(taken(value)) as Json).toEqual(value)
+    expect(taken(mcp({}))).toMatchObject({ secret: null, forTests: false })
+  })
+
+  test('names no place of a secret, no worker, no systems for tests and no other kind', () => {
+    expect(said(mcp({ sign_in: 'bearer' }, { secret: { env: 'HOME' } }))).toEqual([expect.stringMatching(/^secret: is "stored"/)])
+    expect(said(mcp({ sign_in: 'bearer' }, { secret: { file: '/etc/passwd' } }))).toEqual([expect.stringMatching(/^secret: is "stored"/)])
+    expect(said(mcp({}, { test: { worlds: 'http://127.0.0.1:4151/_dev/worlds', system: 'x' } }))).toEqual([expect.stringMatching(/^test: is true/)])
+    expect(said({ kind: 'worker', settings: {} })).toEqual([expect.stringMatching(/^kind: stands in the settings file alone/)])
+    expect(said({ kind: 'http', settings: { url: 'http://localhost:4160', sign_in: 'none' } })).toEqual([expect.stringMatching(/^kind: stands in the settings file alone/)])
+  })
+
+  test('a mistake is said with its field, as for the file', () => {
+    expect(said(mcp({ url: 'tools.example.com' }))).toEqual([expect.stringMatching(/^settings\.url: This is not a full address/)])
+    expect(said(mcp({ sign_in: 'bearer' }))).toEqual([expect.stringMatching(/^secret: is missing/)])
+    expect(said(mcp({ colour: 'red' }))).toEqual([expect.stringMatching(/^settings\.colour: /)])
+    expect(said(mcp({ allow: { tools: ['a', 'a'] } }))).toEqual(['settings.allow.tools: A name stands here twice.'])
+    expect(said('no')).toHaveLength(1)
+    expect(said(mcp({ allow: {} }), '', 'settings')).toEqual([expect.stringMatching(/^settings\.allow: is a new part of MCP servers/)])
+    expect(said(mcp({ pass_on: ['x-acme-tenant'] }), '', 'settings')).toEqual([expect.stringMatching(/^settings\.pass_on: is a new part of MCP servers/)])
+  })
+
+  test('leads out of the network, with encryption, at every address in it', () => {
+    expect(said(mcp({ url: 'https://169.254.169.254/latest/meta-data' }))).toEqual([expect.stringMatching(/^settings\.url: leads into the network of the Runtime/)])
+    expect(said(mcp({ url: 'http://localhost:4155/mcp' }))).toEqual([expect.stringMatching(/^settings\.url: leads into the network/)])
+    expect(said(mcp({ url: 'http://tools.example.com/mcp', tls: 'off' }))).toEqual(['settings.url: has to begin with "https:"'])
+    expect(said(mcp({ sign_in: oauth({ token_url: 'https://10.0.0.1/token' }) }, { secret: 'stored' }))).toEqual([expect.stringMatching(/^settings\.sign_in\.oauth\.token_url: leads into the network/)])
+    expect(said(mcp({ sign_in: { person: { ...(oauth({ client_in: 'none' }) as { oauth: object }).oauth, authorize_url: 'https://intranet/agree' } } }))).toEqual([expect.stringMatching(/^settings\.sign_in\.person\.authorize_url: leads into the network/)])
+  })
+
+  test('may lead to a host inside that the settings file names, and to nothing else there', () => {
+    const lines = '    mcpServers: { hosts: [Tools.Corp, 10.1.2.3] }\n'
+    expect(said(mcp({ url: 'http://tools.corp:8080/mcp', tls: 'off' }), lines)).toEqual([])
+    expect(said(mcp({ url: 'https://10.1.2.3/mcp' }), lines)).toEqual([])
+    expect(said(mcp({ url: 'https://other.corp/mcp' }), lines)).toHaveLength(1)
+  })
+
+  test('where a name leads is asked before it is saved', async () => {
+    const look = async (settings: { [name: string]: Json }, lines?: string) => (await kind(lines).look!('finance', taken(mcp(settings, settings.sign_in ? { secret: 'stored' } : {}), lines))).map(({ path, message }) => `${path.join('.')}: ${message}`)
+    expect(await look({})).toEqual([])
+    expect(await look({ url: 'https://inside.example.com/mcp' })).toEqual([expect.stringMatching(/^settings\.url: leads into the network/)])
+    expect(await look({ sign_in: oauth({ token_url: 'https://gone.example.com/token' }) })).toEqual([expect.stringMatching(/^settings\.sign_in\.oauth\.token_url: leads to a host that nobody knows here/)])
+    expect(await look({ url: 'https://inside.example.com/mcp' }, '    mcpServers: { hosts: [inside.example.com] }\n')).toEqual([])
+  })
+
+  test('only what the area offers: some of the list, and others or not', () => {
+    const closed = [expect.stringMatching(/^settings\.url: is not one of the servers/)]
+    const linear = mcp({ url: 'https://mcp.linear.app/mcp' })
+    const notion = mcp({ url: 'https://mcp.notion.com/mcp/' })
+    const some = '    mcpServers: { offered: [linear] }\n'
+    expect([said(linear, some), said(notion, some), said(mcp({}), some)]).toEqual([[], closed, []])
+    const alone = '    mcpServers: { offered: [linear], others: false, hosts: [tools.corp] }\n'
+    expect([said(linear, alone), said(notion, alone), said(mcp({}), alone), said(mcp({ url: 'https://tools.corp/mcp' }), alone)]).toEqual([[], closed, closed, []])
+    expect([said(linear), said(notion)]).toEqual([[], []])
+    expect(serversFor(settingsWith().areas[0]!.mcpServers)).toHaveLength(WELL_KNOWN_SERVERS.length)
+    expect(serversFor(settingsWith(some).areas[0]!.mcpServers).map(({ id }) => id)).toEqual(['linear'])
+    expect(serversFor(settingsWith('    mcpServers: { offered: [] }\n').areas[0]!.mcpServers)).toEqual([])
+  })
+
+  test('a mistake in what the area offers is said at the start', () => {
+    const problem = (line: string): string => {
+      try {
+        settingsWith(line)
+      } catch (err) {
+        if (err instanceof SettingsError) return err.problems.map(({ field, message }) => `${field}: ${message}`).join('; ')
+        throw err
+      }
+      return ''
+    }
+    expect(problem('    mcpServers: { offered: [linar] }\n')).toMatch(/^areas\.finance\.mcpServers\.offered\.0: is none of the list: box, /)
+    for (const host of ['https://tools.corp', 'tools.corp:8080', 'tools.corp/x', 'a b', '""']) expect(problem(`    mcpServers: { hosts: ["${host.replaceAll('"', '')}"] }\n`)).toMatch(/^areas\.finance\.mcpServers\.hosts\.0: is the name of a host/)
+    expect(problem('    mcpServers: { hosts: ["[fd00::1]", "::1x"] }\n')).toMatch(/hosts\.1/)
+  })
+
+  test('is a setting only with the part', () => {
+    expect([kind().isThere!('finance'), kind('', 'settings').isThere!('finance'), kind().isThere!('sales')]).toEqual([true, false, false])
+  })
+})
+
+test('a service that signs in and that only the company\'s proxy knows is taken', async () => {
+  const settings = settingsWith()
+  const own = connectionsKind(settings, systemClock, serverRules(settings, async () => [], (host) => host === 'login.example.com'))
+  const value = taken(mcp({ sign_in: oauth() }, { secret: 'stored' }))
+  expect((await own.look!('finance', value)).map(({ path }) => path.join('.'))).toEqual(['settings.url'])
+})
+
+describe('another way needs a second administrator', () => {
+  const from = taken(mcp({ sign_in: oauth({ scope: 'read' }) }, { secret: 'stored' }))
+  const looser = (value: Json): string[] => kind().looser!(from, taken(value)).map(({ path }) => path.join('.'))
+
+  test('the address, the sign-in and its rights, and that tests reach it', () => {
+    const same = { sign_in: oauth({ scope: 'read' }) }
+    expect(looser(mcp({ ...same, url: 'https://tools.example.com/other' }, { secret: 'stored' }))).toEqual(['settings.url'])
+    expect(looser(mcp({ sign_in: 'bearer' }, { secret: 'stored' }))).toEqual(['settings.sign_in'])
+    expect(looser(mcp({ sign_in: { header: 'x-token' } }, { secret: 'stored' }))).toEqual(['settings.sign_in'])
+    expect(looser(mcp({ sign_in: oauth({ scope: 'read', token_url: 'https://other.example.com/token' }) }, { secret: 'stored' }))).toEqual(['settings.sign_in'])
+    expect(looser(mcp({ sign_in: oauth({ scope: 'read write' }) }, { secret: 'stored' }))).toEqual(['settings.sign_in'])
+    expect(looser(mcp(same, { secret: 'stored', test: true }))).toEqual(['test'])
+  })
+
+  test('what is allowed, what is passed on, the version and another client do not', () => {
+    expect(looser(mcp({ sign_in: oauth({ scope: 'read', client_id: 'two' }), allow: { tools: ['a'] }, pass_on: ['x-acme-tenant'], protocol: '2026-07-28', tls: 'verify' }, { secret: 'stored' }))).toEqual([])
+  })
+})
+
+test('a name that a secret of a worker has is taken, and an area has a most', () => {
+  const settings = settingsWith()
+  settings.areas[0]!.connections.push({ name: 'payer', kind: 'worker', settings: {}, forTests: false, secret: null, functionSecrets: [{ name: 'payer-key', field: 'key', place: { env: 'X' } }] })
+  const own = connectionsKind(settings, systemClock)
+  const one = taken(mcp({}))
+  const now = () => ({})
+  expect(own.needs!('finance', { 'payer-key': one }, now, 'payer-key')).toHaveLength(1)
+  expect(own.needs!('finance', { other: one }, now, 'other')).toEqual([])
+  const many = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, at) => [`c${at}`, one]))
+  expect([own.needs!('finance', many(300), now, 'c1').length, own.needs!('finance', many(301), now, 'c1').length]).toEqual([0, 1])
+})

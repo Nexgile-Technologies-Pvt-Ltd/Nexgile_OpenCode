@@ -109,5 +109,7 @@ function questionsAbout(rows: readonly Values[], answers: readonly (readonly Val
     },
     // of a service, nobody has all records of the other side
     partners: async () => ({ ok: false, why: 'failed' }),
+    // and nobody adds up records of which some are missing
+    number: async () => ({ ok: false, why: 'failed' }),
   }
 }

@@ -11,7 +11,7 @@ import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
 import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input } from '../index.ts'
 
-const EXAMPLES = (['refund', 'everything', 'credit', 'complaints', 'judges', 'offer', 'servers', 'tasks', 'notes'] as const).map(good)
+const EXAMPLES = (['refund', 'everything', 'credit', 'complaints', 'judges', 'offer', 'orders', 'region', 'sales', 'servers', 'tasks', 'notes'] as const).map(good)
 const refund = EXAMPLES[0]!
 const FLOW = 'workflows/refund.yaml'
 const ACTION = 'ontology/actions/book-refund.yaml'
@@ -73,7 +73,7 @@ function filled({ input, value, name }: FormField): Json | undefined {
 }
 
 /** What only two fields together make wrong, or a query that is no query: the check says it when both are there. */
-const BETWEEN = /is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|There is no "another-id" in "things"|Only a connection of the kind "app"|the same one on both sides|every answer would be good/
+const BETWEEN = /holds several values in one row|Say which rows .* Here are both|is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|There is no "another-id" in "things"|Only a connection of the kind "app"|the same one on both sides|every answer would be good/
 
 describe('every field of the format', () => {
   const shown = new Map(EXAMPLES.map((files) => [files, [...files.keys()].filter((file) => !file.endsWith('.cedar')).map((file) => ({ file, fields: whole(files, file) }))]))
@@ -130,7 +130,7 @@ describe('a field with several forms', () => {
     for (const files of EXAMPLES) for (const file of files.keys()) {
       if (file.endsWith('.cedar')) continue
       for (const field of whole(files, file)) {
-        const place = `${partOfPath(file)!.part} ${field.path.map((one) => (typeof one === 'number' ? '*' : one)).join('.').replace(/^.*steps\.\*/, 'step').replace(/(?:properties|fields)\.\w+$/, 'field')}`
+        const place = `${partOfPath(file)!.part} ${field.path.map((one) => (typeof one === 'number' ? '*' : one)).join('.').replace(/^.*steps\.\*/, 'step').replace(/(?:properties|fields)\.\w+$/, 'field').replace(/^fields\.\w+(?=\.agents_may$)/, 'field')}`
         if (field.ways.length === 0 || found.has(place)) continue
         found.set(place, field.ways.map(({ id }) => id))
         expect([place, new Set(field.ways.map(({ id }) => id)).size]).toEqual([place, field.ways.length])
@@ -483,4 +483,17 @@ describe('whether a question is answered', () => {
     // The check says that it is wrong. An answer it is
     ['a value that is wrong', ['approval'], { by: 'role:finance-lead', when: 'tomorrow', deadline: 'soon', stand_in: 'x' }, true],
   ])('%s', (_, path, value, isAnswer) => expect(at(path, value)).toBe(isAnswer))
+})
+
+describe('conditions over rows and formulas', () => {
+  const sales = good('sales')
+  test('a formula and a condition are expressions, and get the columns by their names', () => {
+    for (const [file, path] of [['ontology/numbers/turnover.yaml', ['formula']], ['ontology/numbers/turnover.yaml', ['where']], ['ontology/objects/order.yaml', ['questions', 'rows', 0, 'where']]] as const) {
+      expect([file, fieldAt(sales, file, [...path])]).toMatchObject([file, { input: { kind: 'text', form: 'expression' }, takes: { form: 'expression', into: null } }])
+    }
+    const names = (file: string, path: StepPath) => referencesFor(sales, file, path).map(({ text }) => text)
+    expect(names('ontology/numbers/new-customers.yaml', ['formula'])).toEqual(['customer_no', 'name', 'segment', 'since', 'blocked', 'address', 'labels', 'contact'])
+    expect(names('ontology/objects/order.yaml', ['questions', 'rows', 1, 'where']).slice(-2)).toEqual(['${person.email}', '${person.id}'])
+    expect(referencesFor(sales, 'ontology/numbers/turnover.yaml', ['formula']).find(({ name }) => name === 'net_amount')?.type.kind).toBe('decimal')
+  })
 })
