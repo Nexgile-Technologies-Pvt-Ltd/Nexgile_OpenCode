@@ -37,7 +37,8 @@ import { bugAcceptance, bugPurpose, bugTitle, draftTest, type BugInput, type Bug
 import { differencesEnv, type DifferencesEnv } from './env.ts'
 import { readersOfLess, repositoriesOf } from './repositories.ts'
 import { otherPlacesOf, rightPlaceOf } from './sides.ts'
-import { placesOf, readDifference, type DifferenceRow, type PlaceRow } from './store.ts'
+import { asksOf, placesOf, readDifference, type DifferenceRow, type PlaceRow } from './store.ts'
+import { whoFits } from './who.ts'
 
 export const DIFFERENCE_CHANGES_KIND = 'difference_changes'
 
@@ -166,7 +167,7 @@ async function isOfWholeProject(tx: OrgTx, userId: string, projectId: string): P
 }
 
 /** What the answers would do for this reader, for the page of one difference (`Difference.plan`). */
-export async function planFor(tx: OrgTx, env: DifferenceWorkEnv, row: DifferenceRow, reader: { userId: string; mayStart: boolean; agreed: string | null }): Promise<z.input<typeof DifferencePlan>> {
+export async function planFor(tx: OrgTx, env: DifferenceWorkEnv, row: DifferenceRow, reader: { userId: string; mayStart: boolean }): Promise<z.input<typeof DifferencePlan>> {
   const project = await findLiveProject(tx, row.projectId)
   const people = project ? await projectPeople(tx, project) : new Map<string, ProjectPerson>()
   const known = await knownOf(tx, row, { state: 'code_wrong', rightPosition: null })
@@ -177,12 +178,10 @@ export async function planFor(tx: OrgTx, env: DifferenceWorkEnv, row: Difference
   const hasTest = criterion !== null && (await hasActiveTest(tx, row.projectId, criterion))
   const runsOn = env.runsOn(tx.orgId)
   const start = reader.mayStart && runsOn(reader.userId) ? 'may' : (await whoMayStart(tx, { projectId: row.projectId, not: reader.userId, themeAssigneeId: null, itemId: null }, runsOn)).length > 0 ? 'ask' : 'off'
-  const mayAnswer = (id: string | null | undefined): ProjectPerson[] => {
-    const person = id && id !== reader.userId ? people.get(id) : undefined
-    return person && (person.actions.has('workItem.write') || person.actions.has('suggestion.decide')) ? [person] : []
-  }
-  const wrote = known.places.filter((p) => p.kind !== 'code').flatMap((p) => p.byUserId ?? [])
-  const [ask] = [...mayAnswer(reader.agreed), ...wrote.flatMap(mayAnswer), ...mayAnswer(row.responsibleId), ...[...people.values()].filter((p) => p.role === 'owner' || p.role === 'admin').sort(byName).flatMap((p) => mayAnswer(p.id))]
+  const fits = await whoFits(tx, row.projectId, [row.id])
+  // nobody who has it already, nor whoever gave it to somebody else
+  const had = new Set([reader.userId, row.askedId, row.responsibleBy, ...((await asksOf(tx, [row.id])).get(row.id) ?? []).map((a) => a.userId)])
+  const ask = [...fits.of.get(row.id)!.map((f) => f.userId), row.responsibleId, ...fits.admins].map((id) => (id && !had.has(id) ? fits.deciders.get(id) : undefined)).find((p) => p !== undefined)
   return {
     assignee: author ? { userId: author.id, name: author.name } : null,
     test: hasTest ? 'exists' : canDraft ? 'draft' : null,

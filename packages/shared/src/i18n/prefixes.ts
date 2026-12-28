@@ -491,8 +491,13 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // DFT-3: the names of the sides of a difference in a sentence, what a side says when it says nothing, and why an answer was not kept.
   'specs.differences.again.*': 'apps/web/src/specs/differences/follows.ts',
   'specs.differences.answers.change.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
+  'specs.differences.askedNext.*': 'apps/web/src/specs/differences/asked.ts',
+  'specs.differences.askedToo.*': 'apps/web/src/specs/differences/asked.ts',
   'specs.differences.changes.part.*': 'apps/web/src/specs/differences/follows.ts',
   'specs.differences.chip.from.*': 'apps/web/src/specs/differences/model.ts',
+  'specs.differences.first.*': 'apps/web/src/specs/differences/asked.ts',
+  'specs.differences.given.*': 'apps/web/src/specs/differences/asked.ts',
+  'specs.differences.lookedAfter.hint.*': 'apps/web/src/specs/differences/LooksAfterThis.tsx',
   'specs.differences.lost.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
   'specs.differences.side.*': 'apps/web/src/specs/differences/model.ts',
   'specs.differences.sideAt.*': 'apps/web/src/specs/differences/model.ts',

@@ -187,6 +187,12 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.differences.answers.mayNotCode': 'team',
   'specs.differences.answers.mayNotText': 'team',
   'specs.differences.whoCan.roles': 'team',
+  // DFT-5: nobody else to ask when the only member does not answer, so neither the settings nor these lines are shown
+  'specs.differences.askedNext.admins_one': 'team',
+  'specs.differences.askedNext.admins_other': 'team',
+  'specs.differences.askedToo.admins': 'team',
+  'specs.drift.nobodyAnswers.admins': 'team',
+  'specs.drift.nobodyAnswers.daysOfAdmins': 'team',
   // SCP-6: only an organisation can have guests, so nobody outside a personal space is asked there
   'specs.questionSets.ask.outside': 'team',
   'specs.questionSets.people.email': 'team',

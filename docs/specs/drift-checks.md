@@ -236,6 +236,7 @@ project Admins and Owners change the settings.
 | When the code and the spec differ | Neutral | **Neutral** shows the differences without failing; **Failure** fails the check |
 | Comment on pull requests | off | One comment on each checked pull request holds the latest result and is updated in place; it starts with the hidden marker `<!-- nexgile-drift-check -->`. Never on a public repository |
 | Check pull requests from forks | off | Pull requests from forks are checked too. Their text and code come from outside the organisation |
+| When nobody answers | 3 and 7 working days, UTC | After how many days a second person, and the project's Owners and Admins, are asked about a [difference](#who-is-asked) too, and the time zone its days are counted in |
 
 The comment shows the same table as the check run: work item keys, verdicts and evidence, to everyone who can read the
 repository.
@@ -243,7 +244,7 @@ repository.
 ## The responsible person
 
 Drift checks and their suggestions are attributed to one person of the project: whoever last changed the drift
-settings, or the project's creator until then. The tab names that person. When that person leaves the project or may
+settings (the days and the time zone of "When nobody answers" do not count), or the project's creator until then. The tab names that person. When that person leaves the project or may
 no longer suggest, checks complete **Neutral** with "Set who drift checks are attributed to in the project settings"
 and no agent runs, until a project Admin or Owner changes a setting (and so becomes the responsible person); then use
 **Re-run** on GitHub.
@@ -448,12 +449,14 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
 - **Send it to Cowork now** stands beside **Fix the code**: the same answer, and the start dialog of a
   [cloud run](run-in-cloud.md) for the bug opens with everything filled in. Press **Start** there. Who may not start a run finds
   **Send it to Cowork**, which asks up to five people who may.
-- **Somebody else must say** asks a person. Nexgile proposes who agreed to the requirement last, else who wrote it, and writes the
+- **Somebody else must say** asks a person. Nexgile proposes the next one of [those who can be asked](#who-is-asked) and writes the
   question; change both as you like. Whoever asked can take the question back. **It is not a difference** wants a reason, which the
-  agent is told when it finds the same again. **Give it to somebody else** changes who looks after it, and **Not today** takes it off
-  your home until tomorrow.
+  agent is told when it finds the same again. **Give it to somebody else** asks another person instead of you, with a line for them that
+  stands above the answers, and **Not today** takes it off your home until tomorrow.
 - **What the agent thinks** stands under the answers, with its reason. It never fills in an answer. **Ask about it** opens a chat with
   the question and what each side says; nothing is sent before you press Send.
+- **Who is asked** stands under that: who is asked too when nobody answers, and after how many working days, who was asked too already, and
+  why its person is asked first. [Who is asked](#who-is-asked) has the rule.
 - **Before and Next** go through the ones that wait for you, the oldest first (all that wait, when you opened one that waits for
   somebody else). The keys 1, 2, 3 go to an answer, and Enter gives it.
 - **After an answer** the page says who decided what, and when, with the bug and the draft of the test, or with the documents and
@@ -549,12 +552,47 @@ A difference that waits for a person has a mark on every passage of a document t
 
 ### Who is asked
 
-The person who looks after a difference is the one the project named for its [drift checks](#the-responsible-person), while they may
-decide in the project; anybody who may decide can give it to somebody else. "Waits for you" means the ones you look after or were asked
-about, and those of people you [stand in for](deputies.md). When differences wait for you, you get one message for a merge with
-their number, in the app and by email as your notification settings say, a few minutes later. Differences that nobody looks after are
-told to the project's Admins and Owners. When somebody leaves, theirs are on the list of
-[what they looked after](handover.md).
+One person looks after each difference: the first of this list who may decide in the project.
+
+1. **Who looks after the page.** An Editor chooses them in the line **Looks after this** at the top of a spec, a feature or a
+   design page. It is the same entry that [passing on](handover.md) writes.
+2. **Who agreed to it last.** An approval counts also when the text was changed since: they know the page. One that was taken back
+   does not.
+3. **Who wrote the passage**, when one person did. Whoever only stored or approved a version did not write it.
+4. **The [responsible person](#the-responsible-person)** of the project's drift checks.
+
+At each step the requirement comes before the design. Commenters, Viewers, [guests](guests.md) and people with a role on parts of
+the project are never asked. When nobody fits, the project's Owners and Admins are asked, by name. The page of the difference says
+who is asked and why: "Adam is asked first, because they agreed to the requirement on 3 December."
+
+**Give it to somebody else** asks another person instead ("Ask Mia instead"), with a line for them if you like. It is on their list at once, and no
+longer on yours; whoever was given one keeps it as long as they may decide. "Waits for you" means the ones you look after, were
+asked about or were asked about too, and those of people you [stand in for](deputies.md).
+
+**When nobody answers**, others are asked too; whoever was asked before still has it.
+
+| After | Who is asked too | Setting in **Drift checks**, "When nobody answers" |
+| --- | --- | --- |
+| 3 working days | a second person: the [deputy](deputies.md) of the first one, else the next of the list, else an Owner or Admin | 1 to 30 days, or nobody |
+| 7 working days | the project's Owners and Admins | 1 to 60 days, or nobody |
+
+Working days are Monday to Friday in the time zone of the project, which is a setting there too (UTC until somebody chooses one).
+Public holidays count as working days. For a difference that is found on a Saturday or at night the days count from the next
+working morning. The days begin again when somebody else is asked instead, when the difference is opened again, and when a pull
+request that brings it is merged. The page says what comes next: "After 3 working days without an answer, Adam is asked too."
+
+**One message a day.** Each person gets at most one message on a day of an organisation, in the app, by email and in Slack or
+Teams as their [notification settings](../cloud/notifications.md) say. It counts all that waits for them, a few minutes after the
+merge that brought it, so twelve differences of one merge are one message. What comes later on the same day is on their list at
+once and in the message of the next working morning. Second persons, Owners and Admins, and what is left of the day before, are
+told only from 8 to 18 o'clock on a working day of the project. Nobody is told what they did themselves, nor of a difference that
+was answered in the meantime.
+
+**When somebody leaves** the project or may not decide any more, the next of the list has their differences at once, and the
+project's Owners and Admins are told once who that was and how many there were. What a deputy or a second person was asked too
+ends the same way.
+
+In a personal space nobody else is there, so none of this is shown: every difference is yours.
 
 ### Who sees what
 

@@ -335,6 +335,8 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.difference.decided': 'specs.project.activity.differenceDecided',
   'specs.difference.asked': 'specs.project.activity.differenceAsked',
   'specs.difference.handed_over': 'specs.project.activity.differenceHandedOver',
+  'specs.difference.asked_too': 'specs.project.activity.differenceAskedToo',
+  'specs.looked_after.changed': 'specs.project.activity.lookedAfterChanged',
   'specs.difference.gone': 'specs.project.activity.differenceGone',
   'specs.difference.reopened': 'specs.project.activity.differenceReopened',
   // RPO-14: fixes on release branches (named by nothing: the entry holds ids)

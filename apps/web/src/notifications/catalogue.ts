@@ -330,6 +330,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.source.changed': counting('web.notifications.email.specs.source.changed.subject'),
   'specs.controls.went_back': counting('web.notifications.email.specs.controls.went_back.subject'),
   'specs.drift.differences_waiting': counting('web.notifications.email.specs.drift.differences_waiting.subject', 'differences'),
+  'specs.drift.person_left': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.drift.person_left.subject', values: { name: personName(payload.personName, somebody), projectKey: textOf(payload, 'projectKey') ?? '' } }),
   'specs.release_fixes.missing': counting('web.notifications.email.specs.release_fixes.missing.subject', 'fixes'),
   'specs.standards.exception_requested': exceptionDetail('web.notifications.email.specs.standards.exception_requested.subject'),
   'specs.standards.exception_decided': (payload, words) => exceptionDetail(payload.decision === 'approved' ? 'web.notifications.email.specs.standards.exception_approved.subject' : 'web.notifications.email.specs.standards.exception_rejected.subject')(payload, words),

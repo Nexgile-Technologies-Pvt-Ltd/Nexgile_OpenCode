@@ -58,7 +58,7 @@ import {
   DECIDED_DIFFERENCE_STATES,
   DIFFERENCE_ENDS,
   DIFFERENCE_FINDERS,
-  DIFFERENCE_REOPENERS,
+  DIFFERENCE_ASKED_TOO_WHY, DIFFERENCE_REOPENERS,
   DIFFERENCE_STATES,
   FEEDBACK_LINK_FROM_KINDS,
   FEEDBACK_LINK_TO_KINDS,
@@ -4425,8 +4425,14 @@ export const AUDIT_ACTIONS = {
   'specs.difference.handed_over': {
     targetType: 'drift_difference',
     details: z.strictObject({ ...DIFFERENCE, from: Uuid.nullable(), to: Uuid.nullable() }),
-    description: 'A difference has another person who looks after it, or none (DFT-1).',
+    description: 'A difference has another person who looks after it, or none (DFT-1): somebody gave it to them, or the one before may not answer any more and the rule found the next (DFT-5). Never the line that came with it.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, from: null, to: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.difference.asked_too': {
+    targetType: 'drift_difference',
+    details: z.strictObject({ ...DIFFERENCE, people: z.array(Uuid).min(1).max(60), why: z.enum(DIFFERENCE_ASKED_TOO_WHY), after_days: z.number().int().min(1).max(60) }),
+    description: 'Nobody answered a difference for some working days, so others are asked too (DFT-5): the deputy of whom it waits for, the next person who fits, or the Owners and Admins of the project.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, people: ['01a2273d-97a2-7000-9e62-918f72541c92'], why: 'next', after_days: 3 },
   },
   'specs.difference.gone': {
     targetType: 'drift_difference',
@@ -4440,6 +4446,12 @@ export const AUDIT_ACTIONS = {
     description: 'A difference is open again (DFT-1): a person took an answer back, a check found it again, a push or a change of a document put its sides out of step again, its bug was closed without a fix, or all suggestions that followed from its answer were rejected. `undo`: somebody undid what they decided about those, so the answer that it had counts again.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, was: 'gone', by: 'code' },
   },
+  'specs.looked_after.changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, of: z.enum(['spec', 'feature', 'design']), from: Uuid.nullable(), to: Uuid.nullable() }),
+    description: 'Somebody chose who looks after a spec, a feature or a design page, or took the choice back (`to` is null then) (DFT-5): their differences between code and documents go to that person first.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', of: 'spec', from: null, to: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
   'specs.drift.settings_changed': {
     targetType: 'spec_project',
     details: z.strictObject({
@@ -4450,6 +4462,9 @@ export const AUDIT_ACTIONS = {
           conclusionOnDifference: z.strictObject({ from: z.enum(['neutral', 'failure']), to: z.enum(['neutral', 'failure']) }).optional(),
           comment: z.strictObject({ from: z.boolean(), to: z.boolean() }).optional(),
           forkPullRequests: z.strictObject({ from: z.boolean(), to: z.boolean() }).optional(),
+          secondAfterDays: z.strictObject({ from: z.number().int().nullable(), to: z.number().int().nullable() }).optional(),
+          adminsAfterDays: z.strictObject({ from: z.number().int().nullable(), to: z.number().int().nullable() }).optional(),
+          timeZone: z.strictObject({ from: z.string().max(64), to: z.string().max(64) }).optional(),
           responsible: z.strictObject({ from: Uuid.nullable(), to: Uuid }).optional(),
         })
         .refine((c) => Object.keys(c).length > 0, 'at least one change'),

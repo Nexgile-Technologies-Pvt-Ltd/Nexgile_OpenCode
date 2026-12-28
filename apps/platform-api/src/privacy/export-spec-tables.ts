@@ -374,14 +374,15 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
       'pr_title', 'pr_author', 'pr_merged_at', 'responsible_user_id', 'responsible_why', 'opinion_side', 'opinion_reason', 'asked_user_id', 'asked_by',
       'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason', 'right_position', 'work_item_id', 'suggestion_ids', 'ended_at', 'ended_why', 'same_as',
       'ended_repository_id', 'ended_commit', 'ended_document_id', 'ended_revision', 'told_at', 'version', 'created_at', 'updated_at', 'made_item_id',
-      'changes_job_id', 'changes_problem', 'reopened_by', 'reopened_at',
+      'changes_job_id', 'changes_problem', 'reopened_by', 'reopened_at', 'responsible_document_id', 'responsible_at', 'responsible_by', 'responsible_words', 'waits_since',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_drift_differences')<Row>`
         select t.id, t.org_id, t.project_id, t.number, t.question, t.state, t.before_merge, to_json(t.sides) as sides, t.since, t.pr_repository_id,
           t.pr_number, t.pr_title, t.pr_author, t.pr_merged_at, t.responsible_user_id, t.responsible_why, t.opinion_side, t.opinion_reason, t.asked_user_id,
           t.asked_by, t.asked_at, t.asked_words, t.decided_by, t.decided_at, t.decide_reason, t.right_position, t.work_item_id, to_json(t.suggestion_ids) as suggestion_ids,
           t.ended_at, t.ended_why, t.same_as, t.ended_repository_id, t.ended_commit, t.ended_document_id, t.ended_revision::int as ended_revision, t.told_at,
-          t.version, t.created_at, t.updated_at, t.made_item_id, t.changes_job_id, t.changes_problem, t.reopened_by, t.reopened_at
+          t.version, t.created_at, t.updated_at, t.made_item_id, t.changes_job_id, t.changes_problem, t.reopened_by, t.reopened_at,
+          t.responsible_document_id, t.responsible_at, t.responsible_by, t.responsible_words, t.waits_since
         from drift_differences t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -400,6 +401,15 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
         where t.org_id = ${tx.orgId}
           and (${afterKey(after, 'difference_id')}::uuid is null or (t.difference_id, t.position) > (${afterKey(after, 'difference_id')}::uuid, ${afterKey(after, 'position')}::smallint))
         order by t.difference_id, t.position limit ${limit}`,
+  },
+  drift_difference_asks: {
+    columns: ['org_id', 'project_id', 'difference_id', 'user_id', 'why', 'asked_at', 'told_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_drift_difference_asks')<Row>`
+        select t.org_id, t.project_id, t.difference_id, t.user_id, t.why, t.asked_at, t.told_at
+        from drift_difference_asks t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after, 'difference_id')}::uuid is null or (t.difference_id, t.user_id) > (${afterKey(after, 'difference_id')}::uuid, ${afterKey(after, 'user_id')}::uuid))
+        order by t.difference_id, t.user_id limit ${limit}`,
   },
   drift_difference_findings: {
     columns: [

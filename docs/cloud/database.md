@@ -1825,6 +1825,10 @@ The base tables:
   somebody skipped goes with them. Expand only.
 - `0463_studio_map_numbers.sql` (DAT-4, [../agents/questions.md](../agents/questions.md)) lets the business map hold numbers with one meaning, and entries
   that wait alone because they say who sees which rows.
+- `0464_difference_work.sql` (DFT-4, [../specs/drift-checks.md](../specs/drift-checks.md#what-follows-from-an-answer)) adds to `drift_differences` what
+  a decision sets in motion: the bug that was made of it last, the agent job that suggests what the documents have to say, why no such job
+  could start, and what opened the difference again last. Expand only.
+- `0465_difference_work_index.sql` builds the indexes of that job and that bug `concurrently`.
 - `0466_feedback_alarms.sql` (BTN-4, [../specs/feedback.md](../specs/feedback.md#alarms-from-production)) adds two tables on the tenant convention,
   with `area_limit`. `feedback_alarm_addresses`: the address a project's monitoring posts its alarms to, of whose secret only the SHA-256
   is kept. `feedback_alarms`: a row beside each `feedback_items` row that is an alarm, with the mark that makes two alarms the same, whether
@@ -1872,6 +1876,11 @@ The base tables:
   policies `unit_access` hide what belongs to a unit from a person who does not see it (`org_units_shut()`), and `studio_projects_shut()` and the
   functions beside it ask for the unit of a project too. Expand only.
 - `0477_org_units_indexes.sql` (ORG-3) indexes what belongs to a unit, on each of the four tables. Expand only.
+- `0478_difference_people.sql` (DFT-5, [../specs/drift-checks.md](../specs/drift-checks.md#who-is-asked)) adds to `drift_differences` why its person was
+  found (the page, since when, or who handed it over with which line) and since when it waits, and to `spec_projects` its time zone and after how
+  many working days others are asked too. `drift_difference_asks`: who was asked too, why, and when they were told; gone with the difference and
+  when the days begin again. Expand only.
+- `0479_difference_people_index.sql` builds the index of who handed a difference over `concurrently`.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

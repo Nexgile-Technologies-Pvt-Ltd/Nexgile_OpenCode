@@ -30,7 +30,7 @@ import { readItem } from '../../specs/work-items/records.ts'
 import { differenceUrl } from './address.ts'
 import { DIFFERENCE_CHANGES_KIND, differenceWorkEnv, noWork, startWork, type DifferenceWorkEnv } from './work.ts'
 import { differenceChangesKind, madeFor, reportOf, sayingOf, SUGGESTIONS_EACH, withdrawAll, type MadeSuggestion } from './changes.ts'
-import { actionsOf, RIGHT_FOR } from './decide.ts'
+import { actionsOf, RIGHT_FOR } from './rights.ts'
 import { agree } from './follow-text.ts'
 import { AFTER_DECIDED_MS, askToFollow, askToSettle, askToTell, askToWithdraw, DIFFERENCES_SETTLE_JOB, DIFFERENCES_WITHDRAW_JOB, MARKS_ATTEMPTS } from './queue.ts'
 import { otherPlacesOf, rightPlaceOf } from './sides.ts'
@@ -336,7 +336,7 @@ export async function withdrawChanges(env: DifferenceWorkEnv, orgId: string, abo
 // ---- main.ts ----
 
 /** The agent job's kind, and what follows from what happens to a bug, a suggestion and a difference (API and worker roles). Returns what removes them. */
-export function startDifferenceWork(deps: AppDeps): () => void {
+export function startDifferenceAnswers(deps: AppDeps): () => void {
   const envOf = () => differenceWorkEnv(deps)
   const stops = [registerAgentJobKind(differenceChangesKind(envOf)), onSpecsActivity(DIFFERENCES_WORK_SUBSCRIBER, DIFFERENCES_WORK_VERBS, (entry) => onDifferenceWork(envOf(), entry))]
   return () => stops.forEach((stop) => stop())

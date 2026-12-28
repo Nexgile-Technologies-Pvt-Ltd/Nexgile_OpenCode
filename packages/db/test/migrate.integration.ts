@@ -121,6 +121,7 @@ describe('bun run db:migrate', () => {
       'document_mark_removals',
       'document_restricted_sources',
       'drift_checks',
+      'drift_difference_asks',
       'drift_difference_findings',
       'drift_difference_places',
       'drift_differences',

@@ -11,11 +11,11 @@ import { questionAbout } from '../ask-agent'
 import { DifferenceView, resultWords, type DifferenceViewProps } from '../DifferenceView'
 import { sinceWords, standingWords } from '../say'
 import { SideCards } from '../SideCards'
-import { bug, changes, code, design, difference, EDDIE, NOTHING, OLIVIA, plan, requirement, S1, VICTOR } from './fixtures'
+import { askedToo, bug, changes, code, design, difference, EDDIE, NOTHING, OLIVIA, plan, requirement, responsible, S1, VICTOR } from './fixtures'
 
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 const client = { call: () => new Promise(() => {}), events: () => ({ close() {} }) } as unknown as SpecsClient
-const org = { orgId: ORG_ID, slug: 'acme', guest: null } as unknown as DifferenceViewProps['org']
+const org: DifferenceViewProps['org'] = { orgId: ORG_ID, slug: 'acme', personal: false }
 const view = (d: Difference, props: Partial<DifferenceViewProps> = {}) =>
   render(<DifferenceView client={client} org={org} project={{ id: PROJECT_ID, key: 'SHOP' }} difference={d} onChanged={() => {}} reload={async () => {}} {...props} />)
 /** The part of the markup with this attribute, as text, each as often as it is there. */
@@ -74,7 +74,7 @@ describe('the answers', () => {
     expect(html).toContain('Which one is right?')
     expect(html).not.toMatch(/aria-(checked|selected|current|pressed)/)
     expect(textOf(html)).toContain('What the agent thinks: the requirement. 60 days stands in no document.')
-    expect(textOf(html)).toContain('Olivia Owner looks after it.')
+    expect(textOf(html)).toContain('Olivia Owner is asked first, because the drift checks of this project run in their name.')
   })
 
   test('two requirements that say different things: which text, and no word of the code', () => {
@@ -153,7 +153,16 @@ describe('the answers', () => {
     expect(cards(html)).toHaveLength(3)
     expect(html).not.toContain('data-difference-press')
     expect(html).not.toContain('data-difference-way')
-    expect(textOf(html)).toContain('You can read this question, but not answer it. Editors, Admins and Owners of the project can answer it. Olivia Owner looks after it.')
+    expect(textOf(html)).toContain('You can read this question, but not answer it. Editors, Admins and Owners of the project can answer it.')
+    // who is asked is for everybody who sees the question
+    expect(parts(html, 'data-difference-who=', 'div')).toEqual(['Olivia Owner is asked first, because the drift checks of this project run in their name.'])
+  })
+
+  test('in a personal space there is nobody to give it to', () => {
+    expect(view(difference())).toContain('data-difference-way="handOver"')
+    const html = view(difference(), { org: { ...org, personal: true } })
+    expect(html).not.toContain('data-difference-way="handOver"')
+    expect(html).toContain('data-difference-way="not"')
   })
 
   test('one side is left: it says so, and the question can still be handed on or ended', () => {
@@ -162,6 +171,31 @@ describe('the answers', () => {
     expect(answers(html)).toHaveLength(1)
     expect(html).toContain('data-difference-way="not"')
     expect(html).not.toContain('data-difference-keys')
+  })
+
+  test('who is asked stands under what the agent thinks (DFT-5): who was asked too, who is next, and why it is this one', () => {
+    const d = difference({
+      responsible: responsible({ why: 'agreed', document: requirement().document, at: '2026-12-03T10:00:00.000Z' }),
+      askedToo: [askedToo(EDDIE, 'next')],
+      next: { person: null, afterDays: 7, at: AT },
+    })
+    const html = view(d)
+    expect(parts(html, 'data-difference-who=', 'div')).toEqual([
+      'Nobody answered, so Eddie Editor is asked too since Dec 23, 2026. After 7 working days without an answer, the Owners and Admins of the project are asked too. Olivia Owner is asked first, because they agreed to the requirement on Dec 3, 2026.',
+    ])
+    const at = ['data-difference-opinion', 'data-difference-asked-too', 'data-difference-asked-next', 'data-difference-responsible', 'data-difference-way'].map((name) => html.indexOf(name))
+    expect(at).toEqual(at.toSorted((a, b) => a - b))
+    expect(at[0]).toBeGreaterThan(0)
+    // answered: nobody is asked any more
+    expect(view({ ...d, state: 'not_a_difference', decision: { by: OLIVIA, at: AT, reason: 'Both', right: null } })).not.toContain('data-difference-who')
+  })
+
+  test('given to somebody (DFT-5): who asked whom stands above the answers, with the line as it was written', () => {
+    const html = view(difference({ responsible: responsible({ ...EDDIE, why: 'person', at: AT, by: OLIVIA, words: 'You know the baskets.\n<b>Which one?</b>' }) }))
+    expect(parts(html, 'data-difference-given=', 'div')).toEqual([expect.stringMatching(/^Olivia Owner asked Eddie Editor instead \(Dec 21, 2026.*\)\. You know the baskets\. <b>Which one\?<\/b>$/s)])
+    expect(html).not.toContain('<b>Which')
+    expect(html.indexOf('data-difference-given')).toBeLessThan(html.indexOf('data-difference-answers'))
+    expect(html).not.toContain('data-difference-responsible')
   })
 
   test('the person who was asked reads who asks, with the words', () => {

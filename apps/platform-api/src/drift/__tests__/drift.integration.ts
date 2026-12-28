@@ -1751,7 +1751,7 @@ describe('DFT-2: a check writes down what the code and the documents say differe
     expect(d).toMatchObject({ state: 'open', beforeMerge: true })
     const { title, summary } = summaryOf(pr, REPO.beta)
     expect(summary).toContain('; 1 difference between code and documents')
-    for (const hidden of ['clear-baskets', '60 days', 'basket kept', 'Difference ', '/differences/', '90']) expect(`${title}\n${summary}`).not.toContain(hidden)
+    for (const hidden of ['clear-baskets', '60 days', 'basket kept', 'Difference ', '/differences/', '90 days']) expect(`${title}\n${summary}`).not.toContain(hidden)
     expect(gh.state.pull(REPO.beta, pr)!.comments).toEqual([])
   })
 

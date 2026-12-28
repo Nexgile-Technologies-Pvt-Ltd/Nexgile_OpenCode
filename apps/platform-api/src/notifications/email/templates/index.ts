@@ -694,7 +694,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     }
   },
   'specs.new_code.weekly': (data, ctx) => newCodeEmail('weekly', data.projectKey, { count: data.fresh, folders: data.folders }, ctx),
-  'specs.drift.differences_waiting': (data, ctx) => differencesEmail(data.projectKey, data.differences, ctx),
+  'specs.drift.differences_waiting': (data, ctx) => differencesEmail(data, ctx),
+  'specs.drift.person_left': (data, ctx) => personLeftEmail(data, ctx),
   'specs.release_fixes.missing': (data, ctx) => releaseFixesEmail(data.projectKey, data.fixes, ctx),
   'specs.new_code.waiting': (data, ctx) => newCodeEmail('waiting', data.projectKey, { count: data.folders, files: data.files, days: data.days }, ctx),
   'specs.project_request.received': (data, ctx) => projectRequestEmail('received', data, null, ctx),
@@ -1245,14 +1246,32 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
   }
 }
 
-/** DFT-1: in how many places code and documents say different things (never what they say). */
-function differencesEmail(projectKey: string, count: number, ctx: RenderContext): EmailBody {
-  const params = { projectKey, count }
+/** DFT-1: in how many places code and documents say different things (never what they say), and how many wait in other projects. */
+function differencesEmail({ projectKey, differences, number, elsewhere }: NotificationPayload<'specs.drift.differences_waiting'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey, count: differences }
   const subject: Msg = { key: `${P}.specs.drift.differences_waiting.subject`, params }
+  const home = `${orgPath(ctx)}/specs/${enc(projectKey)}`
   return {
     subject,
     heading: subject,
-    paragraphs: [{ key: `${P}.specs.drift.differences_waiting.body`, params }],
+    paragraphs: [{ key: `${P}.specs.drift.differences_waiting.body`, params }, ...(elsewhere ? [{ key: `${P}.specs.drift.differences_waiting.elsewhere`, params: { count: elsewhere, projectKey } }] : [])],
+    action: number === null ? { label: { key: `${P}.specs.drift.action` }, href: home } : { label: { key: `${P}.specs.drift.actionOne` }, href: `${home}/differences/${number}` },
+    reason: reason(ctx),
+  }
+}
+
+/** DFT-5: who may not answer differences any more, and how much of theirs went to others. */
+function personLeftEmail({ projectKey, personName, differences, pages }: NotificationPayload<'specs.drift.person_left'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey, name: personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = { key: `${P}.specs.drift.person_left.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      { key: `${P}.specs.drift.person_left.body`, params },
+      ...(differences > 0 ? [{ key: `${P}.specs.drift.person_left.differences`, params: { count: differences } }] : []),
+      ...(pages > 0 ? [{ key: `${P}.specs.drift.person_left.pages`, params: { count: pages } }] : []),
+    ],
     action: { label: { key: `${P}.specs.drift.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}` },
     reason: reason(ctx),
   }

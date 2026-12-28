@@ -43,6 +43,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   const one = <T extends NotificationType>(type: T, data: unknown, c: RenderContext) => out.push({ type, email: renderEmail(type, data, c) })
   const digest = (items: DigestItem[], c: RenderContext) => out.push({ type: 'digest', email: renderDigest(items, c) })
   for (const type of TYPES) one(type, SAMPLE_PAYLOADS[type], ctx)
+  // DFT-5: one that waits has its own page; one where nobody knows who left, or only pages
+  one('specs.drift.differences_waiting', { ...SAMPLE_PAYLOADS['specs.drift.differences_waiting'], differences: 1, number: 12 }, ctx)
+  for (const some of [{ differences: 1, pages: 0 }, { differences: 0, pages: 1 }]) one('specs.drift.person_left', { ...SAMPLE_PAYLOADS['specs.drift.person_left'], personName: null, ...some }, ctx)
   for (const type of TYPES.filter((x) => x.startsWith('thread.'))) one(type, { ...SAMPLE_PAYLOADS['thread.needs_you'], title: null }, ctx)
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], inviterName: null }, ctx)
   // docs/cloud/setup.md: each step that can be handed over, with and without the name of whoever did
@@ -625,6 +628,17 @@ describe('payloads', () => {
     const minimal = renderEmail('specs.programme.week_sent', data, ctxRecording({ detail: 'minimal' }).ctx)
     expect(minimal.html + minimal.text).not.toContain(data.programme)
     expect(minimal.subject).toBe(full.subject)
+  })
+
+  test('DFT-5: one difference that waits opens its page, several the project, and how many wait elsewhere is said', () => {
+    const { elsewhere: _, ...data } = SAMPLE_PAYLOADS['specs.drift.differences_waiting']
+    const one = renderEmail('specs.drift.differences_waiting', { ...data, differences: 1, number: 12 }, ctxRecording().ctx)
+    expect(one.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/differences/12`)
+    expect(one.text).not.toContain('outside')
+    const several = renderEmail('specs.drift.differences_waiting', { ...data, differences: 12, number: null, elsewhere: 1 }, ctxRecording().ctx)
+    expect(several.subject).toBe('NEX: code and documents say different things in 12 places')
+    expect(several.text).toContain('1 more place waits for you outside NEX.')
+    expect(several.text).toMatch(new RegExp(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX(?!/)`))
   })
 
   test('a payload that does not match its type is refused before rendering', () => {

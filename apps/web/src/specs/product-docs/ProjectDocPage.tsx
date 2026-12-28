@@ -26,10 +26,12 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { PartPlace } from '../contents/PartPlace'
+import { LooksAfterThis } from '../differences/LooksAfterThis'
 import { useOpenAtText } from '../editor/open-at-text'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import { useUnsentHold } from '../editor/unsent-hold'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { PointsOfDocument } from '../open-points/PointsOfDocument'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -98,6 +100,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
   // the document shown so far, to follow it when somebody else renames it
   const shownId = useRef<string | null>(null)
   const hold = useUnsentHold()
+  const isNew = useNewScreens()
 
   const load = useCallback(
     async (quiet: boolean) => {
@@ -184,6 +187,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
               </div>
             )}
           </div>
+          {isNew && (ready.kind === 'feature' || ready.kind === 'system_design') && <LooksAfterThis client={client} orgId={org.orgId} project={project} documentId={ready.id} />}
           {/* RPL-7: where a feature is live, and what counts in the place the reader is about */}
           {ready.kind === 'feature' && !seesLess(project) && <FeaturePlacesPanel key={`places:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} />}
           {/* IMP-11: its way out of the product */}

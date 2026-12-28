@@ -988,6 +988,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.differences.reopen': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/reopen`) },
   'specs.differences.work': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/work`) },
   'specs.differences.takeTest': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/tests/00000000-0000-4000-8000-000000000001`) },
+  // DFT-5: who looks after a page: every reader is told, who may edit the project's pages chooses (drift/__tests__/differences-people.integration.ts)
+  'specs.differences.lookedAfter': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-documents/${s.documentIds[0]}/looked-after`) },
+  'specs.differences.lookAfter': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'PUT', `${org()}/spec-documents/${s.documentIds[0]}/looked-after`, { userId: null }) },
   // IMP-5: urgent fixes: everyone who may view the project reads and exports them, whoever may edit work items records, changes and closes them
   'specs.urgentFixes.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/urgent-fixes`) },
   'specs.urgentFixes.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/urgent-fixes`, { text: 'Payments no longer fail' }) },

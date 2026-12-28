@@ -1288,11 +1288,21 @@ export const NOTIFICATION_TYPES = {
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // DFT-1: places where code and documents say different things and somebody has to say which one is right (counts and the
-  // difference's number, never what they say): to who looks after them, else to the project's Owners and Admins.
+  // difference's number, never what they say): to who looks after them and who was asked too, one message a day for each person
+  // (DFT-5). `elsewhere`: how many wait for them in other projects of the organisation.
   'specs.drift.differences_waiting': {
     category: 'specs',
     owner: 'DFT-1',
-    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), differences: z.number().int().min(1), number: z.number().int().min(1).nullable() }),
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), differences: z.number().int().min(1), number: z.number().int().min(1).nullable(), elsewhere: z.number().int().min(1).optional() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // DFT-5: somebody may not answer differences any more (they left the project, or have another role), and what they looked after
+  // has the next person of the rule: how many differences, and how many pages. To the project's Owners and Admins, once.
+  'specs.drift.person_left': {
+    category: 'specs',
+    owner: 'DFT-5',
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), personName: z.string().max(200).nullable(), differences: z.number().int().min(0), pages: z.number().int().min(0) }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

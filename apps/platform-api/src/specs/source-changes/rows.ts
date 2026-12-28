@@ -171,12 +171,16 @@ export async function openSourcesOfDocument(tx: OrgTx, documentId: string): Prom
   return rows.map((r) => r.id)
 }
 
+/** The entry of `handover_things` (`h`) that says who looks after the document `d`: that of its spec, else its own (SGN-9, DFT-5). */
+export const keptOf = (tx: OrgTx) => tx.fragment`h.org_id = d.org_id and h.kind = case when d.spec_id is not null then 'spec' when d.kind = 'system_design' then 'design' else 'feature' end
+    and h.object_id = coalesce(d.spec_id, d.id)::text and h.state = 'kept'`
+
 /**
- * Who looks after the document `d` (of the spec `s`, or of none): the person it was passed on to (SGN-9), else who made the
+ * Who looks after the document `d` (of the spec `s`, or of none): the person it was given to (SGN-9, DFT-5), else who made the
  * spec, else who first wrote the document.
  */
 export const ownerOf = (tx: OrgTx) => tx.fragment`coalesce(
-  (select h.owner_user_id from handover_things h where h.org_id = d.org_id and h.kind = case when d.spec_id is null then 'feature' else 'spec' end and h.object_id = coalesce(d.spec_id, d.id)::text and h.state = 'kept'),
+  (select h.owner_user_id from handover_things h where ${keptOf(tx)}),
   s.created_by,
   (select v.created_by from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and v.created_by is not null order by v.created_at, v.id limit 1))`
 

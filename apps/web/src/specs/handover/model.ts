@@ -96,6 +96,7 @@ export const KIND_KEYS: Readonly<Record<HandoverKind, string>> = {
   project: 'specs.handover.kinds.project',
   spec: 'specs.handover.kinds.spec',
   feature: 'specs.handover.kinds.feature',
+  design: 'specs.handover.kinds.design',
   work_item: 'specs.handover.kinds.workItem',
   open_point: 'specs.handover.kinds.openPoint',
   assumption: 'specs.handover.kinds.assumption',

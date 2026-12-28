@@ -28,9 +28,9 @@ export async function askToFollow(tx: OrgTx, payload: { projectId: string; repos
   await IN_TX.enqueue({ kind: DIFFERENCES_PUSH_JOB, payload, dedupeKey: `drift-differences-push:${payload.projectId}:${payload.repositoryId}:${of}`.slice(0, 300), maxAttempts: PUSH_ATTEMPTS }, tx)
 }
 
-/** Queues the project's message; `of` names what found them (a merge, a run), which has one. */
-export async function askToTell(tx: OrgTx, projectId: string, of: string, now: number): Promise<void> {
-  await IN_TX.enqueue({ kind: DIFFERENCES_TELL_JOB, payload: { projectId }, runAt: new Date(now + TELL_AFTER_MS), dedupeKey: `drift-differences-tell:${projectId}:${of}`.slice(0, 300) }, tx)
+/** Queues the project's messages; `of` names what found them (a merge, a run), which has one. `isAtOnce`: somebody asked a person, and nothing else comes with it. */
+export async function askToTell(tx: OrgTx, projectId: string, of: string, now: number, { isAtOnce = false }: { isAtOnce?: boolean } = {}): Promise<void> {
+  await IN_TX.enqueue({ kind: DIFFERENCES_TELL_JOB, payload: { projectId }, runAt: new Date(now + (isAtOnce ? 0 : TELL_AFTER_MS)), dedupeKey: `drift-differences-tell:${projectId}:${of}`.slice(0, 300) }, tx)
 }
 
 /** Queues the job that takes back what an agent job of a difference suggested and nobody decided, after the answer it followed from no longer counts. */

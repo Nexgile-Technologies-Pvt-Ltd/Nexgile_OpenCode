@@ -44,7 +44,8 @@
  *   `/o/<slug>/specs/<KEY>/releases#release-fixes`;
  * - proposed automations (LRN-5, `specs.skill_proposal.*`): the proposal beside the project's Automations page,
  *   `/o/<slug>/specs/<KEY>/automations?sheet=proposal:<id>`;
- * - differences between code and documents (DFT-1, `specs.drift.*`): the project's home;
+ * - differences between code and documents (DFT-1, `specs.drift.*`): the one that waits, `/o/<slug>/specs/<KEY>/differences/<n>`, or the project's
+ *   home when there are several;
  * - long recovery runs (RPO-7.3, `specs.recovery_run.*`): the run, `/o/<slug>/specs/<KEY>/recovery?run=<id>`, or without a
  *   usable id the project's newest;
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
@@ -74,7 +75,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, librarySkillPath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath, releaseFixesPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, differencePath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, librarySkillPath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath, releaseFixesPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -217,7 +218,10 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   // RPO-14: fixes on a release branch that the default branch does not have
   if (item.type.startsWith('specs.release_fixes.')) return releaseFixesPath(org.slug, key)
   // DFT-1: places where code and documents say different things
-  if (item.type.startsWith('specs.drift.')) return home
+  if (item.type.startsWith('specs.drift.')) {
+    const number = item.payload?.number
+    return typeof number === 'number' && Number.isSafeInteger(number) && number > 0 ? differencePath(org.slug, key, number) : home
+  }
   // RPO-7.3: a long run whose areas are ready, or that paused or ended
   if (item.type.startsWith('specs.recovery_run.')) {
     const runId = payloadString(item, 'runId')

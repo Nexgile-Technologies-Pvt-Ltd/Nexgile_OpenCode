@@ -268,12 +268,15 @@ describe('activityWords', () => {
       'Alice opened a difference between code and documents again',
     ])
     const byItself = (verb: string) => say(entry({ verb: `specs.difference.${verb}`, source: 'system', actorUserId: null, objectType: 'drift_difference', objectId: 'd', data }))
-    expect(['found', 'merged', 'gone', 'reopened'].map(byItself)).toEqual([
+    expect(['found', 'merged', 'asked_too', 'gone', 'reopened'].map(byItself)).toEqual([
       'Nexgile found a difference between code and documents',
       'Nexgile found that a pull request with a difference between code and documents was merged',
+      'Nexgile asked others about a difference between code and documents too, because nobody answered',
       'Nexgile ended a difference between code and documents',
       'Nexgile opened a difference between code and documents again',
     ])
+    // DFT-5: of a page, whose name is another entry's
+    expect(say(entry({ verb: 'specs.looked_after.changed', objectType: 'spec_document', objectId: 'x', data: { project_id: 'p', document_id: 'x', of: 'spec', from: null, to: 'u' } }))).toBe('Alice changed who looks after a page')
   })
 
   test('fixes on release branches (RPO-14), without the commit or the reason', () => {

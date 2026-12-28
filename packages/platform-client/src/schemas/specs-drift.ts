@@ -17,6 +17,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
 import { PULL_REQUEST_HOSTS } from './git.ts'
+import { TimeZone } from './workspaces.ts'
 
 export const DRIFT_CHECKS_SETTINGS = ['off', 'linked_prs'] as const
 export const DRIFT_CONCLUSIONS_ON_DIFFERENCE = ['neutral', 'failure'] as const
@@ -24,7 +25,10 @@ export const DRIFT_CHECK_STATUSES = ['queued', 'running', 'completed', 'canceled
 export const DRIFT_CHECK_CONCLUSIONS = ['success', 'neutral', 'failure', 'cancelled', 'skipped'] as const
 
 /** The settings of a new project. */
-export const DRIFT_SETTING_DEFAULTS = { checks: 'linked_prs', conclusionOnDifference: 'neutral', comment: false, forkPullRequests: false } as const
+export const DRIFT_SETTING_DEFAULTS = { checks: 'linked_prs', conclusionOnDifference: 'neutral', comment: false, forkPullRequests: false, secondAfterDays: 3, adminsAfterDays: 7, timeZone: 'UTC' } as const
+
+/** DFT-5: the most working days that a difference waits before others are asked too. */
+export const DRIFT_DAYS = { second: 30, admins: 60 } as const
 
 /** A project's drift switches. */
 export const DriftSettingValues = z.strictObject({
@@ -36,6 +40,11 @@ export const DriftSettingValues = z.strictObject({
   comment: z.boolean(),
   /** Pull requests from forks are checked too. */
   forkPullRequests: z.boolean(),
+  /** DFT-5: after so many working days without an answer a second person is asked too, and after so many the project's Owners and Admins; null: never. */
+  secondAfterDays: z.number().int().min(1).max(DRIFT_DAYS.second).nullable(),
+  adminsAfterDays: z.number().int().min(1).max(DRIFT_DAYS.admins).nullable(),
+  /** The zone in which its working days are counted. */
+  timeZone: z.string().min(1).max(64),
 })
 export type DriftSettingValues = z.infer<typeof DriftSettingValues>
 
@@ -55,8 +64,8 @@ export const DriftSettings = DriftSettingValues.extend({
 })
 export type DriftSettings = z.infer<typeof DriftSettings>
 
-/** The switches to change (the others keep their value). Saving makes the caller the responsible person. */
-export const UpdateDriftSettingsBody = DriftSettingValues.partial().refine((s) => Object.keys(s).length > 0, { message: 'must name at least one setting' })
+/** The settings to change (the others keep their value). Saving one of the switches makes the caller the responsible person. */
+export const UpdateDriftSettingsBody = DriftSettingValues.extend({ timeZone: TimeZone }).partial().refine((s) => Object.keys(s).length > 0, { message: 'must name at least one setting' })
 export type UpdateDriftSettingsBody = z.infer<typeof UpdateDriftSettingsBody>
 
 /** What a check found, in numbers (never the evidence, which stays in the check run and the agent job). */

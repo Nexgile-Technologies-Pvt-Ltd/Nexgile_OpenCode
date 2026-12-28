@@ -110,6 +110,9 @@ const ROUTES = [
   'specs.differences.reopen',
   'specs.differences.work',
   'specs.differences.takeTest',
+  // DFT-5: the answer names nobody to them
+  'specs.differences.lookedAfter',
+  'specs.differences.lookAfter',
 
   // work items
   'specs.workItems.list',

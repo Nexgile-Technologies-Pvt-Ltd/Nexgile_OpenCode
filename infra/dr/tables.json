@@ -215,6 +215,9 @@
   "drift_checks": {
     "optional": true
   },
+  "drift_difference_asks": {
+    "optional": true
+  },
   "drift_difference_findings": {
     "optional": true
   },

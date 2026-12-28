@@ -554,6 +554,8 @@ describe('the specs module sources', () => {
         'specs.differences.get specs.project.view spec_project',
         'specs.differences.handOver specs.project.view spec_project',
         'specs.differences.list specs.project.view spec_project',
+        'specs.differences.lookAfter specs.document.read spec_document',
+        'specs.differences.lookedAfter specs.document.read spec_document',
         'specs.differences.reopen specs.project.view spec_project',
         'specs.differences.takeTest specs.project.view spec_project',
         'specs.differences.work specs.project.view spec_project',

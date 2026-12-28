@@ -235,7 +235,9 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.new_code.waiting':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', folders: 1, files: 10, days: 14 }
     case 'specs.drift.differences_waiting':
-      return { projectId: crypto.randomUUID(), projectKey: 'NEX', differences: 3, number: null }
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', differences: 3, number: null, elsewhere: 2 }
+    case 'specs.drift.person_left':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', personName: 'Kim Example', differences: 3, pages: 2 }
     case 'specs.release_fixes.missing':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixes: 2 }
     case 'specs.programme.joined':
