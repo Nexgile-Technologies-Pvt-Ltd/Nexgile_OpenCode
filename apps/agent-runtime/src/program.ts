@@ -54,6 +54,7 @@ import { readRecording, Tape, tapeIn } from './recording/tape.ts'
 import { SessionChecks } from './sign-in/checks.ts'
 import { SignInService, type Fetch } from './sign-in/service.ts'
 import { sessionCaller } from './sign-in/session.ts'
+import { settingsFilePart } from './settings-file-part.ts'
 import { SettingsError, type ObjectSettings, type Settings } from './settings.ts'
 import { createSharedTime } from './shared-time.ts'
 import { eventSecrets, lookAtEventSecrets } from './event-secrets.ts'
@@ -138,7 +139,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.startKeeper, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), cleaning(base)]
+  return [telemetry, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.startKeeper, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
 }
 
 export interface Program {

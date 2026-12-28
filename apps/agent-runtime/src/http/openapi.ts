@@ -38,6 +38,9 @@ function parameters(schema: z.ZodType | undefined, place: 'path' | 'query', name
   return [...new Set([...names, ...Object.keys(properties)])].map((name) => ({ name, in: place, required: place === 'path' || required.includes(name), schema: properties[name] ?? { type: 'string' } }))
 }
 
+/** What stands beside the rights for a route of a part that is off at first. */
+const switchWords = (feature: string | undefined): string => (feature === undefined ? '' : ` Only where the area has "${feature}" under its features; else there is nothing at this address (404).`)
+
 const whoWords = (who: Who): string => {
   if (who.kind === 'anyone') return `Needs no sign-in: ${who.why}.`
   if (who.kind === 'signed_in') return 'For everybody who is signed in, and for every access key.'
@@ -78,13 +81,14 @@ export function openApi(routes: readonly Route[]): JsonSchema {
     ;(paths[path.replace(/:([A-Za-z]+)/g, '{$1}')] ??= {})[method.toLowerCase()] = {
       operationId: id,
       summary,
-      description: whoWords(who),
+      description: `${whoWords(who)}${switchWords(route.feature)}`,
       ...(both.length > 0 ? { parameters: both } : {}),
       ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(body, 'input') } } } } : {}),
       ...(file ? { requestBody: { required: true, description: `At most ${file.max} bytes.`, content: Object.fromEntries([file.type].flat().map((type) => [type, {}])) } } : {}),
       responses,
       security: who.kind === 'anyone' ? [] : who.kind === 'worker' || who.kind === 'outside_agent' ? [{ accessKey: [] }] : who.people ? [{ session: [] }] : [{ session: [] }, { accessKey: [] }],
       ...(who.kind === 'roles' ? { 'x-roles': who.roles } : who.kind === 'any_role' ? { 'x-roles': ['*'] } : {}),
+      ...(route.feature === undefined ? {} : { 'x-feature': route.feature }),
     }
   }
   return {

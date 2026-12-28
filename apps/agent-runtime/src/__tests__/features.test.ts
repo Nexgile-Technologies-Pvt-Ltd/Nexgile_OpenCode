@@ -1,11 +1,24 @@
-/** The switches of an area (docs/agents/runtime.md, "New parts of an area"). What the routes say about them is in features.integration.ts. */
-import { expect, test } from 'bun:test'
-import { AREA_FEATURES, hasFeature } from '../features.ts'
-import { parseSettings, SettingsError } from '../settings.ts'
+/** The switches of an area (docs/agents/new-parts.md). What a running program says about them is in features.integration.ts. */
+import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { z } from 'zod'
+import { AREA_FEATURES, hasFeature, type AreaFeature } from '../features.ts'
+import type { Caller } from '../http/caller.ts'
+import { requestHandler } from '../http/handler.ts'
+import { openApi } from '../http/openapi.ts'
+import { route, routeProblems, RouteTable, type Route } from '../http/routes.ts'
+import { jsonLog } from '../log.ts'
+import { ROUTES } from '../routes/index.ts'
+import type { Runtime } from '../runtime.ts'
+import { digestOfSettings, parseSettings, readSettings, SettingsError } from '../settings.ts'
+import { settingsFilePart } from '../settings-file-part.ts'
 import { ENV, SOUND } from './sound-settings.ts'
 
 /** The settings with this line in the area `finance`. */
-const read = (line: string) => parseSettings(SOUND.replace(/^( {4})timeZone: /m, `$1${line}\n$1timeZone: `), { folder: '/tmp', env: ENV })
+const withLine = (line: string) => SOUND.replace(/^( {4})timeZone: /m, `$1${line}\n$1timeZone: `)
+const read = (line: string) => parseSettings(withLine(line), { folder: '/tmp', env: ENV })
 function problemOf(line: string): string {
   try {
     read(line)
@@ -35,9 +48,133 @@ test('a name turns one part on in one area, in the same order whoever wrote it',
 test('a name that nobody knows is a mistake, with its line and the names that exist', () => {
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.features`
   const unknown = `is not one of ${AREA_FEATURES.join(', ')}`
-  for (const name of ['made_up', 'Files', 'FILES', '"files "', '""', 'toString', 'sealed-box']) expect(problemOf(`features: [files, ${name}]`)).toBe(`${field}.1 (${LINE}): ${unknown}`)
+  for (const name of ['made_up', 'toString', 'constructor']) expect(problemOf(`features: [files, ${name}]`)).toBe(`${field}.1 (${LINE}): "${name}" ${unknown}`)
+  // Capitals and another line in it: how it is written
+  for (const [name, meant] of [['Chat', 'chat'], ['FILES', 'files'], ['sealed-box', 'sealed_box']]) expect(problemOf(`features: [runs, ${name}]`)).toBe(`${field}.1 (${LINE}): "${name}" ${unknown}. Write "${meant}"`)
+  expect(problemOf('features: [runs, "files "]')).toBe(`${field}.1 (${LINE}): ${unknown}. Write "files"`)
+  // What does not look like a name could be a secret in the wrong place: no message shows it
+  for (const value of ['""', '"a b"', '__proto__', '"sk/5&x"', `"${'x'.repeat(41)}"`]) expect(problemOf(`features: [files, ${value}]`)).toBe(`${field}.1 (${LINE}): ${unknown}`)
   expect(problemOf('features: [files, chat, files]')).toBe(`${field} (${LINE}): has the same name twice`)
   expect(problemOf('features: { files: true }')).toBe(`${field} (${LINE}): has to be a list`)
   expect(problemOf('features: files')).toBe(`${field} (${LINE}): has to be a list`)
   for (const wrong of ['yes', 'true', '1', 'null']) expect(problemOf(`features: [${wrong}]`)).toStartWith(`${field}.0 (${LINE}): `)
+})
+
+describe('what the API says of them', () => {
+  const person = (roles: string[], area = 'finance'): Caller => ({ kind: 'person', id: 'p', name: 'P', email: null, signInId: 's', signedInAt: new Date(0), areas: new Map([[area, new Set(roles)]]) })
+  const things = (feature?: AreaFeature, more: Partial<Route> = {}): Route => ({ ...route({ id: 'things.list', method: 'GET', path: '/api/v1/areas/:area/things', who: { kind: 'roles', roles: ['operator'] }, summary: 'Things', answer: z.object({ things: z.number() }), handle: async () => ({ things: 1 }) }), ...(feature ? { feature } : {}), ...more })
+
+  function ask(features: string, table: readonly Route[], caller: Caller) {
+    const settings = features === '' ? parseSettings(SOUND, { folder: '/tmp', env: ENV }) : read(`features: ${features}`)
+    // the row of the area is all that a route here asks for
+    const store = { inArea: async (area: string) => ({ id: area, name: 'Finance', timeZone: 'Europe/Berlin' }) }
+    const runtime = { settings, store, version: '1.2.3', log: jsonLog(() => {}) } as unknown as Runtime
+    const answer = requestHandler(runtime, new RouteTable(table), async () => caller)
+    return async (path: string, body?: unknown) => {
+      const response = await answer(new Request(`https://tools.example.com/agents${path}`, { method: body ? 'POST' : 'GET', headers: { origin: 'https://tools.example.com', 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }))
+      const got = (await response.json()) as Record<string, unknown> & { error?: { code: string; message: string } }
+      return { status: response.status, body: got.error ? { code: got.error.code, message: got.error.message } : got }
+    }
+  }
+  const NOTHING = { status: 404, body: { code: 'not_found', message: 'There is nothing at this address.' } }
+
+  test('the area route has the switches that are on, and has no such field where none is', async () => {
+    const get = ROUTES.filter(({ id }) => id === 'area.get')
+    const { features, ...before } = (await ask('[chat, a2a]', get, person(['auditor']))('/api/v1/areas/finance')).body as Record<string, unknown>
+    expect(features).toEqual(['a2a', 'chat'])
+    expect((await ask('', get, person(['auditor']))('/api/v1/areas/finance')).body).toEqual(before)
+    expect(Object.keys(before)).toEqual(['id', 'name', 'timeZone', 'content'])
+  })
+
+  test('a person without a role in the area is not told, whatever is on', async () => {
+    const get = ROUTES.filter(({ id }) => id === 'area.get')
+    const on = await ask('[chat]', [...get, things('chat')], person(['auditor'], 'sales'))('/api/v1/areas/finance')
+    expect(on.status).toBe(404)
+    expect(JSON.stringify(on)).not.toContain('chat')
+    expect(on).toEqual(await ask('', [...get, things('chat')], person(['auditor'], 'sales'))('/api/v1/areas/finance'))
+  })
+
+  test('a route of a part that is on works, and one of a part that is off is not there', async () => {
+    const operator = person(['operator'])
+    expect(await ask('[chat]', [things('chat')], operator)('/api/v1/areas/finance/things')).toEqual({ status: 200, body: { things: 1 } })
+    for (const features of ['', '[]', '[channels]']) expect(await ask(features, [things('chat')], operator)('/api/v1/areas/finance/things')).toEqual(NOTHING)
+    // as at an address that was never there
+    expect(await ask('', [things('chat')], operator)('/api/v1/areas/finance/nothing')).toEqual(NOTHING)
+    // a route without a switch asks for none
+    expect(await ask('', [things()], operator)('/api/v1/areas/finance/things')).toMatchObject({ status: 200 })
+  })
+
+  test('only who has a role in the area can tell off from on: others get one answer for both', async () => {
+    for (const [caller, status] of [[{ kind: 'nobody' } as Caller, 401], [person(['operator'], 'sales'), 404], [person([]), 404]] as const) {
+      const [on, off] = await Promise.all(['[chat]', ''].map((features) => ask(features, [things('chat')], caller)('/api/v1/areas/finance/things')))
+      expect(on!.status).toBe(status)
+      expect(on).toEqual(off!)
+      expect(on).not.toEqual(NOTHING)
+    }
+    // a role that may not call it hears that it may not when the part is on, and that there is nothing when it is off
+    expect((await ask('[chat]', [things('chat')], person(['auditor']))('/api/v1/areas/finance/things')).status).toBe(403)
+    expect(await ask('', [things('chat')], person(['auditor']))('/api/v1/areas/finance/things')).toEqual(NOTHING)
+  })
+
+  test('nothing is read or done for a route that is off: neither its body nor its handler', async () => {
+    let calls = 0
+    const change = things('chat', { method: 'POST', body: z.object({ needed: z.string() }), handle: async () => ({ things: (calls += 1) }) })
+    expect(await ask('', [change], person(['operator']))('/api/v1/areas/finance/things', { other: 1 })).toEqual(NOTHING)
+    expect((await ask('[chat]', [change], person(['operator']))('/api/v1/areas/finance/things', { other: 1 })).status).toBe(400)
+    expect(calls).toBe(0)
+  })
+
+  test('the description of the API says which switch a route needs, and the table finds a switch that there is not', () => {
+    const operation = (one: Route) => (openApi([one]).paths as Record<string, { get: { description: string; responses: object } }>)['/api/v1/areas/{area}/things']!.get
+    expect(operation(things('chat'))).toMatchObject({ 'x-feature': 'chat', description: expect.stringContaining('Only where the area has "chat" under its features') })
+    expect(Object.keys(operation(things('chat')).responses)).toContain('404')
+    expect(operation(things())).not.toHaveProperty('x-feature')
+    expect(routeProblems([things('telepathy' as AreaFeature)]).join()).toContain('belongs to "telepathy", which is no switch of an area')
+    expect(routeProblems([things('chat', { path: '/api/v1/things', who: { kind: 'signed_in' } })]).join()).toContain('belongs to a switch of an area, but has no area in its path')
+  })
+})
+
+describe('a settings file that is changed while the program works', () => {
+  test('is told once for each change, without a word of what stands in it, and changes nothing', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'agent-runtime-features-'))
+    const file = join(folder, 'settings.yaml')
+    const lines: Array<{ event: string; level: string }> = []
+    const said = () => lines.map(({ event, level }) => `${level} ${event}`)
+    try {
+      writeFileSync(file, SOUND)
+      const settings = readSettings(file, ENV)
+      expect(settings.fileDigest).toBe(digestOfSettings(SOUND))
+      const part = settingsFilePart({ settings, log: jsonLog((line) => lines.push(JSON.parse(line))) }, 5)
+      const wait = async (count: number) => {
+        for (const until = Date.now() + 5000; lines.length < count && Date.now() < until; ) await Bun.sleep(5)
+        await Bun.sleep(40)
+      }
+      await part.start()
+      await wait(0)
+      expect(said()).toEqual([])
+      writeFileSync(file, withLine('features: [chat]'))
+      await wait(1)
+      expect(said()).toEqual(['warn settings_file_changed'])
+      expect(JSON.stringify(lines)).not.toContain('chat')
+      expect(lines[0]).toMatchObject({ file })
+      expect(settings.areas[0]!.features).toEqual([])
+      // a file that is not there for a moment is not a change
+      rmSync(file)
+      await wait(1)
+      writeFileSync(file, SOUND)
+      await wait(2)
+      expect(said()).toEqual(['warn settings_file_changed', 'info settings_file_as_before'])
+      await part.stop(new Date())
+      writeFileSync(file, withLine('features: [a2a]'))
+      await wait(2)
+      expect(lines).toHaveLength(2)
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
+
+  test('settings that came as a text have no file to look at', async () => {
+    const settings = parseSettings(SOUND, { folder: '/tmp', env: ENV })
+    expect([settings.file, settings.fileDigest]).toEqual([null, null])
+  })
 })

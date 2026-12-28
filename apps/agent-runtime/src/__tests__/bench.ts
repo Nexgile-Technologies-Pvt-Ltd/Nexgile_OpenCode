@@ -41,8 +41,10 @@ let letAnswer = () => {}
 
 /** Ten areas; the last one has a name that is longer than a phone is wide. */
 const MORE_AREAS = ['purchasing', 'legal', 'support', 'logistics', 'personnel', 'quality', 'marketing', 'services']
+/** Two new parts are switched on in one of them (docs/agents/new-parts.md). */
+const WITH_NEW_PARTS = 'marketing'
 const areaText = (id: string, at: number): string =>
-  `  ${id}:\n    name: ${at === MORE_AREAS.length - 1 ? 'Kundendienst und Ersatzteilversorgung Donaudampfschifffahrt Süd-Ost' : id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    roles:\n      administrator: { people: [admin@acme.test] }\n`
+  `  ${id}:\n    name: ${at === MORE_AREAS.length - 1 ? 'Kundendienst und Ersatzteilversorgung Donaudampfschifffahrt Süd-Ost' : id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${id === WITH_NEW_PARTS ? '    features: [sealed_box, chat]\n' : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** One for each test about agents, with what `bookings` needs: what one test stops, another would see. */
 const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river', 'lake', 'hill', 'coast', 'meadow', 'garden', 'valley', 'desert', 'canal', 'tunnel', 'quarry', 'orchard', 'harvest', 'moor', 'heath', 'grove', 'marsh', 'delta', 'glade', 'reef']

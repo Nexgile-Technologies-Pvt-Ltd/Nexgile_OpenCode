@@ -1,7 +1,11 @@
 /** What a Runtime says about the parts that its settings turn on. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Program } from '../program.ts'
+import { readSettings } from '../settings.ts'
 import { addKey, addPerson, call, NOBODY } from './callers.ts'
+import { SOUND } from './sound-settings.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
 let t: TestInstallation
@@ -28,4 +32,23 @@ test('with no features in the settings, an answer has no word about them; with o
   expect(await areaOf(after, sue, 'sales')).not.toHaveProperty('features')
   expect(JSON.stringify((await call(after, sue, 'GET', '/api/v1/me')).body)).not.toContain('sealed_box')
   for (const caller of [sue, NOBODY]) expect(JSON.stringify((await call(after, caller, 'GET', '/api/v1/areas/finance')).body)).not.toContain('sealed_box')
+  await after.stop()
 })
+
+test('a file that is changed while the program works changes nothing before the next start, and the log says so', async () => {
+  const file = join(t.folder, 'settings.yaml')
+  writeFileSync(file, SOUND)
+  const read = () => readSettings(file, t.env)
+  const program = await t.start({}, read())
+  const ada = await addPerson(program, 'Ada', { finance: ['builder'] })
+  const features = async (of: Program) => (await call(of, ada, 'GET', '/api/v1/areas/finance')).body.features
+  writeFileSync(file, SOUND.replace('    timeZone: Europe/Berlin\n', (line) => `${line}    features: [quality, chat]\n`))
+  const changed = () => t.lines.filter(({ event }) => event === 'settings_file_changed')
+  for (const until = Date.now() + 15_000; changed().length === 0 && Date.now() < until; ) await Bun.sleep(100)
+  expect(changed()).toMatchObject([{ level: 'warn', file }])
+  expect(await features(program)).toBeUndefined()
+  await program.stop()
+  const next = await t.start({}, read())
+  expect(await features(next)).toEqual(['chat', 'quality'])
+  await next.stop()
+}, 60_000)

@@ -22,3 +22,25 @@ test('what is looked for in texts, and what not', async ({ browser, bench }) => 
     await context.close()
   }
 })
+
+test('the new parts that are switched on in an area stand on its first page, for everybody in it, and nowhere else', async ({ browser, bench }) => {
+  for (const { locale, title, parts, where } of [
+    { locale: 'en-GB', title: 'New parts that are switched on here', parts: ['Chat', 'Sealed box'], where: 'An administrator switches them on and off in the settings of the Runtime, for each area on its own.' },
+    { locale: 'de-DE', title: 'Neue Teile, die hier eingeschaltet sind', parts: ['Chat', 'Abgeschlossene Box'], where: 'Ein Administrator schaltet sie in den Einstellungen der Runtime ein und aus, für jeden Bereich einzeln.' },
+  ]) {
+    const context = await browser.newContext({ locale, viewport: { width: 320, height: 700 } })
+    await bench.signInAs(context, 'Ada', { finance: ['approver'], marketing: ['approver'] })
+    const page = await context.newPage()
+    await page.goto(`${bench.address}/areas/marketing/overview`)
+    const section = page.getByRole('region', { name: title })
+    await expect(section.getByRole('term')).toHaveText(parts)
+    await expect(section.getByText(where)).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await expectAccessible(page)
+    // An area without them says nothing about them
+    await page.goto(`${bench.address}/areas/finance/overview`)
+    await expect(page.getByRole('region')).not.toHaveCount(0)
+    await expect(page.getByRole('region', { name: title })).toHaveCount(0)
+    await context.close()
+  }
+})

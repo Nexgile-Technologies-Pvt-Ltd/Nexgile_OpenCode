@@ -4,7 +4,7 @@ import { useAnswer, useNow, useTexts } from '../state/console.tsx'
 import { Page } from '../ui/Page.tsx'
 import { clockIn } from '../ui/time.ts'
 import { ContentRules } from './ContentRules.tsx'
-import type { ConsolePageProps } from './index.ts'
+import type { ConsolePageProps, Feature } from './index.ts'
 
 const ROLES: Record<string, { name: TextKey; does: TextKey }> = {
   builder: { name: 'role.builder', does: 'role.builder.does' },
@@ -12,6 +12,43 @@ const ROLES: Record<string, { name: TextKey; does: TextKey }> = {
   operator: { name: 'role.operator', does: 'role.operator.does' },
   auditor: { name: 'role.auditor', does: 'role.auditor.does' },
   administrator: { name: 'role.administrator', does: 'role.administrator.does' },
+}
+
+const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
+  a2a: { name: 'part.a2a', does: 'part.a2a.does' },
+  channels: { name: 'part.channels', does: 'part.channels.does' },
+  chat: { name: 'part.chat', does: 'part.chat.does' },
+  connections: { name: 'part.connections', does: 'part.connections.does' },
+  files: { name: 'part.files', does: 'part.files.does' },
+  flows: { name: 'part.flows', does: 'part.flows.does' },
+  hosted: { name: 'part.hosted', does: 'part.hosted.does' },
+  knowledge: { name: 'part.knowledge', does: 'part.knowledge.does' },
+  mcp: { name: 'part.mcp', does: 'part.mcp.does' },
+  outside_index: { name: 'part.outsideIndex', does: 'part.outsideIndex.does' },
+  quality: { name: 'part.quality', does: 'part.quality.does' },
+  runs: { name: 'part.runs', does: 'part.runs.does' },
+  sealed_box: { name: 'part.sealedBox', does: 'part.sealedBox.does' },
+}
+
+/** What an administrator switched on for this area alone. Nothing here where nothing is on. */
+function NewParts({ features }: { features: readonly Feature[] }) {
+  const { t } = useTexts()
+  return (
+    <section aria-labelledby="new-parts" className="mt-6 max-w-prose">
+      <h2 id="new-parts" className="mb-2 text-label-lg font-semibold">
+        {t('overview.newParts')}
+      </h2>
+      <dl className="divide-y divide-subtle rounded-lg border bg-paper">
+        {features.map((feature) => (
+          <div key={feature} className="px-4 py-3">
+            <dt className="font-medium">{t(NEW_PARTS[feature].name)}</dt>
+            <dd className="text-secondary">{t(NEW_PARTS[feature].does)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-label text-secondary">{t('overview.newParts.where')}</p>
+    </section>
+  )
 }
 
 export function Overview({ area }: ConsolePageProps) {
@@ -34,6 +71,7 @@ export function Overview({ area }: ConsolePageProps) {
         </dl>
       </section>
       {known.data && <p className="mt-6 text-label text-secondary">{t('overview.timeZone', { zone: known.data.timeZone, time: clockIn(language, now, known.data.timeZone) })}</p>}
+      {known.data?.features && <NewParts features={known.data.features} />}
       {known.data && <ContentRules {...known.data.content} />}
     </Page>
   )

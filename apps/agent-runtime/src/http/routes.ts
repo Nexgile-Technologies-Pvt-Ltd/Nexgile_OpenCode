@@ -5,6 +5,7 @@
  */
 import { ROLES, type Role } from '@nexgile/agent-runtime/store'
 import type { z } from 'zod'
+import { AREA_FEATURES, type AreaFeature } from '../features.ts'
 import type { Runtime } from '../runtime.ts'
 import type { Caller } from './caller.ts'
 import type { HttpErrorCode } from './errors.ts'
@@ -58,6 +59,11 @@ export interface Route {
   /** `/api/v1/areas/:area/access-keys`. */
   path: string
   who: Who
+  /**
+   * The new part that this route belongs to (docs/agents/new-parts.md). Where the area has it switched off, there is nothing at this address:
+   * 404, for whoever has a role in the area. A route without an area in its path asks `hasFeature` itself, as soon as it knows the area.
+   */
+  feature?: AreaFeature
   /** One sentence for the API's description. */
   summary: string
   params?: z.ZodType
@@ -124,6 +130,8 @@ export function routeProblems(routes: readonly Route[]): string[] {
     if (path.includes(':area') !== inArea) say('names its area in another place than /api/v1/areas/:area')
     if (route.body && route.file) say('takes JSON and a file')
     if (route.anyText !== undefined && ((!route.body && !route.params) || route.anyText.trim() === '')) say('takes any text without a place for it or without a word about it')
+    if (route.feature !== undefined && !AREA_FEATURES.includes(route.feature)) say(`belongs to "${route.feature}", which is no switch of an area`)
+    if (route.feature !== undefined && !inArea) say('belongs to a switch of an area, but has no area in its path')
     if (!who) say('does not say who may call it')
     else if (who.kind === 'roles') {
       if (!inArea) say('has roles, but no area in its path')

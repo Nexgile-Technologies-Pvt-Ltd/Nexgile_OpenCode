@@ -5,6 +5,7 @@
  * All problems are found at once, each with the name of its field and its line. No message holds a value: a password that somebody
  * wrote into the wrong field would stand in a log.
  */
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { parseContentPolicy, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
@@ -22,7 +23,7 @@ import { z } from 'zod'
 import { connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
-import { AREA_FEATURES, isFeature, type AreaFeature } from './features.ts'
+import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
@@ -139,6 +140,8 @@ export interface BoxesLink {
 export interface Settings {
   /** The file itself. Null: the settings came as a text. */
   file: string | null
+  /** The SHA-256 of the file as it was read, to notice that somebody has changed it since. Null: the settings came as a text. */
+  fileDigest: string | null
   /** Where the file with the settings lies: a file that they name is looked for from here on. */
   folder: string
   /** Where people open this Runtime: `https://tools.example.com/agents`, without a slash at the end. */
@@ -430,7 +433,7 @@ function schemas({ folder, env }: SettingsSource) {
     doorRequestsPerMinute: z.int().min(1).max(100_000).nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
     forTests: z.boolean().default(false),
     features: z
-      .array(z.string().transform((name, ctx) => (isFeature(name) ? name : (ctx.addIssue({ code: 'custom', message: `is not one of ${AREA_FEATURES.join(', ')}`, input: undefined }), z.NEVER))))
+      .array(z.string().transform((name, ctx) => (isFeature(name) ? name : (ctx.addIssue({ code: 'custom', message: notAFeature(name), input: undefined }), z.NEVER))))
       .refine((names) => new Set(names).size === names.length, 'has the same name twice')
       .nullish()
       .transform((v): AreaFeature[] => (v ?? []).toSorted()),
@@ -631,6 +634,9 @@ function checkStudio({ studio, database }: Partial<Settings>, problem: (path: st
   } else if (database && databaseOf(studio.testDatabase.url) === databaseOf(database.url)) problem(['studio', 'testDatabase', 'url'], 'is the database of this Runtime. Tests take another one')
 }
 
+/** Of the text of a settings file. */
+export const digestOfSettings = (text: string): string => createHash('sha256').update(text).digest('hex')
+
 interface ReadGroups {
   /** As it stands in the file. */
   given: Record<string, unknown>
@@ -686,7 +692,7 @@ export function readGroups(text: string, known: Record<string, z.ZodType>): Read
 export function parseSettings(text: string, source: SettingsSource): Settings {
   const { given, found, problems, problem } = readGroups(text, schemas(source))
   checkNames(given, problem)
-  const settings = { file: source.file ?? null, folder: source.folder, ...found } as unknown as Settings
+  const settings = { file: source.file ?? null, fileDigest: source.file === undefined ? null : digestOfSettings(text), folder: source.folder, ...found } as unknown as Settings
   checkDevelopment(given, settings, problem)
   checkStudio(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {

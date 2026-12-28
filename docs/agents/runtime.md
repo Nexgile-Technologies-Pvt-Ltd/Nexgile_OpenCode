@@ -171,7 +171,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 
 ### When the settings change while cases are open
 
-The program reads the file at its start. Change it, look at it with `check`, and start each program again. Cases that wait for a person, a system or a time go on with the new settings. Four lines hold them up, or the start:
+The program reads the file at its start. Change it, look at it with `check`, and start each program again. Until then nothing of the change holds, and the log says so within a few seconds (`settings_file_changed`). Cases that wait for a person, a system or a time go on with the new settings. Four lines hold them up, or the start:
 
 | You change | What happens to the cases that are open |
 | --- | --- |
@@ -216,7 +216,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `runs` | Finding and comparing runs by everything in them |
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
 
-A name turns a part on when it is there. The names of parts that are still being built change nothing.
+A name turns a part on when it is there. The names of parts that are still being built change nothing. The page **Overview** of the area shows in the Console what is on. How a new part is built behind its switch: [new parts](new-parts.md#the-switches-of-an-area).
 
 ### The object store
 

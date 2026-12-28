@@ -2,6 +2,7 @@
 import { unsaveableIn } from '@nexgile/agent-runtime/store'
 import type { z } from 'zod'
 import type { ConsoleFiles } from '../console.ts'
+import { hasFeature } from '../features.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { MAX_BODY, type Places, readFile, readJson } from './body.ts'
@@ -85,6 +86,18 @@ function assertOwnPage(request: Request, runtime: Runtime): void {
   }
 }
 
+const nothingHere = () => new HttpError('not_found', 'There is nothing at this address.')
+
+/**
+ * Who may call this route now. Where the area has the part switched off that the route belongs to, its address is like one that was never
+ * there. Only people of the area learn that: everybody else gets the same answer as when the part is on, which says nothing about it.
+ */
+function admit(route: Route, runtime: Runtime, caller: Caller, area: string): void {
+  if (route.feature === undefined || hasFeature(runtime.settings, area, route.feature)) return authorize(route, caller, area)
+  authorize({ ...route, who: { kind: 'any_role' } }, caller, area)
+  throw nothingHere()
+}
+
 async function answerRoute(route: Route, request: Request, runtime: Runtime, requestId: string, caller: Caller, rawParams: Record<string, string>, url: URL): Promise<Response> {
   let decoded: Record<string, string>
   try {
@@ -93,7 +106,7 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
     throw new HttpError('bad_request', 'The path of the request is not valid.')
   }
   const area = decoded.area ?? ''
-  authorize(route, caller, area)
+  admit(route, runtime, caller, area)
   if (caller.kind === 'person' && route.method !== 'GET') assertOwnPage(request, runtime)
   const places: Places = []
   try {
@@ -137,7 +150,7 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       const found = table.find(method, path)
       const page = found === null && method === 'GET' ? (consoleFiles?.answer(request, path) ?? null) : null
       if (page) return finish(page, runtime, requestId, null)
-      if (!found) throw new HttpError('not_found', 'There is nothing at this address.')
+      if (!found) throw nothingHere()
       if ('allow' in found) throw new HttpError('method_not_allowed', `This address takes ${found.allow.join(', ')}.`, { headers: { allow: found.allow.join(', ') } })
       const { route, params } = found
       routeId = route.id
