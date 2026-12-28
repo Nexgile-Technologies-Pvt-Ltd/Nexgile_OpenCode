@@ -10,8 +10,10 @@ import { ROLES } from '@nexgile/agent-runtime/store'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness, type World } from '../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../src/__tests__/callers.ts'
 import { installedRelease } from '../src/__tests__/installed-release.ts'
+import { madeUpChannels } from '../src/__tests__/made-up-channels.ts'
 import { ROUTE_FIXTURES } from '../src/__tests__/route-fixtures.ts'
-import { createInstallation, type TestInstallation } from '../src/__tests__/test-program.ts'
+import { createInstallation, type TestInstallation, withFeatures } from '../src/__tests__/test-program.ts'
+import { AREA_FEATURES } from '../src/features.ts'
 import type { Program } from '../src/program.ts'
 import { ROUTES } from '../src/routes/index.ts'
 
@@ -34,13 +36,13 @@ beforeAll(async () => {
   const invoices = Array.from({ length: 101 }, (_, n) => ({ id: `inv-${n + 1}`, customerId: 'cus-1', total: '900.00', description: 'Sofa' }))
   ledgerly = business.openWorld({ ledgerly: { customers: [{ id: 'cus-1' }], invoices } })
   t = await createInstallation((text) =>
-    `${text}network: { noProxy: [127.0.0.1] }\nmodels:\n  connections:\n    own: { kind: openai-compatible, address: "http://127.0.0.1:1/v1", key: none }\n  areas:\n    finance:\n      main: { connection: own, model: made-up }\n`.replace(
+    `${withFeatures(...AREA_FEATURES)(text)}network: { noProxy: [127.0.0.1] }\nmodels:\n  connections:\n    own: { kind: openai-compatible, address: "http://127.0.0.1:1/v1", key: none }\n  areas:\n    finance:\n      main: { connection: own, model: made-up }\n`.replace(
       '    roles:\n      administrator: { people: [owner@acme.test] }\n',
       `    connections:\n      ledgerly: { kind: http, settings: { url: "${ledgerly.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY } }\n    roles:\n      administrator: { people: [owner@acme.test] }\n`,
     ),
   )
   t.env.LEDGERLY_KEY = DEV_LEDGERLY.apiKeys.clerk
-  program = await t.start({ env: t.env })
+  program = await t.start({ env: t.env, channels: madeUpChannels() })
   mighty = await addPerson(program, 'mighty', { finance: [...ROLES] })
   const releaseId = await installedRelease(program, { files, version: '1.0.0' })
   const active = await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })

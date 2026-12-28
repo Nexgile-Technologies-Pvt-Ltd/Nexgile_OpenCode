@@ -7,8 +7,10 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { ROLES } from '@nexgile/agent-runtime/store'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
 import { addKey, addPerson, call, type TestCaller } from '../src/__tests__/callers.ts'
+import { madeUpChannels } from '../src/__tests__/made-up-channels.ts'
 import { ROUTE_FIXTURES } from '../src/__tests__/route-fixtures.ts'
-import { createInstallation, type TestInstallation } from '../src/__tests__/test-program.ts'
+import { createInstallation, type TestInstallation, withFeatures } from '../src/__tests__/test-program.ts'
+import { AREA_FEATURES } from '../src/features.ts'
 import type { Program } from '../src/program.ts'
 import { ROUTES } from '../src/routes/index.ts'
 
@@ -29,8 +31,8 @@ let elsewhere: TestCaller
 let releaseId: string
 
 beforeAll(async () => {
-  t = await createInstallation((text) => text.replace('  sales:\n', `${CONNECTIONS}  sales:\n${CONNECTIONS}`))
-  program = await t.start()
+  t = await createInstallation((text) => withFeatures(...AREA_FEATURES)(text).replace('  sales:\n', `${CONNECTIONS}  sales:\n${CONNECTIONS}`))
+  program = await t.start({ channels: madeUpChannels() })
   operator = await addPerson(program, 'operator', { finance: [...ROLES] })
   const worker = { worker: { connection: 'prices', functions: ['tax'] } }
   stolen = await addKey(program, 'finance', 'worker', worker)
