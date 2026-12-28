@@ -70,6 +70,7 @@ const itemKey = (of: TreeOf, item: Pick<KnowledgeTreeItem, 'fileId' | 'folderId'
 export const groupKey = (group: GroupNode['group']): string => `group:${group}`
 export const sourceKey = (sourceId: string): string => `source:${sourceId}`
 export const fileKey = (of: TreeOf, fileId: string): string => itemKey(of, { fileId, folderId: null })
+export const isFileKey = (key: string): boolean => key.includes('/file:')
 export const folderKey = (of: TreeOf, folderId: string): string => itemKey(of, { fileId: null, folderId })
 
 export function itemNode(place: TreePlace, item: KnowledgeTreeItem, of: TreeOf): ItemNode {

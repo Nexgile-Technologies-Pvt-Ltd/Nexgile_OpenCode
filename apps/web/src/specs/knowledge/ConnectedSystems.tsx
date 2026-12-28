@@ -35,7 +35,8 @@ export const hasSignIn = (system: Pick<ConnectedSystem, 'state' | 'signIn'>, ena
 /** Where an Owner or Admin connects one: the form is open with the right kind. */
 export const connectSystemPath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/settings/connections?connect=mcp`
 
-export function ConnectedSystems({ orgId, orgSlug, projectId, client }: { orgId: string; orgSlug: string; projectId: string; client: SystemsClient }) {
+/** `hideNone`: the first one is connected on another page (KNW-1), so there is nothing to show while there is none. */
+export function ConnectedSystems({ orgId, orgSlug, projectId, client, hideNone = false }: { orgId: string; orgSlug: string; projectId: string; client: SystemsClient; hideNone?: boolean }) {
   const { t } = useTranslation()
   const offered = useSystemsOffered(orgId)
   const { found, error, load, choose } = useProjectSystems(client, orgId, projectId)
@@ -65,7 +66,7 @@ export function ConnectedSystems({ orgId, orgSlug, projectId, client }: { orgId:
 
   if (!found) return error === null ? null : <SpecsProblemNotice problem={specsProblem(error)} onRetry={() => void load()} />
   const isOn = offered && found.enabled
-  if (found.systems.length === 0 && !(found.mayChoose && isOn)) return null
+  if (found.systems.length === 0 && (hideNone || !(found.mayChoose && isOn))) return null
   return <ConnectedSystemsCard systems={found.systems} enabled={isOn} mayChoose={found.mayChoose} connectHref={connectSystemPath(orgSlug)} busy={busy} said={said} problem={problem} onChange={(system, on) => void change(system, on)}
     saidOf={system => signing.of(system.id)}
     // who may choose signs in before the agent may ask there, to see that it works

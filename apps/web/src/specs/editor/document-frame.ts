@@ -3,7 +3,8 @@
  * with the agent. No React: `DocumentFrame.tsx` draws what is decided here.
  *
  * - The text comes first. It never gets less than `TEXT_MIN_PX`; the panel gives way before the tree does.
- * - Where the page is small, the tree folds by itself, then the panel. Folded that way, a part opens over the text and
+ * - Where the page is small, the tree folds by itself, then the panel; where the tree is what people come for, the panel does
+ *   first (`keeps`). Folded that way, a part opens over the text and
  *   closes again. That is no choice of the person, so what they chose holds as soon as there is room.
  * - What a person chose (open or folded, and how wide) is kept in this browser, for each person who signs in here.
  */
@@ -18,7 +19,7 @@ export const PANEL_EDGE_PX = 40
 /** How far one press of an arrow key moves an edge. */
 export const WIDTH_STEP = 16
 
-/** Under these widths of the page, not of the window, a part folds by itself. */
+/** Under these widths of the page, not of the window, a part folds by itself. The other way round where the tree is kept. */
 export const TREE_FOLDS_UNDER_PX = 1180
 export const PANEL_FOLDS_UNDER_PX = 860
 /** Under this one an open part covers the whole page, and the folded panel leaves no edge. */
@@ -81,11 +82,11 @@ export interface FrameFit {
   panel: { place: PartPlace; width: number; min: number; max: number }
 }
 
-/** `over`: the part that the person opened while the page has no room for it. */
-export function fitFrame(page: number, choice: FrameChoice, over: FramePart | null): FrameFit {
+/** `over`: the part that the person opened while the page has no room for it. `keeps`: the part that folds last. */
+export function fitFrame(page: number, choice: FrameChoice, over: FramePart | null, keeps: FramePart = 'panel'): FrameFit {
   const isPhone = page < PHONE_UNDER_PX
-  const hasTree = page >= TREE_FOLDS_UNDER_PX
-  const hasPanel = page >= PANEL_FOLDS_UNDER_PX
+  const hasTree = page >= (keeps === 'tree' ? PANEL_FOLDS_UNDER_PX : TREE_FOLDS_UNDER_PX)
+  const hasPanel = page >= (keeps === 'tree' ? TREE_FOLDS_UNDER_PX : PANEL_FOLDS_UNDER_PX)
   const treePlace: PartPlace = hasTree ? (choice.tree.isOpen ? 'beside' : 'away') : over === 'tree' ? 'over' : 'away'
   const panelPlace: PartPlace = hasPanel ? (choice.panel.isOpen ? 'beside' : 'edge') : over === 'panel' ? 'over' : isPhone ? 'away' : 'edge'
 

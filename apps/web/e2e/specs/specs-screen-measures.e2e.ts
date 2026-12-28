@@ -45,7 +45,10 @@ const PAGES: Record<string, Row> = {
   // The 22 places of a project
   'specs': { path: '', content: '[data-spec-list-section]', today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] }, presses: { today: 0, target: 1, to: '/requirements' } },
   'work items': { path: '/items', content: '[data-table-region]', today: { wide: [409, 36], laptop: [449, 36], phone: [847, 29] }, presses: { today: 1, target: 1 }, list: { row: '[data-work-item-row]', today: { rows: 11, shown: 140 }, target: { shown: 29 } } },
-  'knowledge': { path: '/knowledge', content: '[data-knowledge-browser]', today: { wide: [737, 26], laptop: [737, 26], phone: [1099, 19] }, presses: { today: 1, target: 1 }, list: { row: '[data-knowledge-file]', today: { rows: 0, shown: 31 }, target: { rows: 20, shown: 34 } } },
+  // A phone shows the list first, under the project's bar and the field that searches Specs. Each row of the tree counts: 42 are the
+  // 22 files in the window with their folders and the name of the group, the header, the search and the bars, and the way to the
+  // files that say nearly the same, which comes once they were compared
+  'knowledge': { path: '/knowledge', content: '.document-tree', reached: ['first', 'controls', 'rows', 'shown'], target: { phone: [190, 15] }, today: { wide: [737, 26], laptop: [737, 26], phone: [1099, 19] }, presses: { today: 1, target: 1 }, list: { row: '.document-tree > [data-kind="item"]', today: { rows: 0, shown: 31 }, target: { rows: 20, shown: 42 } } },
   'tests': { path: '/tests', content: '[data-tests-table]', today: { wide: [478, 34], laptop: [478, 34], phone: [995, 27] }, presses: { today: 1, target: 1 } },
   'feedback': { path: '/feedback', content: '[data-feedback-table]', today: { wide: [444, 28], laptop: [444, 28], phone: [731, 18] }, presses: { today: 1, target: 1 } },
   'product': { path: '/product', content: '[data-product-list]', today: { wide: [347, 24], laptop: [347, 23], phone: [594, 14] }, presses: { today: 1, target: 2 } },
@@ -74,7 +77,7 @@ const PAGES: Record<string, Row> = {
   'feature': { path: '/features/saved-basket', content: DOCUMENT, today: { wide: [538, 67], laptop: [570, 67], phone: [818, 36] } },
   'design document': { path: '/design/checkout-service', content: DOCUMENT, today: { wide: [397, 37], laptop: [444, 37], phone: [668, 23] } },
   'product document': { path: '/product/who-buys-here', content: DOCUMENT, today: { wide: [514, 48], laptop: [512, 47], phone: [800, 28] } },
-  'knowledge file': { path: shop => `/knowledge/${shop.files[0]}`, content: '[data-knowledge-text]', today: { wide: [251, 9], laptop: [251, 9], phone: [233, 6] } },
+  'knowledge file': { path: shop => `/knowledge/${shop.files[0]}`, content: DOCUMENT, reached: ['first', 'controls'], today: { wide: [251, 9], laptop: [251, 9], phone: [233, 6] } },
   // The pages of one thing
   'board': { path: '/items/board', content: '[data-board-region]', today: { wide: [398, 35], laptop: [398, 35], phone: [836, 28] } },
   // On a phone the fields are a line of chips between the title and the purpose (WRK-2)

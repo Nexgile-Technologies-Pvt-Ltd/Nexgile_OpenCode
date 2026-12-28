@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, Cloud, CloudAlert, FilePlus2, FileUp, FolderInput, FolderPlus, History, Pencil, Trash2 } from 'lucide-react'
-import type { KnowledgeCopies, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSource, KnowledgeSourceList, KnowledgeTreeItem } from '@nexgile/platform-client'
+import { KNOWLEDGE_FOLDER_MAX_DEPTH, type KnowledgeCopies, type KnowledgeFileNeed, type KnowledgeFolder, type KnowledgeSource, type KnowledgeSourceList, type KnowledgeTreeItem } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { EmptyWays } from '../components/EmptyWays'
 import type { RowWords } from '../components/ListRow'
@@ -17,7 +17,7 @@ import { InFrame, useDocumentFrame } from '../editor/DocumentFrame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgeSourcePath, oldSpecsPath } from '../paths'
 import { ConnectedSystems } from './ConnectedSystems'
-import { folderPath } from './folders-model'
+import { folderDepth, folderPath } from './folders-model'
 import { KnowledgeSources } from './KnowledgeSources'
 import { MailAddress } from './MailAddress'
 import { NamedFiles, NotChecked, SearchHits, type TextHref } from './SearchHits'
@@ -153,8 +153,8 @@ export function KnowledgeHome({ where, data, isPart, copies, hasOldSpecs, onCopi
           </Part>
         )}
         {!isPart && sources && <SharedSources orgId={where.orgId} projectId={where.projectId} shared={[]} ask={sources.ask} canAsk={where.canAsk} client={where.client} onAsk={(ask) => onAsk({ ...sources, ask })} />}
-        {!isPart && <ConnectedSystems orgId={where.orgId} orgSlug={orgSlug} projectId={where.projectId} client={where.client} />}
-        {canManage && <MailAddress orgId={where.orgId} projectId={where.projectId} client={where.client} />}
+        {!isPart && !where.isGuest && <ConnectedSystems orgId={where.orgId} orgSlug={orgSlug} projectId={where.projectId} client={where.client} hideNone={canConnect} />}
+        {canManage && !where.isGuest && <MailAddress orgId={where.orgId} projectId={where.projectId} client={where.client} />}
       </div>
     </>
   )
@@ -196,8 +196,10 @@ export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, o
   if (isGone) return <GonePage title={t('specs.knowledge.folder.title')} text={t('specs.knowledge.folder.gone')} href={knowledgePath(orgSlug, projectKey)} headingRef={where.headingRef} />
   const isOurs = where.canManage && level !== undefined && level.noPages !== 'connected'
   const above = folderPath(folders, folder?.parentId ?? null)
+  // the fifth level takes notes and files, and no folders
+  const isDeepest = folderDepth(folders, folderId) >= KNOWLEDGE_FOLDER_MAX_DEPTH
   const menu: PageBarGroup[] = [
-    { id: 'add', entries: isOurs ? [{ id: 'note', label: t('specs.knowledge.tree.add.note'), icon: FilePlus2, onSelect: adds.onNewNote }, level.noPages !== 'too_deep' && { id: 'folder', label: t('specs.knowledge.tree.add.folder'), icon: FolderPlus, onSelect: adds.onNewFolder }] : [] },
+    { id: 'add', entries: isOurs ? [level.noPages !== 'too_deep' && { id: 'note', label: t('specs.knowledge.tree.add.note'), icon: FilePlus2, onSelect: adds.onNewNote }, !isDeepest && { id: 'folder', label: t('specs.knowledge.tree.add.folder'), icon: FolderPlus, onSelect: adds.onNewFolder }] : [] },
     { id: 'change', entries: isOurs ? [{ id: 'rename', label: t('specs.knowledge.folders.rename'), icon: Pencil, onSelect: onRename }, { id: 'move', label: t('specs.knowledge.folders.move'), icon: FolderInput, onSelect: onMove }] : [] },
     { id: 'remove', entries: isOurs ? [{ id: 'delete', label: t('specs.knowledge.folders.delete'), icon: Trash2, danger: true, onSelect: onDelete }] : [] },
   ]
@@ -261,7 +263,7 @@ export function KnowledgeSourcePage({ where, sourceId, sources, onRead, onFilesC
   )
 }
 
-/** Where the documents are that somebody wants here. What is connected on this page stays on it until the person leaves. */
+/** Where the documents are that somebody wants here, and the systems that the agent can ask. What is connected on this page stays on it until the person leaves. */
 export function KnowledgeConnectPage({ where, sources, onRead, onFilesChanged }: { where: KnowledgeWhere; sources: KnowledgeSourceList | null; onRead(sources: KnowledgeSourceList): void; onFilesChanged(): void }) {
   const { t } = useTranslation()
   const before = useRef<ReadonlySet<string> | null>(null)
@@ -274,6 +276,7 @@ export function KnowledgeConnectPage({ where, sources, onRead, onFilesChanged }:
         {!where.canConnect ? <p className="text-label">{t('specs.knowledge.source.cannotConnect')}</p>
           : sources ? <KnowledgeSources {...sourceProps(where)} only={only} onRead={onRead} onFilesChanged={onFilesChanged} />
           : <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
+        {where.canConnect && <ConnectedSystems orgId={where.orgId} orgSlug={where.orgSlug} projectId={where.projectId} client={where.client} />}
       </div>
     </>
   )

@@ -18,8 +18,8 @@ export interface TreeSearch {
   searchNow(): void
 }
 
-/** `asked`: the words of the page's address, or null on every other page. `hrefOf('')`: the page with no search. */
-export function useTreeSearch(asked: string | null, hrefOf: (text: string) => string): TreeSearch {
+/** `asked`: the words of the page's address, or null on every other page. `hrefOf('')`: the page with no search. `again`: searches the same words. */
+export function useTreeSearch(asked: string | null, hrefOf: (text: string) => string, again: () => void): TreeSearch {
   const [filter, setFilter] = useState<KnowledgeFilter>({ text: asked ?? '', only: 'all' })
   const [isOpen, setOpen] = useState(asked !== null)
   /** The words that the address got from here: they are no news when they come back, and more may be typed already. */
@@ -65,6 +65,10 @@ export function useTreeSearch(asked: string | null, hrefOf: (text: string) => st
       setFilter({ text: '', only: 'all' })
       go('')
     },
-    searchNow: () => go(filter.text),
+    searchNow() {
+      // a file may have been read since
+      if (asked !== null && filter.text.trim() === asked) again()
+      else go(filter.text)
+    },
   }
 }

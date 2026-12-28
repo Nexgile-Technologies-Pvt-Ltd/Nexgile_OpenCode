@@ -28,22 +28,25 @@ interface FolderRow extends Omit<PlaceFolder, 'connected'> {
   hasSourceFile: boolean
 }
 
+/** The files that are the page of a folder. */
+const pageIds = (tx: OrgTx, projectId: string | null) =>
+  tx.fragment`select k.page_id from knowledge_folders k where k.org_id = ${tx.orgId} and k.project_id is not distinct from ${projectId}::uuid and k.page_id is not null`
+
 /**
  * Every folder of the place, whoever may see it: what decides where something may go. Without `leaves`, for somebody who only reads a
  * level, it does not look which folders hold a page or file (`leaves` is 0).
  */
 export async function placeTree(tx: OrgTx, projectId: string | null, { leaves = true }: { leaves?: boolean } = {}): Promise<KnowledgeTree<PlaceFolder>> {
-  const hasLeaves = leaves
-    ? tx.fragment`exists (select 1 from knowledge_files f where f.org_id = k.org_id and f.folder_id = k.id and f.status <> 'deleted' and f.id is distinct from k.page_id)`
-    : tx.fragment`false`
+  const filed = tx.fragment`from knowledge_files f where f.org_id = ${tx.orgId} and f.folder_id is not null and f.status <> 'deleted'`
+  const hasLeaves = leaves ? tx.fragment`k.id in (select f.folder_id ${filed} and f.id not in (${pageIds(tx, projectId)}))` : tx.fragment`false`
   const rows = await everyFile(tx, () => tx.named('knowledge.tree.folders')<Omit<FolderRow, 'hasPage' | 'leaves'> & { hasLeaves: boolean }>`
+    with pages as materialized (select p.id, p.name from knowledge_files p where p.org_id = ${tx.orgId} and p.id = any(array(${pageIds(tx, projectId)})))
     select k.id, k.parent_id as "parentId", k.name, coalesce(p.name, k.name) as title,
       k.page_id as "pageId", k.position, k.created_by is null as "bySync",
       ${hasLeaves} as "hasLeaves",
-      k.created_by is null and exists (
-        select 1 from knowledge_files f join knowledge_sources s on s.org_id = f.org_id and s.id = f.source_id
-        where f.org_id = k.org_id and f.folder_id = k.id and f.status <> 'deleted' and s.kind <> ${API_SOURCE}) as "hasSourceFile"
-    from knowledge_folders k left join knowledge_files p on p.org_id = k.org_id and p.id = k.page_id
+      k.created_by is null and k.id in (
+        select f.folder_id ${filed} and f.source_id in (select s.id from knowledge_sources s where s.org_id = ${tx.orgId} and s.kind <> ${API_SOURCE})) as "hasSourceFile"
+    from knowledge_folders k left join pages p on p.id = k.page_id
     where k.org_id = ${tx.orgId} and k.project_id is not distinct from ${projectId}::uuid`)
   const nodes = rows.map(({ hasLeaves: holds, ...r }) => ({ ...r, hasPage: r.pageId !== null, leaves: holds ? 1 : 0, connected: false }))
   const tree = new KnowledgeTree(nodes)
@@ -97,28 +100,36 @@ async function foldersOf(tx: OrgTx, projectId: string | null, tree: KnowledgeTre
   return ids
 }
 
-/** What stands right in the folder (null: at the top), in the order people see. `hidden`: folders the reader is not told of; `only`: the folders asked for. */
+/**
+ * What stands right in the folder (null: at the top), in the order people see. `hidden`: folders the reader is not told of; `only`: the
+ * folders asked for. The files are gone over a fixed number of times, never once for each row: an organisation that has just brought its
+ * files is not in PostgreSQL's statistics yet, and a join by id then reads all of them for every row.
+ */
 function levelRows(tx: OrgTx, projectId: string | null, folderId: string | null, hidden: readonly string[], more: { further: SqlFragment; limit: number; of?: Of; only?: ReadonlySet<string> | null }): Promise<LevelRow[]> {
   const place = projectId === null ? tx.fragment`project_id is null` : tx.fragment`project_id = ${projectId}`
   const inside = folderId === null ? tx.fragment`folder_id is null` : tx.fragment`folder_id = ${folderId}`
   const isAsked = more.only ? tx.fragment`k.id = any(${`{${[...more.only].join(',')}}`}::uuid[])` : tx.fragment`true`
   return tx.named('knowledge.tree.level')<LevelRow>`
-    with here as (
-      select k.id as "folderId", p.id as "fileId", coalesce(p.name, k.name) as name, k.position, 0 as rank, k.id, false as "isFromSource"
-      from knowledge_folders k left join knowledge_files p on p.org_id = k.org_id and p.id = k.page_id and p.status <> 'deleted'
+    with folders as materialized (
+      select k.id, k.page_id, k.name, k.position from knowledge_folders k
       where k.org_id = ${tx.orgId} and k.${place} and k.parent_id is not distinct from ${folderId}::uuid and k.id <> all(${`{${hidden.join(',')}}`}::uuid[]) and ${isAsked}
+    ),
+    pages as materialized (select p.id, p.name from knowledge_files p where p.org_id = ${tx.orgId} and p.id = any(array(select page_id from folders where page_id is not null)) and p.status <> 'deleted'),
+    here as (
+      select k.id as "folderId", p.id as "fileId", coalesce(p.name, k.name) as name, k.position, 0 as rank, k.id, false as "isFromSource"
+      from folders k left join pages p on p.id = k.page_id
       union all
       select null, f.id, f.name, f.position, 1, f.id, exists (select 1 from knowledge_sources s where s.org_id = f.org_id and s.id = f.source_id and s.kind <> ${API_SOURCE})
       from knowledge_files f
-      where f.org_id = ${tx.orgId} and f.${place} and f.${inside} and f.status <> 'deleted' and ${isOf(tx, more.of)}
-        and not exists (select 1 from knowledge_folders k where k.org_id = f.org_id and k.page_id = f.id)
+      where f.org_id = ${tx.orgId} and f.${place} and f.${inside} and f.status <> 'deleted' and ${isOf(tx, more.of)} and f.id not in (${pageIds(tx, projectId)})
     ),
-    sorted as (select h.*, ${readable(tx, tx.fragment`h.name`)} as "sortName" from here h)
+    sorted as (select h.*, ${readable(tx, tx.fragment`h.name`)} as "sortName" from here h),
+    shown as materialized (select * from sorted s where true ${more.further} order by s.position is null, s.position, s.rank, s."sortName", s.id limit ${more.limit}),
+    files as materialized (select f.* from knowledge_files f where f.org_id = ${tx.orgId} and f.id = any(array(select "fileId" from shown where "fileId" is not null))),
+    versions as materialized (select v.* from knowledge_versions v where v.org_id = ${tx.orgId} and v.file_id = any(array(select id from files)))
     select case when s."fileId" is null then 'folder' when f.kind = 'note' then 'page' else 'file' end as kind, s."fileId", s."folderId", f.document_id as "documentId", s.name,
       v.content_type as "contentType", case when ${UPLOAD_LOST(tx)} then 'failed' else f.status end as status, ${NEEDS(tx)} as needs, s."isFromSource", s.position, s.rank, s."sortName", s.id
-    from (select * from sorted s where true ${more.further} order by s.position is null, s.position, s.rank, s."sortName", s.id limit ${more.limit}) s
-      left join knowledge_files f on f.org_id = ${tx.orgId} and f.id = s."fileId"
-      left join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
+    from shown s left join files f on f.id = s."fileId" left join versions v on v.file_id = f.id and v.version = f.current_version
     order by s.position is null, s.position, s.rank, s."sortName", s.id`
 }
 
@@ -139,10 +150,13 @@ function readMark(cursor: string): Mark {
 /** How many things of what is asked for the reader sees right in each of these folders, their own pages not counted. */
 async function countBelow(tx: OrgTx, tree: KnowledgeTree<PlaceFolder>, folderIds: readonly string[], hidden: ReadonlyMap<string, string | null>, { of, only }: { of?: Of; only?: ReadonlySet<string> | null } = {}): Promise<Map<string, number>> {
   if (folderIds.length === 0) return new Map()
+  const pages = folderIds.flatMap((id) => tree.get(id)?.pageId ?? [])
   const rows = await tx.named('knowledge.tree.below')<{ id: string; files: number }>`
-    select k.id, (select count(*)::int from knowledge_files f where f.org_id = k.org_id and f.folder_id = k.id and f.status <> 'deleted' and f.id is distinct from k.page_id and ${isOf(tx, of)}) as files
-    from knowledge_folders k where k.org_id = ${tx.orgId} and k.id = any(${`{${folderIds.join(',')}}`}::uuid[])`
-  return new Map(rows.map((r) => [r.id, Number(r.files) + tree.foldersIn(r.id).filter((k) => !hidden.has(k.id) && (!only || only.has(k.id))).length]))
+    select f.folder_id as id, count(*)::int as files from knowledge_files f
+    where f.org_id = ${tx.orgId} and f.folder_id = any(${`{${folderIds.join(',')}}`}::uuid[]) and f.status <> 'deleted' and f.id <> all(${`{${pages.join(',')}}`}::uuid[]) and ${isOf(tx, of)}
+    group by f.folder_id`
+  const files = new Map(rows.map((r) => [r.id, Number(r.files)]))
+  return new Map(folderIds.map((id) => [id, (files.get(id) ?? 0) + tree.foldersIn(id).filter((k) => !hidden.has(k.id) && (!only || only.has(k.id))).length]))
 }
 
 /** One level of a place as the transaction's reader sees it. 404 for a folder that is not there for them. */

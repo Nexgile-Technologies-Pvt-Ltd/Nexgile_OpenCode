@@ -81,14 +81,15 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
   const canErase = canEraseKnowledge(org.role)
   const canConnect = useCanConnectPlaces(org) && !isPart
   const canAsk = useCanAskForSources(org, project.myRole)
-  const hasOldSpecs = useFlag('specs.old_specs', orgId) && !isPart
+  const hasOldSpecs = useFlag('specs.old_specs', orgId) && !isPart && !isGuest
   const withOwners = useFlag(KNOWLEDGE_OWNERS_FLAG, orgId)
   const mayErase = useFlag('specs.knowledge_removals', orgId) && canErase
+  const { headingRef, focusNext } = useMiddleHeading()
   const where: KnowledgeWhere = {
     client, orgId, orgSlug, projectId, projectKey, canManage, canConnect, canAsk, isGuest,
     canDecide: canDecideKnowledge({ projectRole: project.myRole }),
     canApprove: canConnectPlaces(org.role),
-    headingRef: useMiddleHeading(),
+    headingRef,
   }
 
   // ── what the address names ──────────────────────────────────────────────────
@@ -110,10 +111,11 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
   const { data, store } = useKnowledgeTree(client, orgId, projectId, !isPart)
   const file = useOpenFile(client, orgId, projectId, fileId)
   const detail = file.open?.state === 'ready' ? file.open.detail : null
-  const treeSearch = useTreeSearch(address.is === 'search' ? address.text : null, useCallback((text: string) => knowledgeSearchPath(orgSlug, projectKey, text), [orgSlug, projectKey]))
+  const asked = address.is === 'search' ? address.text : null
+  const passages = useKnowledgeSearch(client, orgId, projectId, asked)
+  const treeSearch = useTreeSearch(asked, useCallback((text: string) => knowledgeSearchPath(orgSlug, projectKey, text), [orgSlug, projectKey]), passages.again)
   const [round, setRound] = useState(0)
   const list = useFoundFiles(client, orgId, projectId, treeSearch.filter, isPart || isFiltering(treeSearch.filter), round)
-  const passages = useKnowledgeSearch(client, orgId, projectId, address.is === 'search' ? address.text : null)
   const names = usePeopleNames(client, scope, isGuest)
   const copies = useCopies(client, orgId, projectId, !isPart)
   const added = useAddedFiles(client, orgId)
@@ -152,7 +154,22 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
     void reloadCopies()
   }, [followedKey, reloadCopies])
   const takeSources = useCallback((sources: KnowledgeSourceList) => store.takeSources(sources), [store])
-  const leave = (from: string | null) => navigateShell(from === null ? start : knowledgeFolderPath(orgSlug, projectKey, from), { replace: true })
+  // a window gives the focus back when it closes, so the page that it led to opens after it
+  const after = useRef<(() => void) | null>(null)
+  const goAfterWindow = (path: string, options: { replace: boolean }) => {
+    const go = () => {
+      focusNext()
+      navigateShell(path, options)
+    }
+    if (open) after.current = go
+    else go()
+  }
+  useEffect(() => {
+    if (open) return
+    after.current?.()
+    after.current = null
+  }, [open])
+  const leave = (from: string | null) => goAfterWindow(from === null ? start : knowledgeFolderPath(orgSlug, projectKey, from), { replace: true })
   const dropFiles = (fileIds: readonly string[]) => {
     added.drop(fileIds)
     if (fileId !== null && fileIds.includes(fileId)) leave(here)
@@ -439,7 +456,7 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
             />
             {movedTo === null && middle()}
           </DocumentFrame>
-          {uploads.field}
+          {canManage && uploads.field}
         </div>
       </ProjectFrame>
       {uploads.dialog}
@@ -456,8 +473,10 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
             refresh()
             void file.reread()
           }}
+          onMade={(path) => goAfterWindow(path, { replace: false })}
           onFileGone={({ id }) => dropFiles([id])}
           onFolderGone={(id) => {
+            store.forget(id)
             if (folderId === id) leave(data.folders.find((f) => f.id === id)?.parentId ?? null)
             refresh()
           }}
