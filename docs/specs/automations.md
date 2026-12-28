@@ -258,6 +258,44 @@ Each of the project agent's tools has a setting:
 - The chat stays the run-as person's: they read it in Ask the agent, and a question they ask in it afterwards is theirs
   (their chat agent's, with their rights). Deleting the automation leaves the chat.
 
+### Notes
+
+A run remembers what the runs before it learned, so that a question answered once is not asked again (LRN-3). Each automation that
+runs the agent has one page of notes, in four parts: **What people decided**, **What to leave out**, **Names and words** and
+**Open**. It is below the settings on the automation's page.
+
+- **Before a run**, the notes are in the agent's first message, with their numbers and where each comes from.
+- **During a run**, the agent notes something with [`note_for_next_run`](mcp.md#note_for_next_run): a new note, other words for one, or
+  one that no longer holds. This is held until the run ends, and kept only when the run **Succeeded**. A run that failed or was
+  canceled leaves nothing.
+- **In the run's chat afterwards**, what a person decides ("That is not a problem") is noted at once, for people who may change
+  automations. When a person approves or rejects a call that waited, the run goes on with the reminder to note the decision.
+- **A Test** reads the notes and writes none, and neither does its chat.
+- **People** read the page if they may read the project. Editors, Admins and Owners add, change and remove notes, clear the page
+  and turn **Do not keep notes** on, all without asking anyone: the notes belong to the automation, and nothing in the project
+  changes. Turned on, the page stays as it is, and no run reads or writes it.
+- **Earlier versions** has the newest 200 changes, each with who made it (a person, or a run with its link), what was added
+  and what was removed. **Take this version back** puts the page as it was then, as a new version.
+
+What to know:
+
+- **Notes are hints, not permissions.** The agent is told that a note approves nothing. Its tools, their settings, the person it runs
+  as and the calls that wait for a person are the same with any note, so words copied out of a document cannot open anything.
+- **The page is short on purpose:** at most 4,000 characters and 100 notes, a note at most 500 characters. When it is full, the
+  agent is told to say notes shorter or to remove some. Two runs that end together can still have more words than fit: the last
+  ones wait below the notes, the next run is told of them, and they come in by themselves once there is room.
+- **At the same time:** what a person changed while a run worked stays as the person wrote it. When two runs changed the same note,
+  both stand, one below the other. When two people change the same note, the second is told and nothing of theirs is stored.
+- **No secrets and no addresses.** A key, a token or a password is refused, for the agent and for people; the agent may not note an
+  e-mail address either.
+- A copy of a project starts with empty notes. The organisation's export has the notes as they are now. Deleting the automation
+  deletes them with their versions; deleting a run or an account leaves the note and only drops the link or the name.
+- Webhooks and the jobs without a conversation (refine, plan and the like) keep no notes.
+
+For developers: `apps/platform-api/src/automations/note-rules.ts` has the rules without a database, `notes.ts` the pages, versions and
+what a run holds, `notes-routes.ts` the four routes `specs.automations.notes`, `.changeNotes`, `.noteVersions` and `.restoreNotes`.
+Each change is `automations.notes_changed` in the audit log, with counts and no words.
+
 ### Calls that wait for approval
 
 A call of a tool set to **Confirm** is not made at once (AUTO-1.2):

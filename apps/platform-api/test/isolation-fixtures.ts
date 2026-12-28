@@ -98,7 +98,8 @@ import { createFrozenRelease } from '../src/specs/releases/freeze.ts'
 import { freezeEnv } from '../src/specs/releases/routes.ts'
 import { createRelease } from '../src/specs/releases/store.ts'
 import { createTestBug, linkBugWorkItem } from '../src/testing/bugs.ts'
-import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
+import { changeNotes } from '../src/automations/notes.ts'
+import { createAutomation, lockedAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
 import { importExport, sendCode } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
@@ -2457,6 +2458,23 @@ function automationFixture(
       const a = await anAutomation(ctx)
       const input = make(a, ctx)
       return { input, ids: a.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** LRN-3: a fixture of a route that names A's automation, with a note of A's owner. */
+function noteFixture(make: (a: Awaited<ReturnType<typeof anAutomation>>, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const a = await anAutomation(ctx)
+      const owner = ctx.members.A.owner.userId
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => changeNotes(tx, await lockedAutomation(tx, a.automationId), owner, { changes: [{ op: 'add', part: 'decided', text: 'A secret note' }] }, new Date(ctx.world.clock.now)),
+        { userId: owner },
+      )
+      const input = make(a, ctx)
+      return { input, ids: [...a.ids, 'A secret note'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -5839,6 +5857,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.automations.acceptRunAs': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
   'specs.automations.runs': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, query: { limit: '20' } })),
   'specs.automations.run': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), runId: a.runId } })),
+  // LRN-3: the notes of A's automation; B's owner gets 404, no word of them, and nothing is written or taken back
+  'specs.automations.notes': noteFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.changeNotes': noteFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, body: { changes: [{ op: 'add', part: 'decided', text: 'B was here' }], keeps: false } })),
+  'specs.automations.noteVersions': noteFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, query: { limit: '20' } })),
+  'specs.automations.restoreNotes': noteFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, body: { version: 0, seen: 1 } })),
   // AUTO-2.1: A's project's Recommended list, Add and the update of A's automation; B's owner gets 404 and nothing is made
   'specs.automations.recommended': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
   'specs.automations.addRecommended': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, entryId: 'fixture-entry' }, body: {} })),

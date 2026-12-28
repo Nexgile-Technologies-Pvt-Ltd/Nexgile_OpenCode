@@ -684,8 +684,11 @@ describe('privacy', () => {
         'enabled',
         'failureStreak',
         'id',
+        // LRN-3: the switch and the notes that its runs keep (none here)
+        'keepsNotes',
         'name',
         'nextRunAt',
+        'notes',
         'orgId',
         'pausedReason',
         'pendingRunAsUserId',

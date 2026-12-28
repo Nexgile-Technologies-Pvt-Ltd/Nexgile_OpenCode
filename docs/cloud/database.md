@@ -1674,6 +1674,11 @@ The base tables:
 - `0419_cowork_specs_access.sql` ([cowork-specs-access.md](../security/cowork-specs-access.md)) adds `oauth_tokens.cowork_org_id`
   and `cowork_workspace_id`, the workspace that a Cowork session's token was made for, and the first-party client
   `nexgile-cowork`. Expand only.
+- `0420_automation_notes.sql` ([automations.md](../specs/automations.md#notes)) adds three tables on the tenant convention for what
+  the runs of an automation learned: `automation_notes` (one page for each automation, no row until somebody writes or switches it
+  off), `automation_note_versions` (the page as each change left it, the newest 200) and `automation_note_changes` (what a run
+  wants to note until it ends, and what found no room). Rows go with their automation, a run's changes with the run; `run_id` and
+  `changed_by` of a version are set to null when the run or the account goes. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

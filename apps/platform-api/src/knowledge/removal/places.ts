@@ -365,10 +365,13 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'automation',
-    tables: ['automations'],
-    rows: 200,
+    tables: ['automations', 'automation_notes', 'automation_note_versions', 'automation_note_changes'],
+    rows: 50,
     read: (tx, after, limit) => tx.named('knowledge.places.automations')<ScanRow>`
-      select a.id::text as id, a.id::text as object, a.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(a.name, a.trigger, a.triggers, a.action) as text
+      select a.id::text as id, a.id::text as object, a.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(a.name, a.trigger, a.triggers, a.action,
+        (select n.notes from automation_notes n where n.org_id = a.org_id and n.automation_id = a.id),
+        (select jsonb_agg(c.change) from automation_note_changes c where c.org_id = a.org_id and c.automation_id = a.id)) as text,
+        (select jsonb_agg(v.notes) from automation_note_versions v where v.org_id = a.org_id and v.automation_id = a.id) as old
       from automations a where a.org_id = ${tx.orgId} and a.id > ${after}::uuid order by a.id limit ${limit}`,
   },
   {

@@ -53,6 +53,7 @@
  * SCP-14 adds the turn's `propose_goal_links` (chat-only), not listed while `specs.goals` is off.
  * RPL-7 added the read tool `list_live_features` (what is live in one country, at one customer or site), for every client.
  * SGN-4.2 adds `read_programme_state` and `write_programme_week` (agent-only), not listed while `specs.programmes` is off.
+ * LRN-3 adds `note_for_next_run` (agent-only), listed only for a run of an automation that keeps notes and for its chat.
  * JSY-1 added the read tool `list_tracker_items` (the tickets copied from a tracker, for an import), for every client, not
  * listed while `specs.agent_tracker_items` is off. JSY-3 added the read tool `read_tracker_item` (one of them with its
  * comments) and the write tool `read_ticket_file` (a file attached to one becomes a knowledge file), for every client,
@@ -113,6 +114,7 @@ import { listSkillsTool } from './list-skills.ts'
 import { listLiveFeaturesTool } from './list-live-features.ts'
 import { listParityTool } from './list-parity.ts'
 import { isProgrammeTool, programmeToolsOn, PROGRAMMES_OFF, readProgrammeStateTool, writeProgrammeWeekTool } from './programme-week.ts'
+import { noteForNextRunTool } from './note-for-next-run.ts'
 import { noteProgramTool, readProgramTool, recordScreenTool, recordTryTool } from './program.ts'
 import { proposePackageChangeTool, readBusinessMapTool, readDocumentsTool, readPackageFormatTool, readPackageTool, readTestReportTool } from './studio.ts'
 import { checkPlatformUpgradeTool, PLATFORM_UPGRADES_OFF, platformUpgradeToolOn } from './check-platform-upgrade.ts'
@@ -305,6 +307,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   suggestKnowledgeChangeTool,
   createFeedbackThemeTool,
   writeProgrammeWeekTool,
+  noteForNextRunTool,
   triageFeedbackTool,
   updateFeedbackThemeTool,
   mergeFeedbackThemesTool,

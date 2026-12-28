@@ -56,6 +56,15 @@
     "optional": true,
     "counts": false
   },
+  "automation_note_changes": {
+    "optional": true
+  },
+  "automation_note_versions": {
+    "optional": true
+  },
+  "automation_notes": {
+    "optional": true
+  },
   "automation_pending_calls": {
     "optional": true
   },

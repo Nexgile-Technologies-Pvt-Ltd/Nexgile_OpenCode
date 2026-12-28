@@ -919,6 +919,11 @@ export interface AgentChatPromptInput {
    */
   programmeAvailable?: boolean;
   /**
+   * LRN-3: the chat belongs to a run of an automation that keeps notes, and a person goes on with it: with `writesAvailable` the
+   * agent keeps what they decide for the automation's next run (`note_for_next_run`).
+   */
+  runNotesAvailable?: boolean;
+  /**
    * REG-1: the project's open points are on (`specs.open_points`): the agent reads what is not settled
    * (`list_open_points`), and with `writesAvailable` proposes a contradiction it came across (`propose_open_point`).
    */
@@ -1127,6 +1132,9 @@ export const AGENT_CHAT_PROGRAMME_READ_LINE =
   '- read_programme_state: where the projects of this programme stand, now and on the last weekly page that was sent. This project is a programme: it holds the documents shared by several projects, and the numbers those projects publish. A project that keeps its numbers to itself is only counted: say so, and never guess what it hides.';
 export const AGENT_CHAT_PROGRAMME_TOOL_LINE =
   '- write_programme_week: the page about this week, when the person asks for it. Read read_programme_state first and write from its numbers alone, each sentence with a number or a link it gives. The page waits until a person of the programme changes and sends it; you never send it, and you leave a page alone that a person changed.';
+/** LRN-3: the line of the instructions on an automation's notes, in the chat of a run that a person goes on with. */
+export const AGENT_CHAT_RUN_NOTES_TOOL_LINE =
+  '- note_for_next_run: this chat belongs to a run of an automation, whose next run does not see this conversation. When the person decides something the next run has to know ("that is not a problem", "leave that out", what a name stands for), keep it with this tool in the same answer: what they said, who said it and the day. Say that you noted it. Never note what the person did not say.';
 /** SCP-5: the lines of the instructions on quality targets, while `specs.quality_targets` is on: the questions, and the answers. */
 export const AGENT_CHAT_QUALITY_READ_LINE =
   '- list_quality_questions: the questions that turn words such as "fast", "reliable" or "secure" into numbers, for a kind of system, each with the acceptance criterion it becomes, the usual value with its published source where there is one, and how it is tested. Read it when the person asks for quality targets, or when a requirement says such a word without a number.';
@@ -1631,6 +1639,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.platformUpgradeAvailable === true ? [AGENT_CHAT_PLATFORM_UPGRADE_TOOL_LINE] : []),
       ...(input.mergeAvailable === true ? [AGENT_CHAT_MERGE_TOOL_LINE] : []),
       ...(input.programmeAvailable === true ? [AGENT_CHAT_PROGRAMME_TOOL_LINE] : []),
+      ...(input.runNotesAvailable === true ? [AGENT_CHAT_RUN_NOTES_TOOL_LINE] : []),
       ...(input.openPointsAvailable === true ? [AGENT_CHAT_OPEN_POINTS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',

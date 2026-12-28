@@ -3678,6 +3678,8 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       t !== 'list_repository_templates' &&
       // RPL-6: nor differences of compared runs
       t !== 'propose_difference_reasons' &&
+      // LRN-3: nor runs of an automation
+      t !== 'note_for_next_run' &&
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&
       (switches.closing === true || t !== 'propose_closing') &&

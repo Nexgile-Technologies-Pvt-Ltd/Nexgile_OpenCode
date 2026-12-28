@@ -428,6 +428,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'file_bug',
   // FB-3: feedback triage and theme grooming (a proposal in a chat; an automation's run waits for a person to confirm)
   'write_programme_week',
+  // LRN-3: what an automation's next run has to know (its run, or a person who goes on with its chat)
+  'note_for_next_run',
   'triage_feedback',
   'update_feedback_theme',
   'merge_feedback_themes',

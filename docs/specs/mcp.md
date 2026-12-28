@@ -651,6 +651,30 @@ changes it and sends it. Output: `day` and `url`.
 An automation has this tool only when its settings name it (**Allow**, **Confirm** or **Deny**); left out, it is Deny,
 and the run is told nothing of it.
 
+### `note_for_next_run`
+
+Write (LRN-3), the project agent's only: what the next run of an automation has to know
+([automations.md](automations.md#notes)). It is there for the run of an automation that keeps notes, and for the answers to a
+person who goes on with the chat of such a run; no other answer lists it, and neither does a **Test**. No setting of the
+automation's tools names it: it changes nothing of the project, and **Do not keep notes** turns it off.
+
+Input: `changes`, 1 to 20 of these, and `requestId`.
+
+- a new note: `part` (`decided`, `leave_out`, `names` or `open`) and `text`, one sentence of at most 500 characters;
+- other words for a note: `note` (its number, from the start of the conversation) and `text`;
+- a note that is not needed any more: `note` alone.
+
+All of them are noted or none. In a run they are kept when the run ends well, and a run that fails notes nothing; in the chat of
+a run they are kept at once, for a person who may change the automation. Output: `changes` (how many; the same words again count
+0), `kept` (`when_the_run_ends` or `now`), `chars` and `maxChars`.
+
+- `limit_reached`: the page would have more than 4,000 characters or 100 notes, or the run changed 20 already. Shorten or remove
+  notes in the same call.
+- `not_found`: there is no note of that number (any more).
+- `secret_found`: the words look like a credential. `invalid_input`: they hold an e-mail address, or a change says none of the three.
+- `forbidden`: the automation keeps no notes from this run, the run ended, or the person may not change the automation.
+- `needs_person`: the words rest on a restricted file ([restricted-sources.md](restricted-sources.md)) and wait for a person.
+
 ### `propose_difference_reasons`
 
 RPL-6: why the old and the new system of a parity plan answered differently for the same input, from its
@@ -2641,6 +2665,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (LRN-3):** `note_for_next_run`, a write tool of the project agent alone, in the run of an automation that keeps notes and
+  in the chat of such a run: what the next run has to know.
 - **2026-12 (DOC-7):** `read_spec_index` (the folders of the specification with their numbered specs and documents, and the headings of these) for
   every client, and `propose_structure` (how the specification is divided, as one card) for the Ask the agent chat. `propose_document` takes
   `folder`. So that all tools of the chat still fit in their room, `propose_document` names `suggest_spec_change` for the words of `sources`,

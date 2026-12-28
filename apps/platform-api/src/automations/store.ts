@@ -318,8 +318,8 @@ export async function countOrgRunsSince(tx: OrgTx, since: Date): Promise<number>
 
 /**
  * The runs still going (queued, running or waiting for a person), canceled at `now` with the reason as their error
- * code, and the calls they kept for a person `canceled`: what was canceled, for stopping their work (a run with
- * `startedAt` had work going).
+ * code, the calls they kept for a person `canceled`, and what they wanted to note forgotten (LRN-3): what was canceled, for
+ * stopping their work (a run with `startedAt` had work going).
  */
 export async function cancelActiveRuns(tx: OrgTx, now: Date, opts: { automationId?: string; runId?: string; errorCode?: string } = {}): Promise<RunRow[]> {
   return tx.named('automations.runs_cancel')<RunRow>`
@@ -332,6 +332,8 @@ export async function cancelActiveRuns(tx: OrgTx, now: Date, opts: { automationI
     ), calls as (
       update automation_pending_calls c set status = 'canceled', decided_at = ${now}
       where c.org_id = ${tx.orgId} and c.status in ('pending', 'approving') and c.run_id in (select id from ended)
+    ), notes as (
+      delete from automation_note_changes n where n.org_id = ${tx.orgId} and n.state = 'held' and n.run_id in (select id from ended)
     )
     select ${RUN_COLUMNS(tx)} from ended`
 }

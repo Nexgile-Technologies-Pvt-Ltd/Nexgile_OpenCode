@@ -107,6 +107,7 @@ import { LEASE_RENEW_MS, recoveryTurnOf, renewLease, runDocumentsOfChat } from '
 import { readPlans as readCutoverPlans } from '../cutover/store.ts'
 import { hasGoals } from '../goals/store.ts'
 import { hasPlaces } from '../places/store.ts'
+import { runKeepsNotes } from '../../automations/notes.ts'
 import { isProgramme } from '../programmes/store.ts'
 import { hasOpenClosing } from '../parity/closing/store.ts'
 import { hasComparedUpgrade } from '../platform-upgrades/store.ts'
@@ -634,6 +635,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(tools && deps.toolFlag('specs.places', { orgId: turn.orgId, userId: turn.userId }) && (await hasPlaces(tx, project.id)) ? { placesAvailable: true } : {}),
         // SGN-4.2: a programme's numbers and its weekly page, in a chat of a programme
         ...(tools && deps.toolFlag('specs.programmes', { orgId: turn.orgId, userId: turn.userId }) && (await isProgramme(tx, project.id)) ? { programmeAvailable: true } : {}),
+        // LRN-3: a person goes on with the chat of a run: what they decide is kept for the next one
+        ...(tools && chat.automationId && chat.automationRunId && chat.automationMessageId !== turn.messageId && (await runKeepsNotes(tx, chat.automationId, chat.automationRunId)) ? { runNotesAvailable: true } : {}),
       }
       // AGT-2.3: the limits the MCP server holds the turn to, as the prompt states them
       const writeLimits = {

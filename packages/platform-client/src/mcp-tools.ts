@@ -15,6 +15,7 @@
  */
 import { z } from 'zod'
 import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id as SchemaId, noBidiControls, Slug, Timestamp } from './schemas/common.ts'
+import { AUTOMATION_LIMITS, AUTOMATION_NOTE_PARTS } from './automations.ts'
 import { AGENT_CHAT_DOCUMENT_TYPES, AGENT_CHAT_LIMITS, AGENT_CHAT_PROPOSAL_KINDS, PROPOSED_ITEM_STATUSES } from './schemas/specs-agent-chat.ts'
 import { COMMENT_LIMITS, COMMENT_SOURCES, COMMENT_THREAD_STATUSES } from './schemas/specs-comments.ts'
 import { STUDIO_ASSISTANT_LIMITS, STUDIO_FORMAT_PARTS } from './schemas/studio-assistant.ts'
@@ -843,6 +844,32 @@ const WriteProgrammeWeekInput = z.strictObject({
     .max(PROGRAMME_RELEASE_LIMITS.weekChars)
     .refine((v) => v.trim() !== '', { message: 'must not be empty' })
     .describe('The whole page in Markdown, without a title'),
+  requestId: RequestId.optional(),
+})
+
+/** LRN-3: the chat's or the run's own automation is meant, so the tool names none. */
+const NoteForNextRunInput = z.strictObject({
+  changes: z
+    .array(
+      z
+        .strictObject({
+          note: z.number().int().min(1).max(2_147_483_647).optional().describe('The number of a note that is there; left out for a new one'),
+          part: z.enum(AUTOMATION_NOTE_PARTS).optional().describe('For a new note. decided: what a person decided, with who and when; leave_out: what not to report again; names: which name stands for what; open: what nobody answered yet'),
+          text: z
+            .string()
+            .trim()
+            .min(1)
+            .max(AUTOMATION_LIMITS.noteChars)
+            .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+            .optional()
+            .describe('One sentence. Left out: the note is removed'),
+        })
+        .refine((c) => (c.note === undefined ? c.part !== undefined && c.text !== undefined : c.part === undefined), {
+          message: 'takes part and text for a new note, note and text to change one, or note alone to remove one',
+        }),
+    )
+    .min(1)
+    .max(AUTOMATION_LIMITS.noteChangesPerRun),
   requestId: RequestId.optional(),
 })
 
@@ -3797,6 +3824,8 @@ const ReadProgrammeStateOutput = z.strictObject({
   waiting: z.strictObject({ writtenBy: z.enum(PROGRAMME_WEEK_WRITERS), day: z.string() }).nullable(),
 })
 const WriteProgrammeWeekOutput = z.strictObject({ day: z.string(), url: z.string() })
+/** `kept`: with the end of the run when it ends well, or at once in a chat that a person goes on with after the run. */
+const NoteForNextRunOutput = z.strictObject({ changes: z.number().int(), kept: z.enum(['when_the_run_ends', 'now']), chars: z.number().int(), maxChars: z.number().int() })
 
 /** A measured value in English: `4 h 5 min`, `05:25`, `1,200,000`. */
 const MeasuredWords = z.string().max(100)
@@ -5575,7 +5604,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * the projects of a programme stand) and `write_programme_week` (the page about the week, which a person sends), CIX-8
  * `read_code_file_as_rules` (a process or a decision table of a repository in words, for every client), DBR-10 `read_program`,
  * `record_screen`, `record_try` and `note_program` of a session that goes through a program whose source is lost, alone, DBR-7 the chat's
- * `propose_test_links` (which rule a test case checks, for a person to accept).
+ * `propose_test_links` (which rule a test case checks, for a person to accept), LRN-3 the chat's own client's `note_for_next_run`
+ * (what the next run of an automation has to know, in a run of it and in that run's chat alone).
  */
 export const SPECS_MCP_TOOLS = {
   whoami: tool({
@@ -6552,6 +6582,15 @@ export const SPECS_MCP_TOOLS = {
     description: 'Write the page about this week from the numbers of read_programme_state. It waits until a person sends it. Refused while a sentence has neither a number nor a link, or has a number not counted now or on the last page.',
     input: WriteProgrammeWeekInput,
     output: WriteProgrammeWeekOutput,
+  }),
+  note_for_next_run: tool({
+    access: 'write',
+    agentOnly: true,
+    title: "Note something for an automation's next run",
+    description:
+      "Add, change or remove notes of the automation this conversation belongs to; its next run reads them first. A run's notes are kept when it ends well. No secrets, and only people the project names, without their addresses.",
+    input: NoteForNextRunInput,
+    output: NoteForNextRunOutput,
   }),
   triage_feedback: tool({
     access: 'write',

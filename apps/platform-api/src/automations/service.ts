@@ -15,7 +15,8 @@
  * (the switches, the pauses, the loop guard, the run-as person's access, the limits) and stores it `queued` with its
  * effective permissions and its `automations.run` job (actions/), or `skipped` with the reason. `endRun` is the one way
  * a run ends: the status and code, the `automations.run_finished` audit row, the failure count (five failures or
- * refusals in a row pause the automation `failing`; a success resets it), the log line and the metrics.
+ * refusals in a row pause the automation `failing`; a success resets it), the notes it leaves for the next run (LRN-3,
+ * notes.ts), the log line and the metrics.
  */
 import { isIP } from 'node:net'
 import type { OrgTx } from '@nexgile/db'
@@ -54,6 +55,7 @@ import type { SpecsLimits } from '../specs/store.ts'
 import { enqueueRun, enqueueStop } from './actions/queue.ts'
 import { agentToolWords, toolsThatAlwaysAsk, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
+import { settleRunNotes, type NotesChanged } from './notes.ts'
 import { recommendedViewOf, SHIPPED_CATALOGUE, type RecommendedCatalogue } from './recommended-catalogue.ts'
 import { automationState, effectivePermissions, loopGuardTrips, nextRunAs, nextRunTimeOf, permitsAction, riskyChanges, sameJson, scheduleProblem } from './rules.ts'
 import {
@@ -303,10 +305,11 @@ type AuditAction =
   | 'automations.resumed'
   | 'automations.run_finished'
   | 'automations.recommended_updated'
+  | 'automations.notes_changed'
 
 export async function audit(
   tx: OrgTx,
-  env: AutomationsEnv,
+  env: Pick<AutomationsEnv, 'audit' | 'meta'>,
   action: AuditAction,
   actor: { type: 'user'; id: string } | { type: 'system'; id: null },
   target: { type: 'automation' | 'automation_run' | 'organization'; id: string },
@@ -794,10 +797,33 @@ export async function endRun(tx: OrgTx, env: AutomationsEnv, run: Pick<RunRow, '
     } else if (ended.status === 'succeeded' && automation.failureStreak > 0) {
       automation = await saveAutomation(tx, automation, { failureStreak: 0 })
     }
+    // LRN-3: what the run wants the next one to know, now that it ended well; under the automation's lock, so two runs lose nothing
+    const notes = await settleRunNotes(tx, ended, new Date(env.now()))
+    if (notes) await auditNotes(tx, env, { type: 'system', id: null }, automation, { ...notes, runId: ended.id })
   }
   await finishedAudit(tx, env, ended)
   if (automation) observeRunEnd(env, automation, ended)
   return { run: ended, automation }
+}
+
+/** LRN-3: the `automations.notes_changed` row of a change of an automation's notes: how many came and went, never their words. */
+export async function auditNotes(
+  tx: OrgTx,
+  env: Pick<AutomationsEnv, 'audit' | 'meta'>,
+  actor: Parameters<typeof audit>[3],
+  automation: Pick<AutomationRow, 'id' | 'projectId'>,
+  change: NotesChanged & { runId?: string; restoredVersion?: number },
+): Promise<void> {
+  await audit(tx, env, 'automations.notes_changed', actor, { type: 'automation', id: automation.id }, {
+    project_id: automation.projectId,
+    version: change.version,
+    added: change.added,
+    removed: change.removed,
+    ...(change.noRoom ? { no_room: change.noRoom } : {}),
+    ...(change.keeps === undefined ? {} : { keeps: change.keeps }),
+    ...(change.runId ? { run_id: change.runId } : {}),
+    ...(change.restoredVersion === undefined ? {} : { restored_version: change.restoredVersion }),
+  })
 }
 
 /** The `automations.run_finished` log line and the metrics of a run that ended (ids and codes only). */

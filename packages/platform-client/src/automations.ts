@@ -182,7 +182,18 @@ export const AUTOMATION_LIMITS = {
   maxChainDepth: 3,
   /** Refusals in a row that pause an automation (`failing`). */
   failuresToPause: 5,
+  /** LRN-3: the page of notes an automation's runs read first: the words of all notes together, how many notes, the words of one, and how many one run may change. */
+  notesChars: 4000,
+  notes: 100,
+  noteChars: 500,
+  noteChangesPerRun: 20,
+  /** LRN-3: how many versions of the notes stay to be taken back. */
+  noteVersions: 200,
 } as const
+
+/** LRN-3: the four parts of an automation's notes, in the order of the page. */
+export const AUTOMATION_NOTE_PARTS = ['decided', 'leave_out', 'names', 'open'] as const
+export type AutomationNotePart = (typeof AUTOMATION_NOTE_PARTS)[number]
 
 const Uuid = z.uuid()
 const NoControl = /^[^\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]*$/

@@ -448,6 +448,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
       'recommended_id',
       'recommended_version',
     ],
+    // LRN-3: in the same file, each automation's notes as they are now
+    automation_notes: ['org_id', 'automation_id', 'keeps', 'notes'],
     ...Object.fromEntries(Object.entries(TABLE_FILES).map(([table, f]) => [table, f.columns])),
   },
   personal: {

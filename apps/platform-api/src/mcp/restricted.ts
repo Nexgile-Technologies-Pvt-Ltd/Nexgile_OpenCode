@@ -48,6 +48,8 @@ export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Ru
   submit_feedback: 'waits',
   create_feedback_theme: 'waits',
   write_programme_week: 'waits',
+  // the notes are read by everybody who sees the automation, and by its next run
+  note_for_next_run: 'waits',
   record_topics: 'waits',
   record_test_result: 'waits',
   file_bug: 'waits',

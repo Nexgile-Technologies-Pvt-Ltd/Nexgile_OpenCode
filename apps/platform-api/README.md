@@ -6391,6 +6391,10 @@ approvals and releases (migration `0418_automation_approval_triggers.sql`) read 
 | `POST /automations/:automationId/test` `{ triggerIndex, recordId }` | `specs.automations.test` (202, `Idempotency-Key`) | `automations.manage` |
 | `POST /automations/:automationId/run-as/accept` | `specs.automations.acceptRunAs` | the member asked to press Take over |
 | `GET /automations/:automationId/runs?cursor&status` | `specs.automations.runs` | `automations.read` |
+| `GET /automations/:automationId/notes` | `specs.automations.notes` (LRN-3) | `automations.read` |
+| `PATCH /automations/:automationId/notes` `{ changes, keeps? }` | `specs.automations.changeNotes` (`Idempotency-Key`) | `automations.manage` |
+| `GET /automations/:automationId/notes/versions?cursor` | `specs.automations.noteVersions` | `automations.read` |
+| `POST /automations/:automationId/notes/restore` `{ version, seen }` | `specs.automations.restoreNotes` | `automations.manage` |
 | `GET /automation-runs/:runId` | `specs.automations.run` (with `pendingCalls` and `canDecide`) | `automations.read` |
 | `POST /automation-runs/:runId/pending-calls/:callId/approve` | `specs.automations.approveCall` | `automations.read`, then the run-as person or a project Admin or Owner (else 403) |
 | `POST /automation-runs/:runId/pending-calls/:callId/reject` `{ note? }` | `specs.automations.rejectCall` | the same |

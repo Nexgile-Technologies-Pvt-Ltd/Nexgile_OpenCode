@@ -88,17 +88,17 @@ export function automationsEnvOf(deps: AppDeps, meta?: AutomationsEnv['meta']): 
   }
 }
 
-function envOf(deps: AppDeps, ctx: RequestContext): AutomationsEnv {
+export function envOf(deps: AppDeps, ctx: RequestContext): AutomationsEnv {
   return { ...automationsEnvOf(deps, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }), log: ctx.log }
 }
 
 /** The signed-in person (every automation route is a session route). */
-function personOf(ctx: RequestContext): string {
+export function personOf(ctx: RequestContext): string {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
   return ctx.principal.userId
 }
 
-async function found(ctx: RequestContext, id: string): Promise<AutomationRow> {
+export async function found(ctx: RequestContext, id: string): Promise<AutomationRow> {
   const row = await readAutomation(orgScope(ctx).tx, id)
   if (!row) throw new ApiError('not_found')
   traceProject(ctx, row.projectId)

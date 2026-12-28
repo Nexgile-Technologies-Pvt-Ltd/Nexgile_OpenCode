@@ -105,34 +105,38 @@ interface AutomationTurnRow {
   chainDepth: number | null
   tools: Record<string, AgentPromptToolPolicy> | null
   test: boolean | null
+  /** LRN-3: the automation writes its notes from its runs. */
+  keepsNotes: boolean
 }
 
 /**
  * AUTO-1: the automation run of a turn, when the turn is the one an `agent_prompt` run started in its chat
  * (`automation_message_id`); null for a person's turn. The run's tools, status and chain depth come with it; a run or
  * automation deleted meanwhile leaves `runStatus` null (the turn calls nothing). With it, whether the person of the chat
- * has a role on a part of its project only (SGN-7), or is a guest of the organisation (SGN-10).
+ * has a role on a part of its project only (SGN-7), or is a guest of the organisation (SGN-10); and for a person's turn in
+ * the chat of a run, that run while its automation keeps notes (LRN-3).
  */
-async function detailsOfTurn(db: Db, turn: AgentTurnRef): Promise<{ automation: AutomationTurnRef | null; areas: boolean; leftOut: string[] }> {
+async function detailsOfTurn(db: Db, turn: AgentTurnRef): Promise<{ automation: AutomationTurnRef | null; afterRun: AgentTurnRef['afterRun'] | null; areas: boolean; leftOut: string[] }> {
   const rows = await db.withOrg(
     turn.orgId,
     (tx) => tx.named('mcp.agent_turn.automation')<AutomationTurnRow & { automated: boolean; areas: boolean; leftOut: string[] }>`
       select a.id as "automationId", a.name, r.id as "runId", r.status as "runStatus", r.chain_depth as "chainDepth",
-             r.effective_permissions->'agentTools' as tools, r.test,
+             r.effective_permissions->'agentTools' as tools, r.test, (not coalesce(r.test, false) and coalesce(n.keeps, true)) as "keepsNotes",
              coalesce(c.automation_message_id = ${turn.messageId}, false) as automated, c.left_out_files as "leftOut",
              exists (select 1 from area_projects_of(c.user_id) p where p.project_id = c.project_id)
                or exists (select 1 from guest_projects(c.user_id) g where g.project_id = c.project_id) as areas
       from spec_agent_chats c
       left join automation_runs r on r.org_id = c.org_id and r.id = c.automation_run_id
       left join automations a on a.org_id = c.org_id and a.id = c.automation_id
+      left join automation_notes n on n.org_id = c.org_id and n.automation_id = a.id
       where c.org_id = ${tx.orgId} and c.id = ${turn.chatId}`,
     { name: 'mcp.agent_turn.automation' },
   )
   const r = rows[0]
   const areas = r?.areas === true
   const leftOut = r?.leftOut ?? []
-  if (!r?.automated) return { automation: null, areas, leftOut }
-  const live = r.automationId !== null && r.runId !== null && r.name !== null
+  const live = Boolean(r?.automationId && r.runId && r.name !== null)
+  if (!r?.automated) return { automation: null, afterRun: live && r?.keepsNotes ? { automationId: r.automationId as string, runId: r.runId as string } : null, areas, leftOut }
   const automation: AutomationTurnRef = {
     automationId: r.automationId ?? '',
     name: r.name ?? '',
@@ -141,14 +145,15 @@ async function detailsOfTurn(db: Db, turn: AgentTurnRef): Promise<{ automation: 
     chainDepth: r.chainDepth ?? 0,
     tools: r.tools && typeof r.tools === 'object' ? r.tools : {},
     ...(r.test ? { test: true } : {}),
+    ...(live && r.keepsNotes ? { keepsNotes: true as const } : {}),
   }
-  return { automation, areas, leftOut }
+  return { automation, afterRun: null, areas, leftOut }
 }
 
 /** A turn with what is known of it: its automation's run, the files its person left out, and whether they have a role on a part only. */
 export async function boundTurn(db: Db, turn: AgentTurnRef): Promise<AgentTurnRef> {
-  const { automation, areas, leftOut } = await detailsOfTurn(db, turn)
-  return { ...turn, ...(areas ? { areas: true as const } : {}), ...(leftOut.length > 0 ? { leftOut } : {}), ...(automation ? { automation } : {}) }
+  const { automation, afterRun, areas, leftOut } = await detailsOfTurn(db, turn)
+  return { ...turn, ...(afterRun ? { afterRun } : {}), ...(areas ? { areas: true as const } : {}), ...(leftOut.length > 0 ? { leftOut } : {}), ...(automation ? { automation } : {}) }
 }
 
 export function dbMcpStore(db: Db): McpStore {

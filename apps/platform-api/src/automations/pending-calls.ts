@@ -422,9 +422,10 @@ const oneLine = (s: string): string => s.replace(/[\u0000-\u001f\u007f]+/g, ' ')
 
 /**
  * The message that continues a run's chat once no call of its answer waits: what happened to each call (approved with
- * the tool's answer, refused by the tool, rejected with the person's note). Pure.
+ * the tool's answer, refused by the tool, rejected with the person's note). `keepsNotes`: the run may leave notes for the
+ * next one (LRN-3). Pure.
  */
-export function continuationMessage(automationName: string, calls: readonly PendingCallRow[], names: ReadonlyMap<string, { name: string | null }>): string {
+export function continuationMessage(automationName: string, calls: readonly PendingCallRow[], names: ReadonlyMap<string, { name: string | null }>, keepsNotes = false): string {
   const who = (id: string | null) => (id ? (names.get(id)?.name ? oneLine(names.get(id)?.name as string) : 'a member') : 'a member')
   const lines = [`This message comes from the automation "${oneLine(automationName)}": the calls that waited for a person were decided.`, '']
   calls.forEach((c, i) => {
@@ -436,6 +437,7 @@ export function continuationMessage(automationName: string, calls: readonly Pend
     else lines.push(`${n}: not decided (${c.status}).`)
     lines.push('')
   })
+  lines.push(...(keepsNotes ? ['What a person decided here is worth a note for the next run, so that it does not ask again: keep it with note_for_next_run (part decided) before you end.'] : []))
   lines.push('Carry on with the automation\'s instructions from here. Do not make a rejected call again. Nobody answers questions in this conversation.')
   return lines.join('\n')
 }

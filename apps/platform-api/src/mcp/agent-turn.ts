@@ -37,13 +37,17 @@
  * RPO-7.2: an answer that works on a long recovery run (`recovery` on the turn) has the few tools its work needs: the
  * others are neither listed nor answered (`recoveryToolRefusal`), so that it reads nothing of the project beyond its
  * area and the common list in its prompt.
+ *
+ * LRN-3: `note_for_next_run` is there for the run of an automation that keeps notes (never for a Test, whatever the run's
+ * settings say: a note changes nothing of the project), and for the answers to a person who goes on with the chat of such a run
+ * (`afterRun`). No other turn lists it.
  */
 import type { ModelReader } from '@nexgile/db'
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
 import { releaseTurnWrite, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
 import type { RecoveryTurn } from '../specs/recovery/work-store.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
-import { isChatOnlyTool, isConfirmOnlyTool, isWebTool, isWorkflowTool, REPORT_SECURITY_FINDING } from './client-tools.ts'
+import { isChatOnlyTool, isConfirmOnlyTool, isWebTool, isWorkflowTool, NOTE_FOR_NEXT_RUN, REPORT_SECURITY_FINDING } from './client-tools.ts'
 import { McpToolFailure } from './errors.ts'
 
 /**
@@ -61,6 +65,8 @@ export interface AutomationTurnRef {
   approved?: boolean
   /** AUTO-3: the run is a person's Test (what it writes says "Test run"). */
   test?: boolean
+  /** LRN-3: the automation keeps notes, and this run may write some (a Test may not). */
+  keepsNotes?: true
 }
 
 /** The chat turn a token was issued for (and, for an automation's turn, its run). */
@@ -70,6 +76,8 @@ export interface AgentTurnRef {
   messageId: string
   automation?: AutomationTurnRef | null
   recovery?: RecoveryTurn | null
+  /** LRN-3: a person goes on with the chat of this run, whose automation keeps notes. */
+  afterRun?: { automationId: string; runId: string }
   /** SGN-7: the person of the chat has a role on a part of its project only: the turn lists the tools of area-tools.ts. */
   areas?: true
   /** SRC-15: the AI connection the answer runs on. Absent: nobody knows. */
@@ -81,7 +89,7 @@ export interface AgentTurnRef {
 }
 
 /** Whether a person let this one call through after its answer ended (AUTO-1.2, TRC-9). */
-const isLetThrough = (turn: AgentTurnRef): boolean => turn.approved === true || turn.automation?.approved === true
+export const isLetThrough = (turn: AgentTurnRef): boolean => turn.approved === true || turn.automation?.approved === true
 
 /** RPO-7.2: the tools of an answer that works on an area, and of the one that only compares the list of features in its prompt. */
 const RECOVERY_TOOLS: Record<RecoveryTurn['kind'], ReadonlySet<string>> = {
@@ -107,6 +115,7 @@ export function automationToolPolicy(turn: AgentTurnRef | null, tool: string): A
   if (a.runStatus === null) return 'deny'
   // IMP-10: a weakness has one place to go, whatever the automation may write
   if (tool === REPORT_SECURITY_FINDING) return 'allow'
+  if (tool === NOTE_FOR_NEXT_RUN) return a.keepsNotes ? 'allow' : 'deny'
   const policy = Object.hasOwn(a.tools, tool) ? (a.tools[tool] as AgentPromptToolPolicy) : 'deny'
   // RPO-8: never without a person, whatever the run's tools say
   return policy === 'allow' && isConfirmOnlyTool(tool) ? 'confirm' : policy
@@ -121,11 +130,18 @@ export function automationHidesTool(turn: AgentTurnRef | null, tool: string): bo
   return Boolean(a && a.runStatus !== null && automationToolPolicy(turn, tool) === 'deny')
 }
 
-/** Whether a turn leaves `tool` out of its list: an automation's (above), or one of a long recovery run (RPO-7.2). */
-export const turnHidesTool = (turn: AgentTurnRef | null, tool: string): boolean => automationHidesTool(turn, tool) || Boolean(turn?.recovery && !RECOVERY_TOOLS[turn.recovery.kind].has(tool))
+/** LRN-3: why an answer that belongs to no run with notes keeps none (null: it does, or `tool` is another one). */
+export const NO_NOTES = 'This automation keeps no notes from this run (a Test writes none, and people can switch the notes off). Do not call note_for_next_run; say in your answer what the next run should know.'
+function notesRefusal(turn: AgentTurnRef | null, tool: string): string | null {
+  if (tool !== NOTE_FOR_NEXT_RUN || turn?.afterRun || turn?.automation) return null
+  return "note_for_next_run keeps notes for an automation's next run, and this chat belongs to no run of an automation that keeps notes. Do not call it."
+}
+
+/** Whether a turn leaves `tool` out of its list: an automation's (above), one of a long recovery run (RPO-7.2), or the notes of an automation in any other chat (LRN-3). */
+export const turnHidesTool = (turn: AgentTurnRef | null, tool: string): boolean => automationHidesTool(turn, tool) || Boolean(turn?.recovery && !RECOVERY_TOOLS[turn.recovery.kind].has(tool)) || notesRefusal(turn, tool) !== null
 
 /** Why a turn may not call `tool` now; null: it may. */
-export const turnToolRefusal = (turn: AgentTurnRef | null, tool: string): string | null => automationToolRefusal(turn, tool) ?? recoveryToolRefusal(turn, tool)
+export const turnToolRefusal = (turn: AgentTurnRef | null, tool: string): string | null => automationToolRefusal(turn, tool) ?? recoveryToolRefusal(turn, tool) ?? notesRefusal(turn, tool)
 
 /** Where a refused call of an automation's turn is recorded: the turn's organisation (null for any other caller). */
 export const automationRefusalScope = (turn: AgentTurnRef | null): { orgId: string | null; projectId: null } => ({ orgId: turn?.automation || turn?.recovery ? turn.orgId : null, projectId: null })
@@ -162,6 +178,7 @@ export function automationToolRefusal(turn: AgentTurnRef | null, tool: string): 
   if (isChatOnlyTool(tool) && !isConfirmOnlyTool(tool)) return chatOnly
   if (isWorkflowTool(tool)) return workflow
   const policy = automationToolPolicy(turn, tool)
+  if (policy === 'deny' && tool === NOTE_FOR_NEXT_RUN) return NO_NOTES
   if (policy === 'deny') return `The automation "${a.name}" does not allow ${tool} (its tool settings say Deny). Do not call it; say in your answer what you would have done.`
   return null
 }

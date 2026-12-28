@@ -91,6 +91,8 @@
  * RPL-5 adds the chat's `propose_cutover` (the steps of a switch-over, which wait on its page for a person), chat-only.
  * SGN-4 adds `read_programme_state` (the numbers of a programme's projects) and `write_programme_week` (the page about the
  * week, which waits until a person sends it), for a chat of the programme and its automations.
+ * LRN-3 adds `note_for_next_run` (what an automation's next run has to know), for the runs of an automation that keeps notes and
+ * for the chat of such a run a person goes on with; no other answer lists it (agent-turn.ts `turnHidesTool`), and no policy names it.
  * RPL-9 adds the chat's `propose_closing` (what has to be done to close the old system, which waits on the parity page for a person), chat-only.
  * IMP-9 adds the chat's `check_platform_upgrade` (what an upgrade of SAP or Salesforce touches, shown as the agent's), chat-only.
  * RPL-8 adds the chat's `propose_merge` (how products that become one differ, which waits on their page for a person), chat-only.
@@ -231,6 +233,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'set_workflow_state',
   'file_bug',
   'write_programme_week',
+  'note_for_next_run',
   'triage_feedback',
   'update_feedback_theme',
   'merge_feedback_themes',
@@ -280,6 +283,9 @@ export const isWorkflowTool = (tool: string): boolean => (SPECS_AGENT_WORKFLOW_T
 
 /** IMP-10: the tool that takes a security weakness to the project's security contacts. */
 export const REPORT_SECURITY_FINDING = 'report_security_finding'
+
+/** LRN-3: the tool that keeps what an automation's next run has to know (automations/notes.ts). */
+export const NOTE_FOR_NEXT_RUN = 'note_for_next_run' satisfies SpecsMcpToolName
 
 /** AGT-8: the web tools, a person's chat turn's alone (never an automation's run: agent-turn.ts says why). */
 export const SPECS_AGENT_WEB_TOOLS = ['search_web', 'read_web_page'] as const

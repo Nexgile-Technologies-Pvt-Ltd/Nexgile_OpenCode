@@ -480,6 +480,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'triage_feedback',
   'update_feedback_theme',
   'merge_feedback_themes',
+  'note_for_next_run',
 ];
 
 const isWrite = (name: string) => AGENT_WRITE_TOOLS.includes(name);

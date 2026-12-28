@@ -360,6 +360,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.automations.acceptRunAs` (POST /api/v1/orgs/:orgId/automations/:automationId/run-as/accept) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.addRecommended` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recommended-automations/:entryId/add) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.approveCall` (POST /api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/approve) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.changeNotes` (PATCH /api/v1/orgs/:orgId/automations/:automationId/notes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LRN-3 |
 | `specs.automations.codeDriftOffer` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/automations) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.delete` (DELETE /api/v1/orgs/:orgId/automations/:automationId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
@@ -368,10 +369,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.automations.get` (GET /api/v1/orgs/:orgId/automations/:automationId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.hideCodeDriftOffer` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer/not-now) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/automations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.noteVersions` (GET /api/v1/orgs/:orgId/automations/:automationId/notes/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LRN-3 |
+| `specs.automations.notes` (GET /api/v1/orgs/:orgId/automations/:automationId/notes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LRN-3 |
 | `specs.automations.pauseAll` (POST /api/v1/orgs/:orgId/automations/pause) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.pauseState` (GET /api/v1/orgs/:orgId/automations-pause) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.recommended` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recommended-automations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.rejectCall` (POST /api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/reject) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.restoreNotes` (POST /api/v1/orgs/:orgId/automations/:automationId/notes/restore) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LRN-3 |
 | `specs.automations.resumeAll` (POST /api/v1/orgs/:orgId/automations/resume) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.run` (GET /api/v1/orgs/:orgId/automation-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.runNow` (POST /api/v1/orgs/:orgId/automations/:automationId/run-now) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
@@ -2439,6 +2443,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Cost of one run (`maxCostUsdPerRun`) | automation | above 0, at most SAG-01's cost of one agent job | — | 400 `validation_failed` naming the field | SAG-04 |
 | Runs that start (`maxRunsPerDay`; 24 unless set) | automation | 1 to 288 | 1 day (UTC) | the run is `skipped` / `daily_limit` | SAG-04 |
 | Runs that start, all the organisation's automations together | organisation | 120 (`AUTOMATION_ORG_RUNS_PER_HOUR`) | 1 h | the run is `skipped` / `org_hourly_limit` | SAG-04 |
+| An automation's notes, all together | automation | 100 notes with 4,000 characters | — | 422 `limit_reached` (`details.limit`: `automation_notes`); what a run has no room for waits until there is some | LRN-3 |
+| One note of an automation | automation | 500 characters | — | 400 `validation_failed` naming the field | LRN-3 |
+| Notes that one run changes | run | 20 | — | tool error `limit_reached` | LRN-3 |
+| Versions of an automation's notes that are kept | automation | 200 | — | the oldest goes | LRN-3 |
 | Depth of a chain of automations (work of one automation firing another) | run | 3 | — | the run is `skipped` / `loop_guard` | SAG-04 |
 | Refusals in a row (a cost limit, an action its run-as person may not take) | automation | 5 | — | the automation is paused `failing`; its creator, run-as person and the project's admins are told | SAG-04 |
 | API contracts (OpenAPI or AsyncAPI files) | spec | 10 | — | 422 `limit_reached` (`details.limit`: `contracts_per_spec`) | DSI-1 |

@@ -5924,6 +5924,22 @@ export const AUDIT_ACTIONS = {
       "A person updated an automation added from the Recommended catalogue (AUTO-2) to its entry's newer version: the action's instructions, skill and tools were replaced; the trigger, restrictions and run-as person stayed.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', entry_id: 'requirements-and-design-in-step', from_version: 1, to_version: 2 },
   },
+  'automations.notes_changed': {
+    targetType: 'automation',
+    details: z.strictObject({
+      project_id: Uuid,
+      version: z.number().int().min(0),
+      added: z.number().int().min(0),
+      removed: z.number().int().min(0),
+      no_room: z.number().int().positive().optional(),
+      keeps: z.boolean().optional(),
+      run_id: Uuid.optional(),
+      restored_version: z.number().int().min(0).optional(),
+    }),
+    description:
+      "An automation's notes changed (LRN-3): a run that ended well left some for the next one (actor `system`, `run_id`), or a person changed them, took a version back or turned them on or off (`keeps`). How many notes came and went and how many found no room, never their words.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 4, added: 1, removed: 0, run_id: '01a2273d-97a2-7000-9e62-918f72541c94' },
+  },
   'automations.updated': {
     targetType: 'automation',
     details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(AUTOMATION_EDIT_FIELDS)).min(1).max(AUTOMATION_EDIT_FIELDS.length), awaiting_take_over: z.boolean() }),

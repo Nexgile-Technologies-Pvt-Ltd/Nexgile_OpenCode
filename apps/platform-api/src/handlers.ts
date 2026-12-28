@@ -63,6 +63,7 @@ import { releasesHandlers } from './specs/releases/routes.ts'
 import { skillsLibraryHandlers } from './skills-library/routes.ts'
 import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { coworkRunnerHandlers } from './cowork/routes.ts'
+import { automationNoteHandlers } from './automations/notes-routes.ts'
 import { automationHandlers } from './automations/routes.ts'
 import { handoffHandlers } from './handoff/handlers.ts'
 import { handoverHandlers } from './handover/routes.ts'
@@ -146,6 +147,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...skillsLibraryRunnerHandlers(deps),
     ...coworkRunnerHandlers(deps),
     ...automationHandlers(deps),
+    ...automationNoteHandlers(deps),
     ...handoverHandlers(deps),
     ...handoffHandlers(deps),
     ...storageHandlers(deps),

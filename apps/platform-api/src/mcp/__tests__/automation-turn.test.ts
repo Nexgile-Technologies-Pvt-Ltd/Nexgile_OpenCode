@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { specsActorOf } from '../actor.ts'
-import { automationHidesTool, automationHoldsCall, automationRefusalScope, automationToolPolicy, automationToolRefusal, confirmUnavailable, type AgentTurnRef, type AutomationTurnRef } from '../agent-turn.ts'
+import { automationHidesTool, automationHoldsCall, automationRefusalScope, automationToolPolicy, automationToolRefusal, confirmUnavailable, NO_NOTES, turnHidesTool, turnToolRefusal, type AgentTurnRef, type AutomationTurnRef } from '../agent-turn.ts'
 import { SPECS_MCP_CHAT_ONLY_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { ORG, principal, USER } from './helpers.ts'
 
@@ -115,6 +115,23 @@ describe("an automation's turn", () => {
     expect(automationToolRefusal(turn(automation({ runStatus: 'done' })), tool)).toBe('This automation run has ended; nothing more can be done from it.')
     expect(automationToolRefusal(turn(automation({ runStatus: null })), tool)).toBe('This automation run is gone (the automation was deleted); nothing more can be done from it.')
     expect(automationToolRefusal(turn(null), tool)).toBeNull()
+  })
+
+  test("LRN-3: note_for_next_run goes with the automation's notes, whatever its tools say: never held, hidden from a run without notes and from every other chat", () => {
+    const tool = 'note_for_next_run'
+    for (const tools of [{}, { [tool]: 'deny' }, { [tool]: 'confirm' }] as Array<AutomationTurnRef['tools']>) {
+      const t = turn(automation({ tools, keepsNotes: true }))
+      expect([automationToolPolicy(t, tool), turnHidesTool(t, tool), turnToolRefusal(t, tool), automationHoldsCall(t, tool)]).toEqual(['allow', false, null, false])
+    }
+    // a Test, or the switch "Do not keep notes"
+    const without = turn(automation({ tools: { [tool]: 'allow' } }))
+    expect([automationToolPolicy(without, tool), turnHidesTool(without, tool), turnToolRefusal(without, tool)]).toEqual(['deny', true, NO_NOTES])
+    expect(turnToolRefusal(turn(automation({ runStatus: 'succeeded', keepsNotes: true })), tool)).toBe('This automation run has ended; nothing more can be done from it.')
+    // a person who goes on with the chat of a run, and one in any other chat
+    const after = { ...turn(null), afterRun: { automationId: AUTOMATION, runId: RUN } }
+    expect([turnHidesTool(after, tool), turnToolRefusal(after, tool)]).toEqual([false, null])
+    for (const t of [turn(null), null]) expect([turnHidesTool(t, tool), turnToolRefusal(t, tool)]).toEqual([true, expect.stringContaining('belongs to no run of an automation')])
+    expect([turnHidesTool(null, 'comment_on_document'), turnToolRefusal(turn(null), 'comment_on_document')]).toEqual([false, null])
   })
 
   test('a run that ended or is gone: every tool is refused with why, and listed, so the agent gets the reason rather than "unknown tool"', () => {

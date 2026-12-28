@@ -51,6 +51,7 @@ import { endRun, knowledgeFileReadable, type AutomationsEnv } from '../service.t
 import type { AgentChatTurnStart } from '../../specs/agent-chat/service.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { AGENT_FEEDBACK_WRITE_TOOLS, agentPromptMessage } from '../agent-prompt.ts'
+import { keepsNotes, notesForRun } from '../notes.ts'
 import { APPROVING_STALE_MS, closeOpenCalls, continuationMessage, failStaleApprovals, OPEN_CALL_STATUSES, runCalls } from '../pending-calls.ts'
 import {
   cloudRunOfRun,
@@ -274,6 +275,9 @@ export function runAgentTools(tools: Readonly<Record<string, AgentPromptToolPoli
   return Object.fromEntries(Object.entries(tools).filter(([tool]) => feedbackAgent || !AGENT_FEEDBACK_WRITE_TOOLS.includes(tool)))
 }
 
+/** LRN-3: whether a run may leave notes: not a Test, and not while the agent's writes are off for the organisation. */
+const mayNote = (env: Pick<AutomationsEnv, 'flagEnabled'>, run: Pick<RunRow, 'orgId' | 'test'>): boolean => !run.test && env.flagEnabled?.('specs.agent_writes', run.orgId) !== false
+
 /** The chat turn of an `agent_prompt` run: its first message, the run-as person, the document and the cost limit. */
 async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: AutomationRow, run: RunRow, p: AutomationEffectivePermissions) {
   const a = automation.action
@@ -288,6 +292,7 @@ async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: Automa
     triggerSummary: run.triggerSummary,
     tools: runAgentTools(p.agentTools ?? {}, env.flagEnabled?.('specs.feedback_agent', tx.orgId) !== false),
     skill: a.skill ? { name: a.skill, body: await projectSkillBody(tx, automation.projectId, a.skill) } : null,
+    notes: await notesForRun(tx, automation.id, mayNote(env, run)),
     knowledgeFile: a.knowledgeFileId ? { id: a.knowledgeFileId, readable: await knowledgeFileReadable(tx, env, runAs, automation.projectId, a.knowledgeFileId) } : null,
   })
   return {
@@ -650,7 +655,7 @@ async function waitingRun(tx: OrgTx, env: AutomationRunEnv, run: RunRow, automat
       runId: run.id,
       userId: p.runAsUserId,
       projectId: automation.projectId,
-      text: continuationMessage(automation.name, decided, names),
+      text: continuationMessage(automation.name, decided, names, mayNote(env, run) && (await keepsNotes(tx, automation.id))),
       maxCostUsd: left,
     })
   } catch (err) {

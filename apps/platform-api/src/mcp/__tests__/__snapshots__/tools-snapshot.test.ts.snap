@@ -33950,6 +33950,118 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
+      "title": "Note something for an automation's next run",
+    },
+    "description": "Add, change or remove notes of the automation this conversation belongs to; its next run reads them first. A run's notes are kept when it ends well. No secrets, and only people the project names, without their addresses.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "changes": {
+          "items": {
+            "properties": {
+              "note": {
+                "description": "The number of a note that is there; left out for a new one",
+                "minimum": 1,
+                "type": "integer",
+              },
+              "part": {
+                "description": "For a new note. decided: what a person decided, with who and when; leave_out: what not to report again; names: which name stands for what; open: what nobody answered yet",
+                "enum": [
+                  "decided",
+                  "leave_out",
+                  "names",
+                  "open",
+                ],
+                "type": "string",
+              },
+              "text": {
+                "description": "One sentence. Left out: the note is removed",
+                "maxLength": 500,
+                "type": "string",
+              },
+            },
+            "type": "object",
+          },
+          "maxItems": 20,
+          "type": "array",
+        },
+        "requestId": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "changes",
+      ],
+      "type": "object",
+    },
+    "name": "note_for_next_run",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "changes": {
+              "minimum": -9007199254740991,
+              "type": "integer",
+            },
+            "chars": {
+              "minimum": -9007199254740991,
+              "type": "integer",
+            },
+            "kept": {
+              "enum": [
+                "when_the_run_ends",
+                "now",
+              ],
+              "type": "string",
+            },
+            "maxChars": {
+              "minimum": -9007199254740991,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "changes",
+            "kept",
+            "chars",
+            "maxChars",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Note something for an automation's next run",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
       "title": "Triage a feedback item",
     },
     "description": "Put one feedback item in the theme that asks for the same thing (or a new theme), quote its words that matter in that theme, and link a work item that already covers it. In an Ask the agent chat this is a proposal the person applies; in an automation it waits for a person's approval unless the team allows it. Read the item (get_feedback_item) and the themes (list_feedback_themes) first.",

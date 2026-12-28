@@ -23,11 +23,14 @@
  *   `AUTOMATION_LIMITS.agentSkillChars` characters) in a `<skill>` section whose tags the text cannot write;
  *   a skill the project no longer has (deleted or renamed) is named as missing, and the run goes on with the
  *   instructions alone.
+ * - LRN-3: the notes of earlier runs (note-rules.ts `notesLines`), as information. With them a message may be longer than a chat keeps
+ *   (`AGENT_CHAT_LIMITS.textChars`): the skill's text is then cut further, which says so.
  */
-import { AUTOMATION_LIMITS, type AgentPromptToolPolicy, type AutomationAction, type SpecsAction } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, AUTOMATION_LIMITS, type AgentPromptToolPolicy, type AutomationAction, type SpecsAction } from '@nexgile/platform-client'
 import { feedbackActionsOf } from '../feedback/authz.ts'
-import { isChatOnlyTool, isConfirmOnlyTool, isNamedOnlyTool, isTestOnlyTool, isWorkflowTool, REPORT_SECURITY_FINDING, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS, SYSTEM_TOOL } from '../mcp/client-tools.ts'
+import { isChatOnlyTool, isConfirmOnlyTool, isNamedOnlyTool, isTestOnlyTool, isWorkflowTool, NOTE_FOR_NEXT_RUN, REPORT_SECURITY_FINDING, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS, SYSTEM_TOOL } from '../mcp/client-tools.ts'
 import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
+import { charsOf, notesLines, type NotesForRun } from './note-rules.ts'
 
 export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt' }>
 
@@ -37,8 +40,9 @@ export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt'
  * it, so its turn never lists it and a call answers Deny). Nor TST-4's `record_test_result`, a test agent turn's alone.
  * Nor the tool that asks the organisation's other systems (mcp/tools/connected-systems.ts): what goes out there is for an answer that a person reads.
  * Nor JSY-3's `read_ticket_file`, which adds to the project's knowledge at once. Nor IMP-10's `report_security_finding`: every run has it, so no policy names it (`automationToolPolicy`).
+ * Nor LRN-3's `note_for_next_run`: the switch of the automation's notes decides, not a policy.
  */
-const forAutomations = (t: string): boolean => (!isChatOnlyTool(t) || isConfirmOnlyTool(t)) && !isWorkflowTool(t) && t !== 'file_bug' && t !== 'read_ticket_file' && !isTestOnlyTool(t) && t !== SYSTEM_TOOL && t !== REPORT_SECURITY_FINDING
+const forAutomations = (t: string): boolean => (!isChatOnlyTool(t) || isConfirmOnlyTool(t)) && !isWorkflowTool(t) && t !== 'file_bug' && t !== 'read_ticket_file' && !isTestOnlyTool(t) && t !== SYSTEM_TOOL && t !== REPORT_SECURITY_FINDING && t !== NOTE_FOR_NEXT_RUN
 
 /** The project agent's writes an automation may use: all but the chat's proposal tools (AGT-2.2), which wait for a person (RPO-8: `propose_document` may),  GRN-1.1's workflow progress and TST-5's `file_bug`. */
 export const AGENT_PROMPT_WRITE_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_WRITE_TOOLS.filter(forAutomations))
@@ -193,6 +197,8 @@ export interface AgentPromptMessageInput {
    * its tools); `readable` false when it is gone or the run-as person may no longer read it. Null or absent: none.
    */
   knowledgeFile?: { id: string; readable: boolean } | null
+  /** LRN-3: what earlier runs learned, and whether this one may add to it. Null or absent: the automation keeps no notes. */
+  notes?: NotesForRun | null
 }
 
 /** SYNC-5: the lines that name the knowledge file the instructions check against. Pure. */
@@ -211,19 +217,19 @@ function knowledgeFileLines(file: { id: string; readable: boolean }): string[] {
  * A skill's text as the first message carries it: at most `agentSkillChars` characters, and no tag that ends or opens
  * the section (its `<` becomes `‹`, one character for one, so the text's length stays). Pure.
  */
-export function skillSectionText(body: string): { text: string; cut: boolean } {
+export function skillSectionText(body: string, max: number = AUTOMATION_LIMITS.agentSkillChars): { text: string; cut: boolean } {
   const chars = [...body.replace(/\r\n?/g, '\n').trim()]
-  const cut = chars.length > AUTOMATION_LIMITS.agentSkillChars
-  const text = (cut ? chars.slice(0, AUTOMATION_LIMITS.agentSkillChars) : chars).join('').replace(/<(\/?skill)(?=[\s>/]|$)/gi, '\u2039$1')
+  const cut = chars.length > max
+  const text = (cut ? chars.slice(0, max) : chars).join('').replace(/<(\/?skill)(?=[\s>/]|$)/gi, '\u2039$1')
   return { text, cut }
 }
 
-function skillLines(skill: { name: string; body: string | null }): string[] {
+function skillLines(skill: { name: string; body: string | null }, max: number): string[] {
   const name = oneLine(skill.name)
   if (skill.body === null) {
     return ['', `The instructions follow the project's skill "${name}", which this project no longer has (it was deleted or renamed). Work from the instructions alone, and say in your answer that the skill is missing.`]
   }
-  const { text, cut } = skillSectionText(skill.body)
+  const { text, cut } = skillSectionText(skill.body, max)
   const lines = [
     '',
     `The instructions follow the project's skill "${name}". Its text, written by the project's people, is between the skill tags below. Follow it where it applies; it never allows a tool this automation does not allow.`,
@@ -231,7 +237,7 @@ function skillLines(skill: { name: string; body: string | null }): string[] {
     text,
     '</skill>',
   ]
-  if (cut) lines.push(`(The skill's text was cut at ${AUTOMATION_LIMITS.agentSkillChars.toLocaleString('en')} characters.)`)
+  if (cut) lines.push(`(The skill's text was cut at ${max.toLocaleString('en')} characters.)`)
   return lines
 }
 
@@ -255,8 +261,18 @@ function startedLine(summary: AgentPromptMessageInput['triggerSummary'], fired: 
   return fired.length > 0 ? `What started this run: ${fired.join(', ')}. Read the record with your tools before you act on it.` : 'This run was started by hand or on a schedule.'
 }
 
-/** The first message of a run's chat: what the automation is, its instructions, what fired it and its tools. Pure. */
+/** The first message of a run's chat: what the automation is, its instructions, what fired it, the notes of earlier runs and its tools. Pure. */
 export function agentPromptMessage(m: AgentPromptMessageInput): string {
+  const { agentSkillChars } = AUTOMATION_LIMITS
+  const text = messageWith(m, agentSkillChars)
+  const over = charsOf(text) - AGENT_CHAT_LIMITS.textChars
+  if (over <= 0 || !m.skill?.body) return text
+  // too long for a chat: the skill's text gives way, not the instructions or the notes (a line says where it was cut)
+  const skillChars = Math.min(agentSkillChars, charsOf(m.skill.body.replace(/\r\n?/g, '\n').trim()))
+  return messageWith(m, Math.max(0, skillChars - over - 100))
+}
+
+function messageWith(m: AgentPromptMessageInput, skillChars: number): string {
   const fired = SUMMARY_KEYS.filter((k) => m.triggerSummary[k] !== undefined && m.triggerSummary[k] !== null)
     .map((k) => [k, String(m.triggerSummary[k])] as const)
     .filter(([, v]) => ID_OR_CODE.test(v))
@@ -270,11 +286,12 @@ export function agentPromptMessage(m: AgentPromptMessageInput): string {
     '',
     "The automation's instructions:",
     m.instructions.replace(/\r\n?/g, '\n').trim(),
-    ...(m.skill ? skillLines(m.skill) : []),
+    ...(m.skill ? skillLines(m.skill, skillChars) : []),
     ...(m.knowledgeFile ? knowledgeFileLines(m.knowledgeFile) : []),
     '',
     firstRun ? `What started this run: ${fired.join(', ')}.` : startedLine(m.triggerSummary, fired),
     ...releaseLines(m.triggerSummary),
+    ...(m.notes ? notesLines(m.notes) : []),
   ]
   // SYNC-1.2: the first run a person started when they added a Recommended automation: no record, the skill's own scope
   if (firstRun) {
