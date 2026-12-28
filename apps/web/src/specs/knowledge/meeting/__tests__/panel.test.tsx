@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement, createRef } from 'react'
 import type { MeetingPoint, MeetingPoints } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
+import { readinessStoreFor } from '../../../agent/readiness'
 import { saidWords } from '../../../sources/SourceList'
 import { MeetingHint, MeetingPanel } from '../MeetingPanel'
 import type { MeetingState } from '../store'
@@ -132,6 +133,33 @@ describe('how far it is', () => {
     expect(attributes(markup, 'data-meeting-progress')).toEqual(['1/3'])
     expect(textOf(markup)).toContain(en(`${W}readingPart`, { part: 2, parts: 3 }))
     expect([has(markup, 'data-meeting-stop='), has(markup, 'data-meeting-again'), attributes(markup, 'data-meeting-suggest')]).toEqual([true, false, ['1']])
+  })
+  test('without an AI connection: who may set one up reads where, everybody else whom to ask, and nothing once there is one', async () => {
+    const problem = { key: 'specs.agent.errors.agentNotReady', isSetup: true }
+    const stopped = { reading: reading({ state: 'stopped', parts: 1, partsRead: 0, problem: { code: 'agent_not_ready', reason: 'no_default_connection' } }) }
+    const whenAgentIs = async (answer: () => object) => {
+      const client = { call: async () => answer() } as never
+      await readinessStoreFor(client, ORG, PROJECT).load()
+      const at = { orgId: ORG, projectId: PROJECT, fileId: FILE }
+      const show = (state: Partial<MeetingState>) => render(createElement(MeetingPanel, { open: opened(state), at, address: ADDRESS, client, isTranscript: true, hasRecording: true, onDescribe: null }))
+      return [show({ meeting: meeting([], { reading: null }), problem }), show({ meeting: meeting([], stopped) })]
+    }
+    const missing = { ready: false, reason: 'no_default_connection', connection: null }
+    for (const markup of await whenAgentIs(() => ({ ...missing, canFix: true }))) {
+      expect(textOf(markup)).toContain(en('specs.agent.setup.title'))
+      expect(textOf(markup)).not.toContain(en(problem.key))
+      expect(markup).toContain('/settings/ai')
+    }
+    for (const markup of await whenAgentIs(() => ({ ...missing, canFix: false }))) {
+      expect(textOf(markup)).toContain(en(problem.key))
+      expect(markup).not.toContain('/settings/ai')
+    }
+    for (const markup of await whenAgentIs(() => ({ ready: true, reason: null, canFix: true, connection: null }))) {
+      expect(textOf(markup)).not.toContain(en(problem.key))
+      expect(textOf(markup)).not.toContain(en('specs.agent.setup.title'))
+    }
+    // the reason stays readable when nobody can say how the agent is
+    for (const markup of await whenAgentIs(() => { throw new Error('offline') })) expect(textOf(markup)).toContain(en(problem.key))
   })
   test('stopped on the way, and before the first part', () => {
     const at = (partsRead: number) => panel(partsRead ? some : [], { reading: reading({ state: 'stopped', parts: 3, partsRead, untilSecond: partsRead ? 3000 : null, ofSecond: 5000, problem: { code: 'time_limit', reason: null } }) })

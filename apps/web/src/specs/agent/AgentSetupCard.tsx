@@ -26,6 +26,7 @@ import { LAST_ERROR_KEYS } from '../../settings/ai-settings-org-model'
 import { codeOf, isHandledBySession } from '../../shell/errors'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../components/parts'
+import { useNewScreens } from '../hooks/useNewScreens'
 
 export type SetupClient = Pick<PlatformClient, 'call'>
 
@@ -184,6 +185,7 @@ export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }:
   const [problem, setProblem] = useState<string | null>(null)
   const alive = useRef(true)
   const setupButton = useRef<HTMLButtonElement | null>(null)
+  const newScreens = useNewScreens()
   useEffect(() => {
     alive.current = true
     return () => {
@@ -241,6 +243,7 @@ export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }:
       {dialog && (
         <ConnectionDialog
           takenSlugs={dialog.takenSlugs}
+          short={newScreens}
           onSaved={onSaved}
           onReload={async () => null}
           onClose={() => setDialog(null)}

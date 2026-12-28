@@ -85,6 +85,8 @@ export interface OrgPresetOption {
   /** The provider's own address (placeholder of the base URL field); empty when the organisation types one. */
   url: string
   urlPlaceholder?: string
+  /** What its keys look like (`sk-ant-...`), the placeholder of the short form's key field. */
+  keyPlaceholder: string
   /** Why it cannot be shared (a reason key), or null. */
   problem: string | null
   /** The provider types its connections use; more than one: the form asks which API the address speaks. */
@@ -114,6 +116,7 @@ export function orgPresetOptions(): OrgPresetOption[] {
     label: preset.label,
     url: preset.url,
     ...(preset.urlPlaceholder ? { urlPlaceholder: preset.urlPlaceholder } : {}),
+    keyPlaceholder: preset.placeholder ?? '',
     problem: orgConnectionPresetProblem(preset.key),
     providerTypes: orgConnectionProviderTypes(preset.key),
     knownModels: knownModelsOf(preset.key),
@@ -128,6 +131,20 @@ export function presetOption(presetId: string, options: readonly OrgPresetOption
 /** A preset's label, or its id when this build does not list it. */
 export function presetLabel(presetId: string, options: readonly OrgPresetOption[] = orgPresetOptions()): string {
   return presetOption(presetId, options)?.label ?? presetId
+}
+
+/** The provider's part of a key: `sk-ant-` of `sk-ant-...`. A plain `sk-` is several providers', so it says nothing. */
+function keyStartOf(option: OrgPresetOption): string | null {
+  const start = option.keyPlaceholder.endsWith('...') && !option.keyPlaceholder.includes(' ') ? option.keyPlaceholder.slice(0, -3) : ''
+  return start.length > 2 && start !== 'sk-' ? start : null
+}
+
+/** The provider whose key this is by the way it starts, among those an organisation can share; undefined when it says none. */
+export function presetOfKey(apiKey: string, options: readonly OrgPresetOption[] = orgPresetOptions()): OrgPresetOption | undefined {
+  return options.find((option) => {
+    const start = option.problem ? null : keyStartOf(option)
+    return start !== null && apiKey.startsWith(start)
+  })
 }
 
 /** The words for a provider type the form asks about (a custom endpoint's API). */
@@ -378,6 +395,22 @@ export function slugFromName(name: string, taken: readonly string[]): string {
     const candidate = `${base.slice(0, 40 - suffix.length).replace(/-+$/g, '')}${suffix}`
     if (!used.has(candidate)) return candidate
   }
+}
+
+/** The name the short form gives a connection: its provider's, with a number (`OpenAI 2`) when there is one already. */
+export function suggestedName(presetId: string, taken: readonly string[], options?: readonly OrgPresetOption[]): string {
+  const label = presetLabel(presetId, options)
+  const used = new Set(taken)
+  if (!used.has(slugFromName(label, []))) return label
+  for (let n = 2; ; n++) {
+    const name = `${label} ${n}`
+    if (!used.has(slugFromName(name, []))) return name
+  }
+}
+
+/** Whether a provider's key alone is not enough: it needs models listed, or it has no address of its own (Azure's is the customer's). */
+export function needsMoreThanKey(form: Pick<ConnectionForm, 'presetId' | 'providerType' | 'baseUrl'>, options?: readonly OrgPresetOption[]): boolean {
+  return modelsRequired(form) || !presetOption(form.presetId, options)?.url
 }
 
 /** What a workspace calls the connection. */
