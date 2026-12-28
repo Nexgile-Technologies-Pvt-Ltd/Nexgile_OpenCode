@@ -173,7 +173,7 @@ export function initialViewState(search: string, myWork: boolean, kind: ViewKind
     if (state.view) return { state: { ...MY_WORK_DEFAULT, view: state.view }, refused, pending: state.view }
     return { state: MY_WORK_DEFAULT, refused, pending: null }
   }
-  if (isBuiltIn(state.view)) return { state: builtInState(BUILT_IN_KINDS[state.view] === kind ? state.view : DEFAULT_BUILT_IN[kind]), refused, pending: null }
+  if (isBuiltIn(state.view)) return { state: builtInState(BUILT_IN_KINDS[state.view] === kind ? state.view : byPhase ? 'phase' : DEFAULT_BUILT_IN[kind]), refused, pending: null }
   return { state: { ...EMPTY_VIEW_STATE, view: state.view }, refused, pending: state.view }
 }
 

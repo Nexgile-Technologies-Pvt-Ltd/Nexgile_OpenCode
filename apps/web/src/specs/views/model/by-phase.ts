@@ -43,10 +43,23 @@ export function phasesInOrder(phases: readonly WorkItemPhase[], today: string): 
   return [...inOrder.filter(isFinished), ...(current ? [current] : []), ...inOrder.filter((p) => !isFinished(p) && p !== current)]
 }
 
-/** The ids of the sections that are folded: those the person folded, and the finished phases they did not open. */
-export function foldedNow(folds: Folds, group: WorkItemGroupField | null, phases: readonly WorkItemPhase[]): ReadonlySet<string> {
-  const finished = group === 'phase' ? phases.filter((p) => isFinished(p) && !folds.opened.has(p.id)).map((p) => p.id) : []
+/**
+ * The ids of the sections that are folded: those the person folded, and the finished phases they did not open. Somebody who searches or
+ * filters wants to see what is found, also in a phase that is finished.
+ */
+export function foldedNow(folds: Folds, group: WorkItemGroupField | null, phases: readonly WorkItemPhase[], isFiltered = false): ReadonlySet<string> {
+  const finished = group === 'phase' && !isFiltered ? phases.filter((p) => isFinished(p) && !folds.opened.has(p.id)).map((p) => p.id) : []
   return new Set([...folds.closed, ...finished])
+}
+
+/** How the finished phases stand in the list: whether their one line is open, and which of them are folded because nothing was found there. */
+export function finishedNow(folds: Folds, groups: readonly ListGroup[], isFiltered: boolean): { isOpen: boolean; folded: readonly string[] } {
+  const hasFound = ({ section }: ListGroup) => (section.count ?? section.items.length) > 0
+  const finished = groups.filter((g) => g.isFinished)
+  return {
+    isOpen: folds.opened.has(FINISHED) || (isFiltered && !folds.closed.has(FINISHED) && finished.some(hasFound)),
+    folded: isFiltered ? finished.filter((g) => !hasFound(g) && !folds.opened.has(g.section.id)).map((g) => g.section.id) : [],
+  }
 }
 
 /** One heading or line pressed. */

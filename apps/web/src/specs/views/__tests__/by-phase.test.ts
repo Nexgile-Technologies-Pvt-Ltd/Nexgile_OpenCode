@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { WorkItemListItem, WorkItemPhase } from '@nexgile/platform-client'
-import { attentionOf, currentPhase, FINISHED, foldedNow, groupBeside, keepFolds, linesOf, listGroups, NO_FOLDS, phasesInOrder, readFolds, readingOrder, toggleFold } from '../model/by-phase'
+import { attentionOf, currentPhase, FINISHED, finishedNow, foldedNow, groupBeside, keepFolds, linesOf, listGroups, NO_FOLDS, phasesInOrder, readFolds, readingOrder, toggleFold } from '../model/by-phase'
 import { moveInList, type ListPos, type NavLine } from '../model/list-nav'
 import { emptySection, NONE, withPage, type Section } from '../model/sections'
 
@@ -97,6 +97,23 @@ describe('folding', () => {
     const byHand = toggleFold(NO_FOLDS, 'A', false)
     expect([...foldedNow(byHand, 'phase', [phase('A')])]).toEqual(['A'])
     expect([...foldedNow(NO_FOLDS, 'phase', [finished('A')])]).toEqual(['A'])
+  })
+
+  test('with a filter a finished phase shows what is found in it, and stays one grey line when there is nothing', () => {
+    const two = [finished('F1'), finished('F2', { position: 1 }), phase('A', { position: 2 })]
+    const found = (counts: Record<string, number>, folds = NO_FOLDS, isFiltered = true) => {
+      const groups = listGroups(Object.entries(counts).map(([id, n]) => section(id, Array.from({ length: n }, (_, i) => item(i)))), 'phase', two, { today: TODAY, isFiltered })
+      return finishedNow(folds, groups, isFiltered)
+    }
+    expect([...foldedNow(NO_FOLDS, 'phase', two, true)]).toEqual([])
+    expect(found({ F2: 1, A: 1 })).toEqual({ isOpen: true, folded: ['F1'] })
+    expect(found({ A: 1 })).toEqual({ isOpen: false, folded: ['F1', 'F2'] })
+    // What the person folds stays folded, and what they open stays open
+    expect(found({ F2: 1 }, toggleFold(NO_FOLDS, FINISHED, false))).toEqual({ isOpen: false, folded: ['F1'] })
+    expect([...foldedNow(toggleFold(NO_FOLDS, 'F2', false), 'phase', two, true)]).toEqual(['F2'])
+    expect(found({}, toggleFold(toggleFold(NO_FOLDS, FINISHED, true), 'F1', true))).toEqual({ isOpen: true, folded: ['F2'] })
+    // Without a filter only the person opens them
+    expect(found({ F1: 8, F2: 8 }, NO_FOLDS, false)).toEqual({ isOpen: false, folded: [] })
   })
 
   test('this browser remembers it for each project and each way to group, and something odd in its memory is no fault', () => {

@@ -12,7 +12,7 @@ import { onPartsOnly } from '../permissions'
 import type { TableLookups } from './cells'
 import type { Written } from './ListRows'
 import { BOARD_FIELDS, fieldChange, mayMoveTo, shownOf, valueOf, type BoardField } from './model/board-model'
-import { FINISHED, foldedNow, keepFolds, linesOf, listGroups, NO_FOLDS, readFolds, toggleFold, type Folds, type ListGroup } from './model/by-phase'
+import { finishedNow, foldedNow, keepFolds, linesOf, listGroups, NO_FOLDS, readFolds, toggleFold, type Folds, type ListGroup } from './model/by-phase'
 import { findItem, NONE, type Section } from './model/sections'
 import { WRITE_TIMEOUT_MS, type TableClient, type TableStore } from './model/table-store'
 
@@ -99,7 +99,7 @@ export function useWorkList(options: WorkListOptions) {
     setKept({ place: `${projectId}:${group}:${viewId}`, folds: next })
     if (group && !viewId) keepFolds(projectId, group, next)
   }, [projectId])
-  const folded = useMemo(() => foldedNow(folds, group, phases), [folds, group, phases])
+  const folded = useMemo(() => foldedNow(folds, group, phases, isFiltered), [folds, group, phases, isFiltered])
   const onFold = useCallback((id: string, isFolded: boolean) => setFolds(toggleFold(folds, id, isFolded)), [folds, setFolds])
 
   // --- The lines -------------------------------------------------------------------------------------------------------------------------
@@ -108,10 +108,10 @@ export function useWorkList(options: WorkListOptions) {
   const isPart = project !== null && onPartsOnly(project)
   const people = lookups.assignees ?? lookups.people
   const groups = useMemo(() => (isOn ? listGroups(sections, group, phases, { today, isFiltered }) : []), [isOn, sections, group, phases, today, isFiltered])
-  const lines = useMemo(
-    () => linesOf(groups, { isGrouped: group !== null, folded, isFinishedOpen: folds.opened.has(FINISHED), canAdd: (section) => canEdit && mayBeginIn(group, section, { statuses, phases, people, isPart }) }),
-    [groups, group, folded, folds.opened, canEdit, statuses, phases, people, isPart],
-  )
+  const lines = useMemo(() => {
+    const finished = finishedNow(folds, groups, isFiltered)
+    return linesOf(groups, { isGrouped: group !== null, folded: new Set([...folded, ...finished.folded]), isFinishedOpen: finished.isOpen, canAdd: (section) => canEdit && mayBeginIn(group, section, { statuses, phases, people, isPart }) })
+  }, [groups, group, folded, folds, isFiltered, canEdit, statuses, phases, people, isPart])
 
   // --- To another group ------------------------------------------------------------------------------------------------------------------
 
