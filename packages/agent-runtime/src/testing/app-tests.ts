@@ -1,0 +1,380 @@
+/**
+ * The common list of tests for the systems of the catalogue (CNX-3): what every ready connection has to do with a good answer, an empty one, a
+ * hundred pages, each refusal, a lost answer, a slow one and a large one. It plays the system from the examples of its description, and is
+ * strict: a request that is not exactly the one of the example is answered with 400 and its difference. So a system that is only a
+ * description is tested here without a line of its own. (docs/agents/ready-connections.md)
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import http, { type IncomingMessage, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { listIn, nextPage, valueAt } from '@nexgile/agent-connectors/calls'
+import type { AppFunctions } from '@nexgile/agent-connectors/run'
+import { type ActionDescription, type ActionExample, type AppDescription, type Examples, isList, type Place, rightsOf, type SentExample } from '@nexgile/agent-connectors/schema'
+import { bodyRead, difference, withAt, withRun } from '@nexgile/agent-connectors/testing'
+import { type AppConnector, createAppConnector } from '../connectors/app/index.ts'
+import { uuidOf } from '../connectors/app/values.ts'
+import type { Json, JsonObject, ToolCall, ToolOutcome } from '../contracts/index.ts'
+
+const SECRET = 'made-up-key-0123456789'
+const KEY = 'run-1/make-1'
+const RUN = { key: KEY, uuid: uuidOf(KEY), attempt: 'attempt-1', version: '"v-1"', since: '2027-03-30T10:00:00Z', until: '2027-03-30T11:00:00Z' }
+const SHORT_MS = 300
+const LIMIT = 1_000
+
+interface Seen {
+  method: string
+  /** Behind the address of the system. */
+  path: string
+  query: Array<[string, string]>
+  headers: Record<string, string>
+  body: string | null
+}
+interface Reply {
+  status?: number
+  headers?: Record<string, string>
+  /** A text goes as it is, everything else as JSON. Undefined: nothing. */
+  body?: unknown
+  /** The line breaks before the answer. */
+  lost?: true
+  /** It never comes. */
+  silent?: true
+}
+type Play = (seen: Seen, count: number) => Reply
+
+/** One server for a whole file of tests. Every scene has an address of its own in it. */
+class Stage {
+  private readonly scenes = new Map<string, { base: string; play: Play; seen: Seen[] }>()
+  private readonly server = http.createServer((request, response) => void this.answer(request, response))
+  private count = 0
+
+  async open(): Promise<void> {
+    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve))
+  }
+  async close(): Promise<void> {
+    this.server.closeAllConnections()
+    await new Promise((resolve) => this.server.close(resolve))
+  }
+
+  scene(play: Play): { url: string; seen: Seen[] } {
+    const name = `scene-${++this.count}`
+    const url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}/${name}`
+    const seen: Seen[] = []
+    this.scenes.set(name, { base: url, play, seen })
+    return { url, seen }
+  }
+
+  private async answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const url = new URL(request.url!, 'http://made-up.test')
+    const [, name = '', ...path] = url.pathname.split('/')
+    const parts: Buffer[] = []
+    for await (const part of request) parts.push(part as Buffer)
+    const scene = this.scenes.get(name)
+    if (!scene) return void response.writeHead(404).end()
+    const body = Buffer.concat(parts).toString('utf8')
+    const seen: Seen = { method: request.method!, path: `/${path.join('/')}`, query: [...url.searchParams], headers: request.headers as Record<string, string>, body: body === '' ? null : body }
+    scene.seen.push(seen)
+    const { status = 200, headers = {}, body: given, lost, silent } = scene.play(seen, scene.seen.length)
+    if (silent) return
+    if (lost) return void request.socket.destroy()
+    const text = given === undefined ? '' : typeof given === 'string' ? given : JSON.stringify(given)
+    response.writeHead(status, { ...(text !== '' && { 'content-type': 'application/json' }), ...headers }).end(text)
+  }
+}
+
+/** Whether this request is the one of the example. Otherwise the system says no, and says why. */
+const strict = (app: AppDescription, addresses: Readonly<Record<string, string>>, at: string | undefined, seen: Seen, example: SentExample): string | null => {
+  const base = addresses[at ?? 'api']!
+  if (!seen.path.startsWith(`${base}/`)) return `The request goes to ${seen.path}, and "${at ?? 'api'}" of ${app.name} is ${base}.`
+  return difference({ ...seen, path: seen.path.slice(base.length) }, example)
+}
+
+/** Everything that every ready connection has to do. */
+export function appTests(app: AppDescription, examples: Examples, functions?: AppFunctions): void {
+  const stage = new Stage()
+  const fields = examples.settings ?? {}
+  const client = { client_id: 'made-up-client' }
+  const way: 'key' | { [kind: string]: { client_id: string } } = app.sign_in.key ? 'key' : app.sign_in.program ? { program: client } : { person: client }
+  const forPerson = way !== 'key' && 'person' in way ? 'person-1' : null
+  /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
+  const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}`]))
+
+  function connected(play: Play): { connector: AppConnector; seen: Seen[]; url: string } {
+    const { url, seen } = stage.scene((one, count) => (one.path.endsWith('/made-up-token') || (way !== 'key' && 'program' in way && one.body?.includes('grant_type=client_credentials')) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)))
+    const settings: JsonObject = { app: app.id, sign_in: way, ...(Object.keys(fields).length > 0 && { fields }), only: onlyOf(app, examples), made_up: url }
+    return { connector: createAppConnector({ apps: { [app.id]: app }, functions, connectionOf: async () => ({ settings, secret: SECRET, scope: null }) }), seen, url }
+  }
+
+  const callOf = (id: string, { version }: ActionDescription, input: JsonObject, more: Partial<ToolCall> = {}): ToolCall => ({
+    areaId: 'office', connection: 'mine', operation: { app: app.id, action: id, version, ...(isList(app.actions[id]!) && { limit: LIMIT }), ...(app.actions[id]!.changes && { key_sent_as: 'connection' }) }, input, outputSchema: null, forPerson,
+    attemptId: app.actions[id]!.changes ? RUN.attempt : null, key: app.actions[id]!.repeat === 'key' ? KEY : null, expectVersion: app.actions[id]!.changes ? RUN.version : null, timeoutMs: 20_000, ...more,
+  })
+  const askOf = async (connector: AppConnector, id: string, call: ToolCall): Promise<ToolOutcome> => {
+    const outcome = await (app.actions[id]!.changes ? connector.write(call) : connector.read(call))
+    // whatever it is, nobody gets to read the secret in it
+    expect(JSON.stringify(outcome)).not.toContain(SECRET)
+    return outcome
+  }
+
+  /** The example with the number of entries that this limit asks for. */
+  const exampleOf = (action: ActionDescription, raw: ActionExample): ActionExample => {
+    const example = withRun(raw, RUN)
+    const size = action.answer?.size
+    if (!size) return example
+    const entries = Math.min(size.most, LIMIT + 1)
+    const { request } = example
+    return { ...example, request: size.in === 'body' ? { ...request, body: { ...(request.body as JsonObject), [size.as]: entries } } : { ...request, query: { ...request.query, [size.as]: String(entries) } } }
+  }
+  /** Plays the example, request by request. */
+  const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
+    const { request, status, answer } = count === 1 ? example : (example.then?.[count - 2] ?? { request: null, status: undefined, answer: undefined })
+    if (request === null) return { status: 400, body: { message: `There is no request ${count} in the example.` } }
+    const wrong = action.request ? strict(app, addresses, action.request.at, seen, request) : Object.keys(addresses).some((at) => strict(app, addresses, at, seen, request) === null) ? null : strict(app, addresses, 'api', seen, request)
+    return wrong === null ? { status, body: answer } : { status: 400, body: { message: wrong } }
+  }
+
+  beforeAll(() => stage.open())
+  afterAll(() => stage.close())
+
+  test.concurrent('the account of the connection is read, and nothing is changed', async () => {
+    const { connector, seen } = connected((one) => {
+      const wrong = strict(app, addresses, app.account.request.at, one, withRun(examples.account.request, RUN))
+      return wrong === null ? { body: examples.account.answer } : { status: 400, body: { message: wrong } }
+    })
+    expect(await connector.account('office', 'mine', forPerson)).toMatchObject({ ok: true, name: examples.account.name, id: examples.account.id })
+    expect(seen.filter(({ method }) => method !== 'GET').length).toBe(seen.filter(({ body }) => body?.includes('client_credentials')).length + (app.account.request.method === 'GET' ? 0 : 1))
+    const { connector: closed } = connected(() => ({ status: 401 }))
+    expect(await closed.account('office', 'mine', forPerson)).toMatchObject({ ok: false, code: 'sign_in_needed' })
+    for (const body of [undefined, {}, [], null, '<html>']) expect(await connected(() => ({ body })).connector.account('office', 'mine', forPerson)).toMatchObject({ ok: false })
+  })
+
+  describe.each(Object.entries(app.actions))('%s', (id, action) => {
+    const example = exampleOf(action, examples.actions[id]!.find((one) => !isList(action) || (one.output as Json[]).length > 0) ?? examples.actions[id]![0]!)
+    const input = example.input as JsonObject
+    const isSentAgain = !action.changes || action.repeat === 'key'
+    const call = (more: Partial<ToolCall> = {}) => callOf(id, action, input, more)
+    const requests = (seen: Seen[]) => seen.filter(({ body }) => !body?.includes('grant_type=client_credentials'))
+
+    test.concurrent('a good answer gives what the examples say, for exactly their requests', async () => {
+      for (const raw of examples.actions[id]!) {
+        const one = exampleOf(action, raw)
+        const { connector, seen } = connected(playing(action, one))
+        const outcome = await askOf(connector, id, callOf(id, action, one.input as JsonObject))
+        expect(outcome).toMatchObject({ kind: 'done', more: false })
+        expect(outcome.kind === 'done' && outcome.output).toEqual(one.output)
+        expect(requests(seen).length).toBe(1 + (one.then?.length ?? 0))
+        expect(requests(seen).every(({ headers }) => JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic '))).toBeTrue()
+      }
+    })
+
+    test.concurrent('an empty answer is an empty list, or none at all', async () => {
+      const { answer = {} } = action
+      if (isList(action)) {
+        const { connector } = connected(() => ({ body: withAt(withoutNext(example.answer, action), answer.list, []) }))
+        expect(await askOf(connector, id, call())).toMatchObject({ kind: 'done', output: [], more: false })
+      }
+      const nothing = await askOf(connected(() => ({ status: 204 })).connector, id, call())
+      const mayBeEmpty = !isList(action) && (action.output.type !== 'object' || (action.output.required ?? []).length === 0) && answer.says_no?.yes === undefined
+      // of a change that was taken without a word nobody knows its number, and the check of the package looks for it
+      if (action.changes) expect(nothing.kind).toMatch(answer.says_no?.yes === undefined && action.code === undefined ? /^done$/ : /^(done|not_known)$/)
+      else expect(nothing.kind).toBe(mayBeEmpty ? 'done' : 'refused')
+    })
+
+    if (isList(action)) {
+      test.concurrent('a hundred pages come in their order, and no more is asked than is wanted', async () => {
+        const { answer = {} } = action
+        const [entry] = listIn(example.answer, answer) ?? []
+        if (entry === undefined) throw new Error(`"${id}" needs an example with an entry.`)
+        const { next, size } = answer
+        const full = next !== undefined && ('page' in next || 'skip' in next)
+        const each = full ? Math.min(size?.most ?? 1, LIMIT + 1) : 1
+        const pages = next === undefined ? 1 : 100
+        const { connector, seen, url } = connected((one, count) => {
+          const list = Array.from({ length: full && count === pages ? Math.max(0, each - 1) : each }, () => entry)
+          const isLast = count >= pages
+          const link = `${url}${addresses[action.request?.at ?? 'api']!}${action.request!.path.replace(/\{(\w+)\}/g, (_, field: string) => encodeURIComponent(String(input[field])))}?page=${count + 1}`
+          let body = withAt(example.answer, answer.list, list)
+          if (next && 'cursor' in next) body = withAt(body, next.cursor, isLast ? null : `page-${count + 1}`)
+          if (next && 'link' in next) body = withAt(body, next.link, isLast ? null : link)
+          return { body, ...(next && 'link_header' in next && !isLast && { headers: { link: `<${url}/first>; rel="first", <${link}>; rel="next"` } }) }
+        })
+        const outcome = await askOf(connector, id, call())
+        const there = each * (pages - 1) + (full ? Math.max(0, each - 1) : each)
+        expect(outcome).toMatchObject({ kind: 'done', more: there > LIMIT })
+        expect((outcome as { output: Json[] }).output.length).toBe(Math.min(there, LIMIT))
+        const sent = requests(seen)
+        if (there <= LIMIT) expect(sent.length).toBe(pages)
+        for (const [index, one] of sent.entries()) {
+          if (index === 0 || next === undefined) continue
+          const wanted = nextPage(next, { answer: 'cursor' in next ? withAt({}, next.cursor, `page-${index + 1}`) : {}, link: null, page: index, count: each, had: each * index, size: each })
+          if ('link' in next || 'link_header' in next) expect(Object.fromEntries(one.query)).toEqual({ page: String(index + 1) })
+          else if (next.in === 'body') expect(bodyRead(one.body, one.headers['content-type'] ?? '')).toMatchObject((wanted as { body: JsonObject }).body)
+          else expect(Object.fromEntries(one.query)).toMatchObject(Object.fromEntries(Object.entries((wanted as { query: JsonObject }).query).map(([name, value]) => [name, String(value)])))
+        }
+        // a small limit asks for one entry more than it needs, and gives no more than it says
+        const few = await askOf(connector, id, call({ operation: { ...call().operation, limit: 1 } }))
+        expect((few as { output: Json[] }).output.length).toBe(1)
+      }, 30_000)
+
+      test.concurrent('a list whose next page is the same again ends, and an address of somebody else is never called', async () => {
+        const { answer = {} } = action
+        const { next } = answer
+        if (next === undefined || 'page' in next || 'skip' in next) return
+        const place = 'cursor' in next ? next.cursor : 'link' in next ? next.link : null
+        const at = (value: string): Play => () => ({ body: place === null ? example.answer : withAt(example.answer, place, value), ...(place === null && { headers: { link: `<${value}>; rel="next"` } }) })
+        const isLink = !('cursor' in next)
+        const circle = connected(at(isLink ? action.request!.path : 'same'))
+        expect(await askOf(circle.connector, id, call())).toMatchObject({ kind: 'refused', code: 'bad_answer' })
+        if (!isLink) return
+        const away = connected(at('https://evil.example.test/next'))
+        expect(await askOf(away.connector, id, call())).toMatchObject({ kind: 'refused', code: 'redirected' })
+        expect(requests(away.seen).length).toBe(1)
+      })
+    }
+
+    test.concurrent('each refusal says what it is, and a right that is missing has its name and where to get it', async () => {
+      const refusals = { 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 409: 'server_refused', 412: 'version_changed', 422: 'server_refused' }
+      for (const [status, code] of Object.entries(refusals)) {
+        const { connector, seen } = connected(() => ({ status: Number(status), body: { message: `No. ${SECRET}` } }))
+        const outcome = await askOf(connector, id, call())
+        expect(outcome).toMatchObject({ kind: 'refused', code })
+        if (status === '403') {
+          const { message } = outcome as { message: string }
+          expect(message).toContain(app.rights_page)
+          for (const right of rightsOf(action)) expect(message).toContain(app.rights[right]!.title.en)
+        }
+        // one that signs in as a program asks once for another token
+        expect(requests(seen).length).toBe(status === '401' && way !== 'key' && 'program' in way ? 2 : 1)
+      }
+    })
+
+    test.concurrent('too many calls, a failure of the server, a broken line: a read is asked again, and a change only when the system knows its key', async () => {
+      const good = playing(action, example)
+      const busy = connected((seen, count) => (count <= 2 ? { status: 429, headers: { 'retry-after': '0' } } : good(seen, count - 2)))
+      const outcome = await askOf(busy.connector, id, call())
+      if (isSentAgain) expect(outcome).toMatchObject({ kind: 'done', output: example.output })
+      else expect([outcome.kind, 'code' in outcome && outcome.code, requests(busy.seen).length]).toEqual(['refused', 'too_many_calls', 1])
+      for (const broken of [{ status: 500 }, { status: 503 }, { lost: true }] as Reply[]) {
+        const { connector, seen } = connected((one, count) => (count <= 2 ? broken : good(one, count - 2)))
+        const again = await askOf(connector, id, call())
+        if (action.changes) expect([again.kind, requests(seen).length]).toEqual(['not_known', 1])
+        else expect(again).toMatchObject({ kind: 'done', output: example.output })
+      }
+      const dead = connected(() => ({ status: 500 }))
+      expect((await askOf(dead.connector, id, call())).kind).toBe('not_known')
+      expect(requests(dead.seen).length).toBe(action.changes ? 1 : 3)
+    }, 30_000)
+
+    test.concurrent('an answer that never comes ends in time, and one that is too large is not read', async () => {
+      const began = performance.now()
+      expect(await askOf(connected(() => ({ silent: true })).connector, id, call({ timeoutMs: SHORT_MS }))).toMatchObject({ kind: 'not_known', code: 'timeout' })
+      expect(performance.now() - began).toBeLessThan(SHORT_MS + 5_000)
+      const large = await askOf(connected(() => ({ body: { much: 'x'.repeat(10_500_000) } })).connector, id, call())
+      expect(large.kind).toBe(action.changes ? 'not_known' : 'refused')
+    }, 30_000)
+
+    test.concurrent('an answer of another form is never taken for a good one', async () => {
+      for (const body of ['<html>Sign in</html>', '{"half":', '[]', 'null', '"text"', '7', '{}', JSON.stringify({ [String((action.answer?.list as string | undefined) ?? 'x')]: 'no list' })]) {
+        const outcome = await askOf(connected(() => ({ body })).connector, id, call())
+        if (outcome.kind !== 'done') continue
+        // it can only be done when nothing has to be in the answer
+        if (isList(action)) expect(outcome.output).toEqual([])
+        else expect(action.output.type === 'object' ? (action.output.required ?? []).filter((name) => !Object.hasOwn((outcome.output ?? {}) as object, name) && outcome.output !== null) : []).toEqual([])
+      }
+    })
+
+    const { says_no: no } = action.answer ?? {}
+    if (no) {
+      test.concurrent('a refusal behind a good status is a refusal', async () => {
+        const refusal = (code: Json, status: number): Json => {
+          const inside = [[no.code, code], [no.status, status], [no.words, `Not possible. ${SECRET}`]].reduce<Json>((value, [place, put]) => (place === undefined ? value : withAt(value, place as Place, put as Json)), {})
+          return withAt(example.answer, no.at, no.code === undefined && no.status === undefined && no.words === undefined ? code : inside, RUN)
+        }
+        const answered = await askOf(connected(() => ({ body: refusal('no_such_thing', 400) })).connector, id, call())
+        expect(answered.kind).toBe('refused')
+        if (no.words) expect((answered as { message: string }).message).toContain('Not possible.')
+        if (no.status) {
+          expect(await askOf(connected(() => ({ body: refusal('x', 403) })).connector, id, call())).toMatchObject({ kind: 'refused', code: 'not_allowed' })
+          expect((await askOf(connected(() => ({ body: refusal('x', 500) })).connector, id, call({ timeoutMs: 5_000 }))).kind).toBe('not_known')
+        }
+        for (const [code, meaning] of Object.entries(no.codes ?? {})) {
+          expect(await askOf(connected(() => ({ body: refusal(code, 400) })).connector, id, call({ timeoutMs: 5_000 }))).toMatchObject({ kind: 'refused', code: meaning === 'version_changed' ? 'version_changed' : meaning })
+        }
+        if (no.yes !== undefined) {
+          const unsaid = await askOf(connected(() => ({ body: withAt(example.answer, no.at, null, RUN) })).connector, id, call())
+          expect(unsaid.kind).toBe(action.changes ? 'not_known' : 'refused')
+        }
+      }, 30_000)
+    }
+
+    test.concurrent('what the input has to have is asked for before anything leaves', async () => {
+      const { connector, seen } = connected(playing(action, example))
+      for (const name of action.input.required ?? []) {
+        const { [name]: _, ...rest } = input
+        expect(await askOf(connector, id, call({ input: rest }))).toMatchObject({ kind: action.changes ? 'not_sent' : 'refused', code: 'bad_input' })
+      }
+      expect(requests(seen).length).toBe(0)
+    })
+
+    if (action.changes) {
+      test.concurrent('the same key makes the same request, and another key another one', async () => {
+        const { connector, seen } = connected(playing(action, example))
+        for (const key of [KEY, KEY, 'run-2/make-1']) await askOf(connector, id, call({ key, attemptId: key === KEY ? 'attempt-1' : 'attempt-2' }))
+        const [first, second, third] = requests(seen).filter((_, index) => index % (1 + (example.then?.length ?? 0)) === 0).map(({ method, path, query, body, headers }) => JSON.stringify([method, path, query, body, Object.entries(headers).filter(([name]) => !['host', 'connection', 'content-length'].includes(name))]))
+        expect(second).toBe(first)
+        if (action.repeat === 'never') expect(third).toBe(first)
+        else expect(third).not.toBe(first)
+      })
+
+      test.concurrent('what was done is found again by our mark, when the system keeps one', async () => {
+        const { look } = action
+        if (!look) {
+          expect(await connected(() => ({ status: 500 })).connector.findWrite!(call())).toBeNull()
+          return
+        }
+        const shown = example.look
+        if (!shown) throw new Error(`"${id}" needs an example of "look".`)
+        const play = (answer: Json): Play => (seen) => {
+          const wrong = strict(app, addresses, look.request.at, seen, shown.request)
+          return wrong === null ? { body: answer } : { status: 400, body: { message: wrong } }
+        }
+        expect(await connected(play(shown.answer)).connector.findWrite!(call())).toMatchObject({ kind: 'found', times: 1, output: shown.output })
+        if (look.answer.list !== undefined) {
+          const [entry] = listIn(shown.answer, look.answer)!
+          expect(await connected(play(withAt(shown.answer, look.answer.list, []))).connector.findWrite!(call())).toEqual({ kind: 'not_found' })
+          expect(await connected(play(withAt(shown.answer, look.answer.list, [entry!, entry!]))).connector.findWrite!(call())).toMatchObject({ kind: 'found', times: 2 })
+        } else expect(await connected(() => ({ status: 404 })).connector.findWrite!(call())).toEqual({ kind: 'not_found' })
+        expect((await connected(() => ({ status: 500 })).connector.findWrite!(call()))?.kind).toBe('not_known')
+      })
+    }
+
+    if (example.then) {
+      test.concurrent('when a later part goes wrong, nobody says that nothing happened', async () => {
+        const good = playing(action, example)
+        for (let at = 2; at <= 1 + example.then!.length; at++) {
+          const { connector } = connected((seen, count) => (count === at ? { status: 403 } : good(seen, count)))
+          expect((await askOf(connector, id, call())).kind).toBe(action.changes ? 'not_known' : 'refused')
+        }
+      })
+    }
+  })
+
+  /** Without the place that leads to another page. */
+  function withoutNext(answer: Json | undefined, { answer: how = {} }: ActionDescription): Json | undefined {
+    const { next } = how
+    const place = next === undefined ? undefined : 'cursor' in next ? next.cursor : 'link' in next ? next.link : undefined
+    return place === undefined || valueAt(answer, place) === undefined ? answer : withAt(answer, place, null)
+  }
+}
+
+/** For fields that need a list in the settings: what the examples have in them. */
+function onlyOf(app: AppDescription, examples: Examples): JsonObject {
+  return Object.fromEntries(Object.entries(app.actions).flatMap(([id, { bounds = {} }]): Array<[string, Json]> => {
+    const needed = Object.entries(bounds).filter(([, { needed }]) => needed === true)
+    if (needed.length === 0) return []
+    return [[id, Object.fromEntries(needed.map(([field, { of }]): [string, Json] => {
+      const texts = examples.actions[id]!.flatMap(({ input }) => textsIn((input as JsonObject)[field]))
+      return [field, [...new Set(of === 'values' ? texts : texts.filter((text) => text.includes('@')).map((text) => text.split('@').at(-1)!))]]
+    }))]]
+  }))
+}
+const textsIn = (value: Json | undefined): string[] => (value === undefined || value === null ? [] : Array.isArray(value) ? value.flatMap(textsIn) : typeof value === 'object' ? Object.values(value).flatMap(textsIn) : [String(value)])

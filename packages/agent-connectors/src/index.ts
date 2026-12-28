@@ -4,5 +4,8 @@
  */
 export * from './calls/index.ts'
 export * from './catalogue/index.ts'
+export * from './rights/index.ts'
+export * from './run/index.ts'
 export * from './schema/index.ts'
 export * from './search/index.ts'
+export * from './settings/index.ts'

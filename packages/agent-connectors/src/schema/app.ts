@@ -100,6 +100,7 @@ const AnswerSchema = z.strictObject({
   next: NextSchema.optional(),
   size: SizeSchema.optional(),
   says_no: SaysNoSchema.optional(),
+  version: PlaceSchema.describe('Where the version of the record stands. Without it, in the header "ETag".').optional(),
 })
 export type AppAnswer = z.infer<typeof AnswerSchema>
 

@@ -62,3 +62,11 @@ export function valuesFor({ values = {} }: Pick<AppCall, 'values'>, fields: read
   const byName = fields.filter((name) => Object.hasOwn(input.properties, name) && !Object.hasOwn(values, name))
   return { ...Object.fromEntries(byName.map((name) => [name, `\${input.${name}}`])), ...values }
 }
+
+/** The schema with only those fields that the other one has too, however deep. */
+export function sharedFields(schema: DataSchema, other: DataSchema): DataSchema {
+  if (schema.type === 'array' && other.type === 'array') return { ...schema, items: sharedFields(schema.items, other.items) }
+  if (schema.type !== 'object' || other.type !== 'object') return schema
+  const both = Object.entries(schema.properties).filter(([name]) => Object.hasOwn(other.properties, name))
+  return { ...schema, properties: Object.fromEntries(both.map(([name, one]) => [name, sharedFields(one, other.properties[name]!)])), ...(schema.required && { required: schema.required.filter((name) => Object.hasOwn(other.properties, name)) }) }
+}

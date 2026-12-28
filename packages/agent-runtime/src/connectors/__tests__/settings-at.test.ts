@@ -1,6 +1,6 @@
 /** The settings of a connection for another copy of its system (STU-10): only what is a part of the system goes along. */
 import { expect, test } from 'bun:test'
-import { settingsAt } from '../settings.ts'
+import { settingsAt } from '../sign-in.ts'
 
 const THERE = 'http://127.0.0.1:4151/_worlds/w1/ledgerly'
 
