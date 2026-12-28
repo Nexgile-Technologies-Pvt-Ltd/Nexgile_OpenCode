@@ -87,7 +87,7 @@ test('LRN-4: only an Owner or an Admin switches it on; where nobody shared a cha
   // an Editor reads what it does and that no private chat is read, and who may add it
   await openShown(eddie.page, team, pageOf(team, 'IMP'), entryCard(eddie.page))
   await expect(entryCard(eddie.page)).toContainText('It never reads a private chat')
-  await expect(entryCard(eddie.page).locator('[data-recommended-admins-only]')).toBeVisible()
+  await expect(entryCard(eddie.page).locator('[data-recommended-admins-only]')).toHaveText(en('specs.automations.errors.adminsOnlyLearning'))
   await expect(entryCard(eddie.page).locator('[data-recommended-add]')).toHaveCount(0)
 
   // the Owner adds it, and nothing runs before it is switched on

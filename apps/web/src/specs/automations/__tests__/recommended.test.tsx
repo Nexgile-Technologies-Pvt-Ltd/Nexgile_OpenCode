@@ -210,6 +210,9 @@ describe('a Recommended entry in words', () => {
     expect(shown(true, true)).not.toContain('data-recommended-admins-only')
     expect(shown(true, false)).not.toContain('data-recommended-add=""')
     expect(shown(true, false)).toContain(en('specs.automations.recommended.adminsOnly'))
+    // LRN-4: this one opens no pull request, it reads what everybody said
+    expect(shown(true, false, { id: 'improve-skills' })).toContain(en('specs.automations.errors.adminsOnlyLearning'))
+    expect(shown(true, false, { id: 'improve-skills' })).not.toContain(en('specs.automations.recommended.adminsOnly'))
     expect(shown(false, false)).not.toContain('data-recommended-admins-only')
     expect(shown(true, false, { added: [{ automationId: A1, name: 'Build it', version: 1, updateAvailable: false }] })).not.toContain('data-recommended-admins-only')
     expect(shown(true, false, { adminsOnly: false })).toContain('data-recommended-add=""')
