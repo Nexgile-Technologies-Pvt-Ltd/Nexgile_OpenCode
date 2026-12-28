@@ -155,7 +155,9 @@ import {
 import { placeRunContracts } from './contract-files'
 import { RunStepsKeeper } from './run-steps'
 import { placedRunFiles, placeRunFiles } from './run-files'
+import { runStepOf, type ThreadRunSteps } from '@nexgile/shared/threads/run-steps'
 import { runStepsSection } from '@nexgile/shared/threads/run-steps-prompt'
+import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import { countAddressed, fileStamps, folderChanges, folderGitState, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -170,6 +172,7 @@ import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './work
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadReviewGit } from './review'
 import { ThreadApps } from './apps'
+import { TryOuts, type TryOutBrowser } from './try-out'
 import {
   nextRecordings,
   pageFiles,
@@ -189,7 +192,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'tryOutInChild'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -286,6 +289,8 @@ export interface ThreadRunnerHost {
   retries?: boolean
   /** THR-14: runs threads' apps (default: none, so Run and `run_app` refuse). */
   apps?: ThreadApps
+  /** CWK-4: the browser in which the changes of cloud runs are tried out (absent or null: none are). */
+  browser?(): TryOutBrowser | null
 }
 
 /**
@@ -363,7 +368,7 @@ const ACTIVITY_CHECK_MS = 150
 /** How often a thread that waits for its sub-tasks is looked at: they spend from its budget too. */
 const SUBTASK_CHECK_MS = 5000
 /** Whether a tool's call starts sub-tasks and waits for them. */
-const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_task|new_parallel_tasks|message_task)$/.test(tool ?? '')
+const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_task|new_parallel_tasks|message_task|try_it_out)$/.test(tool ?? '')
 /** A working thread's cost is told to who follows it when it moved by a cent, the smallest step the pages show. */
 const SPEND_SAID_USD = 0.01
 /** RUN-19: how long a report waits for the merge request that the app opens for its thread, before it is passed on without one. */
@@ -539,6 +544,8 @@ export class ThreadRunner {
   readonly review: ThreadReviewGit
   /** CWK-2: the steps of the threads of cloud runs. */
   readonly runSteps: RunStepsKeeper
+  /** CWK-4: tries the changes of cloud runs out in the running application. */
+  readonly tryOuts: TryOuts
   /** Where a thread with steps is, by its id (`runSteps` knows threads only). */
   private readonly withSteps = new Map<string, { workspaceId: string; projectId: string }>()
   private readonly github: ThreadGitHost
@@ -575,19 +582,64 @@ export class ThreadRunner {
     this.apps = host.apps ?? new ThreadApps({ host: () => null })
     this.runSteps = new RunStepsKeeper({
       thread: id => this.threadWithSteps(id)?.thread,
-      change: (id, change) => {
-        const at = this.threadWithSteps(id)
-        if (!at) return
-        let changed = false
-        this.patch(at.project, id, th => { changed = !!th.runSteps && change(th.runSteps) })
-        if (changed) this.host.changed(at.workspaceId, at.project.config.id)
-      },
+      change: (id, change) => this.changeRunSteps(id, change),
       subtasks: sessionId => host.sessions.subtasksOf?.(sessionId) ?? [],
       checkout: thread => thread.worktree && thread.base && !thread.worktreeRemovedAt ? { folder: thread.worktree, base: thread.base } : undefined,
       stateTree: (folder, key) => this.review.stateTree(folder, key),
       now: () => new Date(host.now?.() ?? Date.now()),
       log: host.log,
     })
+    this.tryOuts = new TryOuts(this.tryOutsHost())
+  }
+
+  private tryOutsHost(): ConstructorParameters<typeof TryOuts>[0] {
+    const { host } = this
+    const at = (threadId: string) => {
+      const found = this.threadWithSteps(threadId)
+      if (!found) throw new Error('The thread is not there any more.')
+      return found
+    }
+    const tester = host.sessions.tryOutInChild
+    return {
+      thread: id => this.threadWithSteps(id)?.thread,
+      change: (id, change) => this.changeRunSteps(id, change),
+      place: thread => thread.worktree && thread.base && !thread.worktreeRemovedAt ? { folder: thread.worktree, workDir: thread.workDir ?? thread.worktree, base: thread.base } : undefined,
+      environment: async id => {
+        const { workspaceId, project } = at(id)
+        return {
+          runCommand: project.config.environment?.runCommand ?? null,
+          basePort: project.config.environment?.basePort ?? null,
+          env: (await host.setupEnv?.(workspaceId, project).catch(() => ({}))) ?? {},
+          threads: readThreadsIndex(project.workspaceRootPath, project.config.slug).threads,
+        }
+      },
+      clear: async thread => {
+        if ((await this.apps.status(thread.id))?.by === 'thread') await this.apps.stop(thread.id)
+        if (thread.sessionId) await host.stopDevServers?.(thread.sessionId)
+      },
+      setup: (command, cwd, env, timeoutMs) => this.worktrees.runSetup(command, cwd, env, timeoutMs),
+      apps: this.apps,
+      steps: this.runSteps,
+      browser: () => host.browser?.(),
+      ...(tester ? { tester: (parentId, input) => tester.call(host.sessions, parentId, input) } : {}),
+      listen: (sessionId, listener) => host.sessions.onSessionActivity(sessionId, listener),
+      recordings: id => {
+        const { project } = at(id)
+        return join(getProjectThreadsPath(project.workspaceRootPath, project.config.slug), 'try-outs', id)
+      },
+      stateTree: (folder, key) => this.review.stateTree(folder, key),
+      now: () => new Date(host.now?.() ?? Date.now()),
+      log: host.log,
+    }
+  }
+
+  /** Changes the steps in a thread's record; who follows the thread is told when `change` says that it did. */
+  private changeRunSteps(id: string, change: (record: ThreadRunSteps) => boolean): void {
+    const at = this.threadWithSteps(id)
+    if (!at) return
+    let changed = false
+    this.patch(at.project, id, th => { changed = !!th.runSteps && change(th.runSteps) })
+    if (changed) this.host.changed(at.workspaceId, at.project.config.id)
   }
 
   /** The thread of `id` and its project, when it was seen to have steps and is still there. */
@@ -687,6 +739,7 @@ export class ThreadRunner {
     if (live?.checking) {
       // Its finish is being checked: it stops once the check returns.
       live.stopping = true
+      this.tryOuts.cancel(threadId)
       return
     }
     if (live && thread.running) {
@@ -1173,6 +1226,11 @@ export class ThreadRunner {
     return { found, unknown }
   }
 
+  /** CWK-4: whether the thread's change is tried out in the running application before its run ends. */
+  private triesOut(thread: ThreadRecord): boolean {
+    return !!thread.runSteps && !!runStepOf(thread.runSteps, 'try') && this.tryOuts.available()
+  }
+
   /** A thread's session tools: its report (THR-04) and its messages (THR-10). */
   private setCallbacks(sessionId: string, live: ThreadSession, thread: ThreadRecord): void {
     setThreadReportCallbacks(sessionId, {
@@ -1199,6 +1257,7 @@ export class ThreadRunner {
       journeysRan: (run) => this.noteRecordings(sessionId, run),
       shownRecordings: () => this.shownRecordings(sessionId),
       ...(thread.runSteps ? { step: input => this.runSteps.report(live.threadId, input) } : {}),
+      ...(this.triesOut(thread) ? { tryOut: input => this.tryOuts.fromAgent(live.threadId, input) } : {}),
     })
     try {
       const project = this.resolve(live.workspaceId, live.projectId)
@@ -2159,7 +2218,7 @@ export class ThreadRunner {
       ...(started.startedFrom?.length ? { startedFrom: started.startedFrom } : {}),
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
       ...(taskFile ? { taskFile } : {}),
-    }), ...(started.runSteps ? [runStepsSection({ opensPullRequest: !!own && !thread.noPullRequest, files: thread.worktree ?? started.worktree ? placedRunFiles((started.worktree ?? thread.worktree)!) : [] })] : []), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
+    }), ...(started.runSteps ? [runStepsSection({ opensPullRequest: !!own && !thread.noPullRequest, triesOut: this.triesOut(started), files: thread.worktree ?? started.worktree ? placedRunFiles((started.worktree ?? thread.worktree)!) : [] })] : []), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
     const message = thread.task.length < THREAD_TASK_FILE_MIN ? firstMessage() : this.keptAsFile(sessionFolderOf(root, sessionId), firstMessage)
     await this.markTurnStart(workspaceId, project, thread.id)
     // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work.
@@ -3489,6 +3548,8 @@ export class ThreadRunner {
       return
     }
     if (live.checking) return
+    // CWK-4: nobody waits any more for what this turn wanted tried out
+    this.tryOuts.cancel(thread.id)
     // THR-10: a thread with a budget: what it spent; at its budget (stopped there mid-turn too) without a report of its
     // own, it waits on the person's Approve or Deny instead of reporting. With a report it is done: nothing is asked.
     const spent = this.noteSpend(project, thread)
@@ -3609,7 +3670,7 @@ export class ThreadRunner {
     stopReason: ThreadStopReason,
   ): void {
     // THR-06: a finish is checked first (Verify threads, Second opinion) when the project asks.
-    if (report.outcome === 'finished' && this.checksDue(project, thread)) {
+    if (report.outcome === 'finished' && (this.checksDue(project, thread) || this.triesOut(thread))) {
       live.checking = true
       this.patch(project, thread.id, th => { th.checking = true })
       this.host.changed(live.workspaceId, project.config.id)
@@ -4240,6 +4301,13 @@ export class ThreadRunner {
       }
     }
     if (stoppedNow()) return undefined
+    // CWK-4: last of all, so that what the checks sent back is in what is tried
+    const notHeld = await this.tryOuts.atFinish(thread.id)
+    if (stoppedNow()) return undefined
+    if (notHeld) {
+      record(th => { th.lastActivityAt = new Date().toISOString() })
+      return notHeld
+    }
     // #345: Blocked when its last round of Verify still found it short of its lines.
     this.finish(live.workspaceId, project, thread.id, this.notVerified(project, thread.id, report))
     return undefined

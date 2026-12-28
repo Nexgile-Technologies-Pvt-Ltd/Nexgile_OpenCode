@@ -12,71 +12,20 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
-import type { DevServerHost, DevServerInfo } from '@nexgile/shared/dev-servers'
 import { createProject, listProjectLibrary, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { getSessionPath } from '@nexgile/shared/sessions'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import { portAnswers, ThreadApps } from './apps'
+import { httpStatusOver, portAnswers, ThreadApps } from './apps'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
-
-/** The desktop app's dev-server host, as plain child processes. */
-class ProcessHost implements DevServerHost {
-  private next = 0
-  readonly servers = new Map<string, { info: DevServerInfo; child: ChildProcess; output: string; owner: string }>()
-
-  async start(owner: string, request: { command: string; cwd?: string; env?: Record<string, string> }) {
-    const id = `t${++this.next}`
-    const child = spawn('sh', ['-c', request.command], { cwd: request.cwd, env: { ...process.env, ...request.env }, stdio: ['ignore', 'pipe', 'pipe'] })
-    const info: DevServerInfo = { id, sessionId: owner, name: request.command, command: request.command, cwd: request.cwd ?? '', running: true, exitCode: null, pid: child.pid ?? null, startedAt: Date.now() + this.next, sandboxed: false }
-    const entry = { info, child, output: '', owner }
-    child.stdout!.on('data', d => { entry.output += String(d) })
-    child.stderr!.on('data', d => { entry.output += String(d) })
-    child.on('exit', code => {
-      info.running = false
-      info.exitCode = code
-    })
-    this.servers.set(id, entry)
-    return { server: info, reused: false, output: null }
-  }
-
-  async list(owner: string) {
-    return [...this.servers.values()].filter(s => s.owner === owner).map(s => ({ ...s.info }))
-  }
-
-  async output(owner: string, id: string) {
-    const s = this.servers.get(id)
-    if (!s || s.owner !== owner) return null
-    return { server: { ...s.info }, text: s.output, lineCount: s.output.split('\n').length, truncated: false }
-  }
-
-  async stop(owner: string, id: string) {
-    const s = this.servers.get(id)
-    if (!s || s.owner !== owner) return null
-    if (s.info.running) {
-      await new Promise<void>(resolve => {
-        s.child.once('exit', () => resolve())
-        // On Windows sh runs the app as its own child (no real exec), and killing sh alone leaves
-        // the app running: end the whole tree
-        if (process.platform === 'win32') {
-          try { execFileSync('taskkill', ['/pid', String(s.child.pid), '/T', '/F'], { stdio: 'ignore' }) } catch { /* already gone */ }
-        } else s.child.kill('SIGTERM')
-      })
-    }
-    return { ...s.info }
-  }
-
-  async stopAll() {
-    for (const s of this.servers.values()) if (s.info.running) await this.stop(s.owner, s.info.id)
-  }
-}
+import { ProcessHost } from './threads.test-support'
 
 /** An app that answers on PORT with which port it got. */
 const RUN_COMMAND = `exec node -e "require('http').createServer((q, s) => s.end('port ' + process.env.PORT)).listen(Number(process.env.PORT), () => console.log('listening on ' + process.env.PORT))"`
@@ -293,6 +242,79 @@ describe("a thread's app", () => {
     expect(result.message).toContain('Your app stopped with exit code 3 before it answered')
     expect(result.message).toContain('Error: missing module express')
   }, 30_000)
+})
+
+describe('waiting until an application answers (CWK-4)', () => {
+  /** A server on `port` (an expression of the script), whose answers `reply` writes. */
+  const server = (reply: string, port = 'Number(process.env.PORT)', before = '') => `exec node -e "${before}require('http').createServer((q, s) => { ${reply} }).listen(${port}, () => console.log('ready on http://localhost:' + ${port}))"`
+
+  async function run(command: string, wait: Partial<Parameters<ThreadApps['waitForPage']>[1]> = {}, env: Record<string, string> = {}) {
+    const apps = new ThreadApps({ host: () => host })
+    await apps.start({ thread: { id: 'shop' }, threads: [{ id: 'shop', createdAt: '2026-12-28T10:00:00.000Z' }], config: { environment: { runCommand: command, basePort } }, cwd: folder, env, by: 'thread' })
+    return apps.waitForPage('shop', { path: '/', ms: 8_000, ...wait })
+  }
+
+  it('takes the first answer on the port it was given', async () => {
+    const found = await run(server(`s.end('shop')`))
+    expect(found.page).toEqual({ port: basePort, origin: `http://localhost:${basePort}` })
+    expect(found.status).toMatchObject({ running: true, port: basePort })
+  }, 20_000)
+
+  it('finds one that ignores PORT, by what the start file says or by the address it writes', async () => {
+    const other = basePort + 1
+    expect((await run(server(`s.end('shop')`, String(other)))).page).toEqual({ port: other, origin: `http://localhost:${other}` })
+    await host.stopAll()
+    const silent = `exec node -e "require('http').createServer((q, s) => s.end('shop')).listen(${other})"`
+    expect((await run(silent, { ms: 1_500 })).page).toBeUndefined()
+    await host.stopAll()
+    expect((await run(silent, { port: other })).page?.port).toBe(other)
+  }, 30_000)
+
+  it('waits for the path that says it is ready, and takes any answer but an error of the server otherwise', async () => {
+    const warmsUp = server(`const ok = Date.now() - t > 1200; s.statusCode = q.url === '/health' ? (ok ? 200 : 404) : 404; s.end('x')`, undefined, 'const t = Date.now(); ')
+    const began = Date.now()
+    expect((await run(warmsUp, { path: '/health', strict: true })).page?.port).toBe(basePort)
+    expect(Date.now() - began).toBeGreaterThan(1_000)
+    await host.stopAll()
+    expect((await run(server(`s.statusCode = 404; s.end('no page here')`))).page?.port).toBe(basePort)
+  }, 30_000)
+
+  it('says the error an application answers with until the time is over', async () => {
+    const found = await run(server(`s.statusCode = 500; s.end('no database')`), { ms: 1_200 })
+    expect(found.page).toBeUndefined()
+    expect(found.error).toBe(500)
+    expect(found.status?.running).toBe(true)
+  }, 20_000)
+
+  it('ends at once when the application ended, and when it is told to stop', async () => {
+    const began = Date.now()
+    const ended = await run('echo "Error: connect ECONNREFUSED 127.0.0.1:5432" >&2; exit 4', { ms: 30_000 })
+    expect(ended.page).toBeUndefined()
+    expect(ended.status).toMatchObject({ running: false, exitCode: 4 })
+    expect(ended.status?.output).toContain('ECONNREFUSED')
+    let stop = false
+    setTimeout(() => { stop = true }, 600)
+    const stopped = await run('exec sleep 60', { ms: 30_000, stopped: () => stop })
+    expect(stopped.page).toBeUndefined()
+    expect(stopped.status?.running).toBe(true)
+    expect(Date.now() - began).toBeLessThan(15_000)
+  }, 30_000)
+
+  it('asks only what its own command listens on, where the host can tell', async () => {
+    const asked: Array<[number, string]> = []
+    const apps = new ThreadApps({ host: () => host, open: async (port, owner) => { asked.push([port, owner]); return null } })
+    await apps.start({ thread: { id: 'shop' }, threads: [], config: { environment: { runCommand: server(`s.end('shop')`), basePort } }, cwd: folder, env: {}, by: 'thread' })
+    expect((await apps.waitForPage('shop', { path: '/', ms: 700 })).page).toBeUndefined()
+    expect(new Set(asked.map(([port, owner]) => `${port} ${owner}`))).toEqual(new Set([`${basePort} thread-app-shop`]))
+  }, 20_000)
+
+  it('an answer that is no HTTP is none, and neither is silence', async () => {
+    const { Duplex } = await import('node:stream')
+    const answering = (text: string | null) => new Duplex({ read() {}, write(_chunk, _enc, done) { if (text !== null) this.push(text); done() } })
+    expect(await httpStatusOver(answering('SSH-2.0-OpenSSH_9.6 and a long greeting\r\n'), 22, '/', 1_000)).toBeNull()
+    expect(await httpStatusOver(answering(null), 80, '/', 50)).toBeNull()
+    expect(await httpStatusOver(answering('HTTP/1.1 302 Found\r\n'), 80, '/', 1_000)).toBe(302)
+  })
 })
 
 describe("a thread's screenshots and recordings", () => {

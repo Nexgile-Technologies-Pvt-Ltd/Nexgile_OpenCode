@@ -72,6 +72,27 @@ export interface SessionSubtask {
   read: string[]
 }
 
+export interface TryOutChildInput {
+  name: string
+  tools: import('@nexgile/session-tools-core').TryOutToolCallbacks
+  /** Before its first message, which this answers: its browser is opened here. */
+  opened(sessionId: string): Promise<string>
+  /** Whatever happens, after its turn and before this call answers. */
+  closed(sessionId: string): Promise<void>
+  /** It is stopped after so long. */
+  timeoutMs: number
+  /** Stops it, as its parent's Stop does. */
+  signal?: AbortSignal
+}
+
+export interface TryOutChildResult {
+  sessionId: string
+  /** `stopped`: its parent was stopped, or somebody stopped it. `failed`: its turn broke; `text` is what the engine said. */
+  ended: 'completed' | 'timeout' | 'stopped' | 'failed'
+  /** Its last words. */
+  text: string
+}
+
 /** An unanswered permission prompt (THR-22). */
 export interface PendingPermissionAsk {
   requestId: string
@@ -314,6 +335,11 @@ export interface ISessionManager {
   onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void
   /** The sub-tasks that this chat started (`new_task`, `new_parallel_tasks`), oldest first. */
   subtasksOf?(sessionId: string): SessionSubtask[]
+  /**
+   * CWK-4: runs the agent that tries a change out as a sub-task of `parentId`, with an empty memory and a folder of its own, and
+   * answers how it ended. `parentId`'s Stop stops it. `opened` runs before its first message, which it answers.
+   */
+  tryOutInChild?(parentId: string, input: TryOutChildInput): Promise<TryOutChildResult>
   /** What a chat and all its sub-tasks have cost, in USD; undefined when nothing is known of the chat. */
   costWithSubtasks?(sessionId: string): number | undefined
   /** Whether the session waits for someone to answer a permission prompt. */

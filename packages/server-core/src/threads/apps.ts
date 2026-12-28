@@ -10,7 +10,10 @@
  */
 
 import { connect, createServer } from 'node:net'
+import type { Duplex } from 'node:stream'
+import { findServerAddress } from '@nexgile/shared/projects/environment'
 import type { DevServerHost, DevServerInfo } from '@nexgile/shared/dev-servers'
+import { isLoopbackUrl } from '@nexgile/shared/config/browser-site-policy'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import {
   THREAD_APP_OUTPUT_LINES,
@@ -31,7 +34,29 @@ export interface ThreadAppsDeps {
   isPortFree?(port: number): Promise<boolean>
   /** Tests: whether something answers on a port now (default: a TCP connection to localhost). */
   answers?(port: number): Promise<boolean>
+  /** A connection to what `owner`'s command listens on (default: whatever listens on localhost), null when nothing does. */
+  open?(port: number, owner: string): Promise<Duplex | null>
   log?: { info(message: string): void; warn(message: string): void }
+}
+
+/** What an application has to do to count as started (`waitForPage`). */
+export interface AppPageWait {
+  /** The port it is said to listen on, whatever PORT says. */
+  port?: number
+  /** What is asked for. */
+  path: string
+  /** Only an answer without an error counts; otherwise any that is not the server's own error (500 and above). */
+  strict?: boolean
+  ms: number
+  /** Asked again and again: true ends the wait. */
+  stopped?(): boolean
+}
+
+/** Where an application answers. */
+export interface AppPage {
+  port: number
+  /** `http://localhost:4000` */
+  origin: string
 }
 
 export interface ThreadAppStart {
@@ -75,6 +100,44 @@ function connects(port: number, host: string): Promise<boolean> {
 /** Something answers on the port at localhost (IPv4 or IPv6). */
 export async function portAnswers(port: number): Promise<boolean> {
   return (await connects(port, '127.0.0.1')) || (await connects(port, '::1'))
+}
+
+function openLocal(port: number): Promise<Duplex | null> {
+  const to = (host: string) => new Promise<Duplex | null>(resolve => {
+    const socket = connect({ port, host })
+    socket.setTimeout(1_000, () => {
+      socket.destroy()
+      resolve(null)
+    })
+    socket.once('error', () => resolve(null))
+    socket.once('connect', () => {
+      socket.setTimeout(0)
+      resolve(socket)
+    })
+  })
+  return to('127.0.0.1').then(socket => socket ?? to('::1'))
+}
+
+/** The status with which `path` is answered over `stream`, or null: no answer in time, or none in HTTP. */
+export function httpStatusOver(stream: Duplex, port: number, path: string, ms: number): Promise<number | null> {
+  return new Promise(resolve => {
+    let head = ''
+    const done = (status: number | null) => {
+      clearTimeout(timer)
+      stream.destroy()
+      resolve(status)
+    }
+    const timer = setTimeout(() => done(null), ms)
+    stream.on('error', () => done(null))
+    stream.on('close', () => done(null))
+    stream.on('data', (chunk: Buffer | string) => {
+      head += String(chunk)
+      const status = /^HTTP\/\d(?:\.\d)? (\d{3})\b/.exec(head)
+      if (status) done(Number(status[1]))
+      else if (head.length > 32) done(null)
+    })
+    stream.write(`GET ${path} HTTP/1.1\r\nHost: localhost:${port}\r\nAccept: text/html,*/*\r\nUser-Agent: Nexgile\r\nConnection: close\r\n\r\n`)
+  })
 }
 
 export class ThreadApps {
@@ -236,5 +299,53 @@ export class ThreadApps {
       await new Promise(resolve => setTimeout(resolve, 500))
     }
     return { answers: false, status: undefined }
+  }
+
+  /**
+   * CWK-4: waits until the application answers a request for `path`, it ends, or the time is over. It is looked for on the port it
+   * was given, the one it is said to listen on and the one it writes itself, in this order. An application with a certificate of its
+   * own counts once it accepts a connection. `error`: the server's own error it answered with, when it never got further.
+   */
+  async waitForPage(threadId: string, wait: AppPageWait): Promise<{ page?: AppPage; error?: number; status?: ThreadAppStatus }> {
+    const app = this.started.get(threadId)
+    const owner = threadAppOwner(threadId)
+    const open = this.deps.open ?? openLocal
+    const until = Date.now() + wait.ms
+    let error: number | undefined
+    while (app) {
+      const said = await this.saidAddress(owner)
+      for (const port of new Set([app.port, ...(wait.port ? [wait.port] : []), ...(said ? [said.port] : [])])) {
+        const stream = await open(port, owner)
+        if (!stream) continue
+        if (said?.port === port && said.https) {
+          stream.destroy()
+          return { page: { port, origin: `https://localhost:${port}` }, status: await this.status(threadId) }
+        }
+        // The first page of a development server is often built when it is asked for
+        const answer = await httpStatusOver(stream, port, wait.path, Math.max(5_000, Math.min(60_000, until - Date.now())))
+        if (answer !== null && answer < (wait.strict ? 400 : 500)) return { page: { port, origin: `http://localhost:${port}` }, status: await this.status(threadId) }
+        if (answer !== null) error = answer
+        if (wait.stopped?.()) break
+      }
+      const status = await this.status(threadId)
+      if (!status?.running || wait.stopped?.() || Date.now() >= until) return { ...(error !== undefined ? { error } : {}), status }
+      await new Promise(resolve => setTimeout(resolve, 500))
+    }
+    return {}
+  }
+
+  /** The address an application writes when it is ready. */
+  private async saidAddress(owner: string): Promise<{ port: number; https: boolean } | undefined> {
+    const host = this.deps.host()
+    const server = (await host?.list(owner) ?? []).sort((a, b) => b.startedAt - a.startedAt)[0]
+    const text = server && (await host!.output(owner, server.id, { maxLines: 400 }).catch(() => null))?.text
+    const address = text ? findServerAddress(text) : null
+    try {
+      const url = address ? new URL(address) : null
+      if (!url || !isLoopbackUrl(url.href)) return undefined
+      return { port: Number(url.port) || (url.protocol === 'https:' ? 443 : 80), https: url.protocol === 'https:' }
+    } catch {
+      return undefined
+    }
   }
 }

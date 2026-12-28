@@ -7,7 +7,7 @@
  * - Time runs only while the thread works, and what it spent is on its steps, its sub-tasks included.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -19,11 +19,10 @@ import { readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/sha
 import { RUN_STEP_LIMITS, RUN_STEP_REASONS, RUN_STEP_STATES, RUN_STEPS, runStepNumbersSchema, type RunStepName } from '@nexgile/shared/threads/run-steps'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { StartWorkItemThreadRequest, WorkItemThreadInput } from '@nexgile/shared/threads/work-items'
-import type { CreateSessionOptions } from '@nexgile/shared/protocol'
-import type { SessionActivityEvent, SessionSubtask } from '../handlers/session-manager-interface'
-import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import { ThreadGitHub, type CommandRunner } from './github'
+import type { SessionSubtask } from '../handlers/session-manager-interface'
+import { ThreadGitHub } from './github'
 import { ThreadsService } from './service'
+import { Chats, GitHub } from './threads.test-support'
 import type { WorkItemThreadChanged, WorkItemThreadStepsChanged } from './work-item-events'
 import { ThreadWorktrees } from './worktrees'
 
@@ -31,70 +30,6 @@ setDefaultTimeout(process.platform === 'win32' ? 60_000 : 20_000)
 
 const REMOTE = 'https://github.com/acme/shop.git'
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-
-/** The chats: what is sent to them, and what the test lets them do. */
-class Chats {
-  readonly created: Array<CreateSessionOptions & { id: string }> = []
-  readonly sent: Array<{ sessionId: string; text: string; note?: string }> = []
-  readonly subtasks = new Map<string, SessionSubtask[]>()
-  spent = 0
-  waiting = false
-  refuse?: Error
-  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
-  private readonly activity = new Map<string, (event?: SessionActivityEvent) => void>()
-  private readonly turns = new Map<string, () => void>()
-  readonly api = {
-    createSession: async (_ws: string, options?: CreateSessionOptions) => {
-      const id = `s${this.created.length + 1}`
-      this.created.push({ ...options!, id })
-      return { id } as never
-    },
-    sendMessage: async (sessionId: string, text: string, _a?: unknown, _b?: unknown, options?: { turnNote?: string }) => {
-      if (this.refuse) throw this.refuse
-      this.sent.push({ sessionId, text, ...(options?.turnNote ? { note: options.turnNote } : {}) })
-      await new Promise<void>(resolve => { this.turns.set(sessionId, resolve) })
-    },
-    onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
-      this.complete.add(listener)
-      return () => { this.complete.delete(listener) }
-    },
-    onSessionActivity: (sessionId: string, listener: (event?: SessionActivityEvent) => void) => {
-      this.activity.set(sessionId, listener)
-      return () => { this.activity.delete(sessionId) }
-    },
-    cancelProcessing: async (sessionId: string) => { this.end(sessionId, 'interrupted') },
-    isWaitingForPerson: () => this.waiting,
-    getSession: async () => null,
-    getSessionSnapshot: () => null,
-    getProjectUsage: async () => null,
-    setSessionThinkingLevel: () => {},
-    subtasksOf: (sessionId: string) => this.subtasks.get(sessionId) ?? [],
-    costWithSubtasks: () => this.spent,
-  }
-  say(sessionId: string, event: SessionActivityEvent) { this.activity.get(sessionId)?.(event) }
-  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText = 'Done.') {
-    for (const listener of [...this.complete]) listener({ sessionId, workspaceId: 'ws', reason, finalText })
-    this.turns.get(sessionId)?.()
-  }
-}
-
-/** GitHub as `gh` answers for acme/shop; `git` runs for real. */
-class GitHub {
-  readonly prs: Array<{ number: number; headRefName: string; state: string }> = []
-  down = false
-  readonly run: CommandRunner = async (command, args, { cwd }) => {
-    if (command === 'git') {
-      const result = spawnSync('git', [...args], { cwd, encoding: 'utf8' })
-      return { code: result.status, stdout: result.stdout, stderr: result.stderr }
-    }
-    if (this.down) return { code: 1, stdout: '', stderr: 'HTTP 502' }
-    const head = args[args.indexOf('--head') + 1]
-    if (args[0] === 'pr' && args[1] === 'list') {
-      return { code: 0, stdout: JSON.stringify(this.prs.filter(pr => pr.headRefName === head).map(pr => ({ ...pr, baseRefName: 'main', title: 't', body: '', isDraft: false, mergeable: 'MERGEABLE', reviewDecision: '', statusCheckRollup: [], url: `https://github.com/acme/shop/pull/${pr.number}` }))), stderr: '' }
-    }
-    return { code: 1, stdout: '', stderr: `unknown command: gh ${args.join(' ')}` }
-  }
-}
 
 let dir: string
 let root: string

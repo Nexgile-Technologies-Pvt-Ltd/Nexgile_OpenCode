@@ -18,6 +18,7 @@ import type { Duplex } from 'node:stream'
 import { BrowserMetrics } from '@nexgile/browser-host'
 import type { PortRouter } from '@nexgile/server-core/dev-servers/port-router'
 import { startEgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
+import { setTryOutBrowsing } from '@nexgile/server-core/browser/try-out-sessions'
 import { startRunnerBrowserNetwork, type RunnerBrowserNetwork } from '../browser.ts'
 import type { RunnerBrowserConfig } from '../config.ts'
 import {
@@ -56,10 +57,10 @@ async function devServer(text: string): Promise<DevServer> {
 
 /** Ports the "sandboxes" serve: port asked → the local server's real port. */
 function fakeRouter(served: Map<number, number>) {
-  const asked: Array<{ port: number; preferOwner: string | null }> = []
+  const asked: Array<{ port: number; preferOwner: string | null; onlyOwner?: string }> = []
   const router: PortRouter = {
     connect: async (port, options = {}) => {
-      asked.push({ port, preferOwner: options.preferOwner ?? null })
+      asked.push({ port, preferOwner: options.preferOwner ?? null, ...(options.onlyOwner ? { onlyOwner: options.onlyOwner } : {}) })
       const real = served.get(port)
       if (!real) return null
       const socket = net.connect(real, '127.0.0.1')
@@ -217,6 +218,26 @@ describe('the route and the screen, on their own', () => {
     await route.open({ host: '127.0.0.1', port: 443, kind: 'connect', req: req({}) })
     expect(asked.at(-1)).toEqual({ port: 443, preferOwner: 'chat-1' })
     expect(refusals).toEqual([[5173, 'no_listener', 'chat-1'], [5173, 'origin', 'chat-1'], [443, 'no_listener', 'chat-1']])
+  })
+
+  it('a chat that tries a change out reaches the application that was started for it, and no other server on that port (CWK-4)', async () => {
+    const users = new BrowserProxyUsers('pw')
+    const { router, asked } = fakeRouter(new Map())
+    const route = devServerRoute({ ports: router, users, refused: () => {} })
+    const open = (sessionId: string) => route.open({ host: 'localhost', port: 4001, kind: 'http', req: { headers: { 'proxy-authorization': basic(users.userFor(sessionId), 'pw') } } as never })
+    setTryOutBrowsing('trying', { appOwner: 'thread-app-thr_1-try', folder: '/work/shop', address: 'http://localhost:4001', sites: [], production: [], made: new Map() })
+    try {
+      await open('trying')
+      await open('another')
+    } finally {
+      setTryOutBrowsing('trying', undefined)
+    }
+    await open('trying')
+    expect(asked).toEqual([
+      { port: 4001, preferOwner: null, onlyOwner: 'thread-app-thr_1-try' },
+      { port: 4001, preferOwner: 'another' },
+      { port: 4001, preferOwner: 'trying' },
+    ])
   })
 
   it('the screen refuses requests from other origins, and WebSockets unless the page is on a loopback address', () => {

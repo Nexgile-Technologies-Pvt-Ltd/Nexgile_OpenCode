@@ -1,6 +1,6 @@
 /**
- * CWK-2: the steps of a cloud run that builds a work item, as its thread keeps them: plan, build, tests, pull request (a second
- * agent that checks and one that tries it out are steps that later work adds). They are part of the thread's record, so a restart
+ * CWK-2: the steps of a cloud run that builds a work item, as its thread keeps them: plan, build, tests, try (CWK-4: a third agent
+ * tries it out in the running application), pull request; a second agent that checks is a step that later work adds. They are part of the thread's record, so a restart
  * of the workspace keeps them, and the host's `work_item_thread.steps` event is made of them.
  *
  * - A round is one pass: the first, and one more for each change a person asks for (`beginRunRound`). A later round has no plan.
@@ -10,7 +10,7 @@
  *   are always what the thread spent.
  * - Whether a step is done is not the agent's word: `judgeRunStep` decides from what the app saw itself (`RunStepFacts`): the two
  *   agents that read have answered, files differ from the branch the work started from, the last run of the tests passed and nothing
- *   changed after it, the pull request is there and has the last commit.
+ *   changed after it, each line that was tried in the application holds and nothing changed after that, the pull request is there and has the last commit.
  *
  * The names, states, reasons and limits are the platform's (`packages/platform-client/src/schemas/cloud-run-steps.ts`); a test of
  * server-core holds the two equal, because this package does not depend on that one.
@@ -18,17 +18,18 @@
  * Pure and browser-safe. The functions change the record they are given (a draft of `updateThreads`).
  */
 import { z } from 'zod'
+import { countTry, judgeTryOut, startFileSchema, tryOutSchema, TRY_OUT_LIMITS, type TryOut } from './try-out.ts'
 
 export const RUN_STEPS = ['plan', 'build', 'check', 'tests', 'try', 'pull_request'] as const
 export type RunStepName = (typeof RUN_STEPS)[number]
 export const RUN_STEP_STATES = ['waits', 'running', 'done', 'not_possible', 'failed', 'stopped'] as const
 export type RunStepState = (typeof RUN_STEP_STATES)[number]
-export const RUN_STEP_REASONS = ['not_set_up', 'not_wanted', 'no_plan', 'nothing_changed', 'no_tests', 'tests_unread', 'tests_failed', 'tests_outdated', 'no_pull_request', 'push_refused', 'not_pushed', 'awaits_pull_request'] as const
+export const RUN_STEP_REASONS = ['not_set_up', 'not_wanted', 'no_plan', 'nothing_changed', 'no_tests', 'tests_unread', 'tests_failed', 'tests_outdated', 'no_pull_request', 'push_refused', 'not_pushed', 'awaits_pull_request', 'not_started', 'does_not_hold', 'not_tried', 'try_outdated'] as const
 export type RunStepReason = (typeof RUN_STEP_REASONS)[number]
 export const RUN_STEP_LIMITS = { rounds: 20, summaryChars: 300, planChars: 3500, changeChars: 4000 } as const
 
-/** The steps that a workspace does today, in their order. */
-export const RUN_STEPS_HERE = ['plan', 'build', 'tests', 'pull_request'] as const satisfies readonly RunStepName[]
+/** The steps that a workspace does today, in their order. One without a browser and a place to run the application leaves `try` out. */
+export const RUN_STEPS_HERE = ['plan', 'build', 'tests', 'try', 'pull_request'] as const satisfies readonly RunStepName[]
 /** The steps that the agent reports (`report_step`); the app finds the pull request itself. */
 export const REPORTED_RUN_STEPS = ['plan', 'build', 'tests'] as const satisfies readonly RunStepName[]
 export type ReportedRunStep = (typeof REPORTED_RUN_STEPS)[number]
@@ -41,6 +42,7 @@ export const runStepNumbersSchema = z.object({
   files: count, added: count, removed: count,
   passed: count, failed: count, skipped: count, total: count, newTests: count,
   rounds: count, findings: count,
+  lines: count, held: count,
 })
 export type RunStepNumbers = z.infer<typeof runStepNumbersSchema>
 
@@ -89,14 +91,33 @@ export const threadRunStepsSchema = z.object({
   ended: z.boolean().optional(),
   /** What a person asked for reached the thread's chat (rounds after the first). */
   asked: z.boolean().optional(),
+  /** CWK-4: what has to be true in the running application: the item's acceptance criteria, as they were when the run began. */
+  lines: z.array(z.string()).optional(),
+  /** The words that a person asked for a change with, in this round. */
+  askedFor: z.string().optional(),
+  /** The last time it was tried out in this round, and how often it was. */
+  tryOut: tryOutSchema.optional().catch(undefined),
+  tries: z.number().int().min(0).optional(),
+  /** How often of these what does not hold went back to the building agent. */
+  sentBack: z.number().int().min(0).optional(),
+  /** What the building agent said about the start of the application and where to look: a try that the app begins itself needs it too. */
+  said: startFileSchema.partial().optional().catch(undefined),
+  lookAt: z.string().optional(),
+  /** The agent was asked once how the application starts, after it had reported without saying it. */
+  askedHow: z.boolean().optional(),
+  /** This run wrote `.nexgile/start.json` with what was found, for its pull request to propose: a project is asked once. */
+  proposedStart: z.boolean().optional(),
 })
 export type ThreadRunSteps = z.infer<typeof threadRunStepsSchema>
 
 const usd4 = (n: number): number => Math.round(Math.max(0, n) * 10_000) / 10_000
 
 /** The steps of a round, before anything worked: the first is at work from now on. */
-export function beginRunRound(input: { round: number; at: string; opensPullRequest: boolean; spentUsd?: number; fromTree?: string }): ThreadRunSteps {
-  const steps = RUN_STEPS_HERE.filter(step => input.round === 1 || step !== 'plan').map((step): RunStep => (
+export function beginRunRound(input: { round: number; at: string; opensPullRequest: boolean; spentUsd?: number; fromTree?: string; triesOut?: boolean; lines?: readonly string[]; askedFor?: string; before?: ThreadRunSteps }): ThreadRunSteps {
+  const { before } = input
+  const lines = (input.lines ?? before?.lines ?? []).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, TRY_OUT_LIMITS.lines).map(line => line.slice(0, TRY_OUT_LIMITS.lineChars))
+  const triesOut = input.triesOut ?? before?.steps.some(row => row.step === 'try') ?? false
+  const steps = RUN_STEPS_HERE.filter(step => (input.round === 1 || step !== 'plan') && (triesOut || step !== 'try')).map((step): RunStep => (
     step === 'pull_request' && !input.opensPullRequest ? { step, state: 'not_possible', reason: 'not_wanted', ms: 0, costUsd: 0 } : { step, state: 'waits', ms: 0, costUsd: 0 }
   ))
   const record: ThreadRunSteps = {
@@ -104,6 +125,11 @@ export function beginRunRound(input: { round: number; at: string; opensPullReque
     steps,
     spentUsd: usd4(input.spentUsd ?? 0),
     ...(input.fromTree ? { fromTree: input.fromTree } : {}),
+    ...(lines.length ? { lines } : {}),
+    ...(input.askedFor ? { askedFor: input.askedFor } : {}),
+    // How it starts does not change with a round
+    ...(before?.said ? { said: before.said } : {}),
+    ...(before?.proposedStart ? { proposedStart: true } : {}),
   }
   beginRunStep(record, steps[0]!.step, input.at)
   return record
@@ -147,6 +173,15 @@ export function endRunStep(record: ThreadRunSteps, step: RunStepName, how: { sta
   row.reason = how.reason
   if (how.summary) row.summary = how.summary
   if (how.numbers) row.numbers = { ...row.numbers, ...how.numbers }
+}
+
+/** A step that ended has to be done again once those before it are: its numbers and words stay until then. */
+export function waitAgain(record: ThreadRunSteps, step: RunStepName): void {
+  const row = runStepOf(record, step)
+  if (!row || row.reason === 'not_wanted' || row.state === 'running') return
+  row.state = 'waits'
+  row.reason = undefined
+  row.endedAt = undefined
 }
 
 /** The thread stopped working (it waits for a person, or its turn is over): no step's time runs. True when one's did. */
@@ -200,6 +235,9 @@ export interface RunStepFacts {
   changedSinceTests: boolean
   /** Tests that the changes add. */
   newTests: number
+  /** The last time it was tried out in the running application, and whether files that matter changed after it. */
+  tryOut?: TryOut
+  changedSinceTry?: boolean
   pr: boolean
   /** The Git host has the last commit, and nothing is left uncommitted. */
   pushed: boolean
@@ -230,6 +268,8 @@ export function judgeRunStep(step: RunStepName, facts: RunStepFacts): RunStepVer
       if (!tests.passed) return { state: 'not_possible', reason: 'no_tests', numbers }
       return facts.changedSinceTests ? { state: 'not_possible', reason: 'tests_outdated', numbers } : { state: 'done', numbers }
     }
+    case 'try':
+      return { ...judgeTryOut(facts.tryOut, facts.changedSinceTry === true), ...(facts.tryOut ? { numbers: tryNumbers(facts.tryOut) } : {}) }
     case 'pull_request':
       if (facts.pushRefused) return { state: 'failed', reason: 'push_refused' }
       if (!facts.pr) return { state: 'running' }
@@ -242,6 +282,13 @@ export function judgeRunStep(step: RunStepName, facts: RunStepFacts): RunStepVer
 /** The numbers of a run of tests as the step shows them. */
 export function testNumbers(tests: RunTests): RunStepNumbers {
   return tests.total === undefined ? {} : { passed: tests.passed ?? 0, failed: tests.failed ?? 0, skipped: tests.skipped ?? 0, total: tests.total }
+}
+
+/** The numbers of a try as the step shows them: its lines, those that hold, and what went wrong. */
+export function tryNumbers(tryOut: Pick<TryOut, 'state' | 'lines' | 'extras'>): RunStepNumbers {
+  if (tryOut.state !== 'tried') return {}
+  const { total, held, notHeld } = countTry(tryOut.lines)
+  return { lines: total, held, findings: notHeld + tryOut.extras.filter(extra => extra.result === 'does_not_hold').length }
 }
 
 /**
@@ -292,6 +339,65 @@ export function workItemThreadSteps(thread: { id: string; workItem?: { runId: st
   }
 }
 
+/** How the application was tried out, as the platform is told it (`work_item_thread.tried`): once for each time. */
+export interface WorkItemThreadTry {
+  runId: string
+  threadId: string
+  round: number
+  /** Which time in the round, from 1. */
+  time: number
+  state: TryOut['state']
+  kind: TryOut['kind']
+  why?: string
+  lines: Array<Pick<TryOut['lines'][number], 'line' | 'text' | 'result' | 'sentence' | 'second'>>
+  extras: TryOut['extras']
+  phone: boolean
+  /** Hosts outside the workspace that it asked for and did not get. */
+  refused: string[]
+  /** The length of the recording in seconds, when there is one. */
+  recordingSeconds?: number
+  at: string
+}
+
+/** The last try of a thread's round, or null when there was none. */
+export function workItemThreadTry(thread: { id: string; workItem?: { runId: string }; runSteps?: ThreadRunSteps }): WorkItemThreadTry | null {
+  const { runSteps: record, workItem } = thread
+  const tryOut = record?.tryOut
+  if (!record || !workItem || !tryOut) return null
+  return {
+    runId: workItem.runId,
+    threadId: thread.id,
+    round: record.round,
+    time: Math.max(1, record.tries ?? 1),
+    state: tryOut.state,
+    kind: tryOut.kind,
+    ...(tryOut.why ? { why: tryOut.why } : {}),
+    lines: tryOut.lines.map(({ line, text, result, sentence, second }) => ({ line, text, result, sentence, ...(second !== undefined ? { second } : {}) })),
+    extras: tryOut.extras,
+    phone: tryOut.phone === true,
+    refused: tryOut.refused ?? [],
+    ...(tryOut.recording ? { recordingSeconds: Math.round(tryOut.recording.seconds) } : {}),
+    at: tryOut.at,
+  }
+}
+
+const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
+
+/** `tried` with its texts cut so that it takes at most `maxBytes` as JSON: the lines' own words first, which the item has too. */
+export function tryWithinBytes(tried: WorkItemThreadTry, maxBytes: number): WorkItemThreadTry {
+  let told = tried
+  for (const [text, sentence] of [[300, 300], [160, 300], [80, 200], [40, 120], [40, 60], [20, 40], [10, 20]] as const) {
+    if (jsonBytes(told) <= maxBytes) return told
+    const cut = (words: string, max: number) => ([...words].length > max ? `${[...words].slice(0, max - 1).join('')}…` : words)
+    told = {
+      ...tried,
+      lines: tried.lines.map(line => ({ ...line, text: cut(line.text, text), sentence: cut(line.sentence, sentence) })),
+      extras: tried.extras.map(extra => ({ ...extra, what: cut(extra.what, text), sentence: cut(extra.sentence, sentence) })),
+    }
+  }
+  return told
+}
+
 /** What tells one report of the steps from the next, without what they cost: that alone is told less often. */
 export function workItemThreadStepsKey(told: WorkItemThreadSteps): string {
   return JSON.stringify([told.round, told.steps.map(s => [s.step, s.state, s.reason ?? '', s.activeSince ?? '', s.seconds, s.summary ?? '', s.numbers ?? {}])])
@@ -299,7 +405,7 @@ export function workItemThreadStepsKey(told: WorkItemThreadSteps): string {
 
 /** `told` with its plan cut so that it takes at most `maxBytes` as JSON. Without one that has no room. */
 export function withinBytes(told: WorkItemThreadSteps, maxBytes: number): WorkItemThreadSteps {
-  const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
+  const bytes = jsonBytes
   if (!told.plan || bytes(told) <= maxBytes) return told
   const { plan, ...rest } = told
   const note = '\n\n[The plan is longer.]'

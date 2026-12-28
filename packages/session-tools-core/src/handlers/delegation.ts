@@ -173,6 +173,9 @@ export async function handleAttemptCompletion(ctx: SessionToolContext, args: Att
     // Background sub-agents still working are waited for first (Coding Agent G3)
     const background = await ctx.delegation?.waitForBackground?.();
     if (background) return errorResponse(background);
+    // CWK-4: the agent that tries a change out says something about every line before it ends
+    const unfinished = ctx.tryOut?.unfinished?.();
+    if (unfinished) return errorResponse(unfinished);
     const refusal = await ctx.checkCompletion?.(result);
     if (refusal) return errorResponse(refusal);
     if (ctx.delegatedCompletion) return successResponse((await ctx.delegatedCompletion.complete(result)).message);

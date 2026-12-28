@@ -23,6 +23,8 @@ import type {
   RequestFolderToolInput,
   ResolveThreadToolInput,
   RunAppToolInput,
+  TryItOutToolInput,
+  TryResultToolInput,
   ScheduleTaskToolInput,
   SessionToolContext,
   StartAttemptsToolInput,
@@ -117,6 +119,41 @@ export async function handleReportStep(ctx: SessionToolContext, args: ReportStep
     return successResponse(result.message);
   } catch (error) {
     return errorResponse(`report_step refused: ${toError(error)}`);
+  }
+}
+
+/** CWK-4: `try_it_out`: another agent tries the change out as a user. The call waits for it; the answer says what does not hold. */
+export async function handleTryItOut(ctx: SessionToolContext, args: TryItOutToolInput): Promise<ToolResult> {
+  const tryOut = ctx.threadReport?.tryOut;
+  if (!tryOut) return errorResponse('try_it_out is only available to a thread of a cloud run where the application can be tried.');
+  try {
+    const result = await tryOut.call(ctx.threadReport, args ?? {});
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`try_it_out failed: ${toError(error)}`);
+  }
+}
+
+/** CWK-4: `try_result`: the agent that tries a change out records whether a line holds. */
+export async function handleTryResult(ctx: SessionToolContext, args: TryResultToolInput): Promise<ToolResult> {
+  if (!ctx.tryOut) return errorResponse('try_result is only available to the agent that tries a change out.');
+  try {
+    const result = await ctx.tryOut.result(args);
+    return result.ok ? successResponse(result.message) : errorResponse(result.message);
+  } catch (error) {
+    return errorResponse(`try_result refused: ${toError(error)}`);
+  }
+}
+
+/** CWK-4: `try_command`: the agent that tries out what has no pages runs a command of it. */
+export async function handleTryCommand(ctx: SessionToolContext, args: { command: string }): Promise<ToolResult> {
+  const command = ctx.tryOut?.command;
+  if (!command) return errorResponse('try_command is only available to the agent that tries out what has no pages and answers no requests.');
+  try {
+    const result = await command.call(ctx.tryOut, args);
+    return result.ok ? successResponse(result.message) : errorResponse(result.message);
+  } catch (error) {
+    return errorResponse(`try_command failed: ${toError(error)}`);
   }
 }
 

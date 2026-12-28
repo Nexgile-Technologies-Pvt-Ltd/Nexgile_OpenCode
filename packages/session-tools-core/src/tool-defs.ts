@@ -63,7 +63,7 @@ import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleReportStep, handleListThreads, handleMessageProject, handleMessageThread, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleResolveThread, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread, handleStopThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleReportStep, handleTryCommand, handleTryItOut, handleTryResult, handleListThreads, handleMessageProject, handleMessageThread, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleResolveThread, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread, handleStopThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -853,6 +853,30 @@ export const ReportStepSchema = z.object({
   plan: z.string().max(12000).optional().describe('Only with step "plan": the plan itself as Markdown, at most 3,500 characters: what you change and where, what stays as it is, how you check it. It is posted on the work item'),
 });
 
+// CWK-4: a thread of a cloud run has its change tried out in the running application.
+export const TryItOutSchema = z.object({
+  start: z.string().max(2000).optional().describe('The command that starts the application here and keeps running, as the README says it. Leave it out when the repository has .nexgile/start.json or it was given before'),
+  setup: z.string().max(2000).optional().describe('A command that runs once before it in the same shell: made-up data, a database'),
+  kind: z.enum(['web', 'api', 'command']).optional().describe('"web": it has pages (the default). "api": it answers requests and has no pages. "command": a library, a command line or a job; it needs no start'),
+  port: z.number().int().min(1).max(65535).optional().describe('The port it listens on, when it does not take the one in PORT'),
+  path: z.string().max(500).optional().describe('Where a user begins, such as "/shop"'),
+  ready: z.string().max(500).optional().describe('A path that answers once it is ready, when that is not where a user begins'),
+  wait_seconds: z.number().int().min(5).max(900).optional().describe('How long it may take until it answers, when that is more than 180 seconds'),
+  look_at: z.string().max(1000).optional().describe('Where in the application to look and what to prepare, for somebody who does not know what you changed: pages, buttons and made-up data by their names on the screen. No files, no code, nothing about how you built it'),
+});
+
+// CWK-4: the agent that tries it out says what holds.
+export const TryResultSchema = z.object({
+  line: z.number().int().min(1).max(100).optional().describe('The number of the line you tried'),
+  also: z.string().max(600).optional().describe('Instead of line: what you did that a user would do wrong'),
+  result: z.enum(['holds', 'does_not_hold', 'could_not_try']).describe('What you saw'),
+  sentence: z.string().min(1).max(1000).describe('One sentence for people who do not read code: what you did and what you saw, with the words and numbers on the page. Never a password'),
+});
+
+export const TryCommandSchema = z.object({
+  command: z.string().min(1).max(4000).describe('The command, as somebody who uses what was built would type it'),
+});
+
 // THR-13: a thread asks the person for another folder its task needs.
 export const RequestFolderSchema = z.object({
   path: z.string().min(1).describe('The folder\'s full path, or its ~ form (for example ~/work/shared lib)'),
@@ -1596,6 +1620,9 @@ Lead with the result. Keep each field short and concrete; state only what you ch
 
   done_when_progress: `Show the person where you are in your "Done when" lines: the one you work on now (working_on, its number, 1 for the first) and those you have met so far (met). Your thread's checklist shows it as you go: a check for each met line, a ring on the one you are on, the others still open. Call it when you start on a line and when you meet one; it does not end your turn, and your report still says, for each line, whether it is met and how you checked. When the person asks for more or changes what they asked for, pass lines: your whole list as it now stands, so the checklist shows the work as it is.`,
   report_step: `Say that a step of this run is over: "plan", "build" or "tests". People follow the run by its steps, and your summary is what they read. The app looks itself whether the step is done (two sub-tasks read and answered, files changed, the last run of the tests passed and nothing changed after it) and answers what is missing when it is not. Report a step again when its result changed, such as the tests after another change. It does not end your turn. The pull request is found by the app: there is nothing to report for it.`,
+  try_it_out: `Have your change tried out in the running application, once its tests pass. The app starts the application from your checkout, and another agent, which does not know what you changed, tries each "Done when" line as a user would. You wait for it (a few minutes). The answer says which lines do not hold: find the cause, repair it, run the tests again, and call this again. When the answer says that all is well or that it cannot be tried here, go on with the pull request.`,
+  try_result: `Record what you found out about one line, or about one thing that a user would do wrong. Do something in the application first: a result without anything done since the last one is refused. Record a line again when you see something else later; the last result counts.`,
+  try_command: `Run a command to try out what was built, as somebody who uses it would. It runs in the folder of the code, which cannot be changed, without a network; it is stopped after two minutes. You see the end of what it wrote and how it ended.`,
 
   request_folder: `Ask the person for another folder on this computer that your task needs and you were not given: a shared library, the API your client calls, another repository. The person answers on a card; you wait until they do: end your turn after asking, and you are told their answer.
 
@@ -1883,6 +1910,9 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'message_project', description: TOOL_DESCRIPTIONS.message_project, inputSchema: MessageProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleMessageProject },
   { name: 'done_when_progress', description: TOOL_DESCRIPTIONS.done_when_progress, inputSchema: DoneWhenProgressSchema, executionMode: 'registry', safeMode: 'allow', handler: handleDoneWhenProgress },
   { name: 'report_step', description: TOOL_DESCRIPTIONS.report_step, inputSchema: ReportStepSchema, executionMode: 'registry', safeMode: 'allow', handler: handleReportStep },
+  { name: 'try_it_out', description: TOOL_DESCRIPTIONS.try_it_out, inputSchema: TryItOutSchema, executionMode: 'registry', safeMode: 'block', handler: handleTryItOut },
+  { name: 'try_result', description: TOOL_DESCRIPTIONS.try_result, inputSchema: TryResultSchema, executionMode: 'registry', safeMode: 'allow', handler: handleTryResult },
+  { name: 'try_command', description: TOOL_DESCRIPTIONS.try_command, inputSchema: TryCommandSchema, executionMode: 'registry', safeMode: 'allow', handler: handleTryCommand },
   { name: 'request_folder', description: TOOL_DESCRIPTIONS.request_folder, inputSchema: RequestFolderSchema, executionMode: 'registry', safeMode: 'allow', handler: handleRequestFolder },
   { name: 'run_app', description: TOOL_DESCRIPTIONS.run_app, inputSchema: RunAppSchema, executionMode: 'registry', safeMode: 'block', handler: handleRunApp },
   { name: 'list_threads', description: TOOL_DESCRIPTIONS.list_threads, inputSchema: ListThreadsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleListThreads },
@@ -2034,6 +2064,9 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   message_project: 'project',
   done_when_progress: 'project',
   report_step: 'project',
+  try_it_out: 'project',
+  try_result: 'always',
+  try_command: 'always',
   request_folder: 'project',
   run_app: 'project',
   project_library_save: 'project',
@@ -2064,7 +2097,10 @@ export const CODING_ONLY_TOOLS: ReadonlySet<string> = new Set(['pr_status', 'pr_
 export const OFFICE_TOOLS: ReadonlySet<string> = new Set(['office_list_documents', 'office_get_context', 'office_excel', 'office_powerpoint']);
 
 /** THR-04 / THR-10 / THR-13 / THR-14: tools offered only to a session that runs a project's thread (`includeThreadReport`). */
-export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'done_when_progress', 'report_step', 'request_folder', 'run_app']);
+export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'done_when_progress', 'report_step', 'try_it_out', 'request_folder', 'run_app']);
+
+/** CWK-4: tools offered only to the agent that tries a thread's change out (`includeTryOut`). */
+export const TRY_OUT_ONLY_TOOLS: ReadonlySet<string> = new Set(['try_result', 'try_command']);
 
 /**
  * #346: tools that ask the person mid-turn, never offered to a thread (`forThread`): no
@@ -2118,6 +2154,10 @@ export interface SessionToolFilterOptions {
   includeThreadReport?: boolean;
   /** Include `report_step` (CWK-2), with `includeThreadReport`. Defaults to FALSE: offered only to a thread whose cloud run has steps. */
   includeRunSteps?: boolean;
+  /** Include `try_it_out` (CWK-4), with `includeThreadReport`. Defaults to FALSE: offered only to a thread whose change can be tried out here. */
+  includeTryItOut?: boolean;
+  /** Include `try_result` (CWK-4), and with `commands` `try_command`. Absent: the session does not try a change out. */
+  includeTryOut?: 'pages' | 'commands';
   /**
    * #346: the session runs a project's thread, which no one watches: {@link NOT_FOR_THREADS_TOOLS}
    * (the tools that ask the person mid-turn) are dropped. Visibility only: classification
@@ -2239,6 +2279,12 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeRunSteps && def.name === 'report_step') {
+      return false;
+    }
+    if (!options?.includeTryItOut && def.name === 'try_it_out') {
+      return false;
+    }
+    if (TRY_OUT_ONLY_TOOLS.has(def.name) && (!options?.includeTryOut || (def.name === 'try_command' && options.includeTryOut !== 'commands'))) {
       return false;
     }
     if (options?.forThread && NOT_FOR_THREADS_TOOLS.has(def.name)) {

@@ -137,6 +137,27 @@ describe.skipIf(!posixSockets)('createPortRouter', () => {
     expect(attempts.map(a => [a.result, a.owner, a.asked])).toEqual([['ok', 'session-a', 1], ['ok', 'session-b', 1], ['ok', 'session-c', 1], ['ok', 'session-b', 1], ['ok', 'session-b', 1]])
   })
 
+  it('asks nobody but the only owner: an older server of someone else on the same port does not answer for it (CWK-4)', async () => {
+    const older = await fakeBridge('older', { kind: 'serve', ports: [3000] })
+    const mine = await fakeBridge('mine', { kind: 'serve', ports: [4000] })
+    const attempts: PortRouterAttempt[] = []
+    const router = createPortRouter(source([
+      { owner: 'session-a', terminalId: 'a:task:1', socket: older.path, startedAt: 1 },
+      { owner: 'the-try', terminalId: 't:task:1', socket: mine.path, startedAt: 2 },
+    ]), { onAttempt: attempt => attempts.push(attempt) })
+    expect(await router.connect(3000, { onlyOwner: 'the-try' })).toBeNull()
+    expect(await router.connect(3000, { onlyOwner: 'nobody' })).toBeNull()
+    expect(older.asked).toEqual([])
+    expect(attempts.map(attempt => [attempt.result, attempt.asked, attempt.preferOwner])).toEqual([['no_listener', 1, 'the-try'], ['no_listener', 0, 'nobody']])
+    const stream = await router.connect(4000, { onlyOwner: 'the-try', preferOwner: 'session-a' })
+    stream!.write('hi')
+    expect(await read(stream!, 'hi')).toBe('mine:hi')
+    stream!.destroy()
+    expect(await router.answers(4000, 'the-try')).toBe(true)
+    expect(await router.answers(3000, 'the-try')).toBe(false)
+    expect(await router.answers(3000)).toBe(true)
+  })
+
   it('moves on after ERR, and gives null (no_listener) when no sandbox listens on the port', async () => {
     const old = await fakeBridge('old', { kind: 'serve', ports: [5173] })
     const fresh = await fakeBridge('fresh', { kind: 'serve', ports: [8080] })

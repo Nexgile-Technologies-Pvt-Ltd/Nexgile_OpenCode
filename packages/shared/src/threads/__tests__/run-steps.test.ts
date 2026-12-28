@@ -1,9 +1,10 @@
 /** CWK-2: the steps a run's thread keeps: one at work at a time, time only while it works, costs that add up, and `done` only for what the app saw. */
 import { describe, expect, test } from 'bun:test'
 import {
-  beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, threadRunStepsSchema, workItemThreadSteps, workItemThreadStepsKey,
+  beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, threadRunStepsSchema, tryWithinBytes, workItemThreadSteps, workItemThreadStepsKey, workItemThreadTry,
   type RunStepFacts, type RunTests, type ThreadRunSteps,
 } from '../run-steps.ts'
+import type { TryOut } from '../try-out.ts'
 
 const at = (seconds: number) => new Date(Date.UTC(2026, 11, 28, 10, 0, seconds)).toISOString()
 const first = (o: Partial<Parameters<typeof beginRunRound>[0]> = {}) => beginRunRound({ round: 1, at: at(0), opensPullRequest: true, ...o })
@@ -25,6 +26,59 @@ describe('a round', () => {
     endRunStep(r, 'pull_request', { state: 'done' }, at(4))
     expect(runStepOf(r, 'pull_request')).toMatchObject({ state: 'not_possible', reason: 'not_wanted' })
     expect(runStepAtWork(r)?.step).toBe('plan')
+  })
+})
+
+describe('the step that tries it out', () => {
+  const line = (n: number, result: 'holds' | 'does_not_hold' | 'could_not_try', o: object = {}) => ({ line: n, text: `Line ${n}`, result, sentence: 'Seen.', second: n * 10, ...o })
+  const tried = (o: Partial<TryOut> = {}): TryOut => ({ at: at(20), state: 'tried', kind: 'web', lines: [line(1, 'holds'), line(2, 'holds')], extras: [], phone: true, ...o })
+  test('is there where the application can be tried, between the tests and the pull request, in every round', () => {
+    const r = first({ triesOut: true, lines: ['  A user\n pays. ', '', 'B'.repeat(900)] })
+    expect(r.steps.map(s => s.step)).toEqual(['plan', 'build', 'tests', 'try', 'pull_request'])
+    expect(r.lines).toEqual(['A user pays.', 'B'.repeat(500)])
+    r.said = { start: 'make dev' }
+    r.tries = 2
+    r.tryOut = tried()
+    const second = beginRunRound({ round: 2, at: at(30), opensPullRequest: true, before: r, askedFor: 'Make it blue' })
+    // the lines and how it starts go on, what was tried does not
+    expect(second.steps.map(s => s.step)).toEqual(['build', 'tests', 'try', 'pull_request'])
+    expect(second).toMatchObject({ lines: r.lines!, said: { start: 'make dev' }, askedFor: 'Make it blue' })
+    expect([second.tries, second.tryOut]).toEqual([undefined, undefined])
+    expect(beginRunRound({ round: 2, at: at(30), opensPullRequest: true, before: first() }).steps.map(s => s.step)).toEqual(['build', 'tests', 'pull_request'])
+    expect(threadRunStepsSchema.parse(JSON.parse(JSON.stringify(r)))).toEqual(JSON.parse(JSON.stringify(r)))
+    // a try that cannot be read is dropped, and the steps stay
+    expect(threadRunStepsSchema.parse({ ...r, tryOut: { state: 'who knows' } })).toMatchObject({ round: 1, lines: r.lines! })
+  })
+  test('more lines than are tried are cut', () => {
+    expect(first({ triesOut: true, lines: Array.from({ length: 30 }, (_, i) => `L${i}`) }).lines).toHaveLength(20)
+  })
+  test('done only when lines hold, none does not, and nothing changed since; the numbers say how many', () => {
+    const how = (o: Partial<RunStepFacts>) => judgeRunStep('try', facts(o))
+    expect(how({ tryOut: tried() })).toEqual({ state: 'done', numbers: { lines: 2, held: 2, findings: 0 } })
+    expect(how({ tryOut: tried(), changedSinceTry: true })).toMatchObject({ state: 'not_possible', reason: 'try_outdated' })
+    expect(how({ tryOut: tried({ lines: [line(1, 'holds'), line(2, 'does_not_hold')], extras: [{ what: 'x', result: 'does_not_hold', sentence: 'y' }] }), changedSinceTry: true })).toEqual({ state: 'failed', reason: 'does_not_hold', numbers: { lines: 2, held: 1, findings: 2 } })
+    expect(how({ tryOut: tried({ lines: [line(1, 'could_not_try')] }) })).toMatchObject({ state: 'not_possible', reason: 'not_tried' })
+    expect(how({ tryOut: tried({ state: 'not_started', why: 'it ended', lines: [] }) })).toEqual({ state: 'not_possible', reason: 'not_started', numbers: {} })
+    expect(how({})).toEqual({ state: 'not_possible', reason: 'not_tried' })
+  })
+  test('the platform is told each try once, without the chat and the tree, and within its size', () => {
+    const r = first({ triesOut: true, lines: ['A'] })
+    const thread = { id: 'thr_1', workItem: { runId: 'run_1' }, runSteps: r }
+    expect(workItemThreadTry(thread)).toBeNull()
+    r.tries = 2
+    r.tryOut = tried({ tree: 'abc', sessionId: 's1', refused: ['shop.example'], recording: { file: '/x/a.webm', seconds: 61.4 } })
+    const told = workItemThreadTry(thread)!
+    expect(told).toEqual({
+      runId: 'run_1', threadId: 'thr_1', round: 1, time: 2, state: 'tried', kind: 'web', phone: true, refused: ['shop.example'], recordingSeconds: 61, at: at(20), extras: [],
+      lines: [line(1, 'holds'), line(2, 'holds')],
+    })
+    expect(workItemThreadTry({ id: 'thr_1', runSteps: r })).toBeNull()
+    r.tryOut = tried({ lines: Array.from({ length: 20 }, (_, i) => line(i + 1, 'holds', { text: 'ä'.repeat(500), sentence: '€'.repeat(300) })) })
+    const cut = tryWithinBytes(workItemThreadTry(thread)!, 7_500)
+    expect(new TextEncoder().encode(JSON.stringify(cut)).length).toBeLessThanOrEqual(7_500)
+    expect(cut.lines).toHaveLength(20)
+    expect(cut.lines[19]).toMatchObject({ line: 20, result: 'holds', second: 200 })
+    expect(tryWithinBytes(told, 7_500)).toBe(told)
   })
 })
 
@@ -111,7 +165,7 @@ describe('done only for what the app saw', () => {
     expect(how('pull_request', { pr: false, pushRefused: true })).toEqual(['failed', 'push_refused'])
   })
   test('a step that does not exist here is not possible, whatever is said', () => {
-    for (const step of ['check', 'try'] as const) expect(how(step)).toEqual(['not_possible', 'not_set_up'])
+    expect(how('check')).toEqual(['not_possible', 'not_set_up'])
   })
 })
 

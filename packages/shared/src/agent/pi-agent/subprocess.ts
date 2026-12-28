@@ -20,7 +20,7 @@ import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
 import { PI_TOOLS_NOT_FOR_HELPERS } from '../core/helper-tools.ts'
-import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession, threadHasRunSteps } from '../session-scoped-tool-callback-registry.ts'
+import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
@@ -422,6 +422,9 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     includeThreadReport: isThreadSession(this.config.session?.id),
     // CWK-2: its cloud run has steps
     includeRunSteps: threadHasRunSteps(this.config.session?.id),
+    // CWK-4: its change can be tried out here; or this is the agent that tries one
+    includeTryItOut: threadTriesOut(this.config.session?.id),
+    includeTryOut: sessionTriesOut(this.config.session?.id),
     // #346: no one watches a thread: it asks the person with a blocked report, not mid-turn (nor an Ask the agent
     // turn, GRN-2, which asks with the Specs tool ask_questions)
     forThread: isUnwatchedSession(this.config.session?.id),

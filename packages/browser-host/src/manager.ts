@@ -82,6 +82,7 @@ import {
 } from '@nexgile/server-core/handlers'
 import { browserStorageIsSessions } from '@nexgile/server-core/browser/own-storage'
 import { realSystemRefusal } from '@nexgile/server-core/browser/real-system'
+import { tryOutRefusal } from '@nexgile/server-core/browser/try-out-sessions'
 import { readTypedSecretsProject, type TypedSecretsProject, type TypedText } from '@nexgile/server-core/browser/typed-secrets'
 import {
   BROWSER_DEVICE_INFO,
@@ -803,7 +804,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   /** Whether the site rules let the instance open `url` (pages and frames). */
   private siteDecision(instance: HeadlessInstance, url: string): SitePolicyDecision {
-    return realSystemRefusal(instance.boundSessionId ?? instance.ownerSessionId, url) ?? this.sites.decide(url, this.projectFolderFor(instance))
+    const sessionId = instance.boundSessionId ?? instance.ownerSessionId
+    return realSystemRefusal(sessionId, url) ?? tryOutRefusal(sessionId, url) ?? this.sites.decide(url, this.projectFolderFor(instance))
   }
 
   private requireForSession(sessionId: string, browserSession: string | undefined): HeadlessInstance {
@@ -1344,6 +1346,16 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       }
       // The rules let it through now: what commits at this address is the page itself, and may be refused again later
       if (instance.live?.blockedPage === url && request.frame() === instance.live.page.mainFrame()) instance.live.blockedPage = undefined
+    } else {
+      // CWK-4: where a change is tried out, what a page loads stays inside the workspace too
+      const outside = tryOutRefusal(instance.boundSessionId ?? instance.ownerSessionId, url)
+      if (outside) {
+        this.refused.add(request)
+        recordDiagnostic(instance, { level: 'blocked', kind: 'blocked', text: `Blocked: ${outside.message}`, url, resourceType: this.resourceTypeOf(instance, request) })
+        this.log.info(`[browser-host] request refused id=${instance.id} host=${hostForLog(url)} reason=${outside.reason} by=try-out`)
+        await route.abort('blockedbyclient').catch(() => {})
+        return
+      }
     }
     if (instance.offline) {
       await route.abort('internetdisconnected').catch(() => {})
@@ -1408,7 +1420,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   /** A WebSocket goes to the network only where a request could: the same check, and the network's second look. */
   private handleWebSocket(instance: HeadlessInstance, ws: WebSocketRoute): void {
     const decision = this.check(ws.url().replace(/^ws/i, 'http'))
-    if (!decision.allowed) {
+    if (!decision.allowed || tryOutRefusal(instance.boundSessionId ?? instance.ownerSessionId, ws.url())) {
       void ws.close({ code: 1008, reason: 'Blocked by the browser\'s network rules' }).catch(() => {})
       return
     }
@@ -2546,7 +2558,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         if (!instance) throw new Error('No browser is open for this session.')
         const format = action.format === 'webm' ? 'webm' : 'gif'
         this.recordings.takeEndedForAgent(instance.id)
-        await this.recordings.start(instance, { format, by: 'agent', ...(action.name ? { name: action.name } : {}), ...(action.fps !== undefined ? { fps: action.fps } : {}), ...(action.width !== undefined ? { width: action.width } : {}), ...(action.height !== undefined ? { height: action.height } : {}) })
+        await this.recordings.start(instance, { format, by: 'agent', ...(action.name ? { name: action.name } : {}), ...(action.fps !== undefined ? { fps: action.fps } : {}), ...(action.width !== undefined ? { width: action.width } : {}), ...(action.height !== undefined ? { height: action.height } : {}), ...(action.app ? { app: action.app } : {}) })
         const paused = instance.takeover ? ' A person has this browser now: the recording starts when they give it back.' : ''
         return {
           text: format === 'gif'
@@ -2555,6 +2567,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         }
       }
       case 'stop': {
+        if (instance && !action.app && this.recordings.isTheApps(instance.id)) return { text: `The app records session "${name}" itself, so that people see what you do. The recording goes on: there is nothing to stop.` }
         const stopped = instance ? this.recordings.stop(instance, 'agent') : null
         if (!stopped) {
           const ended = instance ? this.recordings.takeEndedForAgent(instance.id) : null
@@ -2566,7 +2579,12 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
                 : `No recording is running in session "${name}": a person stopped your ${kind} in the Browser panel; it was saved to ${ended.summary.path} (${describeRecording(ended.summary)}).`,
             }
           }
-          if (ended) return { text: `No recording is running in session "${name}". ${stoppedOnItsOwn(ended.summary, ended.reason, this.recordingLimits())}` }
+          if (ended) {
+            return {
+              text: `No recording is running in session "${name}". ${stoppedOnItsOwn(ended.summary, ended.reason, this.recordingLimits())}`,
+              ...(ended.summary.error ? {} : { artifact: { kind: 'recording' as const, path: ended.summary.path } }),
+            }
+          }
           return { text: `No recording is running in session "${name}". Nothing was saved.` }
         }
         const summary = await stopped

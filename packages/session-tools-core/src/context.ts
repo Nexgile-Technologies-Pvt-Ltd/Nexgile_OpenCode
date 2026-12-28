@@ -541,6 +541,9 @@ export interface SessionToolContext {
    */
   threadReport?: ThreadReportToolCallbacks;
 
+  /** CWK-4: only in the session that tries a thread's change out in the running application. */
+  tryOut?: TryOutToolCallbacks;
+
   // ============================================================
   // Office add-ins (office_list_documents / office_get_context /
   //   office_excel / office_powerpoint)
@@ -1444,6 +1447,8 @@ export interface ThreadReportToolCallbacks {
   progress?(input: DoneWhenProgressToolInput): Promise<{ message: string }>;
   /** CWK-2: `report_step`: a step of the thread's cloud run is over. Absent: its run has no steps. */
   step?(input: ReportStepToolInput): Promise<{ message: string }>;
+  /** CWK-4: `try_it_out`: another agent tries the thread's change out in the running application. Absent: nothing can be tried here. */
+  tryOut?(input: TryItOutToolInput): Promise<{ message: string }>;
   /** THR-13: `request_folder`: the thread asks the person for another folder and waits on their answer. */
   requestFolder?(input: RequestFolderToolInput): Promise<{ message: string }>;
   /** THR-14: `run_app`: starts the project's run command where the thread works, on its own port. */
@@ -1479,6 +1484,38 @@ export interface ReportStepToolInput {
   summary: string;
   /** Markdown, with step `plan`. */
   plan?: string;
+}
+
+/** CWK-4: what `try_it_out` is given: how the application starts, when the repository does not say it, and where to look. */
+export interface TryItOutToolInput {
+  start?: string | null;
+  setup?: string | null;
+  kind?: 'web' | 'api' | 'command' | null;
+  port?: number | null;
+  path?: string | null;
+  ready?: string | null;
+  wait_seconds?: number | null;
+  look_at?: string | null;
+}
+
+/** CWK-4: what `try_result` is given. */
+export interface TryResultToolInput {
+  /** The number of a "Done when" line. */
+  line?: number | null;
+  /** Instead of a line: what a user would do wrong. */
+  also?: string | null;
+  result: 'holds' | 'does_not_hold' | 'could_not_try';
+  sentence: string;
+}
+
+/** CWK-4: the tools of the agent that tries a change out; only its own session has them. */
+export interface TryOutToolCallbacks {
+  /** `try_result`: whether a line holds in the running application. */
+  result(input: TryResultToolInput): Promise<{ ok: boolean; message: string }>;
+  /** `try_command`: runs a command of what was built, for one without pages. Absent where there are pages or requests. */
+  command?(input: { command: string }): Promise<{ ok: boolean; message: string }>;
+  /** Asked when the agent calls attempt_completion: what is still to be done, or undefined when it may end. */
+  unfinished?(): string | undefined;
 }
 
 /** THR-10: what `message_project` is given. */

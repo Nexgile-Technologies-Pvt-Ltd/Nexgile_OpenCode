@@ -119,6 +119,7 @@ import { ProjectCoordinator, ThreadStartRefusal, type CoordinatorSessions } from
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
 import { ThreadRunner, type PersonMessageExtra, type ThreadChatSend, type ThreadChecks, type ThreadRunnerSessions } from './runner'
 import { ThreadApps, type ThreadAppsDeps } from './apps'
+import type { TryOutBrowser } from './try-out'
 import type { DevServerHost } from '@nexgile/shared/dev-servers'
 import { threadAppCommand, type ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import type { ThreadRecording } from '@nexgile/shared/threads/types'
@@ -130,9 +131,9 @@ import { ThreadNotifier, type NotifierTimers, type ThreadNotification } from './
 import { StatusBoardKeeper } from './status-board'
 import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
 import { dropRunFiles, keepRunFiles, runFilesOf } from './run-files'
-import { beginRunRound, RUN_STEP_LIMITS } from '@nexgile/shared/threads/run-steps'
+import { beginRunRound, RUN_STEP_LIMITS, runStepOf } from '@nexgile/shared/threads/run-steps'
 import { runRoundNote } from '@nexgile/shared/threads/run-steps-prompt'
-import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged, type WorkItemThreadStepsChanged } from './work-item-events'
+import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged, type WorkItemThreadStepsChanged, type WorkItemThreadTried } from './work-item-events'
 import { RESUMABLE_STOPS, stoppedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
 import type { Message, MessageAuthor } from '@nexgile/core'
 import type { CheckpointRestoreOutcome, CheckpointRestorePreview } from '@nexgile/shared/protocol'
@@ -168,6 +169,8 @@ export interface ThreadsServiceHost {
   devServers?: () => DevServerHost | null
   /** THR-14: how a thread's app is checked and its port picked (tests). */
   apps?: Omit<ThreadAppsDeps, 'host'>
+  /** CWK-4: the browser in which the changes of cloud runs are tried out (absent or null: none are). */
+  tryOutBrowser?: () => TryOutBrowser | null
   /** THR-15/16: the Git host of threads' pull requests (tests); default `gh` on the PATH, or the host's own (RUN-19, `setThreadGitHost`). */
   github?: ThreadGitHost
   /** THR-16: the PR watcher's ticks (tests). */
@@ -228,6 +231,8 @@ export interface ThreadsServiceHost {
   workItemChanged?: (change: WorkItemThreadChanged) => void
   /** CWK-2: the steps of a cloud run's thread changed (at most every 2 s per thread): `work_item_thread.steps`. */
   workItemStepsChanged?: (steps: WorkItemThreadStepsChanged) => void
+  /** CWK-4: how a cloud run's change was tried out in the running application, once for each time: `work_item_thread.tried`. */
+  workItemTried?: (tried: WorkItemThreadTried) => void
   /** HND-02: the 2 s spacing's clock and timers (tests). */
   workItemEventTimers?: WorkItemEventTimers
   log?: { info(message: string): void; warn(message: string): void }
@@ -420,6 +425,7 @@ export class ThreadsService {
           checks: (project) => threadChecksOf(project.config),
           // THR-14: threads' apps run in the desktop app's named terminals.
           apps: new ThreadApps({ ...this.host.apps, host: () => this.host.devServers?.() ?? null, log: this.host.log }),
+          browser: () => this.host.tryOutBrowser?.() ?? null,
           log: this.host.log,
         },
         (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
@@ -1673,7 +1679,13 @@ export class ThreadsService {
         ...(baseBranch ? { baseBranch } : {}),
         ...(noPullRequest ? { noPullRequest: true } : workItem && request.openPullRequest === true ? { opensPullRequest: true } : {}),
         ...(sources !== undefined ? { sources: [...new Set(sources.map(text))] } : {}),
-        ...(steps ? { runSteps: beginRunRound({ round: 1, at: new Date().toISOString(), opensPullRequest: !noPullRequest }) } : {}),
+        ...(steps ? {
+          runSteps: beginRunRound({
+            round: 1, at: new Date().toISOString(), opensPullRequest: !noPullRequest,
+            // CWK-4: an item without criteria is tried by its title
+            triesOut: this.runner.tryOuts.available(), lines: acceptance.some(line => line.trim()) ? acceptance : [input!.title],
+          }),
+        } : {}),
       }
       started = task
         ? this.coordinator.startWorkItemThread(workspaceId, project, {
@@ -1736,10 +1748,10 @@ export class ThreadsService {
     const running = this.runChanges.get(key)
     if (running) return running
     const run = (async () => {
-      const { began, takeBack } = await this.runner.runSteps.begin(thread.id, round)
+      const { began, takeBack } = await this.runner.runSteps.begin(thread.id, round, words)
       try {
         await this.runner.sendFromPerson(workspaceId, config.id, thread.id, words, {
-          turnNote: runRoundNote({ round, askedBy, opensPullRequest: !thread.noPullRequest, hasPullRequest: !!thread.pr }),
+          turnNote: runRoundNote({ round, askedBy, opensPullRequest: !thread.noPullRequest, hasPullRequest: !!thread.pr, triesOut: !!runStepOf(thread.runSteps!, 'try') }),
         })
       } catch (error) {
         if (began) takeBack()
@@ -2124,6 +2136,7 @@ export class ThreadsService {
         }
       },
       emitSteps: steps => this.host.workItemStepsChanged?.(steps),
+      emitTry: tried => this.host.workItemTried?.(tried),
       ...(this.host.log ? { log: this.host.log } : {}),
       ...(this.host.workItemEventTimers ? { timers: this.host.workItemEventTimers } : {}),
     })

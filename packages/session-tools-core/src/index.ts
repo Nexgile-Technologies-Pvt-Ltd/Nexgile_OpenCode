@@ -199,6 +199,9 @@ export type {
   MessageProjectToolInput,
   DoneWhenProgressToolInput,
   ReportStepToolInput,
+  TryItOutToolInput,
+  TryOutToolCallbacks,
+  TryResultToolInput,
   RequestFolderToolInput,
   RunAppToolInput,
   ThreadJourneyRun,
@@ -465,6 +468,7 @@ export {
   CODE_GRAPH_TOOL_NAMES,
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
+  TRY_OUT_ONLY_TOOLS,
   TEAM_TOOLS,
   PLATFORM_ONLY_TOOLS,
   // Filtered helper views
