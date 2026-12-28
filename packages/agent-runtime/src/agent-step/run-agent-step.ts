@@ -740,7 +740,7 @@ class AgentStep {
     if (!reader) return work()
     const which = { key, tool, title }
     await reader.tell({ type: 'tool.began', ...which })
-    // nothing begins any more when the person has stopped the answer. What has begun comes to its end
+    // nothing begins any more when the person has stopped the answer. What has begun comes to its end, and only a read ends at once
     if (reader.enough.aborted) {
       this.ending ??= NOT_WANTED
       return { kind: 'told', text: 'The person who asked has stopped the answer. Nothing happened.', isError: true, receipt: null, ms: 0 }
@@ -772,8 +772,8 @@ class AgentStep {
 
   private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'tells' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
     const { ctx, gateway, stops } = this.services
-    const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy, pinned } = this.request
-    return callTool({ ctx, gateway, stops, workflowId, until, ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(pinned && { pinned }) } })
+    const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy, pinned, reader } = this.request
+    return callTool({ ctx, gateway, stops, workflowId, until, ...(reader && { enough: reader.enough }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(pinned && { pinned }) } })
   }
 
   private ruleTool(rule: StepRule): Omit<Offered, 'check'> {

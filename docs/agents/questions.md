@@ -244,8 +244,40 @@ What is refused, each time with a sentence that says what to write instead:
 Questions belong to the part `questions` of the Runtime. Whoever runs it [switches it on](runtime.md#new-parts-of-an-area) for an area: `features: [questions]`. Until then, a
 release with such a read is not active there.
 
+### What the person sees
+
+In a [conversation](conversations.md) of the Console the answer stands there in three parts:
+
+- **The sentence** of the agent, such as "In 2027 the turnover in DACH is 312,400.00 EUR so far, 8.1 % more than in the same months of 2026".
+- **The lines** below it, as a table or as a chart. A chart is there when the lines have an order in time, or are few groups of one number: bars for groups, a line for
+  many months, and never more than what the eye tells apart. **Table** shows the same numbers with every digit, in the words of the language of the page. **Save as CSV** gives
+  the file, in which a text that a spreadsheet would run as a formula is only a text.
+- **How this was asked**: the query that ran, its values, the tables, the numbers with one meaning, how many lines came back, how much was read of how much, and which day was "today".
+
+When a word of the question can mean two things in the map, the agent asks the person back and names them. When the tables do not hold what somebody asks for, it says "I
+cannot answer this from these tables" and what is missing. Both are told to the model, and the 60 questions below measure how well it keeps to it.
+
+Who sees the lines: the person who asked, because a conversation is their own, and in the record of the run whoever may see [what was read](database.md#who-reads-what-was-read). When the
+conversation is taken along as a file, the sentences are in it, and the lines are in the CSV of the answer.
+
+**Follow up** as with a colleague. "And without Austria?" asks the same tables anew, with the rows that the person may see at that moment. **Stop** ends the query in the
+database too.
+
+### How well it answers
+
+`apps/agent-runtime/src/__tests__/sixty` has a made-up company with 1,200 orders, 60 questions of its people in five roles, in English and German, with the answer that is right, and ten
+questions that the tables cannot answer. Each change of the Runtime asks them all with a scripted model, which shows that every one of them can be asked, that the numbers come out and that nobody sees
+a row of another role. How well a real model does is measured with one command, on your own database for tests:
+
+```sh
+TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/sixty/real-models.ts models.yaml
+```
+
+It prints for each model how many are right, how many queries were put right, the time, the tokens and the price, and ends with an error below 54 of 60, or when one of the ten gets a number.
+
 In a [test of the package](tests.md) a question goes the same way: the map and the rows of the person of the test hold there too. The person needs a role:
-`person: { account: mia, roles: [role:sales-de] }`. In a [test made from a real case](tests.md#from-a-real-case) the answer comes from the test, and the query is still held against the map.
+`person: { account: mia, roles: [role:sales-de] }`. A [try in Studio](try-a-draft.md#talk-with-an-agent) shows the same card below the answer. The person of a try is made up and has a role and no
+email address, so a role whose rows go by `${person.email}` sees none there. In a [test made from a real case](tests.md#from-a-real-case) the answer comes from the test, and the query is still held against the map.
 
 ## In Studio
 

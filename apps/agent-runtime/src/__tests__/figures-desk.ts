@@ -17,6 +17,7 @@ const QUERIES: ReadonlyArray<readonly [RegExp, string]> = [
   [/by country/, "SELECT region, turnover FROM order WHERE order_day >= '2026-01-01' AND order_day < '2027-01-01' GROUP BY region ORDER BY 2 DESC"],
   [/day by day/, "SELECT order_day, count(*) AS orders FROM order WHERE order_day >= '2026-01-01' AND order_day < '2026-07-01' GROUP BY order_day ORDER BY order_day"],
   [/in all/, "SELECT turnover FROM order WHERE order_day >= '2026-01-01' AND order_day < '2027-01-01'"],
+  [/every line/i, 'SELECT order_no, line_no, product, pieces, line_amount FROM order_line ORDER BY order_no, line_no'],
   [/every order/i, "SELECT order_no, order_day, region, net_amount, state, shipped_day FROM order WHERE order_day >= '2025-01-01' AND order_day < '2027-01-01' ORDER BY order_day, order_no"],
   [/customers/, 'SELECT name, city, since, blocked FROM customer ORDER BY customer_no'],
   [/Nobody/, "SELECT region, turnover FROM order WHERE order_day < '2000-01-01' GROUP BY region"],
@@ -43,7 +44,7 @@ export class FiguresDesk {
   }
 
   static async open(): Promise<FiguresDesk> {
-    const desk = new FiguresDesk(await FiguresWorld.open({ orders: 500 }))
+    const desk = new FiguresDesk(await FiguresWorld.open({ orders: 600 }))
     // what a database can hold
     await desk.world.admin`insert into trade.customers (cust_id, name1, seg, ort01, crea_dt, blkd, mail) values ('C-0000', ${'=1+1 <b>Bold</b> \u202eGmbH'}, 'web', null, '2024-01-01', false, 'nobody@customer.test')`
     return desk

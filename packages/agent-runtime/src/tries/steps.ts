@@ -243,10 +243,22 @@ export class TrySteps {
         keepNewest(told, told.tools)
         return
       }
+      case 'database.asked': {
+        const { system, sql, values, tables, numbers, today, limits } = event
+        const found = toolOf(event.requestKey)
+        if (found) found.tool.query = {
+          system: system.slice(0, 40), sql: sql.slice(0, L.toolValueBytes), values: values.slice(0, L.perStep).map((value) => value.slice(0, L.text)), tables: tables.slice(0, L.perStep), numbers: numbers.slice(0, L.perStep),
+          today, most: limits, ms: null, readBytes: null, statedBytes: null,
+        }
+        return
+      }
       case 'action.done': {
         const found = toolOf(event.requestKey)
+        const query = found?.tool.query
+        if (query && 'used' in event && event.used) Object.assign(query, { ms: event.used.ms, readBytes: event.used.readBytes, statedBytes: event.used.statedBytes })
         const isPinned = found?.tool.kind === 'read' && this.of.pins?.reads.has(found.tool.id)
-        if (found) Object.assign(found.tool, { state: 'done', output: shown(event.output, L.toolValueBytes), problem: null, ...(isPinned && { pinned: true as const }) } satisfies Partial<TryTool>)
+        // the lines of a table are what the person wants to see
+        if (found) Object.assign(found.tool, { state: 'done', output: shown(event.output, query ? L.valueBytes : L.toolValueBytes), problem: null, ...(isPinned && { pinned: true as const }) } satisfies Partial<TryTool>)
         return
       }
       case 'action.refused':

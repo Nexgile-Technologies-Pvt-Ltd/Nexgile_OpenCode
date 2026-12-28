@@ -81,6 +81,24 @@ const tool = z.object({
   pinned: z.literal(true).optional(),
   /** How long it worked, without the time for which it waited for a person. Only in a chat, and only when it is over. */
   ms: Milliseconds.optional(),
+  /** Of a question about tables: how the database was asked. Not there: it was not, or the Runtime is from before #2007. */
+  query: z.object({
+    system: z.string().max(40),
+    /** What ran, with a sign such as `$1` in the place of each value. A long one is only its beginning. */
+    sql: z.string().max(L.toolValueBytes),
+    /** The first of them, in the order of the signs. */
+    values: z.array(Text).max(L.perStep),
+    tables: z.array(Id).max(L.perStep),
+    /** The numbers with one meaning that it uses. */
+    numbers: z.array(Id).max(L.perStep),
+    /** The day that was "today" in it. */
+    today: z.iso.date(),
+    most: z.object({ rows: z.int().min(0), bytes: z.number().min(0).nullable() }),
+    /** Null until the answer is there, and where nobody has written it down. */
+    ms: Milliseconds.nullable(),
+    readBytes: z.number().min(0).nullable(),
+    statedBytes: z.number().min(0).nullable(),
+  }).optional(),
 })
 
 /** What a person is asked: whether an action may be done, or a question of the package. */

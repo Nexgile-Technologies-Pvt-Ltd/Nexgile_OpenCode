@@ -1,4 +1,4 @@
-/** What an agent remembered and kept in a try stands at its step (#1773). */
+/** What an agent remembered and kept in a try stands at its step (#1773), and how it asked a database (#2007). */
 import { expect, test } from 'bun:test'
 import { TRY_LIMITS, TryStep } from '@nexgile/agent-spec/studio-link'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
@@ -50,4 +50,22 @@ test('what a model found worth keeping stands there with its sentence, and what 
   expect((await stepWith([found(2, { without: 'answer_cut' })])).proposed).toEqual({ without: 'answer_cut', facts: [] })
   // a package that proposes nothing, and a Runtime from before
   expect((await stepWith([used(2)])).proposed).toBeUndefined()
+})
+
+test('a question about tables has the query that ran, with what the database read for it, and more of its lines than another read', async () => {
+  const LINES = Array.from({ length: 1000 }, (_, index) => [`O-${index}`, '1200.50'])
+  const asks = (key: string, number: number) => [
+    event(number, { type: 'action.asked', step: 'read', requestKey: key, tool: { kind: 'read', id: 'ask-figures' }, input: { query: 'SELECT order_no, net_amount FROM order' } }),
+    event(number + 1, {
+      type: 'database.asked', requestKey: key, connection: 'warehouse', system: 'postgresql', sql: `select 1 ${'x'.repeat(TRY_LIMITS.toolValueBytes)}`, values: Array.from({ length: TRY_LIMITS.perStep + 5 }, () => 'v'.repeat(TRY_LIMITS.text + 1)),
+      tables: ['order'], links: [], numbers: ['turnover'], person: 'try:as:finance-lead', today: '2027-06-01', limits: { rows: 1000, bytes: null },
+    }),
+  ]
+  const done = (key: string, number: number) => event(number, { type: 'action.done', v: 5, requestKey: key, output: { columns: [], rows: LINES }, used: { statedBytes: null, readBytes: 65_536, ms: 12 } })
+  const { tools } = await stepWith([...asks('one', 2), done('one', 4), ...asks('two', 5)])
+  const [one, two] = tools
+  expect(one).toMatchObject({ state: 'done', output: { value: { rows: LINES } }, query: { system: 'postgresql', tables: ['order'], numbers: ['turnover'], today: '2027-06-01', most: { rows: 1000, bytes: null }, ms: 12, readBytes: 65_536, statedBytes: null } })
+  expect([one!.query!.sql.length, one!.query!.values.length, one!.query!.values[0]!.length]).toEqual([TRY_LIMITS.toolValueBytes, TRY_LIMITS.perStep, TRY_LIMITS.text])
+  // it still asks
+  expect(two).toMatchObject({ state: 'asked', output: null, query: { ms: null, readBytes: null, statedBytes: null } })
 })

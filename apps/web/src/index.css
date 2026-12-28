@@ -20,6 +20,7 @@
 @source "../../../packages/ui/src/components/charts/ArtifactChart.tsx";
 /* The short tours of Studio (studio/tours) */
 @source "../../../packages/ui/src/components/tour/*.tsx";
+@source "../../../packages/ui/src/components/figures/*.tsx";
 
 @import "../../../packages/ui/src/styles/tokens.css";
 @import "../../../packages/ui/src/styles/base.css";

@@ -127,6 +127,8 @@ interface Asked {
 /** One request on its way through the checks. */
 interface Passage extends Asked {
   signal: AbortSignal | undefined
+  /** Of a read: nobody waits for its answer any more. */
+  enough?: AbortSignal | undefined
   /** The key was free, and this request has taken it. */
   isNew?: boolean
   run: RunFacts
@@ -189,11 +191,11 @@ export class Gateway implements ActionGateway {
     while (this.working.size > 0) await Promise.allSettled(this.working)
   }
 
-  act(request: ActionRequest, signal?: AbortSignal): Promise<ActionResult> {
-    return this.counted(this.actNow(request, signal))
+  act(request: ActionRequest, signal?: AbortSignal, enough?: AbortSignal): Promise<ActionResult> {
+    return this.counted(this.actNow(request, signal, enough))
   }
 
-  private async actNow(request: ActionRequest, signal?: AbortSignal): Promise<ActionResult> {
+  private async actNow(request: ActionRequest, signal?: AbortSignal, enough?: AbortSignal): Promise<ActionResult> {
     const problem = notJson({ ...request, approvalId: request.approvalId ?? null })
     if (problem) throw new TypeError(`The request ${JSON.stringify(request.requestKey)} is not JSON: ${problem}`)
     if (request.requestKey === '' || Buffer.byteLength(request.requestKey) > LONGEST_REQUEST_KEY) throw new TypeError(`The key of a request has 1 to ${LONGEST_REQUEST_KEY} bytes`)
@@ -205,7 +207,7 @@ export class Gateway implements ActionGateway {
     try {
       const by: Passage['by'] | null = agentOf(request)
       const { run, release } = await this.begin(asked.request.scope)
-      const passage: Passage = Object.assign(asked, { run, release, signal, first: null, accounts: new Map<string, string>(), by: by ?? { kind: 'workflow' as const, id: run.workflowId } })
+      const passage: Passage = Object.assign(asked, { run, release, signal, enough, first: null, accounts: new Map<string, string>(), by: by ?? { kind: 'workflow' as const, id: run.workflowId } })
       if (request.pinned && !run.isTry) throw new Refused('not_valid', 'Only a try of a draft has pinned answers.')
       if (request.tool.kind === 'read') onlyReads()
       return await this.withAccess(passage, () => (request.tool.kind === 'read' ? this.read(passage) : this.change(passage)))
@@ -365,7 +367,11 @@ export class Gateway implements ActionGateway {
     await this.noteAsked(p)
     // an agent of another kit asks once, and its run has nobody who waits
     const about = { ...this.asking(p), back, ...(this.parts.tasks && request.accessKey === undefined && { mayWait: true as const }) }
-    const seen = await this.readNow(p, about, tool, input.value, personOf(tool, request.forPerson), { id: request.forPerson, shown: input.shown })
+    const { enough } = p
+    const seen = await this.readNow(p, enough ? { ...about, signal: AbortSignal.any([about.signal, enough]) } : about, tool, input.value, personOf(tool, request.forPerson), { id: request.forPerson, shown: input.shown }).catch((err: unknown): Extract<Seen, { kind: 'not_known' }> => {
+      if (!enough?.aborted || p.signal?.aborted) throw err
+      return { kind: 'not_known', code: 'canceled', message: 'The read was canceled.' }
+    })
     p.signal?.throwIfAborted()
     const { requestKey } = request
     if (seen.kind !== 'done') {

@@ -7,6 +7,7 @@ import { SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { Shown } from '../parts'
 import { wordsOfTool } from '../steps'
+import { TableOfTool, tableIn } from '../TableOfTool'
 import { placeIn, sourceWords } from './chat-words'
 import { passagesOf } from './talk'
 
@@ -16,6 +17,7 @@ export function SourceDialog({ source, tool, model, onClose }: { source: TrySour
   const { document } = source
   const words = tool && wordsOfTool(model, tool)
   const passages = tool ? passagesOf(source, tool) : []
+  const table = tool && tableIn(model, tool)
   return (
     <SettingsDialog
       name="try-chat-source" wide="lg" scrollBody title={<bdi>{t('studio.try.chat.source.title', { number: source.number, title: sourceWords(t, source) })}</bdi>} onClose={onClose}
@@ -41,7 +43,7 @@ export function SourceDialog({ source, tool, model, onClose }: { source: TrySour
             : (
                 <>
                   <Shown label={t('studio.try.step.input')} value={tool.input} fields={words.input} name="source-input" />
-                  <Shown label={t('studio.try.step.output')} value={tool.output} fields={words.output} name="source-output" />
+                  {table ? <TableOfTool tool={tool} answer={table} model={model} /> : <Shown label={t('studio.try.step.output')} value={tool.output} fields={words.output} name="source-output" />}
                 </>
               )}
         </div>

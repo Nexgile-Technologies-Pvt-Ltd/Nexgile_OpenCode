@@ -28,6 +28,8 @@ export interface Heard {
   /** What the tools have answered to the last message so far. */
   answers: string[]
   tools: string[]
+  /** What it was told before all of them: how to work, and with what. */
+  told: string
   /** It is asked for the summary of a long conversation, and not for an answer. */
   isSummary: boolean
 }
@@ -104,6 +106,7 @@ export class HelpdeskWorld {
     const heard: Heard = {
       asked: messages.filter(({ role }) => role === 'user').map(textOf), said: messages.slice(0, last).filter(({ role }) => role === 'assistant').map(textOf),
       answers: messages.slice(last).filter(({ role }) => role === 'tool').map(textOf), tools: tools.map((tool) => tool.function.name),
+      told: messages.filter(({ role }) => role === 'system').map(textOf).join('\n\n'),
       isSummary: messages.some(({ role, content }) => role === 'system' && typeof content === 'string' && content.startsWith('You keep the minutes')),
     }
     this.heard.push(heard)
