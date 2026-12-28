@@ -20,6 +20,7 @@ on:
       - "apps/agent-runtime/src/draft-map*.ts"
       - "apps/agent-runtime/src/__tests__/command-line-map*"
       - "apps/agent-runtime/src/__tests__/command-line-map/**"
+      - "apps/agent-runtime/src/__tests__/killed-reads/**"
   push:
     branches:
       - main
@@ -36,6 +37,7 @@ on:
       - "apps/agent-runtime/src/draft-map*.ts"
       - "apps/agent-runtime/src/__tests__/command-line-map*"
       - "apps/agent-runtime/src/__tests__/command-line-map/**"
+      - "apps/agent-runtime/src/__tests__/killed-reads/**"
   schedule:
     # Monthly: a new image of a database may change what it answers
     - cron: "17 5 4 * *"

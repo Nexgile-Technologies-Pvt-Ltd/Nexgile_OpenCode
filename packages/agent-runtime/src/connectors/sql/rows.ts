@@ -44,10 +44,12 @@ export function shapeRows({ columns, rows }: RawAnswer, schema: DataSchema | nul
   const short = new Map<string, number>()
   const otherwise = new Map<string, number>()
   let unclear = 0
+  let isZoneNeeded = false
   const read = (text: string | null, { kind, name: column, compared }: Column, data: DataSchema | undefined): Json | undefined => {
     if (text === null) return data && data.nullable !== true ? undefined : null
     // a day that the database keeps with a time of day, as SQL Server's old type does
     if (kind === 'local_moment' && data?.type === 'string' && data.format === 'date' && MIDNIGHT.test(text)) return text.slice(0, 10)
+    isZoneNeeded ||= kind === 'local_moment'
     const result = toJson(text, data ? formOf(kind, data) : kind, { name: zone.name, onUnclear: () => unclear++ })
     if ('value' in result) {
       if (!data || result.value === null) return data && data.nullable !== true ? undefined : result.value
@@ -86,7 +88,7 @@ export function shapeRows({ columns, rows }: RawAnswer, schema: DataSchema | nul
   for (const [column, count] of short) notes.push(`In ${count === 1 ? 'one row' : `${count} rows`} "${column}" has more digits behind the point than an amount can have. The database does not keep it exactly, and it is rounded to six.`)
   for (const [column, count] of otherwise) notes.push(`In ${count === 1 ? 'one row' : `${count} rows`} "${column}" is written in another way than in the choices of the output. For the database it is the same value, and it is given as the choice.`)
   if (unclear > 0) notes.push(`${unclear === 1 ? 'One time falls' : `${unclear} times fall`} into a night when the clock changes, and the database does not say on which side. The earlier one is taken.`)
-  if (!zone.isGiven && wanted.some(({ column }) => column.kind === 'local_moment') && rows.length > 0) notes.push('The database keeps times without a zone, and the connection does not say which one is meant. They are taken as UTC.')
+  if (!zone.isGiven && isZoneNeeded) notes.push('The database keeps times without a zone, and the connection does not say which one is meant. They are taken as UTC.')
 
   if (schema === null) return { output: result, notes }
   if (schema.type !== 'array' && result.length > 1) throw new SqlFailure('refused', 'several_rows', 'This read gives one row, and the database has several. Name the row with its key, or make the output a list.')

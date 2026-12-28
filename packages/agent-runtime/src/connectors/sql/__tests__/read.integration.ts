@@ -210,8 +210,8 @@ describe('values', () => {
       a: '2027-03-28T01:30:00.123456Z', b: '1890-06-01T11:06:32Z', c: '0001-01-01T00:00:00Z', d: '1899-12-31', e: '14:30:00',
     })
     expect(await only("'2027-07-01 12:00:00'::timestamp as a")).toEqual({ a: '2027-07-01T12:00:00Z', notes: [expect.stringContaining('taken as UTC')] })
-    // a day that is kept with midnight stays this day
-    expect(await only("'2027-07-01 00:00:00'::timestamp as a", { a: { type: 'string', format: 'date' } })).toMatchObject({ a: '2027-07-01' })
+    // a day that is kept with midnight stays this day, and no zone is asked for
+    expect(await only("'2027-07-01 00:00:00'::timestamp as a", { a: { type: 'string', format: 'date' } })).toEqual({ a: '2027-07-01' })
   })
 
   test('times without a zone are taken in the zone of the connection', async () => {
