@@ -5645,6 +5645,8 @@
   "work.none": "Es gibt noch keinen Agenten für Sie",
   "work.none.ask": "Fragen Sie hier nach einem: {{contact}}",
   "work.none.askSomebody": "Fragen Sie die Leute, die sich um {{area}} kümmern, nach einem.",
+  "work.paper.page.broken.more": "Sie ist beschädigt oder zu groß, oder es kommt keine Antwort. Speichern Sie die Datei, um sie anzusehen.",
+  "work.runs.story.caseKeptBack": "{{who}} hat den Test aus diesem Fall zurückgenommen. Er hat das Unternehmen nicht verlassen.",
   "work.runs.story.newer": "Hier ist etwas geschehen, das diese Seite noch nicht erzählen kann ({{type}}).",
   "work.shell.again.same": "Es ist noch einmal dasselbe schiefgegangen.",
   "work.shell.away": "Seit {{time}} Uhr kommt keine Antwort",

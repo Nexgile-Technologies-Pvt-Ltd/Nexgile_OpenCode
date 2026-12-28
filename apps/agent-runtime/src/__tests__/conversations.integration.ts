@@ -85,6 +85,8 @@ describe('a conversation', () => {
     const { body: messages } = await mia.ask('GET', `/conversations/${first.conversation}/messages`)
     expect(messages.messages.map(({ number, role }: { number: number; role: string }) => [number, role])).toEqual([[1, 'person'], [2, 'agent'], [3, 'person'], [4, 'agent']])
     expect(messages).toMatchObject({ hasEarlier: false, hasLater: false })
+    // this area asks nobody what they think of an answer
+    expect(messages.messages.filter((one: object) => 'mark' in one)).toEqual([])
   })
 
   test('what the agent reads twice stands in the answer once', async () => {

@@ -5645,6 +5645,8 @@
   "work.none": "There is no agent for you yet",
   "work.none.ask": "Ask here for one: {{contact}}",
   "work.none.askSomebody": "Ask the people who look after {{area}} for one.",
+  "work.paper.page.broken.more": "It is damaged or too large, or no answer comes. Save the file to look at it.",
+  "work.runs.story.caseKeptBack": "{{who}} took the test out of this case back. It has not left the company.",
   "work.runs.story.newer": "Something happened here that this page cannot tell yet ({{type}}).",
   "work.shell.again.same": "The same went wrong again.",
   "work.shell.away": "No answer has come since {{time}}",
