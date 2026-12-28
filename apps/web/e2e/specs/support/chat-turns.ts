@@ -63,9 +63,10 @@ export async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel
 /**
  * The chat's streaming answer ends as the server ends a turn whose agent wrote `text`: its markers of citations are looked
  * up in the project with the rights of the chat's owner (`resolveCitations`). For a stack without a runner; the kill switches
- * are on in it. TRC-8: `read` names the chapters of a knowledge file that the agent opened meanwhile, by their headings.
+ * are on in it. TRC-8: `read` names the chapters of a knowledge file that the agent opened meanwhile, by their headings. KNW-3: `given`
+ * are the files that only the chat's owner sees and the agent read, as `noteGiven` keeps them.
  */
-export async function finishCiting(orgId: string, chatId: string, text: string, read?: { fileId: string; chapters: readonly string[] }): Promise<void> {
+export async function finishCiting(orgId: string, chatId: string, text: string, read?: { fileId: string; chapters: readonly string[] }, given: readonly string[] = []): Promise<void> {
   const out = await platformScript(['-e', [
     "import { AGENT_CHAT_LIMITS, removeAgentChatMarkers, parseAgentChatCitations } from '@nexgile/shared/specs/agent-chat-prompt'",
     "import { loadConfig } from './src/config.ts'",
@@ -74,7 +75,8 @@ export async function finishCiting(orgId: string, chatId: string, text: string, 
     "import { fileOutline, titlesOf } from './src/knowledge/outline/outline.ts'",
     "import { forgetReader, noteRead, readsOf } from './src/knowledge/outline/reads.ts'",
     'const db = await connectDatabase(loadConfig(process.env))',
-    `const { orgId, chatId, text, read } = ${JSON.stringify({ orgId, chatId, text, read })}`,
+    `const { orgId, chatId, text, read, given } = ${JSON.stringify({ orgId, chatId, text, read, given })}`,
+    'const [chat] = await db.withOrg(orgId, (tx) => tx.named(\'e2e.chat\')`select user_id as "userId" from spec_agent_chats where id = ${chatId}`)',
     'const ended = await db.withOrg(orgId, async (tx) => {',
     '  const [m] = await tx.named(\'e2e.answer\')`select m.id, c.user_id as "userId", c.project_id as "projectId" from spec_agent_chat_messages m join spec_agent_chats c on c.id = m.chat_id where m.chat_id = ${chatId} and m.role = \'agent\' and m.status in (\'streaming\', \'failed\')`',
     '  if (!m) return 0',
@@ -89,10 +91,10 @@ export async function finishCiting(orgId: string, chatId: string, text: string, 
     '  }',
     '  const chapters = await readsOf(tx, reader)',
     '  await forgetReader(tx, reader)',
-    '  const [done] = await tx.named(\'e2e.finish\')`update spec_agent_chat_messages set status = \'done\', error_code = null, text = ${removeAgentChatMarkers(text, dropped)}, citations = ${JSON.stringify(citations)}::text::jsonb, knowledge_read = ${chapters.length > 0 ? JSON.stringify(chapters) : null}::text::jsonb, seq = seq + 1, finished_at = now() where id = ${m.id} returning seq`',
+    '  const [done] = await tx.named(\'e2e.finish\')`update spec_agent_chat_messages set status = \'done\', error_code = null, text = ${removeAgentChatMarkers(text, dropped)}, citations = ${JSON.stringify(citations)}::text::jsonb, knowledge_read = ${chapters.length > 0 ? JSON.stringify(chapters) : null}::text::jsonb, given_files = array(select jsonb_array_elements_text(${JSON.stringify(given)}::text::jsonb)::uuid), seq = seq + 1, finished_at = now() where id = ${m.id} returning seq`',
     "  await tx.named('e2e.notify')`select pg_notify('agent_chat', ${`${chatId}:${m.id}:${done.seq}`})`",
     '  return citations.length',
-    '})',
+    '}, chat && { userId: chat.userId })',
     'await db.close()',
     'console.log(JSON.stringify({ ended }))',
   ].join('\n')])

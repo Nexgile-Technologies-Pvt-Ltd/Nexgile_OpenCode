@@ -4,7 +4,9 @@
  * publishes none. The ways in which somebody else could find something of it are tried one by one on the server (`private-areas/__tests__`).
  */
 import type { Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { finishCiting, shareConnection } from './support/chat-turns.ts'
 import { GONE_FILE, searchFor } from './support/knowledge-page.ts'
 import { addFiles, barAction, barTitle, DESK, dialogOf, expectLines, fileOf, giveName, homeOf, knowledgeShop, linesOf, md, menuOf, noWiderThanScreen, openRowMenu, rowAction, rowOf, stripOf, type KnowledgeShop } from './support/knowledge-shop.ts'
 import { cards, keepRecording, meetingShop, panelOf, putFound, uploadMeeting, WEEKLY_MEETING } from './support/meeting.ts'
@@ -342,6 +344,37 @@ test('files and folders of one\'s own, deleted and brought back; who only reads 
     await reader.unroute('**/api/v1/**')
     await expect.poll(async () => (await linesOf(reader)).filter((line) => line.includes('Slowly'))).toEqual(['    Slowly'])
   })
+})
+
+test('an answer of the agent says which of its sources only its person sees', async ({ page, browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(180_000)
+  const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+  const team = await specsTeam(browser, [])
+  const shop = await knowledgeShop(team)
+  const client = clientOf(team)
+  await start(page, team, shop.path)
+  const ideas = await newPrivatePage(page, 'Ideas for payment', 'Pay with a heliotrope voucher.')
+  const { file: prices } = (await client.call('specs.knowledge.tree.createPage', { params: { orgId: team.orgId, placeId: shop.project.id }, body: { name: 'Prices', under: null, markdown: 'Prices are shown with tax.\n' } }))
+  await shareConnection(team, model)
+  const { chat } = await client.call('specs.agentChats.create', { params: { orgId: team.orgId, projectId: shop.project.id }, body: {} }, { idempotencyKey: randomUUID() })
+  await client.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: chat.id }, body: { text: 'How can people pay?' } }, { idempotencyKey: randomUUID() })
+  await finishCiting(team.orgId, chat.id, `With a voucher [kb:${ideas}], at prices with tax [kb:${prices.id}].`, undefined, [ideas])
+  const item = page.locator(`[data-chat-item="${chat.id}"]`)
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, shop.project.key)}/ask`, item)
+  await item.click()
+  const answer = page.locator('[data-chat-message="agent"]')
+  await expect(answer.locator('[data-citation="kb"]')).toHaveCount(2)
+  await expect(answer.getByRole('link', { name: 'Only you: Ideas for payment' })).toBeVisible()
+  await expect(answer.getByRole('link', { name: /Prices/ })).not.toContainText('Only you')
+  await expect(answer.locator('[data-answer-private-files]')).toHaveText('This answer used 1 page that only you see.')
+  await expectNoSeriousViolations(page)
+
+  // once it is published, there is nothing to say about it
+  await client.call('specs.knowledge.private.publish', { params: { orgId: team.orgId, fileId: ideas }, body: { to: { kind: 'knowledge' } } })
+  await page.reload()
+  await item.click()
+  await expect(answer.locator('[data-citation="kb"]')).toHaveCount(2)
+  await expect(answer).not.toContainText('nly you')
 })
 
 test('a recording that nobody opened is kept private, with what an agent found in it, and plays for the others once it is published', async ({ page, browser, specsTeam }) => {

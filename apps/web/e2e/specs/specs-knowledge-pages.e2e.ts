@@ -8,7 +8,7 @@ import type { KnowledgeTreeRef } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { GONE_FILE } from './support/knowledge-page.ts'
-import { barAction, barTitle, DESK, dialogOf, expectLines, fileOf, folderPageOf, giveName, homeOf, knowledgeShop, menuOf, noWiderThanScreen, openRowMenu, rowAction, rowOf, stripOf, type KnowledgeShop } from './support/knowledge-shop.ts'
+import { barAction, barTitle, DESK, dialogOf, expectLines, fileOf, folderPageOf, giveName, homeOf, knowledgeShop, linesOf, menuOf, noWiderThanScreen, openRowMenu, rowAction, rowOf, stripOf, type KnowledgeShop } from './support/knowledge-shop.ts'
 import { collabStatus, editorContent } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -340,7 +340,7 @@ test('a copy, a download as folders, and the phone', async ({ page, browser, spe
     await expect(barTitle(page)).toHaveText(/^Guide .+/)
     const name = (await barTitle(page).textContent())!
     await expect(below(page).getByRole('link')).toHaveCount(1)
-    await expect(page.locator('.document-tree > li[aria-level="2"]')).toHaveCount(2)
+    expect((await linesOf(page)).filter((line) => /^ {2}Guide/.test(line))).toEqual(['  Guide', `  ${name}`])
     await rowAction(page, name, 'Delete')
     await page.locator('[data-knowledge-delete-confirm]').click()
     await expect(news(page)).toContainText('was deleted, with 1 page below it.')
