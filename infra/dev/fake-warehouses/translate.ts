@@ -47,6 +47,8 @@ export interface Translated {
   columns: { name: string; written: string; said: string }[]
   /** The table that is made or changed. */
   target: { schema: string; name: string } | null
+  /** A column with a new name. */
+  renamed: { name: string; written: string } | null
 }
 
 /** Words that stay what they are. Every other word is a name. */
@@ -88,7 +90,7 @@ class Translation {
   private at = 0
   private readonly frames: Frame[] = [{ call: null, isTableNext: false, isInFrom: false, isWith: false, end: '' }]
   private readonly known = new Set<string>()
-  private readonly result: Omit<Translated, 'text' | 'verb'> = { tables: [], written: new Map(), columns: [], target: null }
+  private readonly result: Omit<Translated, 'text' | 'verb'> = { tables: [], written: new Map(), columns: [], target: null, renamed: null }
 
   constructor(
     private readonly tokens: Token[],
@@ -539,7 +541,9 @@ class Translation {
       const from = this.nameOf(this.take())
       if (this.word() !== 'to') throw this.wrong(this.peek())
       this.take()
-      this.out.push(`rename column ${quotedName(from)} to ${quotedName(this.nameOf(this.take()))}`)
+      const to = this.take()
+      this.result.renamed = { name: this.nameOf(to), written: to.text }
+      this.out.push(`rename column ${quotedName(from)} to ${quotedName(this.nameOf(to))}`)
       return
     }
     if (word === 'rename' && this.word(1) === 'to') {

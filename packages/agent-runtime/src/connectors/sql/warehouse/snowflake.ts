@@ -6,7 +6,7 @@
  */
 import { createHash, createPrivateKey, createPublicKey, createSign, randomUUID } from 'node:crypto'
 import { changingInSnowflake, snowflakeVersion, type SnowflakeGrant } from '@nexgile/agent-ontology/from-sql'
-import { digestOf, Kept, Tokens } from '../../http/tokens.ts'
+import { digestOf, Kept } from '../../http/tokens.ts'
 import { WAKE_WITHIN_MS } from '../../../contracts/index.ts'
 import type { AccountReport, Around, Column, ReadLabel, Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
@@ -16,8 +16,9 @@ import type { DatabaseSecret } from '../secret.ts'
 import { MOST_MEGABYTES, MOST_SECONDS, type SettingsOf } from '../settings.ts'
 import type { SimpleKind } from '../values.ts'
 import type { Words } from '../words.ts'
-import { afterSending, beforeAsking, bytesOf, endLater, keptFor, labelText, looked, stillAsleep, tooManyBytes } from './asked.ts'
+import { afterSending, beforeAsking, bytesOf, endLater, keptFor, labelText, looked, tooManyBytes, wokenUp } from './asked.ts'
 import { Caller, LostAnswer, type Said } from './caller.ts'
+import { baseOf, byOAuth, trusting } from './service.ts'
 import { SaidNo, type Answer, type Sending, type TableAt, type Warehouse, WarehouseSession } from './session.ts'
 
 const TITLE = 'Snowflake'
@@ -250,14 +251,8 @@ export class Snowflake implements Warehouse {
     const { state } = await this.warehouse(signal)
     if (state === null || state === 'STARTED') return
     const mayWaitMs = Math.max(1_000, Math.min(WAKE_WITHIN_MS, withinMs - timeoutMs))
-    const late = AbortSignal.timeout(mayWaitMs)
-    try {
-      await this.run({ text: 'select count(*) as "n" from table(generator(rowcount => 1))', values: [] }, { rows: 1, timeoutMs: mayWaitMs, withinMs: mayWaitMs, label, isCounted: false }, AbortSignal.any([signal, late]), true)
-    } catch (error) {
-      signal.throwIfAborted()
-      if (late.aborted || (error instanceof SqlFailure && error.code === 'timeout')) throw stillAsleep(TITLE, this.settings.warehouse)
-      throw error
-    }
+    await wokenUp({ title: TITLE, warehouse: this.settings.warehouse, mayWaitMs }, signal, (within) =>
+      this.run({ text: 'select count(*) as "n" from table(generator(rowcount => 1))', values: [] }, { rows: 1, timeoutMs: mayWaitMs, withinMs: mayWaitMs, label, isCounted: false }, within, true))
     this.around.kept.set('awake', this.now)
   }
 
@@ -362,23 +357,16 @@ const USE_WITHIN_MS = 5_000
 const lostPart = (): SqlFailure => new SqlFailure('not_known', 'connection_lost', `A part of the answer of ${TITLE} is missing.`)
 const columnOf = ({ name, type, scale }: RowType): Column => ({ name, kind: type.toLowerCase() === 'fixed' ? ((scale ?? 0) === 0 ? 'integer' : 'decimal') : (KINDS[type.toLowerCase()] ?? 'text') })
 
-const baseOf = ({ host, port, tls }: Settings): string => `${tls === 'off' ? 'http' : 'https'}://${host}${port === undefined ? '' : `:${port}`}`
-
 /** The name of the account is the first part of its address, in capitals. */
 export const accountIn = ({ account, host }: Pick<Settings, 'account' | 'host'>): string => (account ?? host.split('.')[0]!).toUpperCase().replaceAll('.', '-')
 
-function signerOf(settings: Settings, secret: DatabaseSecret, { fetch, now, kept }: Around): (refused: boolean) => Promise<Record<string, string>> {
+function signerOf(settings: Settings, secret: DatabaseSecret, around: Around): (refused: boolean) => Promise<Record<string, string>> {
   if (settings.sign_in === 'oauth') {
     const { token_url, client_id, scope } = settings
-    const tokens = (kept.get('tokens') as Tokens | undefined) ?? new Tokens(fetch, now)
-    kept.set('tokens', tokens)
-    let last: string | null = null
-    return async (refused) => {
-      const { access } = await tokens.of({ settings: { token_url: token_url!, client_id: client_id!, ...(scope !== undefined && { scope }) }, secret: secret.password, system: TITLE }, refused ? last : null)
-      last = access
-      return { authorization: `Bearer ${access}`, 'x-snowflake-authorization-token-type': 'OAUTH' }
-    }
+    const token = byOAuth(TITLE, { token_url: token_url!, client_id: client_id!, ...(scope !== undefined && { scope }) }, secret.password, around)
+    return async (refused) => ({ authorization: `Bearer ${await token(refused)}`, 'x-snowflake-authorization-token-type': 'OAUTH' })
   }
+  const { now, kept } = around
   const signed = (kept.get('signed') as Kept<{ token: string; renewAt: number }> | undefined) ?? new Kept(now)
   kept.set('signed', signed)
   let last: string | null = null
@@ -428,7 +416,3 @@ function failureOf({ status, body }: Said, { warehouse }: Settings): SqlFailure 
   // other errors can hold values in their words
   return no('failed', `The database could not finish this read (error ${code}).`)
 }
-
-/** The certificate of the company's own authority, for this system alone. */
-export const trusting = (fetch: Around['fetch'], { host, ca }: { host?: string; ca?: string }): Around['fetch'] =>
-  ca === undefined ? fetch : (input, init) => fetch(input, new URL(input instanceof Request ? input.url : input).hostname === host ? ({ ...init, tls: { ...(init as { tls?: object } | undefined)?.tls, ca } } as RequestInit) : init)

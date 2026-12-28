@@ -2,8 +2,8 @@
  * Every database that a connection can lead to. A further one needs a file with its `Session`, its settings (settings.ts), readers for the map
  * (`@nexgile/agent-ontology/from-sql` and `/checks`) and a place in this list. Nothing else knows which systems there are.
  */
-import { mysqlRows, oracleRows, postgresRows, snowflakeRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
-import { mysqlReader, oracleReader, postgresReader, snowflakeReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { databricksRows, mysqlRows, oracleRows, postgresRows, snowflakeRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
+import { databricksReader, mysqlReader, oracleReader, postgresReader, snowflakeReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
 import type { AccountReport, Around, Session } from './driver.ts'
 import { openMysql } from './mysql.ts'
 import { openOracle } from './oracle.ts'
@@ -11,6 +11,7 @@ import { openPostgres } from './postgres.ts'
 import type { DatabaseSecret } from './secret.ts'
 import { MOST_SECONDS, type SettingsOf, type SqlSettings, type SystemName } from './settings.ts'
 import { openSqlServer } from './sqlserver.ts'
+import { openDatabricks } from './warehouse/databricks.ts'
 import { openSnowflake } from './warehouse/snowflake.ts'
 
 export interface DatabaseSystem<Name extends SystemName = SystemName> {
@@ -103,6 +104,19 @@ export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = 
       const [role, name] = [NEW_ACCOUNT.toUpperCase(), quotedIn(database)]
       const key = way === 'oauth' ? '' : " rsa_public_key = '<the public key without its first and last line>'"
       return `create role ${role}; create warehouse ${NEW_WAREHOUSE} warehouse_size = xsmall auto_suspend = 60 initially_suspended = true statement_timeout_in_seconds = 60; grant usage on warehouse ${NEW_WAREHOUSE} to role ${role}; grant usage on database ${name} to role ${role}; grant usage on schema ${name}.${quotedIn(schema)} to role ${role}; grant select on all tables in schema ${name}.${quotedIn(schema)} to role ${role}; create user ${role} type = service default_role = ${role} default_secondary_roles = ()${key}; grant role ${role} to user ${role};`
+    },
+  },
+  databricks: {
+    title: 'Databricks',
+    portOf: ({ port }) => port ?? 443,
+    open: openDatabricks,
+    inCloud,
+    reader: databricksReader,
+    rows: databricksRows,
+    whyOnlyReading: NO_TRANSACTION,
+    accountForReading: ({ catalog, schema = 'default', client_id }) => {
+      const name = (part: string) => `\`${part.replaceAll('`', '``')}\``
+      return `grant use catalog on catalog ${name(catalog)} to ${name(client_id)}; grant use schema, select on schema ${name(catalog)}.${name(schema)} to ${name(client_id)};`
     },
   },
 }

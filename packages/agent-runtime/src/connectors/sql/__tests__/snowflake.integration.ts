@@ -94,6 +94,7 @@ systemTests(
         lookPath: 'GET /api/v2/statements/',
         pagePath: 'partition=',
         faults: ['too_many', 'unavailable', 'broken', 'token_over', 'lost_answer', 'lost_page'],
+        callsUntilAsked: 10,
         tooMuch: { who: 'drafts', right: 'grant insert on table "shop"."log" to role $user', says: /INSERT on table WORLD\.shop\.log/ },
       },
       theShop as () => AnyWarehouse,

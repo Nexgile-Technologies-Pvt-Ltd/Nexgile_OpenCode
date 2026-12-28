@@ -4,7 +4,8 @@ import { createTestDatabase } from '@nexgile/db/src/testing.ts'
 import pg from 'pg'
 import type { JsonObject, ToolCall } from '../../../contracts/index.ts'
 import type { Around } from '../driver.ts'
-import { createSqlConnector, type SqlConnector, type SqlSettings } from '../index.ts'
+import { createSqlConnector, type SqlConnector } from '../index.ts'
+import type { SettingsOf } from '../settings.ts'
 
 export const SECRET = `pw-${randomBytes(9).toString('hex')}`
 
@@ -15,7 +16,7 @@ export interface Shop {
   /** With every right: to look at what is there, or to change it behind the connector's back. */
   admin: pg.Client
   reader: string
-  settings: SqlSettings
+  settings: SettingsOf<'postgresql'>
   /** The connections of the area `sales`. A test adds its own. */
   connections: Record<string, { settings: JsonObject; password: string }>
   connector: SqlConnector
@@ -56,7 +57,7 @@ export async function openShop(): Promise<Shop> {
     grant select (order_no, buyer_mail, country, amount, price, weight, placed_at, shipped_at, due, at_time, open, lines, big, tags, numbers, extra, photo, note, "Odd ""name"".x") on shop.orders to ${reader};
   `)
   const url = new URL(database.url)
-  const settings: SqlSettings = { system: 'postgresql', host: url.hostname, port: Number(url.port), database: database.name, user: reader, tls: 'off', person_setting: 'app.person' }
+  const settings: SettingsOf<'postgresql'> = { system: 'postgresql', host: url.hostname, port: Number(url.port), database: database.name, user: reader, tls: 'off', person_setting: 'app.person' }
   const connections: Shop['connections'] = { warehouse: { settings, password: SECRET } }
   const connector = createSqlConnector({ connectionOf: (areaId, name) => Promise.resolve(areaId === 'sales' ? (connections[name] ?? null) : null) })
   return {

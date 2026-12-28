@@ -59,7 +59,7 @@ function ofWay(signIn: unknown): Part[] {
 }
 
 /** How an account signs in to a database when the settings do not name a way. */
-export const usualWay = (system: unknown): string => (system === 'snowflake' ? 'key_pair' : 'password')
+export const usualWay = (system: unknown): string => ({ snowflake: 'key_pair', databricks: 'oauth' })[String(system)] ?? 'password'
 
 const ofDatabase = (way: string): SecretPart[] =>
   way === 'password'

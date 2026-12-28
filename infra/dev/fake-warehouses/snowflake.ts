@@ -508,9 +508,9 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
       if (warehouse?.state === 'RESUMING') {
         statement.state = 'waiting'
         await warehouse.awake
-        if (isOver(statement)) return
-        statement.state = 'running'
       }
+      if (isOver(statement)) return
+      statement.state = 'running'
       statement.readBytes = bytes
       statement.work = store.begin(translated, as)
       const answer: Answer = await statement.work.answer

@@ -61,7 +61,7 @@ test('a name that nobody knows is a mistake, with its line and the names that ex
 })
 
 test('a database that is new needs the switch, and the two that were there before need none', () => {
-  const warehouses: Record<string, string> = { snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER' }
+  const warehouses: Record<string, string> = { snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER', databricks: 'host: acme-eu1.example.test, warehouse_id: 4b9b953939869799, catalog: shop, client_id: agents' }
   const connection = (system: string, more = '') => `connections: { shop: { kind: sql, settings: { system: ${system}, ${warehouses[system] ?? 'host: db.acme.test, database: SHOP, user: reader'} }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.shop.settings.system`
   for (const system of ['postgresql', 'sqlserver']) expect(read(connection(system)).areas[0]!.connections).toHaveLength(1)

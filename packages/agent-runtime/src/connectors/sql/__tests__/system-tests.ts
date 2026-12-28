@@ -71,6 +71,10 @@ export interface SystemUnderTest {
   noDatabaseIs: 'no_login' | 'no_table'
   /** The code with which the transaction for reading refuses a write. Null: the system has no such transaction. */
   refusesWrite: string | null
+  /** The settings of an account that is not there. Absent: another user. */
+  nobody?: JsonObject
+  /** The settings of a database that is not there. */
+  elsewhere?: JsonObject
 }
 
 const plainTexts = (sent: string): string[] => [...sent.matchAll(/select [^;\0-\x1f]*?order_no[^;\0-\x1f]*/g)].map(([all]) => all.replace(/[^\x20-\x7e][\s\S]*$/, ''))
@@ -89,7 +93,7 @@ export const startSystem = (system: TestSystem) => async (): Promise<Started> =>
   return { server, openShop: () => openSystemShop(system, server), stop: () => server.stop() }
 }
 
-export function systemTests({ system, start, howToRead, readsNothing, missingIs, noDatabaseIs, refusesWrite, version, longest, marks, textsIn = plainTexts, slow, working, kill, again, told, unclear, literal, alsoFound, changing, rights }: SystemUnderTest, more: (shop: () => SystemShop, read: (...call: Parameters<typeof callOf>) => Promise<ToolOutcome>) => void): void {
+export function systemTests({ system, start, howToRead, readsNothing, missingIs, noDatabaseIs, refusesWrite, nobody = { user: 'nobody_here' }, elsewhere = { database: 'nothing_here' }, version, longest, marks, textsIn = plainTexts, slow, working, kill, again, told, unclear, literal, alsoFound, changing, rights }: SystemUnderTest, more: (shop: () => SystemShop, read: (...call: Parameters<typeof callOf>) => Promise<ToolOutcome>) => void): void {
   let started: Started
   beforeAll(async () => {
     started = await start()
@@ -217,7 +221,7 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
       })
 
       test('a look that fails says why, without a secret', async () => {
-        shop.connections.nobody = { settings: { ...shop.settings, user: 'nobody_here' }, password: shop.wrongSecret }
+        shop.connections.nobody = { settings: { ...shop.settings, ...nobody }, password: shop.wrongSecret }
         const seen = [await shop.connector.look('sales', 'nobody', { needs: [ORDERS], queries: [] }), await shop.connector.look('sales', 'warehouse', { needs: [ORDERS], queries: [] }, AbortSignal.abort())]
         expect(seen).toMatchObject([{ ok: false, code: 'no_login' }, { ok: false, code: 'canceled' }])
         expect(JSON.stringify(seen)).not.toContain(shop.wrongSecret)
@@ -628,8 +632,8 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
           expect(JSON.stringify(outcome)).not.toContain(password)
           return codeOf(outcome)
         }
-        expect(await attempt({ database: 'nothing_here' })).toBe(`refused ${noDatabaseIs}`)
-        expect(await attempt({ user: 'nobody_here' })).toBe('refused no_login')
+        expect(await attempt(elsewhere)).toBe(`refused ${noDatabaseIs}`)
+        expect(await attempt(nobody)).toBe('refused no_login')
         expect(await attempt({}, shop.wrongSecret)).toBe('refused no_login')
         expect(await attempt({ port: 1 })).toBe('not_sent not_reachable')
         expect(await attempt({ host: 'nothing.invalid' })).toBe('not_sent not_reachable')

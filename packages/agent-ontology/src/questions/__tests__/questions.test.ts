@@ -24,7 +24,7 @@ describe('a condition in a query', () => {
       const { text, values } = where(`contains(state, "zz;--") and not one_of(region, "yy';", "x")`, engine)
       expect(text).not.toMatch(/zz|yy|;/)
       // as many places as values, and in their order
-      expect(text.match(/\$\d|@p\d|:\d|\?/g)).toHaveLength(values.length)
+      expect(text.match(/\$\d|@p\d|:p?\d|\?/g)).toHaveLength(values.length)
       expect([...new Set(values)]).toEqual(["zz;--", "yy';", 'x'])
     }
   })

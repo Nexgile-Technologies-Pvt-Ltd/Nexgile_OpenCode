@@ -27,6 +27,7 @@ export interface FakeWarehouse {
   settle(): void
   calls: Array<{ method: string; path: string; query: string; body: string }>
   called(): number
+  store: { working(): Promise<number> }
 }
 export type AnyWarehouse = WarehouseShop<FakeWarehouse>
 
@@ -55,6 +56,8 @@ export interface WarehouseSpecial {
   /** The way of the call for the second part of a large answer. */
   pagePath: string
   faults: readonly Fault[]
+  /** So many calls it takes until the first question of a program works. */
+  callsUntilAsked: number
   /** The account of the draft, and what is said of one that can do more. */
   tooMuch: { who: string; right: string; says: RegExp }
 }
@@ -250,6 +253,8 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
       const asked = own.asked()
       expect(asked.length).toBeGreaterThan(20)
       expect(asked.filter(({ state }) => state !== 'canceled')).toEqual([])
+      for (const end = Date.now() + 3_000; (await shop.fake.store.working()) > 0 && Date.now() < end; ) await Bun.sleep(50)
+      expect(await shop.fake.store.working()).toBe(0)
     }, 60_000)
 
     test('a question whose way back is gone is found over there by its number, and ended', async () => {
@@ -272,12 +277,14 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
       const own = asRun()
       const { fake } = shop
       // from the first word of the sign-in to the looks at a question that works
-      for (const calls of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+      for (const kill of Array.from({ length: special.callsUntilAsked + 3 }, (_, at) => at + 1)) {
+        const calls = Math.min(kill, special.callsUntilAsked)
         const before = fake.called()
         const program = Bun.spawn([process.execPath, new URL('killed-reader.ts', import.meta.url).pathname], { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' })
-        program.stdin.write(JSON.stringify({ connection: { settings: shop.settings, password: shop.secret }, call: callOf(query(slow(`killed-${calls}`)), {}, { ...NATURAL, from: own.from, timeoutMs: 20_000 }) }))
+        program.stdin.write(JSON.stringify({ connection: { settings: shop.settings, password: shop.secret }, call: callOf(query(slow(`killed-${kill}`)), {}, { ...NATURAL, from: own.from, timeoutMs: 20_000 }) }))
         await program.stdin.end()
         for (const end = Date.now() + 10_000; fake.called() - before < calls && Date.now() < end; ) await Bun.sleep(5)
+        await Bun.sleep((kill - calls) * 200)
         program.kill('SIGKILL')
         await program.exited
       }
@@ -371,6 +378,13 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
       }
       from = await shop.connector.catalogue('sales', 'warehouse')
     }, 60_000)
+
+    test('an account that is made with the statements of the product can sign in and read, and cannot write', async () => {
+      const shop = theShop()
+      shop.connections.as_said = await shop.madeAsSaid()
+      expect(idsOf(await read(orders(), {}, { connection: 'as_said' }))).toEqual(ALL)
+      expect(await shop.connector.test('sales', 'as_said')).toMatchObject({ ok: true, warnings: [] })
+    })
 
     test('an account that may only read is right, and one that may do more is told so', async () => {
       expect((await from.reader.account()).tooMuch).toEqual([])

@@ -208,7 +208,7 @@ const READ_AS: Record<string, readonly ColumnKind[]> = {
 /** A time in some zone is never only a day, and neither is one in a list. A column without a zone can hold days, as midnight. */
 const NEVER_A_DAY = /^date-time$|^datetimeoffset|^timestamp_l?tz|with (?:local )?time zone|^list of |\[\]$/i
 /** For these systems a "timestamp" is a time in the zone of the session, and for the others one without a zone. */
-const isMysql = (engine: DatabaseEngine): boolean => engine === 'mysql' || engine === 'mariadb'
+const TIMESTAMP_IN_ZONE: ReadonlySet<DatabaseEngine> = new Set(['mysql', 'mariadb', 'databricks'])
 /** A column that can be a yes or no, or one digit: these systems have no word for the difference. */
 const IS_FLAG = /^(?:tinyint\(1\)|bit\(1\)|number\(1\))$/i
 
@@ -225,7 +225,7 @@ function canBeRead(shape: DataSchema, { kind, items = 'other', type }: Pick<Colu
   if (kind === 'text' || kind === 'other') return shape.type !== 'boolean'
   const form = shape.type === 'string' ? (shape.format ?? 'text') : shape.type
   if (IS_FLAG.test(type) && (form === 'boolean' || READ_AS[form]?.includes('integer'))) return true
-  return (READ_AS[form] ?? []).includes(kind) && !(form === 'date' && kind === 'moment' && (NEVER_A_DAY.test(type) || (isMysql(engine) && /^timestamp\b/i.test(type))))
+  return (READ_AS[form] ?? []).includes(kind) && !(form === 'date' && kind === 'moment' && (NEVER_A_DAY.test(type) || (TIMESTAMP_IN_ZONE.has(engine) && /^timestamp\b/i.test(type))))
 }
 
 /** Whether a column of this kind could hold what an object says about it. A query can turn a time into a day, so only what is far off is a no. */
