@@ -11,7 +11,8 @@ const entriesOf = (page: Page) => page.locator('[data-page-bar-entries]')
 
 /** The button or the entry, ready to be pressed: the menu is open when it is in there. */
 export async function tool(page: Page, marker: string): Promise<Locator> {
-  const found = page.locator(marker)
+  // a button that has no room in the bar is still in the page, unseen
+  const found = page.locator(marker).filter({ visible: true })
   await expect(async () => {
     if (await found.first().isVisible()) return
     if ((await menuOf(page).count()) > 0 && (await entriesOf(page).count()) === 0) await menuOf(page).click({ timeout: 2_000 })

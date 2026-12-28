@@ -90,13 +90,15 @@ request has to name the suggestion.
   person who may.
 - The history of the spec's approvals and its activity say for which request a phase was opened.
 - An accepted request is **done** when every spec it had to reopen was reopened for it and those phases are approved again.
-  For a change made another way an Owner or Admin of the project presses **Mark as done**.
+  For a change made another way an Owner or Admin of the project presses **Mark as done**
+  (on the new screens in the menu of the page, **⋯**, as **Take back** and **Copy as a new request**).
 
 ## The list and the export
 
 Filter by state; **Waiting for a decision** marks those that wait for you. Below it are the urgent fixes and the sums of each
-quarter: requests, accepted ones, their effort and cost by currency, and urgent fixes. **Export as CSV** writes everything as a
-CSV file, the oldest first, with times in UTC.
+quarter: requests, accepted ones, their effort and cost by currency, and urgent fixes. **Export as CSV** (on the new
+screens in the menu of the page, **⋯**, with the settings) writes everything as a CSV file, the oldest first, with times in UTC. There
+a state is offered as a filter when some of the requests have it, and not all.
 
 ## Who may do what
 

@@ -10,7 +10,7 @@ import { ChangeList } from '../../../guest/GuestHomePage'
 import { guestSlugOfPath } from '../../../guest/paths'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { RequestView, type EffectState } from '../ChangeRequestPage'
-import { ChangeRow, QuarterTable, RequiredNote, UrgentFixesBeside } from '../ChangeRequestsPage'
+import { ChangeRow, QuarterTable, RequiredNote, statesToChoose, UrgentFixesBeside } from '../ChangeRequestsPage'
 import { Deciders } from '../dialogs'
 import { EffectView, SHOWN, VerdictList, SuggestionWords } from '../parts'
 import { AT, CHECKOUT, detail, effect, FULL, id, PLACE, request, sent } from './fixtures'
@@ -50,6 +50,21 @@ describe('the list', () => {
     expect(markup).toContain(`/urgent-fixes/${id(80)}`)
     expect(markup).not.toContain('<b>fail')
     expect(render(<UrgentFixesBeside at={PLACE} fixes={[]} />)).toBe('')
+  })
+})
+
+describe('the states above the list of the new screens', () => {
+  const counts = (over: Partial<Parameters<typeof statesToChoose>[0]> = {}) => ({ draft: 0, in_review: 0, decided: 0, done: 0, ...over })
+
+  test('only those that leave some of the requests and not all', () => {
+    expect(statesToChoose(counts({ draft: 2, done: 1 }), 'all')).toEqual(['all', 'draft', 'done'])
+    expect(statesToChoose(counts({ draft: 2 }), 'all')).toEqual([])
+    expect(statesToChoose(counts(), 'all')).toEqual([])
+  })
+
+  test('the one that is chosen stays, also when no request has it any more', () => {
+    expect(statesToChoose(counts({ draft: 2 }), 'in_review')).toEqual(['all', 'in_review'])
+    expect(statesToChoose(counts({ draft: 2 }), 'draft')).toEqual(['all', 'draft'])
   })
 })
 

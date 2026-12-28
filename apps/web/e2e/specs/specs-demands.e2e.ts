@@ -29,6 +29,7 @@ import { editorSpec, openDocument, seedDocument, selectText, storedMarkdown, unt
 import { goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, guardOf, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectNoPanel } from './support/side-panel.ts'
+import { pressTool, tool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -148,7 +149,7 @@ test("a tender of 300 demands: read, 100 changed at once and taken back, and the
   await make.getByRole('button', { name: /Annex A\.xlsx/ }).click()
   await make.locator('[data-demand-list-make]').click()
   await expect(listPage(page)).toBeVisible()
-  await expect(page.getByRole('heading', { level: 2, name: 'Exampleville 2026 🏛️' })).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Exampleville 2026 🏛️' })).toBeFocused()
 
   await page.locator('[data-demands-rules-read]').click()
   await dialog(page, 'read-demands').getByRole('button', { name: en('specs.demands.rules.confirm') }).click()
@@ -205,7 +206,7 @@ test("a tender of 300 demands: read, 100 changed at once and taken back, and the
   await expect(count(page, 'met')).toHaveText('1')
 
   // the customer's own file, with its suggested columns
-  await page.locator('[data-demands-export]').click()
+  await pressTool(page, '[data-demands-export]')
   const box = dialog(page, 'export-demands')
   await expect(box.locator('[data-export-column="answer"]')).toHaveValue('5')
   await box.locator('[data-export-column="reason"]').selectOption('6')
@@ -304,7 +305,7 @@ test('what the agent proposed is accepted one by one or together; declined, it i
     body: { expectedVersion: policy.version, allowedModels: policy.allowedModels, allowedMcpServers: policy.allowedMcpServers, defaultPermissionMode: policy.defaultPermissionMode, allowWorkspaceConnections: policy.allowWorkspaceConnections, defaultConnectionSlug: 'scripted' },
   })
   await openList(page, team, at)
-  await page.locator('[data-demands-agent-links]').click()
+  await pressTool(page, '[data-demands-agent-links]')
   await expect(page.locator('[data-chat-question]')).toHaveValue(new RegExp(en('specs.demands.agent.links', { list: 'Tender' }).replace(/[?"]/g, '.')), { timeout: 15_000 })
   await expect(page.locator('[data-chat-skill="demand-list"]')).toBeVisible()
   const [years, , keyboard, contact] = at.demands
@@ -343,7 +344,7 @@ test('a second version of the tender: other words, a new demand and one that is 
   await clientOf(team).call('specs.demands.update', { params: { ...params, demandId: years!.id }, body: { revision: years!.revision, state: 'met', reason: 'Law', answer: 'Yes' } })
   await upload(team, at.target.project.id, 'Annex A, version 2.xlsx', small({ years: 'Invoices must be kept for 12 years.', without: '1.4', added: 'The system must print invoices on A4 paper.' }))
   await openList(page, team, at)
-  await page.locator('[data-demand-edition]').click()
+  await pressTool(page, '[data-demand-edition]')
   const box = dialog(page, 'new-demand-edition')
   await box.getByRole('button', { name: /Remove Annex A\.xlsx/ }).click()
   await box.getByRole('button', { name: /version 2/ }).click()
@@ -419,7 +420,7 @@ test('a Viewer reads and exports, another project does not have the list, and th
   await expect(dialog(viewer).locator('[data-demand-answer]')).toBeVisible()
   await expect(dialog(viewer).locator('[data-demand-save], [data-requirement-add], [data-demand-field]')).toHaveCount(0)
   await viewer.keyboard.press('Escape')
-  await viewer.locator('[data-demands-export]').click()
+  await pressTool(viewer, '[data-demands-export]')
   const [filled] = await Promise.all([viewer.waitForEvent('download'), dialog(viewer, 'export-demands').locator('[data-export-fill]').click()])
   expect(strFromU8(unzipSync(readFileSync(await filled.path()))['xl/worksheets/sheet1.xml']!)).toContain('<f>1*2</f>')
   await openShown(viewer, team, demandsPath(team, 'OTH', `?list=${at.list.id}`), viewer.locator('[data-demand-list-gone]'))
@@ -433,7 +434,7 @@ test('a Viewer reads and exports, another project does not have the list, and th
     await expect(page.locator('[data-demands]')).toContainText(en('specs.demands.errors.turnedOff'))
     await expect(rows(page)).toHaveCount(5)
     await expect(page.locator('[data-demand-add], [data-demand-tick]')).toHaveCount(0)
-    await expect(page.locator('[data-demands-export]')).toBeVisible()
+    await tool(page, '[data-demands-export]')
   } finally {
     await setFlag('specs.demands', '--allow-org', team.orgSlug)
   }
@@ -451,7 +452,7 @@ test('the controls of a standard: made by hand without its text, not relevant wi
   await make.locator('[data-demand-list-kind]').selectOption('regulation')
   await expect(make.locator('[data-demand-list-by-hand]')).toHaveText(en('specs.controls.list.byHand'))
   await make.locator('[data-demand-list-make]').click()
-  await expect(page.getByRole('heading', { level: 2, name: 'Security standard' })).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Security standard' })).toBeFocused()
   await expect(listPage(page)).toContainText(en('specs.controls.list.noFile'))
 
   await page.locator('[data-demand-add]').click()
@@ -504,7 +505,7 @@ test('the page by keyboard alone, at 320 px, and without a serious finding of ax
   expect(await cutOff()).toBe(0)
 
   // from the list's name to a changed pair of demands
-  await expect(page.getByRole('heading', { level: 2, name: 'Tender' })).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Tender' })).toBeFocused()
   await tabTo(page, '[data-demand-tick]')
   await page.keyboard.press('Space')
   await page.keyboard.press('Tab')
@@ -554,7 +555,7 @@ test('the page by keyboard alone, at 320 px, and without a serious finding of ax
   await expect(page.locator('[data-demand-section] blockquote')).toBeVisible()
   expect(await cutOff()).toBe(0)
   await expectNoSeriousViolations(page, { include: '[data-demands]' })
-  await page.locator('[data-demands-export]').click()
+  await pressTool(page, '[data-demands-export]')
   await expect(dialog(page, 'export-demands').locator('[data-export-fill]')).toBeEnabled()
   expect(await cutOff()).toBe(0)
   await expectNoSeriousViolations(page, { include: '[data-settings-dialog="export-demands"]' })

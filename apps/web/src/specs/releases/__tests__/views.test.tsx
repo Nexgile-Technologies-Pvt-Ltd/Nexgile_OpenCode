@@ -6,9 +6,10 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { CodeMissing } from '../ReleaseDialogs'
 import { CheckResult } from '../ReleaseForm'
 import { CompareResult } from '../ReleaseComparePage'
+import { ReleaseInShort } from '../ReleaseBar'
 import { FrozenBanner } from '../ReleasePage'
 import { DeletedReleases, ReleaseRow } from '../ReleasesPage'
-import { exportName, type ReleasesClient } from '../parts'
+import { exportName, useReleaseDownload, type ReleaseDownload, type ReleasesClient } from '../parts'
 import { check, compare, contents, documentChange, release, requirementChange, uid } from './fixtures'
 
 const client = { call: () => Promise.reject(new Error('no request here')), download: () => Promise.reject(new Error('no request here')) } as unknown as ReleasesClient
@@ -51,6 +52,37 @@ describe('a release in the list', () => {
     expect(textOf(html)).toContain('2 deleted releases')
     expect(textOf(html)).toContain('<b>wrong</b> day')
     expect(textOf(html).match(/Olivia Owner/g)).toHaveLength(1)
+  })
+})
+
+describe('the zip file of a release', () => {
+  /** What the button and the entry of the menu press, outside of a page. */
+  const pressed = (given: Parameters<typeof useReleaseDownload>[1], asked: ReleasesClient, saved: string[]) => {
+    let made: ReleaseDownload | undefined
+    const Probe = () => {
+      made = useReleaseDownload(uid(1), given, asked, (_blob, name) => void saved.push(name))
+      return null
+    }
+    render(createElement(Probe))
+    return made!
+  }
+
+  test('pressed twice while it is made it is asked for once, and again after it came; nothing is asked for before the release is read', async () => {
+    const answers: Array<(res: Response) => void> = []
+    const asked = { call: client.call, download: () => new Promise((resolve) => answers.push(resolve)) } as unknown as ReleasesClient
+    const saved: string[] = []
+    const file = () => new Response('zip', { headers: { 'content-disposition': 'attachment; filename="May.zip"' } })
+    pressed(null, asked, saved).start()
+    expect(answers).toHaveLength(0)
+    const download = pressed({ id: uid(5) }, asked, saved)
+    download.start()
+    download.start()
+    expect(answers).toHaveLength(1)
+    answers[0]!(file())
+    await Bun.sleep(5)
+    expect(saved).toEqual(['May.zip'])
+    download.start()
+    expect(answers).toHaveLength(2)
   })
 })
 
@@ -111,6 +143,20 @@ describe('the frozen view', () => {
     const html = banner()
     expect(html).not.toMatch(/<(input|textarea|select)|contenteditable/)
     expect(buttons(html)).toEqual(['compare', 'download'])
+  })
+
+  test('SHL-6: on the new screens the line under the bar says what it holds, its date, its code, its note, and that nothing changes', () => {
+    const line = (over: Parameters<typeof release>[0]) => textOf(render(createElement(ReleaseInShort, { release: release(over) })))
+    const code = { repositoryId: uid(30), fullName: 'acme/shop', refType: 'branch', ref: 'main', commit: 'abc1234def' } as const
+    const text = line({ note: 'What ships', date: '2027-06-30', repositories: [code, { ...code, fullName: 'acme/api', refType: 'tag', ref: 'v2', commit: null }] })
+    expect(text).toMatch(/\d+ documents?, \d+ specs?/)
+    expect(text).toContain('Date: Jun 30, 2027')
+    expect(text).toContain(`${en('specs.releases.view.codeAt', { repository: 'acme/shop', branch: 'main', commit: 'abc1234' })}, acme/api v2`)
+    expect(text).toContain('What ships')
+    expect(text).toContain(en('specs.releases.view.readOnly'))
+    const short = line({ note: '', date: null, repositories: [] })
+    expect(short).not.toContain('Date')
+    expect(short).not.toContain(en('specs.releases.form.code'))
   })
 })
 

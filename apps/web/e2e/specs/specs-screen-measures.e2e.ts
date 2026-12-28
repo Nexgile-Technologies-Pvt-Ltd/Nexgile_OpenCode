@@ -86,12 +86,12 @@ const PAGES: Record<string, Row> = {
   'sources to check': { path: '/sources-to-check', content: '[data-check-empty]', reached: ['first', 'controls'], target: { wide: [217, 15], laptop: [217, 15], phone: [248, 15] }, today: { wide: [489, 21], laptop: [489, 21], phone: [625, 11] }, presses: { today: 2, target: 2 } },
   // The two views of the demands are one line above the lists
   'demands': { path: '/demands', content: '[data-demand-lists]', reached: ['first', 'controls'], target: { wide: [185, 15], laptop: [185, 15], phone: [223, 15] }, today: { wide: [439, 24], laptop: [439, 24], phone: [632, 14] }, presses: { today: 2, target: 2 } },
-  // The three columns begin below the line that says what the plan holds and how much of it is confirmed; on a phone its parts take a line each
-  'scope': { path: '/scope', content: '[data-scope-columns]', reached: ['first', 'controls'], target: { wide: [230, 15], laptop: [230, 15], phone: [435, 15] }, today: { wide: [664, 25], laptop: [664, 25], phone: [870, 18] }, presses: { today: 2, target: 2 } },
+  // What the board shows and the button of its days stand on one line above the columns; on a phone they take a line each
+  'scope': { path: '/scope', content: '[data-scope-columns]', reached: ['first', 'controls'], target: { phone: [200, 15] }, today: { wide: [664, 25], laptop: [664, 25], phone: [870, 18] }, presses: { today: 2, target: 2 } },
   // A phone starts no higher: the header, the name of the project and the bar take 154 pixels
   'releases': { path: '/releases', content: '[data-releases-list]', reached: ['first', 'controls'], target: { phone: [173, 15] }, today: { wide: [355, 22], laptop: [355, 22], phone: [548, 12] }, presses: { today: 2, target: 2 } },
-  // The state, the filters and the time this quarter are one line above the list; on a phone two
-  'changes': { path: '/changes', content: '[data-changes-list]', reached: ['first', 'controls'], target: { wide: [183, 15], laptop: [183, 15], phone: [257, 15] }, today: { wide: [439, 28], laptop: [439, 28], phone: [690, 18] }, presses: { today: 2, target: 2 } },
+  // A state is a choice only when it leaves some of the requests, and here there is one: the list is the first thing below the bar
+  'changes': { path: '/changes', content: '[data-changes-list]', reached: ['first', 'controls'], target: { phone: [173, 15] }, today: { wide: [439, 28], laptop: [439, 28], phone: [690, 18] }, presses: { today: 2, target: 2 } },
   // The filters are one line above the first day
   'history': { path: '/history', content: '[data-history-day]', reached: ['first', 'controls'], target: { wide: [175, 15], laptop: [175, 15], phone: [214, 15] }, today: { wide: [441, 27], laptop: [441, 27], phone: [711, 17] }, presses: { today: 2, target: 2 } },
   'settings': { path: '/settings/general', content: '[data-project-settings] form', today: { wide: [342, 21], laptop: [342, 21], phone: [528, 11] }, presses: { today: 2, target: 1 } },

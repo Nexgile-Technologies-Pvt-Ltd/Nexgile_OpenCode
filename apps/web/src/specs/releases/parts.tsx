@@ -7,6 +7,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { platform } from '../../shell/platform'
 import { SpecsProblemNotice } from '../components/parts'
+import { useVersionTimes } from '../versions/parts'
 import { RELEASE_KIND_KEYS, releaseProblem, type ReleaseProblem } from './model'
 
 export type ReleasesClient = Pick<PlatformClient, 'call' | 'download'>
@@ -41,13 +42,35 @@ export function useHolds() {
   }
 }
 
+/** "Frozen Dec 28, 2026, 10:12 AM by Olivia". */
+export function useFrozenWords(): (r: Pick<Release, 'frozenAt' | 'frozenByName'>) => string {
+  const { t } = useTranslation()
+  const { dateTime } = useVersionTimes()
+  return (r) => {
+    const time = dateTime(r.frozenAt!)
+    return r.frozenByName ? t('specs.releases.view.frozenBy', { time, name: r.frozenByName }) : t('specs.releases.view.frozenAt', { time })
+  }
+}
+
+/** The branch, tag or commit of each repository it names, with the commit a branch was at when it was frozen. */
+export function useCodeWords(): (r: Pick<Release, 'repositories'>) => string {
+  const { t } = useTranslation()
+  return (r) => r.repositories.map((g) => (g.commit ? t('specs.releases.view.codeAt', { repository: g.fullName, branch: g.ref, commit: g.commit.slice(0, 7) }) : `${g.fullName} ${g.ref}`)).join(', ')
+}
+
 /** The name in an answer's `Content-Disposition`; `release.zip` when it says none this app would write. */
 export function exportName(disposition: string | null): string {
   return /filename="([A-Za-z0-9][\w.-]{0,150}\.zip)"/.exec(disposition ?? '')?.[1] ?? 'release.zip'
 }
 
-export function DownloadRelease({ orgId, release, client = platform, save = saveBlobAs }: { orgId: string; release: Pick<Release, 'id' | 'name'>; client?: ReleasesClient; save?(blob: Blob, fileName: string): void }) {
-  const { t } = useTranslation()
+export interface ReleaseDownload {
+  busy: boolean
+  problem: ReleaseProblem | null
+  start(): void
+}
+
+/** Downloads the zip file of a frozen release; a second press while it is made does nothing. Null: there is none yet. */
+export function useReleaseDownload(orgId: string, release: Pick<Release, 'id'> | null, client: ReleasesClient = platform, save: (blob: Blob, fileName: string) => void = saveBlobAs): ReleaseDownload {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ReleaseProblem | null>(null)
   const running = useRef(false)
@@ -60,7 +83,7 @@ export function DownloadRelease({ orgId, release, client = platform, save = save
   }, [])
 
   async function download() {
-    if (running.current) return
+    if (running.current || !release) return
     running.current = true
     setBusy(true)
     setProblem(null)
@@ -74,10 +97,15 @@ export function DownloadRelease({ orgId, release, client = platform, save = save
       if (mounted.current) setBusy(false)
     }
   }
+  return { busy, problem, start: () => void download() }
+}
 
+export function DownloadRelease({ orgId, release, client = platform, save = saveBlobAs }: { orgId: string; release: Pick<Release, 'id' | 'name'>; client?: ReleasesClient; save?(blob: Blob, fileName: string): void }) {
+  const { t } = useTranslation()
+  const { busy, problem, start } = useReleaseDownload(orgId, release, client, save)
   return (
     <>
-      <SecondaryButton className="gap-1.5" onClick={() => void download()} disabled={busy} aria-disabled={busy} aria-busy={busy} aria-label={t('specs.releases.download.of', { name: release.name })} data-release-download={release.id}>
+      <SecondaryButton className="gap-1.5" onClick={start} disabled={busy} aria-disabled={busy} aria-busy={busy} aria-label={t('specs.releases.download.of', { name: release.name })} data-release-download={release.id}>
         <Download aria-hidden="true" className="size-4 shrink-0" />
         {busy ? t('specs.releases.download.busy') : t('specs.releases.download.button')}
       </SecondaryButton>

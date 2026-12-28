@@ -8,13 +8,13 @@
  * A moved card stands in its new column at once; the cut comes with the board the server sends after it.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Scale } from 'lucide-react'
+import { Package, Scale, Settings2 } from 'lucide-react'
 import type { Release, ScopeBoard, ScopeImportance, SetScopeBody, Spec, SpecProjectDetail } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { saveSettings } from '../../settings/merge-settings'
+import { formatDate } from '../../format'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -22,6 +22,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_FILTER_SELECT } from '../components/specs-styles'
 import { SELECT } from '../demands/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useNewScreens } from '../hooks/useNewScreens'
@@ -32,7 +33,7 @@ import { placeHref, releasePath, releasesPath, scopePath, specPath } from '../pa
 import { ChangeDialog, MoveDialog, ScopeSettingsDialog } from './dialogs'
 import { boardIn, COLUMN_KEYS, columnOf, columnsOf, namesOf, queryOf, scopeProblem, type BoardOf, type ScopeCard, type ScopeProblem } from './model'
 import { ScopeColumns } from './ScopeBoard'
-import { CutPanel, PlanPanel } from './ScopePlanPanel'
+import { CutPanel, PlanPanel, PlanToggle } from './ScopePlanPanel'
 
 type PlannedRelease = Pick<Release, 'id' | 'name'>
 
@@ -70,17 +71,17 @@ function usePlannedReleases(orgId: string, projectId: string, client: SpecsClien
 
 const valueOf = (of: BoardOf) => `${of.type}:${of.id}`
 
-/** Which board is open: the planned releases, then the specs. */
-export function BoardPicker({ of, title, releases, specs, onChoose }: { of: BoardOf | null; title: string | null; releases: readonly PlannedRelease[]; specs: ReadonlyArray<Pick<Spec, 'id' | 'title'>>; onChoose(of: BoardOf): void }) {
+/** Which board is open: the planned releases, then the specs. `quiet`: on the line above the board of the new screens. */
+export function BoardPicker({ of, title, releases, specs, quiet = false, onChoose }: { of: BoardOf | null; title: string | null; releases: readonly PlannedRelease[]; specs: ReadonlyArray<Pick<Spec, 'id' | 'title'>>; quiet?: boolean; onChoose(of: BoardOf): void }) {
   const { t } = useTranslation()
   const id = useId()
   const isListed = of === null || (of.type === 'spec' ? specs : releases).some((x) => x.id === of.id)
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <label htmlFor={id} className="text-label-sm font-medium">{t('specs.scope.of')}</label>
+    <div className={`flex min-w-0 items-center gap-2 ${quiet ? '' : 'flex-wrap'}`}>
+      <label htmlFor={id} className={`text-label-sm font-medium ${quiet ? 'max-sm:sr-only' : ''}`}>{t('specs.scope.of')}</label>
       <select
         id={id}
-        className={SELECT}
+        className={quiet ? `${SPECS_FILTER_SELECT} max-w-full min-w-0 border-[color:var(--border-control)] sm:max-w-80 pointer-coarse:min-h-11` : SELECT}
         value={of ? valueOf(of) : ''}
         onChange={(event) => {
           const [type, chosen] = event.target.value.split(':') as [BoardOf['type'], string]
@@ -112,10 +113,25 @@ interface Moving {
 }
 
 type State = { status: 'loading' } | { status: 'ready'; board: ScopeBoard } | { status: 'error'; error: unknown }
-type Dialog = { kind: 'move' | 'change'; key: string } | { kind: 'settings' } | null
+type Dialog = { kind: 'move' | 'change'; key: string } | null
 
-/** `beside`: the place beside the choice of the board, where the new screens have the hint and the settings; null on the screens of before. */
-function Board({ org, project, client, of, beside, onTitle }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; of: BoardOf; beside: HTMLElement | null; onTitle(title: string): void }) {
+interface BoardProps {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  client: SpecsClient
+  of: BoardOf
+  /** Each board that was read, for what stands above it. */
+  onBoard(board: ScopeBoard): void
+  /** The new screens: the days and the cut stand behind this button of the line above the board, and the settings in the page's menu. */
+  plan: { id: string; isOpen: boolean } | null
+  isSetting: boolean
+  onSetting(open: boolean): void
+}
+
+const maySet = (board: ScopeBoard, project: SpecProjectDetail) => board.enabled && board.requirements.length > 0 && project.allowed.includes('project.manage')
+const mayChange = (board: ScopeBoard, project: SpecProjectDetail) => board.enabled && project.allowed.includes('document.edit')
+
+function Board({ org, project, client, of, onBoard, plan, isSetting, onSetting }: BoardProps) {
   const { t } = useTranslation()
   const { orgId } = org
   const [state, setState] = useState<State>({ status: 'loading' })
@@ -154,10 +170,9 @@ function Board({ org, project, client, of, beside, onTitle }: { org: CurrentOrg;
     }
   }, [load])
   const board = state.status === 'ready' ? state.board : null
-  const title = board?.of.title ?? null
   useEffect(() => {
-    if (title !== null) onTitle(title)
-  }, [title, onTitle])
+    if (board) onBoard(board)
+  }, [board, onBoard])
   useProjectEventsOf(orgId, project.id, (event) => BOARD_EVENTS.has(event.type), () => void load())
 
   const columns = useMemo(() => (board ? columnsOf(board, new Map([...moving].map(([key, m]) => [key, m.importance]))) : []), [board, moving])
@@ -193,7 +208,7 @@ function Board({ org, project, client, of, beside, onTitle }: { org: CurrentOrg;
     )
   }
 
-  const editable = board.enabled && project.allowed.includes('document.edit')
+  const editable = mayChange(board, project)
   const slugs = new Map(board.specs.map((s) => [s.id, s.slug]))
   const hrefOf = ({ requirement: r }: ScopeCard) => placeHref(specPath(org.slug, project.key, slugs.get(r.specId) ?? '', 'requirements'), r.anchor)
   const byKey = (key: string) => board.requirements.find((r) => r.key === key)
@@ -239,55 +254,60 @@ function Board({ org, project, client, of, beside, onTitle }: { org: CurrentOrg;
     void load()
   }
   const close = () => {
-    const key = dialog && dialog.kind !== 'settings' ? dialog.key : null
+    const key = dialog?.key ?? null
     setDialog(null)
     if (key) setGoTo({ key, always: false })
   }
-  const opened = dialog && dialog.kind !== 'settings' ? columns.flatMap((c) => [...c.cards, ...c.apart]).find((c) => c.requirement.key === dialog.key)?.requirement : undefined
+  const opened = dialog ? columns.flatMap((c) => [...c.cards, ...c.apart]).find((c) => c.requirement.key === dialog.key)?.requirement : undefined
 
-  const howTo = (
+  const planned = (
     <>
-      <p className="min-w-0 text-label-sm text-foreground/70">{t(editable ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
-      {board.enabled && project.allowed.includes('project.manage') && <SecondaryButton onClick={() => setDialog({ kind: 'settings' })} data-scope-settings="">{t('specs.scope.settings.open')}</SecondaryButton>}
+      <PlanPanel
+        board={board}
+        editable={editable}
+        names={names}
+        releasesHref={releasesPath(org.slug, project.key)}
+        onPlan={async (plan, was) => {
+          answered(await client.call('specs.scope.setPlan', { params, body: { of: queryOf(of), plan, was } }))
+          setSaid(t('specs.scope.said.plan'))
+        }}
+        onStale={() => void load()}
+      />
+      <CutPanel
+        board={board}
+        editable={editable && moving.size === 0}
+        names={names}
+        busy={cut.busy}
+        problem={cut.problem}
+        onTake={(takeAlso) => void cut.run(async () => {
+          answered(await client.call('specs.scope.cut', { params, body: { action: 'take', of: queryOf(of), digest: board.digest, takeAlso } }))
+          setSaid(t('specs.scope.said.cut'))
+        })}
+        onUndo={() => void cut.run(async () => {
+          answered(await client.call('specs.scope.cut', { params, body: { action: 'undo', of: queryOf(of) } }))
+          setSaid(t('specs.scope.said.undone'))
+        })}
+      />
     </>
   )
 
   return (
-    <div ref={area} className={`flex min-w-0 flex-col ${beside ? 'gap-2.5' : 'gap-4'}`} data-scope-board={`${board.of.type}:${board.of.id}`}>
+    <div ref={area} className={`flex min-w-0 flex-col ${plan ? 'gap-3' : 'gap-4'}`} data-scope-board={`${board.of.type}:${board.of.id}`}>
       <p className="sr-only" role="status" data-scope-said="">{said}</p>
       {!board.enabled && <Notice tone="info">{t('specs.scope.off')}</Notice>}
       {board.requirements.length === 0 ? (
         <ProjectEmpty icon={Scale} data-scope-empty="requirements"><p className="text-label-sm text-muted-foreground">{t(board.of.type === 'release' ? 'specs.scope.emptyRelease' : 'specs.scope.emptySpec')}</p></ProjectEmpty>
       ) : (
         <>
-          <PlanPanel
-            board={board}
-            editable={editable}
-            names={names}
-            releasesHref={releasesPath(org.slug, project.key)}
-            onPlan={async (plan, was) => {
-              answered(await client.call('specs.scope.setPlan', { params, body: { of: queryOf(of), plan, was } }))
-              setSaid(t('specs.scope.said.plan'))
-            }}
-            onStale={() => void load()}
-            isLine={beside !== null}
-          />
-          <CutPanel
-            board={board}
-            editable={editable && moving.size === 0}
-            names={names}
-            busy={cut.busy}
-            problem={cut.problem}
-            onTake={(takeAlso) => void cut.run(async () => {
-              answered(await client.call('specs.scope.cut', { params, body: { action: 'take', of: queryOf(of), digest: board.digest, takeAlso } }))
-              setSaid(t('specs.scope.said.cut'))
-            })}
-            onUndo={() => void cut.run(async () => {
-              answered(await client.call('specs.scope.cut', { params, body: { action: 'undo', of: queryOf(of) } }))
-              setSaid(t('specs.scope.said.undone'))
-            })}
-          />
-          {beside ? createPortal(howTo, beside) : <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">{howTo}</div>}
+          {!plan && planned}
+          {/* closed it stays, with what somebody typed there and did not save */}
+          {plan && <div id={plan.id} hidden={!plan.isOpen} className="flex min-w-0 flex-col gap-3">{planned}</div>}
+          {!plan && (
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <p className="min-w-0 text-label-sm text-foreground/70">{t(editable ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
+              {maySet(board, project) && <SecondaryButton onClick={() => onSetting(true)} data-scope-settings="">{t('specs.scope.settings.open')}</SecondaryButton>}
+            </div>
+          )}
           <SpecsProblemNotice problem={problem} {...(problem?.retryable ? { onRetry: () => { setProblem(null); void load() } } : {})} />
           <ScopeColumns
             columns={columns}
@@ -315,16 +335,16 @@ function Board({ org, project, client, of, beside, onTitle }: { org: CurrentOrg;
         />
       )}
       {dialog?.kind === 'change' && opened && <ChangeDialog key={dialog.key} board={board} requirement={byKey(dialog.key) ?? opened} name={nameOf(dialog.key)} onSave={(body) => save(dialog.key, body)} onStale={() => void load()} onClose={close} />}
-      {dialog?.kind === 'settings' && (
+      {isSetting && maySet(board, project) && (
         <ScopeSettingsDialog
           settings={board.settings}
           onSave={async (settings, before) => {
             await saveSettings(settings, before, (next, expected) => client.call('specs.scope.setSettings', { params, body: { ...next, expected } }))
-            setDialog(null)
+            onSetting(false)
             setSaid(t('specs.scope.said.settings'))
             void load()
           }}
-          onClose={close}
+          onClose={() => onSetting(false)}
         />
       )}
     </div>
@@ -333,24 +353,39 @@ function Board({ org, project, client, of, beside, onTitle }: { org: CurrentOrg;
 
 function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const named = boardIn(useShellSearch())
   const { snapshot: specs, store } = useProjectSpecs(org.orgId, project.id, client)
   const releases = usePlannedReleases(org.orgId, project.id, client)
-  const [title, setTitle] = useState<{ of: string; title: string } | null>(null)
-  const [beside, setBeside] = useState<HTMLElement | null>(null)
+  const isNew = useNewScreens()
+  const [shown, setShown] = useState<{ of: string; board: ScopeBoard } | null>(null)
+  const [isPlanOpen, setPlanOpen] = useState(false)
+  const [isSetting, setSetting] = useState(false)
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'release.changed', releases.reload)
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'spec.changed', () => void store.refresh())
   const isListed = releases.items !== null && specs.status !== 'loading'
   const first: BoardOf | null = !isListed ? null : releases.items![0] ? { type: 'release', id: releases.items![0].id } : specs.items[0] ? { type: 'spec', id: specs.items[0].id } : null
   const of = named ?? first
   const at = of ? valueOf(of) : null
-  const onTitle = useCallback((words: string) => at && setTitle({ of: at, title: words }), [at])
+  const onBoard = useCallback((board: ScopeBoard) => at && setShown({ of: at, board }), [at])
+  const board = shown !== null && shown.of === at ? shown.board : null
+  const date = board?.plan.until ? formatDate(board.plan.until, { timeZone: 'UTC' }) : null
+  const picker = of && <BoardPicker of={of} title={board?.of.title ?? null} releases={releases.items ?? []} specs={specs.items} quiet={isNew} onChoose={(next) => navigateShell(scopePath(org.slug, project.key, next))} />
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="scope" own={{ fact: t('specs.scope.fact') }}>
-      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-4'}`} aria-labelledby={`${id}-title`} data-scope="">
-        {newScreens ? (
+    <ProjectFrame
+      orgSlug={org.slug}
+      project={project}
+      current="scope"
+      own={{
+        fact: date ? t(of?.type === 'release' ? 'specs.scope.line.planned' : 'specs.scope.line.readyBy', { date }) : t('specs.scope.fact'),
+        entries: [
+          board !== null && maySet(board, project) && { id: 'settings', label: t('specs.scope.settings.open'), icon: Settings2, data: { 'data-scope-settings': '' }, onSelect: () => setSetting(true) },
+          of?.type === 'release' && { id: 'releases', label: t('specs.project.tabs.releases'), icon: Package, href: releasesPath(org.slug, project.key) },
+        ],
+      }}
+    >
+      <section className={`flex min-w-0 flex-col ${isNew ? 'gap-3' : 'gap-4'}`} aria-labelledby={`${id}-title`} data-scope="">
+        {isNew ? (
           <h2 id={`${id}-title`} className="sr-only">{t('specs.scope.title')}</h2>
         ) : (
           <div className="specs-intro flex min-w-0 flex-col gap-1">
@@ -358,14 +393,18 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
             <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.scope.intro')}</p>
           </div>
         )}
-        {of && (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            <BoardPicker of={of} title={title?.of === at ? title.title : null} releases={releases.items ?? []} specs={specs.items} onChoose={(next) => navigateShell(scopePath(org.slug, project.key, next))} />
-            {newScreens && <div ref={setBeside} className="flex min-w-0 flex-1 basis-60 flex-wrap items-center justify-between gap-x-4 gap-y-2" />}
+        {!isNew && picker}
+        {isNew && picker && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3" data-scope-line-above="">
+            {picker}
+            {board !== null && board.requirements.length > 0 && <PlanToggle board={board} panel={`${id}-plan`} isOpen={isPlanOpen} onToggle={() => setPlanOpen((now) => !now)} />}
+            {board !== null && board.requirements.length > 0 && (
+              <p className={`min-w-0 text-label-sm text-foreground/70 ${mayChange(board, project) ? 'max-lg:hidden' : ''}`} data-scope-hint="">{t(mayChange(board, project) ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
+            )}
           </div>
         )}
-        {of && (!newScreens || beside) ? (
-          <Board key={at} org={org} project={project} client={client} of={of} beside={beside} onTitle={onTitle} />
+        {of ? (
+          <Board key={at} org={org} project={project} client={client} of={of} onBoard={onBoard} plan={isNew ? { id: `${id}-plan`, isOpen: isPlanOpen } : null} isSetting={isSetting} onSetting={setSetting} />
         ) : !isListed ? (
           <SkeletonRows rows={5} label={t('specs.scope.loading')} />
         ) : specs.status === 'error' ? (

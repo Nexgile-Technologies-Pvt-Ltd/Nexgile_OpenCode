@@ -10,6 +10,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { ClauseFacts, ClauseFields, clauseFormOf, ClauseLine, DeliveryCounts, DeliveryState } from '../clause'
 import { DemandSourceLine } from '../DemandDialog'
 import { BulkBar, DemandFilterBar, DemandRow, StateCounts } from '../DemandRows'
+import { ListInShort } from '../ListBar'
 import { AllLists, ListProgress, type ListHeadProps } from '../ListOverview'
 import { LimitedLists, PeopleField } from '../ListPeople'
 import { NO_FILTERS, todayOf } from '../model'
@@ -50,6 +51,22 @@ describe('the lists of a project', () => {
     // SCP-2: there are some, for others
     expect(textOf(lists([], true, true))).toBe(en('specs.demands.emptyLimited'))
   })
+})
+
+test('under the bar of one list: what it was read from, its version, whose it is and whom it is for', () => {
+  const short = (over: Partial<ReturnType<typeof list>>) => render(<ListInShort list={list(over)} />)
+  const file = list().files[0]!
+  expect(textOf(short({ files: [{ ...file, name: 'Tender <b>1</b>.pdf' }, { ...file, name: null }] }))).toContain(`Tender <b>1</b>.pdf, ${en('specs.demands.files.hidden')}`)
+  // the bar says the kind
+  expect(short({})).not.toContain('data-list-kind')
+  expect(short({ edition: 2 })).toContain('data-list-edition="2"')
+  expect(short({ isOrganisations: true })).toContain('data-list-organisations')
+  expect(textOf(short({ files: [], sections: { total: 0, read: 0 } }))).toBe(en('specs.controls.list.noFile'))
+  expect(textOf(short({ files: [] }))).toBe(en('specs.demands.files.gone'))
+  const limited = short({ people: [{ userId: id(80), name: 'Ann' }, { userId: id(81), name: null }] })
+  expect(limited).toContain('data-list-limited')
+  expect(limited).toContain('data-list-people-names="2"')
+  expect(textOf(limited)).toContain(`Ann and ${en('specs.demands.owner.former')}`)
 })
 
 test('the dialog of a new list says that the files may be in the Knowledge of the settings too', () => {

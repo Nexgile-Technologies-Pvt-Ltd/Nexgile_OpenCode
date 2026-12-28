@@ -26,6 +26,7 @@ import { en } from '../support/session-checks.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
+import { hasTool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@code5.test'
 const VIEWER = 'viewer@code5.test'
@@ -166,7 +167,7 @@ test.describe('The code of a release, with runner containers', () => {
 
     // ---- the two releases compared ----
     await openShown(page, team, `${base}/releases/${r5.id}`, page.locator('[data-release-page]'))
-    await expect(page.locator('[data-release-ask]')).toBeVisible()
+    expect(await hasTool(page, '[data-release-ask]')).toBe(true)
     await page.locator('[data-release-compare]').first().press('Enter')
     await expect(page.locator('[data-release-compare-page]')).toBeVisible()
     await page.locator('[data-compare-to]').selectOption(r6.id)
