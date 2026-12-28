@@ -24,14 +24,14 @@ import { movesDatabaseClock } from '../../../../../agent-runtime/src/__tests__/m
 import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
 import { objectsOf } from '../../../../../agent-runtime/src/objects-part.ts'
-import { startScriptedModel } from '../../../../../agent-runtime/src/package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../../../../../agent-runtime/src/program.ts'
 import type { OrgsWorld, Person, TwoOrgContext, WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { releasesWorld, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
 import { RELEASES } from '../../releases/list.ts'
+import { measurementKeeper } from '../../judges/measure.ts'
 import { reportKeeper } from '../../releases/test-runs.ts'
-import { StudioLinkService } from '../link-service.ts'
+import { StudioLinkService, type StudioLinkDeps } from '../link-service.ts'
 
 setDefaultTimeout(180_000)
 
@@ -323,10 +323,13 @@ beforeAll(async () => {
   ;({ w, c } = r.m)
   let moved = 0
   Object.defineProperty(w.clock, 'now', { get: () => Date.now() + moved, set: (at: number) => { moved = Math.round(at - Date.now()) } })
+  const keeping = { audit: w.deps.auditSink, now: () => w.clock.now, queue: createJobQueue(w.t.db) }
+  const keys: Pick<StudioLinkDeps, 'encryptForOrg' | 'decryptForOrg'> = {
+    encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
+  }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    releases: RELEASES, keepers: { tests: reportKeeper({ audit: w.deps.auditSink, now: () => w.clock.now, queue: createJobQueue(w.t.db) }) },
-    encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
+    releases: RELEASES, keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }) }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -686,12 +689,10 @@ test.skipIf(!hasOpenssl)('a judge looks at the answers that people marked, also 
       const isLong = asked[0]!.includes('within 14 days')
       return { says: { reason: isLong ? 'It names the sum and the time.' : 'The time is missing.', points: [true, isLong] } }
     }
-    settings = settings.replace('  try-out:\n    name: Versuchsfeld Nordstern\n', (lines) => `${lines}    models:
-      connections:
-        judges: { kind: openai-compatible, address: "${model.url}", key: none }
-      roles:
-        judge: { connection: judges, model: careful-model-3, prices: { input: "1.00", output: "2.00" } }
-`)
+    // the area of the tests before this one has a model already. The judge is another one, elsewhere
+    settings = settings
+      .replace('  connections: { own:', () => `  connections: { judges: { kind: openai-compatible, address: "${model.url}", key: none }, own:`)
+      .replace('    try-out: { main:', '    try-out: { judge: { connection: judges, model: careful-model-3, prices: { input: "1.00", output: "2.00" } }, main:')
     writeFileSync(settingsFile, settings)
     arrived.length = 0
     const { A } = c.members
@@ -711,7 +712,7 @@ test.skipIf(!hasOpenssl)('a judge looks at the answers that people marked, also 
     const draft = await r.approved(packageFiles())
     const places = async () => (await studio('GET', `/judges/${judge.id}/answers`)).places
     await untilShown('Studio hears of the model', async () => (await places()).some(({ area, isThere, roles }: Record<string, any>) => area === 'try-out' && isThere && roles?.includes('judge')))
-    expect((await places()).find(({ area }: { area: string }) => area === 'sandbox')).toMatchObject({ isTooOld: false, roles: [] })
+    expect((await places()).find(({ area }: { area: string }) => area === 'sandbox')).toMatchObject({ isTooOld: false, roles: ['main'] })
     const place = (await places()).find(({ area }: { area: string }) => area === 'try-out')
     const started = await studio('POST', `/projects/${draft}/judges/${judge.id}/measure`, { version: 1, runtimeId: place.runtimeId, area: 'try-out', times: 2 }, 201)
     const now = async () => (await studio('GET', `/judges/${judge.id}/answers`)).measurement
