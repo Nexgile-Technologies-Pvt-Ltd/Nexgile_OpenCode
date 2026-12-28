@@ -10,6 +10,7 @@
 import { checkExpression, checkTemplate, checkValue, fieldOfData, typeOfData } from '../expr/index.ts'
 import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
+import type { AppCall } from '../schema/calls.ts'
 import { limitsOf } from '../schema/actions.ts'
 import { withoutLimits } from '../schema/data.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
@@ -384,6 +385,7 @@ export function placesOfAction(action: Action, known: Known): Place[] {
     if (call.record !== undefined) places.push({ form: 'template', path: ['call', 'record'], text: call.record, types: inCall, result: ONE_VALUE })
     places.push({ form: 'value', path: ['call', 'values'], value: call.values, types: inCall })
   }
+  if ('action' in call) places.push(...placesOfApp(call, inCall))
   return places
 }
 
@@ -397,9 +399,13 @@ function placesOfHttp(call: Extract<Action['call'] | Read['call'], { method: str
   ]
 }
 
+/** What each field takes, only the catalogue knows: the check of the package looks at it (`../check/apps.ts`). */
+const placesOfApp = ({ values }: AppCall, types: ExprTypes): Place[] => (values === undefined ? [] : [{ form: 'value', path: ['call', 'values'], value: values, types }])
+
 export function placesOfRead(read: Read): Place[] {
   const { call } = read
   const types: ExprTypes = { input: typeOfData(read.input), hasNoRun: true }
+  if ('action' in call) return placesOfApp(call, types)
   if ('method' in call) return placesOfHttp(call, types, read.output)
   if ('search' in call) return [{ form: 'template', path: ['call', 'search'], text: call.search, types, result: ONE_VALUE }]
   if ('facts' in call) {

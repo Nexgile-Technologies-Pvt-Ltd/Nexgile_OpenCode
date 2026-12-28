@@ -1,0 +1,6 @@
+connections:
+  to-do:
+    kind: app
+    app: todoist
+    title: The task list of purchasing
+    access: itself

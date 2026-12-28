@@ -179,6 +179,7 @@ export const together: Phrase = (value, say) => money(fieldsOf(value).max_amount
 /** How the business system gets the key of an order. */
 export const keySent: Phrase = (value, say) => {
   if (value === 'none') return say.t('studio.changes.value.keyNone')
+  if (value === 'connection') return say.t('studio.changes.value.keyConnection')
   const { header, field } = fieldsOf(value)
   if (has(header)) return say.t('studio.changes.value.keyHeader', { name: raw(header) })
   return has(field) ? say.t('studio.changes.value.keyField', { name: raw(field) }) : raw(value)
@@ -197,7 +198,7 @@ export const keyParts: Phrase = (value, say) => (Array.isArray(value) && value.l
 
 export const callKind: Phrase = (value, say) => {
   const call = fieldsOf(value)
-  const kind = 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
+  const kind = 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
   return kind ? wordOf('call', kind, say) : any(value, say)
 }
 export const callPerson: Phrase = (value, say) => {

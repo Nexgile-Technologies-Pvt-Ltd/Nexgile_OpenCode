@@ -452,6 +452,43 @@
             "version"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "What the ready connection does, by its id in the catalogue: \"find-tasks\"."
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,3}$",
+              "description": "The version of it with which the package was tested, in quotes. A newer one can ask for something else."
+            },
+            "values": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "What it gets, where the input has no field of the same name: a fixed value, or \"${input.orderId}\". A field of the input that has the same name goes in by itself."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "description": "The most entries, for one that gives a list. Its pages are read until then."
+            }
+          },
+          "required": [
+            "action",
+            "version"
+          ],
+          "additionalProperties": false
         }
       ]
     },

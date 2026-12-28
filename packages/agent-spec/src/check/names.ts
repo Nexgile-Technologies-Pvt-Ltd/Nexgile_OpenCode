@@ -247,6 +247,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('function' in call) return ['worker']
   if ('search' in call) return ['documents', 'sharepoint']
   if ('facts' in call) return ['documents']
+  if ('action' in call) return ['app']
   if ('change' in call) return ['servicenow']
   if ('query' in call) return ['sql']
   return ['sql', 'servicenow']
@@ -260,4 +261,5 @@ const CALL_OF: Record<ConnectionKind, string> = {
   servicenow: '"table" with "columns" for a read, or with "change" and "values" for an action,',
   worker: '"function" and "version"',
   documents: '"search" or "facts"',
+  app: '"action" and "version"',
 }

@@ -28,6 +28,7 @@ export const MAP_FIELDS = {
   httpCall: ['method', 'path', 'query', 'headers', 'body', 'isError'],
   toolCall: ['tool', 'digest'],
   functionCall: ['function', 'version'],
+  appCall: ['action', 'version', 'values', 'limit'],
   tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'behind'],
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
@@ -157,6 +158,18 @@ interface FunctionCall {
   /** The version of the function, in quotes. */
   version: string
 }
+interface AppCall {
+  /** The name of an action of the ready system: "make-task". The catalogue says which actions a system has. */
+  action: string
+  /** The version of this action, in quotes. */
+  version: string
+  /** What the system gets that no field of the input gives by its name: a fixed value, or a field of the input. */
+  values?: { readonly [field: string]: Sent }
+}
+interface AppReadCall extends AppCall {
+  /** The most entries, when the action answers a list. */
+  limit?: number
+}
 interface TableCall {
   /** The table or view, with its schema if there is one: "finance.invoices". */
   table: string
@@ -210,8 +223,8 @@ interface RecordCall {
   values: { readonly [column: string]: Sent }
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST'> | ToolCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall
-export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | RecordCall | FunctionCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST'> | ToolCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
+export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | RecordCall | FunctionCall | AppCall
 
 /** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
 type CallOf<Call, I extends Shape> = Call | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Call)
@@ -227,6 +240,10 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
   }
   if ('tool' in call) return only(call, 'A call with "tool"', MAP_FIELDS.toolCall) ?? { tool: call.tool, digest: call.digest }
   if ('function' in call) return only(call, 'A call with "function"', MAP_FIELDS.functionCall) ?? { function: call.function, version: call.version }
+  if ('action' in call) {
+    only(call, 'A call with "action"', MAP_FIELDS.appCall)
+    return said({ action: call.action, version: call.version, values: sent(call.values, 'call.values'), limit: call.limit })
+  }
   if ('change' in call || 'values' in call) {
     only(call, 'A call that changes a record', MAP_FIELDS.recordCall)
     return said({ table: call.table, change: call.change, record: call.record === undefined ? undefined : templateText(call.record, 'call.record'), values: sent(call.values, 'call.values') })
@@ -475,8 +492,11 @@ interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO exte
   output?: Described<O>
   /** What makes this order the same as another one. The same key is done only once. */
   key: readonly string[] | ((values: { input: ObjectExpr<I>; run: RunExpr }) => readonly KeyPart[])
-  /** How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program. */
-  keySentAs: 'none' | { header: string } | { field: string }
+  /**
+   * How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program. For a ready
+   * connection write "connection": the catalogue knows how the system takes a key, and whether it does.
+   */
+  keySentAs: 'none' | 'connection' | { header: string } | { field: string }
   /** How the program sees afterwards that the action has happened. */
   check: {
     /** The read that looks at the result. */

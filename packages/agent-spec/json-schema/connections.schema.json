@@ -37,9 +37,16 @@
             "sharepoint",
             "servicenow",
             "worker",
-            "documents"
+            "documents",
+            "app"
           ],
-          "description": "How the system is reached. \"worker\" runs own functions of the company. \"documents\" are those of this package, in the folder documents/: they need no address and no account."
+          "description": "How the system is reached. \"worker\" runs own functions of the company. \"documents\" are those of this package, in the folder documents/: they need no address and no account. \"app\" is one of the catalogue of ready connections."
+        },
+        "app": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "For the kind \"app\": which system of the catalogue it is, such as \"todoist\"."
         },
         "title": {
           "type": "string",

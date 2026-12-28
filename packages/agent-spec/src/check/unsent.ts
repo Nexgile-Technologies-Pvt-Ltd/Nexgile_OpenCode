@@ -2,10 +2,11 @@
  * INPUT_NOT_SENT: a field that an action or a read asks for, and that its call never sends. A call that says itself what it sends, such as
  * one with a "body", sends nothing else. A person approves an amount then that the system never hears of.
  */
+import type { AppActionFacts } from '../apps/index.ts'
 import type { Place, PlaceCheck } from '../places/index.ts'
 import { isAboutAction, policyHeads, wordIn } from '../policy/index.ts'
 import { pathFields } from '../schema/calls.ts'
-import { filePath, type Action, type Read } from '../schema/index.ts'
+import { filePath, isAppCall, type Action, type Read } from '../schema/index.ts'
 import { PERSON_PARAMETER, readQuery } from '../schema/query.ts'
 import type { Add } from './finding.ts'
 import type { Known } from './known.ts'
@@ -71,15 +72,17 @@ export class Unsent {
   }
 
   private entry(file: string, entry: Read | Action): void {
-    const said = whatIsSent(entry.call)
+    const said = whatIsSent(entry.call, this.known.appAction(entry))
     if (!said) return
     const { sent, decides, others, isWrong } = this.of(file)
     const { properties } = entry.input
-    if (isWrong || said.fields.some((name) => !Object.hasOwn(properties, name))) return
+    if (isWrong || (!isAppCall(entry.call) && said.fields.some((name) => !Object.hasOwn(properties, name)))) return
+    // without "with", the read of the check takes the fields of the same name
+    const byName = 'check' in entry && entry.check.with === undefined ? Object.keys(this.known.read(entry.check.read)?.input.properties ?? {}) : []
     for (const name of Object.keys(properties)) {
       if (sent.has(name) || said.fields.includes(name)) continue
       const by = [...(decides.get(name) ?? []), ...(this.inPolicy(entry.id, name) ? ['a policy'] : [])]
-      if (by.length === 0 && others.has(name)) continue
+      if (by.length === 0 && (others.has(name) || byName.includes(name))) continue
       const then =
         !('check' in entry) ? ', so the answer is the same for each value of it.'
         : by.length === 0 ? ', so the system never hears of it.'
@@ -99,13 +102,15 @@ function inSentence(names: readonly string[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** The fields that the call names without an expression, and how it names one. Null: all of the input is sent. */
-function whatIsSent(call: Read['call'] | Action['call']): { fields: readonly string[]; how(name: string): string } | null {
+/** The fields that the call names without an expression, and how it names one. Null: all of the input is sent. `app`: what a ready connection asks for. */
+function whatIsSent(call: Read['call'] | Action['call'], app: AppActionFacts | undefined): { fields: readonly string[]; how(name: string): string } | null {
   const into = (place: string) => (name: string) => `Write "\${input.${name}}" into "${place}" of "call"`
   if ('method' in call) {
     if (call.query === undefined && call.body === undefined) return null
     return { fields: pathFields(call.path), how: into(call.body === undefined ? 'query' : 'body') }
   }
+  // what has the same name goes in by itself. A call that nobody knows is said by itself
+  if (isAppCall(call)) return app ? { fields: Object.keys(app.input.properties), how: into('values') } : null
   if ('columns' in call) return { fields: [], how: (name) => `Compare a column with "\${input.${name}}" in "where" of "call"` }
   if ('values' in call) return { fields: [], how: into('values') }
   if ('search' in call) return { fields: [], how: into('search') }

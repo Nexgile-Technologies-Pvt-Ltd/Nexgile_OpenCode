@@ -17,18 +17,21 @@ class Connection(Part):
 
 def connection(
     id: str,
-    kind: Literal["http", "mcp", "sql", "sharepoint", "servicenow", "worker", "documents"],
+    kind: Literal["http", "mcp", "sql", "sharepoint", "servicenow", "worker", "documents", "app"],
     *,
     access: Literal["person", "itself"],
+    app: str | None = None,
     title: str | None = None,
     description: str | None = None,
 ) -> Connection:
     """A business system by its name: ``connection("ledgerly", "http", access="itself")``.
 
     ``access`` says with whose rights it is used: those of the ``person`` for whom the agent works, or those of an account of the agent
-    ``itself``. The kind ``documents`` stands for those of this package. Where another system is, and with which account it is called, stands in the settings of the area.
+    ``itself``. The kind ``documents`` stands for those of this package. The kind ``app`` is a system of the catalogue of ready connections, and
+    ``app`` says which one: ``connection("to-do", "app", app="todoist", access="itself")``. Where another system is, and with which account it is
+    called, stands in the settings of the area.
     """
-    value = written(kind=kind, title=title, description=description, access=access)
+    value = written(kind=kind, app=app, title=title, description=description, access=access)
     return Connection(checked_id(id, "a connection"), value, place_of_caller())
 
 

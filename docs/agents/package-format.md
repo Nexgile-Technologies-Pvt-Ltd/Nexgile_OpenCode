@@ -1036,7 +1036,7 @@ valid: { from: 2027-01-01, until: null }
 | `effect` | yes | `reversible`, `compensated`, `final` | "reversible": another action takes it back. "compensated": another action makes up for it. "final": neither. |
 | `undo` | yes | text or `null` | The action that takes this one back, or null for "final". |
 | `key` | yes | list: text | What makes this order the same as another one: ["${run.caseId}", "${input.invoiceId}"]. The same key is done only once. |
-| `key_sent_as` | yes | `none` or fields | How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program. |
+| `key_sent_as` | yes | `none` or `connection` or fields | How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program. "connection": a ready connection (kind "app") knows how its system gets the key, and whether it takes one. |
 | `key_sent_as.header` | yes | text | A header of the request. |
 | `key_sent_as.field` | yes | text | A field of what is sent. |
 | `check` | yes | [check](#the-check) | How the program sees afterwards that the action has happened. |
@@ -1265,6 +1265,20 @@ the system shows now, and compares.
 
 <!-- end -->
 
+**`app`**, a system of the [catalogue of ready connections](ready-connections.md), for reads and actions. An action says
+`key_sent_as: connection`, because the catalogue knows how its system takes a key:
+
+<!-- fields: app-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `action` | yes | text | What the ready connection does, by its id in the catalogue: "find-tasks". |
+| `version` | yes | text | The version of it with which the package was tested, in quotes. A newer one can ask for something else. |
+| `values` |  | by name: any value | What it gets, where the input has no field of the same name: a fixed value, or "${input.orderId}". A field of the input that has the same name goes in by itself. |
+| `limit` |  | whole number | The most entries, for one that gives a list. Its pages are read until then. |
+
+<!-- end -->
+
 ## Connections and models
 
 <!-- example: refund/connections.yaml -->
@@ -1285,7 +1299,8 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents` | How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app` | How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. |
+| `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
 | `connections.<name>.title` |  | text | A short name for people, in any language. |
 | `connections.<name>.description` |  | text | What it is for, in a few sentences. |
 | `connections.<name>.access` | yes | `person`, `itself` | "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. The two never mix. |

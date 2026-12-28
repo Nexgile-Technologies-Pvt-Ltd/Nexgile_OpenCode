@@ -10,6 +10,7 @@
  * - **The approval of a fact out of a document.** A fact that the project does not have in exactly this form is a draft.
  */
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
+import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, WAITS_FOR_A_PERSON, type Finding } from '@nexgile/agent-spec/check'
 import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
 import { type Json, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
@@ -161,7 +162,7 @@ export function propose({ package: files, draft: before, changes, testsStay = fa
 }
 
 export function checkDraft(files: Texts): DraftCheck {
-  const { findings, rest, ...all } = checkPackage(new Map(files.map(([path, content]) => [path, encoder.encode(content)])), { cedar, most: Infinity })
+  const { findings, rest, ...all } = checkPackage(new Map(files.map(([path, content]) => [path, encoder.encode(content)])), { cedar, apps: ALL_FACTS, most: Infinity })
   const waiting = findings.filter(({ code }) => WAITS_FOR_A_PERSON.has(code))
   const own = findings.filter(({ code }) => !WAITS_FOR_A_PERSON.has(code))
   const inOrder = [...own.filter(({ severity }) => severity === 'error'), ...own.filter(({ severity }) => severity !== 'error')]
