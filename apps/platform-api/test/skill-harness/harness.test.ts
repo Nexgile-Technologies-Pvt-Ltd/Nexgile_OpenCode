@@ -110,7 +110,7 @@ describe('the fixture projects', () => {
     await chat.ask('Comments?', oneAnswer(call('list_document_comments', { document: requirements.id }), call('list_document_comments', { document: requirements.id, status: 'resolved' }), call('list_document_comments', { document: tech.id }), call('list_document_comments', { document: design.id })))
     const [open, resolved, elsewhere, onDesign] = chat.turns[0]!.calls
     expect((open!.result as { threads: Array<{ quote: string }> }).threads.map((t) => t.quote)).toEqual(['WHEN an Owner enters an email address and a role and presses Invite'])
-    expect(resolved!.result).toEqual({ threads: [], nextCursor: null })
+    expect(resolved!.result).toEqual({ threads: [], openFindings: { contradicts: 0, missing: 0, unclear: 0, twice: 0, differs: 0 }, nextCursor: null })
     expect([elsewhere!.accepted, elsewhere!.code]).toEqual([false, 'not_found'])
     expect((onDesign!.result as { threads: Array<{ quote: string }> }).threads.map((t) => t.quote)).toEqual(['the member who sent it'])
     // KB-4: the hello project's threads are all resolved (its decision log's sources)

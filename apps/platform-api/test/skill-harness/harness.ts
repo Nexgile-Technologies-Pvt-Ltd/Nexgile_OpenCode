@@ -116,7 +116,7 @@ import { countRules, isMarked, NO_RULES, ruleCountsText, rulesIn, type RuleCerta
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
 import { proposedRules } from '@nexgile/spec-model/skills/proposed-rules'
-import { sameFinding } from '@nexgile/spec-model/skills/review'
+import { FINDING_KINDS, kindOfLabel, sameFinding, type FindingKind } from '@nexgile/spec-model/skills/review'
 import type { SkillRun, SkillRunAnswer, SkillRunDemand, SkillRunDemandList, SkillRunDocument, SkillRunParityFeature, SkillRunProposal, SkillRunTopics } from '@nexgile/spec-model/skills/rubric-checks'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
@@ -577,6 +577,9 @@ export interface SkillStoreThread {
 export function newSkillProjectStore(): SkillProjectStore {
   return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [], rules: new Map(), demands: null, topics: null, mapping: null, points: [], ticketFiles: new Map() }
 }
+
+/** RVW-1: how many open findings of each kind there are, as the platform counts them. */
+const openFindingsOf = (kinds: ReadonlyArray<FindingKind | null>) => Object.fromEntries(FINDING_KINDS.map((k) => [k, kinds.filter((x) => x === k).length])) as Record<FindingKind, number>
 
 /** A person resolves a thread a chat started (by its id, as `comment_on_document` answered it). */
 export function resolveSkillThread(store: SkillProjectStore, threadId: string): void {
@@ -2476,12 +2479,18 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             status: c.status,
             quote: c.quote,
             orphaned: false,
+            // RVW-1: the kind a label says, as the platform reads it
+            kind: kindOfLabel(c.body),
+            offer: null,
+            other: null,
+            notAProblem: null,
             comments: [
               { id: fixtureId(fixture.folder, 'comment-body', c.id), author: { id: c.author.id, name: c.author.name }, source: c.source, body: c.body, createdAt: new Date(c.at).toISOString() },
               ...c.replies.map((r, i) => ({ id: fixtureId(fixture.folder, 'comment-body', c.id, String(i + 1)), author: { id: r.author.id, name: r.author.name }, source: 'person', body: r.body, createdAt: new Date(r.at).toISOString() })),
             ],
             url: `https://app.test/threads/${c.id}`,
           })),
+          openFindings: openFindingsOf(threadsOf(doc.id).flatMap((c) => (c.status === 'open' ? [kindOfLabel(c.body)] : []))),
           nextCursor: null,
         }
       }
@@ -2826,6 +2835,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             items: [...items].reverse().map((i) => ({ key: i.key, title: i.title, status: i.status })),
             workItems: [],
             case: null,
+            verdict: null,
             url: `${feedbackBase()}/themes/${theme.key}`,
           },
         }
@@ -2861,6 +2871,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           item: { key: item.key, status: item.status, url: `${feedbackBase()}/${item.key}` },
           theme: { key: theme?.key ?? null, title: theme?.title ?? fresh!.title, created: theme === null },
           quoted: input.quote !== undefined,
+          // FDB-1: the further wishes of the message, each in its theme
+          also: ((input.also ?? []) as Array<{ theme?: string; newTitle?: string }>).map((w) => {
+            const of = w.theme !== undefined ? openTheme(w.theme, 'also.theme') : null
+            return { key: of?.key ?? null, title: of?.title ?? w.newTitle!, created: of === null }
+          }),
           coveredBy: str('coveredBy') ?? null,
         })
       }
@@ -3185,6 +3200,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       briefTruncated: t.brief !== null && t.brief.length > SPECS_MCP_LIMITS.themeBriefChars,
       lastItemAt: lastItemAt(items),
       url: `${feedbackBase()}/themes/${t.key}`,
+      // FDB-1: nobody looked at a fixture's theme yet
+      verdict: null,
     }
   }
 
