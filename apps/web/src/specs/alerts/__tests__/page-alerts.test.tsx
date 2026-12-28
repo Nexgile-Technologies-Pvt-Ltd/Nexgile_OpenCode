@@ -10,6 +10,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { SENTENCE_LIMIT, TITLE_LIMIT } from '../../components/piece-text'
 import { DocumentAlertsView, newWords, STOPS_THE_PERSON, type DocumentAlert } from '../../editor/DocumentAlerts'
 import { PageList } from '../../editor/page-list'
+import type { SideTab } from '../../editor/side-panel-places'
 import { alertHref, alertOf, asksForChanges, docChangesHref, docVersionOf } from '../../paths'
 import { PutAsideList } from '../PutAside'
 import { gapOf, hasPageAlerts, OTHER_GAP_MS, OWN_GAP_MS } from '../usePageAlerts'
@@ -148,10 +149,10 @@ describe('what was put aside', () => {
 
 describe('the cards', () => {
   const card = (n: number, weight: number, over: Partial<DocumentAlert> = {}): DocumentAlert => ({ id: `card-${n}`, weight, kind: 'warning', title: `Card ${n}`, text: 'Something.', main: { label: 'Decide', onPress: () => undefined }, ...over })
-  const drawn = (alerts: DocumentAlert[], isWorking = false, hasLittleRoom = false) => {
+  const drawn = (alerts: DocumentAlert[], isWorking = false, hasLittleRoom = false, tab: SideTab = 'agent') => {
     const list = new PageList<DocumentAlert>()
     list.give('test', alerts)
-    return render(<DocumentAlertsView list={list} isWorking={isWorking} hasLittleRoom={hasLittleRoom} />)
+    return render(<DocumentAlertsView list={list} tab={tab} isWorking={isWorking} hasLittleRoom={hasLittleRoom} />)
   }
   const ids = (html: string) => [...html.matchAll(/data-document-alert="([^"]+)"/g)].map((m) => m[1])
 
@@ -165,6 +166,13 @@ describe('the cards', () => {
   test('over the chat on a phone: the heaviest one, and a button for the others', () => {
     const inChat = (n: number) => drawn(Array.from({ length: n }, (_, i) => card(i, 60 + i)), false, true)
     expect([1, 2, 9].map((n) => [ids(inChat(n)), /data-document-alerts-more="(\d+)"/.exec(inChat(n))?.[1]])).toEqual([[['card-0'], undefined], [['card-1'], '1'], [['card-8'], '8']])
+  })
+
+  test('what a tab offers itself has no card over that tab, and makes room for the next one', () => {
+    const cards = [{ ...card(1, 64), offeredOn: 'comments' as const }, card(2, 62), card(3, 60)]
+    expect(ids(drawn(cards))).toEqual(['card-1', 'card-2'])
+    expect(ids(drawn(cards, false, false, 'comments'))).toEqual(['card-2', 'card-3'])
+    expect(drawn(cards.slice(0, 1), false, false, 'comments')).not.toContain('<section')
   })
 
   test('while the agent works one line stands for them, and what stops the person stays', () => {

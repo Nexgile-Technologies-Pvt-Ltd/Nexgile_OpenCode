@@ -141,7 +141,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
       <header className="specs-project-header" data-bar={newScreens ? '' : undefined}>
         {!newScreens && <ProjectTabs orgSlug={orgSlug} project={project} current={current} tabs={tabs} isPlace={title === undefined} />}
         {!loading && bar}
-        {newScreens && org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} state={current === 'home' && project.kind === 'programme' ? { label: t('specs.programmes.one') } : null} />}
+        {newScreens && org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} isHome={current === 'home'} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} state={current === 'home' && project.kind === 'programme' ? { label: t('specs.programmes.one') } : null} />}
         {!newScreens && (loading || !bar) && <div className="specs-project-heading">
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="project-title-row flex min-w-0 flex-wrap items-center gap-2">

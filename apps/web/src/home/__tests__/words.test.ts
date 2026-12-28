@@ -1,7 +1,7 @@
 /** The words of the first page (docs/cloud/home.md): which product fits what was typed, a name for it, and the draft on its way to the product. */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { forgetDraft, handOver, takeDraft } from '../draft'
-import { greetingKey } from '../greeting'
+import { greetingFor, greetingKey } from '../greeting'
 import { productsFor, startPath } from '../products'
 import { isAboutCode, suggestProduct, type HomeProduct } from '../suggest-product'
 import { TITLE_MAX, titleOf } from '../title-of'
@@ -121,4 +121,8 @@ describe('the products of the first page', () => {
 test('the greeting follows the clock', () => {
   const at = (hour: number) => greetingKey(hour).named.split('.').at(-1)
   expect([0, 4, 5, 11, 12, 17, 18, 23].map(at)).toEqual(['night', 'night', 'morning', 'morning', 'afternoon', 'afternoon', 'evening', 'evening'])
+  const t = (key: string, values?: Record<string, unknown>) => `${key.split('.').at(-1)} ${values?.name ?? '-'}`
+  const at19 = new Date(2026, 11, 28, 19)
+  expect(greetingFor(t, '  Olivia  Owner ', at19)).toBe('evening Olivia')
+  expect([greetingFor(t, '   ', at19), greetingFor(t, null, at19), greetingFor(t, undefined, at19)]).toEqual(Array(3).fill('eveningPlain -'))
 })

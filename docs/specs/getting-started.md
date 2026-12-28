@@ -231,8 +231,9 @@ guest and somebody with a part of the project do not see them.
 
 ## The project's home
 
-A project opens on its home (ACC-3), which is also its **Specs** tab. Above the project's specs and its recent
-activity it shows these things.
+A project opens on its home (ACC-3), which is also its **Specs** tab. With the new screens on, the bar of the home greets
+you by the time of day, has **New change**, and leads whoever may add knowledge to it (**Add knowledge**, in the menu with
+the three dots). Above the project's specs and its recent activity the home shows these things.
 
 - **Get started** (ACC-4). With the new screens on, the [six steps](#get-started-in-six-steps) beside every page take its place.
   A checklist of the five steps that set a project up, in the order that works best. It shows

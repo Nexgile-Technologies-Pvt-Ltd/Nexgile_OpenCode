@@ -546,7 +546,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
             </div>
             <FrameButton icon={isPhone ? X : PanelRightClose} words={t('specs.frame.closePanel')} onClick={foldPanel} data={{ 'data-frame-close-panel': '' }} />
           </div>
-          <DocumentAlerts list={alerts} hasLittleRoom={isPhone && tab === 'agent'} />
+          <DocumentAlerts list={alerts} tab={tab} hasLittleRoom={isPhone && tab === 'agent'} />
           {SIDE_TABS.map((which) => (
             <div
               key={which}

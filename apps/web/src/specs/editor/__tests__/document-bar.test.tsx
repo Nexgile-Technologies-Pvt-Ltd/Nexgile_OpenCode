@@ -205,10 +205,10 @@ describe('what waits for the person', () => {
   test('the heaviest two are drawn, a button opens the others; nothing waits, nothing is drawn', () => {
     const list = new PageList<DocumentAlert>()
     // only the place where a screen reader hears of the next one
-    expect(render(<DocumentAlerts list={list} />)).toBe('<p role="status" class="sr-only" data-alerts-said=""></p>')
+    expect(render(<DocumentAlerts tab="agent" list={list} />)).toBe('<p role="status" class="sr-only" data-alerts-said=""></p>')
     list.give('one', [alert('light', 10), alert('heavy', 100)])
     list.give('two', [alert('middle', 50), alert('lightest', 1)])
-    const html = render(<DocumentAlerts list={list} />)
+    const html = render(<DocumentAlerts tab="agent" list={list} />)
     expect([...html.matchAll(/data-document-alert="([^"]+)"/g)].map((match) => match[1])).toEqual(['heavy', 'middle'])
     expect(ALERTS_SHOWN).toBe(2)
     expect(html).toContain('data-document-alerts-more="2"')
