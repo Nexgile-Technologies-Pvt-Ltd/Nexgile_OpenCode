@@ -962,6 +962,11 @@ describe('what goes', () => {
     expect(await createRemovalHandler({ objects: w.deps.objects })({}, { orgId: A, db: w.t.db, log: log.logger, now: at, signal: new AbortController().signal })).toMatchObject({ files: 1 })
     expect(await objects()).toBe(stored)
     expect((await get(s, p.id)).files).toEqual([])
+    // a file that went is gone, and one that nobody asked for was never there
+    const open = await published(s, { rules: 'all', forms: ['json'] })
+    await w.t.admin`delete from old_system_publication_files where publication_id = ${open.id}`
+    expect(answered(await download(s, open.id, 'json'))).toEqual([410, 'gone', null])
+    expect(answered(await download(s, open.id, 'pdf'))).toEqual([404, 'not_found', null])
   })
 
   test('the oldest of a system beyond a hundred', async () => {
