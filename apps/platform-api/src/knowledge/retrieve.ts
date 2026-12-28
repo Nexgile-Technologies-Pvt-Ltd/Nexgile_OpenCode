@@ -57,6 +57,7 @@ import { hasReplaced, replacementsOf } from './copies/store.ts'
 import { asksForMeaning, codesOf, createQuestionReader, holdsCode, LEAST_SIMILARITY, mergeHits, NEAREST, type QuestionReader } from './meaning.ts'
 import { keepsAny, keptAmong } from './labels/kept.ts'
 import { originFields, originsOf } from './origins.ts'
+import { noteFilesOpened } from './private/opened.ts'
 import { unchecked } from './readers/fresh.ts'
 import { stateMarksOf } from './states/read.ts'
 import { trustOf } from './trust/read.ts'
@@ -295,6 +296,9 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     // SRC-6.3: words of a file only when its source said lately who may open it
     const late = await unchecked(tx, rows.map((r) => r.fileId))
     rows = rows.filter((r) => !late.has(r.fileId))
+    // KNW-3: who is shown words of a file has opened it
+    const reader = readerOfCaller(input.viewerId)
+    await noteFilesOpened(tx, typeof reader === 'string' ? null : reader.userId, [...new Set(rows.map((r) => r.fileId))])
 
     const each = Math.max(1, Math.floor(maxChars / limit))
     // KB-2: where each file is filed (the names of its folders from the top)

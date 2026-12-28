@@ -5170,6 +5170,25 @@ export const AUDIT_ACTIONS = {
     description: "A knowledge file was moved between a project and the organisation's own files (null: the organisation).",
     sample: { from_project_id: '01a2273d-97a2-7000-9e62-918f72541c90', to_project_id: null },
   },
+  'specs.knowledge.file_published': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid, as: z.enum(['knowledge', 'requirement']), document_id: Uuid.nullable() }),
+    description:
+      "A person made a file or a page that they had kept for themselves a normal one of the project (`as: knowledge`), or a requirement of it (`as: requirement`: the private page is deleted) (KNW-3). `document_id`: the document that has its words now. Its older versions went with it. Neither its name nor its words are recorded.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', as: 'knowledge', document_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.knowledge.file_kept_private': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A person took a knowledge file that they had just added out of the project (`project_id`), for themselves alone, before anybody else opened it (KNW-3).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.private_copy_made': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid, from_file_id: Uuid }),
+    description: 'A person made a copy of a knowledge file (`from_file_id`) that they alone read (KNW-3). The target is the copy.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_file_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
   'specs.knowledge.file_deleted': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), versions: Count }),

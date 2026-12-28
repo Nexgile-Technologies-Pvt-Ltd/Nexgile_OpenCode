@@ -517,7 +517,7 @@ export const FLAGS = [
   {
     key: 'specs.knowledge',
     description:
-      "Knowledge files (SAG-02): while off, uploads, notes, retries and new links answer 403, files that finished uploading wait in processing (the ingest job looks again every 10 minutes), and the MCP tools and agent jobs find no knowledge; list, search, download and delete keep working. Turning it on again processes the waiting files.",
+      "Knowledge files (SAG-02): while off, uploads, notes, retries, new links, and opening, publishing, keeping or copying something private (KNW-3) answer 403, files that finished uploading wait in processing (the ingest job looks again every 10 minutes), and the MCP tools and agent jobs find no knowledge; list, search, download and delete keep working. Turning it on again processes the waiting files.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -532,6 +532,10 @@ export const FLAGS = [
         'specs.knowledge.retry',
         'specs.knowledge.links.workItem.create',
         'specs.knowledge.links.document.create',
+        'specs.knowledge.private.open',
+        'specs.knowledge.private.publish',
+        'specs.knowledge.private.keep',
+        'specs.knowledge.private.copy',
       ],
     },
     enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again), knowledge/agent-context.ts (no agent snippets), the MCP tools search_knowledge and read_knowledge_file (nothing found) and specs/work-items/context.ts (WI-3: adding a knowledge file to a work item\'s Context answers 403; the other kinds keep working)',

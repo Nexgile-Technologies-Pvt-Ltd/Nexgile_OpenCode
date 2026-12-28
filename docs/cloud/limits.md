@@ -741,6 +741,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.pictures.list` (GET /api/v1/orgs/:orgId/knowledge/:fileId/pictures) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
 | `specs.knowledge.pictures.view` (GET /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
 | `specs.knowledge.preview` (GET /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/preview) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.private.copy` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/private-area/copies) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-3 |
+| `specs.knowledge.private.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/private-area) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-3 |
+| `specs.knowledge.private.keep` (POST /api/v1/orgs/:orgId/knowledge/:fileId/keep-private) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-3 |
+| `specs.knowledge.private.open` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/private-area) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-3 |
+| `specs.knowledge.private.publish` (POST /api/v1/orgs/:orgId/knowledge/:fileId/publish) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-3 |
 | `specs.knowledge.project.copies.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-copies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.createNote` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/notes) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.folders.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |

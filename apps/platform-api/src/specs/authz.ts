@@ -68,6 +68,7 @@ import { roleAllows } from '../authz/policy.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
+import { noteDocumentOpened } from '../knowledge/private/opened.ts'
 import { areasOn } from './areas/reach.ts'
 
 /** Project roles (highest first) and project actions: the client's lists (packages/platform-client/src/schemas/specs.ts). */
@@ -360,11 +361,17 @@ export async function effectiveAccess(tx: OrgTx, actor: Caller, project: SpecsPr
 async function privateAccess(tx: OrgTx, actor: Caller, project: SpecsProjectRef): Promise<ProjectAccess> {
   if (actor.serviceRole || !project.area || project.area.userId !== actor.userId) return NO_ACCESS
   const at = await findLiveProject(tx, project.area.projectId)
-  if (!at) return NO_ACCESS
-  const { role, orgRole, heldRole, areas, guest } = await effectiveAccess(tx, actor, at)
-  if (!role || !orgRole || orgRole === 'viewer' || areas || guest) return NO_ACCESS
+  const may = at && (await privateAreaIn(tx, actor.userId, at))
+  if (!may) return NO_ACCESS
   // no more than an Editor's organisation role, so that an organisation's owner has nothing here that another person has not
-  return { role: heldRole ? 'viewer' : 'admin', orgRole: 'editor', heldRole: null }
+  return { role: may === 'write' ? 'admin' : 'viewer', orgRole: 'editor', heldRole: null }
+}
+
+/** KNW-3: what the person may do in a private area of their own in the project, whether they have one yet or not; null: they have none there. */
+export async function privateAreaIn(tx: OrgTx, userId: string, project: SpecsProjectRef): Promise<'write' | 'read' | null> {
+  const { role, orgRole, heldRole, areas, guest } = await effectiveAccess(tx, { userId }, project)
+  if (!role || !orgRole || orgRole === 'viewer' || areas || guest) return null
+  return heldRole ? 'read' : 'write'
 }
 
 /** `access`, or what a role for parts of the project gives when there is no other (SGN-7). The database answers Viewer for a project that is read only. */
@@ -639,11 +646,8 @@ export function specsCoreResolvers(): ResourceGrantResolver[] {
       const rows = await tx.named('specs.authz.spec')<{ projectId: string }>`select project_id as "projectId" from specs where id = ${id} and org_id = ${tx.orgId}`
       return rows[0] ? { projectId: rows[0].projectId } : null
     }),
-    specsResolver('spec_document', findDocumentTarget),
-    specsResolver('spec_document_shared', async (tx, id) => {
-      const target = await findDocumentTarget(tx, id)
-      return target ? { ...target, sharedDocumentId: id } : null
-    }),
+    documentResolver('spec_document', (target) => target),
+    documentResolver('spec_document_shared', (target, id) => ({ ...target, sharedDocumentId: id })),
     // DOC-3: a design category, by its project
     specsResolver('spec_design_category', async (tx, id) => {
       const rows = await tx.named('specs.authz.design_category')<{ projectId: string }>`select project_id as "projectId" from spec_design_categories where id = ${id} and org_id = ${tx.orgId}`
@@ -652,15 +656,32 @@ export function specsCoreResolvers(): ResourceGrantResolver[] {
   ]
 }
 
-/** A live document's project and lock (the `spec_document` resolver's lookup), or null. */
-async function findDocumentTarget(tx: OrgTx, id: string): Promise<SpecsTargetInfo | null> {
-  const rows = await tx.named('specs.authz.document')<{ projectId: string; lock: string; deleted: boolean; retired: boolean }>`
-    select d.project_id as "projectId", d.lock, d.retired_at is not null as retired, (d.deleted_at is not null or s.deleted_at is not null) as deleted
+/** KNW-3: a page of the project's knowledge that somebody is let to was opened: it cannot be kept private any more, unless it is they who added it. */
+function documentResolver(type: string, infoOf: (target: SpecsTargetInfo, id: string) => SpecsTargetInfo): ResourceGrantResolver {
+  return {
+    type,
+    async resolve(tx, principal, ref) {
+      if (ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
+      const target = await findDocumentTarget(tx, ref.id)
+      const actions = await resolveActions(tx, principal, target && infoOf(target, ref.id))
+      if (actions && target?.kind === 'knowledge') {
+        const caller = callerOf(principal)
+        await noteDocumentOpened(tx, caller && !caller.serviceRole ? caller.userId : null, ref.id)
+      }
+      return actions
+    },
+  }
+}
+
+/** A live document's project, kind and lock (the lookup of the resolvers of documents), or null. */
+async function findDocumentTarget(tx: OrgTx, id: string): Promise<(SpecsTargetInfo & { kind: string }) | null> {
+  const rows = await tx.named('specs.authz.document')<{ projectId: string; kind: string; lock: string; deleted: boolean; retired: boolean }>`
+    select d.project_id as "projectId", d.kind, d.lock, d.retired_at is not null as retired, (d.deleted_at is not null or s.deleted_at is not null) as deleted
     from spec_documents d left join specs s on s.id = d.spec_id
     where d.id = ${id} and d.org_id = ${tx.orgId}`
   const row = rows[0]
   if (!row || row.deleted) return null
-  return { projectId: row.projectId, locked: row.lock === 'approved', ...(row.retired ? { retired: true } : {}), documentId: id }
+  return { projectId: row.projectId, kind: row.kind, locked: row.lock === 'approved', ...(row.retired ? { retired: true } : {}), documentId: id }
 }
 
 /**

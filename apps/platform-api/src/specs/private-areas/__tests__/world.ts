@@ -7,10 +7,11 @@ import { createCollabProvider, type CollabProvider, type CollabSocket, type Coll
 import * as Y from 'yjs'
 import { guestRows } from '../../../../test/helpers/guests.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { createAttachmentsHandler } from '../../../knowledge/attachments.ts'
 import { createDocumentIndexHandler, startKnowledgeNotes } from '../../../knowledge/documents.ts'
 import { processExtractor } from '../../../knowledge/extractor.ts'
-import { createIngestHandler } from '../../../knowledge/ingest.ts'
-import { DOCUMENT_INDEX_JOB, INDEX_BUCKET_MS, INGEST_JOB } from '../../../knowledge/queue.ts'
+import { conversionPlaces, createIngestHandler } from '../../../knowledge/ingest.ts'
+import { ATTACHMENTS_JOB, DOCUMENT_INDEX_JOB, INDEX_BUCKET_MS, INGEST_JOB } from '../../../knowledge/queue.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { startSearchIndex } from '../../search/index.ts'
@@ -53,8 +54,9 @@ export interface PrivateWorld {
   /** The area of the person in the project, made when they have none. */
   areaOf(who: Person, projectId?: string): Promise<string>
   note(who: Person, projectId: string, name: string, markdown: string, folderId?: string): Promise<NoteFile>
-  upload(who: Person, projectId: string, name: string, text: string, folderId?: string): Promise<{ id: string; projectId: string }>
-  /** Runs the queued ingest and indexing jobs of these files, or of all. */
+  /** `text`: Markdown, or the bytes of a file of `contentType`. */
+  upload(who: Person, projectId: string, name: string, text: string | Uint8Array, folderId?: string, contentType?: string): Promise<{ id: string; projectId: string }>
+  /** Runs the queued ingest and indexing jobs of these files, or of all, and adds what is attached to an email. */
   runJobs(...fileIds: string[]): Promise<string[]>
   /** The text of a note as a server change; its indexing job is queued then (in the next bucket, as a change queues one per bucket). */
   write(documentId: string, markdown: string, by: Person): Promise<void>
@@ -113,13 +115,15 @@ export async function privateWorld(): Promise<PrivateWorld> {
   const wsBase = `ws://127.0.0.1:${servers.public.port}`
   const stops = [startSearchIndex({ db: w.t.db, logger: app.deps.logger }), startKnowledgeNotes({ db: w.t.db, logger: app.deps.logger })]
 
+  const extractor = processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 })
   const ingest = createIngestHandler(() => ({
     objects: w.deps.objects,
-    extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }),
+    extractor,
     config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 },
     enabled: () => true,
     auditSink: w.deps.auditSink,
   }))
+  const attach = createAttachmentsHandler({ objects: w.deps.objects, extractor, enabled: () => true, refuses: async () => false, audit: w.deps.auditSink, config: w.deps.config.knowledge }, conversionPlaces(() => 2))
   const index = createDocumentIndexHandler(() => ({ enabled: () => true, auditSink: w.deps.auditSink }))
   const providers: CollabProvider[] = []
   const org = (path = '') => `/api/v1/orgs/${A}${path}`
@@ -138,9 +142,9 @@ export async function privateWorld(): Promise<PrivateWorld> {
       if (res.status !== 201) throw new Error(`note ${name}: ${res.status} ${res.text}`)
       return res.body.file as NoteFile
     },
-    async upload(who, projectId, name, text, folderId) {
-      const bytes = new TextEncoder().encode(text)
-      const res = await app.call(who, 'POST', of(projectId, '/knowledge'), { files: [{ name, contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }], ...(folderId ? { folderId } : {}) })
+    async upload(who, projectId, name, text, folderId, contentType = 'text/markdown') {
+      const bytes = typeof text === 'string' ? new TextEncoder().encode(text) : text
+      const res = await app.call(who, 'POST', of(projectId, '/knowledge'), { files: [{ name, contentType, sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }], ...(folderId ? { folderId } : {}) })
       if (res.status !== 201) throw new Error(`upload ${name}: ${res.status} ${res.text}`)
       const [file] = res.body.files as [{ id: string; projectId: string }]
       const [send] = res.body.uploads as [{ url: string; headers: Record<string, string>; objectId: string }]
@@ -152,11 +156,12 @@ export async function privateWorld(): Promise<PrivateWorld> {
     },
     async runJobs(...fileIds) {
       const jobs = (await w.t.admin`
-        select id, kind, org_id as "orgId", payload from jobs where kind in (${INGEST_JOB}, ${DOCUMENT_INDEX_JOB}) and status = 'queued' order by created_at, id`) as Array<{ id: string; kind: string; orgId: string; payload: Record<string, unknown> }>
+        select id, kind, org_id as "orgId", payload from jobs where kind in (${INGEST_JOB}, ${DOCUMENT_INDEX_JOB}, ${ATTACHMENTS_JOB}) and status = 'queued' order by created_at, id`) as Array<{ id: string; kind: string; orgId: string; payload: Record<string, unknown> }>
       const out: string[] = []
       for (const j of jobs.filter((job) => fileIds.length === 0 || fileIds.includes(String(job.payload.fileId)))) {
         const ctx = { orgId: j.orgId, db: w.t.db, log: w.deps.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now: () => new Date(w.clock.now) }
-        out.push(j.kind === DOCUMENT_INDEX_JOB ? await index(j.payload, ctx) : await ingest(j.payload, ctx))
+        if (j.kind === ATTACHMENTS_JOB) await attach(j.payload, ctx)
+        else out.push(j.kind === DOCUMENT_INDEX_JOB ? await index(j.payload, ctx) : await ingest(j.payload, ctx))
         await w.t.admin`update jobs set status = 'done' where id = ${j.id}`
       }
       return out

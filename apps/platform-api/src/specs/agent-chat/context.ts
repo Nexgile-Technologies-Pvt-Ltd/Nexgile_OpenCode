@@ -18,6 +18,7 @@ import { AgentChatContext, AgentChatMessageContext, testBugKey, testBugTitle, te
 import { AGENT_CHAT_PROMPT_CONTEXT_CHARS, AGENT_CHAT_PROMPT_THEME_ITEMS, type AgentChatPromptContext, type AgentChatPromptSelection } from '@nexgile/shared/specs/agent-chat-prompt'
 import { readItem as readFeedbackItem, readTheme } from '../../feedback/store.ts'
 import { mayOnKnowledgeFile, type WhenUnchecked } from '../../knowledge/authz.ts'
+import { noteDocumentOpened } from '../../knowledge/private/opened.ts'
 import { filesInProject } from '../../knowledge/shared/rule.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { bugCases, readBug } from '../../testing/bug-store.ts'
@@ -84,7 +85,10 @@ async function readableDocument(tx: OrgTx, who: ContextReader, documentId: strin
     select d.project_id as "projectId" from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.id = ${documentId} and d.org_id = ${tx.orgId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
   if (rows[0]?.projectId !== who.projectId) return false
-  return (await documentAccess(tx, { userId: who.userId }, documentId)) !== 'none'
+  if ((await documentAccess(tx, { userId: who.userId }, documentId)) === 'none') return false
+  // KNW-3: a question about a page opens it
+  await noteDocumentOpened(tx, who.userId, documentId)
+  return true
 }
 
 async function readableKnowledgeFile(tx: OrgTx, who: ContextReader, fileId: string, whenUnchecked: WhenUnchecked): Promise<boolean> {

@@ -32,7 +32,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { KNOWLEDGE_CONNECTION_ROUTES, KNOWLEDGE_LABEL_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, KNOWLEDGE_SHARED_ROUTES, SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_ROUTES, KNOWLEDGE_LABEL_ROUTES, KNOWLEDGE_PRIVATE_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, KNOWLEDGE_SHARED_ROUTES, SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { z } from 'zod'
 import { BASE, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
@@ -191,6 +191,13 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledge.speakers.name': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/speakers'), { version: 1, names: [{ label: 'Speaker 1', name: 'Mia' }] }], reader: 400 },
   'specs.knowledge.recording.download': { about: 'plan', ask: (t) => ['GET', ofFile(t, '/recording')], reader: 302 },
   'specs.knowledge.recording.delete': { about: 'plan', ask: (t) => ['DELETE', ofFile(t, '/recording')], reader: 204 },
+
+  // KNW-3: the caller's own area. The plan is of a source, which says who reads it, so it is neither kept nor copied
+  'specs.knowledge.private.get': { none: 'names no file: the id of the caller\'s own area' },
+  'specs.knowledge.private.open': { none: 'names no file: the id of the caller\'s own area' },
+  'specs.knowledge.private.publish': { about: 'plan', ask: (t) => ['POST', ofFile(t, '/publish'), { to: { kind: 'knowledge' } }], reader: 409 },
+  'specs.knowledge.private.keep': { about: 'plan', ask: (t) => ['POST', ofFile(t, '/keep-private')], reader: 409 },
+  'specs.knowledge.private.copy': { about: 'plan', ask: (t) => ['POST', inProject('/private-area/copies'), { fileId: t.id }], reader: 409 },
 
   // SRC-19: for Owners and Admins, who are not among this file's readers; its reader is an Editor
   'specs.knowledgeRemovals.preview': { about: 'plan', ask: (t) => ['GET', ofFile(t, '/legal-deletion')], reader: 403 },
@@ -692,8 +699,8 @@ const named = <A>(table: Record<string, Entry<A>>, has: string) => Object.entrie
 // ── the tables hold everything ───────────────────────────────────────────────
 
 describe('the tables', () => {
-  test('name every route of the knowledge files, of their connections, labels and removal, and of sharing them, and no other', () => {
-    expect(Object.keys(ROUTES).sort()).toEqual([...Object.keys(SPECS_KNOWLEDGE_ROUTES), ...Object.keys(KNOWLEDGE_CONNECTION_ROUTES), ...Object.keys(KNOWLEDGE_SHARED_ROUTES), ...Object.keys(KNOWLEDGE_REMOVAL_ROUTES), ...Object.keys(KNOWLEDGE_LABEL_ROUTES)].sort())
+  test('name every route of the knowledge files, of their connections, labels and removal, and of sharing them, of a private area, and no other', () => {
+    expect(Object.keys(ROUTES).sort()).toEqual([...Object.keys(SPECS_KNOWLEDGE_ROUTES), ...Object.keys(KNOWLEDGE_CONNECTION_ROUTES), ...Object.keys(KNOWLEDGE_SHARED_ROUTES), ...Object.keys(KNOWLEDGE_REMOVAL_ROUTES), ...Object.keys(KNOWLEDGE_LABEL_ROUTES), ...Object.keys(KNOWLEDGE_PRIVATE_ROUTES)].sort())
   })
 
   test('name every tool of the MCP server, and no other', () => {

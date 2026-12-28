@@ -19,6 +19,47 @@ folders. A note opens in the same editor, with comments, versions and a restore.
 
 It has documents only. It has no specs, work items, tests, members or activity page, and no list, count or search of projects shows it.
 
+## Publishing
+
+Its person makes something normal in the project: `POST /knowledge/:fileId/publish`. They need the right to add files to the project's knowledge, so a
+Viewer keeps notes and cannot publish them.
+
+| What | Where it goes | What goes along |
+|---|---|---|
+| A page | The project's knowledge, in a folder if they choose one | Its text at that moment, as version 1 of a new document. Nothing that was written and taken out again, no comment, no earlier version |
+| A page | The project's requirements, under another one if they choose one | The same, as a feature document of its own. Its rules get ids that are free in the project, and the private page is deleted |
+| A file | The project's knowledge | Its current version. Older versions are deleted with their stored bytes |
+| An email | The project's knowledge | The same, with the files that were attached to it. An attachment does not go alone |
+
+- The file keeps its id, so a link that its person saved opens it still. It counts as added at that moment.
+- Personal data in a page is asked about again, whatever was decided while it was private: more people read it now.
+- Marks of restricted sources go along ([restricted sources](restricted-sources.md)).
+- The old document of a page is deleted with its comments and versions, and removed for good after 30 days. Nobody else can open it.
+- It is one step: when anything of it fails, all of it is still private.
+- It does not go back. What others could read stays readable to them.
+
+These wait (409 `conflict`, with the reason): a file that is still being read, that could not be read, or that waits for a decision about personal data
+(`not_ready`), and a page with suggestions nobody decided yet (`open_suggestions`).
+
+## Keeping something private
+
+Somebody who added a file or a page to the project in the app can take it back for themselves: `POST /knowledge/:fileId/keep-private`. This works until
+somebody else opened it, or something in the project uses it. A recording that is still being written down can be kept, too.
+
+"Opened" is noted on the file (`knowledge_files.only_opened_by`, which is emptied then), wherever rights are checked: its page, its text, its bytes, the
+editor, a tool of an agent, and the search when it shows words of it. Its name in a list opens nothing. What a script added with a token was never one
+person's own, so it cannot be kept.
+
+The page's document in the project is deleted at once and for good, so nothing of it waits there for 30 days. The activity page of the project keeps its line
+that a file was added: who, when and the size, without a name.
+
+## A private copy
+
+Everybody who reads a file can make a copy for themselves: `POST /spec-projects/:projectId/private-area/copies`. It is the current version without its history,
+and it does not follow the original. A file that a source limits to some people cannot be copied (`limited`), because who may read it is decided there each day.
+
+Publishing, keeping and copying are decisions of a person: they take a session, not a token.
+
 ## The rule in the database
 
 A private area is a project that nobody sees: a row of `spec_projects` with the kind `private`, whose `private_of` is the project it belongs to and

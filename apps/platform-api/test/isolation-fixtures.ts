@@ -5649,6 +5649,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.document': knowledgeNoteFixture((note, orgId) => ({ params: { orgId, fileId: note.fileId } })),
   'specs.knowledge.note': knowledgeNoteFixture((note, orgId) => ({ params: { orgId, documentId: note.documentId } })),
+  // KNW-3: a private area is of who asks, so B's people reach neither A's project, nor its files, by it
+  'specs.knowledge.private.get': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId } })),
+  'specs.knowledge.private.open': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId } })),
+  'specs.knowledge.private.publish': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { to: { kind: 'knowledge' }, name: 'published-by-b.md' } })),
+  'specs.knowledge.private.keep': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.private.copy': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId }, body: { fileId: f.fileId } })),
   // KB-2: A's folders; B's members get 404 (also under B's organisation with A's ids), and nothing of A changes
   'specs.knowledge.org.folders.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: await anOrgKnowledgeFolder(ctx) }) },
   'specs.knowledge.org.folders.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'Made by B' } }, ids: [] }) },

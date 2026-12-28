@@ -671,6 +671,8 @@ export const KnowledgeFile = z.strictObject({
   recording: KnowledgeFileRecording.optional(),
   /** SRC-15: its confidentiality labels. Absent for a file without one. */
   labels: KnowledgeFileLabels.optional(),
+  /** KNW-3: only the caller sees it: it is in their private area, whose id is `projectId`, of this project. Absent for every other file. */
+  private: z.strictObject({ projectId: Id }).optional(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -940,6 +942,8 @@ export const KnowledgeFileDetail = z.strictObject({
   readers: KnowledgeFileReaders.nullable(),
   /** Newest first. */
   versions: z.array(KnowledgeVersion).max(1000),
+  /** KNW-3: the caller added it and nobody else has opened it yet, so they may still keep it private (`specs.knowledge.private.keep`). */
+  mayKeepPrivate: z.literal(true).optional(),
 })
 export type KnowledgeFileDetail = z.infer<typeof KnowledgeFileDetail>
 
@@ -1147,6 +1151,8 @@ export const KnowledgeHit = z.strictObject({
   validity: KnowledgeValidityMark.optional(),
   /** SRC-16: how much its file counts when another one says something else. Absent while the capability is switched off. */
   trust: KnowledgeTrustLevel.optional(),
+  /** KNW-3: only the caller sees it, in their private area of the project they asked in. */
+  private: z.literal(true).optional(),
   ...KnowledgeOriginFields,
 })
 export type KnowledgeHit = z.infer<typeof KnowledgeHit>

@@ -43,6 +43,7 @@ import { callerOf as callerOfPrincipal, defaultResourceGrants, scopesOf, type Re
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
 import { combineRoles, effectiveAccess, findLiveKnowledgePlace, findLiveProject, isReadOnly, lowerRole, type SpecsRole } from '../specs/authz.ts'
+import { noteFilesOpened } from './private/opened.ts'
 import { isFolderShown } from './readers/folders.ts'
 import { unchecked } from './readers/fresh.ts'
 import { countsIn, inScopes, isSourceShown, linkNotShared, ofProject, type KnowledgeReadScopes } from './shared/rule.ts'
@@ -170,11 +171,14 @@ export type WhenUnchecked = 'refuse' | 'leave_out'
 /** The scope of `caller` on the file, or null (404) when there is none. */
 export async function knowledgeFileScope(tx: OrgTx, caller: Caller, fileId: string, whenUnchecked: WhenUnchecked = 'refuse'): Promise<KnowledgeScope | null> {
   if (!UUID.test(fileId)) return null
-  const [file] = await tx.readFilesAs(readerOfCaller(caller), () => tx.named('knowledge.authz.file_for')<{ projectId: string | null; mirrored: boolean }>`
-    select f.project_id as "projectId", f.access_state = 'mirrored' as mirrored from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${isOpenTo(tx, caller)}`)
+  const [file] = await tx.readFilesAs(readerOfCaller(caller), () => tx.named('knowledge.authz.file_for')<{ projectId: string | null; mirrored: boolean; onlyOpenedBy: string | null }>`
+    select f.project_id as "projectId", f.access_state = 'mirrored' as mirrored, f.only_opened_by as "onlyOpenedBy" from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${isOpenTo(tx, caller)}`)
   if (!file) return null
   const scope: KnowledgeScope | null = file.projectId ? await projectScope(tx, caller, file.projectId) : { kind: 'org', orgRole: await orgRoleOf(tx, caller) }
   if (file.mirrored && scope && knowledgeActionsIn(scope) && (await unchecked(tx, [fileId], whenUnchecked)).size > 0) return null
+  // KNW-3: somebody else is let to it, so who added it cannot keep it private any more
+  const { userId, serviceRole } = callerOf(caller)
+  if (file.onlyOpenedBy !== null && (serviceRole || file.onlyOpenedBy !== userId) && scope && knowledgeActionsIn(scope)) await noteFilesOpened(tx, serviceRole ? null : userId, [fileId])
   return scope
 }
 
