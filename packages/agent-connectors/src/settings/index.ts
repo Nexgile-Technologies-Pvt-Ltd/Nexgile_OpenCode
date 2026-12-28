@@ -1,6 +1,7 @@
 /** What an administrator fills in for a system, such as the name of the site: whether it is right, and the addresses that it makes. */
 import { withSettings } from '../calls/fill.ts'
-import { type AppDescription, referencesIn, USUAL_SETTING } from '../schema/index.ts'
+import { referencesIn, USUAL_SETTING } from '../references.ts'
+import type { AppDescription } from '../schema/index.ts'
 
 export interface FieldProblem {
   field: string

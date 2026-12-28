@@ -12,18 +12,11 @@
  */
 import { z } from 'zod'
 import { HeaderNameSchema, IdSchema, JsonSchema, PathSchema, text } from '@nexgile/agent-spec/schema'
+import { referencesIn } from '../references.ts'
 
 /** What `${run.…}` can name. */
 export const RUN_NAMES = ['key', 'uuid', 'uuid4', 'attempt', 'version', 'since', 'until'] as const
 export type RunName = (typeof RUN_NAMES)[number]
-
-const REFERENCE = /\$\{([^{}]*)\}/g
-/** The references in a value, each as its parts: `["input", "due", "date"]`. */
-export function referencesIn(value: unknown): string[][] {
-  if (typeof value === 'string') return [...value.matchAll(REFERENCE)].map((match) => match[1]!.split('.'))
-  if (Array.isArray(value)) return value.flatMap(referencesIn)
-  return typeof value === 'object' && value !== null ? Object.entries(value).flatMap(([name, item]) => [...referencesIn(name), ...referencesIn(item)]) : []
-}
 
 /** How the body is written. `form` writes a list or an object as `name[inner]=…`, `form_with_json` writes it as JSON within its field. */
 export const BODY_FORMS = ['json', 'form', 'form_with_json', 'text'] as const

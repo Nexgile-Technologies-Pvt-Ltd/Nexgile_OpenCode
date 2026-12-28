@@ -10,7 +10,8 @@ import { z } from 'zod'
 import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNameSchema, IdSchema, ObjectDataSchema, text, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { FieldsSchema, PlaceSchema, type Place } from './places.ts'
 import { entryOf, GROUPS, LANGUAGES, rightsOf } from './parts.ts'
-import { type AppRequest, referencesIn, RequestSchema, RUN_NAMES } from './request.ts'
+import { referencesIn } from '../references.ts'
+import { type AppRequest, RequestSchema, RUN_NAMES } from './request.ts'
 
 const inBoth = <T extends z.ZodType>(one: T) => z.strictObject({ en: one, de: one })
 const line = (max: number) => text({ max, lines: 'one' })
@@ -27,8 +28,6 @@ const SettingSchema = z.strictObject({
   /** What the value has to look like. It stands in an address, so by default it is one part of the name of a host. */
   pattern: line(200).refine((value) => { try { return new RegExp(value) instanceof RegExp } catch { return false } }, { error: 'This is no pattern.' }).optional(),
 }).describe('Something that an administrator fills in, such as the name of the site.')
-/** Letters, digits and hyphens: so nobody can lead an address to another host. */
-export const USUAL_SETTING = '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$'
 
 /** How the secret of a connection is sent when it is a key. */
 const KeySignInSchema = z.strictObject({
