@@ -168,6 +168,16 @@ async function memory(bench: Bench, context: BrowserContext) {
   return { ...opened, first, entries }
 }
 
+/** The page of an address that is called. */
+async function hookPage(bench: Bench, context: BrowserContext) {
+  const host = `${unique('erp')}.acme.test`
+  const { id } = await bench.tell('hook', { area: AREA, address: `https://${host}/agents` })
+  const opened = await at(bench, context, AREA, `programs/${id}`, ['administrator'])
+  const hook = async (): Promise<any> => (await opened.get('webhooks')).webhooks.find((one: { id: string }) => one.id === id)
+  await settled(opened.page)
+  return { ...opened, id, host, hook, since: (await hook()).secret.since }
+}
+
 /** A release that is installed, and not active. */
 async function release(bench: Bench, context: BrowserContext) {
   await bench.tell('bookings', { area: AREA, limit: LIMIT('5000.00') })
@@ -781,6 +791,96 @@ export const BUTTONS: Record<string, PressedButton> = {
       await dialog(page).getByRole('checkbox', { name: 'amounts' }).check()
       const form = await inDialog(page, null, 'Reason, for the record', 'Change it')
       return { page, ...form, shows: says(page, /^Allowed$/), count: async () => (await get('outside')).kinds?.kinds.length ?? 0 }
+    },
+  },
+  'an address that is called': {
+    route: 'webhooks.add',
+    hears: /^.+ is called from now on\./,
+    async open(bench, context) {
+      const host = `${unique('erp')}.acme.test`
+      const { page, get } = await at(bench, context, AREA, 'programs', ['administrator'])
+      await main(page).getByRole('button', { name: 'Add an address' }).click()
+      await dialog(page).getByLabel('Address').fill(`https://${host}/agents`)
+      const form = await inDialog(page, null, 'Reason, for the record', 'Add it')
+      return { page, ...form, shows: says(page, `${host}/agents`), count: async () => (await get('webhooks')).webhooks.filter((one: { address: string }) => one.address.includes(host)).length }
+    },
+  },
+  'a host at which a start may name an address': {
+    route: 'webhooks.allow_host',
+    hears: /^A start may name an address at .+ from now on\./,
+    async open(bench, context) {
+      const host = `${unique('erp')}.acme.test`
+      const { page, get } = await at(bench, context, AREA, 'programs', ['administrator'])
+      await main(page).getByRole('button', { name: 'Allow a host' }).click()
+      await dialog(page).getByLabel('Host', { exact: true }).fill(host)
+      const form = await inDialog(page, null, 'Reason, for the record', 'Allow it')
+      return { page, ...form, shows: says(page, `Any address at ${host}`), count: async () => (await get('webhooks')).webhooks.filter((one: { address: string }) => one.address === host).length }
+    },
+  },
+  'for what an address is called': {
+    route: 'webhooks.change',
+    hears: /^It holds for what happens from now on\./,
+    async open(bench, context) {
+      const { page, hook } = await hookPage(bench, context)
+      await main(page).getByRole('button', { name: 'Change', exact: true }).click()
+      await dialog(page).getByRole('checkbox', { name: /^run\.waits/ }).check()
+      const form = await inDialog(page, null, 'Reason, for the record', 'Change it')
+      return { page, ...form, shows: says(page, 'run.done, run.failed, run.waits'), count: async () => (await hook()).version - 1 }
+    },
+  },
+  'an address that is switched off': {
+    route: 'webhooks.switch',
+    hears: /^.+ is switched off\./,
+    async open(bench, context) {
+      const { page, hook } = await hookPage(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Switch off' }), 'Reason, for the record', 'Switch it off')
+      return { page, ...form, shows: says(page, /^Switched off$/), count: async () => (await hook()).version - 1 }
+    },
+  },
+  'a new secret of an address': {
+    route: 'webhooks.renew_secret',
+    hears: /^.+ has a new secret\./,
+    async open(bench, context) {
+      const { page, hook, since } = await hookPage(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'New secret' }), 'Reason, for the record', 'Give it a new one')
+      // where the answer got lost the page says that nobody has the secret
+      return { page, ...form, shows: says(page, /^The secret for|with the secret for/), count: async () => ((await hook()).secret.since === since ? 0 : 1) }
+    },
+  },
+  'an address that is removed': {
+    route: 'webhooks.remove',
+    hears: /^.+ was removed\./,
+    async open(bench, context) {
+      const { page, get, id } = await hookPage(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Remove' }), 'Reason, for the record', 'Remove it')
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: 'For programs' })).toBeVisible(), count: async () => ((await get('webhooks')).webhooks.some((one: { id: string }) => one.id === id) ? 0 : 1) }
+    },
+  },
+  'a test for an address': {
+    route: 'webhooks.test',
+    isToldBySecond: true,
+    hears: /has taken the test/,
+    async open(bench, context) {
+      const { page, host } = await hookPage(bench, context)
+      await main(page).getByRole('button', { name: 'Send a test' }).click()
+      // two of them do no harm: it counts whether there is one
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Send it' }), shows: says(page, /has taken the test/), count: async () => Math.min(1, (await bench.tell('programGot', { host })).got.length) }
+    },
+  },
+  'a call that is sent again': {
+    route: 'webhook_calls.send_again',
+    hears: /^It is on its way again\./,
+    async open(bench, context) {
+      const host = `${unique('erp')}.acme.test`
+      const { id } = await bench.tell('hook', { area: AREA, address: `https://${host}/agents` })
+      const { id: call } = await bench.tell('hookCalls', { area: AREA, webhook: id })
+      const { page, get } = await at(bench, context, AREA, `programs/calls?webhook=${id}`, ['operator'])
+      const button = (): Locator => main(page).getByRole('button', { name: 'Send run.done, event 1 again' })
+      await settled(page)
+      const now = async (): Promise<{ state: string; triedAt: string }> => (await get(`webhook-calls?webhook=${id}`)).calls.find((one: { id: string }) => one.id === call)
+      const { triedAt } = await now()
+      const isAgain = ({ state, triedAt: last }: Awaited<ReturnType<typeof now>>): boolean => state === 'waits' || last !== triedAt
+      return { page, button, shows: says(page, /^It is on its way again\.$/), count: async () => Number(isAgain(await now())) }
     },
   },
   'a new link for somebody outside': {

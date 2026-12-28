@@ -51815,10 +51815,42 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "workflows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "services": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "vault",
+                          "aws",
+                          "azure"
+                        ]
+                      }
                     }
                   },
                   "required": [
-                    "webhooks"
+                    "webhooks",
+                    "workflows",
+                    "services"
                   ],
                   "additionalProperties": false
                 }

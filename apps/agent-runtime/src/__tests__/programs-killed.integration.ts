@@ -96,11 +96,13 @@ async function untilAll(what: string, missing: () => unknown[], withinMs = 90_00
 }
 
 test('three programs are killed more than 50 times while 200 runs begin, wait and end: each event is in the stream once, and each call arrives', async () => {
-  await start()
   const follows = [new EventReader(anyone, shop, FOLLOWS), new EventReader(anyone, shop, `${FOLLOWS}?events=run.waits,run.done,run.failed`)]
-  for (const one of follows) void one.stay()
-  await untilAll('they follow', () => follows.filter(({ last }) => last === null))
-  const { result, falls } = await whileFalling(3, 55, () => Promise.all(Array.from({ length: 200 }, async (_, n) => {
+  const { result, falls } = await whileFalling(3, 55, async () => {
+    for (const one of follows) void one.stay()
+    await untilAll('they follow', () => follows.filter(({ last }) => last === null))
+    return await Promise.all(Array.from({ length: 200 }, (_, n) => oneRun(n)))
+  })
+  async function oneRun(n: number) {
     await Bun.sleep(Math.random() * 45_000)
     const waits = n % 4 === 0
     const { runId } = await ask(shop, 'POST', STARTS(waits ? 'asks' : 'returns'), { input: { order: `K-${n}` }, ...(n % 10 === 0 && { webhook: { address: w.receiver.address(`run-${n}`) } }) })
@@ -114,8 +116,9 @@ test('three programs are killed more than 50 times while 200 runs begin, wait an
     }
     await followed
     return { n, runId: runId as string, waits, own }
-  })))
+  }
   expect(falls).toBeGreaterThanOrEqual(50)
+  expect(follows.every(({ times }) => times > 10)).toBe(true)
   await start()
   const [all, few] = follows
   const wanted = (waits: boolean) => (waits ? 8 : 4)

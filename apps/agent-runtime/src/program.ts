@@ -96,6 +96,8 @@ export interface ProgramOptions {
   waitForDatabaseMs?: number
   /** How the sign-in service is reached: the way of all other calls, with the proxy of the settings. */
   fetch?: Fetch
+  /** Calls the programs of webhooks (OPN-2). A test answers in their place. */
+  callsWith?: Parameters<typeof createPrograms>[0]['network']['fetch']
   /** Where the names of variables in the settings are looked for, each time that one is needed. */
   env?: Environment
   /** Ends the wait for the database. */
@@ -380,7 +382,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const signs = new SignsOfLife({ store, clock, models, stops, content, releasesOf: (area) => releases.activeReleases(area), log })
     const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, store, releases, content, engine, workflows, line, clock, files, live, log, runtime: () => runtime })
     const { part: channelsPart, channels } = createChannels({ settings, store, talks: talksIn(settings, conversations, files), clock, log }, options.channels)
-    const { part: programsPart, programs } = createPrograms({ settings, store, record, secrets, network, clock, log, runtime: () => runtime })
+    const { part: programsPart, programs } = createPrograms({ settings, store, record, secrets, network: options.callsWith ? { ...network, fetch: options.callsWith } : network, clock, log, runtime: () => runtime })
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address
     const service = settings.signIn && new SignInService(settings.signIn, { clock: machineClock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })

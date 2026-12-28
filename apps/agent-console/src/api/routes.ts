@@ -3940,7 +3940,7 @@ export interface ApiRoutes {
       keys: Record<string, string>
       state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
       more: boolean
-    } | null
+    }
   }
   /** Who asked whom in a run, as a tree with the cost of each agent: each place stands behind the one that asked. An agent that was asked several times at one place stands there once. */
   'runs.agents': {
@@ -6498,6 +6498,11 @@ export interface ApiRoutes {
           again: string | null
         } | null
       }>
+      workflows: Array<{
+        id: string
+        title: string
+      }>
+      services: Array<"vault" | "aws" | "azure">
     }
   }
   /** Adds an address that is called from now on. Who did it and why stands in the record of the area. */

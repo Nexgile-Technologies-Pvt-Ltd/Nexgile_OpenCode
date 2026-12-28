@@ -11,6 +11,7 @@ import { wantsStream } from '../http/event-streams.ts'
 import { Cursor, cursorOf, Id, reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { type AreaFollow, followArea, nextInArea, placeOf, startIn } from '../runs/follow.ts'
+import { packagesForTitles } from '../runs/workflow-titles.ts'
 import { personOf } from './people.ts'
 
 const FEATURE = { feature: 'programs' } as const
@@ -172,8 +173,19 @@ export const programRoutes = [
     who: SEES,
     ...FEATURE,
     summary: 'The addresses that the Runtime calls when a run waits for a person or is over, the hosts at which the start of a run may name one, and how the last call to each went.',
-    answer: z.object({ webhooks: z.array(Hook) }),
-    handle: async ({ runtime, area }) => ({ webhooks: (await runtime.programs.webhooks.list(area)).map(hookView) }),
+    answer: z.object({
+      webhooks: z.array(Hook),
+      /** For a choice: those of the packages that are active here, or that still have an open run. */
+      workflows: z.array(z.object({ /** `refunds.refund` */ id: z.string(), title: z.string() })),
+      /** The key services of this Runtime, where a secret can lie. */
+      services: z.array(z.enum(['vault', 'aws', 'azure'])),
+    }),
+    async handle({ runtime, area }) {
+      const [webhooks, packages] = await Promise.all([runtime.programs.webhooks.list(area), packagesForTitles(runtime, area)])
+      const workflows = new Map(packages.toReversed().flatMap(({ manifest, workflows: all }) => Object.values(all).map(({ id, title }) => [`${manifest.name}.${id}`, title])))
+      const { secrets } = runtime.settings
+      return { webhooks: webhooks.map(hookView), workflows: [...workflows].map(([id, title]) => ({ id, title })).sort((a, b) => (a.id < b.id ? -1 : 1)), services: (['vault', 'aws', 'azure'] as const).filter((service) => secrets[service] !== undefined) }
+    },
   }),
   route({
     id: 'webhooks.add',

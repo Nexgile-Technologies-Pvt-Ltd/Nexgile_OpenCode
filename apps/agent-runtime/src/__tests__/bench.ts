@@ -90,6 +90,19 @@ BOOKING_AREAS.push(...WITH_RUNS)
 // and those in which people outside the company are asked (#2070): one for the page behind the link, one for the rules, one with none yet, one with a thousand. The buttons are pressed in `echo`
 const WITH_OUTSIDE = ['envoy', 'embassy', 'consulate', 'legation']
 BOOKING_AREAS.push(...WITH_OUTSIDE)
+// and those that call other programs (#2058): one as it is drawn, one with none yet, one with many, one for what goes wrong. The buttons are pressed in `echo`
+const WITH_PROGRAMS = ['beacon', 'buoy', 'lantern', 'foghorn']
+BOOKING_AREAS.push(...WITH_PROGRAMS)
+/** What the programs at `<name>.acme.test` answer, by their host. 200 without a word here. */
+const programsSay = new Map<string, number>()
+/** What came there. */
+const programsGot: Array<{ host: string; type: string; id: string }> = []
+const programAt = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+  const { host } = new URL(url instanceof Request ? url.url : url)
+  programsGot.push({ host, type: (JSON.parse(new TextDecoder().decode(init!.body as Uint8Array)) as { type: string }).type, id: new Headers(init!.headers).get('webhook-id')! })
+  await Bun.sleep(5)
+  return new Response(null, { status: programsSay.get(host) ?? 200 })
+}
 const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['teams', 'Microsoft Teams'], ['slack', 'Slack'], ['telegram', 'Telegram']], atoll: [['teams', 'Microsoft Teams']], geyser: [] })
 channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
 // and those of the sealed boxes (#2072): where code is off, where it is allowed, and where it was broken off. The buttons are pressed in `echo`
@@ -124,7 +137,7 @@ const appsIn = (area: string): string => {
   return todoist('to-dos', `{ area: { client_id: ${DEV_TODOIST.clientId} } }`, 'TODOIST_CLIENT') + todoist('with-key', 'key', 'TODOIST_KEY')
 }
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) ? ['settings'] : []), ...(APP_AREAS.includes(area) ? ['connections'] : [])]
+const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) ? ['settings'] : []), ...(APP_AREAS.includes(area) ? ['connections'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
@@ -151,7 +164,7 @@ const CLINIC = `  clinic:
 const withBookings = (text: string): string =>
   `${text
     .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n`)
-    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n$&${BOOKING_AREAS.map((id) => `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}network: { noProxy: [127.0.0.1] }\n${boxes.settings}`
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n$&${BOOKING_AREAS.map((id) => `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}network: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
 const READ_AS_PERSON = {
@@ -218,7 +231,7 @@ Object.assign(installation.env, boxes.env)
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -375,6 +388,30 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** Nobody has decided yet what an email may say. */
   async noKinds({ area }) {
     await installation.owner`delete from outside_rules where area_id = ${area}`
+  },
+  /** An address that is called, or with `host` one at which a start may name one: `{ area, address, events, workflows, withOutput }`. */
+  async hook({ area, address: to, host = false, events = ['run.done', 'run.failed'], workflows = null, withOutput = false }) {
+    const by = { secret: null, reason: 'The ERP books what is paid back.', actor: { kind: 'person' as const, id: (await addPerson(program!, 'Adam Admin')).id } }
+    const { webhooks } = program!.runtime.programs
+    const added = await (host ? webhooks.allowHost(area, { host: to, ...by }) : webhooks.add(area, { address: to, events, workflows, withOutput, ...by }))
+    if (added.kind !== 'done') throw new Error(added.message)
+    return { id: added.id, secret: added.secret }
+  },
+  /** From now on the program at this host answers so. */
+  async programSays({ host, status }) {
+    programsSay.set(host, status)
+  },
+  async programGot({ host }) {
+    return { got: programsGot.filter((one) => one.host === host) }
+  },
+  /** So many calls of a run that is over, one second after the other. `more`: columns that are different. */
+  async hookCalls({ area, webhook, count = 1, more = {} }) {
+    const run = await recordedRun(program!, { area })
+    const id = `call_${crypto.randomUUID().slice(0, 8)}`
+    await installation.owner`insert into webhook_calls select (jsonb_populate_record(null::webhook_calls, jsonb_build_object(
+      'area_id', ${area}::text, 'id', ${id} || '-' || i, 'webhook_id', ${webhook}::text, 'run_id', ${run}::text, 'number', i, 'event', 'run.done', 'created_at', now() - i * interval '1 second', 'since', now() - i * interval '1 second',
+      'state', 'sent', 'ended_at', now() - i * interval '1 second', 'tries', 1, 'tried_at', now() - i * interval '1 second', 'status', 200, 'took_ms', 41) || ${JSON.stringify(more)}::text::jsonb)).* from generate_series(1, ${count}::int) i`
+    return { run, id: `${id}-1` }
   },
   /** The emails to an address with these words in them, whole, the newest one at the end. */
   async mails({ to, words }) {
