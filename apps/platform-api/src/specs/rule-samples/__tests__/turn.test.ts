@@ -102,6 +102,22 @@ describe('when it is enough', () => {
     expect(more.size).toBeGreaterThan(500)
   })
 
+  test('one that nobody knows has another one in its place at the next look, long before the others are graded', () => {
+    const places = drawn(2_000, 40).map((p) => (p.place > 40 && p.place <= 45 ? place(p.place, [grade('ann', 'unknown')]) : p))
+    expect(lookAgain({ goal, first: 160, size: 160 }, places, [4_000], ann)).toEqual({ size: 165, ended: null })
+  })
+
+  test('nothing is left to grade and it is not enough: there are more rules, it never stands still', () => {
+    // nine rules that nobody knows, all of the same area: 140 grades are not as sure there as 140 of both
+    let nth = 0
+    const places = Array.from({ length: 1_000 }, (_, i) => {
+      const layer = i % 2 === 0 ? 1 : 0
+      const isUnknown = layer === 1 && i < 18
+      return place(i + 1, i >= 149 ? [] : [grade('ann', isUnknown ? 'unknown' : ++nth % 32 === 0 ? 'wrong' : 'right')], { layer })
+    })
+    expect(lookAgain({ goal, first: 140, size: 149 }, places, [2_000, 2_000], ann)).toEqual({ size: 169, ended: null })
+  })
+
   test('never before the number that the goal asked for in the beginning', () => {
     const standing = { goal, first: 160, size: 160 }
     expect(lookAgain(standing, drawn(2_000, 140), [4_000], ann)).toEqual({ size: 160, ended: null })
