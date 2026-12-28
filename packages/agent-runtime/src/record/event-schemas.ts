@@ -398,7 +398,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       moreNeeded: count,
       reason: personal(words.nullable()),
       saw: personal(z.string()),
-      channel: name,
+      channel: name.nullable(),
     }),
   },
   'approval.decided': {
@@ -454,7 +454,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       result: z.enum(['answered', 'over', 'withdrawn']),
       answer: personal(json),
       person: name.nullable(),
-      channel: name,
+      channel: name.nullable(),
     }),
   },
   'outside.asked': {

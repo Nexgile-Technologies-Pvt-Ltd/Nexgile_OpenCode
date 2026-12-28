@@ -9,7 +9,7 @@ import { appFile, readCertificate, TeamsChannel } from '@nexgile/agent-runtime/c
 import type { Fetch, OpenSocket } from '@nexgile/agent-runtime/http'
 import { type SecretPlace, secretPlace } from '@nexgile/agent-runtime/secrets'
 import { z } from 'zod'
-import type { AnswersThere } from './inbox/cards/settings.ts'
+import { type AnswersThere, asksThere } from './inbox/cards/settings.ts'
 
 const GUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 /** `acme.onmicrosoft.com` */
@@ -18,10 +18,9 @@ const MOST_AGENTS = 50
 
 /** What the settings say of every chat program. */
 const common = {
-  /** `refunds.helpdesk`: the package and the agent in it. With more than one, the bot asks who should answer. */
+  /** `refunds.helpdesk`: the package and the agent in it. With more than one, the bot asks who should answer. None: people only answer there what they are asked. */
   agents: z
     .array(z.string().refine((id) => id.split('.').length === 2 && id.split('.').every((part) => IdSchema.safeParse(part).success), 'is no agent: write the package and the agent in it, such as "refunds.helpdesk"'))
-    .refine((ids) => ids.length > 0, 'names no agent')
     .max(MOST_AGENTS)
     .refine((ids) => new Set(ids).size === ids.length, 'has the same agent twice'),
   /** Also in channels, that many people read, and not only in chats. */
@@ -40,6 +39,8 @@ const common = {
 }
 /** Without it, an administrator gives the secret on the page of the channel. */
 const place = secretPlace.optional()
+const isForSomething = (settings: AnswersThere & { agents: string[] }): boolean => settings.agents.length > 0 || asksThere(settings)
+const FOR_NOTHING = { path: ['agents'], message: 'names no agent, and people may answer no approval and no question there either' }
 const colour = z.string().toLowerCase().regex(/^#[0-9a-f]{6}$/, 'is no colour such as "#00857a"').optional()
 const line = (most: number) => z.string().trim().min(1, 'is empty').max(most).refine((text) => !/[\p{Cc}\p{Cf}]/u.test(text), 'has a sign in it that nobody can see')
 
@@ -106,7 +107,7 @@ const teams = z.strictObject({
   colour,
   secret: place,
   certificate: place,
-})
+}).refine(isForSomething, FOR_NOTHING)
 type Teams = z.output<typeof teams>
 
 /** The colour of the Console, on which white letters can be read. */
@@ -156,7 +157,7 @@ const slack = z.strictObject({
   botToken: place,
   signingSecret: place,
   appToken: place,
-})
+}).refine(isForSomething, FOR_NOTHING)
 type Slack = z.output<typeof slack>
 
 const asSlackApp = ({ name, command, colour, overSocket }: Slack, { events }: AppAbout): SlackApp => ({ name, command, colour: colour ?? OUR_COLOUR, address: overSocket ? null : events })

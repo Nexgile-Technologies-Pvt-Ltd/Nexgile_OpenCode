@@ -27,6 +27,8 @@ export interface Asked {
   action(requestKey: string): EventOf<'action.asked'> | undefined
   /** Whether at first nobody knew if it had happened. */
   wasUnknown(requestKey: string): boolean
+  /** The chat programs in which people said yes or no to an approval. */
+  channelsOf?(approvalId: string): readonly string[]
   /** Whether another model answers from this call on, or the first one again. */
   isOtherModel(event: RunEvent): boolean
   /** The first event of a run that repeats another one. */
@@ -251,7 +253,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
     }
     case 'approval.said': {
       const values = { who: words.person(event.person), tool: toolOf(event.requestKey) }
-      const more = [fact('runs.fact.reason', event.reason), fact('runs.fact.saw', event.saw), words.version()]
+      const more = [fact('runs.fact.reason', event.reason), fact('runs.fact.channel', event.v === 2 ? words.channels([event.channel]) : null), fact('runs.fact.saw', event.saw), words.version()]
       if (event.answer === 'no') return say('bad', sentence('runs.story.saidNo', values), ...more)
       return event.moreNeeded > 0 ? say('plain', sentence('runs.story.saidYesFirst', { ...values, count: event.moreNeeded }), ...more) : say('good', sentence('runs.story.saidYes', values), ...more)
     }
@@ -260,7 +262,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const people = words.list(event.people.map(words.person))
       // `reason` is the one of the last decision; the reason of each person is in `decisions`
       const said = event.decisions.length > 0 ? words.decisionFacts(event.decisions) : facts(fact('runs.fact.reason', event.reason))
-      const rest = facts(fact('runs.fact.saw', event.saw), words.version())
+      const rest = facts(fact('runs.fact.channel', words.channels(asked.channelsOf?.(event.approvalId) ?? [])), fact('runs.fact.saw', event.saw), words.version())
       switch (event.result) {
         case 'given': return say('good', sentence('runs.story.approvalGiven', { people, tool }), said, rest)
         case 'refused': return say('bad', sentence('runs.story.approvalRefused', { people, tool }), said, rest)
@@ -276,7 +278,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
     }
     case 'question.answered':
       switch (event.result) {
-        case 'answered': return say('good', sentence('runs.story.questionAnswered', { who: words.person(event.person ?? '') }), fact('runs.fact.answer', event.answer))
+        case 'answered': return say('good', sentence('runs.story.questionAnswered', { who: words.person(event.person ?? '') }), fact('runs.fact.answer', event.answer), fact('runs.fact.channel', event.v === 2 ? words.channels([event.channel]) : null))
         case 'over': return say('bad', sentence('runs.story.questionOver'))
         case 'withdrawn': return say('plain', sentence('runs.story.questionWithdrawn'))
       }

@@ -597,10 +597,10 @@ interface ApprovalSaid1 {
   saw: string
 }
 
-/** They said it in a chat program, such as `teams`, and `saw` is what stood on the card there. */
+/** `channel` is the chat program in which they said it, such as `teams`: `saw` is then what stood on the card there. Null: in the Console or over the API. */
 interface ApprovalSaid2 extends Omit<ApprovalSaid1, 'v'> {
   v: 2
-  channel: string
+  channel: string | null
 }
 
 type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2
@@ -648,10 +648,10 @@ interface QuestionAnswered1 {
   person: string | null
 }
 
-/** They answered in a chat program, such as `teams`. */
+/** `channel` as in `approval.said`. */
 interface QuestionAnswered2 extends Omit<QuestionAnswered1, 'v'> {
   v: 2
-  channel: string
+  channel: string | null
 }
 
 type QuestionAnswered = QuestionAnswered1 | QuestionAnswered2

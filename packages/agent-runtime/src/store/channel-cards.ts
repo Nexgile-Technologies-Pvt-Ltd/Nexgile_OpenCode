@@ -48,10 +48,13 @@ export async function setAskingChannels(tx: AreaTx, kinds: readonly string[], at
   for (const { kind, asks } of changed) if (asks) await wantWaitingCards(tx, { kind }, at)
 }
 
-/** Cards for what waits already, once people may answer there, or once somebody has shown who they are. */
+/** Cards for what waits already, once people may answer there, or once somebody has shown who they are. It looks at everything that is open. */
 export async function wantWaitingCards(tx: AreaTx, of: { kind: string } | { channelPersonId: string }, at: Date): Promise<void> {
+  const sql = sqlOf(tx)
   const [kind, person] = 'kind' in of ? [of.kind, null] : [null, of.channelPersonId]
-  await sqlOf(tx)`
+  const known = await sql`select 1 from channel_people where area_id = ${tx.area} and person_id is not null and (${kind}::text is null or kind = ${kind}) and (${person}::text is null or id = ${person}) limit 1`
+  if (known.length === 0) return
+  await sql`
     insert into channel_cards (area_id, id, kind, channel_person_id, person_id, about, about_id, look_at, asked_at)
     select c.area_id, gen_random_uuid()::text, c.kind, c.id, c.person_id, n.about, n.about_id, ${at}, min(n.created_at)
     from channel_people c join channels h on h.area_id = c.area_id and h.kind = c.kind and h.asks and h.gone_at is null

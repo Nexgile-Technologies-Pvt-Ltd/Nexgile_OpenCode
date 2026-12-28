@@ -1,11 +1,11 @@
 /** What the pages of the inbox say about an approval, in the words of the person. */
+import { calculate, type Money, moneyIn } from '@nexgile/agent-spec/values'
 import type { Answer } from '../api/client.ts'
 import { kindName } from '../files/words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { nameIn } from '../runs/types.ts'
 import { sizeOf } from '../ui/FormField.tsx'
 import { visible } from '../ui/outside.ts'
-import { calculate, moneyIn, type Money } from './money.ts'
 
 export type Approval = Answer<'approvals.get'>
 export type Question = Answer<'questions.get'>

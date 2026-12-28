@@ -141,7 +141,7 @@ export class PostgresApprovals implements Approvals {
         scope: scopeOf(tx, row),
         eventKey: `approval.said:${row.id}:${input.person}`,
         actor: { kind: 'person', id: input.person },
-        event: { type: 'approval.said', approvalId: row.id, requestKey: row.requestKey, person: input.person, answer, role: may.role, moreNeeded, reason, saw, ...(here ? { v: 2, channel: here.channel } : { v: 1 }) },
+        event: { type: 'approval.said', v: 2, approvalId: row.id, requestKey: row.requestKey, person: input.person, answer, role: may.role, moreNeeded, reason, saw, channel: here?.channel ?? null },
       })
       await this.noteWritten(tx, row, `said:${input.person}`, written?.note)
       if (answer === 'no') return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'refused', reason, now) }
@@ -187,7 +187,7 @@ export class PostgresApprovals implements Approvals {
         scope: scopeOf(tx, row),
         eventKey: `approval.said:${row.id}:${person}`,
         actor: { kind: 'person', id: person },
-        event: { type: 'approval.said', v: 1, approvalId: row.id, requestKey: row.requestKey, person, answer, role: 'outside', moreNeeded, reason: said, saw },
+        event: { type: 'approval.said', v: 2, approvalId: row.id, requestKey: row.requestKey, person, answer, role: 'outside', moreNeeded, reason: said, saw, channel: null },
       })
       if (looked) await noteLooked(this.deps, tx, row, looked, 'input')
       await answeredOutside(this.deps, tx, row, one, request.outside!.people[one.place]!.email, saw, now)

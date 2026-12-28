@@ -141,7 +141,7 @@ export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: Question
       scope: scopeOf(tx, row),
       eventKey: `question.answered:${row.id}`,
       actor: end.person ? { kind: 'person', id: end.person.id } : { kind: 'system' },
-      event: { type: 'question.answered', questionId: row.id, result: end.state, answer: end.value ?? null, person: end.person?.id ?? null, ...(end.channel === undefined ? { v: 1 } : { v: 2, channel: end.channel }) },
+      event: { type: 'question.answered', v: 2, questionId: row.id, result: end.state, answer: end.value ?? null, person: end.person?.id ?? null, channel: end.channel ?? null },
     })
   }
   return {
