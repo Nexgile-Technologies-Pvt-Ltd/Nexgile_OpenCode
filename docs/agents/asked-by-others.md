@@ -48,7 +48,7 @@ With an agent of a chat, only people talk. So a program needs a token in the nam
 
 The card stands at `https://<your Runtime>/a2a/<area>/<name>/.well-known/agent-card.json`. It is made from the package, so there is nothing to write twice: the title, the description, the fields of the input with their kinds, an example, and the ways to sign in. Each new release brings a new one. Everybody who knows the address can read it, so it holds no more than that. After signing in, `GetExtendedAgentCard` gives one with the fields as JSON Schema.
 
-- The card is signed (JWS, ES256). The keys are at `/a2a/keys`. After a change of the `encryptionKeys`, the older one stays there as long as it stands in the settings.
+- The card is signed (JWS, ES256). The keys are at `/a2a/keys`. A card can have several signatures over the same content: the kits of the protocol write it down in different ways before they check it, and one that fits is enough ([what was tried](#what-was-tried-and-what-was-not)). After a change of the `encryptionKeys`, the older one stays there as long as it stands in the settings.
 - `GET /a2a/<area>/agents` gives whoever signs in the cards of all that this program may ask there.
 - One address answers in both ways of the protocol, JSON-RPC and HTTP with JSON. It speaks version 1.0, and wants the header `A2A-Version: 1.0`, as the protocol says.
 
@@ -65,7 +65,7 @@ curl https://agents.acme.example/a2a/finance/refund \
 | --- | --- |
 | `data` | The fields of the input. Several parts are put together |
 | `text` | The same as JSON, or the words for the one field that a text can be meant for. The card says `text/plain` when there is one |
-| `raw`, with `filename` and `mediaType` | A file, for the field that `metadata.field` names. With one field for files, it needs no name. A message has 20 MB at most, and 1 MB when nothing takes a file |
+| `raw`, with `filename` and `mediaType` | A file, for the field that `metadata.field` names. In a group it is named with its way, such as `sender.letter`; a file that belongs to one entry of a list of groups cannot come this way. With one field for files, it needs no name. A message has 20 MB at most, and 1 MB when nothing takes a file |
 | `url` | Is refused: the Runtime fetches nothing that a stranger names |
 
 A field that does not fit is refused with its place in the message, such as `message.parts[0].data.amount`.
@@ -107,7 +107,7 @@ Beside each entry stand its callers, how many tasks came in 30 days, when the la
 | | |
 | --- | --- |
 | The [test tool of the protocol](https://github.com/a2aproject/a2a-tck) for version 1.0, over both ways | 148 of 150 checks pass. The other two are one rule, in both ways: an agent can also answer with a message and without a task. Ours always make a task, which the protocol allows, because each request has its run in the record |
-| Programs that were made with the protocol's own kits | JavaScript 1.3, Python 1.0 and 1.4 |
+| Programs that were made with the protocol's own kits | JavaScript 1.3, Python 1.0 and 1.4, each over both ways: the card and its signature, messages, open lines, lists, cancel and refusals. Two checks of a signature fail there because of the kit: `getAgentCard` of the JavaScript kit loses the ways to sign in before it checks, so give the JSON of the card to `verifyAgentCardSignature` yourself; and Python 1.0 cannot check the longer card, because it writes 200 as 200.0 |
 | A platform of another company | Not yet |
 
 These parts of the protocol are not there: gRPC, version 0.3, the messages of before (`history` is always empty), a choice of the output by `acceptedOutputModes`, and extensions that a caller must use.

@@ -35,7 +35,7 @@ const nothingThere = async (name: string, who = partner) => {
 const NOT_THERE = [404, 'There is no agent at this address.', 404, 'There is no agent at this address.']
 
 test('at first nothing is there for others, and the list has everything that could be', async () => {
-  expect(await list()).toMatchObject({ on: false, version: 0, changed: null, days: 30 })
+  expect(await list()).toMatchObject({ on: false, version: 0, changed: null, days: 30, timeZone: 'Europe/Berlin' })
   expect((await list()).offers.map(({ name, on, card: at, version, release, forPrograms, forPeople, callers, refused }: any) => [name, on, at, version, release, forPrograms, forPeople, callers, refused])).toEqual(
     ['asks', 'inner', 'refuses', 'returns', 'tells', 'thanks', 'waits'].map((name) => [name, false, null, 0, expect.any(String), true, true, [], []]),
   )
@@ -122,6 +122,33 @@ test('each change stands in the record of the area, with what was before, and on
   expect(details).toMatchObject({ address: 'tells', kind: 'workflow', package: 'orders', name: 'tells', on: false, callers: [partner.id], before: { on: true, callers: [partner.id] }, reason: WHY })
   expect((await offer('tells')).version).toBe(before.version + 1)
   await change('tells', {})
+  // the switch of the area too, and whoever has an old page before them hears so even then
+  const { on, version } = await list()
+  expect([on, (await switched(true)).body.version, (await list()).version]).toEqual([true, version, version])
+  expect((await call(w.program, ada, 'POST', `${AREA}/switch`, { on: true, seen: version - 1, reason: WHY })).body.error).toMatchObject({ code: 'conflict', reason: 'changed_meanwhile' })
+  // what nobody has ever offered cannot be switched off either
+  for (const on of [true, false]) expect([(await change('none', { on })).status, (await change('tells', { on, package: 'none' })).status]).toEqual([404, 404])
+})
+
+test('without the switch in the settings nothing is there, whatever an administrator has said before, and everything as before with it', async () => {
+  const without = await w.start({}, (text) => text.replaceAll('features: [a2a, ', 'features: ['))
+  const at = async (who: TestCaller, method: string, path: string, body?: object) => {
+    const { status, body: said } = await call(without, who, method, path, body, { 'a2a-version': '1.0' })
+    return [status, said.error?.message]
+  }
+  const none = [404, 'There is no agent at this address.']
+  expect((await ask('tells')).status).toBe(200)
+  for (const who of [partner, NOBODY]) {
+    expect(await at(who, 'GET', '/a2a/finance/tells/.well-known/agent-card.json')).toEqual(none)
+    expect(await at(who, 'POST', '/a2a/finance/tells', { jsonrpc: '2.0', id: 1, method: 'ListTasks', params: {} })).toEqual(none)
+    expect(await at(who, 'GET', '/a2a/finance/tells/tasks')).toEqual(none)
+    expect((await at(who, 'GET', '/a2a/finance/agents'))[0]).toBe(404)
+  }
+  for (const [method, path, body] of [['GET', ''], ['GET', '/callers'], ['GET', '/card?kind=workflow&package=orders&name=tells'], ['POST', '/switch', { on: false, seen: 0, reason: WHY }], ['POST', '/offers', { kind: 'workflow', package: 'orders', name: 'tells', on: false, callers: [], seen: 0, reason: WHY }]] as const) {
+    expect([path, (await at(ada, method, `${AREA}${path}`, body))[0]]).toEqual([path, 404])
+  }
+  // the runs that others have begun are runs, and the area works as it did
+  expect((await at(ada, 'GET', '/api/v1/areas/finance/runs'))[0]).toBe(200)
 })
 
 test('the card is the one of the active release, before it is switched on too', async () => {

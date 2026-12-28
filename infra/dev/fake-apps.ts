@@ -119,6 +119,8 @@ export interface FakeAppsOptions {
   /** 4154 when it is not given; 0 for a free one. */
   port?: number
   hostname?: string
+  /** Where others reach it, when something stands in front of it, such as a certificate. The services give their addresses below it. */
+  origin?: string
   now?: () => Date
   log?: (line: string) => void
 }
@@ -687,11 +689,12 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
   }
   await listen(options.port ?? FAKE_APPS_PORT)
   const port = (server.address() as AddressInfo).port
-  origin = `http://${hostname.includes(':') ? `[${hostname}]` : hostname}:${port}`
+  const url = `http://${hostname.includes(':') ? `[${hostname}]` : hostname}:${port}`
+  origin = options.origin ?? url
 
   return {
     ...main.apps,
-    url: origin,
+    url,
     port,
     openWorld,
     pause: unlisten,

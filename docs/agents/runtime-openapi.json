@@ -12819,6 +12819,9 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "timeZone": {
+                      "type": "string"
+                    },
                     "offers": {
                       "type": "array",
                       "items": {
@@ -13108,6 +13111,7 @@
                     "version",
                     "changed",
                     "days",
+                    "timeZone",
                     "offers"
                   ],
                   "additionalProperties": false

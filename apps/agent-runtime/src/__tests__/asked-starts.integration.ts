@@ -250,7 +250,7 @@ describe('a file', () => {
   const files = async (): Promise<number> => ((await w.t.owner`select count(*)::int as n from files`) as [{ n: number }])[0].n
 
   test('comes with the message into its field, and what the workflow writes can be read by its caller alone', async () => {
-    const { result: { task } } = await rpc(partner, 'claims', 'SendMessage', { message: message([{ text: 'A broken lamp' }, photo(), { raw: Buffer.from('One').toString('base64'), filename: 'one.txt', mediaType: 'text/plain', metadata: { field: 'papers' } }, { raw: Buffer.from('Two').toString('base64url'), filename: 'two.txt', metadata: { field: 'papers' } }]) })
+    const { result: { task } } = await rpc(partner, 'claims', 'SendMessage', { message: message([{ text: 'A broken lamp' }, photo(), { raw: Buffer.from('One').toString('base64'), filename: 'one.txt', mediaType: 'text/plain', metadata: { field: 'papers' } }, { raw: Buffer.from('Two').toString('base64url'), filename: 'two.txt', metadata: { field: 'papers' } }, { raw: Buffer.from('Three').toString('base64'), filename: 'three.txt', metadata: { field: 'sender.letter' } }]) })
     expect(task.status.state).toBe('TASK_STATE_COMPLETED')
     // the word for the end stands beside the file, and is no artifact of its own
     expect(task.artifacts).toEqual([{ artifactId: expect.stringMatching(/^file-/), name: 'letter.txt', parts: [{ url: expect.stringContaining('/a2a/finance/claims/files/'), filename: 'letter.txt', mediaType: 'text/plain' }], metadata: { result: 'taken' } }])
@@ -262,7 +262,7 @@ describe('a file', () => {
     expect(await read(partner)).toEqual([200, 'We have read: A broken lamp\n'])
     expect(await Promise.all([read(null), read(other), read(partner, url.replace('/claims/', '/returns/'))])).toEqual([[401, null], [404, null], [404, null]])
     const { input } = (await api(olga, 'GET', `runs/${task.id}/events`)).events[0].event
-    expect(input).toMatchObject({ words: 'A broken lamp', photo: expect.stringMatching(/^file-/), papers: [expect.stringMatching(/^file-/), expect.stringMatching(/^file-/)] })
+    expect(input).toMatchObject({ words: 'A broken lamp', photo: expect.stringMatching(/^file-/), papers: [expect.stringMatching(/^file-/), expect.stringMatching(/^file-/)], sender: { letter: expect.stringMatching(/^file-/) } })
     // what came in is no address for its caller
     expect(await read(partner, url.replace(/files\/.*/, `files/${input.photo}`))).toEqual([404, null])
   })

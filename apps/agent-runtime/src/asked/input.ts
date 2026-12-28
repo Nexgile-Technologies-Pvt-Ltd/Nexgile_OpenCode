@@ -1,6 +1,6 @@
 /** What a message of somebody else means here: the fields of an input or of a form, and the files that come with it (OPN-4). */
-import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
-import { fieldForText, fieldsOf } from './card.ts'
+import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { fieldForText, fieldsOf, fileFieldsOf } from './card.ts'
 import { AskedError, invalid, isObject, type Message, type Part, type Violation } from './protocol.ts'
 
 export interface SentFile {
@@ -18,7 +18,6 @@ export interface Meant {
   placeOf(field: string): string
 }
 
-const isFileField = (schema: DataSchema): boolean => (schema.type === 'string' && schema.format === 'file') || (schema.type === 'array' && isFileField(schema.items))
 const mediaTypeOf = ({ mediaType }: Part): string | null => mediaType?.split(';')[0]!.trim().toLowerCase() || null
 const placeIn = (index: number, inside = ''): string => `message.parts[${index}]${inside}`
 
@@ -48,7 +47,7 @@ export function meantBy({ parts }: Pick<Message, 'parts'>, form: ObjectData, { t
       places.set(name, `${at}.${name}`)
     }
   }
-  const fileFields = Object.entries(form.properties).filter(([, schema]) => isFileField(schema)).map(([name]) => name)
+  const fileFields = fileFieldsOf(form).map(({ field }) => field)
 
   parts.forEach((part, index) => {
     const type = mediaTypeOf(part)
@@ -86,9 +85,10 @@ export function meantBy({ parts }: Pick<Message, 'parts'>, form: ObjectData, { t
   return {
     input, files,
     placeOf: (field) => {
+      const file = files.find((one) => one.field === field || field.startsWith(`${one.field}.`))
+      if (file) return `${file.at}${field.slice(file.field.length)}`
       const [name = '', ...inside] = field.split('.')
-      const file = files.find((one) => one.field === name)
-      const at = places.get(name) ?? file?.at
+      const at = places.get(name)
       if (at !== undefined) return [at, ...inside].join('.')
       return field === '' || field === 'input' ? start : `${start}.${field}`
     },

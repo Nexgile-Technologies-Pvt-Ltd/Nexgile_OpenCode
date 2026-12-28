@@ -1,9 +1,10 @@
 /** Programs and people come to our agents with a token of the company's sign-in service, over A2A (OPN-4). */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { deactivatePerson, giveRole, putPerson } from '@nexgile/agent-runtime/store'
+import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import type { JWTPayload } from 'jose'
-import { type AskedWorld, askedWorld, callerKey, serve } from './asked-world.ts'
-import { addPerson, call, type TestCaller } from './callers.ts'
+import { ASKED, type AskedWorld, askedWorld, callerKey, serve } from './asked-world.ts'
+import { addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { until } from './test-runs.ts'
 import { SECRET, strangeKey, TokenService } from './token-service.ts'
 
@@ -27,7 +28,7 @@ const forPerson = async ({ id }: TestCaller, client?: string, more?: JWTPayload)
 
 beforeAll(async () => {
   service = await TokenService.start()
-  w = await askedWorld(service.settings)
+  w = await askedWorld(service.settings, { ...ASKED, ...workflow({ id: 'counter', triggers: '- { id: by-hand, kind: manual, open_to: [role:shop-floor] }' }) })
   ada = await addPerson(w.program, 'Ada', { finance: ['administrator'] })
   sam = await addPerson(w.program, 'Sam', { finance: ['shop-floor'] })
   lena = await addPerson(w.program, 'Lena', { finance: ['finance-lead', 'shop-floor'] })
@@ -35,7 +36,7 @@ beforeAll(async () => {
   const { status, body } = await addClient('shop')
   expect([status, body.key]).toEqual([201, null])
   shop = body.id
-  await serve(w.program, ['tells', 'asks', 'waits', 'inner'], [{ id: shop, headers: {} }])
+  await serve(w.program, ['tells', 'asks', 'waits', 'inner', 'counter'], [{ id: shop, headers: {} }])
 })
 afterAll(async () => {
   await w?.drop()
@@ -194,6 +195,13 @@ describe('in the name of a person', () => {
     // somebody without the role starts nothing here, as on the page
     const vera = await addPerson(w.program, 'Vera', { finance: ['auditor'] })
     expect((await send(await forPerson(vera), 'tells', message({ order: 'S-2', note: 'x' }))).error).toMatchObject({ message: 'This person may not start "Take back an order".' })
+  })
+
+  test('it starts what only people start, which no program does for itself', async () => {
+    const alone = await send(as(await service.token()), 'counter', message({ order: 'C-1' }))
+    expect([alone.status, alone.error.message]).toEqual([403, '"Take back an order" is only started by people. Come with a token of the sign-in service that was made for a person.'])
+    expect((await send(await forPerson(sam), 'counter', message({ order: 'C-1' }))).result.task.status.state).toBe('TASK_STATE_COMPLETED')
+    expect((await call(w.program, NOBODY, 'GET', '/a2a/finance/counter/.well-known/agent-card.json')).body.securityRequirements).toEqual([{ schemes: { person: { list: ['agents.ask'] } } }])
   })
 
   test('nobody sees the tasks of another person, nor the program those of a person', async () => {

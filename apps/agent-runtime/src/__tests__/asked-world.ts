@@ -32,25 +32,33 @@ export interface AskedWorld {
   /** `…/a2a/finance/tells` */
   at(address: string): string
   cardAt(address: string): string
+  /** Where the platform wants to be called back, with a certificate. */
+  platformHost: string
   /** A command of the made-up platform. */
   other(command: string, input: Record<string, unknown>): Promise<any>
   drop(): Promise<void>
 }
 
-export async function askedWorld(change: (text: string) => string = (text) => text, files = ASKED, features: Parameters<typeof withFeatures> = ['a2a', 'files']): Promise<AskedWorld> {
+export async function askedWorld(change: (text: string) => string = (text) => text, files = ASKED, features: Parameters<typeof withFeatures> = ['a2a', 'files'], tls?: { cert: string; key: string }): Promise<AskedWorld> {
   const port = await freePort()
   const t = await createInstallation((sound) => change(withFeatures(...features)(sound).replace(/^address: .*\n/m, `address: http://127.0.0.1:${port}/agents\n`).replace(/^listen: .*\n/m, `listen: 127.0.0.1:${port}\n`)))
   const program = await t.start({ fetch: undefined })
   await activate(program, files)
-  const apps = await startFakeApps({ port: 0 })
+  // calls back go to a certificate alone: with one, the platform is at https://localhost
+  const front = tls && Bun.serve({ port: 0, hostname: '127.0.0.1', tls, fetch: async (request) => {
+    const { pathname, search } = new URL(request.url)
+    return await fetch(`${apps.url}${pathname}${search}`, { method: request.method, headers: request.headers, body: await request.arrayBuffer() })
+  } })
+  const apps = await startFakeApps({ port: 0, ...(front && { origin: `https://localhost:${front.port}` }) })
   const at = (address: string): string => `http://127.0.0.1:${port}/agents/a2a/finance/${address}`
   return {
     t, program, apps, at,
     start: (options = {}, other = (text) => text) => t.start({ fetch: undefined, parts: () => [], ...options }, t.settings((text) => other(text.replace(/^listen: .*\n/m, 'listen: 127.0.0.1:0\n')))),
     cardAt: (address) => `${at(address)}/.well-known/agent-card.json`,
     other: (command, input) => apps.do('a2a', command, input),
+    platformHost: `localhost:${front?.port}`,
     async drop() {
-      await apps.stop()
+      await Promise.all([apps.stop(), front?.stop(true)])
       await t.drop()
     },
   }

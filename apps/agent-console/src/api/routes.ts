@@ -1629,6 +1629,7 @@ export interface ApiRoutes {
         }
       } | null
       days: number
+      timeZone: string
       offers: Array<{
         kind: "workflow" | "agent"
         package: string

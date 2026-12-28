@@ -53,6 +53,7 @@ export const askedRoutes = [
       changed: Changed.nullable(),
       /** For so many days it is counted. */
       days: z.int(),
+      timeZone: z.string(),
       offers: z.array(Offer),
     }),
     async handle({ runtime, area }) {
@@ -61,6 +62,7 @@ export const askedRoutes = [
       const changed = (at: Date, by: string) => ({ at, by: { id: by, name: names.get(by) ?? null } })
       return {
         on: served.isOn, version: served.version, changed: served.changedAt && served.changedBy !== null ? changed(served.changedAt, served.changedBy) : null, days: COUNTED_DAYS,
+        timeZone: runtime.settings.areas.find(({ id }) => id === area)!.timeZone,
         offers: offers.map(({ isOn, changed: last, ...offer }) => ({ ...offer, on: isOn, changed: last && changed(last.at, last.by) })),
       }
     },

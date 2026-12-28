@@ -164,8 +164,8 @@ function read(shape: keyof typeof SHAPES, value: unknown, at: string, wrong: Vio
       if (!Array.isArray(one)) wrong.push({ field: place(name), description: 'is not a list' })
       else if (one.length === 0 && must) wrong.push({ field: place(name), description: 'is empty' })
       else result[name] = one.map((item, index) => readOne(item, `${place(name)}[${index}]`))
-    } else if (one === '' && (is === 'text' || is === 'time' || is === 'state')) {
-      // the usual value of a text in the file of the protocol: the same as none
+    } else if ((one === '' && (is === 'text' || is === 'time' || is === 'state')) || (is === 'state' && one === 'TASK_STATE_UNSPECIFIED')) {
+      // the usual value in the file of the protocol: the same as none
       if (must) wrong.push({ field: place(name), description: 'is missing' })
     } else result[name] = readOne(one, place(name))
   }
@@ -231,20 +231,20 @@ export class AskedError extends Error {
 
   private details(): JsonObject[] {
     const { violations, about } = this.more
-    // the names of the protocol are its own. It has none for the errors of JSON-RPC and of HTTP: there it is ours
+    // the names of the protocol are its own. It has none for the errors of JSON-RPC and of HTTP: there it is ours. Over HTTP the kits tell the
+    // errors apart by this name alone, and an error without one loses its words on the way
     const isTheirs = isOfProtocol(this.code) && OF_PROTOCOL[this.code][0] > -32100
     return [
-      ...(isTheirs || about || !isOfProtocol(this.code) ? [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: this.code, domain: isTheirs ? 'a2a-protocol.org' : 'nexgile.agent-runtime', ...(about && { metadata: about }) }] : []),
+      { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: this.code, domain: isTheirs ? 'a2a-protocol.org' : 'nexgile.agent-runtime', ...(about && { metadata: about }) },
       ...(violations && violations.length > 0 ? [{ '@type': 'type.googleapis.com/google.rpc.BadRequest', fieldViolations: violations.map(({ field, description }) => ({ field, description })) }] : []),
     ]
   }
 
   /** As JSON-RPC says it (9.5). */
   toRpc(id: string | number | null): Response {
-    const details = this.details()
     const code = isOfProtocol(this.code) ? OF_PROTOCOL[this.code][0] : RPC_OF_HTTP
     const status = isOfProtocol(this.code) ? 200 : OF_HTTP[this.code][0]
-    return Response.json({ jsonrpc: '2.0', id, error: { code, message: this.message, ...(details.length > 0 && { data: details }) } }, { status, headers: this.more.headers })
+    return Response.json({ jsonrpc: '2.0', id, error: { code, message: this.message, data: this.details() } }, { status, headers: this.more.headers })
   }
 
   /** As HTTP says it (11.6). */
