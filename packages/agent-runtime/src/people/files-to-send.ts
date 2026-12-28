@@ -1,0 +1,83 @@
+/**
+ * The files of a case for a system that opens them (CNX-5): those with which a run began, those that a person gave with an answer, and those that came
+ * with the answer of another system. A number can come from anywhere, also from a model, so what is not of this case is not there.
+ */
+import { isDangerous, kindOfBytes } from '@nexgile/agent-spec/file-kinds'
+import type { CaseFiles, FileOfCase } from '../agent-step/index.ts'
+import type { RunScope, SentFile } from '../contracts/index.ts'
+import { LEFT_OUT } from '../documents/index.ts'
+import { FileLost, FileParts } from '../files/index.ts'
+import type { RuntimeKeys } from '../record/case-keys.ts'
+import { loadFile, type Store } from '../store/index.ts'
+import { type FileFound, fileOfCase } from './case-files.ts'
+
+/** A longer text is not looked through before a call: a person decides about it. That are about 800 pages. */
+export const MOST_TO_LOOK_THROUGH = 2_000_000
+
+export interface FilesToSendOptions {
+  store: Store
+  keys: RuntimeKeys
+  /** Reads them for the checks of the content, as for an agent. */
+  texts: Pick<CaseFiles, 'read'>
+  mustBeRead(areaId: string): boolean
+}
+
+export class StoredFilesToSend {
+  private readonly parts: FileParts
+
+  constructor(private readonly options: FilesToSendOptions) {
+    this.parts = new FileParts({ objects: options.store.objects, keys: options.keys })
+  }
+
+  mustBeRead(areaId: string): boolean {
+    return this.options.mustBeRead(areaId)
+  }
+
+  async of({ areaId, caseId }: RunScope, ids: readonly string[]): Promise<Map<string, SentFile>> {
+    const wanted = [...new Set(ids)]
+    if (wanted.length === 0) return new Map()
+    const found = await this.options.store.inArea(areaId, async (tx) => {
+      const files: Array<[string, FileFound]> = []
+      for (const id of wanted) {
+        const file = await fileOfCase(tx, caseId, id)
+        if (file) files.push([id, file])
+      }
+      return files
+    }, 'files.to_send')
+    const files = new Map<string, SentFile>()
+    for (const [id, file] of found) {
+      const sent = await this.sent(areaId, file)
+      if (sent) files.set(id, sent)
+    }
+    return files
+  }
+
+  async textsOf({ areaId, caseId }: RunScope, id: string, signal?: AbortSignal): Promise<string[] | null> {
+    const read = await this.options.texts.read({ areaId, caseId }, id, signal)
+    if (read === null || !isWhole(read)) return null
+    const texts = read.kind === 'text' ? read.parts.map(({ text }) => text) : []
+    return texts.reduce((all, { length }) => all + length, 0) > MOST_TO_LOOK_THROUGH ? null : texts
+  }
+
+  private async sent(areaId: string, { ofRun, ofAnswer }: FileFound): Promise<SentFile | null> {
+    if (ofRun) {
+      const { id, name, type, size, digest } = ofRun
+      return ofRun.state !== 'ready' || digest === null ? null : { id, name, mediaType: type, size, digest, read: (signal) => this.parts.read(areaId, ofRun, signal) }
+    }
+    const { id, name, size, digest, told, type } = ofAnswer!
+    const read = async function* (this: StoredFilesToSend): AsyncGenerator<Uint8Array> {
+      const bytes = await loadFile(this.options.store.objects, areaId, ofAnswer!)
+      if (bytes === null) throw new FileLost(`The bytes of the file ${id} are gone from the object store.`)
+      yield bytes
+    }.bind(this)
+    if (told !== null) return { id, name, mediaType: type, size, digest, read }
+    // of what a person gave with an answer, only the browser has said what it is
+    const bytes = await loadFile(this.options.store.objects, areaId, ofAnswer!)
+    const mediaType = bytes === null ? type : (await kindOfBytes(bytes, name)).type
+    return isDangerous(mediaType) ? null : { id, name, mediaType, size, digest, read }
+  }
+}
+
+/** Nothing of it was left out. A file that is empty by its content has nothing that anybody could hide. */
+const isWhole = (read: FileOfCase): boolean =>
+  (read.kind === 'text' || read.why === 'empty') && (read.recognised?.unread ?? 0) === 0 && !(read.about?.noticed ?? []).some(({ code }) => LEFT_OUT.includes(code))

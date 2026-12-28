@@ -59,6 +59,11 @@ export interface ToolCall {
   hidden?: ReadonlyArray<{ sign: string; value: string }>
   /** Headers from the start of the run, for a connection whose settings take them. The connector sends those that its settings name, and no other one. */
   passOn?: Readonly<Record<string, string>>
+  /**
+   * The files that `ToolConnector.opens` has named for this call, by their numbers. Each belongs to the case, somebody has looked into it, and the
+   * rules for the content let it leave. In `input` stand only the numbers.
+   */
+  files?: ReadonlyMap<string, SentFile>
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
   /** For so much longer the caller waits when the system was asleep and has to wake up first, such as a warehouse in the cloud. */
@@ -100,13 +105,35 @@ export const NOBODY_ANSWERED: ReadonlySet<string> = new Set([SYSTEM_AWAY, 'not_r
 /** The code of an outcome while another agent still works on it (`waitsFor`). */
 export const AT_WORK = 'at_work'
 
+/** A file of the case that goes to a system with a call. */
+export interface SentFile {
+  id: string
+  name: string
+  /** By its content: `application/pdf`. */
+  mediaType: string
+  size: number
+  /** SHA-256, as hexadecimal digits. */
+  digest: string
+  /**
+   * Its bytes, one part after the other. Rejects with `FileLost` when they are gone.
+   *
+   * - Repeat: the same bytes, from the beginning.
+   * - Restart: call again.
+   * - Cancel: ends when `signal` is aborted.
+   */
+  read(signal?: AbortSignal): AsyncIterable<Uint8Array>
+}
+
 /** A file that came with an answer. */
 export interface CameAlong {
   name: string | null
   mediaType: string | null
   bytes: Uint8Array
 }
-/** What stands in the field `files` of an output until the gateway has kept the file with this place in `CameAlong[]`. */
+/**
+ * What stands in the place of a file in an output, until the gateway has kept the file with this place in `CameAlong[]`. A place of a file is where
+ * the schema of the package says `format: file`; anywhere else, this is a text as any other one.
+ */
 export const placeOfFile = (at: number): string => `came-along:${at}`
 
 /** What was said to an agent of another platform and what it said, for the record. The same `talk` and `turn` can come more than once. */
@@ -286,6 +313,18 @@ export interface ToolConnector {
    * - Cancel: does not concern it.
    */
   notAllowed?(operation: ToolCall['operation'], way: 'read' | 'write'): string | null
+
+  /**
+   * The files of the case that a call opens, by the numbers that stand in its input. The gateway looks whether the case has them and whether they
+   * may leave, before it asks anybody for an approval, and hands them over in `ToolCall.files`. For a connector without this method, the number of a file is a text.
+   *
+   * It only looks at the call and asks no system.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  opens?(call: Pick<ToolCall, 'operation' | 'input'>): string[]
 
   /**
    * Looks for what a write has done, by the number of the attempt (`attemptId`) that the connector left beside the record. It gets the same

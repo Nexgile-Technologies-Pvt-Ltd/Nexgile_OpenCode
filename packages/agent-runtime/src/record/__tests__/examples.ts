@@ -10,6 +10,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'person', id: 'person-1' }, input: { customer: 'Ada Example', order: 4711, amounts: [12.5, 0], note: null } },
   { type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'api', id: 'key-1' }, input: { order: 4711 }, headers: { 'x-acme-tenant': 'the shop of Ada Example' } },
   { type: 'file.came', v: 1, requestKey: 'work/1', connection: 'freight', file: 'file-2', field: 'ask-freight.files.1', name: 'Papers of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada', lookedBy: 'ClamAV' },
+  { type: 'file.sent', v: 1, requestKey: 'work/2', connection: 'drive', file: 'file-1', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada' },
   { type: 'file.given', v: 1, file: 'file-1', field: 'papers.2', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada', lookedBy: 'ClamAV' },
   { type: 'file.read', v: 1, file: 'file-1', pages: 2, words: 245, unsure: 1, unread: 1 },
   { type: 'file.read', v: 2, file: 'file-2', why: null, holds: [{ what: 'sheets', count: 4 }, { what: 'rows', count: 212 }], noticed: [{ code: 'hidden_sheets', count: 1 }], recognised: null },

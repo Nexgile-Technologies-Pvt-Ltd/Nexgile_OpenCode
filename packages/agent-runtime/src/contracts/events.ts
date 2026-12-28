@@ -18,6 +18,7 @@ export type RunEvent =
   | RunStartedWithHeaders
   | FileGiven
   | FileCame
+  | FileSent
   | FileRead
   | FileReadWhole
   | FileRows
@@ -130,6 +131,19 @@ interface FileCame {
   digest: string
   /** As in `file.given`. */
   lookedBy: string | null
+}
+
+/** A file of the case that a call hands over to a system (CNX-5), written down before anything leaves: once for each call and file. */
+interface FileSent {
+  type: 'file.sent'
+  v: 1
+  requestKey: string
+  connection: string
+  file: string
+  name: string
+  mediaType: string
+  size: number
+  digest: string
 }
 
 /** The text of the pictures in a file was recognised, so that an agent can read it (FIL-2), once for each file. The words themselves lie with the file. */
@@ -870,6 +884,7 @@ export const RUN_EVENTS = {
   'run.started': [1, 2],
   'file.given': [1],
   'file.came': [1],
+  'file.sent': [1],
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],

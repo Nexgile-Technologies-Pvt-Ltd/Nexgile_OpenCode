@@ -93,6 +93,10 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const values = { connection: words.quoted(connection), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
       return say('plain', lookedBy === null ? sentence('runs.story.fileCameNotLooked', values) : sentence('runs.story.fileCame', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
     }
+    case 'file.sent': {
+      const { connection, name, mediaType, size } = event
+      return say('plain', sentence('runs.story.fileSent', { connection: words.quoted(connection), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }), fact('runs.fact.file', name || null))
+    }
     case 'other_agent.told': {
       const values = { agent: words.quoted(event.agent), host: event.host, skill: words.quoted(event.skill) }
       return say('waiting', sentence(event.turn === 1 ? 'runs.story.otherAgentTold' : 'runs.story.otherAgentToldMore', values), fact('runs.fact.told', event.text || null), fact('runs.fact.data', event.data), cutFact(event, words))

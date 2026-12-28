@@ -12,7 +12,7 @@ import { StoredCameAlong } from '@nexgile/agent-runtime/files'
 import { attemptEvents, Gateway, StoredAsksBack, StoredFacts, StoredSignIns, StoredUses, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { PostgresLedger, sweepArea } from '@nexgile/agent-runtime/ledger'
-import type { PostgresApprovals } from '@nexgile/agent-runtime/people'
+import { type PostgresApprovals, StoredCaseFiles, StoredFilesToSend } from '@nexgile/agent-runtime/people'
 import { createPolicyDecider } from '@nexgile/agent-runtime/policy'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { getRecovery, listAreas, type Store } from '@nexgile/agent-runtime/store'
@@ -62,7 +62,8 @@ export async function createGateway({ settings, store, releases, record, approva
   const { clock } = time
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
-  const gateway = new Gateway({ packages: releases, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), cameAlong: cameAlong({ store, files, record, clock }), operators, ...(whyNotApp && { whyNotApp }), content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
+  const filesToSend = new StoredFilesToSend({ store, keys: settings.encryptionKeys, texts: new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files }), mustBeRead: files.looksBeforeSystems })
+  const gateway = new Gateway({ packages: releases, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), cameAlong: cameAlong({ store, files, record, clock }), filesToSend, operators, ...(whyNotApp && { whyNotApp }), content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
   return { gateway, facts, ledger, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
 }
 

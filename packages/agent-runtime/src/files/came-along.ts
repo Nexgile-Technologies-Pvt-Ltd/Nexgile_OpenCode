@@ -23,13 +23,14 @@ export interface CameAlongOptions {
   patienceMs?: number
 }
 
-/** `key`: names the call and its answer. `field`: where the files stand there, for people. */
+/** `key`: names the call and its answer. */
 export interface CameFrom {
   key: string
   requestKey: string
   connection: string
-  field: string
 }
+/** `field`: where it stands in the answer, for people. */
+export type FileOfAnswer = CameAlong & { field: string }
 
 const PATIENCE_MS = 5 * 60_000
 const LOOK_MS = 5_000
@@ -38,15 +39,15 @@ export class StoredCameAlong {
   constructor(private readonly options: CameAlongOptions) {}
 
   /** For each file its number, or why nobody gets it. */
-  async keep(scope: RunScope, from: CameFrom, files: readonly CameAlong[], signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>> {
+  async keep(scope: RunScope, from: CameFrom, files: readonly FileOfAnswer[], signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>> {
     const until = this.options.clock.now().getTime() + (this.options.patienceMs ?? PATIENCE_MS)
     const kept: Array<{ id: string } | { why: string }> = []
     // one after the other: each lies whole in the memory
-    for (const [at, file] of files.entries()) kept.push(await this.keepOne(scope, { ...from, field: `${from.field}.${at + 1}` }, file, numberOf(scope, from.key, at, file.bytes), until, signal))
+    for (const [at, file] of files.entries()) kept.push(await this.keepOne(scope, from, file, numberOf(scope, from.key, at, file.bytes), until, signal))
     return kept
   }
 
-  private async keepOne(scope: RunScope, from: CameFrom, { name, mediaType, bytes }: CameAlong, id: string, until: number, signal: AbortSignal): Promise<{ id: string } | { why: string }> {
+  private async keepOne(scope: RunScope, from: CameFrom, { name, mediaType, bytes, field }: FileOfAnswer, id: string, until: number, signal: AbortSignal): Promise<{ id: string } | { why: string }> {
     const { files, clock } = this.options
     const { areaId } = scope
     const by: FileGiver = { kind: 'connection', id: from.connection }
@@ -65,7 +66,7 @@ export class StoredCameAlong {
       if (file?.state === 'refused') return { why: whyRefused(file) }
       if (file?.state === 'ready') {
         if (!takesType(null, file.type)) return { why: 'It holds a program, and none is taken here.' }
-        if (await this.give(scope, from, id)) return { id }
+        if (await this.give(scope, from, id, field)) return { id }
         return { why: 'It belongs to another case.' }
       }
       if (clock.now().getTime() >= until) return { why: 'Nobody could look into it in time. An operator sees why under "Troubles".' }
@@ -73,7 +74,7 @@ export class StoredCameAlong {
     }
   }
 
-  private give(scope: RunScope, { requestKey, connection, field }: CameFrom, id: string): Promise<boolean> {
+  private give(scope: RunScope, { requestKey, connection }: CameFrom, id: string, field: string): Promise<boolean> {
     const { store, record } = this.options
     const { areaId, runId, caseId } = scope
     return store.inArea(areaId, async (tx) => {
