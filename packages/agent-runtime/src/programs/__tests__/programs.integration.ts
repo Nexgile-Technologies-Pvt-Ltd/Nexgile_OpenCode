@@ -1,6 +1,6 @@
 /** Every event once and in one order, and every call signed, in the order of its run, again until it is taken, and never to a place inside. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { RunScope } from '../../contracts/index.ts'
+import type { RunEvent, RunScope } from '../../contracts/index.ts'
 import { type AreaTx, beginNewSeries, beginRecoveries, deleteOldRunNews, deleteOldWebhookCalls, getNewsState, getWebhook, listAreaEvents, listRunNews, listRunWebhooks, listTroubles, listWebhookCalls, listWebhooks, moveRun } from '../../store/index.ts'
 import { type Changed, MOST_WEBHOOKS, OLD_SECRET_MS, pauseAfter, TRIED_FOR_MS } from '../index.ts'
 import { isSigned, Receiver } from '../testing/index.ts'
@@ -160,8 +160,8 @@ describe('a call', () => {
   test('names the role that is asked, and nobody who is asked by name', async () => {
     await hook()
     const run = await w.newRun()
-    await w.tell(run, { ...asked, role: 'role:finance-lead' })
-    await w.tell(run, { ...asked, approvalId: 'approval-2', requestKey: 'pay/2', role: 'person:ada@acme.test' })
+    await w.tell(run, { ...asked, role: 'role:finance-lead' } as RunEvent)
+    await w.tell(run, { ...asked, approvalId: 'approval-2', requestKey: 'pay/2', role: 'person:ada@acme.test' } as RunEvent)
     await w.settle(p)
     expect(there.got.map(({ body }) => [body.type, body.data.id, body.data.role])).toEqual([['run.waits', 'approval-1', 'finance-lead'], ['run.waits', 'approval-2', null]])
     expect(there.got[1]!.text).not.toContain('ada')
