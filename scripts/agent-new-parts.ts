@@ -147,6 +147,7 @@ export const STEP_PLACES: readonly Place[] = [
     knows: compared,
     nothing: { for: ['parallel', 'wait', 'code'], because: 'they do nothing by themselves that a person has to look at first' },
   },
+  { file: `${SPEC}/changes/table.ts`, what: 'Its fields among the forms of a step, with what a change of each one means for the risk. Without it the comparison of two versions breaks off.', knows: has((name) => `^      ${name}: step\\(`) },
   {
     file: `${SPEC}/changes/reach.ts`,
     what: 'Whether the step keeps later ones from being done, so that a change of it reaches them.',
@@ -213,8 +214,10 @@ export const STEP_PLACES: readonly Place[] = [
     knows: has((name) => `step\\?\\.kind [!=]== ${quoted(name)}`),
     nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'code', 'end'], because: 'they wait for nobody, or for a question or an approval, which is shown for every kind' },
   },
+  { file: `${RUNTIME}/interpreter/__tests__/kinds.test.ts`, what: 'The step on its own: it is done, fails, is left out, is stopped at each moment and is canceled.', knows: has((name) => `^  ${name}: \\{`) },
   { file: `${RUNTIME}/interpreter/__tests__/random-workflows.ts`, what: 'The step in workflows that are made at random: they are killed at every moment, and have to come to the same end.', knows: compared, nothing: { for: ['agent'], because: 'no model is asked there: what an agent does is killed in tests of its own' } },
   // --- What people see of a run ---
+  { file: 'apps/agent-runtime/src/__tests__/made-up-values.ts', what: 'The step in workflows made at random that hand texts from step to step: nobody reads through it what only somebody else may read.', knows: has((name) => `kind: ${quoted(name)}`) },
   {
     file: 'apps/agent-runtime/src/runs/package-names.ts',
     what: 'The names of the steps that it holds.',
@@ -234,7 +237,9 @@ export const STEP_PLACES: readonly Place[] = [
     nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'code', 'workflow', 'end'], because: 'they are done once' },
   },
   // --- Both kits ---
-  { file: 'packages/adk/src/kit/workflow.ts', what: 'A method that writes the step, with types for what it gives.', knows: has((name) => `^  ${name}[<(]`) },
+  { file: 'packages/adk/src/kit/workflow.ts', what: 'A method that writes the step, with types for what it gives, a sentence and an example.', knows: has((name) => `^  ${name}[<(]`) },
+  { file: 'packages/adk/src/kit/__tests__/doc-examples.ts', what: 'The example of the method once more, as code that compiles.', knows: has((name) => `\\b\\w\\.${name}\\(`) },
+  { file: 'packages/adk/src/kit/__tests__/packages/everything.ts', what: 'The step in the package `everything`, as it stands in the fixture.', knows: has((name) => `\\bw\\.${name}\\(`) },
   { file: 'packages/adk/src/kit/__tests__/packages/each-kind.ts', what: 'The step in the package that has every kind. `packages/adk/src/kit/__tests__/editor.test.ts` counts them.', knows: has((name) => `\\bw\\.${name}\\(`) },
   { file: 'sdks/python/src/nexgile_adk/workflows.py', what: 'The same method for Python, with the same words.', knows: has((name) => `^    def ${name}_?\\(`) },
   { file: 'sdks/python/tests/packages/everything.py', what: 'The step in the package that both kits write alike.', knows: has((name) => `\\bw\\.${name}_?\\(`) },

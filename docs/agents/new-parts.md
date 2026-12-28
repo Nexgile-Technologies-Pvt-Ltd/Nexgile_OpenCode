@@ -97,6 +97,7 @@ The lists come out of that file. After a change of it: `bun scripts/agent-new-pa
 - [ ] [`packages/agent-spec/src/forms/names.ts`](../../packages/agent-spec/src/forms/names.ts): Which field of the step names an entry, so that its form offers the entries that are there.
 - [ ] [`packages/agent-spec/src/edit/steps.ts`](../../packages/agent-spec/src/edit/steps.ts): The lists of steps that it holds, so that the canvas can put steps in and move them.
 - [ ] [`packages/agent-spec/src/changes/steps.ts`](../../packages/agent-spec/src/changes/steps.ts): For the comparison of two versions: whether the step does something or guards it, and which entries it names.
+- [ ] [`packages/agent-spec/src/changes/table.ts`](../../packages/agent-spec/src/changes/table.ts): Its fields among the forms of a step, with what a change of each one means for the risk. Without it the comparison of two versions breaks off.
 - [ ] [`packages/agent-spec/src/changes/reach.ts`](../../packages/agent-spec/src/changes/reach.ts): Whether the step keeps later ones from being done, so that a change of it reaches them.
 - [ ] [`packages/agent-spec/src/make-tests/coverage.ts`](../../packages/agent-spec/src/make-tests/coverage.ts): Whether a test has come to the step, and which tests can be proposed for it.
 - [ ] [`packages/agent-spec/src/one-agent/alone-in-case.ts`](../../packages/agent-spec/src/one-agent/alone-in-case.ts): What one agent alone would do in place of the step, or why it cannot: the comparison with one agent.
@@ -109,11 +110,15 @@ The lists come out of that file. After a change of it: `bun scripts/agent-new-pa
 - [ ] [`packages/agent-runtime/src/telemetry/decision-page.ts`](../../packages/agent-runtime/src/telemetry/decision-page.ts): Where a value came from, in a few words in English and in German: the page that explains a decision.
 - [ ] [`packages/agent-runtime/src/telemetry/decision.ts`](../../packages/agent-runtime/src/telemetry/decision.ts): What the step adds to the reasons of a decision.
 - [ ] [`packages/agent-runtime/src/tries/steps.ts`](../../packages/agent-runtime/src/tries/steps.ts): What a person who tries a draft can do while the step waits.
+- [ ] [`packages/agent-runtime/src/interpreter/__tests__/kinds.test.ts`](../../packages/agent-runtime/src/interpreter/__tests__/kinds.test.ts): The step on its own: it is done, fails, is left out, is stopped at each moment and is canceled.
 - [ ] [`packages/agent-runtime/src/interpreter/__tests__/random-workflows.ts`](../../packages/agent-runtime/src/interpreter/__tests__/random-workflows.ts): The step in workflows that are made at random: they are killed at every moment, and have to come to the same end.
+- [ ] [`apps/agent-runtime/src/__tests__/made-up-values.ts`](../../apps/agent-runtime/src/__tests__/made-up-values.ts): The step in workflows made at random that hand texts from step to step: nobody reads through it what only somebody else may read.
 - [ ] [`apps/agent-runtime/src/runs/package-names.ts`](../../apps/agent-runtime/src/runs/package-names.ts): The names of the steps that it holds.
 - [ ] [`apps/agent-console/src/runs/story.ts`](../../apps/agent-console/src/runs/story.ts): How the story of a case tells the step: in a line of its own, by another event, or as a group.
 - [ ] [`apps/agent-console/src/runs/run-index.ts`](../../apps/agent-console/src/runs/run-index.ts): Whether the step is done more than once: its rounds are counted.
-- [ ] [`packages/adk/src/kit/workflow.ts`](../../packages/adk/src/kit/workflow.ts): A method that writes the step, with types for what it gives.
+- [ ] [`packages/adk/src/kit/workflow.ts`](../../packages/adk/src/kit/workflow.ts): A method that writes the step, with types for what it gives, a sentence and an example.
+- [ ] [`packages/adk/src/kit/__tests__/doc-examples.ts`](../../packages/adk/src/kit/__tests__/doc-examples.ts): The example of the method once more, as code that compiles.
+- [ ] [`packages/adk/src/kit/__tests__/packages/everything.ts`](../../packages/adk/src/kit/__tests__/packages/everything.ts): The step in the package `everything`, as it stands in the fixture.
 - [ ] [`packages/adk/src/kit/__tests__/packages/each-kind.ts`](../../packages/adk/src/kit/__tests__/packages/each-kind.ts): The step in the package that has every kind. `packages/adk/src/kit/__tests__/editor.test.ts` counts them.
 - [ ] [`sdks/python/src/nexgile_adk/workflows.py`](../../sdks/python/src/nexgile_adk/workflows.py): The same method for Python, with the same words.
 - [ ] [`sdks/python/tests/packages/everything.py`](../../sdks/python/tests/packages/everything.py): The step in the package that both kits write alike.
@@ -129,7 +134,9 @@ The lists come out of that file. After a change of it: `bun scripts/agent-new-pa
 
 <!-- end -->
 
-Then run `cd packages/agent-spec && bun run docs`, the tests of `packages/agent-spec`, `packages/agent-runtime`, `packages/adk`, `apps/agent-runtime`, `apps/agent-console` and `apps/web/src/studio`, and the tests of the Python kit.
+Each field of the new step is [a new field](#a-new-field) too: `bun scripts/agent-new-parts.ts field <name>` says what is left for it.
+
+Then run `cd packages/agent-spec && bun run docs`, and the tests of `packages/agent-spec`, `packages/agent-runtime`, `packages/adk`, `apps/agent-runtime`, `apps/agent-console` and `apps/web/src/studio`, with those of the Python kit. Some tests count the kinds, and fail until the number in them is right: `src/hints/__tests__/hints.test.ts` of `packages/agent-spec`, `src/kit/__tests__/examples.test.ts` and `editor.test.ts` of `packages/adk`. Two keep pictures of all forms, which `bun test -u <file>` writes again: `src/forms/__tests__/forms.test.ts` of `packages/agent-spec`, and `edit/__tests__/new-things.test.ts` in `apps/web/src/studio`.
 
 ### A new kind of connection
 
