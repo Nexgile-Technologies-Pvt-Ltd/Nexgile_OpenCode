@@ -34,6 +34,8 @@
     "@nexgile/text-vectors": "workspace:*",
     "fflate": "0.8.2",
     "htmlparser2": "10.1.0",
+    "jose": "^6.0.0",
+    "marked": "17.0.6",
     "mysql2": "3.27.0",
     "nodemailer": "10.6.1",
     "oracledb": "26.2.0",
@@ -45,6 +47,7 @@
     "@modelcontextprotocol/client": "2.6.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@types/oracledb": "26.1.0",
-    "@types/pg": "8.15.5"
+    "@types/pg": "8.15.5",
+    "ajv": "6.12.6"
   }
 }

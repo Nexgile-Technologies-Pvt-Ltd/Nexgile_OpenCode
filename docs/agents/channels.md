@@ -8,17 +8,31 @@ Channels are off until the settings name `channels` in [`features`](runtime.md#n
 
 ## For the people who ask
 
-1. **Write anything to the bot.** It answers with one sentence and the button **Sign in**. Until you have signed in, it says nothing about any question.
+1. **Ask the bot something.** It answers with one sentence and the button **Sign in**. Until you have signed in, it says nothing about any question.
 2. **Sign in with your company account.** The page asks for a new sign-in, also when somebody is signed in at this computer. Then it shows both sides: what you are called in the chat program, and who has signed in here. Only when both are you, press **Yes, link both**.
-3. **Write the number to the bot.** The page shows six digits. The bot takes them in the chat with you alone, says with whose account you are linked, and answers from then on.
+3. **Write the number to the bot.** The page shows six digits. The bot takes them in the chat with you alone, says with whose account you are linked, and then answers the question that you asked first. When you asked several in the meantime, it answers the last one.
 
-The link is good for ten minutes and for one time. A newer one ends it.
+The link is good for ten minutes and for one time. A newer one ends it. A question that waits longer than that is forgotten: ask it once more.
+
+Where the chat program and the Console have the same sign-in service, the company can let it say who you are. Then there is no link and no number.
 
 | You ask | You get |
 | --- | --- |
 | In a chat with the bot alone | The answer there, with everything that you may see |
 | In a group or a channel | The answer there, when it rests only on what everybody in the area may see. When it needs your own rights, it comes to you alone, and the group reads that it did |
 | Something, and several agents answer here | A question first: which one? Choose, or write its number. The next questions go to the same one |
+
+**While the agent works**, the chat program shows that somebody writes. From the first words on, the answer grows in one message, at most once a second. When it takes more than two minutes, the whole answer comes as a new message, so that you hear of it.
+
+| You want to | Do this |
+| --- | --- |
+| Stop an answer | Press **Stop** under it, or write `stop` and nothing else (`stopp`, `halt` and `abbrechen` work too). What is there stays, and says that it was stopped. Only whoever asked can stop it |
+| Repair your question | Change your message while the agent still works: it begins anew with the new words. After the answer, a change does nothing |
+| Take your question back | Delete your message while the agent still works: what it wrote so far goes too |
+| Give it a file | Send it with your question. A file that cannot be opened is named, and nothing is asked without it |
+| Get a file | A file that the agent has made comes after its words. Where the chat program takes no file from a bot, a sentence leads to it in the Console |
+
+When a person has to approve something first, the bot says so once. The answer comes when they have decided.
 
 Whom you are linked with stands on the page **Channels** of the Console, under **Your own links**. **Undo** ends it at once. From then on you get no answers there, also none that are on their way.
 
@@ -59,10 +73,12 @@ Whoever has no role in the area any more, or a closed account, gets no answer fr
 | It does not answer | Each message is tried again, first after seconds and then every ten minutes, for a day. After the third time it stands among the [problems](console.md#problems) |
 | It refuses the login | The page and the problems say so. What waits goes out within a minute after there is a new one |
 | It refuses one message, or the bot is not in that place any more | That message is given up, and a refusal is a problem of the area |
+| It asks to wait while an answer grows | The step is left out, and the last text still gets there |
+| Somebody deletes the message that grows | The whole answer comes as a new one |
 | A program of the Runtime is stopped, by you or by a failure | Another one, or the next start, goes on. An answer that was being sent is looked for in the chat program first. Where a chat program cannot say whether it has a message, a person may read one twice: that is better than never |
 | The database came back from a backup | Nothing that waited in it is sent: the people have the answers already, or have asked again |
 
-The log names channels, areas, numbers and times, and never what somebody wrote. `channels.not_sent` says why a message did not go out, in the word of the chat program. `channels.event_failed` says that an event could not be worked on; it is tried six times, and then the operators hear of it.
+The log names channels, areas, numbers and times, and never what somebody wrote. `channels.not_sent` says why a message did not go out, in the word of the chat program. `channels.event_failed` says that an event could not be worked on; it is tried six times. Then the operators hear of it, and whoever asked reads that something went wrong.
 
 ## What holds it together
 
@@ -70,12 +86,13 @@ The log names channels, areas, numbers and times, and never what somebody wrote.
 - **A link that is passed on does nothing.** Whoever gives their own link to somebody else could otherwise speak with that person's rights. So the page shows both names first, and the number has to come from the chat for which the link was made. After five wrong numbers the link is over.
 - **An event has to prove where it comes from.** The proof is checked before anything in the event is read. One that is more than five minutes old is refused, because it can be a copy. Whoever sends something wrong hears the same answer as at an address that is not there.
 - **The agent is the same.** What a person writes in a chat goes the same way as in the Console: rights, limits, approvals, [content checks](content-checks.md) and the [record](record.md) hold there too. A channel only carries words.
-- **What is kept.** A question and an answer are encrypted while they are on their way, and deleted from the tables of the channels as soon as they are through. That somebody wrote, and when, stays for 30 days. The conversation itself belongs to the Runtime. [The rows](database.md) say more.
+- **What is taken back is gone there too.** A growing answer goes through the same [content checks](content-checks.md) as in the Console. What they take back disappears from the message in the chat.
+- **What is kept.** A question and an answer are encrypted while they are on their way, and deleted from the tables of the channels as soon as they are through. A question that waits for a link stays encrypted for ten minutes at most. That somebody wrote, and when, stays for 30 days. The conversation itself belongs to the Runtime. [The rows](database.md) say more.
 - **The record of the area** has who was linked and unlinked, when, and by whom.
 
 ## For whoever writes the next one
 
-A chat program is one small file behind the interface `Channel` ([`packages/agent-runtime/src/channels/channel.ts`](../../packages/agent-runtime/src/channels/channel.ts)): check an event, read it, answer, change a message, send a file, open a chat with one person, and say who the bot is. Whatever it cannot do ends with a `ChannelProblem`, whose code says whether to wait, to try again or to give up. `ChannelDesk` ([`desk.ts`](../../packages/agent-runtime/src/channels/desk.ts)) does the rest, for all of them.
+A chat program is one small file behind the interface `Channel` ([`packages/agent-runtime/src/channels/channel.ts`](../../packages/agent-runtime/src/channels/channel.ts)): check an event, read it, answer, change a message, take and send files, open a chat with one person, and say who the bot is. `ChannelEvent.kind` says what somebody did: they wrote, changed or deleted a message, took a file, or put the bot somewhere. Whatever it cannot do ends with a `ChannelProblem`, whose code says whether to wait, to try again or to give up. `ChannelDesk` ([`desk.ts`](../../packages/agent-runtime/src/channels/desk.ts)) does the rest, for all of them.
 
 | Route | What it does |
 | --- | --- |

@@ -180,9 +180,9 @@ describe('everything goes over to the first key', () => {
     const scope = await everything(OLD)
     const later = await w.newRun()
     await write(later, BOTH, 'Bo Other')
-    expect((await renew(keysOf('third', 'next', 'test'))).renewed).toBe(15)
+    expect((await renew(keysOf('third', 'next', 'test'))).renewed).toBe(16)
     expect([await textsOf(later, keysOf('third')), await readAll(scope, keysOf('third'))]).toEqual([['Bo Other'], readWith('third')])
-    expect((await renew(keysOf('test', 'third'))).renewed).toBe(15)
+    expect((await renew(keysOf('test', 'third'))).renewed).toBe(16)
     expect(await readAll(scope, OLD)).toEqual(readWith('test'))
   })
 
@@ -210,7 +210,7 @@ describe('everything goes over to the first key', () => {
 
     const { renewed, notOpened } = await renew(BOTH)
     expect(notOpened).toEqual([{ areaId: 'finance', use: 'case', id: 'many-0700' }, { areaId: 'finance', use: 'secret', id: 'desk-key' }, { areaId: null, use: 'session', id: 'sign-in-1' }])
-    expect(renewed).toBe(1_202 + 12)
+    expect(renewed).toBe(1_202 + 13)
     expect(await inUse(BOTH)).toMatchObject([['next', 'first', { case: 1_203 }], ['test', 'behind', { case: 1, secret: 1, session: 1 }]])
     expect(await w.sql`select encode(ciphertext, 'hex') as bytes, key_id from secrets where name = 'desk-key'`).toEqual([{ bytes: '0102', key_id: 'test' }] as never)
     expect(await textsOf(scope, NEW)).toEqual(['Ada Example'])
@@ -228,7 +228,7 @@ describe('everything goes over to the first key', () => {
       await putPersonAccess(tx, { connection: 'desk', personId: 'ada', sealed: sealSecret(OLD, ['access', 'finance', 'desk', 'ada'], 'newer tokens of Ada'), at })
     })
     await isHeld
-    expect((await renew(BOTH)).renewed).toBe(13)
+    expect((await renew(BOTH)).renewed).toBe(14)
     letGo()
     await holding
     expect((await inUse(BOTH))[1]).toEqual(['test', 'behind', { account: 1 }])

@@ -7,6 +7,7 @@
  */
 import { createLocalJWKSet, errors, jwtVerify, type JSONWebKeySet, type JWTPayload } from 'jose'
 import { z } from 'zod'
+import { directoryIdOf } from '@nexgile/agent-runtime/channels/teams'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { SignInSettings } from '../settings.ts'
 
@@ -55,6 +56,8 @@ export interface Identity {
   namesGroups: boolean
   /** The service left the groups out because there are too many (Microsoft Entra ID does from 200 on). */
   groupsLeftOut: boolean
+  /** The number in the directory of Microsoft Entra, `<tenant>/<object>`: a chat program of Microsoft names people with it (docs/agents/teams-channel.md). */
+  directoryId?: string
   refreshToken: string | null
 }
 
@@ -221,6 +224,7 @@ export class SignInService {
     const given = claimOf(all, groupsClaim)
     const groups = (Array.isArray(given) ? given : [given]).filter((group): group is string => typeof group === 'string' && group !== '')
     const names = all._claim_names
+    const { tid, oid } = all
     const verified = all.email_verified === true || all.email_verified === 'true'
     const email = text(all.email) ?? (trustAddresses ? text(all.preferred_username) : null)
     return {
@@ -230,6 +234,8 @@ export class SignInService {
       groups: [...new Set(groups)].slice(0, MOST_GROUPS),
       namesGroups: given !== undefined,
       groupsLeftOut: groups.length > MOST_GROUPS || (given === undefined && ((isObject(names) && groupsClaim in names) || all.hasgroups === true)),
+      // only a service that signs for this one tenant can say it: https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference
+      ...(typeof tid === 'string' && typeof oid === 'string' && oid !== '' && new URL(this.settings.issuer).pathname.split('/').includes(tid) && { directoryId: directoryIdOf(tid, oid) }),
       refreshToken,
     }
   }

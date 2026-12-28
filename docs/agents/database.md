@@ -56,7 +56,7 @@ An area is a part of the company with its own agents, people, connections and li
 | Table | Holds | Written by | How long rows stay |
 | --- | --- | --- | --- |
 | `areas` | Name, time zone, settings, and the end of the area's record | Program, from its settings file | Always. An area that left the settings is closed, not deleted |
-| `people` | Who signed in: the id at the sign-in service, name, email address | Sign-in | Always, because the record names them. Whose account the sign-in service has closed is deactivated until their next sign-in (`closed_by_service`) |
+| `people` | Who signed in: the id at the sign-in service, name, email address, and the number in the directory of the company, when the service is Microsoft Entra | Sign-in | Always, because the record names them. Whose account the sign-in service has closed is deactivated until their next sign-in (`closed_by_service`) |
 | `sign_ins` | Sessions: the hash of the token, the groups | Sign-in | Until 30 days after their end |
 | `area_roles` | Who has which role in an area, through a group or by hand | Sign-in, administrators | Until the role ends |
 | `access_keys` | Keys of programs: hash, role, end date (at most a year), for an [action worker](workers.md) which functions it may offer, and for an agent of another kit which agent of which package it is ([open door](open-door.md)). Never the key | Administrators | Always, to say later who a key belonged to |
@@ -156,9 +156,10 @@ An area is a part of the company with its own agents, people, connections and li
 | `channels` | The chat programs in which people talk with the agents of an area: the name of the bot, whether its login holds, how many events came without a right proof, and when somebody wrote last | Program | One row for each channel, always |
 | `channel_people` | Who is who there: the number and the name of a person in the chat program, and the person of the Runtime that they have shown to be | Program, the person, administrators | Always. The link ends when somebody undoes it, or when the person has no role in the area any more |
 | `channel_offers` | The links with which somebody shows who they are. Only digests of the link and of the number that they write to the bot | Program | 30 days. A link works for ten minutes, and once |
-| `channel_events` | What came in: the number of the event, so that the same one is not answered twice, and the text, encrypted | Program | The text until the question is answered, the number for 30 days |
+| `channel_events` | What came in: the number of the event, so that the same one is not answered twice, and the text, encrypted | Program | The text until the question is answered, or ten minutes while it waits for a link; the number for 30 days |
 | `channel_talks` | With which agent somebody talks in which place, and in which conversation | Program | Until the link of the person ends |
 | `channel_messages` | What the bot says: for which event, where, and whether the chat program has it. The text is encrypted | Program | The text until it is sent or given up, the rest for 30 days |
+| `channel_secrets` | What an administrator has given a bot to sign in with, encrypted, and who gave it when | Administrators | Until somebody gives another one or takes it away |
 | `chat_agents` | The agents of the active releases with which people can [talk](conversations.md): name, sentence, and the roles that may | Program, from the active release | As long as the active release says so |
 | `conversations` | Who talks with which agent since when, in which case, which version answers, and until when it is kept. The title is encrypted with the key of the case | Program, for the person | Until the person deletes it, or for the days that the package says (`chat.keep`) after its last message |
 | `conversation_turns` | The messages of a conversation in their order: what the person said and what the agent answered, both encrypted with the key of the case, and the run that answered | Program, for the person | With the conversation: the text at once, the rows when none of its work is open. Before that, after the `messageDays` of the area |

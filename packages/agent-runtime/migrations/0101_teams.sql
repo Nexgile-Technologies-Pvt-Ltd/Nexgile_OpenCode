@@ -1,4 +1,4 @@
--- 0100_teams: agents in Microsoft Teams (CHN-2, #1990), and what the other chat programs share with it.
+-- 0101_teams: agents in Microsoft Teams (CHN-2, #1990), and what the other chat programs share with it.
 
 -- Who somebody is in the directory of Microsoft Entra, `<tenant>/<object>`, as the sign-in service has signed it. `subject` is another one for
 -- each app there, so only this tells that the person of a token for the bot is the one who has signed in here

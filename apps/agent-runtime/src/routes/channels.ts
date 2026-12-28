@@ -74,7 +74,7 @@ export const channelRoutes = [
         throw err
       })
       if (taken.kind === 'not_proven') throw notProven()
-      return taken.kind === 'answer' ? new Response(taken.body, { headers: { 'content-type': taken.type } }) : new Response(null)
+      return taken.kind === 'answer' ? new Response(taken.body, { status: taken.status ?? 200, headers: { 'content-type': taken.type } }) : new Response(null)
     },
   }),
   route({

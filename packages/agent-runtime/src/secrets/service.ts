@@ -34,11 +34,11 @@ export async function ask(fetch: Fetch, service: string, url: string, init: Requ
     ;({ status } = response)
     const decoder = new TextDecoder()
     let bytes = 0
-    for await (const chunk of response.body ?? []) {
-      bytes += (chunk as Uint8Array).length
+    for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+      bytes += chunk.length
       // a secret as JSON can be longer than the secret
       if (bytes > 8 * MOST_BYTES) throw new SecretUnreadable('not_usable', `${service} gave an answer that is too long.`)
-      text += decoder.decode(chunk as Uint8Array, { stream: true })
+      text += decoder.decode(chunk, { stream: true })
     }
     text += decoder.decode()
   } catch (error) {
