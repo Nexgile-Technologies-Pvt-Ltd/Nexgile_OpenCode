@@ -62,7 +62,7 @@ test('where a part is not on, its routes are not there, and whoever has no role 
   const ofParts = ROUTES.filter(({ feature }) => feature !== undefined)
   expect(ofParts.map(({ id }) => id)).toContain('runs.numbers')
   for (const { id, method, path } of ofParts) {
-    const { path: asked, body } = await ROUTE_FIXTURES[id]!.request(program, roles)
+    const { path: asked, body } = await ROUTE_FIXTURES[id]!.request(program, roles, ada)
     expect(asked).toMatch(new RegExp(`^${path.replace(':area', 'finance').replace(/:[A-Za-z]+/g, '[^/]+')}(?:\\?|$)`))
     expect({ id, ...(await call(program, ada, method, asked, body)) }).toMatchObject({ id, status: 404, body: { error: { code: 'not_found', message: 'There is nothing at this address.' } } })
     const [ofSue, ofNobody] = [await call(program, sue, method, asked, body), await call(program, NOBODY, method, asked, body)]

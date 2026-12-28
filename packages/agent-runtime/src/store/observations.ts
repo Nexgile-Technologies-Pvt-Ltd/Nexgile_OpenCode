@@ -3,6 +3,7 @@ import type { SeenPage } from '../contracts/documents.ts'
 import type { JsonObject } from '../contracts/json.ts'
 import type { ToolRef } from '../contracts/scope.ts'
 import { sqlOf, type AreaTx } from './internal.ts'
+import { runFamily } from './run-family.ts'
 
 export interface ObservationRow {
   id: string
@@ -79,18 +80,18 @@ export async function getObservations(tx: AreaTx, runId: string, ids: readonly s
 
 /**
  * This run, and those that have read one of these observations and belong together with it: a workflow started another one, or both were
- * started by the same one.
+ * started by the same one, or they answer messages of the same conversation.
  */
 export async function runsThatRead(tx: AreaTx, runId: string, observationIds: readonly string[]): Promise<string[]> {
   // the runs are found first, as a list: with an "or", or as a query in the "in", PostgreSQL reads every run of the area
   const rows = await sqlOf(tx)<{ run: string }>`
     with recursive up as (
-      select id as run, id, parent_run_id from runs
+      select id as run, id, parent_run_id, case_id, workflow from runs
       where area_id = ${tx.area} and id = any(array(
         select ${runId}::text
         union all select run_id from observations where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(observationIds)}::text::jsonb)))))
-      union all select up.run, r.id, r.parent_run_id from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
-    ), first as (select run, id from up where parent_run_id is null)
+      union all select up.run, r.id, r.parent_run_id, r.case_id, r.workflow from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
+    ), first as (select run, case when workflow like 'chat:%' then 'case ' || case_id else id end as id from up where parent_run_id is null)
     select run from first where id = (select id from first where run = ${runId}) order by run`
   return rows.map(({ run }) => run)
 }
@@ -101,13 +102,7 @@ export async function runsThatRead(tx: AreaTx, runId: string, observationIds: re
  */
 export async function ownChanges(tx: AreaTx, runId: string): Promise<Date[]> {
   const rows = await sqlOf(tx)<{ at: Date }>`
-    with recursive up as (
-      select id, parent_run_id from runs where area_id = ${tx.area} and id = ${runId}
-      union all select r.id, r.parent_run_id from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
-    ), family as (
-      select id from up where parent_run_id is null
-      union all select r.id from runs r join family f on r.parent_run_id = f.id where r.area_id = ${tx.area}
-    )
+    with recursive ${runFamily(tx, runId)}
     select coalesce(least(a.answered_at, a.ended_at), a.sent_at) as at from action_attempts a join family f on a.run_id = f.id
     where a.area_id = ${tx.area} and a.state in ('sent', 'done', 'unknown') order by at`
   return rows.map(({ at }) => at)
@@ -126,13 +121,7 @@ export async function listObservations(tx: AreaTx, runId: string): Promise<Obser
  */
 export async function readForOthers(tx: AreaTx, runId: string, reader: string | null): Promise<Array<{ id: string; runId: string; tool: ToolRef }>> {
   const rows = await sqlOf(tx)<Pick<RawObservation, 'id' | 'run_id' | 'tool_kind' | 'tool'>>`
-    with recursive up as (
-      select id, parent_run_id from runs where area_id = ${tx.area} and id = ${runId}
-      union all select r.id, r.parent_run_id from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
-    ), family as (
-      select id from up where parent_run_id is null
-      union all select r.id from runs r join family f on r.parent_run_id = f.id where r.area_id = ${tx.area}
-    )
+    with recursive ${runFamily(tx, runId)}
     select o.id, o.run_id, o.tool_kind, o.tool from observations o join family f on o.run_id = f.id
     where o.area_id = ${tx.area} and o.for_person is not null and o.for_person is distinct from ${reader}::text order by o.at, o.id`
   return rows.map((row) => ({ id: row.id, runId: row.run_id, tool: { kind: row.tool_kind, id: row.tool } }))

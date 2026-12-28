@@ -1,6 +1,6 @@
 /** Stands between a connector and its database, so that a test can cut or slow the way between them. */
 import { connect, createServer, type Socket } from 'node:net'
-import type { SystemFault } from '../../../testing/index.ts'
+import type { SystemFault } from './connector-tests.ts'
 
 export interface Proxy {
   readonly port: number

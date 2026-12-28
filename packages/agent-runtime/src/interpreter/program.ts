@@ -1,8 +1,8 @@
 /** The program that the durable engine runs for every workflow of every package. */
-import { pause } from '../clock/index.ts'
 import { type DurableContext, type DurableEngine, type Json, RunCanceled, StepFailed } from '../contracts/index.ts'
 import { type CheckedWorkflow, checkedWorkflow } from './checked.ts'
 import { CannotRun, problemOf, StepProblem } from './problems.ts'
+import { readAgain } from './read-again.ts'
 import type { InterpreterServices, RunStart } from './services.ts'
 import { finish, WorkflowRun, writeNote, WRITING } from './workflow-run.ts'
 
@@ -54,24 +54,13 @@ export async function runWorkflow(ctx: DurableContext, start: RunStart, services
   }
 }
 
-/** Between two attempts to read the release, about a minute together: what keeps it can be away for a moment, and that ends no run. */
-const READ_AGAIN_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000]
-
 /** The release was checked before it was installed. Should this one not run all the same, the run fails and says why. */
 async function open(ctx: DurableContext, { scope, workflow }: RunStart, { releases, clock }: InterpreterServices): Promise<CheckedWorkflow> {
-  for (let failures = 0; ; failures++) {
-    try {
-      return checkedWorkflow(await releases.open(scope.areaId, scope.releaseDigest), workflow)
-    } catch (error) {
-      if (error instanceof CannotRun) {
-        await ctx.step('@check', () => Promise.reject(new StepProblem('cannot_run', error.message)), { ...WRITING, retryOn: 'never' })
-        throw error
-      }
-      const wait = READ_AGAIN_MS[failures]
-      if (wait === undefined) throw error
-      // No step of the engine: when it was read changes nothing, and a package is too large to be kept for each run
-      await pause(clock, wait)
-    }
+  try {
+    return await readAgain(clock, async () => checkedWorkflow(await releases.open(scope.areaId, scope.releaseDigest), workflow), (error) => error instanceof CannotRun)
+  } catch (error) {
+    if (error instanceof CannotRun) await ctx.step('@check', () => Promise.reject(new StepProblem('cannot_run', error.message)), { ...WRITING, retryOn: 'never' })
+    throw error
   }
 }
 

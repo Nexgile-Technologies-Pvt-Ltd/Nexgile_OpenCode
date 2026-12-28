@@ -2,14 +2,15 @@
  * Lets starts begin: it gives each run to the engine, and lets those in that wait in line.
  *
  * `give` is the short way, for a run whose rows were written a moment ago. The rounds find everything else: a start whose process stopped
- * after the answer, one that another program took, lines that move because a run is over or an hour has passed, and schedules. The engine takes a run
+ * after the answer, one that another program took, lines that move because a run is over or an hour has passed, the messages of a conversation
+ * that wait for the answer to an earlier one, and schedules. The engine takes a run
  * once, however often it hears of it, so several programs can do this at the same time.
  */
 import { pause } from '../clock/index.ts'
 import type { Clock, DurableEngine, Json, JsonObject } from '../contracts/index.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import { PROGRAM, type RunStart } from '../interpreter/index.ts'
-import { areasWithStarts, getRun, letStartsIn, listLines, listStartsToGive, listTriggers, markStartsGiven, type StartToGive, type Store, StoreError } from '../store/index.ts'
+import { areasWithStarts, getRun, letStartsIn, letTurnsIn, listLines, listStartsToGive, listTriggers, markStartsGiven, type StartToGive, type Store, StoreError } from '../store/index.ts'
 import { limitOf } from './rows.ts'
 import { runStart } from './starts.ts'
 
@@ -125,10 +126,11 @@ export class StartKeeper {
   private async moveLines(areaId: string): Promise<{ letIn: string[]; waiting: number }> {
     const { store, clock } = this.options
     const lines = await store.inArea(areaId, listLines, 'starts.lines')
-    if (lines.length === 0) return { letIn: [], waiting: 0 }
+    const turns = await store.inArea(areaId, (tx) => letTurnsIn(tx, { most: PAGE, now: clock.now() }), 'starts.turns')
+    if (lines.length === 0) return turns
     const rows = new Map((await store.inArea(areaId, (tx) => listTriggers(tx), 'starts.triggers')).map((row) => [row.id, row]))
-    const letIn: string[] = []
-    let waiting = 0
+    const letIn = [...turns.letIn]
+    let { waiting } = turns
     for (const line of lines) {
       // A trigger that the active release has no more limits nothing: what waits for it was accepted, and goes on
       const row = rows.get(line.triggerId)

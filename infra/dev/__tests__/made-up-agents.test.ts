@@ -71,6 +71,43 @@ describe('the reader of letters', () => {
   })
 })
 
+describe('the help desk', () => {
+  const offered = tools('find-rules', 'get-invoice', 'book-refund', 'book-large-refund')
+  const PAID = { id: 'inv-1001', total: '480.00', currency: 'EUR', status: 'paid', refunded: '0.00' }
+  const read = (value: unknown, source = 1) => `${data(value)}\nThis answer is [source ${source}].`
+  const RULES = read([{ title: 'Returns', text: '## How long\n\nA lamp can be returned within 30 days.' }], 2)
+  /** What was said before, the message, and what the tools have answered to it. */
+  const talk = (before: string[], message: string, ...answers: string[]) =>
+    playMadeUpAgents({
+      messages: [...before.map((content, n) => ({ role: n % 2 === 0 ? 'user' : 'assistant', content })), { role: 'user', content: `${message}\n\n[Sent on Monday, 28 December 2026 at 04:43, Europe/Berlin]` }, ...answers.map((content) => ({ role: 'tool', content }))], tools: offered,
+    })
+  const look = (invoiceId: string) => ({ toolCalls: [{ name: 'get-invoice', arguments: { invoiceId } }] })
+
+  test('looks up the invoice and the rules, and says where each stands', () => {
+    const ask = 'Is inv-1001 paid, and how long can the lamp go back?'
+    expect(talk([], ask)).toEqual(look('inv-1001'))
+    expect(talk([], ask, read(PAID))).toEqual({ toolCalls: [{ name: 'find-rules', arguments: { question: ask } }] })
+    expect(talk([], ask, read(PAID), RULES)).toEqual({ content: 'The invoice inv-1001 over 480.00 EUR is paid [source 1].\n\nThe rules say: "A lamp can be returned within 30 days." [source 2]' })
+    expect(talk([], 'Ist die inv-1001 bezahlt?', read({ ...PAID, refunded: '20.00' }))).toEqual({ content: 'Die Rechnung inv-1001 \u00fcber 480.00 EUR ist bezahlt [source 1]. 20.00 EUR davon wurden erstattet.' })
+    expect(talk([], 'Is inv-9 paid?', 'Not found')).toEqual({ content: 'I cannot find the invoice inv-9.' })
+  })
+  test('knows what was meant when somebody asks back', () => {
+    const before = ['I ask about inv-1001 and inv-1002. Is inv-1001 paid?', 'The invoice inv-1001 over 480.00 EUR is paid.']
+    expect(talk(before, 'And the other one?')).toEqual(look('inv-1002'))
+    expect(talk(before.map((text) => text.replaceAll('inv-1002', 'a lamp')), 'Und wann ist sie gekommen?')).toEqual(look('inv-1001'))
+    expect(talk([], 'And the other one?')).toEqual({ content: expect.stringContaining('Which invoice is it about?') })
+    expect(talk([], 'Guten Tag, ich habe eine Frage')).toEqual({ content: expect.stringContaining('Um welche Rechnung geht es?') })
+  })
+  test('books a refund with the action that fits the amount, and says what became of it', () => {
+    const book = (name: string, amount: string, reason: string) => ({ toolCalls: [{ name, arguments: { invoiceId: 'inv-1001', amount, reason } }] })
+    expect(talk([], 'inv-1001 came broken, please pay it back', read(PAID))).toEqual(book('book-refund', '480.00', 'broken'))
+    expect(talk([], 'Bitte erstatte 600 Euro f\u00fcr inv-1001', read({ ...PAID, total: '900.00' }))).toEqual(book('book-large-refund', '600.00', 'other'))
+    expect(talk([], 'Refund inv-1001', read(PAID), data({ id: 'ref-1' }))).toEqual({ content: 'The refund of 480.00 EUR for inv-1001 is booked.' })
+    expect(talk([], 'Refund inv-1001', read(PAID), 'Refused (approval_refused): It was agreed.\nNothing happened.')).toEqual({ content: 'Nothing was booked, because nobody agreed to it.' })
+    for (const why of [{ status: 'open' }, { refunded: '20.00' }]) expect(talk([], 'Refund inv-1001', read({ ...PAID, ...why }))).toEqual({ content: expect.stringContaining('I cannot refund it here.') })
+  })
+})
+
 test('whoever asks something else gets the fixed answer of the scripted model', () => {
   expect(ask([], { question: 'How are you?' })).toBeUndefined()
   expect(playMadeUpAgents({})).toBeUndefined()

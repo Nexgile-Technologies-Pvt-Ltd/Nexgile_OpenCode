@@ -151,6 +151,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever. A shorter time than before holds [a week later](record.md#how-long-it-stays) |
 | `areas.<id>.observationDays` | no | How many days the Runtime keeps [what agents have read](observations.md), to compare it before something is changed. 90 without it |
+| `areas.<id>.conversations` | no | For [conversations with agents](conversations.md): `textsFor` names the roles that may read what other people say in theirs (`administrator`, `builder`, `operator`, `approver`, `auditor`), and each look stands in the record. Without it, nobody. `releaseDays` (1 to 365, 30 without it) says for how long a conversation keeps the version of the agent with which it began |
 | `areas.<id>.content` | no | What happens with card numbers, email addresses, keys and hidden orders in texts ([content-checks.md](content-checks.md#what-an-area-chooses)), and with names, addresses and the numbers of a person ([personal-data.md](personal-data.md#switch-it-on)). Without it, the careful values hold |
 | `areas.<id>.connections.<name>` | no | A business system that agents and workflows of this area may call. A package names it in its `connections.yaml` with the same name, at most 63 small letters, digits and `-`. No other area reaches it. With `sign_in: { person: … }` each person uses [their own account](person-access.md) there |
 | `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)), `servicenow` ([servicenow.md](servicenow.md)), `sharepoint` ([sharepoint.md](sharepoint.md)), `sql` ([databases.md](databases.md)) or `worker`, for [your own functions](workers.md#let-it-in) |
@@ -207,7 +208,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | --- | --- |
 | `a2a` | Agents of other companies |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
-| `chat` | Conversations with agents |
+| `chat` | [Conversations with agents](conversations.md) |
 | `connections` | Connections to more business systems, set up in the Console |
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
 | `flows` | Schedules and addresses for events on a page |
@@ -437,6 +438,8 @@ The part `recovery` compares the database with the object store every ten second
 ## What it deletes by itself
 
 Once a day: sessions 30 days after their end, the names that senders gave to their events and requests after 30 days, roles that the settings gave to people who were not here for 90 days (they come back with the next sign-in), problems 90 days after an operator took note of them, and [what agents have read](observations.md) after the `observationDays` of its area. The records of runs have rules of their own.
+
+Once an hour: [conversations](conversations.md#how-long-it-is-kept) after the time that the file of their agent says (`conversations_deleted` in the log).
 
 ## One time for all Runtimes
 

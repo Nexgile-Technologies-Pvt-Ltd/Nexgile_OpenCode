@@ -1,11 +1,11 @@
 /** What the connector for databases does on a real PostgreSQL: values, limits, persons, attacks and failures. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
+import { startProxy } from '../../../testing/proxy.ts'
 import { SqlSettingsSchema, createSqlConnector } from '../index.ts'
 import { systemOf } from '../systems.ts'
 import { ATTACKS } from './attacks.ts'
 import { expectFortyReads } from './forty-reads.ts'
-import { startProxy } from './proxy.ts'
 import { expectReadsLikeAList, madeRows } from './random-reads.ts'
 import { BY_ID, ROWS, SECRET, callOf, openShop, rows, type Shop } from './world.ts'
 

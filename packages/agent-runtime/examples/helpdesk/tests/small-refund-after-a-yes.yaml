@@ -1,0 +1,19 @@
+id: small-refund-after-a-yes
+title: A small refund is booked once somebody says yes
+action: book-refund
+person: { account: mia, roles: [role:employee] }
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "480.00", description: Lamp }]
+input: { invoiceId: inv-1, amount: "480.00", reason: broken }
+answers:
+  - { step: action, by: role:employee, answer: "yes" }
+expect:
+  state: done
+  actions:
+    - { action: book-refund, times: 1 }
+  systems:
+    - read: get-invoice
+      with: { invoiceId: inv-1 }
+      expect: "decimal(${output.refunded}) == decimal('480.00')"

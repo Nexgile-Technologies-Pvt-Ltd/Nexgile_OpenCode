@@ -8,10 +8,13 @@
  *
  * What an action was called with stays to be seen: whoever approves it, or finds out what became of it, has to know that. So does the text of a
  * question: it was written for whoever is asked.
+ *
+ * What somebody says to an agent in a conversation is for them alone, not even for an auditor (docs/agents/conversations.md). So of its runs
+ * nobody else reads what was asked, read, thought and answered. What an action was called with stays to be seen there too.
  */
 import type { RunEvent, ToolRef } from '@nexgile/agent-runtime/contracts'
 import { changedData, mayQuoteSystem } from '@nexgile/agent-runtime/gateway'
-import { askedAfter, failedRequests, getRunFacts, madeFor, readForOthers, restingOn, rulesWithout } from '@nexgile/agent-runtime/store'
+import { askedAfter, failedRequests, findConversationOfRun, getRunFacts, madeFor, readForOthers, readRequests, restingOn, rulesWithout } from '@nexgile/agent-runtime/store'
 import { checkTemplate, type ExprReference } from '@nexgile/agent-spec/expr'
 import { walkSteps, type AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Caller } from '../http/caller.ts'
@@ -28,15 +31,61 @@ export interface Reader {
 export interface OthersData {
   /** There is something that the reader may not see. */
   isThere: boolean
+  /** The run belongs to the conversation of somebody else. */
+  isTalk: boolean
   /** The receipts of what this run has read, and of what the runs have read that belong together with it. */
   receipts: ReadonlySet<string>
   /** `number`: the place of the event in the run. */
   isIn(event: RunEvent, number: number): boolean
 }
-const NOTHING: OthersData = { isThere: false, receipts: new Set(), isIn: () => false }
+const NOTHING: OthersData = { isThere: false, isTalk: false, receipts: new Set(), isIn: () => false }
 
 /** What this reader may not see of the run. */
 export async function othersDataOf(runtime: Runtime, area: string, runId: string, reader: Reader): Promise<OthersData> {
+  const [others, isTalk] = [await othersReadsOf(runtime, area, runId, reader), await isTalkOfOther(runtime, area, runId, reader.person)]
+  if (!isTalk) return others
+  const reads = await runtime.store.inArea(area, (tx) => readRequests(tx, runId), 'runs.talk')
+  return { ...others, isThere: true, isTalk, isIn: (event, number) => isOfTalk(event, reads) || others.isIn(event, number) }
+}
+
+/** Whose message the run answers, or the one that has started it. Null: it belongs to no conversation. */
+export async function talkerOf({ store }: Pick<Runtime, 'store'>, area: string, runId: string): Promise<string | null> {
+  return (await store.inArea(area, (tx) => findConversationOfRun(tx, runId), 'runs.talk'))?.personId ?? null
+}
+
+export async function isTalkOfOther(runtime: Pick<Runtime, 'store'>, area: string, runId: string, person: string | null): Promise<boolean> {
+  const talker = await talkerOf(runtime, area, runId)
+  return talker !== null && talker !== person
+}
+
+/** `reads`: the keys of what was looked for. */
+function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
+  switch (event.type) {
+    // what was looked for says what they wanted to know, and the answer too
+    case 'action.asked':
+    case 'action.done':
+    case 'action.refused':
+    case 'action.failed':
+    case 'action.unknown':
+      return reads.has(event.requestKey)
+    // whoever is asked reads the question in the inbox
+    case 'question.asked':
+    case 'question.answered':
+    case 'helper.asked':
+    case 'step.finished':
+    case 'rule.decided':
+    case 'memory.used':
+    case 'sources.compared':
+    case 'run.started':
+    case 'run.finished':
+      return true
+    default:
+      return false
+  }
+}
+
+/** The same without the rule for conversations: for whoever decides about an action, and has to see on what it rests. */
+export async function othersReadsOf(runtime: Runtime, area: string, runId: string, reader: Reader): Promise<OthersData> {
   if (reader.isAuditor) return NOTHING
   const { store } = runtime
   const all = await store.inArea(area, async (tx) => ({ read: await readForOthers(tx, runId, reader.person), failed: await failedRequests(tx, runId) }), 'runs.others_data')
@@ -70,6 +119,7 @@ export async function othersDataOf(runtime: Runtime, area: string, runId: string
   for (const one of all.failed) if (one.runId === runId && one.tool.kind === 'read' && (isAll(one.asked) || questions.has(one.asked))) refused.add(one.requestKey)
   return {
     isThere: true,
+    isTalk: false,
     receipts,
     isIn(event, number) {
       switch (event.type) {

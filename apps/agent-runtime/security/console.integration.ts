@@ -8,11 +8,11 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { ROLES } from '@nexgile/agent-runtime/store'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { addKey, addPerson, call, type TestCaller } from '../src/__tests__/callers.ts'
-import { activate, ordersIn } from '../src/__tests__/orders.ts'
 import { madeUpChannels } from '../src/__tests__/made-up-channels.ts'
+import { activate, ordersIn } from '../src/__tests__/orders.ts'
 import { ROUTE_FIXTURES } from '../src/__tests__/route-fixtures.ts'
-import { AREA_FEATURES } from '../src/features.ts'
 import { createInstallation, type TestInstallation, withFeatures } from '../src/__tests__/test-program.ts'
+import { AREA_FEATURES } from '../src/features.ts'
 import type { Program } from '../src/program.ts'
 import { ROUTES } from '../src/routes/index.ts'
 
@@ -25,7 +25,8 @@ let neighbour: TestCaller
 let neighbourKey: TestCaller
 
 beforeAll(async () => {
-  t = await createInstallation(withFeatures(...AREA_FEATURES))
+  // the neighbour may read what others say in the conversations of their own area
+  t = await createInstallation((text) => withFeatures(...AREA_FEATURES)(text).replace(/^( {4})timeZone: /gm, '$1conversations: { textsFor: [auditor] }\n$1timeZone: '))
   program = await t.start({ channels: madeUpChannels() })
   mighty = await addPerson(program, 'mighty', { finance: [...ROLES] })
   neighbour = await addPerson(program, 'neighbour', { sales: [...ROLES] })
@@ -87,7 +88,7 @@ test('W1 what a form or a picture of another site can send without asking change
 
 test('W1 no answer lets another site read it or show it in a frame', async () => {
   for (const route of ROUTES.filter(({ method }) => method === 'GET')) {
-    const { path } = await ROUTE_FIXTURES[route.id]!.request(program, ROLES)
+    const { path } = await ROUTE_FIXTURES[route.id]!.request(program, ROLES, mighty)
     const answer = await call(program, { id: '', headers: { cookie: mighty.headers.cookie!, origin: 'https://evil.example' } }, 'GET', path)
     const { headers } = answer
     expect([route.id, [...headers.keys()].filter((name) => name.startsWith('access-control-'))]).toEqual([route.id, []])
@@ -192,7 +193,7 @@ test('S1 an access key is said once: no route, no table and no line of the log h
   await call(program, mighty, 'GET', `/api/v1/areas/finance/runs?search=${key}`)
   await call(program, mighty, 'GET', `/api/v1/${key}`)
   for (const route of ROUTES.filter(({ method, id }) => method === 'GET' && !id.startsWith('sign_in'))) {
-    const answer = await call(program, mighty, 'GET', (await ROUTE_FIXTURES[route.id]!.request(program, ROLES)).path)
+    const answer = await call(program, mighty, 'GET', (await ROUTE_FIXTURES[route.id]!.request(program, ROLES, mighty)).path)
     expect([route.id, JSON.stringify(answer.body).includes(key.slice(12))]).toEqual([route.id, false])
   }
   const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`) as Array<{ name: string }>

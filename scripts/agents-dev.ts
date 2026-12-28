@@ -323,6 +323,7 @@ areas:
       # the roles that the examples ask for
       finance-lead: { people: [owner@acme.test] }
       finance-head: { people: [admin@acme.test] }
+      employee: { people: [owner@acme.test, editor@acme.test, member@acme.test, viewer@acme.test] }
   support:
     name: Support
     timeZone: America/New_York

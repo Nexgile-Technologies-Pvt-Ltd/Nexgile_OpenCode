@@ -242,7 +242,7 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     const entry = kind === 'read' ? pkg.reads[id]! : pkg.actions[id]!
     const does = kind === 'read' ? 'It only reads.' : 'It changes something in a business system.'
     const use = kind === 'read' ? useOf(pkg.reads[id]!) : null
-    tools.push({ ref: { kind, id }, name, description: sentences(entry.title, entry.description, does), input: jsonSchemaOf(entry.input), ...(use && { documents: { use, connection: entry.connection } }) })
+    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input: jsonSchemaOf(entry.input), ...(use && { documents: { use, connection: entry.connection } }) })
   }
   return { tools, rules }
 }

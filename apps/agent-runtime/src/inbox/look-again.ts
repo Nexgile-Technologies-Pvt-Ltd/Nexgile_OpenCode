@@ -7,7 +7,7 @@ import type { LookedAgain } from '@nexgile/agent-runtime/gateway'
 import type { PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Time } from '../http/fields.ts'
-import { othersDataOf } from '../runs/others-data.ts'
+import { othersReadsOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { MOST_BYTES } from './data-behind.ts'
 import { caseForDecider, holdsSigns, withTrueValues } from './true-values.ts'
@@ -69,7 +69,7 @@ export async function whatIsNow(runtime: Runtime, areaId: string, { id, runId }:
   if (looked === null) return null
   if (looked.kind === 'refused') return { kind: 'cannot_tell', why: looked.code === 'stopped' || looked.code === 'no_access' ? looked.code : 'unavailable', at, changes: [], isCut: false }
   if (looked.kind === 'same') return { kind: 'same', why: null, at, changes: [], isCut: false }
-  const { receipts: others } = await othersDataOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
+  const { receipts: others } = await othersReadsOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
   let bytes = 0
   const changes = looked.changes.slice(0, MOST_SHOWN).map(({ observationId, before, now, ...change }): Now['changes'][number] => {
     const all = { receipt: observationId, ...change }

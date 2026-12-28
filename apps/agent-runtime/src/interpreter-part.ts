@@ -5,6 +5,7 @@
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { agentRequests, type CaseFiles } from '@nexgile/agent-runtime/agent-step'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
+import { StoredChatTurns } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
@@ -65,6 +66,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     sources: new StoredSourceAnswers({ store, clock }),
     files: base.aroundFiles?.(files) ?? files,
     memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys }),
+    chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock }),
     journal, events, runs: base.around?.runs(runs) ?? runs,
     tries: new StoredTrySupport({ store, releases, content: base.content }),
   }

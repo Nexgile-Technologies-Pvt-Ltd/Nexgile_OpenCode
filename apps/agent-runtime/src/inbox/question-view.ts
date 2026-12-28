@@ -4,7 +4,7 @@ import { askedIn, mayDecide, stepDue, whoOf } from '@nexgile/agent-runtime/peopl
 import { connectionAskedFor, getApproval, getPersonInArea, getQuestion, getRunFacts, listQuestionFiles, listRuns, namesOfIds, type PersonInArea, type QuestionRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
-import { othersDataOf } from '../runs/others-data.ts'
+import { isTalkOfOther, othersDataOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { seesAll } from './sight.ts'
@@ -20,8 +20,9 @@ export const QuestionView = z.object({
    * - `no_right`: the person asked it back, or answered it once, and has not the role that it waits for
    * - `other_person`: which of two approved documents is right. Its text has a passage of both, which were read with the access of somebody
    *   else, and no package has decided that an operator reads them. The title is there
+   * - `conversation`: an agent asks it in a conversation, which is only for its person and for whoever is asked
    */
-  values: z.enum(['shown', 'not_yet', 'no_right', 'deleted', 'other_person']),
+  values: z.enum(['shown', 'not_yet', 'no_right', 'deleted', 'other_person', 'conversation']),
   /** Of these kinds the person reads the true values here, because they answer. The model read signs in their place. */
   trueValues: TrueValues,
   title: z.string(),
@@ -91,7 +92,8 @@ export async function questionView(runtime: Runtime, area: string, personId: str
   // the only question that is the same in other runs is the one about two sources, and the Runtime itself writes it
   const isAuditor = person.active && person.roles.includes('auditor')
   const isOthers = asked?.same !== undefined && !may.may && (await othersDataOf(runtime, area, row.runId, { person: personId, isAuditor })).isThere
-  const values = found.valuesDeleted ? 'deleted' : isOthers ? 'other_person' : right
+  const isTalk = right === 'shown' && !may.may && (await isTalkOfOther(runtime, area, row.runId, personId))
+  const values = found.valuesDeleted ? 'deleted' : isTalk ? 'conversation' : isOthers ? 'other_person' : right
   const shows = values === 'shown'
   const request = shows ? asked : null
   const isOpen = row.state === 'open'
@@ -99,7 +101,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
   // a file that was chosen by mistake and replaced before the answer is nobody's business
   const given = new Set<unknown>(answer === null ? [] : Object.values(answer))
   const view: Omit<QuestionView, 'trueValues'> = {
-    id, state: row.state, values, title: shows || isOthers ? row.title : '', text: request?.text ?? '', form: request?.form ?? {}, details: request?.details ?? {},
+    id, state: row.state, values, title: shows || values === 'other_person' ? row.title : '', text: request?.text ?? '', form: request?.form ?? {}, details: request?.details ?? {},
     answer, answeredBy: row.answeredBy?.name ?? null,
     files: shows ? found.files.filter((file) => (isOpen ? file.personId === personId : given.has(file.id))).map(({ id, field, name, type, size, addedAt }) => ({ id, field, name, type, size, addedAt })) : [],
     role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, to: (row.toPeople ?? []).map((one) => names[one] ?? one),

@@ -65,6 +65,7 @@ async function endedRun({ runtime }: Program, daysAgo: number): Promise<RunScope
 }
 /** The clock of the record's part: a minute is over in a moment. */
 const quick: Clock = { now: () => new Date(), waitUntil: (time, signal) => systemClock.waitUntil(new Date(Math.min(time.getTime(), Date.now() + 30)), signal) }
+const NO_TALKS = { deleteOld: async () => 0 }
 const partsWith = (keeper: (base: PartsBase) => Part) => (base: PartsBase): Part[] => {
   base.engine.register('refund', async (_, input) => input as never)
   return [enginePart(base.engine, base.clock), keeper(base)]
@@ -118,7 +119,7 @@ test('it signs, copies and deletes what is too old at its start; the commands ch
   // the command forgets, and the running program deletes what only it can reach
   expect(await inEngine(young.runId)).toBe(1)
   expect((await command('forget', '--area', 'finance', '--case', young.caseId, '--reason', 'Request 17')).out).toEqual([`${young.caseId}: the personal data of the case is deleted, in 1 run. Files and what the engine kept go within a minute, by the running program.`])
-  const next = await t.start({ parts: partsWith(({ settings, store, engine, log }) => recordPart({ settings, store, engine, log, clock: quick }, new FolderObjects(join(t.folder, 'lists')))) })
+  const next = await t.start({ parts: partsWith(({ settings, store, engine, log }) => recordPart({ settings, store, engine, conversations: NO_TALKS, log, clock: quick }, new FolderObjects(join(t.folder, 'lists')))) })
   const open = await addTestRun(next.runtime.store, 'finance', { releaseId: release })
   await until('the engine forgets it', async () => (await inEngine(young.runId)) === 0 && !existsSync(join(t.folder, 'objects/finance/runs', young.runId)))
   expect(JSON.stringify(await next.runtime.record.read({ ...young, after: 0, limit: 5 }))).not.toMatch(/\bAda\b/)
@@ -205,7 +206,7 @@ test('when the place for the copies is away, an operator hears it, and the lists
   t.lines.length = 0
   let laterMs = 0
   const clock: Clock = { now: () => new Date(Date.now() + laterMs), waitUntil: quick.waitUntil }
-  const program = await t.start({ parts: partsWith((base) => recordPart({ ...base, clock }, new FolderObjects(lists))) })
+  const program = await t.start({ parts: partsWith((base) => recordPart({ ...base, conversations: NO_TALKS, clock }, new FolderObjects(lists))) })
   await until('the log says it', () => t.lines.some((line) => line.event === 'record_not_kept'))
   const troubles = () => program.runtime.store.inArea('finance', (tx) => listTroubles(tx))
   await until('there is a trouble', async () => (await troubles()).some((trouble) => trouble.code === 'record.not_kept' && trouble.times === 1))

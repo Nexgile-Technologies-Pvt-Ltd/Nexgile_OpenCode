@@ -78,6 +78,18 @@ describe('the description of the API', () => {
     expect(ROUTES.filter(({ errorsAs }) => errorsAs !== undefined).map(({ id }) => id)).toEqual(['door.mcp'])
   })
 
+  test('an example is one that the route would take and give, and every route of a conversation has one', () => {
+    // a schema of an answer takes the times as the program has them
+    const asGiven = (value: unknown): unknown => JSON.parse(JSON.stringify(value), (_, one: unknown) => (typeof one === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(one) ? new Date(one) : one))
+    const shown = ROUTES.filter(({ example }) => example !== undefined)
+    for (const { id, body, answer, example } of shown) {
+      if (example!.body !== undefined) expect([id, body!.safeParse(example!.body).error?.issues]).toEqual([id, undefined])
+      const schemas = answer === null ? [] : answer instanceof z.ZodType ? [answer] : Object.values(answer.json ?? {})
+      if (example!.answer !== undefined) expect([id, schemas.length > 0, schemas.flatMap((schema) => schema.safeParse(asGiven(example!.answer)).error?.issues ?? [])]).toEqual([id, true, []])
+    }
+    const talks = ROUTES.filter(({ id, method, answer, body }) => id.startsWith('conversations.') && (body !== undefined || (method === 'GET' && answer !== null)))
+    expect(talks.filter(({ example }) => example === undefined).map(({ id }) => id)).toEqual([])
+  })
   test('names each status that a route gives, also of one that only sends the browser on (#1564)', () => {
     const { paths } = JSON.parse(openApiText()) as { paths: Record<string, Record<string, { responses: object }>> }
     const statuses = (method: string, path: string) => Object.keys(paths[path]![method]!.responses)

@@ -6,6 +6,7 @@
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import type { RecordListRun } from './record-lists.ts'
 import { forgetMemoryOf } from './agent-memory.ts'
+import { forgetTurns, holdConversationOfCase } from './conversations.ts'
 import { forgetNotes } from './source-answers.ts'
 import { endTeams } from './teams.ts'
 
@@ -43,6 +44,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await sqlOf(tx)`select delete_run_records(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
   await endTeams(tx, runIds)
   await forgetNotes(tx, runIds)
+  await forgetTurns(tx, runIds)
 }
 
 /** Notes in the runs which event of the area says that their records were deleted. */
@@ -64,6 +66,7 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   const sql = sqlOf(tx)
   const before = one(await sql<{ was: boolean }>`select data_key_destroyed_at is not null as was from cases where area_id = ${tx.area} and id = ${caseId}`)
   if (!before) return null
+  await holdConversationOfCase(tx, caseId)
   // the actions before their runs, as in the ledger: something can still be found out about one of them after the end of its run
   await sql`
     select id from action_attempts where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
@@ -73,6 +76,7 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   if (row!.runs === null) return 'open'
   const runs = JSON.parse(row!.runs) as string[]
   await forgetNotes(tx, runs)
+  await forgetTurns(tx, runs)
   await forgetMemoryOf(tx, caseId, runs)
   return { runs, wasForgotten: before.was }
 }

@@ -8,6 +8,7 @@ import { areaSettingRoutes } from './area-settings.ts'
 import { boxRoutes } from './box.ts'
 import { channelRoutes } from './channels.ts'
 import { connectionRoutes } from './connections.ts'
+import { conversationRoutes } from './conversations.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
 import { fileRoutes } from './files.ts'
@@ -60,6 +61,7 @@ export const ROUTES: readonly Route[] = [
   ...toolRoutes,
   ...startRoutes,
   ...fileRoutes,
+  ...conversationRoutes,
   ...runRoutes,
   ...findRunRoutes,
   ...actionRoutes,

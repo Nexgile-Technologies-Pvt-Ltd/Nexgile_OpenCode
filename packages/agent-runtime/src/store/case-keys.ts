@@ -1,6 +1,6 @@
 /** The key that encrypts the personal data of a case (RTM-8). It is itself encrypted: `../record/case-keys.ts` says how. */
 import { forgetHiddenValues } from './hidden-values.ts'
-import { one, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, sqlOf, type AreaTx } from './internal.ts'
 
 /** `none`: nothing personal was written yet. `destroyed`: what was written cannot be read any more, and nothing new is kept. */
 export type CaseKeyState = { kind: 'none' } | { kind: 'kept'; key: Uint8Array } | { kind: 'destroyed'; at: Date }
@@ -14,6 +14,13 @@ export async function getCaseKey(tx: AreaTx, caseId: string): Promise<CaseKeySta
   if (!row) return null
   if (row.data_key_destroyed_at) return { kind: 'destroyed', at: row.data_key_destroyed_at }
   return row.data_key ? { kind: 'kept', key: new Uint8Array(row.data_key) } : { kind: 'none' }
+}
+
+/** The keys of these cases, of those that have one. */
+export async function listCaseKeys(tx: AreaTx, caseIds: readonly string[]): Promise<Map<string, Uint8Array>> {
+  const rows = await sqlOf(tx)<{ id: string; key: Uint8Array }>`
+    select id, data_key as key from cases where area_id = ${tx.area} and data_key is not null and id = any(array(select jsonb_array_elements_text(${JSON.stringify(caseIds)}::text::jsonb)))`
+  return new Map(all(rows).map(({ id, key }) => [id, new Uint8Array(key)]))
 }
 
 /** Gives a case its key. False: another call was faster, or the key was destroyed, or there is no such case. */

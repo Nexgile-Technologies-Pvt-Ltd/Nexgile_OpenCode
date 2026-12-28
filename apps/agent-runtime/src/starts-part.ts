@@ -26,11 +26,19 @@ export interface StartsBase {
   onNew?: StartsOptions['onNew']
 }
 
-export function createStarts({ settings, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; eventDoor: EventDoor } {
+/** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
+export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
+
+export function createStarts({ settings, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; line: StartLine; eventDoor: EventDoor } {
   const isTest = settings.development !== null
   const keeper = new StartKeeper({ store, engine, clock, log, isTest, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
   let loop = Promise.resolve()
+  const line: StartLine = {
+    // While the program stops, the engine takes nothing. The next program finds what was written down
+    onReady: (start) => void (stopped.signal.aborted || keeper.give(start)),
+    onWaits: () => keeper.wake(),
+  }
   const starts = new Starts({
     store,
     releases,
@@ -39,15 +47,14 @@ export function createStarts({ settings, store, releases, content, hidesInName, 
     keys: settings.encryptionKeys,
     clock,
     files,
-    // While the program stops, the engine takes nothing. The next program finds what was written down
-    onReady: (start) => void (stopped.signal.aborted || keeper.give(start)),
-    onWaits: () => keeper.wake(),
+    ...line,
     isTest,
     onNew,
   })
   const schedules = new Schedules({ store, clock, starts, stops, log })
   return {
     starts,
+    line,
     eventDoor: new EventDoor({ store, clock, starts, secretsOf }),
     part: {
       name: 'starts',

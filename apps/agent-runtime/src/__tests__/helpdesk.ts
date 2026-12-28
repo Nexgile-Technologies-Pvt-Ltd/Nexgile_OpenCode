@@ -1,0 +1,177 @@
+/**
+ * The example "helpdesk", an agent with which people talk, in the area `finance`. Its finance system and its model are made up and answer over
+ * HTTP, so that a program of its own process reaches them too. The model follows a script.
+ */
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { Conversations } from '@nexgile/agent-runtime/conversations'
+import { activateRelease, getRelease, markStartsGiven, moveRun } from '@nexgile/agent-runtime/store'
+import { followRelease } from '@nexgile/agent-runtime/triggers'
+import type { Program } from '../program.ts'
+import { addPerson, call, type TestCaller } from './callers.ts'
+import { installedRelease } from './installed-release.ts'
+import { quietSignInService, withFeatures } from './test-program.ts'
+import { until } from './test-runs.ts'
+
+const HELPDESK = resolve(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/helpdesk')
+export const helpdeskFiles = (): Map<string, Uint8Array> => new Map([...new Bun.Glob('**/*').scanSync(HELPDESK)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(HELPDESK, file)))]))
+
+export interface Heard {
+  /** The messages of the person, as the model gets them, the oldest first. */
+  asked: string[]
+  /** The answers of the agent before this one. */
+  said: string[]
+  /** What the tools have answered to the last message so far. */
+  answers: string[]
+  tools: string[]
+}
+export type Says = string | { tool: string; input: JsonObject } | { status: number }
+
+interface Sent { role: string; content: string | null | Array<{ text?: string }>; tool_calls?: unknown[] }
+const textOf = ({ content }: Sent): string => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('\n'))
+
+/** The outside world of the help desk: its model at `/v1`, and the finance system at `/ledgerly`. */
+export class HelpdeskWorld {
+  /** What the model says. A text is the answer to the person. */
+  script: (heard: Heard) => Says | Promise<Says> = () => 'Good morning.'
+  readonly heard: Heard[] = []
+  readonly invoices = new Map([['INV-1', { invoiceId: 'INV-1', customerId: 'C-1', amount: '120.00', status: 'paid' }], ['INV-2', { invoiceId: 'INV-2', customerId: 'C-1', amount: '80.00', status: 'open' }]])
+  /** Every refund that was booked, also a second one for the same invoice. */
+  readonly refunds: Array<{ invoiceId: string; amount: string; key: string | null }> = []
+  private readonly server = Bun.serve({ port: 0, hostname: '127.0.0.1', idleTimeout: 0, fetch: (request) => this.answer(request) })
+  private calls = 0
+
+  get origin(): string {
+    return this.server.url.origin
+  }
+
+  /** The settings of an area with this model and this system, and with the part switched on. */
+  settings = (text: string): string => {
+    const model = (name: string) => `{ connection: own, model: ${name}, prices: { input: "3.00", output: "15.00" } }`
+    return withFeatures('chat')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:\n      ledgerly: { kind: http, settings: { url: "${this.origin}/ledgerly", sign_in: none } }\n$&`)
+      + `models:\n  exchangeRates: { EUR: "1.10" }\n  connections:\n    own: { kind: openai-compatible, address: "${this.origin}/v1", key: none }\n  areas:\n    finance: { main: ${model('made-up')}, reserve: ${model('made-up-too')} }\nnetwork: { noProxy: [127.0.0.1] }\n`
+  }
+
+  /** The same for a program of its own process, which reaches nothing else: this is its sign-in service too, and there is no Studio. */
+  settingsOfProcess = (text: string): string => this.settings(text).replace('https://sign-in.example.com', `${this.origin}/issuer`).replace('https://studio.example.com', 'http://127.0.0.1:1')
+
+  fetch: typeof quietSignInService = (url, init) => (String(url).startsWith(this.origin) ? fetch(url, init) : quietSignInService(url, init))
+
+  stop(): Promise<void> {
+    return this.server.stop(true)
+  }
+
+  private async answer(request: Request): Promise<Response> {
+    const url = new URL(request.url)
+    if (url.pathname.startsWith('/issuer')) return Response.json({ issuer: `${this.origin}/issuer`, authorization_endpoint: `${this.origin}/issuer/authorize`, token_endpoint: `${this.origin}/issuer/token`, jwks_uri: `${this.origin}/issuer/keys` })
+    if (url.pathname === '/v1/chat/completions') return this.say((await request.json()) as { messages: Sent[]; tools?: Array<{ function: { name: string } }> })
+    const [, , kind, id] = url.pathname.split('/')
+    if (kind === 'invoices' && this.invoices.has(id!)) return Response.json(this.invoices.get(id!))
+    if (kind === 'refunds' && request.method === 'POST') {
+      const refund = (await request.json()) as { invoiceId: string; amount: string }
+      const key = request.headers.get('idempotency-key')
+      if (key === null || !this.refunds.some((one) => one.key === key)) this.refunds.push({ ...refund, key })
+      return Response.json({ refundId: `R-${refund.invoiceId}` })
+    }
+    if (kind === 'refunds') return Response.json(this.refunds.some(({ invoiceId }) => invoiceId === url.searchParams.get('invoiceId')) ? { refundId: `R-${url.searchParams.get('invoiceId')}`, status: 'booked' } : { status: 'none' })
+    return Response.json({ error: 'not_found' }, { status: 404 })
+  }
+
+  private async say({ messages, tools = [] }: { messages: Sent[]; tools?: Array<{ function: { name: string } }> }): Promise<Response> {
+    const number = ++this.calls
+    const last = messages.findLastIndex(({ role }) => role === 'user')
+    const heard: Heard = {
+      asked: messages.filter(({ role }) => role === 'user').map(textOf), said: messages.slice(0, last).filter(({ role }) => role === 'assistant').map(textOf),
+      answers: messages.slice(last).filter(({ role }) => role === 'tool').map(textOf), tools: tools.map((tool) => tool.function.name),
+    }
+    this.heard.push(heard)
+    const says = await this.script(heard)
+    if (typeof says === 'object' && 'status' in says) return Response.json({ error: { message: 'Not now' } }, { status: says.status })
+    const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
+    const delta = typeof says === 'string' ? { content: says } : { tool_calls: [{ index: 0, id: `call_${number}`, type: 'function', function: { name: says.tool, arguments: JSON.stringify(says.input) } }] }
+    return new Response(
+      `${[{ choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] }, { choices: [{ index: 0, delta: {}, finish_reason: typeof says === 'string' ? 'stop' : 'tool_calls' }] }, { choices: [], usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050 } }].map(piece).join('')}data: [DONE]\n\n`,
+      { headers: { 'content-type': 'text/event-stream' } },
+    )
+  }
+}
+
+const HELPER = { package: 'helpdesk', agent: 'refunds' }
+
+/** Installs and activates it. `change`: as `testRelease` has it. */
+export async function helpdeskIn(program: Program, change: Parameters<typeof installedRelease>[1] = {}, areaId = 'finance'): Promise<string> {
+  const { releases, identities } = program.runtime
+  const releaseId = await installedRelease(program, { files: helpdeskFiles(), models: { main: 'made-up', reserve: 'made-up-too' }, ...change }, areaId)
+  const result = await releases.activate({ areaId, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+  if (result.kind === 'refused') throw new Error(result.message)
+  const sponsor = await addPerson(program, 'Sponsor', { [areaId]: ['builder'] })
+  const given = await identities.put(areaId, { kind: 'agent', package: HELPER.package, id: HELPER.agent, sponsor: sponsor.id, until: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'test' })
+  if (given.kind === 'refused') throw new Error(given.message)
+  return releaseId
+}
+
+/** The same for an area that has neither its model nor its finance system: nobody can get an answer there. */
+export async function helpdeskWithoutSystems(program: Program, change: Parameters<typeof installedRelease>[1] = {}): Promise<void> {
+  const { store, releases, clock } = program.runtime
+  const releaseId = await installedRelease(program, { files: helpdeskFiles(), models: { main: 'made-up', reserve: 'made-up-too' }, ...change })
+  const { digest } = (await store.inArea('finance', (tx) => getRelease(tx, releaseId)))!
+  const pkg = await releases.load('finance', digest)
+  await store.inArea('finance', async (tx) => {
+    await activateRelease(tx, { releaseId, instead: null, by: 'test', reason: 'For a test', at: clock.now() })
+    await followRelease(tx, HELPER.package, pkg, clock.now())
+  })
+}
+
+/** A conversation of this person whose first message nobody answers: no engine has its run. They need no role for it now. */
+export async function quietConversation(program: Program, person: string, opensTo: string): Promise<string> {
+  const { store, releases, content, settings, clock } = program.runtime
+  const talks = new Conversations({
+    store, releases, content, keys: settings.encryptionKeys, clock, settingsOf: () => ({ releaseDays: 30, recordDays: null }), onReady: () => {}, onWaits: () => {}, cancel: async () => false, goOn: async () => 'not_failed',
+  })
+  const taken = await talks.begin({ areaId: 'finance', person: { id: person, roles: [opensTo] }, ...HELPER, text: 'Is INV-1 paid?' })
+  if (taken.kind === 'refused') throw new Error(taken.message)
+  await store.inArea('finance', async (tx) => {
+    await markStartsGiven(tx, [taken.runId], clock.now())
+    await moveRun(tx, taken.runId, { from: ['queued'], to: 'running', at: clock.now() })
+  })
+  return taken.conversation
+}
+
+export interface Took { conversation: string; turn: number; run: string; isNew: boolean }
+
+/** What a person does with conversations, over HTTP. */
+export class Talker {
+  constructor(private readonly program: () => Program, readonly who: TestCaller, private readonly area = 'finance') {}
+
+  ask(method: string, path: string, body?: unknown, headers?: Record<string, string>) {
+    return call(this.program(), this.who, method, `/api/v1/areas/${this.area}${path}`, body, headers)
+  }
+
+  async begin(text: string, key?: string): Promise<Took> {
+    return this.took(await this.ask('POST', '/conversations', { ...HELPER, text }, key === undefined ? {} : { 'idempotency-key': key }))
+  }
+
+  async send({ conversation }: Pick<Took, 'conversation'>, text: string, key?: string): Promise<Took> {
+    return this.took(await this.ask('POST', `/conversations/${conversation}/messages`, { text }, key === undefined ? {} : { 'idempotency-key': key }))
+  }
+
+  private took({ status, body }: { status: number; body: any }): Took {
+    if (status !== 200 && status !== 201) throw new Error(`${status} ${JSON.stringify(body)}`)
+    return body as Took
+  }
+
+  /** The answer to a message, as soon as it is in one of these states. */
+  async answer({ conversation, turn }: Pick<Took, 'conversation' | 'turn'>, states: readonly string[] = ['answered', 'failed', 'stopped'], ms = 10_000): Promise<any> {
+    let answer: any
+    await until(`the answer is ${states.join(' or ')}`, async () => {
+      answer = (await this.ask('GET', `/conversations/${conversation}/messages?after=${turn - 1}&limit=1`)).body.messages[1]
+      return states.includes(answer.state)
+    }, ms).catch((err: Error) => {
+      throw new Error(`${err.message}: ${JSON.stringify(answer)}`)
+    })
+    return answer
+  }
+}
+
+export const wordsOf = ({ parts }: { parts: Array<{ kind: string; text?: string }> }): string | undefined => parts.find(({ kind }) => kind === 'text')?.text

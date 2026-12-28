@@ -1,0 +1,539 @@
+/**
+ * Conversations of people with agents (CHT-1): begin, send, read, name, end, delete. A message is a run like every other: it goes to the engine
+ * by the same way as a start, and stops, budgets, the gateway, the content checks and the record hold for it because it is one.
+ *
+ * What makes it safe: the message, its run and what the run begins with are written in ONE transaction, and only then somebody gets an answer.
+ */
+import { type ChatAgent, chatWorkflowId } from '@nexgile/agent-spec/chats'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { type ContentNote, saysSomething } from '../content-checks/note.ts'
+import { signsIn } from '../content-checks/signs.ts'
+import type { Json } from '../contracts/index.ts'
+import { CannotRun, inputOfTurn } from '../interpreter/index.ts'
+import { keyedDigests } from '../ledger/keyed-digest.ts'
+import { type SameInput, sameInput } from '../ledger/same-input.ts'
+import { newCaseKey, wrapCaseKey } from '../record/case-keys.ts'
+import { addAreaEvent, CaseIsOpen, deletePersonalData, readCaseKey } from '../record/index.ts'
+import { sizeOfPrivate } from '../record/private-part.ts'
+import { unwrapUnlessLost } from '../record/run-record.ts'
+import {
+  addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, emptyConversation, endConversation, findBegun, forgetHiddenValues, getConversation, getTurn,
+  holdConversation, holdRelease, isAnswering, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, type ListedConversation, listOpenRunsOfCase, listTurnApprovals, listTurns, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  renameConversation, setCaseKey, sha256, takeCase, type TurnRow,
+} from '../store/index.ts'
+import { checkedStart } from '../triggers/checked-start.ts'
+import { runStart } from '../triggers/starts.ts'
+import { problemOfAnswer } from './sentences.ts'
+import { TalkTexts } from './texts.ts'
+import { titleOf } from './title.ts'
+import {
+  type AnswerState, type BeginRequest, type ConversationsOptions, type ConversationView, LONGEST_TITLE, type MessagePart, type MessagesPage, type MessagesView, type MessageTaken, type MessageView, MOST_CHARACTERS, type SendRequest,
+  type TalkAgentView, type Talker, type TalkRefusal, type TalkRefused, type TalkRequest, type TextReader,
+} from './types.ts'
+
+const DAY_MS = 86_400_000
+/** A release may become active in the middle, or two of these come at the same moment. Then it begins anew. */
+const MOST_TRIES = 5
+const PAGE = 50
+
+/** Something changed between a look and the transaction. */
+class Again extends Error {}
+
+/** The release that answers, and what its file says about conversations. */
+interface Answering {
+  releaseId: string
+  digest: string
+  pkg: AgentPackage
+  agent: ChatAgent
+  deadlineMs: number
+  keepMs: number
+}
+
+/** A message that may go in, with the signs of what the area hides. */
+interface Checked {
+  text: string
+  note: ContentNote | null
+  hides: boolean
+}
+
+export class Conversations {
+  private readonly texts: TalkTexts
+  private readonly same: SameInput
+  private readonly nameDigests: ReturnType<typeof keyedDigests>
+
+  constructor(private readonly options: ConversationsOptions) {
+    this.texts = new TalkTexts(options.store.objects)
+    this.same = sameInput(options.keys)
+    this.nameDigests = keyedDigests(options.keys, 'names of messages: digest')
+  }
+
+  // --- Agents -----------------------------------------------------------------------------------------------------------------------------
+
+  /** Those with which this person may talk. Null: all with which somebody may. */
+  async agents(areaId: string, person: Talker | null): Promise<TalkAgentView[]> {
+    const all = await this.options.store.inArea(areaId, (tx) => listChatAgents(tx), 'conversations.agents')
+    return all.filter((one) => one.releaseState === 'installed' && (person === null || isOpenTo(one, person))).map(({ package: name, agent, title, description }) => ({ package: name, agent, title, description }))
+  }
+
+  // --- Messages ---------------------------------------------------------------------------------------------------------------------------
+
+  /** Begins a conversation with its first message. */
+  begin(request: BeginRequest): Promise<MessageTaken | TalkRefused> {
+    const names = this.namesOf(request)
+    return this.untilDone(() => this.tryBegin(request, names))
+  }
+
+  /** Sends the next message. It waits while an earlier one is still being answered. */
+  send(request: SendRequest): Promise<MessageTaken | TalkRefused> {
+    const names = this.namesOf(request)
+    return this.untilDone(() => this.trySend(request, names))
+  }
+
+  private async tryBegin(request: BeginRequest, names: readonly string[]): Promise<MessageTaken | TalkRefused> {
+    const { store, clock, keys, releases } = this.options
+    const { areaId, person, package: name, agent, text } = request
+    const [begun, active] = await store.inArea(areaId, async (tx) => {
+      const id = await findBegun(tx, person.id, names)
+      return [id && { row: (await getConversation(tx, id))!, turn: await getTurn(tx, id, { number: 1 }) }, (await listChatAgents(tx, { package: name, agent }))[0]] as const
+    }, 'conversations.look')
+    // the same request again gets the first answer, whatever has become of the agent since then
+    if (begun) return !begun.turn ? NO_SUCH_CONVERSATION : begun.row.package === name && begun.row.agent === agent ? this.sameAgain(begun.row.id, begun.turn, text) : OTHER_MESSAGE
+    if (!active || !isOpenTo(active, person)) return NO_SUCH_AGENT
+    if (active.releaseState !== 'installed') return RELEASE_REVOKED
+    const wrong = wrongText(text)
+    if (wrong) return wrong
+    const answering = read(await releases.load(areaId, active.releaseDigest), agent, active.releaseId, active.releaseDigest)
+    if (!answering) return RELEASE_UNUSABLE
+
+    const at = clock.now()
+    const [conversation, caseId, runId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const checked = await this.check(areaId, caseId, text)
+    // of a conversation that did not come into being, nothing stays
+    const forget = async (...parts: Uint8Array[]): Promise<void> => {
+      if ('hides' in checked ? checked.hides : checked.found) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'conversations.forget')
+      if (parts.some(isElsewhere)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
+    }
+    if ('refusal' in checked) {
+      await forget()
+      return checked.refusal
+    }
+    const caseKey = newCaseKey()
+    const place = { areaId, runId }
+    const said = await this.texts.closeSaid(place, caseKey, { text: checked.text })
+    const title = await this.texts.closeTitle(place, caseKey, titleOf(checked.text))
+    const workflow = chatWorkflowId(agent)
+    const input = inputOfTurn({ conversation, turn: 1, first: runId, said: sha256(said) })
+    const forPerson = request.seenBy === 'everyone' ? null : person.id
+    const kept = await store.keep(areaId, `runs/${runId}`, input)
+    await store.inArea(areaId, async (tx) => {
+      const release = await releaseForNewRun(tx, name)
+      if (release.kind === 'none' || release.release.id !== answering.releaseId || release.kind === 'revoked') throw new Again()
+      await takeCase(tx, { package: name, workflow, key: conversation, caseId, runId, until: at, at })
+      await setCaseKey(tx, caseId, wrapCaseKey(keys, { areaId, caseId }, caseKey))
+      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: kept, note: checked.note, at, waits: false })
+      if (!(await addConversation(tx, { id: conversation, personId: person.id, package: name, agent, caseId, firstRunId: runId, releaseId: answering.releaseId, title, beginKey: names[0]!, keepMs: answering.keepMs, at }))) throw new Again()
+      await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text), said, at, isNewer: false })
+    }, 'conversations.begin').catch(async (error: unknown) => {
+      await forget(said, title)
+      throw error
+    })
+    this.options.onReady(runStart({ areaId, runId, caseId, workflow, releaseDigest: answering.digest, startedBy: { kind: 'person', id: person.id }, forPerson, input, content: checked.note, createdAt: at }))
+    return { kind: 'taken', conversation, turn: 1, runId, isNew: true }
+  }
+
+  private async trySend(request: SendRequest, names: readonly string[]): Promise<MessageTaken | TalkRefused> {
+    const { store, clock, keys } = this.options
+    const { areaId, person, conversation, text } = request
+    const found = await store.inArea(areaId, async (tx) => {
+      const row = await getConversation(tx, conversation)
+      if (!row || !isOf(row, person.id)) return null
+      return { row, same: await getTurn(tx, conversation, { keys: names }), active: (await listChatAgents(tx, { package: row.package, agent: row.agent }))[0], caseKey: await readCaseKey(keys, tx, { areaId, caseId: row.caseId }) }
+    }, 'conversations.look')
+    if (!found) return NO_SUCH_CONVERSATION
+    const { row, same, active, caseKey } = found
+    if (same) return this.sameAgain(conversation, same, text)
+    if (row.state === 'ended') return ENDED
+    if (!active || !isOpenTo(active, person)) return NO_MORE_TALKS
+    const wrong = wrongText(text)
+    if (wrong) return wrong
+    // its data is deleted, or nobody has the key any more
+    if (caseKey === null) return UNREADABLE
+    const at = clock.now()
+    const answering = await this.answeringFor(areaId, row, active, at)
+    if ('kind' in answering) return answering
+    const most = answering.agent.chat.max_turns
+    if (row.turns >= most) return tooMany(most)
+
+    const { caseId } = row
+    const checked = await this.check(areaId, caseId, text)
+    if ('refusal' in checked) return checked.refusal
+    const runId = Bun.randomUUIDv7()
+    const said = await this.texts.closeSaid({ areaId, runId }, caseKey, { text: checked.text })
+    const workflow = chatWorkflowId(row.agent)
+    const forPerson = request.seenBy === 'everyone' ? null : person.id
+    const isNewer = answering.releaseId !== row.releaseId
+    const written = await store.inArea(areaId, async (tx) => {
+      const held = await holdConversation(tx, conversation)
+      // it was deleted, ended or went on to another release a moment ago, or the same message was faster: the next try sees that
+      if (!held || held.state !== 'open' || held.releaseId !== row.releaseId || (await getTurn(tx, conversation, { keys: names }))) throw new Again()
+      if ((await holdRelease(tx, answering.releaseId))?.state !== 'installed') throw new Again()
+      if (held.turns >= most) return null
+      const turn = held.turns + 1
+      const input = inputOfTurn({ conversation, turn, first: row.firstRunId, said: sha256(said) })
+      const waits = await isAnswering(tx, conversation)
+      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: await store.keep(areaId, `runs/${runId}`, input), note: checked.note, at, waits })
+      await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text), said, at, isNewer }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
+      return { turn, input, waits }
+    }, 'conversations.send').catch(async (error: unknown) => {
+      if (isElsewhere(said)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
+      throw error
+    })
+    if (!written) return tooMany(most)
+    const { turn, input, waits } = written
+    if (waits) this.options.onWaits()
+    else this.options.onReady(runStart({ areaId, runId, caseId, workflow, releaseDigest: answering.digest, startedBy: { kind: 'person', id: person.id }, forPerson, input, content: checked.note, createdAt: at }))
+    return { kind: 'taken', conversation, turn, runId, isNew: true }
+  }
+
+  private async addRunOf(
+    tx: AreaTx, { runId, caseId, answering: { releaseId, pkg, deadlineMs }, workflow, person, forPerson, input, note, at, waits }:
+    { runId: string; caseId: string; answering: Answering; workflow: string; person: string; forPerson: string | null; input: Parameters<typeof addRun>[1]['input']; note: ContentNote | null; at: Date; waits: boolean },
+  ): Promise<void> {
+    await addRun(tx, { id: runId, caseId, releaseId, package: pkg.manifest.name, workflow, state: 'queued', startedBy: { kind: 'person', id: person }, isTest: this.options.isTest ?? false, input, at, deadlineAt: new Date(at.getTime() + deadlineMs) })
+    await addStart(tx, { runId, triggerId: null, forPerson, accessKey: null, content: note as unknown as Json, at, waits })
+  }
+
+  /** The release that the conversation has, as long as it may, and after that the active one. */
+  private async answeringFor(areaId: string, row: ConversationRow, active: ReadyChatAgent, at: Date): Promise<Answering | TalkRefused> {
+    const { releases, settingsOf } = this.options
+    const isKept = row.releaseState === 'installed' && at.getTime() < row.releaseSince.getTime() + settingsOf(areaId).releaseDays * DAY_MS
+    if (isKept || row.releaseId === active.releaseId) {
+      const answering = row.releaseState === 'installed' ? read(await releases.load(areaId, row.releaseDigest), row.agent, row.releaseId, row.releaseDigest) : null
+      if (answering) return answering
+    }
+    if (active.releaseState !== 'installed') return RELEASE_REVOKED
+    return read(await releases.load(areaId, active.releaseDigest), row.agent, active.releaseId, active.releaseDigest) ?? RELEASE_UNUSABLE
+  }
+
+  private async check(areaId: string, caseId: string, value: string): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
+    const { value: text, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value })
+    const hides = note.found.length > 0
+    if (note.verdict === 'refuse') {
+      return { found: hides, refusal: refused('content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this message in: ${note.refusedBy.reason}` : 'The rules of this area do not let this message in. It holds something that must not be written here.') }
+    }
+    return { text, hides, note: saysSomething(note) ? note : null }
+  }
+
+  /** The names under which this message can stand in the database, that of the current key first. Without a name, it is another message each time. */
+  private namesOf({ person, key }: TalkRequest): string[] {
+    if (key !== undefined && (key === '' || key.length > 255)) throw new TypeError('The key of a message has between 1 and 255 characters')
+    return this.nameDigests(sha256(key === undefined ? crypto.randomUUID() : `${person.id} ${key}`)).map(({ digest }) => digest)
+  }
+
+  /** Its plain digest would tell a short message to whoever tries all of them. */
+  private bodyOf = (text: string): string => this.same.write(sha256(text), true)
+
+  private sameAgain(conversation: string, turn: TurnRow, text: string): MessageTaken | TalkRefused {
+    // of a conversation that is being deleted, nothing is left that could be compared
+    if (turn.body === '') return NO_SUCH_CONVERSATION
+    if (!this.same.is(turn.body, sha256(text))) return OTHER_MESSAGE
+    return { kind: 'taken', conversation, turn: turn.number, runId: turn.runId, isNew: false }
+  }
+
+  private async untilDone(attempt: () => Promise<MessageTaken | TalkRefused>): Promise<MessageTaken | TalkRefused> {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await attempt()
+      } catch (error) {
+        if (!(error instanceof Again)) throw error
+        if (tries === MOST_TRIES) return refused('busy', 'Something about this agent changes right now. Send the message again in a moment.')
+      }
+    }
+  }
+
+  /** Lets the last message be answered once more, when its answer has failed. Twice is once. */
+  async again(areaId: string, person: Talker, conversation: string): Promise<MessageTaken | TalkRefused> {
+    const look = () => this.options.store.inArea(areaId, async (tx) => {
+      const row = await getConversation(tx, conversation)
+      if (!row || !isOf(row, person.id)) return null
+      return { row, last: await getTurn(tx, conversation, { number: row.turns }), active: (await listChatAgents(tx, { package: row.package, agent: row.agent }))[0] }
+    }, 'conversations.look')
+    const found = await look()
+    if (!found) return NO_SUCH_CONVERSATION
+    const { row, last, active } = found
+    if (row.state === 'ended') return ENDED
+    if (!active || !isOpenTo(active, person)) return NO_MORE_TALKS
+    // its record is deleted already, because its time was over
+    if (!last) return NOT_FAILED
+    const taken = (isNew: boolean): MessageTaken => ({ kind: 'taken', conversation, turn: last.number, runId: last.runId, isNew })
+    if (last.endedAt === null) return last.answered === null ? taken(false) : NOT_FAILED
+    if (stateOf(last) !== 'failed') return NOT_FAILED
+    const going = await this.options.goOn(areaId, last.runId, { person: person.id, reason: 'The person who asked wants the answer to be tried again.' })
+    if (going === 'goes_on' || going === 'goes_on_already') return taken(going === 'goes_on')
+    return going === 'result_unknown' ? refused('result_unknown', problemOfAnswer('action_unknown').message) : NOT_FAILED
+  }
+
+  // --- Reading ----------------------------------------------------------------------------------------------------------------------------
+
+  /** Those of this person, the one with the newest message first. */
+  async mine(areaId: string, personId: string, filter: Omit<ConversationFilter, 'personId' | 'id'> = {}): Promise<ConversationView[]> {
+    return this.viewsOf(areaId, await this.options.store.inArea(areaId, (tx) => listConversations(tx, { ...filter, personId }), 'conversations.mine'), true)
+  }
+
+  async get(areaId: string, personId: string, id: string): Promise<ConversationView | null> {
+    return (await this.viewsOf(areaId, await this.options.store.inArea(areaId, (tx) => listConversations(tx, { personId, id }), 'conversations.get'), true))[0] ?? null
+  }
+
+  /** Those of everybody, for who looks after the area: that there is one, what it costs and in which state it is, and nothing of what was said. */
+  async all(areaId: string, filter: ConversationFilter = {}): Promise<ConversationView[]> {
+    return this.viewsOf(areaId, await this.options.store.inArea(areaId, (tx) => listConversations(tx, filter), 'conversations.all'), false)
+  }
+
+  /** What was said in a conversation of this person, with the true values in the place of their signs. Null: there is no such one. */
+  async messages(areaId: string, personId: string, id: string, page: MessagesPage = {}): Promise<MessagesView | null> {
+    const row = await this.options.store.inArea(areaId, (tx) => getConversation(tx, id), 'conversations.get')
+    return row && isOf(row, personId) ? this.read(areaId, row, page, true) : null
+  }
+
+  /**
+   * What was said, for somebody else, where the settings of the area allow it. The caller has asked whether they do. The look stands in the
+   * record of the area before anybody reads a word. What the area hides stays hidden.
+   */
+  async messagesFor(areaId: string, reader: TextReader, id: string, page: MessagesPage = {}): Promise<MessagesView | null> {
+    const { store, clock } = this.options
+    const row = await store.inArea(areaId, async (tx) => {
+      const found = await getConversation(tx, id)
+      if (!found || found.state === 'deleting') return null
+      await addAreaEvent(tx, clock, { type: 'conversation.read', v: 1, actor: reader, details: { conversation: id, person: found.personId, package: found.package, agent: found.agent, ...('after' in page ? { after: page.after } : page.before !== undefined && { before: page.before }) } })
+      return found
+    }, 'conversations.read')
+    return row && this.read(areaId, row, page, false)
+  }
+
+  /** The answer to one message, for a chat program that brings it to whoever may read it. Null: there is no such message any more. */
+  async answerTo(areaId: string, id: string, turn: number): Promise<{ message: Extract<MessageView, { role: 'agent' }>; isForAll: boolean } | null> {
+    if (!Number.isSafeInteger(turn) || turn < 1) return null
+    const found = await this.options.store.inArea(areaId, async (tx) => ({ row: await getConversation(tx, id), turn: await getTurn(tx, id, { number: turn }) }), 'conversations.get')
+    if (!found.row || found.row.state === 'deleting' || !found.turn) return null
+    // what others read too holds the signs of what the area hides
+    const message = (await this.read(areaId, found.row, { after: turn - 1, limit: 1 }, found.turn.isInTheirName)).messages.find((one) => one.role === 'agent')
+    return message?.role === 'agent' ? { message, isForAll: !found.turn.isInTheirName } : null
+  }
+
+  /** All of it, for a file that the person takes along. */
+  async whole(areaId: string, personId: string, id: string): Promise<{ conversation: ConversationView; messages: MessageView[] } | null> {
+    const conversation = await this.get(areaId, personId, id)
+    if (!conversation) return null
+    const messages: MessageView[] = []
+    for (let after = 0; ; ) {
+      const page = await this.messages(areaId, personId, id, { after, limit: PAGE })
+      if (!page) return null
+      messages.push(...page.messages)
+      if (!page.hasLater) return { conversation, messages }
+      after = messages.at(-1)!.turn
+    }
+  }
+
+  private async viewsOf(areaId: string, rows: readonly ListedConversation[], isOwn: boolean): Promise<ConversationView[]> {
+    const { store, keys, releases } = this.options
+    const caseKeys = isOwn && rows.length > 0 ? await store.inArea(areaId, (tx) => listCaseKeys(tx, rows.map(({ caseId }) => caseId)), 'conversations.keys') : new Map<string, Uint8Array>()
+    return Promise.all(rows.map(async (row) => {
+      const agent = (await releases.load(areaId, row.releaseDigest))?.agents[row.agent]
+      const wrapped = caseKeys.get(row.caseId)
+      const title = wrapped ? await this.texts.openTitle({ areaId, runId: row.firstRunId }, unwrapUnlessLost(keys, { areaId, caseId: row.caseId }, wrapped), row.title) : null
+      return {
+        id: row.id, personId: row.personId, package: row.package, agent: row.agent, agentTitle: agent?.title ?? row.agent, title: title && (await this.revealed(areaId, row.caseId, title)), titleBy: row.titleBy,
+        state: row.state === 'ended' ? 'ended' : row.waitsForPerson ? 'waits' : 'open', isAtWork: row.isAtWork, turns: row.turns, mostTurns: agent?.chat?.max_turns ?? null,
+        release: { version: row.releaseVersion, digest: row.releaseDigest, since: row.releaseSince }, costUsd: row.costUsd, tokens: row.tokens, createdAt: row.createdAt, lastAt: row.lastAt, endedAt: row.endedAt, until: untilOf(row, this.options.settingsOf(areaId).recordDays),
+      } satisfies ConversationView
+    }))
+  }
+
+  private async read(areaId: string, row: ConversationRow, page: MessagesPage, isOwn: boolean): Promise<MessagesView> {
+    const { store, keys, releases } = this.options
+    const { caseId } = row
+    const { key, turns, tools, approvals } = await store.inArea(areaId, async (tx) => {
+      const found = await listTurns(tx, row.id, page)
+      const runIds = found.map(({ runId }) => runId)
+      return { key: await readCaseKey(keys, tx, { areaId, caseId }), turns: found, tools: await listTurnTools(tx, runIds), approvals: await listTurnApprovals(tx, runIds) }
+    }, 'conversations.messages')
+    const messages: MessageView[] = []
+    for (const turn of turns) {
+      const place = { areaId, runId: turn.runId }
+      const [said, answer, pkg] = [await this.texts.openSaid(place, key, turn.said), turn.answered && (await this.texts.openAnswer(place, key, turn.answered)), await releases.load(areaId, turn.releaseDigest)]
+      const textOf = async (text: string): Promise<MessagePart> => ({ kind: 'text', text: isOwn ? await this.revealed(areaId, caseId, text) : text })
+      messages.push({ number: turn.number * 2 - 1, turn: turn.number, role: 'person', at: turn.saidAt, isReadable: said !== null, parts: said ? [await textOf(said.text)] : [] })
+      const state = stateOf(turn)
+      messages.push({
+        number: turn.number * 2, turn: turn.number, role: 'agent', at: turn.answeredAt ?? turn.endedAt ?? turn.saidAt, isReadable: turn.answered === null || answer !== null, state,
+        problem: state === 'failed' ? problemOfAnswer(turn.errorCode) : null, canTryAgain: isOwn && state === 'failed' && turn.number === row.turns && row.state === 'open' && turn.errorCode !== 'action_unknown',
+        release: { version: turn.releaseVersion, digest: turn.releaseDigest }, isNewer: turn.isNewer, tokens: turn.tokens, costUsd: turn.costUsd, runId: turn.runId,
+        parts: [
+          ...tools.filter(({ runId }) => runId === turn.runId).map(({ id, tool, state: toolState, at }): MessagePart => ({ kind: 'tool', id, tool, title: (tool.kind === 'read' ? pkg?.reads[tool.id] : pkg?.actions[tool.id])?.title ?? tool.id, state: toolState, at })),
+          ...approvals.filter(({ runId }) => runId === turn.runId).map(({ id, action, role, state: approvalState, at, until }): MessagePart => ({ kind: 'approval', id, action, title: action === null ? null : (pkg?.actions[action]?.title ?? action), role, state: approvalState, at, until })),
+          ...(answer ? [await textOf(answer.text), ...answer.sources.map((source): MessagePart => ({ kind: 'source', ...source }))] : []),
+        ],
+      })
+    }
+    const [first, last] = [turns[0]?.number, turns.at(-1)?.number]
+    return { messages, hasEarlier: first !== undefined && first > 1, hasLater: last !== undefined && last < row.turns }
+  }
+
+  private async revealed(areaId: string, caseId: string, text: string): Promise<string> {
+    return signsIn(text).length === 0 ? text : (await this.options.content.reveal({ areaId, caseId, value: text })).value
+  }
+
+  // --- Its name and its end ---------------------------------------------------------------------------------------------------------------
+
+  /** Gives it a title of the person. False: there is no such conversation, or its data is deleted. */
+  async rename(areaId: string, personId: string, id: string, title: string): Promise<boolean | TalkRefused> {
+    const { store, keys } = this.options
+    const words = title.replace(/\s+/g, ' ').trim()
+    if (words === '') return refused('empty', 'A title has at least one character that is no space.')
+    if ([...words].length > LONGEST_TITLE) return refused('too_long', `A title has at most ${LONGEST_TITLE} characters.`)
+    const found = await store.inArea(areaId, async (tx) => {
+      const row = await getConversation(tx, id)
+      return row && isOf(row, personId) ? { row, key: await readCaseKey(keys, tx, { areaId, caseId: row.caseId }) } : null
+    }, 'conversations.look')
+    if (!found?.key) return false
+    const { row, key } = found
+    const checked = await this.check(areaId, row.caseId, words)
+    if ('refusal' in checked) return checked.refusal
+    const closed = await this.texts.closeTitle({ areaId, runId: row.firstRunId }, key, checked.text)
+    return store.inArea(areaId, async (tx) => {
+      const held = await holdConversation(tx, id)
+      if (!held || held.state === 'deleting') return false
+      await renameConversation(tx, id, closed)
+      return true
+    }, 'conversations.rename')
+  }
+
+  /** From now on it takes no message. What is being answered comes to its end, and it can still be read. Twice is once. False: there is no such one. */
+  async end(areaId: string, personId: string, id: string): Promise<boolean> {
+    const { store, clock } = this.options
+    return store.inArea(areaId, async (tx) => {
+      const held = await holdConversation(tx, id)
+      if (!held || !isOf(held, personId)) return false
+      await endConversation(tx, id, clock.now())
+      return true
+    }, 'conversations.end')
+  }
+
+  /**
+   * Deletes what was said, at once and for everybody, and ends what is still open. What has happened stays in the record: that there was a
+   * conversation, what it changed, and that it was deleted. False: there is no such one.
+   */
+  async remove(areaId: string, personId: string, id: string): Promise<boolean> {
+    const reason = 'The person has deleted the conversation.'
+    const row = await this.empty(areaId, id, { kind: 'person', id: personId }, reason, (held) => isOf(held, personId))
+    if (!row) return false
+    await this.finish(areaId, row, reason)
+    return true
+  }
+
+  /** Deletes the conversations whose time is over, and goes on with those whose deletion could not come to its end. Gives how many are gone. */
+  async deleteOld(areaId: string): Promise<number> {
+    const { store, clock } = this.options
+    let gone = 0
+    const failed = new Set<string>()
+    for (;;) {
+      const found = (await store.inArea(areaId, (tx) => listConversationsToDelete(tx, clock.now()), 'conversations.old')).filter(({ id }) => !failed.has(id))
+      if (found.length === 0) return gone
+      for (const { id, state } of found) {
+        const row = state === 'deleting'
+          ? await store.inArea(areaId, (tx) => getConversation(tx, id), 'conversations.get')
+          // a message that came a moment ago keeps it
+          : await this.empty(areaId, id, { kind: 'system' }, TIME_IS_OVER, async (held, tx) => held.until <= clock.now() && (await listOpenRunsOfCase(tx, held.caseId)).length === 0)
+        if (row && (await this.finish(areaId, row, TIME_IS_OVER))) gone++
+        else failed.add(id)
+      }
+    }
+  }
+
+  /** Nobody sees it any more from here on. */
+  private async empty(areaId: string, id: string, actor: AreaActor, reason: string, mayGo: (held: ConversationRow, tx: AreaTx) => boolean | Promise<boolean>): Promise<ConversationRow | null> {
+    const { store, clock } = this.options
+    return store.inArea(areaId, async (tx) => {
+      const held = await holdConversation(tx, id)
+      if (!held || held.state === 'deleting' || !(await mayGo(held, tx))) return null
+      await emptyConversation(tx, id)
+      await addAreaEvent(tx, clock, { type: 'conversation.deleted', v: 1, actor, details: { conversation: id, person: held.personId, package: held.package, agent: held.agent, messages: held.turns, reason } })
+      return held
+    }, 'conversations.empty')
+  }
+
+  /** Ends its runs, and deletes the data of its case, with which its rows go. False: something of it is still open, such as an action of which nobody knows yet whether it happened. Then a later round goes on. */
+  private async finish(areaId: string, { caseId }: ConversationRow, reason: string): Promise<boolean> {
+    const { store, clock, keys, engine, cancel } = this.options
+    const open = await store.inArea(areaId, (tx) => listOpenRunsOfCase(tx, caseId), 'conversations.open')
+    // a run ends those that it has started
+    for (const { runId, parentRunId } of open) if (parentRunId === null) await cancel({ areaId, runId, parentRunId, reason })
+    try {
+      await deletePersonalData({ store, clock, keys, ...(engine && { engine }) }, areaId, caseId, { actor: { kind: 'system' }, reason })
+    } catch (error) {
+      if (error instanceof CaseIsOpen) return false
+      throw error
+    }
+    return true
+  }
+}
+
+const untilOf = ({ until, lastAt }: ConversationRow, recordDays: number | null): Date => (recordDays === null ? until : new Date(Math.min(until.getTime(), lastAt.getTime() + recordDays * DAY_MS)))
+
+const TIME_IS_OVER = 'The time is over for which the agent keeps a conversation after its last message.'
+
+const refused = (reason: TalkRefusal, message: string): TalkRefused => ({ kind: 'refused', reason, message })
+const NO_SUCH_AGENT = refused('no_such_agent', 'There is no such agent with which you can talk here.')
+const NO_MORE_TALKS = refused('no_such_agent', 'You cannot talk with this agent any more. What was said stays here, and you can take it along.')
+const NO_SUCH_CONVERSATION = refused('no_such_conversation', 'There is no such conversation.')
+const UNREADABLE = refused('no_such_conversation', 'Nobody can read this conversation any more, so it cannot go on. Begin a new one.')
+const RELEASE_REVOKED = refused('release_revoked', 'This agent cannot answer at the moment, because nobody trusts its release any more. Tell the people who look after it.')
+const RELEASE_UNUSABLE = refused('release_unusable', 'This agent cannot answer at the moment, because its release cannot be read. Tell the people who look after it.')
+const ENDED = refused('ended', 'This conversation has ended. Begin a new one.')
+const OTHER_MESSAGE = refused('other_message', 'This Idempotency-Key came with another message before. A new message needs a new one.')
+const NOT_FAILED = refused('not_failed', 'There is nothing to try again: only the last message can be, when its answer has failed.')
+const tooMany = (most: number): TalkRefused => refused('too_many_messages', `A conversation with this agent has at most ${most === 1 ? 'one message' : `${most} messages`}. Begin a new one.`)
+
+function wrongText(text: string): TalkRefused | null {
+  if (text.length > MOST_CHARACTERS) return refused('too_long', `A message has at most ${MOST_CHARACTERS.toLocaleString('en')} characters, and this one has ${text.length.toLocaleString('en')}.`)
+  // also characters that nobody sees
+  if (!/[^\s\p{Cf}\p{Cc}]/u.test(text)) return refused('empty', 'The message is empty.')
+  return null
+}
+
+const isOpenTo = ({ openTo }: Pick<ReadyChatAgent, 'openTo'>, { roles }: Talker): boolean => [...roles].some((role) => openTo.includes(role))
+const isOf = ({ personId, state }: Pick<ConversationRow, 'personId' | 'state'>, person: string): boolean => personId === person && state !== 'deleting'
+/** Its bytes are too large for the row and lie in the object store. */
+const isElsewhere = (part: Uint8Array): boolean => sizeOfPrivate(part) !== part.length
+
+/** Null: the release cannot be read, or its agent talks with nobody. */
+function read(pkg: AgentPackage | null, agent: string, releaseId: string, digest: string): Answering | null {
+  const found = pkg && Object.hasOwn(pkg.agents, agent) ? pkg.agents[agent]! : null
+  if (!pkg || !found?.chat) return null
+  try {
+    const { deadlineMs, keepMs } = checkedStart(pkg, chatWorkflowId(agent))
+    return { releaseId, digest, pkg, agent: found as ChatAgent, deadlineMs, keepMs }
+  } catch (error) {
+    if (error instanceof CannotRun) return null
+    throw error
+  }
+}
+
+export function stateOf(turn: Pick<TurnRow, 'answered' | 'state' | 'isInLine' | 'waitsForPerson'>): AnswerState {
+  if (turn.answered !== null) return 'answered'
+  if (turn.isInLine) return 'in_line'
+  if (turn.waitsForPerson) return 'waits'
+  switch (turn.state) {
+    case 'paused':
+      return 'held'
+    case 'canceled':
+      return 'stopped'
+    case 'failed':
+    case 'overdue':
+    // it ended without an answer
+    case 'done':
+      return 'failed'
+    default:
+      return 'works'
+  }
+}

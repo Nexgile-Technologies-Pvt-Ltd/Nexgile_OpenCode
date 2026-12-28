@@ -249,14 +249,22 @@ export function wordIn(policy: string, word: string): number {
   return -1
 }
 
-const fits = (scope: PolicyScope, entity: Entity): boolean => {
-  const same = (other: Entity) => other.type === entity.type && other.id === entity.id
+/** Somebody whom a policy can be about. Only a person has roles, and `id: null` is whoever has them. */
+export interface PolicyPrincipal {
+  type: string
+  id: string | null
+  roles?: readonly string[]
+}
+
+const fits = (scope: PolicyScope, entity: PolicyPrincipal): boolean => {
+  const isSame = (other: Entity) => other.type === entity.type && other.id === entity.id
+  const isIn = (other: Entity) => isSame(other) || (other.type === 'Role' && entity.roles?.includes(other.id) === true)
   switch (scope.kind) {
     case 'any': return true
-    // everything is "in" itself. An agent and a workflow are in no group (GTW-2)
-    case 'is': return scope.type === entity.type && (scope.within === undefined || same(scope.within))
-    case 'one': return same(scope.entity)
-    case 'in': return scope.entities.some(same)
+    // everything is "in" itself. A person is in their roles; an agent and a workflow are in no group (GTW-2)
+    case 'is': return scope.type === entity.type && (scope.within === undefined || isIn(scope.within))
+    case 'one': return isSame(scope.entity)
+    case 'in': return scope.entities.some(isIn)
   }
 }
 
@@ -271,7 +279,7 @@ export interface PolicyVerdict {
 export const isAboutAction = (head: PolicyHead, tool: string): boolean => fits(head.action, { type: 'Action', id: tool })
 
 /** Whether these policies can ever allow this one to call this tool. */
-export function canEverAllow(policies: readonly PolicyHead[], principal: Entity, tool: string): PolicyVerdict {
+export function canEverAllow(policies: readonly PolicyHead[], principal: PolicyPrincipal, tool: string): PolicyVerdict {
   const isAbout = (head: PolicyHead) => fits(head.principal, principal) && isAboutAction(head, tool)
   const forbiddenBy = policies.findIndex((head) => head.effect === 'forbid' && !head.hasConditions && head.resource.kind === 'any' && isAbout(head))
   return { isRefused: forbiddenBy >= 0 || !policies.some((head) => head.effect === 'permit' && isAbout(head)), forbiddenBy: forbiddenBy >= 0 ? forbiddenBy : null }

@@ -27,6 +27,7 @@ import type { RulesInUse, RunTime, StepRule, StepSkill } from './own-tools.ts'
 import type { ToRepair } from './model-step.ts'
 import type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './prompt.ts'
 import type { SameQuestions } from './same-questions.ts'
+import type { AnswerSource, Source } from './sources.ts'
 import type { SourceAnswers } from '../knowledge/answers.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { StepMemory } from './memory-step.ts'
@@ -41,7 +42,22 @@ export interface StepTool {
   input: JsonObject
   /** For a read of documents: what they are for, and the connection as the package names it. */
   documents?: { use: DocumentUse; connection: string }
+  /** As people call it. */
+  title?: string
 }
+
+/** What an agent works on in a conversation (CHT-1): it answers the person in words, and not in the shape of `output`. */
+export interface ChatMessage {
+  /** What was said before, the oldest first. The answers of the agent name `sources` by their signs. */
+  history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string } | { by: 'agent'; text: string }>
+  sources: readonly Source[]
+  /** What the person says now. */
+  text: string
+  sentAt: string
+}
+
+/** What the step gives in a conversation. */
+export type ChatAnswer = { text: string; sources: AnswerSource[] }
 
 export interface AgentStepRequest {
   /** Unique in the run: the step's id, with the item of an `each` and the round of a `repeat`. */
@@ -80,6 +96,8 @@ export interface AgentStepRequest {
   withheld: readonly WithheldEntry[]
   time: RunTime
   input: Json
+  /** Not there: it works on `input`, in a workflow. */
+  chat?: ChatMessage
   /**
    * What the work is about, as the workflow says it: pages that were approved for some cases only are compared with it. For a helper it is
    * the input of the agent of the workflow, because the helper's own comes from a model.
@@ -103,6 +121,8 @@ export interface AgentStepRequest {
   waitsForModel?: boolean
   /** So it waits too for whoever repairs one of these. The step fails at once with every other one, and without this with each of them. */
   waitsForRepair?: readonly ToRepair[]
+  /** A person waits for the answer at this moment: they hear early that a model does not answer. */
+  isWatched?: boolean
   /** The budgets that this agent shares with others, beside its own limits. */
   budgets?: readonly SharedBudget[]
   /** The agent that asked, when this one works as its helper. */

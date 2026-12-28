@@ -2709,6 +2709,581 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** The agents with which the caller can talk: those whose file has "chat" and opens it to a role of theirs. */
+  'conversations.agents': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      agents: Array<{
+        package: string
+        agent: string
+        title: string
+        description: string | null
+      }>
+    }
+  }
+  /** Begins a conversation with its first message, and answers before the agent does. With the header Idempotency-Key, the same request can be sent again and is one message. */
+  'conversations.begin': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      package: string
+      agent: string
+      text: string
+    }
+    answer: {
+      conversation: string
+      turn: number
+      run: string
+      isNew: boolean
+    }
+  }
+  /** The conversations of the caller, the one with the newest message first. */
+  'conversations.list': {
+    params: {
+      area: string
+    }
+    query: {
+      package?: string
+      agent?: string
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      conversations: Array<{
+        id: string
+        package: string
+        agent: string
+        agentTitle: string
+        state: "open" | "waits" | "ended"
+        isAtWork: boolean
+        turns: number
+        mostTurns: number | null
+        release: {
+          version: string
+          digest: string
+          since: string
+        }
+        costUsd: string
+        tokens: number
+        createdAt: string
+        lastAt: string
+        endedAt: string | null
+        until: string
+        title: string | null
+        titleBy: "program" | "person"
+      }>
+      next: string | null
+    }
+  }
+  /** One conversation of the caller, without its messages. */
+  'conversations.get': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      package: string
+      agent: string
+      agentTitle: string
+      state: "open" | "waits" | "ended"
+      isAtWork: boolean
+      turns: number
+      mostTurns: number | null
+      release: {
+        version: string
+        digest: string
+        since: string
+      }
+      costUsd: string
+      tokens: number
+      createdAt: string
+      lastAt: string
+      endedAt: string | null
+      until: string
+      title: string | null
+      titleBy: "program" | "person"
+    }
+  }
+  /** Gives a conversation another title. The first one comes from the first message. */
+  'conversations.rename': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: undefined
+    body: {
+      title: string
+    }
+    answer: null
+  }
+  /** Deletes what was said, for everybody and for ever, and stops an answer that is on its way. The record keeps that there was a conversation, what it changed in other systems, and that it was deleted. */
+  'conversations.delete': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** Ends a conversation: from now on it takes no message, and it can still be read. An answer that is on its way still comes. */
+  'conversations.end': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** What was said, the oldest first: the newest messages, or a page before or after one of them. Each message of the person comes with its answer, or with the state of it. */
+  'conversations.messages': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: {
+      after?: number
+      before?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      messages: Array<{
+        role: "person"
+        number: number
+        turn: number
+        at: string
+        isReadable: boolean
+        parts: Array<{
+          kind: "text"
+          text: string
+        } | {
+          kind: "source"
+          number: number
+          title: string
+          tool: string
+          receipt: string
+          document: {
+            page: string
+            address: string
+            version: string
+            changedAt: string | null
+          } | null
+        } | {
+          kind: "tool"
+          id: string
+          tool: {
+            kind: "read" | "action"
+            id: string
+          }
+          title: string
+          state: string
+          at: string
+        } | {
+          kind: "approval"
+          id: string
+          action: string | null
+          title: string | null
+          role: string
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          at: string
+          until: string
+        }>
+      } | {
+        role: "agent"
+        number: number
+        turn: number
+        at: string
+        isReadable: boolean
+        parts: Array<{
+          kind: "text"
+          text: string
+        } | {
+          kind: "source"
+          number: number
+          title: string
+          tool: string
+          receipt: string
+          document: {
+            page: string
+            address: string
+            version: string
+            changedAt: string | null
+          } | null
+        } | {
+          kind: "tool"
+          id: string
+          tool: {
+            kind: "read" | "action"
+            id: string
+          }
+          title: string
+          state: string
+          at: string
+        } | {
+          kind: "approval"
+          id: string
+          action: string | null
+          title: string | null
+          role: string
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          at: string
+          until: string
+        }>
+        state: "in_line" | "works" | "waits" | "held" | "answered" | "stopped" | "failed"
+        problem: {
+          code: string
+          message: string
+        } | null
+        canTryAgain: boolean
+        release: {
+          version: string
+          digest: string
+        }
+        isNewer: boolean
+        tokens: number
+        costUsd: string
+        run: string
+      }>
+      hasEarlier: boolean
+      hasLater: boolean
+    }
+  }
+  /** Sends the next message, and answers before the agent does. While an earlier one is still being answered, it waits. With the header Idempotency-Key, the same request can be sent again and is one message. */
+  'conversations.send': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: undefined
+    body: {
+      text: string
+    }
+    answer: {
+      conversation: string
+      turn: number
+      run: string
+      isNew: boolean
+    }
+  }
+  /** Lets the last message be answered once more, when its answer has failed. What was done before is not done again. */
+  'conversations.again': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      conversation: string
+      turn: number
+      run: string
+      isNew: boolean
+    }
+  }
+  /** The whole conversation as a file, to take along: as JSON for programs, or as Markdown to read. */
+  'conversations.export': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: {
+      format?: "json" | "markdown"
+      language?: "en" | "de"
+    }
+    body: undefined
+    answer: {
+      format: "nexgile.conversation/v1"
+      conversation: {
+        id: string
+        package: string
+        agent: string
+        agentTitle: string
+        state: "open" | "waits" | "ended"
+        isAtWork: boolean
+        turns: number
+        mostTurns: number | null
+        release: {
+          version: string
+          digest: string
+          since: string
+        }
+        costUsd: string
+        tokens: number
+        createdAt: string
+        lastAt: string
+        endedAt: string | null
+        until: string
+        title: string | null
+        titleBy: "program" | "person"
+      }
+      messages: Array<{
+        role: "person"
+        number: number
+        turn: number
+        at: string
+        isReadable: boolean
+        parts: Array<{
+          kind: "text"
+          text: string
+        } | {
+          kind: "source"
+          number: number
+          title: string
+          tool: string
+          receipt: string
+          document: {
+            page: string
+            address: string
+            version: string
+            changedAt: string | null
+          } | null
+        } | {
+          kind: "tool"
+          id: string
+          tool: {
+            kind: "read" | "action"
+            id: string
+          }
+          title: string
+          state: string
+          at: string
+        } | {
+          kind: "approval"
+          id: string
+          action: string | null
+          title: string | null
+          role: string
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          at: string
+          until: string
+        }>
+      } | {
+        role: "agent"
+        number: number
+        turn: number
+        at: string
+        isReadable: boolean
+        parts: Array<{
+          kind: "text"
+          text: string
+        } | {
+          kind: "source"
+          number: number
+          title: string
+          tool: string
+          receipt: string
+          document: {
+            page: string
+            address: string
+            version: string
+            changedAt: string | null
+          } | null
+        } | {
+          kind: "tool"
+          id: string
+          tool: {
+            kind: "read" | "action"
+            id: string
+          }
+          title: string
+          state: string
+          at: string
+        } | {
+          kind: "approval"
+          id: string
+          action: string | null
+          title: string | null
+          role: string
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          at: string
+          until: string
+        }>
+        state: "in_line" | "works" | "waits" | "held" | "answered" | "stopped" | "failed"
+        problem: {
+          code: string
+          message: string
+        } | null
+        canTryAgain: boolean
+        release: {
+          version: string
+          digest: string
+        }
+        isNewer: boolean
+        tokens: number
+        costUsd: string
+        run: string
+      }>
+    }
+  }
+  /** The conversations of everybody in the area, the one with the newest message first: who talks with which agent, in which state it is and what it costs, and nothing of what is said. */
+  'conversations.all': {
+    params: {
+      area: string
+    }
+    query: {
+      package?: string
+      agent?: string
+      before?: string
+      limit?: number
+      person?: string
+    }
+    body: undefined
+    answer: {
+      conversations: Array<{
+        id: string
+        package: string
+        agent: string
+        agentTitle: string
+        state: "open" | "waits" | "ended"
+        isAtWork: boolean
+        turns: number
+        mostTurns: number | null
+        release: {
+          version: string
+          digest: string
+          since: string
+        }
+        costUsd: string
+        tokens: number
+        createdAt: string
+        lastAt: string
+        endedAt: string | null
+        until: string
+        person: {
+          id: string
+          name: string | null
+        }
+      }>
+      next: string | null
+      mayRead: boolean
+    }
+  }
+  /** What was said in the conversation of somebody else, where the settings of the area allow it to a role of the caller ("conversations.textsFor"). Each look stands in the record of the area. What the area hides stays hidden. */
+  'conversations.read': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: {
+      after?: number
+      before?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      messages: Array<{
+        role: "person"
+        number: number
+        turn: number
+        at: string
+        isReadable: boolean
+        parts: Array<{
+          kind: "text"
+          text: string
+        } | {
+          kind: "source"
+          number: number
+          title: string
+          tool: string
+          receipt: string
+          document: {
+            page: string
+            address: string
+            version: string
+            changedAt: string | null
+          } | null
+        } | {
+          kind: "tool"
+          id: string
+          tool: {
+            kind: "read" | "action"
+            id: string
+          }
+          title: string
+          state: string
+          at: string
+        } | {
+          kind: "approval"
+          id: string
+          action: string | null
+          title: string | null
+          role: string
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          at: string
+          until: string
+        }>
+      } | {
+        role: "agent"
+        number: number
+        turn: number
+        at: string
+        isReadable: boolean
+        parts: Array<{
+          kind: "text"
+          text: string
+        } | {
+          kind: "source"
+          number: number
+          title: string
+          tool: string
+          receipt: string
+          document: {
+            page: string
+            address: string
+            version: string
+            changedAt: string | null
+          } | null
+        } | {
+          kind: "tool"
+          id: string
+          tool: {
+            kind: "read" | "action"
+            id: string
+          }
+          title: string
+          state: string
+          at: string
+        } | {
+          kind: "approval"
+          id: string
+          action: string | null
+          title: string | null
+          role: string
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          at: string
+          until: string
+        }>
+        state: "in_line" | "works" | "waits" | "held" | "answered" | "stopped" | "failed"
+        problem: {
+          code: string
+          message: string
+        } | null
+        canTryAgain: boolean
+        release: {
+          version: string
+          digest: string
+        }
+        isNewer: boolean
+        tokens: number
+        costUsd: string
+        run: string
+      }>
+      hasEarlier: boolean
+      hasLater: boolean
+    }
+  }
   /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
   'runs.list': {
     params: {
@@ -2856,7 +3431,7 @@ export interface ApiRoutes {
       isSettled: boolean
       events: number
       lastEventAt: string | null
-      values: "shown" | "own" | "hidden" | "deleted"
+      values: "shown" | "own" | "own_conversation" | "hidden" | "conversation" | "deleted"
       recordDeleted: boolean
       hasDecisionRecord: boolean
       names: {
@@ -2916,7 +3491,7 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "other_person" | "deleted" | "too_large"
+        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "too_large"
         bytes?: number
       }>
       people: Record<string, string>
@@ -4305,7 +4880,7 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "other_person" | "deleted" | "too_large"
+        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "too_large"
         bytes?: number
       }>
       people: Record<string, string>
@@ -4384,7 +4959,7 @@ export interface ApiRoutes {
     answer: {
       id: string
       state: "open" | "answered" | "over" | "withdrawn"
-      values: "shown" | "not_yet" | "no_right" | "deleted" | "other_person"
+      values: "shown" | "not_yet" | "no_right" | "deleted" | "other_person" | "conversation"
       trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
       title: string
       text: string
@@ -4466,7 +5041,7 @@ export interface ApiRoutes {
       question: {
         id: string
         state: "open" | "answered" | "over" | "withdrawn"
-        values: "shown" | "not_yet" | "no_right" | "deleted" | "other_person"
+        values: "shown" | "not_yet" | "no_right" | "deleted" | "other_person" | "conversation"
         trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
         title: string
         text: string
@@ -5107,6 +5682,19 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'files.drop': { method: 'DELETE', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'] },
   'files.get': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'] },
   'files.content': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/content', roles: ['*'] },
+  'conversations.agents': { method: 'GET', path: '/api/v1/areas/{area}/chat-agents', roles: ['*'] },
+  'conversations.begin': { method: 'POST', path: '/api/v1/areas/{area}/conversations', roles: ['*'] },
+  'conversations.list': { method: 'GET', path: '/api/v1/areas/{area}/conversations', roles: null },
+  'conversations.get': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}', roles: null },
+  'conversations.rename': { method: 'PATCH', path: '/api/v1/areas/{area}/conversations/{conversation}', roles: null },
+  'conversations.delete': { method: 'DELETE', path: '/api/v1/areas/{area}/conversations/{conversation}', roles: null },
+  'conversations.end': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/end', roles: null },
+  'conversations.messages': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/messages', roles: null },
+  'conversations.send': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/messages', roles: null },
+  'conversations.again': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/again', roles: null },
+  'conversations.export': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/export', roles: null },
+  'conversations.all': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations', roles: ['operator', 'auditor'] },
+  'conversations.read': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations/{conversation}/messages', roles: ['*'] },
   'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['*'] },
   'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['*'] },
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['*'] },

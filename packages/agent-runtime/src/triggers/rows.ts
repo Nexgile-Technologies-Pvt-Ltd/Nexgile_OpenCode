@@ -1,7 +1,8 @@
-/** The rows of the triggers of a package: they follow its active release, in the same transaction. */
+/** The rows of the triggers of a package, and of its agents that people can talk with: they follow its active release, in the same transaction. */
+import { chatAgents } from '@nexgile/agent-spec/chats'
 import type { AgentPackage, Trigger } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../contracts/index.ts'
-import { type AreaTx, endTriggers, type LineLimit, listTriggers, putTrigger, type TriggerRow } from '../store/index.ts'
+import { type AreaTx, endTriggers, type LineLimit, listTriggers, putChatAgents, putTrigger, type TriggerRow } from '../store/index.ts'
 import { nextTime, type Schedule } from './schedule.ts'
 
 /** The name of a trigger in its area, also in the address of an event: `refunds.refund.order-returned`. No id of a package holds a dot. */
@@ -59,6 +60,8 @@ export async function followRelease(tx: AreaTx, packageName: string, pkg: AgentP
     }
   }
   await endTriggers(tx, packageName, stay, now)
+  const talks = pkg ? chatAgents(pkg) : []
+  await putChatAgents(tx, packageName, talks.map(({ id, title, description, chat }) => ({ agent: id, title, description: description ?? null, openTo: chat.open_to.map(roleName) })))
 }
 
 /** With the same times as before, a time that is due stays due: the program may just begin, with a new release. Other times count from now on. */

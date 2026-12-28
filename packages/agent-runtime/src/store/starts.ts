@@ -9,7 +9,8 @@ import { fromColumns, type Kept } from './values.ts'
 
 export interface NewStart {
   runId: string
-  triggerId: string
+  /** Null: a turn of a conversation, which no workflow names. `letTurnsIn` decides when it begins, if it waits. */
+  triggerId: string | null
   /** The person in whose name the run acts, or null. */
   forPerson: string | null
   /** The access key that the program showed, or null. */
@@ -87,11 +88,11 @@ export async function letStartsIn(tx: AreaTx, triggerId: string, { atOnce, perHo
   return [...over, ...all(rows).map((row) => row.run_id)]
 }
 
-/** How many starts wait in line, for each trigger that has some, and since when the first one waits. */
+/** How many starts wait in line, for each trigger that has some, and since when the first one waits. The turns of conversations are not among them. */
 export async function listLines(tx: AreaTx): Promise<Array<{ triggerId: string; waiting: number; since: Date }>> {
   return all(await sqlOf(tx)<{ triggerId: string; waiting: number; since: Date }>`
     select s.trigger_id as "triggerId", count(*)::int as waiting, min(s.asked_at) as since from starts s
-    where s.area_id = ${tx.area} and s.begun_at is null and s.given_at is null group by s.trigger_id order by s.trigger_id`)
+    where s.area_id = ${tx.area} and s.trigger_id is not null and s.begun_at is null and s.given_at is null group by s.trigger_id order by s.trigger_id`)
 }
 
 /** A run that the engine does not know yet, with everything that it begins with. */

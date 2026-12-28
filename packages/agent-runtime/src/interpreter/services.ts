@@ -9,6 +9,7 @@ import type {
   ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
 } from '../contracts/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
+import type { ChatTurns } from './chat-turn.ts'
 
 export type StartedBy = Extract<RunEvent, { type: 'run.started' }>['startedBy']
 
@@ -251,6 +252,8 @@ export interface InterpreterServices {
   events: EventWaits
   /** Left out: nobody can try a draft here. */
   tries?: TrySupport
+  /** Left out: nobody can talk with an agent here. */
+  chats?: ChatTurns
   engine: Pick<DurableEngine, 'signal'>
   clock: Clock
 }

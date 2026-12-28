@@ -22,6 +22,11 @@ export type Who =
   | { kind: 'roles'; roles: readonly Role[]; people?: true }
   /** Any role in the area, also one that only a package names, such as `finance-lead`. The route itself looks who of them may do what. `people`: an access key may not. */
   | { kind: 'any_role'; people?: true }
+  /**
+   * Whoever is signed in, also without a role in the area any more, and only for what is theirs, such as a conversation: the route itself answers
+   * 404 for everything else, as if it were not there. Never an access key.
+   */
+  | { kind: 'own' }
   /** Only the access key of an action worker, which can do nothing else (ADK-4). It says itself for which area it is. */
   | { kind: 'worker' }
   /** Only the access key of an agent that was built with another kit, which can do nothing else (ADK-7). It says itself for which area it is. */
@@ -84,6 +89,8 @@ export interface Route {
   pieces?: { type: string; max: number }
   /** What it answers as JSON; what the schema does not name is never sent. Null: nothing (204). `own`: the route makes the whole answer, which the text describes. */
   answer: z.ZodType | OwnAnswer | null
+  /** What stands in the description of the API as an example: a body and an answer with made-up values. */
+  example?: { body?: unknown; answer?: unknown }
   /** Errors of its own, beside those that its parts bring. */
   errors?: readonly HttpErrorCode[]
   /**
@@ -140,8 +147,8 @@ export function routeProblems(routes: readonly Route[]): string[] {
     else if (who.kind === 'roles') {
       if (!inArea) say('has roles, but no area in its path')
       if (who.roles.length === 0 || who.roles.some((role) => !ROLES.includes(role))) say('names no role, or one that does not exist')
-    } else if (who.kind === 'any_role') {
-      if (!inArea) say('is for the roles of an area, but has no area in its path')
+    } else if (who.kind === 'any_role' || who.kind === 'own') {
+      if (!inArea) say(`is for ${who.kind === 'own' ? 'what somebody has in an area' : 'the roles of an area'}, but has no area in its path`)
     } else if (inArea) say('has an area in its path, but does not name the roles')
     else if (who.kind === 'anyone' && who.why.trim() === '') say('is open to anyone without a reason')
   }

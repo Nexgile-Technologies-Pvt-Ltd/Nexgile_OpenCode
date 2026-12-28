@@ -5,6 +5,7 @@
 import { closest } from '../expr/problem.ts'
 import { placesOf } from '../files/text.ts'
 import { canEverAllow, policyHeads, type CedarEngine, type NamedEntity, type PolicyHead } from '../policy/index.ts'
+import { chatAgents } from '../chats/index.ts'
 import { filePath, toolOf, type ProblemPath } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
@@ -71,6 +72,27 @@ export function checkRights(known: Known, cedar: CedarEngine | null, add: Add): 
       const { kind, id } = toolOf(ref)
       // An action of an agent that only reads is a mistake of its own.
       if (kind === 'read' || (kind === 'action' && agent.mode === 'act')) need({ type: 'Agent', id: agent.id }, kind, id, filePath('agents', agent.id), path)
+    }
+  }
+  // In a conversation an agent works for the person, and the policies are asked about both (docs/agents/policies.md)
+  for (const agent of chatAgents(pkg)) {
+    const roles = agent.chat.open_to.map((role) => role.slice('role:'.length))
+    const tools = [...new Set([...agent.tools, ...(agent.team?.tools ?? [])])].map(toolOf).filter(({ kind, id }) => (kind === 'read' ? known.is('reads', id) !== 'absent' : kind === 'action' && agent.mode === 'act' && known.is('actions', id) !== 'absent'))
+    const refused = tools.flatMap(({ id }) => {
+      const { isRefused, forbiddenBy } = canEverAllow(policies, { type: 'Person', id: null, roles }, id)
+      return isRefused ? [{ id, forbid: forbiddenBy === null ? null : policies[forbiddenBy]!.file }] : []
+    })
+    for (const forbid of new Set(refused.map((one) => one.forbid))) {
+      const ids = refused.filter((one) => one.forbid === forbid).map(({ id }) => id)
+      const [names, isOne] = [ids.map((id) => `Action::"${id}"`), ids.length === 1]
+      const [the, out] = [`the tool${isOne ? '' : 's'} ${listed(ids, 5)}`, `take ${isOne ? 'it' : 'them'} out of the tools in ${filePath('agents', agent.id)}`]
+      add({
+        code: 'CHAT_WITHOUT_RIGHT', file: filePath('agents', agent.id), path: ['chat', 'open_to'],
+        message: `People with ${roles.length === 1 ? 'the role' : 'one of the roles'} ${listed(roles, 5)} can talk with the agent "${agent.id}", and ${forbid === null ? 'no policy allows them' : `a policy in ${forbid} always forbids them`} ${the}. In a conversation the agent works for the person, so the Runtime refuses ${isOne ? 'it' : 'them'} there.`,
+        fix: forbid === null
+          ? `Write into ${filePath('policies', onlyFile !== undefined && others.length === 0 ? onlyFile : agent.id)}: permit (principal in Role::"${roles[0]}", action ${isOne ? `== ${names[0]}` : `in [${names.join(', ')}]`}, resource); or ${out}.`
+          : `Give the "forbid" in ${forbid} a condition, or ${out}.`,
+      })
     }
   }
   for (const workflow of Object.values(pkg.workflows)) {

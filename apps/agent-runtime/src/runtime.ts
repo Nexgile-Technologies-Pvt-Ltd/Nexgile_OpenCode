@@ -7,6 +7,7 @@ import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
+import type { Conversations } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Gateway } from '@nexgile/agent-runtime/gateway'
 import type { PostgresLedger } from '@nexgile/agent-runtime/ledger'
@@ -98,6 +99,8 @@ export interface Runtime {
   readonly workers: WorkerExchange
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
+  /** What people say to agents, and what these answer. */
+  readonly conversations: Conversations
   /** Where people talk with agents in the chat program that they use anyway. */
   readonly channels: ChannelDesk
   /** The connection with Nexgile Studio. Null: the settings name none. */

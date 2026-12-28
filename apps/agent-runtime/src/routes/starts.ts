@@ -37,7 +37,7 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
 export const refusedStart = ({ reason, message, fields }: StartRefused): HttpError => new HttpError(CODES[reason], message, { reason, ...(fields ? { fields } : {}), ...(reason === 'files_wait' ? { headers: { 'retry-after': '10' } } : {}) })
 
 /** The name that a caller gives to a request, so that it can send it again after an answer that did not arrive. */
-function idempotencyKey(request: Request): string | undefined {
+export function idempotencyKey(request: Request): string | undefined {
   const key = request.headers.get('idempotency-key')
   if (key === null) return undefined
   if (key === '' || key.length > 255) throw new HttpError('bad_request', 'An Idempotency-Key has between 1 and 255 characters.')

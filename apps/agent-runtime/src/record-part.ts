@@ -1,9 +1,10 @@
 /**
  * The record in the program: once an hour the ends of the runs go on a signed list, the lists are copied, and records whose time is over
- * are deleted. What a deleted record or case left in the object store and in the engine goes within a minute.
+ * are deleted, and conversations too. What a deleted record or case left in the object store and in the engine goes within a minute.
  */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
+import type { Conversations } from '@nexgile/agent-runtime/conversations'
 import { cleanUp, currentSigner, type ForgettingEngine, keepRecords, type RecordProblem } from '@nexgile/agent-runtime/record'
 import { addTrouble, listAreas, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
@@ -14,8 +15,8 @@ const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const TRY_AGAIN_MS = 5 * MINUTE_MS
 
-export function recordPart(base: { settings: Settings; store: Store; engine: ForgettingEngine; log: Log; clock: Clock }, copies: ObjectStore | null): Part {
-  const { settings, store, engine, log, clock } = base
+export function recordPart(base: { settings: Settings; store: Store; engine: ForgettingEngine; conversations: Pick<Conversations, 'deleteOld'>; log: Log; clock: Clock }, copies: ObjectStore | null): Part {
+  const { settings, store, engine, conversations, log, clock } = base
   const options = { store, clock, engine, keys: settings.encryptionKeys, signer: currentSigner(settings.encryptionKeys), ...(copies ? { copies } : {}) }
   const over = new AbortController()
   let working: Promise<void> = Promise.resolve()
@@ -32,6 +33,8 @@ export function recordPart(base: { settings: Settings; store: Store; engine: For
   }
 
   async function keep(areaId: string): Promise<void> {
+    const ended = await conversations.deleteOld(areaId)
+    if (ended > 0) log.info('conversations_deleted', { area: areaId, conversations: ended })
     const { lists, copied, deletedRuns, problems } = await keepRecords(options, areaId, over.signal)
     if (lists.length > 0 || deletedRuns > 0) log.info('record_kept', { area: areaId, lists: lists.length, copied, deletedRuns })
     // nobody has to do anything about these: they are checked and signed when the newer version runs again

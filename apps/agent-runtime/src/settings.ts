@@ -15,7 +15,7 @@ import { modelSettings, type ModelSettings } from '@nexgile/agent-runtime/models
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { azureAccess, azureSignIn, secretServicesSettings, type AzureAccess, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
-import { assertAreaId } from '@nexgile/agent-runtime/store'
+import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
@@ -30,6 +30,8 @@ import { filesSchema, type FilesSettings, fromProblems } from './files-settings.
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
 export const CONFIRM_WITHIN_DAYS = 14
+/** So long a conversation goes on with the version of an agent with which it began. Then the next message gets the one that is active. */
+export const CONVERSATION_DAYS = 30
 export const DEFAULT_SETTINGS = '/etc/nexgile-agents/runtime.yaml'
 
 /** Who has a role through the settings: groups of the sign-in service, and people by their address. */
@@ -62,6 +64,11 @@ export interface AreaSettings {
   doorRequestsPerMinute: number
   /** The roles that may say which documents agents may decide with. Empty: nobody may, and an agent that has to decide finds nothing. */
   pageOwners: string[]
+  /**
+   * `textsFor`: the roles that may read what people and agents say in their conversations, beside each person their own. Each look stands in the
+   * record of the area. `releaseDays`: for so long a conversation keeps the version of the agent with which it began.
+   */
+  conversations: { textsFor: Role[]; releaseDays: number }
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
   /** The new parts that are on here. */
@@ -457,6 +464,13 @@ function schemas({ folder, env }: SettingsSource) {
     pageOwners: AREA_VALUES.pageOwners.nullish().transform((v) => v ?? []),
     confirmWithinDays: AREA_VALUES.confirmWithinDays.nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
+    conversations: z
+      .strictObject({
+        textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),
+        releaseDays: z.int().min(1).max(365).default(CONVERSATION_DAYS),
+      })
+      .nullish()
+      .transform((v) => v ?? { textsFor: [], releaseDays: CONVERSATION_DAYS }),
     forTests: z.boolean().default(false),
     features: z
       .array(z.string().transform((name, ctx) => (isFeature(name) ? name : (ctx.addIssue({ code: 'custom', message: notAFeature(name), input: undefined }), z.NEVER))))
