@@ -99,26 +99,27 @@ export const WorkMark = memo(function WorkMark({ box, sign }: { box: SceneBox; s
   const Icon = sign.isAgent ? Sparkles : SquareKanban
   const corner = box.shape === 'person' ? 30 : 16
   return (
-    <a
-      className="map-sign"
-      href={sign.href}
-      aria-label={sign.label}
-      draggable={false}
-      transform={`translate(${box.x + (box.isRightToLeft ? corner : box.width - corner)} ${box.y})`}
-      onClick={(event) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
-        event.preventDefault()
-        if (event.detail >= 2) return
-        if (sign.sheet) openSheet(sign.sheet, { from: event.currentTarget })
-        else navigateShell(sign.href)
-      }}
-      data-map-sign={box.id}
-    >
-      <title>{sign.label}</title>
-      <circle className="map-sign-reach" r={SIGN.reach} />
-      <circle className="map-sign-ring" r={SIGN.radius} />
-      <Icon aria-hidden="true" x={-SIGN.icon / 2} y={-SIGN.icon / 2} width={SIGN.icon} height={SIGN.icon} />
-    </a>
+    <g transform={`translate(${box.x + (box.isRightToLeft ? corner : box.width - corner)} ${box.y})`}>
+      <a
+        className="map-sign"
+        href={sign.href}
+        aria-label={sign.label}
+        draggable={false}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+          event.preventDefault()
+          if (event.detail >= 2) return
+          if (sign.sheet) openSheet(sign.sheet, { from: event.currentTarget })
+          else navigateShell(sign.href)
+        }}
+        data-map-sign={box.id}
+      >
+        <title>{sign.label}</title>
+        <circle className="map-sign-reach" r={SIGN.reach} />
+        <circle className="map-sign-ring" r={SIGN.radius} />
+        <Icon aria-hidden="true" x={-SIGN.icon / 2} y={-SIGN.icon / 2} width={SIGN.icon} height={SIGN.icon} />
+      </a>
+    </g>
   )
 })
 

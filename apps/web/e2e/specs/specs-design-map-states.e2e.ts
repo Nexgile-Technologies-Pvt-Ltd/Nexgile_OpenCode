@@ -112,7 +112,7 @@ test.describe('what differs, and what is being built, on the map', () => {
       // the bug that came of it: nobody works on it yet
       await expect(sign(page, job!)).toHaveCount(0)
       const { items } = await editor.call('specs.workItems.list', { params: shop.at, query: {} })
-      const bug = items.find((i) => i.title.includes('clearing job'))!
+      const bug = items.find((i) => i.title?.includes('clearing job'))!
       const itself = { orgId: team.orgId, key: bug.key }
       await editor.call('specs.workItems.update', { params: itself, body: { version: (await editor.call('specs.workItems.get', { params: itself })).version, status: 'in_progress' } })
       await expect(sign(page, job!)).toBeVisible({ timeout: 5_000 })
