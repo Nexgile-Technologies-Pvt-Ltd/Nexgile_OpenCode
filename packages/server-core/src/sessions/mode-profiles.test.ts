@@ -97,6 +97,13 @@ describe('profile per mode (MSH-04)', () => {
     expect(changes).toEqual(['opus', 'fast', 'opus', 'fast'])
   })
 
+  it('a model that the app chose for one chat is not remembered for its mode (CWK-7)', async () => {
+    const { sm, managed } = setUp({ id: 's1', llmConnection: 'opus' })
+    await sm.updateSessionModel('s1', 'ws-msh04', 'm', 'fast', { remember: false })
+    expect(managed.llmConnection).toBe('fast')
+    expect(workspaceConfig().modeProfiles).toBeUndefined()
+  })
+
   it('the mode being left remembers the profile it ran on', async () => {
     const { sm } = setUp({ id: 's5', llmConnection: 'fast' })
     expect(await sm.setSessionMode('s5', 'debug')).toMatchObject({ kind: 'bind', connection: 'fast' })
@@ -146,6 +153,12 @@ describe('profile per mode (MSH-04)', () => {
   // Coding Agent G6 / #363: a sub-task's mode decides its profile (model:, else the mode's own) and effort
   describe('a delegated sub-task (model:, effort:)', () => {
     const tester = (extra: Partial<ModeConfig>): ModeConfig => ({ slug: 'tester', name: 'Tester', roleDefinition: 'r', groups: ['read'], ...extra }) as ModeConfig
+
+    it('a sub-task that has a model named for it keeps that, and takes the mode\'s effort (CWK-7)', async () => {
+      const { sm, managed } = setUp({ id: 's1', llmConnection: 'opus', model: 'm' })
+      await applyDelegatedModeSettings.call(sm, managed as never, tester({ model: 'FAST', effort: 'high' }), { keepsModel: true })
+      expect([managed.llmConnection, managed.model, managed.thinkingLevel]).toEqual(['opus', 'm', 'high'])
+    })
     const setWorkspace = (extra: Record<string, unknown>) => writeFileSync(workspaceConfigPath(), JSON.stringify({ id: 'ws-msh04', name: 'MSH-04', slug: 'msh04', createdAt: 1, updatedAt: 1, ...extra }))
     const child = (id: string) => setUp({ id, llmConnection: 'opus', thinkingLevel: 'medium', parentSessionId: 'p', modeSlug: 'tester' } as never)
 

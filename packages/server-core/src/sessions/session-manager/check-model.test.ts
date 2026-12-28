@@ -29,6 +29,7 @@ async function ask(slug: string, request: Partial<SessionModelRequest>, session:
   const asked: { model?: string; systemPrompt?: string; maxTokens?: number }[] = []
   const options: (LLMQueryOptions | undefined)[] = []
   const costs: number[] = []
+  const answered: (string | undefined)[] = []
   const managed = {
     id: 'builder', workspace: { id: 'ws', rootPath: tmpdir() }, llmConnection: slug, messages: [], ...session,
     agent: {
@@ -40,9 +41,9 @@ async function ask(slug: string, request: Partial<SessionModelRequest>, session:
     },
   }
   const manager = { sessions: new Map([['builder', managed]]) } as never
-  const text = await askSessionModel.call(manager, 'builder', { systemPrompt: 'Check', prompt: 'The diff', onCost: (usd) => costs.push(usd), ...request })
+  const text = await askSessionModel.call(manager, 'builder', { systemPrompt: 'Check', prompt: 'The diff', onCost: (usd, model) => { costs.push(usd); answered.push(model) }, ...request })
   expect(text).toBe('read')
-  return { query: asked[0]!, how: options[0], costs, asked }
+  return { query: asked[0]!, how: options[0], costs, asked, answered }
 }
 
 describe('the model of the second agent', () => {
@@ -65,6 +66,14 @@ describe('the model of the second agent', () => {
     expect(query).toMatchObject({ systemPrompt: 'Check', prompt: 'The diff', maxTokens: 9_000 })
     expect(how).toMatchObject({ timeoutMs: 5_000, signal: stop.signal })
     expect(asked).toHaveLength(1)
+  })
+
+  it('is the one that the run names, whatever the builder\'s is, and the answer says which it was (CWK-7)', async () => {
+    const { query, answered, costs } = await ask(WITH_PRICES, { model: { connection: WITH_PRICES, model: 'fake-mini' } }, { model: 'fake-large' })
+    expect([query.model, answered]).toEqual(['fake-mini', ['fake-mini']])
+    expect(costs[0]).toBeCloseTo(0.2 * 3 + 0.01 * 15, 6)
+    expect((await ask(WITH_BOTH, { model: 'other' }, { model: 'fake-large' })).answered).toEqual(['other-pro'])
+    await expect(ask(WITH_BOTH, { model: { connection: 'cwk3-gone', model: 'm' } })).rejects.toThrow('no longer exists')
   })
 
   it('says what it cost: what the provider said, or the prices of the connection where it has some', async () => {

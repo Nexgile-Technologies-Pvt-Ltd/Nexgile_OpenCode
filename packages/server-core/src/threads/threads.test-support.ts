@@ -2,12 +2,13 @@
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import type { DevServerHost, DevServerInfo } from '@nexgile/shared/dev-servers'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
-import type { SessionActivityEvent, SessionSubtask, TryOutChildInput, TryOutChildResult } from '../handlers/session-manager-interface'
+import type { SessionActivityEvent, SessionModelUsed, SessionSubtask, TryOutChildInput, TryOutChildResult } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import type { RunModel } from '@nexgile/shared/threads/run-models'
 import type { CommandRunner } from './github'
 
 /** What the app itself asks the model of a chat (CWK-3: the second agent). */
-export type Asked = { prompt: string; systemPrompt: string; model?: string; purpose?: string; signal?: AbortSignal }
+export type Asked = { prompt: string; systemPrompt: string; model?: string | RunModel; purpose?: string; signal?: AbortSignal }
 
 /** The chats: what is sent to them, and what the test lets them do. */
 export class Chats {
@@ -19,6 +20,10 @@ export class Chats {
   checker: (request: Asked) => string | Promise<string> = () => 'no model'
   readonly asked: Asked[] = []
   checkUsd = 0
+  /** CWK-7: which model of the chats used what, and the chats that were moved to another one. */
+  used: SessionModelUsed[] = []
+  readonly moved: Array<{ sessionId: string; model: string | null; connection?: string }> = []
+  refuseMove?: Error
   waiting = false
   refuse?: Error
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
@@ -52,17 +57,22 @@ export class Chats {
     getProjectUsage: async () => null,
     setSessionThinkingLevel: () => {},
     subtasksOf: (sessionId: string) => this.subtasks.get(sessionId) ?? [],
-    costWithSubtasks: () => this.spent,
-    askSessionModel: async (_sessionId: string, request: Asked & { onCost?: (usd: number) => void }) => {
+    costWithSubtasks: () => this.used.length ? this.used.reduce((sum, use) => sum + use.usd, 0) : this.spent,
+    modelsUsedBy: () => this.used,
+    updateSessionModel: async (sessionId: string, _ws: string, model: string | null, connection?: string) => {
+      if (this.refuseMove) throw this.refuseMove
+      this.moved.push({ sessionId, model, ...(connection ? { connection } : {}) })
+    },
+    askSessionModel: async (_sessionId: string, request: Asked & { onCost?: (usd: number, model?: string) => void }) => {
       this.asked.push(request)
-      request.onCost?.(this.checkUsd)
+      request.onCost?.(this.checkUsd, typeof request.model === 'object' ? request.model.model : undefined)
       return this.checker(request)
     },
     tryOutInChild: (_parentId: string, input: TryOutChildInput) => this.tester!(input),
   }
   say(sessionId: string, event: SessionActivityEvent) { this.activity.get(sessionId)?.(event) }
-  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText = 'Done.') {
-    for (const listener of [...this.complete]) listener({ sessionId, workspaceId: 'ws', reason, finalText })
+  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText = 'Done.', over: Partial<SessionCompletionEvent> = {}) {
+    for (const listener of [...this.complete]) listener({ sessionId, workspaceId: 'ws', reason, finalText, ...over })
     this.turns.get(sessionId)?.()
   }
 }

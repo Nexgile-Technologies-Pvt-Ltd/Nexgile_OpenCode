@@ -94,8 +94,13 @@ function compareVersions(a: number[], b: number[]): number {
   return 0
 }
 
+/** Newer models first, by the numbers in their names. */
+export function newerModelFirst(a: ModelDefinition | string, b: ModelDefinition | string): number {
+  return compareVersions(versionOf(b), versionOf(a))
+}
+
 /** Leading name of a model id without provider prefixes ("pi/anthropic/claude-opus-5-5" → "claude"). */
-function familyStem(model: ModelDefinition | string): string {
+export function modelFamily(model: ModelDefinition | string): string {
   const bare = toId(model).toLowerCase().replace(/^pi\//, '').split('/').pop() ?? ''
   const withoutRegion = bare.replace(/^(us|eu|global|apac)\./, '').replace(/^[a-z]+\./, '')
   return /^[a-z]+/.exec(withoutRegion)?.[0] ?? withoutRegion
@@ -146,9 +151,9 @@ export function resolveAutoModelTiers(connection: RoutableConnection, options: {
   // Balanced: the newest model of the strong model's family ranked between the two.
   const low = rank(fast) ?? 1
   const high = rank(strong) ?? 3
-  const stem = familyStem(strong)
+  const stem = modelFamily(strong)
   const balanced = ids
-    .filter(id => id !== strong && id !== fast && familyStem(id) === stem)
+    .filter(id => id !== strong && id !== fast && modelFamily(id) === stem)
     .filter(id => { const r = rank(id); return r !== undefined && r > low && r < high })
     .sort((a, b) => compareVersions(versionOf(b), versionOf(a)))[0] ?? null
 

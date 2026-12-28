@@ -31,6 +31,7 @@ function shown(r: Pick<RunRow, 'status' | 'finishedAt' | 'round'>, s: StepRow, v
     summary: s.summary,
     numbers: s.numbers,
     costUsd: view.seesCosts ? s.costUsd : null,
+    models: s.models.map((m) => ({ ...m, costUsd: view.seesCosts ? m.costUsd : null })),
   }
 }
 

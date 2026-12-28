@@ -319,6 +319,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.activity.verb.orgUpdated': 'team',
   'web.settings.ai.policiesReadOnly': 'team',
   'web.settings.ai.readOnly': 'team',
+  'web.settings.ai.words.readOnly': 'team',
+  'web.settings.ai.words.readOnlyOpen': 'team',
   'web.settings.connections.azureDevOps.addressHint': 'thirdParty',
   'web.settings.connections.azureDevOps.refused': 'thirdParty',
   'web.settings.connections.form.organisationKey': 'thirdParty',

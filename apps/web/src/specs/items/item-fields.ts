@@ -8,7 +8,7 @@ import { setInJira, taskOwned, type ItemChange } from './model'
 import type { StatusChoice } from './statuses'
 
 /** The fields at the right, in their order. */
-export const ITEM_FIELDS = ['assignee', 'priority', 'phase', 'waitsFor', 'blocks', 'startDate', 'dueDate', 'labels', 'type', 'parent', 'requirementIds'] as const
+export const ITEM_FIELDS = ['assignee', 'priority', 'phase', 'model', 'waitsFor', 'blocks', 'startDate', 'dueDate', 'labels', 'type', 'parent', 'requirementIds'] as const
 export type ItemField = (typeof ITEM_FIELDS)[number]
 
 type Shown = Pick<WorkItemDetail, 'assigneeId' | 'priority' | 'phaseId' | 'waitsFor' | 'blocks' | 'startDate' | 'dueDate' | 'labels' | 'type' | 'parentKey' | 'requirementIds' | 'specId'>
@@ -18,6 +18,8 @@ const HAS_VALUE: Record<ItemField, (item: Shown) => boolean> = {
   assignee: (item) => item.assigneeId !== null,
   priority: (item) => item.priority !== 'none',
   phase: (item) => item.phaseId !== null,
+  // The one that says its usual value too, where there is something to choose (`shownFields`)
+  model: () => false,
   waitsFor: (item) => item.waitsFor.length > 0,
   blocks: (item) => item.blocks.length > 0,
   startDate: (item) => item.startDate !== null,
@@ -28,7 +30,9 @@ const HAS_VALUE: Record<ItemField, (item: Shown) => boolean> = {
   requirementIds: (item) => item.requirementIds.length > 0 || item.specId !== null,
 }
 
-export const shownFields = (item: Shown): ItemField[] => ITEM_FIELDS.filter((field) => HAS_VALUE[field](item))
+/** `mayChooseModel`: the words for a model mean different ones here (CWK-7), so the item says which one works on it. */
+export const shownFields = (item: Shown, { mayChooseModel = false }: { mayChooseModel?: boolean } = {}): ItemField[] =>
+  ITEM_FIELDS.filter((field) => (field === 'model' ? mayChooseModel : HAS_VALUE[field](item)))
 
 /** What an item can have more than one of: it stays in the list of what can be added. */
 const MANY: ReadonlySet<ItemField> = new Set(['waitsFor'])
@@ -37,7 +41,7 @@ const MANY: ReadonlySet<ItemField> = new Set(['waitsFor'])
 export function fieldsToAdd(item: Shown & Pick<WorkItemDetail, 'taskRef' | 'detachedAt' | 'status' | 'ticket'>): ItemField[] {
   const isOwned = taskOwned(item)
   return ITEM_FIELDS.filter((field) => {
-    if (field === 'blocks') return false
+    if (field === 'blocks' || field === 'model') return false
     if (isOwned && (field === 'parent' || field === 'requirementIds')) return false
     if (field === 'requirementIds') return item.requirementIds.length === 0
     return !setInJira(item, field) && (MANY.has(field) || !HAS_VALUE[field](item))
@@ -85,11 +89,11 @@ interface Known {
 /** The item with a change that is not answered yet: the person sees at once what they chose. When it is refused, the old value is back. */
 export function withChange(item: WorkItemDetail, change: ItemChange | null, { people, statuses }: Known): WorkItemDetail {
   if (!change) return item
-  const { status, statusId, assigneeId, labels, parent, description, title, priority, type, phaseId, startDate, dueDate, requirementIds, blockedReason } = change
+  const { status, statusId, assigneeId, labels, parent, description, title, priority, type, phaseId, startDate, dueDate, requirementIds, blockedReason, model } = change
   const own = statusId ? statuses?.items.find((one) => one.id === statusId) : undefined
   return {
     ...item,
-    ...defined({ title, priority, type, phaseId, startDate, dueDate, requirementIds, blockedReason, parentKey: parent }),
+    ...defined({ title, priority, type, phaseId, startDate, dueDate, requirementIds, blockedReason, model, parentKey: parent }),
     ...(own ? { status: own.category, statusId: own.id, statusName: own.name } : status ? { status, statusId: null, statusName: null } : {}),
     ...(assigneeId !== undefined ? { assigneeId, assigneeName: people.find((one) => one.userId === assigneeId)?.displayName ?? null, assigneeFormer: false } : {}),
     ...(labels ? { labels: labels.map((name) => item.labels.find((label) => label.name === name) ?? { id: name, name, colour: '#808080' }) } : {}),

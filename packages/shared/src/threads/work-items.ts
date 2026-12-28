@@ -27,6 +27,7 @@
  */
 
 import { redactSecretsInText } from '../utils/redaction.ts'
+import type { RunModels } from './run-models.ts'
 import { threadState, type ThreadState } from './state.ts'
 import { THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, THREADS_TITLE_MAX, type ThreadPr, type ThreadRecord, type ThreadStopReason } from './types.ts'
 
@@ -520,6 +521,8 @@ export interface StartWorkItemThreadRequest {
   steps?: boolean
   /** CWK-3, with `steps`: a second agent, which is not told how it was built, checks the change (`run-check.ts`). */
   check?: boolean
+  /** CWK-7: which model each of its agents works with. `{}`: the ones it always took, and the platform hears which. Absent: it does not ask. */
+  models?: RunModels
   /** CWK-2: what a person asked to be changed after the run ended. The run's thread gets the words and goes on; nothing is started anew. */
   change?: WorkItemThreadAsk
 }

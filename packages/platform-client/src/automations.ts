@@ -17,6 +17,7 @@
  */
 import { z } from 'zod'
 import { isGitBranchName } from './git-branch.ts'
+import { ModelWordChoice } from './schemas/model-words.ts'
 import { WORK_ITEM_TYPES } from './schemas/specs-work-items.ts'
 
 export const AUTOMATION_TRIGGER_TYPES = [
@@ -518,6 +519,9 @@ export const PendingCallNote = z
   .refine((s) => codePoints(s) <= AUTOMATION_LIMITS.pendingCallNoteChars, { message: `must be at most ${AUTOMATION_LIMITS.pendingCallNoteChars} characters` })
   .regex(NoControl, 'holds control characters')
 
+/** CWK-7: how hard the work of an automation is; left out: Recommended (of a skill that it names, or of the item that it builds, what that one says). */
+const AutomationModel = ModelWordChoice.optional()
+
 export const AutomationAction = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('agent_job'),
@@ -532,6 +536,7 @@ export const AutomationAction = z.discriminatedUnion('type', [
       .refine((s) => codePoints(s) <= AUTOMATION_LIMITS.promptChars, { message: `must be at most ${AUTOMATION_LIMITS.promptChars} characters` })
       .regex(NoControl, 'holds control characters')
       .optional(),
+    model: AutomationModel,
   }),
   z.strictObject({
     type: z.literal('cloud_task'),
@@ -543,6 +548,7 @@ export const AutomationAction = z.discriminatedUnion('type', [
       .regex(NoControl, 'holds control characters'),
     /** Run on the work item that fired the trigger (work item triggers only). */
     useTriggerWorkItem: z.boolean().default(false),
+    model: AutomationModel,
   }),
   z.strictObject({
     /**
@@ -569,6 +575,7 @@ export const AutomationAction = z.discriminatedUnion('type', [
      * is named as missing. Left out or null: none.
      */
     knowledgeFileId: Uuid.nullable().optional(),
+    model: AutomationModel,
   }),
   z.strictObject({
     type: z.literal('webhook'),

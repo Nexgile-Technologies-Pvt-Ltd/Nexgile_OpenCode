@@ -7,7 +7,8 @@
  *   budgets and the items this one waits for that are not done.
  * - Fields: repository, workspace (only those holding the repository; none: **Create a workspace** opens WEB-04's page
  *   with the repository chosen and comes back here), base branch (empty: the repository's default), budget (USD, above
- *   0 and at most the maximum), mode (Code, or Read only = `chat`) and "Open a pull request when done".
+ *   0 and at most the maximum), model (CWK-7: Recommended, Strong or Quick, first what the item says; only where they mean
+ *   different models), mode (Code, or Read only = `chat`) and "Open a pull request when done".
  * - Open items it waits for are listed as a warning, and the button reads **Start anyway** (`force`).
  * - One `Idempotency-Key` per submission (`Submitter`): a retry after a lost answer creates one run.
  * - A refusal is said in words (`createProblem`) with what comes next: **View run** for `run_active`, **Take over and
@@ -16,13 +17,16 @@
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody, WorkItemAssumption, WorkItemOddity } from '@nexgile/platform-client'
+import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody, ModelWord, ProjectModelWords, WorkItemAssumption, WorkItemOddity } from '@nexgile/platform-client'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { mayChooseModel } from '../model-words/model-words'
+import { ModelWordSelect } from '../model-words/ModelWordSelect'
+import { useModelWords } from '../model-words/use-model-words'
 import { projectSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
@@ -38,6 +42,8 @@ export interface RunFields {
   budget: string
   mode: CloudRunMode
   openPullRequest: boolean
+  /** CWK-7: absent: nobody chose one here, so what the item says holds. */
+  model?: ModelWord | null
 }
 
 /** The fields as the dialog opens them. */
@@ -57,6 +63,7 @@ export function createBody(fields: RunFields, budgetUsd: number, flags: { takeOv
     mode: fields.mode,
     // A run that only reads has nothing to open one for
     openPullRequest: fields.mode !== 'chat' && fields.openPullRequest,
+    ...(fields.model ? { model: fields.model } : {}),
     ...(flags.takeOver ? { takeOver: true } : {}),
     ...(flags.force ? { force: true } : {}),
   }
@@ -73,6 +80,9 @@ export interface RunInCloudFormProps {
   /** The budget as typed is not a number in range (shown under the field). */
   budgetProblem: SpecsProblem | null
   busy: boolean
+  /** CWK-7: what the item says, and what stands behind the words; without them no choice is shown. */
+  itemModel?: ModelWord
+  modelWords?: ProjectModelWords | null
   /** REG-4: what the item's requirements rest on that nobody confirmed. */
   assumptions?: readonly WorkItemAssumption[]
   /** IMP-7: what looks wrong in the item's code; the run is told of it. */
@@ -81,7 +91,7 @@ export interface RunInCloudFormProps {
 }
 
 /** The dialog's fields (unit tests render them with `react-dom/server`). */
-export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, budgetProblem, busy, assumptions = [], oddities = [], onChange }: RunInCloudFormProps) {
+export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, budgetProblem, busy, itemModel = 'recommended', modelWords = null, assumptions = [], oddities = [], onChange }: RunInCloudFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const repository = options.repositories.find(r => r.id === values.repositoryId) ?? null
@@ -159,6 +169,12 @@ export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, 
         data-run-field="budget"
       />
 
+      {mayChooseModel(modelWords) && (
+        <div className="flex flex-col gap-1.5" data-run-field="model">
+          <ModelWordSelect id={`${id}-model`} value={values.model ?? itemModel} words={modelWords} selectClass={field} onChange={model => onChange({ model })} />
+        </div>
+      )}
+
       <fieldset className="flex flex-col gap-1 text-label-sm">
         <legend className="mb-1 font-medium">{t('specs.cloudRun.dialog.mode')}</legend>
         <label className="flex items-start gap-2">
@@ -225,8 +241,11 @@ export interface RunInCloudDialogProps {
   client: SpecsClient
   orgId: string
   orgSlug: string
+  projectId: string
   projectKey: string
   itemKey: string
+  /** CWK-7: the word that the item names its model by; absent: Recommended. */
+  model?: ModelWord
   /** What the run does with the item (`runWords`). */
   about: Words
   /** What stands before it: why this item, when the person asked for the next one (CWK-8). */
@@ -245,7 +264,7 @@ export interface RunInCloudDialogProps {
 
 type Load = { kind: 'loading' } | { kind: 'ready'; options: CloudRunOptions } | { kind: 'failed'; problem: SpecsProblem }
 
-export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, about, lead, preferWorkspaceId = null, assumptions, oddities, onClose, onStarted, onView }: RunInCloudDialogProps) {
+export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey, itemKey, model, about, lead, preferWorkspaceId = null, assumptions, oddities, onClose, onStarted, onView }: RunInCloudDialogProps) {
   const { t } = useTranslation()
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -257,6 +276,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, 
   const flags = useRef<{ takeOver?: boolean; force?: boolean }>({})
   const open = useRef(true)
   const params = useMemo(() => ({ orgId, key: itemKey }), [orgId, itemKey])
+  const modelWords = useModelWords(client, orgId, projectId)
   const [submitter] = useState(() => new Submitter<CreateCloudRunBody, { run: CloudRun }>((body, idempotencyKey) => client.call('specs.cloudRuns.create', { params, body }, { idempotencyKey })))
 
   useEffect(() => {
@@ -367,6 +387,8 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, 
           values={values}
           budgetProblem={budgetProblem}
           busy={busy}
+          itemModel={model}
+          modelWords={modelWords}
           assumptions={assumptions}
           oddities={oddities}
           onChange={(next) => {

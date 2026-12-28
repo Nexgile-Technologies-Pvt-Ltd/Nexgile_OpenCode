@@ -552,7 +552,7 @@ describe.skipIf(!DEEPSEEK_KEY)('agent_job with DeepSeek (C8)', () => {
     const jobId = (await runRow(queued.id)).agentJobId as string
     const job = (await w.t.db.withOrg(A, (tx) => readJob(tx, jobId)))!
     const kind = agentJobKind('refine')!
-    const plan = await w.t.db.withOrg(A, (tx) => kind.buildRequest(tx, job, { repositoryAvailable: false }))
+    const plan = await w.t.db.withOrg(A, (tx) => kind.buildRequest(tx, job, { repositoryAvailable: false, modelWords: true }))
     expect(plan.prompt).toContain('# Specs agent job')
 
     const started = Date.now()

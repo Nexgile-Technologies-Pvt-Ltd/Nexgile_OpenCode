@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cloud, GitPullRequest, Laptop, SquareTerminal, UserRound, type LucideIcon } from 'lucide-react'
-import { createIdempotencyKey, trackerName, WORK_ITEM_QUERY_LIMITS, type CreateStoryRunsBody, type SpecProjectDetail, type SpecWorkPlan, type StoryRunOptions, type WorkPlanItem, type WorkPlanStory } from '@nexgile/platform-client'
+import { createIdempotencyKey, trackerName, WORK_ITEM_QUERY_LIMITS, type CreateStoryRunsBody, type ProjectModelWords, type SpecProjectDetail, type SpecWorkPlan, type StoryRunOptions, type WorkPlanItem, type WorkPlanStory } from '@nexgile/platform-client'
 import { withReturnTo, workspacePath } from '../../cloud/agents/agents-model'
 import { createProblem as workspaceProblem, defaultNameFor, presetTimeZone } from '../../cloud/agents/new-workspace'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
@@ -25,6 +25,9 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PersonInput } from '../components/PersonPicker'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { mayChooseModel } from '../model-words/model-words'
+import { ModelWordSelect } from '../model-words/ModelWordSelect'
+import { useModelWords } from '../model-words/use-model-words'
 import { createProblem, workspacesFor } from '../items/cloud-run-model'
 import { workItemProblem } from '../items/errors'
 import { personLabel, type Pickable } from '../org-people'
@@ -122,13 +125,15 @@ export function NobodyBuilds({ place, tasks }: { place: Pick<BuildPlace, 'orgSlu
   )
 }
 
-export function CloudFields({ place, load, choice, stories, alone = [], busy, onChange, onRetry }: {
+export function CloudFields({ place, load, choice, stories, alone = [], modelWords = null, busy, onChange, onRetry }: {
   place: Pick<BuildPlace, 'orgSlug' | 'projectKey'>
   load: OptionsLoad
   choice: CloudChoice | null
   stories: readonly WorkPlanStory[]
   /** What the stories wait for and nobody builds. */
   alone?: readonly Pick<WorkPlanItem, 'key'>[]
+  /** CWK-7: what stands behind Recommended, Strong and Quick; null: no choice. */
+  modelWords?: ProjectModelWords | null
   busy: boolean
   onChange(next: Partial<CloudChoice>): void
   onRetry(): void
@@ -200,6 +205,20 @@ export function CloudFields({ place, load, choice, stories, alone = [], busy, on
             onChange={event => onChange({ baseBranch: event.target.value })}
             data-build-field="baseBranch"
           />
+          {mayChooseModel(modelWords) && (
+            <div className="build-field" data-build-field="model">
+              <ModelWordSelect
+                id={`${id}-model`}
+                value={choice.model ?? null}
+                words={modelWords}
+                unset={{ label: t('specs.plan.build.modelOfTasks'), hint: t('specs.plan.build.modelOfTasksHint') }}
+                disabled={busy}
+                labelClass=""
+                selectClass=""
+                onChange={model => onChange({ model })}
+              />
+            </div>
+          )}
         </div>
       </details>
     </>
@@ -277,6 +296,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
   const { t } = useTranslation()
   const { client, orgId, orgSlug, projectKey, project, me } = place
   const [builder, setBuilder] = useState<Builder>('cloud')
+  const modelWords = useModelWords(client, orgId, project.id)
   const [load, setLoad] = useState<OptionsLoad>({ status: 'loading' })
   const [choice, setChoice] = useState<CloudChoice | null>(null)
   const [colleagues, setColleagues] = useState<Colleagues>({ status: 'loading', people: [] })
@@ -455,7 +475,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     <section className="plan-card plan-side build" aria-labelledby={BUILD_CARD_TITLE} data-build={builder}>
       <h2 id={BUILD_CARD_TITLE} tabIndex={-1}>{count === 0 ? t('specs.plan.build.choose') : t('specs.plan.build.who', { count })}</h2>
       <BuilderChoice value={builder} onChange={change(setBuilder)} disabled={busy} labelledBy={BUILD_CARD_TITLE} />
-      {builder === 'cloud' && <CloudFields place={place} load={load} choice={choice} stories={chosen} alone={nobodyBuilds(plan, waitsOutside(chosen))} busy={busy} onChange={next => change(setChoice)(choice && { ...choice, ...next })} onRetry={() => void readOptions()} />}
+      {builder === 'cloud' && <CloudFields place={place} load={load} choice={choice} stories={chosen} alone={nobodyBuilds(plan, waitsOutside(chosen))} modelWords={modelWords} busy={busy} onChange={next => change(setChoice)(choice && { ...choice, ...next })} onRetry={() => void readOptions()} />}
       {builder === 'computer' && <p>{t('specs.plan.build.computerAbout')}</p>}
       {builder === 'agent' && <AgentFields orgSlug={orgSlug} field={request} request={items.length > 0 ? t('specs.plan.build.requestText', { count: items.length, keys: formatList(items.map(item => item.key)) }) : t('specs.plan.build.requestList')} />}
       {builder === 'colleague' && <ColleagueFields colleagues={colleagues} suggested={suggested} value={person} busy={busy} onChange={change(setPerson)} />}

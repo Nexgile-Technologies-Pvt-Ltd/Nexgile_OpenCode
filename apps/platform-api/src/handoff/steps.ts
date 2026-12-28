@@ -11,6 +11,7 @@
  *   stops, tests that all passed, two readers that answered, "Done when" lines that hold in the running application (and none that the
  *   last try found not to), and a pull request that this run has. A pull request the runner found a moment before its change arrives makes the step wait
  *   for it (`awaits_pull_request`), and `pullRequestCame` finishes the step.
+ * - Which model did a step, with what it cost, is told with it (CWK-7) by a workspace that was asked for it (`models` of its request).
  * - The plan is a comment on the item, once (`posted_at`).
  * - What the checks of the second agent left for the person comes when the thread has reported (`left_over`): the run's page lists it, and its
  *   pull request says it (`pull-request-text.ts`).
@@ -29,7 +30,7 @@ import { textArray } from '../specs/work-items/rules.ts'
 import { addComment } from '../specs/work-items/service.ts'
 import type { HandoffEnv } from './service.ts'
 import { secondsUntil } from './steps-shown.ts'
-import { isFinal, isUuid, readRun, runActor, stepsOfRound, tryOfRound, type RunRow, type StepRow } from './store.ts'
+import { isFinal, isUuid, readRun, runActor, stepsOfRound, tryOfRound, type RunRow, type StepModel, type StepRow } from './store.ts'
 
 export type RunStepsInput = z.infer<typeof WorkItemThreadStepsData>
 export type RunStepsResult = 'applied' | 'unknown_run' | 'wrong_workspace' | 'duplicate' | 'no_steps'
@@ -88,6 +89,10 @@ export function believed(step: CloudRunStepName, told: Told, numbers: CloudRunSt
       return told
   }
 }
+
+/** Which model did the step, as it is kept; null: the workspace does not say (it is an older one). */
+const modelsTold = (models: RunStepsInput['steps'][number]['models']): StepModel[] | null =>
+  models?.map(({ role, kind, model, costUsd, insteadOf }) => ({ role, kind: kind ?? null, model, costUsd: usd4(costUsd), insteadOf: insteadOf ?? null })) ?? null
 
 const usd4 = (n: number): number => Math.round(Math.max(0, n) * 10_000) / 10_000
 const when = (at: string | undefined): Date | null => {
@@ -157,7 +162,7 @@ export async function applyRunSteps(env: HandoffEnv, tx: OrgTx, workspaceId: str
     const works = is.state === 'running'
     await tx.named('handoff.steps.apply')`
       update work_item_run_steps set
-        state = ${is.state}, reason = ${is.reason}, numbers = ${numbers}::jsonb, cost_usd = ${usd4(told.costUsd)}, summary = coalesce(${stepText(told.summary)}, summary),
+        state = ${is.state}, reason = ${is.reason}, numbers = ${numbers}::jsonb, cost_usd = ${usd4(told.costUsd)}, models = coalesce(${modelsTold(told.models)}::jsonb, models), summary = coalesce(${stepText(told.summary)}, summary),
         started_at = ${closed ? when(row.startedAt ?? undefined) : is.state === 'waits' ? null : (when(told.startedAt) ?? when(row.startedAt ?? undefined))},
         ended_at = ${closed ? when(row.endedAt ?? undefined) : works || is.state === 'waits' ? null : (when(told.endedAt) ?? at)},
         active_since = ${works ? when(told.activeSince) : null},

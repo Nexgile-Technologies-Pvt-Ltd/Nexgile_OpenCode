@@ -63,7 +63,7 @@ export function wordChangeKind(step: WordStep, envOf: () => WordChangesEnv): Age
       return { specId: null, documentId: null, target: null, baseVersions: [], result: { kind, changeId, counts: { texts } } satisfies WordsReport }
     },
 
-    async buildRequest(tx, job) {
+    async buildRequest(tx, job, { modelWords }) {
       const env = envOf()
       const { orgId, projectId, requestedBy } = job
       if (!requestedBy) throw new AgentJobTargetGone('requester_deleted')
@@ -86,7 +86,7 @@ export function wordChangeKind(step: WordStep, envOf: () => WordChangesEnv): Age
         const prompt = step === 'read' ? buildReadSentencesPrompt({ pairs: change.words, rules }) : buildRewordRulesPrompt({ pairs: change.words, writing: change.writing, rules, language: name })
         await setAsked(tx, mine.id, tokensOf(step, size(rows), prompt.length))
         // a sentence is little work, and there are many
-        const model = step === 'read' ? await quickModelOf(tx, projectId) : null
+        const model = step === 'read' ? await quickModelOf(tx, projectId, modelWords) : null
         return { prompt, context, noFiles: true, ...(model ? { model } : {}) }
       }
       const known = new Map((await rulesWithCode(tx, projectId, [...new Set(rows.flatMap((t) => t.documentId ?? []))])).map((r) => [r.id, r]))

@@ -465,6 +465,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
           orgSlug={org.slug}
           projectKey={project.key}
           itemKey={item.key}
+          projectId={project.id}
+          model={item.model}
           about={runWords(item)}
           assumptions={item.assumptions}
           oddities={item.oddities}
@@ -520,6 +522,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
             spec={itemSpec && { title: itemSpec.title ?? itemSpec.slug, href: specPath(org.slug, project.key, itemSpec.slug, 'requirements') }}
             part={part}
             contextTick={contextTick}
+            modelWords={part ? null : lookups.modelWords}
             run={runs}
             toStart={toStart}
             onPropose={agentChatOn && canEdit ? () => startAgentChat({ question: t('specs.workItems.fields.proposeQuestion', { key: item.key, title: item.title }) }) : null}

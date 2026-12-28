@@ -1,5 +1,5 @@
 /**
- * WEB-17's routes (schemas: `@nexgile/platform-client` schemas/ai-settings.ts and internal/ai-settings.ts; the work:
+ * WEB-17's routes (schemas: `@nexgile/platform-client` schemas/ai-settings.ts, schemas/model-words.ts and internal/ai-settings.ts; the work:
  * service.ts).
  *
  * GET    /api/v1/orgs/:orgId/ai-connections                    ai.connections.list       org.read           120 a minute per person
@@ -11,6 +11,8 @@
  * PUT    /api/v1/orgs/:orgId/ai-policy                         ai.policy.put             org.update          30 a minute per person
  * GET    /api/v1/orgs/:orgId/ai-hosted-model                   ai.hostedModel.get        org.read           120 a minute per person
  * PUT    /api/v1/orgs/:orgId/ai-hosted-model                   ai.hostedModel.put        billing.manage      30 a minute per person
+ * GET    /api/v1/orgs/:orgId/ai-model-words                    ai.modelWords.get         org.read           120 a minute per person
+ * PUT    /api/v1/orgs/:orgId/ai-model-words                    ai.modelWords.put         org.update          30 a minute per person
  * GET    /internal/v1/runner/ai-settings                       runner.aiSettings         runner session     120 an hour per runner instance
  *
  * Members see every connection without key data (`keyLast4: null`); owners and admins (`secret.org.manage`) see the
@@ -41,7 +43,7 @@ type Routes = typeof ROUTES
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 const RUNNER_FETCHES: RateLimitRule = { key: 'runner', limit: 120, windowSeconds: 3600 }
-const OWN_AUDIT = 'the AI settings service writes its own audit rows (ai_connection.*, ai_policy.updated, ai_hosted_model.updated) in the transaction of the change'
+const OWN_AUDIT = 'the AI settings service writes its own audit rows (ai_connection.*, ai_policy.updated, ai_hosted_model.updated, ai_model_words.updated) in the transaction of the change'
 
 function actorOf(ctx: RequestContext): AiSettingsActor {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
@@ -70,6 +72,8 @@ export function aiSettingsHandlers(
   'ai.policy.put': HandlerDef<Routes['ai.policy.put']>
   'ai.hostedModel.get': HandlerDef<Routes['ai.hostedModel.get']>
   'ai.hostedModel.put': HandlerDef<Routes['ai.hostedModel.put']>
+  'ai.modelWords.get': HandlerDef<Routes['ai.modelWords.get']>
+  'ai.modelWords.put': HandlerDef<Routes['ai.modelWords.put']>
   'runner.aiSettings': HandlerDef<Routes['runner.aiSettings']>
 } {
   const service = options.service ?? new AiSettingsService({ keys: deps.keys, audit: deps.auditSink, now: deps.now, env: deps.config.env, hostedModel: hostedModelGate(deps) })
@@ -178,6 +182,26 @@ export function aiSettingsHandlers(
       async handle(ctx, { body }) {
         noStore(ctx)
         return { hostedModel: await service.putHostedModel(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
+      },
+    },
+    // CWK-7: which model stands behind Recommended, Strong and Quick (model-words.ts). Every member reads it, admins choose
+    'ai.modelWords.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        noStore(ctx)
+        const scope = orgScope(ctx)
+        return service.getModelWords(scope.tx, roleAllows(scope.role, 'org.update'))
+      },
+    },
+    'ai.modelWords.put': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        noStore(ctx)
+        return service.putModelWords(orgScope(ctx).tx, actorOf(ctx), body)
       },
     },
     'runner.aiSettings': {

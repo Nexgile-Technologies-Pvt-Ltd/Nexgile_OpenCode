@@ -33,6 +33,7 @@ import { CloudRunFilm, CloudRunPlace } from './cloud-run-film.ts'
 import { CloudRunTry } from './cloud-run-try.ts'
 import { Id, Timestamp } from './common.ts'
 import { LabelOfRun, LabelStart } from './label-starts.ts'
+import { ModelNameSaid, ModelWordChoice, RUN_MODEL_ROLES } from './model-words.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 import { WORKSPACE_STATES } from './workspaces.ts'
 
@@ -140,6 +141,8 @@ export const CreateCloudRunBody = z.strictObject({
   mode: z.enum(CLOUD_RUN_MODES).optional(),
   /** A new runner project's "Threads open pull requests on GitHub" (default on). */
   openPullRequest: z.boolean().optional(),
+  /** CWK-7: how hard it is (default: what the item says). */
+  model: ModelWordChoice.optional(),
   /** Reassign an item assigned to someone else to the requester (they are told). */
   takeOver: z.boolean().optional(),
   /** Start although items the item waits for are not done (the task says so). */
@@ -185,6 +188,10 @@ export const CloudRun = z.strictObject({
   startedByLabel: LabelOfRun.nullable(),
   budgetUsd: z.number().min(0),
   mode: z.enum(CLOUD_RUN_MODES),
+  /** CWK-7: the word it works by. */
+  model: ModelWordChoice,
+  /** Models that stand behind a word and were no longer offered when its last round began, with the one that did their work. */
+  replacedModels: z.array(z.strictObject({ model: ModelNameSaid, insteadOf: ModelNameSaid })).max(RUN_MODEL_ROLES.length),
   status: z.enum(CLOUD_RUN_STATUSES),
   /** `off` once a person changed the item's status by hand during the run: the run no longer changes it. */
   statusSync: z.enum(['on', 'off']),
@@ -272,6 +279,8 @@ export const CreateStoryRunsBody = z.strictObject({
   baseBranch: BranchName.optional(),
   /** US dollars for each story (default `HND_CLOUD_RUN_DEFAULT_BUDGET_USD`). */
   budgetUsd: BudgetUsd.optional(),
+  /** CWK-7: how hard they are (default: what their tasks say). */
+  model: ModelWordChoice.optional(),
   /** Reassign tasks assigned to someone else to the requester (they are told). */
   takeOver: z.boolean().optional(),
 })

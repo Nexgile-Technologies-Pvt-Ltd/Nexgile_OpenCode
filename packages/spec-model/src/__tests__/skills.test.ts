@@ -25,6 +25,7 @@ import {
   skillTitleFromFileName,
   skillTitleOf,
   skillExportText,
+  setSkillFrontMatterModel,
   setSkillFrontMatterName,
   skillFrontMatterText,
   skillInstructionsOf,
@@ -245,6 +246,34 @@ describe('the Skill tab replaces front matter it cannot edit', () => {
     const fixed = readSkillFrontMatter(`---\n${raw}\n---\n\n# Errors\n`);
     expect(fixed).toMatchObject({ name: 'write-api-errors', description: fm.description, category: 'design', problem: null });
     expect(skillIssues(fixed)).toEqual([]);
+  });
+});
+
+describe('how hard the work of a skill is (CWK-7)', () => {
+  const read = (line: string) => readSkillFrontMatter(`---\nname: x\ndescription: Use it.\n${line}\n---\n\n# X\n`);
+
+  it('reads Strong and Quick; no line, another word and front matter that cannot be read say nothing', () => {
+    expect(read('model_word: strong').model).toBe('strong');
+    expect(read('model_word: "Quick"').model).toBe('quick');
+    for (const line of ['owner: web', 'model_word: recommended', 'model_word: claude-opus-4-8', 'model_word:', 'model_word: [strong]', 'model_word: strong\nowner: [unclosed']) {
+      expect(read(line).model).toBeUndefined();
+    }
+  });
+
+  it('leaves the key that names a model in other tools alone', () => {
+    expect(read('model: strong').model).toBeUndefined();
+    expect(setSkillFrontMatterModel('name: x\nmodel: some-model', 'strong')).toBe('name: x\nmodel: some-model\nmodel_word: strong');
+  });
+
+  it('writes the line, changes it, and takes it away; everything else stays as it is', () => {
+    const raw = '# owner: web\nname: x\ndescription: Use it.\nrules: [design.write]';
+    const strong = setSkillFrontMatterModel(raw, 'strong');
+    expect(strong).toBe(`${raw}\nmodel_word: strong`);
+    expect(setSkillFrontMatterModel(strong, 'quick')).toBe(`${raw}\nmodel_word: quick`);
+    expect(setSkillFrontMatterModel(strong, null)).toBe(raw);
+    expect(setSkillFrontMatterModel(raw, null)).toBe(raw);
+    expect(setSkillFrontMatterModel(null, 'quick')).toBe('model_word: quick');
+    expect(() => setSkillFrontMatterModel('name: [unclosed', 'quick')).toThrow(SkillFrontMatterInvalid);
   });
 });
 

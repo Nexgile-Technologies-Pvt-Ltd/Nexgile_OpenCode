@@ -397,6 +397,8 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
           orgSlug={org.slug}
           projectKey={project.key}
           itemKey={dialog.item.key}
+          projectId={project.id}
+          model={dialog.item.model}
           about={runWords(dialog.item)}
           assumptions={dialog.item.assumptions}
           oddities={dialog.item.oddities}

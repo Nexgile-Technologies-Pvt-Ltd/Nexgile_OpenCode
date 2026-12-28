@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { getDelegatedCompletionCallbacks, getTryOutCallbacks, isDelegatedTaskSession, isDelegatedTurnCapReached, isSessionKeptApart, noteDelegatedModelTurn, setThreadBranches, setThreadReportCallbacks } from '@nexgile/shared/agent'
 import { browserStorageIsSessions } from '../browser/own-storage.ts'
 import type { TryOutChildInput } from '../handlers/session-manager-interface.ts'
+import type { GivenRunModel } from '@nexgile/shared/threads/run-models'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
+import { setSubtaskModels } from './subtask-models.ts'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, pendingDelegationsOf, stopChainAbove, stopDelegationsOf, takeBackgroundInbox, tryOutInChild, waitForBackgroundSubtasks } from './session-manager/delegation.ts'
 import { cancelProcessing } from './session-manager/turn-lifecycle.ts'
 import { sendEvent } from './session-manager/event-stream.ts'
@@ -636,5 +638,138 @@ describe('the agent that tries a change out (CWK-4)', () => {
     expect(h.sent).toEqual([])
     expect(getTryOutCallbacks(id)).toBeUndefined()
     await expect(tryOutInChild.call(h.sm, 'nobody', given)).rejects.toThrow('Session not found.')
+  })
+})
+
+describe('the models that a cloud run names for its sub-tasks (CWK-7)', () => {
+  const MID = { connection: 'org-main', model: 'mid', kind: 'middle' as const, next: { connection: 'org-other', model: 'mid-2' } }
+  const OVERLOADED = { errorText: 'The AI service is temporarily unavailable.', errorCode: 'service_error' }
+  /** A parent whose Explore sub-tasks have a model of their own, and what the app did with the chats. */
+  function named(models: Record<string, GivenRunModel> = { explore: MID, 'try-out': MID }) {
+    const h = harness()
+    const moved: unknown[][] = []
+    const create = h.internals.createSession
+    h.internals.createSession = async (ws, options) => {
+      const made = await create(ws, options)
+      Object.assign(h.internals.sessions.get(made.id)!, { llmConnection: options.llmConnection, model: options.model })
+      return made
+    }
+    Object.assign(h.sm, { updateSessionModel: async (...args: unknown[]) => {
+      if (args[2] === 'mid-3') throw new Error('It runs on another engine.')
+      moved.push(args)
+      Object.assign(h.internals.sessions.get(args[0] as string)!, { model: args[2], llmConnection: args[3] })
+    } })
+    setSubtaskModels('parent', { of: mode => models[mode], switched: (mode, next) => { models[mode] = next } })
+    const fail = (id: string, over: object = OVERLOADED) => h.sm.emitSessionComplete({ sessionId: id, workspaceId: workspace.id, reason: 'error', ...over } as never)
+    return { ...h, moved, models, fail }
+  }
+  afterEach(() => { setSubtaskModels('parent', undefined) })
+  const explore = (h: ReturnType<typeof harness>, message = 'Read it') => delegateNewTask.call(h.sm, 'parent', { mode: 'explore', message })
+
+  it('one that reads starts with its own, and one that works with the chat\'s', async () => {
+    const h = named()
+    Object.assign(h.internals.sessions.get('parent')!, { llmConnection: 'org-main', model: 'big' })
+    void explore(h)
+    await until(() => h.sent.length === 1)
+    void delegateNewTask.call(h.sm, 'parent', { mode: 'code', message: 'Build it' })
+    await until(() => h.sent.length === 2)
+    void tryOutInChild.call(h.sm, 'parent', { name: 'Try', timeoutMs: 60_000, tools: { result: async () => ({ ok: true, message: '' }) }, opened: async () => 'Try it', closed: async () => {} })
+    await until(() => h.sent.length === 3)
+    expect(h.created.map(({ options }) => [options.modeSlug, options.llmConnection, options.model])).toEqual([['explore', 'org-main', 'mid'], ['code', 'org-main', 'big'], ['try-out', 'org-main', 'mid']])
+    stopDelegationsOf(h.sm, 'parent')
+  })
+
+  it('a model that does not answer gives way to the next one, once, and the run names that one from then on', async () => {
+    const h = named()
+    const answer = explore(h)
+    await until(() => h.sent.length === 1)
+    const id = h.created[0]!.id
+    h.fail(id)
+    await until(() => h.sent.length === 2)
+    expect(h.moved).toEqual([[id, workspace.id, 'mid-2', 'org-other', { remember: false }]])
+    expect(h.sent[1]).toMatchObject({ id, hidden: true })
+    expect(h.sent[1]!.message).toContain('Carry on where you stopped')
+    expect(h.models.explore).toEqual({ connection: 'org-other', model: 'mid-2', kind: 'middle', insteadOf: { model: 'mid', why: 'no_answer' } })
+    await getDelegatedCompletionCallbacks(id)!.complete('Read.')
+    h.complete(id)
+    expect((await answer).ok).toBe(true)
+    // the one that starts now begins with it, and has no third
+    const second = explore(h)
+    await until(() => h.sent.length === 3)
+    expect(h.created[1]!.options).toMatchObject({ llmConnection: 'org-other', model: 'mid-2' })
+    h.fail(h.created[1]!.id)
+    expect(await second).toMatchObject({ ok: true, text: expect.stringContaining('temporarily unavailable') })
+    expect(h.moved).toHaveLength(1)
+  })
+
+  it('moves once, also where the chat writes the name of its model in another way', async () => {
+    const h = named()
+    const move = h.sm.updateSessionModel
+    Object.assign(h.sm, { updateSessionModel: async (...args: Parameters<typeof move>) => { await move(...args); h.internals.sessions.get(args[0])!.model = `pi/${args[2]}` } })
+    const answer = explore(h)
+    await until(() => h.sent.length === 1)
+    h.fail(h.created[0]!.id)
+    await until(() => h.sent.length === 2)
+    h.fail(h.created[0]!.id)
+    expect(await answer).toMatchObject({ ok: true, text: expect.stringContaining('temporarily unavailable') })
+    expect(h.moved).toHaveLength(1)
+    expect(h.sent).toHaveLength(2)
+  })
+
+  it('two that began with the same model go on with the same next one', async () => {
+    const h = named()
+    const answers = delegateNewParallelTasks.call(h.sm, 'parent', { tasks: [{ mode: 'explore', message: 'One' }, { mode: 'explore', message: 'Two' }] } as never)
+    await until(() => h.sent.length === 2)
+    const [one, two] = h.created.map(child => child.id)
+    h.fail(one!)
+    await until(() => h.sent.length === 3)
+    h.fail(two!)
+    await until(() => h.sent.length === 4)
+    expect(h.moved.map(([id, , model]) => [id, model])).toEqual([[one, 'mid-2'], [two, 'mid-2']])
+    expect(h.models.explore!.insteadOf).toEqual({ model: 'mid', why: 'no_answer' })
+    for (const id of [one!, two!]) {
+      await getDelegatedCompletionCallbacks(id)!.complete('Read.')
+      h.complete(id)
+    }
+    expect((await answers).ok).toBe(true)
+  })
+
+  it('fails as before where no other model would help, where none is named, and where the chat cannot move', async () => {
+    const h = named({ explore: { ...MID, next: { connection: 'org-other', model: 'mid-3' } } })
+    for (const over of [{ errorText: 'Payment Required', errorCode: 'billing_error' }, { ...OVERLOADED, refused: true }, OVERLOADED]) {
+      const before = h.sent.length
+      const answer = explore(h)
+      await until(() => h.sent.length > before)
+      h.fail(h.created.at(-1)!.id, over)
+      expect(await answer).toMatchObject({ ok: true, text: expect.stringContaining(over.errorText) })
+    }
+    expect(h.moved).toEqual([])
+    expect(h.models.explore).toEqual({ connection: 'org-main', model: 'mid', kind: 'middle' })
+    setSubtaskModels('parent', undefined)
+    const answer = explore(h)
+    await until(() => h.sent.length === 4)
+    h.fail(h.created.at(-1)!.id)
+    expect(await answer).toMatchObject({ text: expect.stringContaining('temporarily unavailable') })
+  })
+
+  it('says of each chat which model it works with and what it used; a sub-task of a reader reads too', () => {
+    const h = harness()
+    const add = (id: string, parentSessionId: string | undefined, modeSlug: string, model: string, costUsd: number, outputTokens: number) => {
+      const session = createManagedSession({ id, parentSessionId, modeSlug, createdAt: 1_000 }, workspace as never)
+      Object.assign(session, { model, tokenUsage: { inputTokens: 0, outputTokens, totalTokens: 0, contextTokens: 0, costUsd } })
+      h.internals.sessions.set(id, session)
+    }
+    add('parent', undefined, 'code', 'big', 1, 10)
+    add('a', 'parent', 'explore', 'pi/mid', 0.2, 5)
+    add('b', 'a', 'code', 'mid', 0, 3)
+    add('idle', 'parent', 'explore', 'mid', 0, 0)
+    add('else', 'other', 'explore', 'mid', 5, 5)
+    const since = new Date(1_000).toISOString()
+    expect(h.sm.modelsUsedBy('parent')).toEqual([
+      { id: 'parent', model: 'big', usd: 1, tokens: 10, since },
+      { id: 'a', mode: 'explore', model: 'mid', usd: 0.2, tokens: 5, since },
+      { id: 'b', mode: 'explore', model: 'mid', usd: 0, tokens: 3, since },
+    ])
+    expect(h.sm.modelsUsedBy('nobody')).toEqual([])
   })
 })

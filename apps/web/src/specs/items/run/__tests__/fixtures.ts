@@ -21,6 +21,7 @@ export function step(name: CloudRunStepName, state: CloudRunStepState, overrides
     summary: null,
     numbers: {},
     costUsd: null,
+    models: [],
     ...overrides,
   }
 }
@@ -92,6 +93,8 @@ export function cloudRun(overrides: Partial<CloudRun> = {}): CloudRun {
     automationRunId: null,
     budgetUsd: 5,
     mode: 'code',
+    model: 'recommended',
+    replacedModels: [],
     status: 'running',
     statusSync: 'on',
     threadState: 'working',

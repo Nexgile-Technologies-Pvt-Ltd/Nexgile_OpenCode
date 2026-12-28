@@ -23,6 +23,7 @@
  * It commits in its own transaction of the organisation and returns the run's id; the dispatcher starts the thread, and
  * the run's status follows it as for any run (`specs.cloudRuns.get`). Refusals are `ApiError`s with PLT-01's codes.
  */
+import type { ModelWord } from '@nexgile/platform-client'
 import { CLOUD_TASK_PROMPT_MAX } from '@nexgile/shared/threads/work-items'
 import { ApiError } from '../http/errors.ts'
 import { findLiveProject } from '../specs/authz.ts'
@@ -50,6 +51,8 @@ export interface StartCloudTaskInput {
   workspaceId?: string
   automationRunId?: string
   enabledSourceSlugs?: string[]
+  /** CWK-7: how hard it is. Absent: as the item says, and Recommended for a prompt. */
+  model?: ModelWord
   /** CWK-6: a label on the item asked for it. */
   byLabel?: boolean
 }
@@ -109,6 +112,7 @@ export async function startCloudTaskWith(env: HandoffEnv, input: StartCloudTaskI
         requestedBy: input.runAs,
         ...(input.automationRunId ? { automationRunId: input.automationRunId } : {}),
         ...(input.enabledSourceSlugs !== undefined ? { enabledSourceSlugs: input.enabledSourceSlugs } : {}),
+        ...(input.model ? { model: input.model } : {}),
       }
       if (input.workItemId) return createCloudRun(env, tx, { ...common, key: input.workItemId, source: 'automation', ...(input.byLabel ? { byLabel: true } : {}) })
       return createCloudTaskRun(env, tx, { ...common, projectId: input.projectId, prompt: input.prompt as string })

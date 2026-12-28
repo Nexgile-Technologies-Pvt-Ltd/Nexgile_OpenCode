@@ -101,7 +101,7 @@ import { lockImport, ticketsAt } from '../../trackers/groups.ts'
 import { createPhase } from '../work-items/views.ts'
 import { agentDayLimit, agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
-import { agentModelsOf, pickQuickModel, refuseUnofferedModel, turnModelOf } from './models.ts'
+import { modelOfAutomation, refuseUnofferedModel, turnModelOf, type WordedWork } from './models.ts'
 import { resolveCitations } from './citations.ts'
 import { fitText } from '../fit-text.ts'
 import { applyStructure } from './structure.ts'
@@ -234,6 +234,7 @@ export interface AgentChatEnv {
       | 'specs.agent_chat_sharing'
       | 'specs.agent_workflows'
       | 'specs.agent_chat_models'
+      | 'specs.model_words'
       | 'specs.knowledge_folders'
       | 'specs.agent_chat_queue'
       | 'specs.knowledge_documents'
@@ -715,8 +716,8 @@ export interface AutomationTurnInput {
   context?: ChatContext | null
   /** The run's cost limit. */
   maxCostUsd: number
-  /** FDB-1: short work that comes often: the chat names the project's quick model when its connection has one. */
-  quickModel?: boolean
+  /** CWK-7: how hard it is; the chat names the model for it, and none where that is the default. Absent: the default. */
+  model?: WordedWork
 }
 
 /**
@@ -746,11 +747,12 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
   const answerId = Bun.randomUUIDv7()
   const at = new Date(nowMs)
   const title = fitText(oneLine(input.automationName), AGENT_CHAT_LIMITS.titleChars)
-  const quick = input.quickModel ? pickQuickModel(await agentModelsOf(tx, input.projectId)) : null
+  // on Nexgile's own model there is no other
+  const model = input.model && !ready.hostedModel ? await modelOfAutomation(tx, input.projectId, input.model, env.flagEnabled('specs.model_words', { orgId: tx.orgId, userId: input.userId })) : null
   await tx.named('specs.agent_chat.insert_automation')`
     insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, automation_id, automation_run_id, automation_message_id, model_connection, model_id, created_at, updated_at, last_read_at)
     values (${chatId}, ${tx.orgId}, ${input.projectId}, ${input.userId}, ${title}, ${stored}::text::jsonb,
-      ${input.automationId}, ${input.runId}, ${answerId}, ${quick?.connection ?? null}, ${quick?.model ?? null}, ${at}, ${at}, ${at})`
+      ${input.automationId}, ${input.runId}, ${answerId}, ${model?.connection ?? null}, ${model?.model ?? null}, ${at}, ${at}, ${at})`
   await tx.named('specs.agent_chat.insert_question')`
     insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, created_at, finished_at)
     values (${questionId}, ${tx.orgId}, ${chatId}, 'person', ${fitText(input.text.replace(/\r\n?/g, '\n'), AGENT_CHAT_LIMITS.textChars)}, 'done', ${stored}::text::jsonb, ${at}, ${at})`

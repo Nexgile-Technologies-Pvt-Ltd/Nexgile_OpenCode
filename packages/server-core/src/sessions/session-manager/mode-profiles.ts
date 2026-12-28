@@ -124,11 +124,11 @@ async function moveToProfile(this: SessionManager, managed: ManagedSession, targ
  * `handleModeSwitch` for a sub-agent, G6 and #363): the workspace's lock keeps the delegating
  * chat's profile; else the mode's `model:` (a profile by name, or `inherit` for the delegating
  * chat's); else the profile the mode remembers, as any switch into the mode. Its `effort:` then
- * sets the reasoning effort of its requests.
+ * sets the reasoning effort of its requests. `keepsModel`: a cloud run named its model (CWK-7), so only the effort counts.
  */
-export async function applyDelegatedModeSettings(this: SessionManager, child: ManagedSession, mode: ModeConfig): Promise<void> {
+export async function applyDelegatedModeSettings(this: SessionManager, child: ManagedSession, mode: ModeConfig, { keepsModel = false } = {}): Promise<void> {
   const config = loadWorkspaceConfig(child.workspace.rootPath)
-  if (config?.lockProfileAcrossModes !== true) {
+  if (!keepsModel && config?.lockProfileAcrossModes !== true) {
     const connections = getLlmConnections()
     const resolution = resolveModeModel(mode, connections)
     if (resolution.kind === 'profile') {

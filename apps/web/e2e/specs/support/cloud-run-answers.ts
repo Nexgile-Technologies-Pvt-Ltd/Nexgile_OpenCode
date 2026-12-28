@@ -14,7 +14,7 @@ export const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).
 
 export function runStep(step: CloudRunStepName, state: CloudRunStepState, more: Partial<CloudRunStep> = {}): CloudRunStep {
   const hasBegun = state !== 'waits' && state !== 'not_possible'
-  return { round: 1, step, state, reason: null, startedAt: hasBegun ? ago(18) : null, endedAt: hasBegun && state !== 'running' ? ago(5) : null, activeSince: null, seconds: 0, summary: null, numbers: {}, costUsd: null, ...more }
+  return { round: 1, step, state, reason: null, startedAt: hasBegun ? ago(18) : null, endedAt: hasBegun && state !== 'running' ? ago(5) : null, activeSince: null, seconds: 0, summary: null, numbers: {}, costUsd: null, models: [], ...more }
 }
 
 const plan = runStep('plan', 'done', { seconds: 240, numbers: { readers: 2, requirements: 1, designs: 1, meetings: 1, filesRead: 38 }, summary: 'The basket is saved for thirty days today. Sixty days need no new table.' })
@@ -80,6 +80,8 @@ export function cloudRunAnswer(at: RunPlace, more: Partial<CloudRun> = {}): Clou
     prUrl: null,
     spentUsd: 1.4,
     seesCosts: true,
+    model: 'recommended',
+    replacedModels: [],
     startedByLabel: null,
     round: 1,
     steps: AT_TESTS,

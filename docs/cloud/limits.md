@@ -22,6 +22,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `ai.cowork.models` (GET /api/v1/orgs/:orgId/ai/cowork/models) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.hostedModel.get` (GET /api/v1/orgs/:orgId/ai-hosted-model) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.hostedModel.put` (PUT /api/v1/orgs/:orgId/ai-hosted-model) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.modelWords.get` (GET /api/v1/orgs/:orgId/ai-model-words) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.modelWords.put` (PUT /api/v1/orgs/:orgId/ai-model-words) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.policy.get` (GET /api/v1/orgs/:orgId/ai-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.policy.put` (PUT /api/v1/orgs/:orgId/ai-policy) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `audit.export` (POST /api/v1/orgs/:orgId/audit-events/export) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
@@ -945,6 +947,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.modelWords.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/model-words) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.newCode.leaveOut` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/new-code/:folderId/leave-out) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-8 |
 | `specs.newCode.link` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/new-code/:folderId/link) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-8 |
 | `specs.newCode.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/new-code) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-8 |
@@ -1980,6 +1983,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body, at the edge | request | 50 MB (`edge_max_body_mb`) | — | 413 from the edge | OPS-13 |
 | A request body | request | 1 MiB (`PLATFORM_MAX_BODY_BYTES`) | — | 413 `payload_too_large` | PLT-01 |
 | A request body of `ai.cowork` | request | 512 KiB | — | 413 `payload_too_large` | WEB-17 |
+| A request body of `ai.modelWords.put` | request | 4 KiB | — | 413 `payload_too_large` | WEB-17 |
 | A request body of `auth.email.start` | request | 16 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `auth.email.verify` | request | 4 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |

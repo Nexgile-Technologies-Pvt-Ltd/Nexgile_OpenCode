@@ -1,6 +1,6 @@
 import type { EventSink, RpcServer } from '@nexgile/server-core/transport'
 import { artifactSessionFacts } from '../artifacts/session-facts'
-import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent, SessionSubtask, TryOutChildInput, TryOutChildResult, AdmittedMessage, MessageAdmission } from '@nexgile/server-core/handlers'
+import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent, SessionModelUsed, SessionSubtask, TryOutChildInput, TryOutChildResult, AdmittedMessage, MessageAdmission } from '@nexgile/server-core/handlers'
 import { RemoteBrowserPaneManager } from './RemoteBrowserPaneManager'
 import {
   type AgentEvent,
@@ -105,7 +105,7 @@ import * as hookChats from './session-manager/hook-chats'
 import * as skillProposals from './session-manager/skill-proposals'
 import * as promptSuggestions from './session-manager/prompt-suggestions'
 import * as eventStream from './session-manager/event-stream'
-import { costWithSubtasks, subtasksOf, tryOutInChild, waitedSubtasksOf } from './session-manager/delegation'
+import { costWithSubtasks, modelsUsedBy, subtasksOf, tryOutInChild, waitedSubtasksOf } from './session-manager/delegation'
 import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
 import * as transfer from './session-manager/transfer'
 import * as computerUse from './session-manager/computer-use'
@@ -1095,8 +1095,8 @@ export class SessionManager implements ISessionManager {
     return sessionState.setSessionAdditionalDirectories.call(this, sessionId, dirs)
   }
 
-  updateSessionModel(sessionId: string, workspaceId: string, model: string | null, connection?: string): Promise<void> {
-    return sessionState.updateSessionModel.call(this, sessionId, workspaceId, model, connection)
+  updateSessionModel(sessionId: string, workspaceId: string, model: string | null, connection?: string, options?: { remember?: boolean }): Promise<void> {
+    return sessionState.updateSessionModel.call(this, sessionId, workspaceId, model, connection, options)
   }
 
   updateMessageContent(sessionId: string, messageId: string, content: string): void {
@@ -1343,6 +1343,10 @@ export class SessionManager implements ISessionManager {
 
   costWithSubtasks(sessionId: string): number | undefined {
     return costWithSubtasks.call(this, sessionId)
+  }
+
+  modelsUsedBy(sessionId: string): SessionModelUsed[] {
+    return modelsUsedBy.call(this, sessionId)
   }
 
   notifySessionActivity(sessionId: string, event?: SessionActivityEvent): void {

@@ -58,6 +58,7 @@ import {
   labelWords,
   testRecordTypeOf,
   type AgentPromptToolPolicy,
+  type ModelWord,
   type Automation,
   type AutomationActionType,
   type AutomationEffectivePermissions,
@@ -973,6 +974,8 @@ export interface AutomationDraft extends TriggerDraft {
   /** SYNC-5: the knowledge file the instructions check against, by id ('' none). */
   agentKnowledgeFile: string
   agentTools: Record<string, AgentPromptToolPolicy>
+  /** CWK-7: how hard its work is; '' nobody chose one here: Recommended, or what its skill or its item says (`modelIsSaidBy`). */
+  modelWord: ModelWord | ''
   maxCostUsdPerRun: string
   maxRunsPerDay: string
   /** LRN-1: what all its runs of a month may cost ('' no limit). */
@@ -1191,6 +1194,7 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
     agentSkill: act?.type === 'agent_prompt' ? (act.skill ?? '') : '',
     agentKnowledgeFile: act?.type === 'agent_prompt' ? (act.knowledgeFileId ?? '') : '',
     agentTools: toolsDraftOf(act?.type === 'agent_prompt' ? act.tools : null),
+    modelWord: (act && act.type !== 'webhook' ? act.model : undefined) ?? '',
     maxCostUsdPerRun: String(r.maxCostUsdPerRun),
     maxRunsPerDay: String(r.maxRunsPerDay),
     maxCostUsdPerMonth: r.maxCostUsdPerMonth === undefined ? '' : String(r.maxCostUsdPerMonth),
@@ -1298,7 +1302,15 @@ function triggerInput(d: TriggerDraft, builds: boolean): unknown {
   }
 }
 
+/** CWK-7: what else says how hard the work of the draft is, while nobody chose it at the automation: the skill that it follows, or the item that it builds. */
+export function modelIsSaidBy(d: AutomationDraft): 'skill' | 'item' | null {
+  if (d.actionType === 'agent_prompt' && d.agentSkill) return 'skill'
+  return d.actionType === 'cloud_task' && d.useTriggerWorkItem && draftHasTriggerWorkItem(d) ? 'item' : null
+}
+
 function actionInput(d: AutomationDraft): unknown {
+  // Recommended needs no word where nothing else says one
+  const model = d.modelWord && (d.modelWord !== 'recommended' || modelIsSaidBy(d)) ? { model: d.modelWord } : {}
   switch (d.actionType) {
     case 'agent_job':
       return {
@@ -1309,9 +1321,10 @@ function actionInput(d: AutomationDraft): unknown {
         ...(d.jobKind === 'refine' && d.target ? { target: d.target } : {}),
         ...(d.jobKind === 'refine' && d.documentId && d.jobSpecId ? { documentId: d.documentId } : {}),
         ...(d.jobKind === 'refine' && d.instruction.trim() ? { instruction: d.instruction.trim() } : {}),
+        ...model,
       }
     case 'cloud_task':
-      return { type: 'cloud_task', prompt: d.prompt.trim(), useTriggerWorkItem: d.useTriggerWorkItem && draftHasTriggerWorkItem(d) }
+      return { type: 'cloud_task', prompt: d.prompt.trim(), useTriggerWorkItem: d.useTriggerWorkItem && draftHasTriggerWorkItem(d), ...model }
     case 'webhook':
       return {
         type: 'webhook',
@@ -1327,6 +1340,7 @@ function actionInput(d: AutomationDraft): unknown {
         tools: toolsBodyOf(d.agentTools),
         ...(d.agentSkill ? { skill: d.agentSkill } : {}),
         ...(d.agentKnowledgeFile ? { knowledgeFileId: d.agentKnowledgeFile } : {}),
+        ...model,
       }
   }
 }

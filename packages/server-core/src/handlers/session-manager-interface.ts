@@ -72,6 +72,19 @@ export interface SessionSubtask {
   read: string[]
 }
 
+/** CWK-7: the model of a chat or a sub-task, and what it has used since it began. */
+export interface SessionModelUsed {
+  id: string
+  /** The mode of the sub-task that `modelsUsedBy`'s chat started; absent for that chat. */
+  mode?: string
+  model: string
+  usd: number
+  /** Tokens that it wrote. */
+  tokens: number
+  /** When it began (ISO). */
+  since?: string
+}
+
 export interface TryOutChildInput {
   name: string
   tools: import('@nexgile/session-tools-core').TryOutToolCallbacks
@@ -270,7 +283,8 @@ export interface ISessionManager {
     reconcile?: { name?: string; projectId?: string; workingDirectory?: string; model?: string; llmConnection?: string; permissionMode?: PermissionMode },
   ): Promise<boolean>
   setSessionConnection(sessionId: string, connectionSlug: string, switchAccount?: boolean): Promise<void>
-  updateSessionModel(sessionId: string, workspaceId: string, model: string | null, connection?: string): Promise<void>
+  /** `remember: false`: the app chose the model for this chat alone (CWK-7), so the chat's mode does not start others with its connection. */
+  updateSessionModel(sessionId: string, workspaceId: string, model: string | null, connection?: string, options?: { remember?: boolean }): Promise<void>
 
   // ---------------------------------------------------------------------------
   // Messaging
@@ -342,6 +356,8 @@ export interface ISessionManager {
   tryOutInChild?(parentId: string, input: TryOutChildInput): Promise<TryOutChildResult>
   /** What a chat and all its sub-tasks have cost, in USD; undefined when nothing is known of the chat. */
   costWithSubtasks?(sessionId: string): number | undefined
+  /** Which model a chat and each of its sub-tasks work with, and what each has used until now. */
+  modelsUsedBy?(sessionId: string): SessionModelUsed[]
   /** Whether the session waits for someone to answer a permission prompt. */
   isWaitingForPerson(sessionId: string): boolean
   /**
@@ -351,8 +367,8 @@ export interface ISessionManager {
   pendingPermissionAsks(sessionId: string, options?: { subtasks?: boolean }): PendingPermissionAsk[]
   /** Whether computer use can work on this machine (Settings > App > Computer use). */
   getComputerUseStatus(): Promise<{ supported: boolean; reason: string | null }>
-  /** THR-06: one plain request on the session's connection (the prompt-hook model, or CWK-3 `model`: another than the session's own, or its own), for a check of its work. */
-  askSessionModel?(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number; maxTokens?: number; onText?: (delta: string) => void; model?: 'other' | 'own'; onCost?: (usd: number) => void }): Promise<string>
+  /** THR-06: one plain request on the session's connection (the prompt-hook model, or `model`: another than the session's own, its own, or a named one), for a check of its work. */
+  askSessionModel?(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string; timeoutMs?: number; maxTokens?: number; onText?: (delta: string) => void; model?: 'other' | 'own' | import('@nexgile/shared/threads/run-models').RunModel; onCost?: (usd: number, model?: string) => void }): Promise<string>
   /** ART-76: an artifact page's `ai.complete` on the person's model connection; null with none set up. */
   askArtifactModel?(request: { workspaceRootPath: string; sessionId?: string; systemPrompt: string; prompt: string; maxTokens: number; signal?: AbortSignal }): Promise<{ text: string; inputTokens?: number; outputTokens?: number } | null>
   /**

@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Ban, FileText, GitPullRequest, Globe, Library, ListChecks, Paperclip, Pencil, Sparkles, Ticket } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { WorkItemComment, WorkItemDetail, WorkItemLine } from '@nexgile/platform-client'
+import type { ProjectModelWords, WorkItemComment, WorkItemDetail, WorkItemLine } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
@@ -28,6 +28,7 @@ import { ReadOn } from '../components/ReadOn'
 import { SPECS_AREA } from '../components/specs-styles'
 import { TextSave } from '../components/TextSave'
 import { offerLinking } from '../connections/pressed-place'
+import { MODEL_WORD_NAMES } from '../model-words/model-words'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { AssumptionList } from './ItemAssumptions'
 import { ItemCode } from './ItemCode'
@@ -56,6 +57,8 @@ export interface ItemScreenProps extends Omit<WorkItemViewProps, 'attachments' |
   tasksHref: string | null
   spec: { title: string; href: string } | null
   contextLinks: ItemContextState
+  /** CWK-7: what stands behind Recommended, Strong and Quick; null: no choice of a model here. */
+  modelWords: ProjectModelWords | null
   /** The runs of the item. */
   run: ReactNode
   /** The button that starts one. An item that says nothing yet has none. */
@@ -122,6 +125,7 @@ export function refusedWords(change: ItemChange, item: WorkItemDetail, known: Pa
     labels: () => wanted.labels.map((label) => label.name).join(', ') || none,
     parent: () => wanted.parentKey ?? none,
     requirementIds: () => wanted.requirementIds.join(', ') || none,
+    model: () => t(MODEL_WORD_NAMES[wanted.model ?? 'recommended']),
   }
   const names: Record<string, string> = { ...ITEM_FIELD_NAMES, assigneeId: ITEM_FIELD_NAMES.assignee, phaseId: ITEM_FIELD_NAMES.phase, acceptance: 'specs.workItems.fields.doneWhen', outOfScope: 'specs.workItems.fields.notPart' }
   const { description, statusId, blockedReason: _reason, takeOver: _over, ...fields } = change
@@ -347,6 +351,7 @@ export function ItemScreen(props: ItemScreenProps) {
               saving={saving}
               people={assignees}
               phases={phases}
+              modelWords={props.modelWords}
               me={me}
               onChange={props.onChange}
               onAddDependency={props.onAddDependency}

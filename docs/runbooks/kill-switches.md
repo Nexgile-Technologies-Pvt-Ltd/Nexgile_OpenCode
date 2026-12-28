@@ -2808,6 +2808,19 @@ The second agent that checks the change of a cloud run (CWK-3, [run-in-cloud.md]
 - **Command and back on**: `kill specs.run_check` (or `set specs.run_check --deny-org <slug>` for one organisation), then
   `set specs.run_check --enabled true --percent 100`.
 
+### specs.model_words
+
+The words Recommended, Strong and Quick in place of the names of models (CWK-7,
+[organisation-ai.md](../cloud/organisation-ai.md#models-for-hard-and-for-simple-work)).
+
+- **When**: runs or automations work with a model that they should not, or cost much more than before the words. When one organisation
+  chose the wrong models, its admin changes them under Settings, AI, and nothing has to be turned off.
+- **What people see**: no choice "Model" at an item, in "Run in cloud" and in automations. What was chosen is kept and has no effect: new
+  runs, jobs and answers take the model that they took before the words. Runs that work go on with theirs, and their pages still say
+  which model did what.
+- **Command and back on**: `kill specs.model_words` (or `set specs.model_words --deny-org <slug>` for one organisation), then
+  `set specs.model_words --enabled true --percent 100`.
+
 ### specs.new_screens
 
 Not a kill switch: the rollout of the new screens of Specs (UIK-1, plan #1848), off by default until all of them are there

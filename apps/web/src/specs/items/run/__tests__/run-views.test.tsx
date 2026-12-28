@@ -3,7 +3,7 @@
  * parts as in the pictures of the task, who sees what, what each end says, and what a screen reader is told.
  */
 import { describe, expect, test } from 'bun:test'
-import type { CloudRun, SpecsAction } from '@nexgile/platform-client'
+import type { CloudRun, CloudRunStepModel, SpecsAction } from '@nexgile/platform-client'
 import { ALLOWED, en, project, render, textOf } from '../../../__tests__/fixtures'
 import type { SpecsClient } from '../../../hooks/useSpecsProject'
 import { ME, OTHER, workItem } from '../../__tests__/fixtures'
@@ -129,6 +129,49 @@ describe('the page of a run', () => {
       expect({ part, isThere: at >= 0 }).toEqual({ part, isThere: true })
       from = at + part.length
     }
+  })
+  test('CWK-7: each step says which model did it and what it cost, by the word; the name is in the tooltip', () => {
+    const one = (role: CloudRunStepModel['role'], kind: CloudRunStepModel['kind'], model: string, costUsd: number | null, insteadOf: CloudRunStepModel['insteadOf'] = null): CloudRunStepModel => ({ role, kind, model, costUsd, insteadOf })
+    const steps = [
+      step('plan', 'done', { seconds: 240, models: [one('readers', 'middle', 'gpt-5.5', 0.1), one('builder', 'strong', 'gpt-5.5-pro', 0.3)] }),
+      step('build', 'done', { seconds: 600, models: [one('builder', 'strong', 'gpt-5.5-pro', 1.5)] }),
+      step('check', 'done', { seconds: 60, models: [one('checker', 'strong', 'gpt-5.5-pro', 0), one('checker', 'strong', 'gpt-5.5', 0.2, { model: 'gpt-5.5-pro', why: 'no_answer' })] }),
+      step('tests', 'done', { seconds: 60, models: [one('builder', null, 'house model', 0.02)] }),
+      step('pull_request', 'done', { models: [one('summary', 'quick', 'gpt-5.5-mini', 0.001, { model: 'gpt-5-nano', why: 'not_offered' })] }),
+    ]
+    const html = page(finishedRun({ model: 'strong', steps }))
+    const lines = [...html.matchAll(/data-run-step-models="">([^]*?)<\/p>/g)].map((m) => [...m[1]!.matchAll(/<span title="([^"]*)">([^<]*)</g)].map((s) => `${textOf(s[2]!)} [${textOf(s[1]!)}]`))
+    expect(lines).toEqual([
+      ['Readers: Recommended model, $0.10 [gpt-5.5]', 'Builder: Strong model, $0.30 [gpt-5.5-pro]'],
+      ['Strong model, $1.50 [gpt-5.5-pro]'],
+      ['Strong model [gpt-5.5-pro]', 'Strong model, $0.20 [gpt-5.5 instead of gpt-5.5-pro]'],
+      ['The workspace&#x27;s own model, $0.02 [house model]'].map(textOf),
+      ['Quick model, $0.0010 [gpt-5.5-mini instead of gpt-5-nano]'],
+    ])
+    const said = text(html)
+    expect(said).toContain('The first model did not answer. The next one that fits did the work.')
+    expect(said).toContain('A model that was chosen for this is no longer offered. The next one that fits does its work.')
+    expect(html).toContain('data-run-model="strong"')
+    expect(said).not.toMatch(/gpt|house model/)
+    // A Viewer reads which one, without the money
+    const viewer = page(finishedRun({ steps: steps.map((s) => ({ ...s, models: s.models.map((m) => ({ ...m, costUsd: null })) })), seesCosts: false, spentUsd: null }), { me: OTHER, allowed: ALLOWED.viewer })
+    expect(text(viewer)).not.toContain('$')
+    expect(text(viewer)).toContain('Readers: Recommended model Builder: Strong model')
+  })
+  test('CWK-7: a model that is gone is said once for the run, before a step ran and after; a run that names none is as it was', () => {
+    const replacedModels = [{ model: 'gpt-5.5', insteadOf: 'gpt-5.5-pro' }]
+    const html = page(cloudRun({ replacedModels }))
+    expect(html).toContain('title="gpt-5.5 instead of gpt-5.5-pro" data-run-replaced=""')
+    const said = step('build', 'running', { models: [{ role: 'builder', kind: 'strong', model: 'gpt-5.5', costUsd: 0.1, insteadOf: { model: 'gpt-5.5-pro', why: 'not_offered' } }] })
+    const later = page(cloudRun({ replacedModels, steps: [said] }))
+    expect(later.match(/title="gpt-5\.5 instead of gpt-5\.5-pro" data-run-replaced/g)).toHaveLength(1)
+    expect(later).not.toContain('data-run-step-replaced')
+    // It went after the round had begun: only the workspace knows
+    expect(page(cloudRun({ steps: [said] }))).toContain('data-run-replaced')
+    const old = page(finishedRun())
+    for (const none of ['data-run-step-models', 'data-run-replaced', 'data-run-model']) expect(old).not.toContain(none)
+    // Nothing is set, so each step has the workspace's own model: the line about the word is not needed
+    expect(page(finishedRun({ steps: [step('build', 'done', { models: [{ role: 'builder', kind: null, model: 'house', costUsd: 1, insteadOf: null }] })] }))).not.toContain('data-run-model')
   })
   test('one main heading, and the item is one press away', () => {
     const html = page(finishedRun())

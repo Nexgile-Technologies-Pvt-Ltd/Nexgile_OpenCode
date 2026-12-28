@@ -62,7 +62,7 @@ import type { ThreadReviewRequest } from '@nexgile/shared/agent'
 import { conversationRewoundNote, noteDoneWhenTurn, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, takeBackAsked, type RewindMessage } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
 import { askCoveredByAllowForThread, sameAsks, THREAD_QUESTION_SUGGESTIONS_MAX, threadOwnBranches, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
-import { getModeBySlug, COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
+import { getModeBySlug, COORDINATOR_MODE_SLUG, EXPLORE_MODE_SLUG } from '@nexgile/shared/modes'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import {
   appendProjectChatEntry,
@@ -106,6 +106,8 @@ import {
   withUnansweredLines,
 } from '@nexgile/shared/threads/verify'
 import { RUN_CHECK_BUDGET_SHARE } from '@nexgile/shared/threads/run-check'
+import { isModelFailure, nextRunModel, type GivenRunModel, type RunModelRole, type RunModels, type RunModelUse } from '@nexgile/shared/threads/run-models'
+import { TRY_OUT_MODE_SLUG } from '@nexgile/shared/threads/try-out'
 import { THREAD_VERIFY_ROUNDS, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, type ThreadPr } from '@nexgile/shared/threads/types'
 import {
   isPrAddress,
@@ -156,6 +158,7 @@ import {
 import { placeRunContracts } from './contract-files'
 import { RunStepsKeeper, type RunStepCheckRequest } from './run-steps'
 import { runCheckOfChange, wantedOf, type RunCheckAsk } from './run-check'
+import { RUN_SUMMARY_SYSTEM, runSummaryQuestion, writeRunSummary } from './run-summary'
 import { criteriaOfItemFile, keptRunFiles, placedRunFiles, placeRunFiles } from './run-files'
 import { runStepOf, type ThreadRunSteps } from '@nexgile/shared/threads/run-steps'
 import { runStepsSection } from '@nexgile/shared/threads/run-steps-prompt'
@@ -169,6 +172,7 @@ import { modeGroupNames } from '@nexgile/shared/modes/tool-groups'
 import type { DoneWhenProgressToolInput, MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models'
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadReviewGit } from './review'
@@ -194,7 +198,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'tryOutInChild'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -380,6 +384,10 @@ const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_ta
 const SPEND_SAID_USD = 0.01
 /** RUN-19: how long a report waits for the merge request that the app opens for its thread, before it is passed on without one. */
 const REQUEST_OPENED_WITHIN_MS = 20_000
+/** The sentence on a run's pull request (CWK-7) holds its last step up no longer than this, for each model that is asked. */
+const RUN_SUMMARY_TIMEOUT_MS = 20_000
+/** Which agent of a cloud run a sub-task in this mode is (CWK-7); one in another mode helps the one that builds. */
+const RUN_ROLE_OF_MODE: Partial<Record<string, RunModelRole>> = { [EXPLORE_MODE_SLUG]: 'readers', [TRY_OUT_MODE_SLUG]: 'tester' }
 /**
  * A message the app itself writes to a thread: its chat draws no bubble of the person's for it, and
  * auto mode does not take it for their words. Its Steps list it as the project's.
@@ -600,6 +608,7 @@ export class ThreadRunner {
       checkout: thread => thread.worktree && thread.base && !thread.worktreeRemovedAt ? { folder: thread.worktree, base: thread.base } : undefined,
       stateTree: (folder, key) => this.review.stateTree(folder, key),
       check: request => this.checkRun(request),
+      summarize: (thread, onCost) => this.summarizeRun(thread, onCost),
       now: () => new Date(host.now?.() ?? Date.now()),
       log: host.log,
     })
@@ -690,7 +699,7 @@ export class ThreadRunner {
     for (const thread of threads) {
       if (!thread.runSteps) continue
       this.withSteps.set(thread.id, { workspaceId, projectId: project.config.id })
-      this.runSteps.follow(thread, this.spentOf(thread))
+      this.runSteps.follow(thread, this.spentOf(thread), this.modelsUsed(thread))
     }
   }
 
@@ -1380,8 +1389,88 @@ export class ThreadRunner {
     const { sessionId } = thread
     if (!sessionId) return undefined
     const own = this.host.spentUsd?.(sessionId) ?? this.host.sessions.costWithSubtasks?.(sessionId) ?? this.host.sessions.getSessionSnapshot?.(sessionId)?.tokenUsage?.costUsd
-    const checks = thread.runSteps?.checkSpentUsd
-    return checks ? (own ?? 0) + checks : own
+    const aside = (thread.runSteps?.checkSpentUsd ?? 0) + (thread.runSteps?.asideSpentUsd ?? 0)
+    return aside ? (own ?? 0) + aside : own
+  }
+
+  /** CWK-7: which model of the thread's chats used what, as the agents of its run: who reads, who tries it out, and who builds. */
+  private modelsUsed(thread: ThreadRecord): RunModelUse[] {
+    return (thread.sessionId ? this.host.sessions.modelsUsedBy?.(thread.sessionId) ?? [] : []).map(({ id, mode, ...used }) => ({ key: id, role: (mode && RUN_ROLE_OF_MODE[mode]) || 'builder', ...used }))
+  }
+
+  /** The models of the thread's sub-tasks, as its record names them when one starts. */
+  private subtaskModels(workspaceId: string, project: LoadedProject, threadId: string): SubtaskModels {
+    const now = () => readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(th => th.id === threadId)?.runModels
+    return {
+      of: mode => { const role = RUN_ROLE_OF_MODE[mode]; return role && now()?.[role] },
+      switched: (mode, next) => {
+        const role = RUN_ROLE_OF_MODE[mode]
+        if (role) this.nameModel(workspaceId, project, threadId, role, next)
+      },
+    }
+  }
+
+  /** `given` is the model of an agent of the run from now on. */
+  private nameModel(workspaceId: string, project: LoadedProject, threadId: string, role: RunModelRole, given: GivenRunModel): void {
+    // What the one before it used is counted as its own first
+    this.followRunSteps(workspaceId, project.config.id)
+    this.patch(project, threadId, th => { if (th.runModels) th.runModels = { ...th.runModels, [role]: given } })
+    this.host.log?.info(`[threads] ${project.config.slug}: thread ${threadId}: ${given.model} is its ${role}'s model now${given.insteadOf ? `, in place of ${given.insteadOf.model}` : ''}`)
+  }
+
+  /**
+   * CWK-7: the thread's model did not answer, and its run names another one: that goes on where the first stopped. It is asked once: it has
+   * no next one itself. Where the chat cannot move to it, the thread tries its own again, as every thread does.
+   */
+  private goOnWithModel(live: ThreadSession, project: LoadedProject, threadId: string, evt: Parameters<ThreadRunner['ended']>[0], next: GivenRunModel): void {
+    const { workspaceId } = live
+    const before = this.threadOf(project, threadId).runModels?.builder
+    this.nameModel(workspaceId, project, threadId, 'builder', next)
+    void (async () => {
+      try {
+        await this.host.sessions.updateSessionModel!(evt.sessionId, workspaceId, next.model, next.connection, { remember: false })
+      } catch (error) {
+        this.host.log?.warn(`[threads] ${project.config.slug}: thread ${threadId} could not go on with ${next.model}: ${error instanceof Error ? error.message : String(error)}`)
+        if (before) this.nameModel(workspaceId, project, threadId, 'builder', { ...before, next: undefined })
+        this.ended(evt)
+        return
+      }
+      if (this.bySession.get(evt.sessionId) !== live || live.stopping) return this.ended(evt)
+      const at = new Date().toISOString()
+      const detail = (evt.errorText || evt.finalText)?.replace(/\s+/g, ' ').trim().slice(0, 300)
+      this.waitToRetry(workspaceId, project, threadId, evt.sessionId, { kind: 'failed', attempt: 1, since: at, until: at, ...(detail ? { detail } : {}) })
+    })()
+  }
+
+  /**
+   * The models of the round that begins, as the platform names them now. A chat that cannot move to another connection goes on with the
+   * model it has, and the run's page says that one.
+   */
+  async takeModels(workspaceId: string, project: LoadedProject, thread: ThreadRecord, models: RunModels): Promise<void> {
+    this.followRunSteps(workspaceId, project.config.id)
+    this.patch(project, thread.id, th => { th.runModels = models })
+    const { builder } = models
+    const used = this.modelsUsed(thread).find(use => use.key === thread.sessionId)?.model
+    if (!builder || !thread.sessionId || used === builder.model) return
+    await this.host.sessions.updateSessionModel?.(thread.sessionId, workspaceId, builder.model, builder.connection, { remember: false })
+      .catch((error: unknown) => this.host.log?.warn(`[threads] ${project.config.slug}: thread ${thread.id} stays with its model: ${error instanceof Error ? error.message : String(error)}`))
+  }
+
+  /** The sentence on the run's pull request, by its quick model; none while nobody named one, or the budget is spent. */
+  private async summarizeRun(thread: ThreadRecord, onCost: RunStepCheckRequest['onCost']): Promise<string | undefined> {
+    const { sessionId, runSteps, runModels } = thread
+    const ask = this.host.sessions.askSessionModel
+    const given = runModels?.summary
+    const question = given && runSteps && runSummaryQuestion(thread.title, runSteps.steps)
+    if (!sessionId || !ask || !given || !question) return undefined
+    if (thread.budget && budgetReached({ usd: thread.budget.usd, spentUsd: this.spentOf(thread) ?? 0 })) return undefined
+    return writeRunSummary({
+      given,
+      question,
+      ask: (model, by) => ask.call(this.host.sessions, sessionId, {
+        systemPrompt: RUN_SUMMARY_SYSTEM, prompt: question, purpose: 'run-summary', timeoutMs: RUN_SUMMARY_TIMEOUT_MS, model, onCost: (usd, used) => onCost(usd, used, by),
+      }),
+    })
   }
 
   /** Records what a thread with a budget has spent; returns the thread as it is now. */
@@ -1856,6 +1945,7 @@ export class ThreadRunner {
     setThreadCommandEnv(sessionId, undefined)
     setThreadApprovals(sessionId, undefined)
     setThreadReviewRequest(sessionId, undefined)
+    setSubtaskModels(sessionId, undefined)
     setThreadFolderAccess(sessionId, undefined)
     setThreadBranches(sessionId, undefined)
   }
@@ -2149,6 +2239,8 @@ export class ThreadRunner {
         ...((thread.profile?.connection ?? settings.threads.connection) ? { llmConnection: thread.profile?.connection ?? settings.threads.connection } : {}),
         // Its model goes with the profile that chose it (its own, else the project's threads one)
         ...(threadModel(thread.profile, settings.threads) ? { model: threadModel(thread.profile, settings.threads) } : {}),
+        // CWK-7: the model that the platform names for the one that builds
+        ...(thread.runModels?.builder ? { llmConnection: thread.runModels.builder.connection, model: thread.runModels.builder.model } : {}),
         ...((thread.profile?.effort ?? settings.threads.effort) ? { thinkingLevel: thread.profile?.effort ?? settings.threads.effort } : {}),
         // Auto mode: each action that would ask is screened instead (Guarded); off: the person's own default.
         ...(threadsRunInAutoMode(settings.approvals) ? { permissionMode: 'guarded' as const } : {}),
@@ -2311,6 +2403,7 @@ export class ThreadRunner {
     setThreadApprovals(sessionId, threadApprovalGrant(config, current, folder))
     // #341: auto mode's reviewer judges its calls against the person's request, which its hidden brief carries.
     setThreadReviewRequest(sessionId, this.reviewRequestOf(project, thread, current))
+    setSubtaskModels(sessionId, current.runModels ? this.subtaskModels(workspaceId, project, thread.id) : undefined)
     this.host.setSessionTools?.(sessionId, config.tools ?? null)
     if (projectThreadSettings(config).keepAwake) this.setAwake(sessionId, true)
     this.setCallbacks(sessionId, live, thread)
@@ -3551,7 +3644,7 @@ export class ThreadRunner {
     return readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId) ?? thread
   }
 
-  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText'>): void {
+  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText' | 'errorCode'>): void {
     const live = this.bySession.get(evt.sessionId)
     if (!live || this.compacting.has(evt.sessionId)) return
     if (live.subtaskChecks) {
@@ -3596,6 +3689,11 @@ export class ThreadRunner {
     }
     const stoppedByPerson = !!live.stopping || (evt.reason === 'interrupted' && !budgetStop && !evt.errorText)
     const stopReason: ThreadStopReason = live.stopping === 'paused' || live.stopping === 'archived' || live.stopping === 'coordinator' ? live.stopping : 'person'
+    // CWK-7: its model did not answer, and its run names another one: that goes on, once
+    const nextModel = evt.reason === 'error' && !evt.refused && !stoppedByPerson && !live.report && !thread.resolvedAt && this.host.sessions.updateSessionModel && isModelFailure({ code: evt.errorCode, text: evt.errorText || evt.finalText })
+      ? nextRunModel(thread.runModels?.builder)
+      : undefined
+    if (nextModel) return this.goOnWithModel(live, project, thread.id, evt, nextModel)
     // THR-24: a failed request is tried again by itself (a provider limit waits for its reset). A refused turn is not:
     // it would be refused again until the person changes something.
     if (evt.reason === 'error' && !evt.refused && this.host.retries !== false && !stoppedByPerson && !live.report && !thread.resolvedAt) {
@@ -4224,9 +4322,15 @@ export class ThreadRunner {
       if (!now?.budget) return undefined
       return Math.min(now.budget.usd * RUN_CHECK_BUDGET_SHARE - (now.runSteps?.checkSpentUsd ?? 0), now.budget.usd - (this.spentOf(now) ?? 0))
     }
-    const ask: RunCheckAsk = async ({ onCost: hear, ...request }) => askModel({ ...request, onCost: usd => { hear(usd); onCost(usd) } })
+    // CWK-7: the model that the run names, and where it has no verdict the one after it
+    const given = this.threadWithSteps(thread.id)?.thread.runModels?.checker
+    const next = nextRunModel(given)
+    const models = given && [{ connection: given.connection, model: given.model }, next ? { connection: next.connection, model: next.model } : 'own' as const] as const
+    const ask: RunCheckAsk = async ({ onCost: hear, ...request }) => askModel({
+      ...request, onCost: (usd, model) => { hear(usd, model); onCost(usd, model, request.model === models?.[1] ? next : given) },
+    })
     const said = this.threadWithSteps(thread.id)?.thread.personSaid?.map(words => words.text)
-    const result = await runCheckOfChange({ ask, folder, base, wanted, claims, signal, room, ...(said?.length ? { said } : {}) })
+    const result = await runCheckOfChange({ ask, ...(models ? { models } : {}), folder, base, wanted, claims, signal, room, ...(said?.length ? { said } : {}) })
     return { result, noCriteria: criteria.length === 0 }
   }
 

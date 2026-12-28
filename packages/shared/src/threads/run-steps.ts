@@ -22,6 +22,7 @@
 import { z } from 'zod'
 import { runCheckSchema, runLeftSchema, stops, type RunCheck, type RunLeft } from './run-findings.ts'
 import { cutRunLeft } from './run-left.ts'
+import { addStepModel, runModelSeenSchema, RUN_STEP_MODELS_MAX, runStepModelSchema, usedSince, type GivenRunModel, type RunModelRole, type RunModels, type RunModelUse, type RunStepModel } from './run-models.ts'
 import { countTry, judgeTryOut, startFileSchema, tryOutSchema, TRY_OUT_LIMITS, type TryOut } from './try-out.ts'
 
 export const RUN_STEPS = ['plan', 'build', 'check', 'tests', 'try', 'pull_request'] as const
@@ -65,6 +66,8 @@ export const runStepSchema = z.object({
   summary: z.string().optional(),
   numbers: runStepNumbersSchema.optional(),
   costUsd: z.number().min(0),
+  /** CWK-7: which model did it, and what each cost. */
+  models: z.array(runStepModelSchema).max(RUN_STEP_MODELS_MAX).optional().catch(undefined),
 })
 export type RunStep = z.infer<typeof runStepSchema>
 
@@ -85,6 +88,8 @@ export const threadRunStepsSchema = z.object({
   steps: z.array(runStepSchema).min(1).max(RUN_STEPS.length),
   /** What the thread had spent when it was last given to a step, in all rounds (USD). */
   spentUsd: z.number().min(0),
+  /** CWK-7: what each of its agents had used then. */
+  seen: runModelSeenSchema.optional().catch(undefined),
   /** The agent's plan (Markdown). The platform posts it on the item, once. */
   plan: z.string().optional(),
   tests: runTestsSchema.optional().catch(undefined),
@@ -94,6 +99,8 @@ export const threadRunStepsSchema = z.object({
   left: runLeftSchema.optional().catch(undefined),
   /** What the checks of all rounds cost (USD). It is part of `spentUsd`. */
   checkSpentUsd: z.number().min(0).optional(),
+  /** CWK-7: the same for what the app asked a model beside the check: the sentence on the pull request. */
+  asideSpentUsd: z.number().min(0).optional(),
   /** The Git host refused the last push. */
   pushRefused: z.boolean().optional(),
   /** What the checkout held when a later round began (Git's tree): it has built something once that differs. */
@@ -136,7 +143,9 @@ export function beginRunRound(input: { round: number; at: string; opensPullReque
     round: input.round,
     steps,
     spentUsd: usd4(input.spentUsd ?? 0),
+    ...(before?.seen ? { seen: before.seen } : {}),
     ...(before?.checkSpentUsd ? { checkSpentUsd: before.checkSpentUsd } : {}),
+    ...(before?.asideSpentUsd ? { asideSpentUsd: before.asideSpentUsd } : {}),
     ...(input.fromTree ? { fromTree: input.fromTree } : {}),
     ...(lines.length ? { lines } : {}),
     ...(input.askedFor ? { askedFor: input.askedFor } : {}),
@@ -224,16 +233,55 @@ export function resumeRunSteps(record: ThreadRunSteps, at: string): boolean {
   return true
 }
 
+/** Where what was spent since the last look belongs: the step at work, else the one that ended last. */
+function spendingStep(record: ThreadRunSteps): RunStep {
+  const began = record.steps.filter(s => s.startedAt)
+  return runStepAtWork(record) ?? began.sort((a, b) => Date.parse(b.endedAt ?? b.startedAt!) - Date.parse(a.endedAt ?? a.startedAt!))[0] ?? record.steps[0]!
+}
+
 /** What the thread has spent now: the part no step has yet goes to the one at work, else to the one that ended last. True when it did. */
 export function spendOnRunStep(record: ThreadRunSteps, spentUsd: number): boolean {
   const more = usd4(spentUsd - record.spentUsd)
   if (more <= 0) return false
-  const began = record.steps.filter(s => s.startedAt)
-  const row = runStepAtWork(record) ?? began.sort((a, b) => Date.parse(b.endedAt ?? b.startedAt!) - Date.parse(a.endedAt ?? a.startedAt!))[0] ?? record.steps[0]!
+  const row = spendingStep(record)
   row.costUsd = usd4(row.costUsd + more)
   record.spentUsd = usd4(spentUsd)
   return true
 }
+
+/** CWK-7: the step that an agent of the run works for: whoever reads for the plan, whoever checks, and so on; the one that builds, for the step at work. */
+function stepOfAgent(record: ThreadRunSteps, role: RunModelRole, since?: string): RunStep {
+  const its = ({ readers: 'plan', checker: 'check', tester: 'try', summary: 'pull_request' } as const satisfies Record<Exclude<RunModelRole, 'builder'>, RunStepName>)[role as Exclude<RunModelRole, 'builder'>]
+  const row = its && runStepOf(record, its)
+  // Agents that read are also sent once the plan is over, for the step at work then
+  const inTime = role !== 'readers' || !row?.endedAt || !since || since <= row.endedAt
+  return row?.startedAt && inTime ? row : spendingStep(record)
+}
+
+/**
+ * What an agent used more is part of its step, with its model. `aside`: a request of the app itself, beside the thread's chats (the check,
+ * the summary), which no chat counts.
+ */
+export function useModelOnRunStep(record: ThreadRunSteps, use: Pick<RunModelUse, 'role' | 'model' | 'usd' | 'since'> & { aside?: boolean }, given: GivenRunModel | undefined): void {
+  const row = stepOfAgent(record, use.role, use.since)
+  row.models = addStepModel(row.models ?? [], use, given)
+  row.costUsd = usd4(row.costUsd + use.usd)
+  record.spentUsd = usd4(record.spentUsd + use.usd)
+  if (!use.aside) return
+  if (use.role === 'checker') record.checkSpentUsd = (record.checkSpentUsd ?? 0) + use.usd
+  else record.asideSpentUsd = (record.asideSpentUsd ?? 0) + use.usd
+}
+
+/** The same for the thread's chats: `uses` is what each has used until now. Call it before `spendOnRunStep`, which takes what is left. */
+export function useModelsOnRunStep(record: ThreadRunSteps, uses: readonly RunModelUse[], given: RunModels | undefined): boolean {
+  const more = usedSince(uses, record.seen ?? {})
+  if (more.length === 0) return false
+  // Steps from before models were counted: what they cost is with them already
+  if (record.seen || record.spentUsd === 0) for (const use of more) useModelOnRunStep(record, use, given?.[use.role])
+  record.seen = { ...record.seen, ...Object.fromEntries(more.map(({ key }) => [key, seenOf(uses.find(use => use.key === key)!, record.seen?.[key])])) }
+  return true
+}
+const seenOf = (use: RunModelUse, before: { usd: number; tokens: number } | undefined) => ({ usd: Math.max(use.usd, before?.usd ?? 0), tokens: Math.max(use.tokens, before?.tokens ?? 0) })
 
 // ─── What is true of a step ─────────────────────────────────────────────────
 
@@ -349,7 +397,7 @@ export interface WorkItemThreadSteps {
   runId: string
   threadId: string
   round: number
-  steps: Array<{ step: RunStepName; state: RunStepState; reason?: RunStepReason; startedAt?: string; endedAt?: string; activeSince?: string; seconds: number; summary?: string; numbers?: RunStepNumbers; costUsd: number }>
+  steps: Array<{ step: RunStepName; state: RunStepState; reason?: RunStepReason; startedAt?: string; endedAt?: string; activeSince?: string; seconds: number; summary?: string; numbers?: RunStepNumbers; costUsd: number; models?: RunStepModel[] }>
   spentUsd: number
   plan?: string
   /** What the checks of the round left for the person: once the thread has reported, and nothing goes on. */
@@ -358,7 +406,7 @@ export interface WorkItemThreadSteps {
 }
 
 /** The steps of a work item's thread as its host tells them, or null for a thread without steps. */
-export function workItemThreadSteps(thread: { id: string; workItem?: { runId: string }; runSteps?: ThreadRunSteps }, now: Date): WorkItemThreadSteps | null {
+export function workItemThreadSteps(thread: { id: string; workItem?: { runId: string }; runSteps?: ThreadRunSteps; runModels?: RunModels }, now: Date): WorkItemThreadSteps | null {
   const { runSteps: record, workItem } = thread
   if (!record || !workItem) return null
   return {
@@ -376,6 +424,8 @@ export function workItemThreadSteps(thread: { id: string; workItem?: { runId: st
       ...(s.summary ? { summary: s.summary } : {}),
       ...(s.numbers && Object.values(s.numbers).some(n => n !== undefined) ? { numbers: Object.fromEntries(Object.entries(s.numbers).filter(([, n]) => n !== undefined)) } : {}),
       costUsd: s.costUsd,
+      // only for a platform that names models: one of before knows no such thing and would refuse the report
+      ...(thread.runModels && s.models?.length ? { models: s.models } : {}),
     })),
     spentUsd: record.spentUsd,
     ...(record.plan && runStepOf(record, 'plan')?.state === 'done' ? { plan: record.plan } : {}),
@@ -445,13 +495,17 @@ export function tryWithinBytes(tried: WorkItemThreadTry, maxBytes: number): Work
 
 /** What tells one report of the steps from the next, without what they cost: that alone is told less often. */
 export function workItemThreadStepsKey(told: WorkItemThreadSteps): string {
-  return JSON.stringify([told.round, told.steps.map(s => [s.step, s.state, s.reason ?? '', s.activeSince ?? '', s.seconds, s.summary ?? '', s.numbers ?? {}]), told.left ?? null])
+  return JSON.stringify([told.round, told.steps.map(s => [s.step, s.state, s.reason ?? '', s.activeSince ?? '', s.seconds, s.summary ?? '', s.numbers ?? {}, s.models?.map(m => [m.role, m.model]) ?? []]), told.left ?? null])
 }
 
-/** `told` with what the checks left, and then its plan, cut so that it takes at most `maxBytes` as JSON. Without a plan that has no room. */
+/**
+ * `told` with what the checks left, and then its plan, cut so that it takes at most `maxBytes` as JSON. Without a plan that has no room, and
+ * without the names of the models where the steps alone have none.
+ */
 export function withinBytes(told: WorkItemThreadSteps, maxBytes: number): WorkItemThreadSteps {
   if (jsonBytes(told) <= maxBytes) return told
-  const { plan, left, ...steps } = told
+  const { plan, left, ...all } = told
+  const steps = jsonBytes(all) <= maxBytes ? all : { ...all, steps: all.steps.map(({ models: _models, ...step }) => step) }
   const rest = left ? { ...steps, left: cutRunLeft(left, cut => jsonBytes({ ...steps, left: cut }) <= maxBytes) } : steps
   if (!plan) return rest
   const note = '\n\n[The plan is longer.]'

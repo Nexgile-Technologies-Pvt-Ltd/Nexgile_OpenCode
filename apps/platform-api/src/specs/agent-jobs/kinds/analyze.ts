@@ -123,6 +123,7 @@ export const analyzeKind: AgentJobKind = {
   kind: 'analyze_requirements',
   // SAG-04: an automation may run it
   automatable: true,
+  work: 'check',
 
   async authorize(tx, actor, input, env) {
     refuseOtherFields(input, ['target', 'documentId', 'instruction', 'selection', 'workItemIds'])
