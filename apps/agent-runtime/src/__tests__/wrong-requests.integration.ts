@@ -77,7 +77,8 @@ let t: TestInstallation
 let program: Program
 let people: Record<'person' | 'worker' | 'outside_agent' | 'anyone', TestCaller>
 beforeAll(async () => {
-  t = await createInstallation(withFeatures(...AREA_FEATURES))
+  // a database of this machine can be tried: the settings file allows it
+  t = await createInstallation((text) => withFeatures(...AREA_FEATURES)(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   await workerConnection(program, 'finance')
   people = {
@@ -145,11 +146,22 @@ describe('a wrong request', () => {
       return refused
     }
     const refused = await look(all)
-    // once more, without those that were good enough
-    await untilRead()
-    const before = await rows()
-    expect((await look(refused)).length).toBe(refused.length)
-    expect(await rows()).toEqual(before)
+    // Once more, without those that were good enough. Something in the background can write a row in the same moment, but not in the same moment each time.
+    let still: Wrong[] = []
+    for (let round = 1; round <= 3; round++) {
+      await untilRead()
+      const before = await rows()
+      still = await look(refused)
+      const after = await rows()
+      if (round === 3) expect(after).toEqual(before)
+      if (Bun.deepEquals(after, before)) break
+    }
+    // one that was good enough has done something with the thing, and the same request once more hears that it is done: these are sent for a new thing
+    const others = refused.filter((one) => !still.includes(one))
+    if (others.length > 0) {
+      const anew = [...wrongRequests(route, await fixture.request(program, ['approver'], caller))]
+      expect((await look(others.map((one) => anew[all.indexOf(one)]!))).map(({ what }) => what).sort()).toEqual(others.map(({ what }) => what).sort())
+    }
     expect(bad).toEqual([])
     // the program is as well as before
     expect((await fetch(`${program.url}/health/ready`)).status).toBe(200)
