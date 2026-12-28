@@ -1004,7 +1004,8 @@ test('BTN-1: pages of an allowed address send feedback with a picture; every oth
     for (const isNew of [false, true]) {
       await setNewScreens(team, isNew)
       const page = team.people[EDITOR]!.page
-      await page.goto(feedbackPath(team, project.key))
+      // on the new screens this address opens on "What should happen?" (FDB-2), and the list has one of its own
+      await page.goto(feedbackPath(team, project.key) + (isNew ? '?view=list' : ''))
       await expect(row(page, 'FB-1')).toContainText(en('specs.feedback.source.application'))
       await expect(row(page, 'FB-1')).toContainText(en('specs.feedback.kind.problem'))
       await page.goto(itemPath(team, project.key, 'FB-1'))

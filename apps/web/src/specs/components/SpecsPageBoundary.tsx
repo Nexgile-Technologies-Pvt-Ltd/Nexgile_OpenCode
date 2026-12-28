@@ -79,7 +79,8 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
     return frame.render(place, isDocument)
   }, [frame, isDocument, key, org, route.page, place])
   // Documents, contracts, Impact and Plan share a live editor. Keep it mounted within the same spec.
-  const page = 'specSlug' in route ? 'spec' : route.page
+  // On the new screens a theme and a message open beside the list of Feedback, which stays (FDB-2).
+  const page = 'specSlug' in route ? 'spec' : newScreens && (route.page === 'theme' || route.page === 'feedbackItem') ? 'feedback' : route.page
   const isInProject = org !== null && key !== null && frame !== null && (!frame || (frame.org.orgId === org.orgId && frame.key === key))
   return (
     <>

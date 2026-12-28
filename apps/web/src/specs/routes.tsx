@@ -34,6 +34,7 @@ const AutomationRunPage = lazy(() => import('./automations/AutomationRunPage'))
 const AutomationRunsPage = lazy(() => import('./automations/AutomationRunsPage'))
 const AutomationsPage = lazy(() => import('./automations/AutomationsPage'))
 const ConnectAgentPage = lazy(() => import('./connect-agent/ConnectAgentPage'))
+const FeedbackDeskPage = lazy(() => import('./feedback/desk/FeedbackDeskPage'))
 const FeedbackInboxPage = lazy(() => import('./feedback/FeedbackInboxPage'))
 const FeedbackItemPage = lazy(() => import('./feedback/FeedbackItemPage'))
 const ThemePage = lazy(() => import('./feedback/ThemePage'))
@@ -412,16 +413,17 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <UrgentFixesPage key={`${route.key}/urgent-fixes`} projectKey={route.key} />
     case 'urgentFix':
       return <UrgentFixPage key={`${route.key}/urgent-fixes/${route.fixId}`} projectKey={route.key} fixId={route.fixId} />
+    // on the new screens a theme and a message open beside the same list (FDB-2)
     case 'feedback':
-      return <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
+      return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={null} /> : <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
     case 'feedbackItem':
-      return <FeedbackItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+      return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={{ kind: 'item', key: route.itemKey }} /> : <FeedbackItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'themes':
       return <ThemesPage key={`${route.key}/themes`} projectKey={route.key} />
     case 'compareCases':
       return <CompareCasesPage key={`${route.key}/themes/compare`} projectKey={route.key} />
     case 'theme':
-      return <ThemePage key={`${route.key}/${route.themeKey}`} projectKey={route.key} themeKey={route.themeKey} />
+      return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={{ kind: 'theme', key: route.themeKey }} /> : <ThemePage key={`${route.key}/${route.themeKey}`} projectKey={route.key} themeKey={route.themeKey} />
     case 'notFound':
       return <NotFoundPage />
   }

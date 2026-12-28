@@ -33,7 +33,7 @@ import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
-import { FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
+import { ALL_FEEDBACK, FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
 import { KindBadge } from './FromApplication'
 import { NewFeedbackForm } from './NewFeedbackForm'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
@@ -284,7 +284,8 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
   )
 }
 
-function useSuggestStore(client: SpecsClient, orgId: string, projectId: string, onChanged: () => void): SuggestStore {
+/** Suggest themes for as long as the page is open (FDB-2's screen has it too). */
+export function useSuggestStore(client: SpecsClient, orgId: string, projectId: string, onChanged: () => void): SuggestStore {
   const changed = useRef(onChanged)
   changed.current = onChanged
   const store = useMemo(() => createSuggestStore({ client, orgId, projectId, onChanged: () => changed.current() }), [client, orgId, projectId])
@@ -301,7 +302,7 @@ function readSearch(): string {
 
 function InboxController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const canTriage = mayTriage(project)
-  const offersDays = useNewScreens()
+  const newScreens = useNewScreens()
   const userId = useSession().session?.user.id ?? null
   const [filters, setFilters] = useState<InboxFilters>(() => filtersOfSearch(readSearch()))
   const [list, setList] = useState<InboxList>({ status: 'loading', items: [], next: null, problem: null, more: false })
@@ -342,11 +343,12 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
 
   // the address follows the filters (no history entry); the search waits until typing settles
   useEffect(() => {
-    const url = `${window.location.pathname}${searchOfFilters(filters)}${window.location.hash}`
+    // on the new screens the plain address is another page (FDB-2)
+    const url = `${window.location.pathname}${searchOfFilters(filters) || (newScreens ? ALL_FEEDBACK : '')}${window.location.hash}`
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
     const timer = setTimeout(() => void load(filters), filters.query ? SEARCH_SETTLE_MS : 0)
     return () => clearTimeout(timer)
-  }, [filters, load])
+  }, [filters, load, newScreens])
 
   useEffect(loadThemes, [loadThemes])
 
@@ -407,7 +409,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
         canTriage={canTriage}
         selected={selected}
         now={now}
-        offersDays={offersDays}
+        offersDays={newScreens}
         bulkBusy={bulkBusy}
         bulkResult={bulkResult}
         sent={sent}

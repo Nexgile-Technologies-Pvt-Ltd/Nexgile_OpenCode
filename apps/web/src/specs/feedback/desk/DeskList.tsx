@@ -1,0 +1,173 @@
+/**
+ * The left side of the Feedback screen (FDB-2): the themes that people write about, those that grew most this week first, and the
+ * messages that nobody sorted yet. A message is dragged onto a theme, or moved with its menu or together with others. Below it
+ * stands whether the agent sorts what comes in.
+ */
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { AppWindow, ArrowRightLeft, ClipboardList, Headset, ListChecks, Plug, UserRound, X, Zap, type LucideIcon } from 'lucide-react'
+import type { FeedbackSource, FeedbackSummary, Theme } from '@nexgile/platform-client'
+import { relativeTime } from '../../../cloud/agents/relative-time'
+import { formatNumber } from '../../../format'
+import { SecondaryButton } from '../../../pages/page-parts'
+import type { PagedListSnapshot } from '../../../settings/components/paged-list'
+import type { RowAction } from '../../components/ListRow'
+import { ShellLink, SkeletonRows } from '../../components/parts'
+import { SPECS_LINK_ACTION } from '../../components/specs-styles'
+import { automationsPath, feedbackItemPath, themePath } from '../../paths'
+import { feedbackProblem, SOURCE_KEYS } from '../model'
+import { FeedbackProblemNotice } from '../parts'
+import { growingThemes, peopleWords, themeChip, THEMES_SHOWN } from './model'
+import { movableItem, type Movable } from './moves'
+import { DeskChip, DotsMenu } from './parts'
+
+/** By which way a message came. Support desks and other systems send through the API. */
+const WAY_ICONS: Readonly<Record<FeedbackSource, LucideIcon>> = { web_form: ClipboardList, application: AppWindow, api: Headset, mcp: Plug, member: UserRound }
+
+export interface DeskPlace {
+  orgSlug: string
+  projectKey: string
+}
+
+export interface DeskListProps {
+  place: DeskPlace
+  /** Null while they are on their way. */
+  themes: readonly Theme[] | null
+  themesProblem: ReturnType<typeof feedbackProblem> | null
+  news: PagedListSnapshot<FeedbackSummary>
+  /** The theme or the message that is open beside the list. */
+  openKey: string | null
+  canTriage: boolean
+  now: number
+  chosen: ReadonlyMap<string, Movable>
+  saving: ReadonlySet<string>
+  /** Whether the agent sorts what comes in; null: not known, and nothing is said. */
+  sorts: 'on' | 'paused' | 'off' | null
+  onChoose(item: Movable, isChosen: boolean): void
+  onMove(items: readonly Movable[]): void
+  onDecline(item: Movable): void
+  onMoreNews(): void
+  onRetry(): void
+}
+
+const ROW = 'group/row relative flex min-w-0 rounded-lg'
+const OPEN = 'bg-accent-tint'
+const HEADING = 'px-3 text-caption font-medium text-secondary'
+
+function ThemeRow({ theme, place, isOpen, canTriage }: { theme: Theme; place: DeskPlace; isOpen: boolean; canTriage: boolean }) {
+  const { t } = useTranslation()
+  const drop = useDroppable({ id: `theme:${theme.id}`, data: { theme }, disabled: !canTriage })
+  return (
+    <li ref={drop.setNodeRef} className={`${ROW} ${drop.isOver ? 'bg-accent-tint ring-2 ring-accent' : isOpen ? OPEN : 'hover:bg-fill-hover'}`} data-desk-theme={theme.key} data-desk-over={drop.isOver ? '' : undefined}>
+      <ShellLink href={themePath(place.orgSlug, place.projectKey, theme.key)} aria-current={isOpen ? 'page' : undefined} className="flex min-w-0 flex-1 flex-col gap-1 rounded-lg px-3 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent">
+        <span className="line-clamp-2 text-label font-medium wrap-anywhere" dir="auto">{theme.title}</span>
+        <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-label-sm text-secondary">
+          <span className="shrink-0" data-desk-people="">{peopleWords(theme, t)}</span>
+          <DeskChip chip={themeChip(theme)} data-desk-cover="" />
+        </span>
+      </ShellLink>
+    </li>
+  )
+}
+
+function NewRow({ item, props }: { item: FeedbackSummary; props: DeskListProps }) {
+  const { t, i18n } = useTranslation()
+  const { place, canTriage, chosen, now } = props
+  const movable = movableItem(item)
+  const isSaving = props.saving.has(item.id)
+  const isChosen = chosen.has(item.id)
+  const drag = useDraggable({ id: item.id, data: { item: movable }, disabled: !canTriage || isSaving })
+  const Icon = WAY_ICONS[item.source]
+  const actions: RowAction[] = [
+    { id: 'move', label: t('specs.feedback.desk.move.into'), icon: ArrowRightLeft, run: () => props.onMove([movable]) },
+    { id: 'select', label: t('specs.feedback.desk.move.select'), icon: ListChecks, run: () => props.onChoose(movable, true) },
+    { id: 'decline', label: t('specs.feedback.desk.move.decline'), icon: X, apart: true, run: () => props.onDecline(movable) },
+  ]
+  return (
+    <li
+      ref={drag.setNodeRef}
+      {...(canTriage ? drag.listeners : {})}
+      className={`${ROW} items-start gap-1 pr-1 ${props.openKey === item.key ? OPEN : 'hover:bg-fill-hover'} ${drag.isDragging ? 'opacity-40' : isSaving ? 'opacity-60' : ''} ${canTriage ? 'touch-manipulation' : ''}`}
+      aria-busy={isSaving || undefined}
+      data-desk-new={item.key}
+    >
+      <span className="relative mt-3 ml-3 flex size-4 shrink-0 items-center justify-center">
+        {/* the box takes the place of the symbol while somebody is at the row, and in all rows once something is chosen */}
+        <Icon aria-hidden="true" className={`size-4 text-secondary ${canTriage ? (chosen.size > 0 ? 'opacity-0' : 'group-focus-within/row:opacity-0 group-hover/row:opacity-0') : ''}`} />
+        {canTriage && (
+          <input
+            type="checkbox"
+            className={`absolute inset-0 size-4 ${chosen.size > 0 ? '' : 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100'}`}
+            checked={isChosen}
+            disabled={isSaving}
+            aria-label={t('specs.feedback.bulk.tick', { key: item.key })}
+            onChange={(event) => props.onChoose(movable, event.target.checked)}
+            data-desk-choose={item.key}
+          />
+        )}
+      </span>
+      <ShellLink href={feedbackItemPath(place.orgSlug, place.projectKey, item.key)} aria-current={props.openKey === item.key ? 'page' : undefined} className="flex min-w-0 flex-1 flex-col rounded-lg px-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent">
+        <span className="line-clamp-2 text-label wrap-anywhere" dir="auto">{item.title}</span>
+        <span className="text-label-sm text-secondary" data-desk-way={item.source}>
+          {canTriage && <Icon aria-hidden="true" className="me-1 hidden size-3.5 align-[-0.125em] pointer-coarse:inline" />}
+          {t(SOURCE_KEYS[item.source])}, {relativeTime(item.lastAt, now, i18n.language)}
+          {item.times > 1 && <>, {t('specs.feedback.desk.said.times', { count: item.times, n: formatNumber(item.times) })}</>}
+        </span>
+      </ShellLink>
+      {canTriage && <span className="pt-1.5"><DotsMenu label={t('specs.rows.menuOf', { name: item.title })} actions={actions} isBusy={isSaving} isQuiet data-desk-new-menu={item.key} /></span>}
+    </li>
+  )
+}
+
+const SORTS_KEYS: Readonly<Record<'on' | 'paused' | 'off', string>> = {
+  on: 'specs.feedback.desk.sorts.on',
+  paused: 'specs.feedback.desk.sorts.paused',
+  off: 'specs.feedback.desk.sorts.off',
+}
+
+export function DeskList(props: DeskListProps) {
+  const { place, news, openKey, canTriage, sorts } = props
+  const { t } = useTranslation()
+  const [showsAll, setShowsAll] = useState(false)
+  const themes = props.themes && growingThemes(props.themes)
+  const isOpenHidden = themes?.slice(THEMES_SHOWN).some((theme) => theme.key === openKey) ?? false
+  const shown = themes && (showsAll || isOpenHidden ? themes : themes.slice(0, THEMES_SHOWN))
+  const newsProblem = news.error ? feedbackProblem(news.error) : null
+  return (
+    <div className="flex min-h-full min-w-0 flex-col gap-5" data-desk-list="">
+      <section aria-labelledby="desk-themes" className="flex min-w-0 flex-col gap-1.5" data-desk-themes={themes?.length}>
+        <h2 id="desk-themes" className={HEADING}>{t('specs.feedback.desk.themes.title')}</h2>
+        {!shown ? props.themesProblem ? <FeedbackProblemNotice problem={props.themesProblem} onRetry={props.onRetry} /> : <SkeletonRows rows={3} label={t('specs.feedback.themes.loading')} /> : shown.length === 0 ? (
+          <p className="px-3 text-label-sm text-secondary">{t('specs.feedback.desk.themes.none')}</p>
+        ) : (
+          <ul className="flex min-w-0 flex-col gap-0.5">
+            {shown.map((theme) => <ThemeRow key={theme.id} theme={theme} place={place} isOpen={theme.key === openKey} canTriage={canTriage} />)}
+          </ul>
+        )}
+        {themes && shown && themes.length > shown.length && <button type="button" className={`${SPECS_LINK_ACTION} mx-3 self-start text-label-sm`} onClick={() => setShowsAll(true)} data-desk-themes-all="">{t('specs.feedback.desk.themes.all', { count: themes.length, n: formatNumber(themes.length) })}</button>}
+      </section>
+
+      <section aria-labelledby="desk-news" className="flex min-w-0 flex-col gap-1.5" data-desk-news={news.items.length}>
+        <h2 id="desk-news" className={HEADING}>{t('specs.feedback.desk.news.title')}</h2>
+        {news.status === 'loading' ? (
+          <SkeletonRows rows={3} label={t('specs.feedback.inbox.loading')} />
+        ) : news.items.length === 0 && !newsProblem ? (
+          <p className="px-3 text-label-sm text-secondary" data-desk-news-none="">{t('specs.feedback.desk.news.none')}</p>
+        ) : (
+          <ul className="flex min-w-0 flex-col gap-0.5">{news.items.map((item) => <NewRow key={item.id} item={item} props={props} />)}</ul>
+        )}
+        <FeedbackProblemNotice problem={newsProblem} onRetry={props.onRetry} />
+        {news.hasMore && <SecondaryButton className="mx-3 self-start text-label-sm" onClick={props.onMoreNews} disabled={news.loadingMore} data-desk-news-more="">{t(news.loadingMore ? 'specs.feedback.inbox.loadingMore' : 'specs.feedback.inbox.more')}</SecondaryButton>}
+      </section>
+
+      {sorts && (
+        <ShellLink href={automationsPath(place.orgSlug, place.projectKey)} className="mt-auto flex min-w-0 items-center gap-2 rounded-lg border border-border bg-raised px-3 py-2.5 text-label-sm outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent" data-desk-sorts={sorts}>
+          <Zap aria-hidden="true" className="size-4 shrink-0 text-secondary" />
+          <span className="min-w-0 flex-1">{t('specs.feedback.desk.sorts.title')}</span>
+          <span className={`shrink-0 font-medium ${sorts === 'on' ? 'text-accent' : 'text-secondary'}`}>{t(SORTS_KEYS[sorts])}</span>
+        </ShellLink>
+      )}
+    </div>
+  )
+}

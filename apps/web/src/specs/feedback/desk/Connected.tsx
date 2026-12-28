@@ -1,0 +1,74 @@
+/** The requirements, work items and designs that belong to a theme, with where they stand (FDB-2). What the reader may not open is left out by the server. */
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { FileText, Network, Rocket, SquareKanban, Waypoints, type LucideIcon } from 'lucide-react'
+import type { Connections, SpecProjectDetail, ThemeDetail } from '@nexgile/platform-client'
+import type { CurrentOrg } from '../../../shell/OrgRoute'
+import { ShellLink } from '../../components/parts'
+import { useSheet } from '../../components/sheet-address'
+import { SPECS_LINK_ACTION } from '../../components/specs-styles'
+import { connectionsPlace } from '../../connections/connections-address'
+import { openConnections } from '../../connections/ConnectionsSheet'
+import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
+import { CONNECTED_SHOWN, connectedRows, type ConnectedKind, type ConnectedRow } from './model'
+import { DeskCard } from './parts'
+
+const ICONS: Readonly<Record<ConnectedKind, LucideIcon>> = { requirement: FileText, page: FileText, design: Network, work_item: SquareKanban, release: Rocket }
+
+export function ConnectedView({ rows, isLoading, everything }: { rows: readonly ConnectedRow[]; isLoading: boolean; everything?: ReactNode }) {
+  const { t } = useTranslation()
+  const [showsAll, setShowsAll] = useState(false)
+  const shown = showsAll ? rows : rows.slice(0, CONNECTED_SHOWN)
+  return (
+    <DeskCard id="desk-connected" title={t('specs.feedback.desk.connected.title')} aside={everything} data-desk-connected={String(rows.length)}>
+      {rows.length === 0 ? (
+        <p className="text-label-sm text-secondary">{t(isLoading ? 'specs.feedback.desk.connected.loading' : 'specs.feedback.desk.connected.none')}</p>
+      ) : (
+        <ul className="flex min-w-0 flex-col divide-y divide-border border-t border-border">
+          {shown.map((row) => {
+            const Icon = ICONS[row.kind]
+            return (
+              <li key={row.id} className="flex min-w-0 items-center gap-2 py-2 text-label-sm" data-desk-connected-row={row.id}>
+                <Icon aria-hidden="true" className="size-4 shrink-0 text-secondary" />
+                <span className="min-w-0 flex-1 truncate" title={row.title ? `${row.name}: ${row.title}` : row.name}>
+                  {row.href ? <ShellLink href={row.href} className="rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent">{row.name}</ShellLink> : row.name}
+                  {row.title && <span className="text-secondary"> {row.title}</span>}
+                </span>
+                {row.state && <span className="shrink-0 text-secondary" data-desk-connected-state="">{'key' in row.state ? t(row.state.key, row.state.values) : row.state.text}</span>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {rows.length > shown.length && <button type="button" className={`${SPECS_LINK_ACTION} self-start text-label-sm`} onClick={() => setShowsAll(true)}>{t('specs.feedback.desk.connected.all', { count: rows.length })}</button>}
+    </DeskCard>
+  )
+}
+
+/** Everything that hangs on the theme, as a map or a list beside it (LNK-2); the page's `ProjectFrame` draws the sheet. */
+function Everything({ themeKey }: { themeKey: string }) {
+  const { t } = useTranslation()
+  const isOpen = connectionsPlace(useSheet()) !== null
+  return (
+    <button type="button" aria-expanded={isOpen} onClick={() => openConnections(`theme:${themeKey}`)} className={`${SPECS_LINK_ACTION} inline-flex items-center gap-1.5 text-label-sm pointer-coarse:min-h-11`} data-connections-button="">
+      <Waypoints aria-hidden="true" className="size-4" />
+      {t('specs.connections.action')}
+    </button>
+  )
+}
+
+export function Connected({ org, project, theme, client }: { org: CurrentOrg; project: SpecProjectDetail; theme: ThemeDetail; client: SpecsClient }) {
+  const [connections, setConnections] = useState<Connections | null | undefined>(undefined)
+  const read = useCallback(() => {
+    client.call('specs.connections.get', { params: { orgId: org.orgId, projectId: project.id }, query: { of: `theme:${theme.id}`, depth: 2 } }).then(setConnections, () => {
+      // what the theme itself knows is still there
+      setConnections((current) => current ?? null)
+    })
+  }, [client, org.orgId, project.id, theme.id])
+  // a decision, or the agent, may have brought something new
+  const linked = `${theme.links.map((l) => l.id).join()} ${theme.look.verdict?.id ?? ''} ${theme.next.current?.id ?? ''}`
+  useEffect(read, [read, linked])
+  useProjectEvents(org.orgId, project.id, read)
+  const rows = useMemo(() => connectedRows(theme, connections ?? null, { orgSlug: org.slug, projectKey: project.key }), [theme, connections, org.slug, project.key])
+  return <ConnectedView rows={rows} isLoading={connections === undefined} everything={<Everything themeKey={theme.key} />} />
+}

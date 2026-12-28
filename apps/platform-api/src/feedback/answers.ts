@@ -30,7 +30,8 @@ import { ApiError } from '../http/errors.ts'
 import type { SpecsNotifier } from '../notifications/producers.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
 import type { SpecsChangeActor } from '../specs/store.ts'
-import { addComment, createWorkItem, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
+import { readItem } from '../specs/work-items/records.ts'
+import { addComment, createWorkItem, setByTicket, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
 import { dayOf } from './cases.ts'
 import { coverageOf, isOpenStatus, oftenOf, peopleBehind, type CoveringItem } from './evidence.ts'
 import { auditLink, themeWorkItemPurpose, type FeedbackActor, type FeedbackEnv } from './service.ts'
@@ -205,6 +206,7 @@ export async function giveAnswer(tx: OrgTx, env: GiveAnswerEnv, actor: SpecsChan
       made = !open
       await link(tx, env, actor, theme, workItemId)
       asked = env.fix === 'ask'
+      if (env.fix === 'off') await makeReady(tx, env, actor, workItemId)
       break
     }
     case 'write':
@@ -270,6 +272,12 @@ async function raise(tx: OrgTx, env: GiveAnswerEnv, actor: SpecsChangeActor & Fe
     })
   }
   return item.id
+}
+
+/** Nobody can let Cowork build it: out of the backlog it is one of the items that a person takes next, unless its ticket says where it stands. */
+async function makeReady(tx: OrgTx, env: GiveAnswerEnv, actor: SpecsChangeActor, itemId: string): Promise<void> {
+  const item = await readItem(tx, itemId)
+  if (item?.status === 'backlog' && !setByTicket(item).has('status')) await updateWorkItem(tx, env.workItems, actor, itemId, { status: 'ready' })
 }
 
 /** The keys a work item made from a theme lists, at most (then "and N more"). */
