@@ -2,7 +2,7 @@
  * SAG-05's web test data: feedback items, themes, proposals and Suggest themes jobs as the platform client returns them,
  * a client that answers each route from a queue, and timers run by hand.
  */
-import type { AgentJob, FeedbackItem, FeedbackSummary, Theme, ThemeDetail, ThemeProposal } from '@nexgile/platform-client'
+import type { AgentJob, FeedbackItem, FeedbackSummary, Theme, ThemeDetail, ThemeOften, ThemeProposal } from '@nexgile/platform-client'
 
 export const ORG = '01a2273d-97a2-7000-9e62-0000000000f1'
 export const PROJECT = '01a2273d-97a2-7000-9e62-0000000000a1'
@@ -45,6 +45,20 @@ export function job(n: number, o: Partial<AgentJob> = {}): AgentJob {
 /** A theme nobody looked at yet (FDB-1). */
 export const NO_LOOK: ThemeDetail['look'] = { verdict: null, pending: false, problem: null }
 
+/** The last eight weeks up to `T0`, with these numbers of people in them (the oldest week first; FDB-2). */
+export function often(people: number, weeks: readonly number[] = []): ThemeOften {
+  const WEEK = 7 * 86_400_000
+  const all = [...Array<number>(8 - weeks.length).fill(0), ...weeks]
+  return {
+    people,
+    reports: all.reduce((a, b) => a + b, 0),
+    weeks: all.map((n, i) => ({ from: new Date(Date.parse(T0) - (8 - i) * WEEK).toISOString(), to: new Date(Date.parse(T0) - (7 - i) * WEEK).toISOString(), people: n, reports: n })),
+  }
+}
+
+/** A theme nobody decided about yet, and that nothing covers (FDB-2). */
+export const NO_ANSWER: ThemeDetail['next'] = { current: null, workItem: null, fix: 'may', often: often(0) }
+
 export function theme(n: number, o: Partial<Theme> = {}): Theme {
   return {
     id: uuid('7e00', n),
@@ -64,6 +78,10 @@ export function theme(n: number, o: Partial<Theme> = {}): Theme {
     quoteCount: 0,
     caseState: null,
     verdict: null,
+    people: 0,
+    peopleThisWeek: 0,
+    cover: null,
+    answered: null,
     createdAt: T0,
     updatedAt: T0,
     ...o,

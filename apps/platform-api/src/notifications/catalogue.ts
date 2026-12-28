@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -106,6 +106,8 @@ export const ThemeCasePayload = z.strictObject({
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
   themeKey: z.string().regex(THEME_KEY_PATTERN),
 })
+/** FDB-2: a theme for which somebody wants Cowork to build a work item, and who. */
+export const ThemeAnswerAskedPayload = ThemeCasePayload.extend({ itemKey: z.string().regex(WORK_ITEM_KEY_PATTERN), actorName: Display.nullable() })
 /**
  * SRC-5: a connected document source, by its name, and where it is: a project, or (both null) the organisation's own
  * knowledge. Never the name of a file.
@@ -796,6 +798,23 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // FDB-2: what should happen with a feedback theme. `asked`: somebody wants it fixed now and may not start Cowork
+  // themselves, to somebody who may; `returned`: the day of a Not now came, to who decided and the theme's assignee.
+  'specs.theme_answer.asked': {
+    category: 'specs',
+    owner: 'FDB-2',
+    payload: ThemeAnswerAskedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
+  },
+  'specs.theme_answer.returned': {
+    category: 'specs',
+    owner: 'FDB-2',
+    payload: ThemeCasePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // SRC-5: a connected document source. `failing`: three syncs in a row failed, once until one ends well, to the
   // organisation's Owners and Admins; `withdrawal`: a sync stopped because it would have marked many files as withdrawn,
   // to everyone who may answer it.
@@ -1024,6 +1043,16 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'SPC-10',
     payload: SpecsWorkItemPayload.extend({ reason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
+  },
+  // FDB-2: feedback made the item urgent: who decided it, for which theme, and why (null: they gave no reason). To the person
+  // who has it.
+  'specs.work_item.raised': {
+    category: 'specs',
+    owner: 'FDB-2',
+    payload: SpecsWorkItemPayload.extend({ themeKey: z.string().regex(THEME_KEY_PATTERN), reason: z.string().max(THEME_ANSWER_LIMITS.reasonChars).nullable() }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),

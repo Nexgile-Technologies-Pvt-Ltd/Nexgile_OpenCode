@@ -15,7 +15,8 @@
  *
  * Exports: the organisation export gets `specs/<project key>/feedback.json`, `themes.json`, `feedback-links.json` and
  * `feedback-quotes.json` (FB-1) of every project with feedback, and `theme-cases.json`, the business cases with every
- * decision (SCP-8), and `theme-verdicts.json`, what each theme was found to be (FDB-1) (part `feedback`; FB-2 adds each theme's type, priority,
+ * decision (SCP-8), `theme-verdicts.json`, what each theme was found to be (FDB-1), and `theme-answers.json`, what people
+ * decided should happen with it (FDB-2) (part `feedback`; FB-2 adds each theme's type, priority,
  * feature, assignee and brief); a person's export gets `feedback.json`, the items they sent
  * themselves, through the app, a token or an MCP client (part `feedback`). The columns are
  * `EXPORTED_COLUMNS.org.feedback_*` and `.personal.feedback_items` (privacy/export-tables.ts).
@@ -254,6 +255,9 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
         decisions: await tx.named('feedback.export_decisions')<Record<string, unknown>>`
           select id, org_id, project_id, theme_id, decision, to_char(later_on, 'YYYY-MM-DD') as later_on, reason, decided_by, decided_at
           from feedback_theme_decisions where org_id = ${orgId} and project_id = ${p.id} order by decided_at, id`,
+        answers: await tx.named('feedback.export_answers')<Record<string, unknown>>`
+          select id, org_id, project_id, theme_id, answer, reason, to_char(look_again_on, 'YYYY-MM-DD') as look_again_on, work_item_id, spec_id, asked, suggested, decided_by, decided_at, ended_at, returned
+          from feedback_theme_answers where org_id = ${orgId} and project_id = ${p.id} order by decided_at, id`,
         verdicts: await tx.named('feedback.export_verdicts')<Record<string, unknown>>`
           select id, org_id, project_id, theme_id, verdict, against, sentence, question, answer, back_days, back_version, rests_on, read, source, asked_by, made_at, checked_at
           from feedback_theme_verdicts where org_id = ${orgId} and project_id = ${p.id} order by made_at, id`,
@@ -344,6 +348,29 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
           decisions: out.decisions
             .filter((d) => d.theme_id === c.theme_id)
             .map((d) => ({ id: d.id, decision: d.decision, laterOn: d.later_on, reason: d.reason, decidedBy: d.decided_by, decidedAt: iso(d.decided_at as Date) })),
+        })),
+      )
+    }
+    // FDB-2: what people decided should happen with the themes, the oldest first (only a project with a decision gets the file)
+    if (out.answers.length > 0) {
+      ctx.archive.addRedactedJson(
+        `${dir}/theme-answers.json`,
+        out.answers.map((a) => ({
+          id: a.id,
+          orgId: a.org_id,
+          projectId: a.project_id,
+          themeId: a.theme_id,
+          answer: a.answer,
+          reason: a.reason,
+          lookAgainOn: a.look_again_on,
+          workItemId: a.work_item_id,
+          specId: a.spec_id,
+          asked: a.asked,
+          suggested: a.suggested,
+          decidedBy: a.decided_by,
+          decidedAt: iso(a.decided_at as Date),
+          endedAt: iso(a.ended_at as Date | null),
+          returned: a.returned,
         })),
       )
     }

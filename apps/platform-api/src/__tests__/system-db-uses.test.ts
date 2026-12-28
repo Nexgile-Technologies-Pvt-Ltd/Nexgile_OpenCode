@@ -103,6 +103,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'specs.source_questions',
       'specs.sources.from_notes',
       'specs.standards.sweep',
+      'specs.theme_answers.due',
       'specs.theme_cases.due',
       'specs.urgent_fixes',
       'specs.work_items.count',

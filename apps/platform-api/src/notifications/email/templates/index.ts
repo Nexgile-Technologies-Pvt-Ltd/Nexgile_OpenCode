@@ -651,12 +651,15 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.change_request.decided': (data, ctx) => changeRequestEmail(data.decision, data, ctx),
   'specs.theme_case.returned': (data, ctx) => themeCaseEmail('returned', data, ctx),
   'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
+  'specs.theme_answer.asked': themeAnswerAskedEmail,
+  'specs.theme_answer.returned': themeAnswerReturnedEmail,
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
   'specs.knowledge_source.withdrawal': (data, ctx) => knowledgeSourceEmail('withdrawal', data, ctx),
   'specs.knowledge_source.asked': knowledgeSourceAskedEmail,
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
+  'specs.work_item.raised': workItemRaisedEmail,
   'specs.test_case.assigned': (data, ctx) => testCaseEmail('assigned', data, ctx),
   'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
   'specs.test_run.assigned': (data, ctx) => testRunEmail(data, ctx),
@@ -971,6 +974,45 @@ function themeCaseEmail(kind: 'returned' | 'value_check', data: NotificationPayl
     heading: subject,
     paragraphs: [{ key: `${P}.specs.theme_case.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.theme_case.action` }, href: `${feedbackThemePath(ctx, data)}#case` },
+    reason: reason(ctx),
+  }
+}
+
+/** FDB-2: somebody wants Cowork to build the item and may not start it: the item's page opens with what a run costs. */
+function themeAnswerAskedEmail(data: NotificationPayload<'specs.theme_answer.asked'>, ctx: RenderContext): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.work_item.someone`)), itemKey: data.itemKey, themeKey: data.themeKey }
+  const subject: Msg = { key: `${P}.specs.theme_answer.asked.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.theme_answer.asked.body`, params }],
+    action: { label: { key: `${P}.specs.work_item.action` }, href: `${workItemPath(ctx, data)}?runInCloud=1` },
+    reason: reason(ctx),
+  }
+}
+
+/** FDB-2: the day of a Not now came. */
+function themeAnswerReturnedEmail(data: NotificationPayload<'specs.theme_answer.returned'>, ctx: RenderContext): EmailBody {
+  const params = { themeKey: data.themeKey }
+  const subject: Msg = { key: `${P}.specs.theme_answer.returned.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.theme_answer.returned.body`, params }],
+    action: { label: { key: `${P}.specs.theme_answer.action` }, href: feedbackThemePath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** FDB-2: feedback made the item urgent. The reason only in an email that may hold the words of a project. */
+function workItemRaisedEmail(data: NotificationPayload<'specs.work_item.raised'>, ctx: RenderContext): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.work_item.someone`)), itemKey: data.itemKey, themeKey: data.themeKey }
+  const subject: Msg = { key: `${P}.specs.work_item.raised.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [ctx.detail === 'full' && data.reason ? { key: `${P}.specs.work_item.raised.bodyWithReason`, params: { ...params, reason: data.reason } } : { key: `${P}.specs.work_item.raised.body`, params }],
+    action: { label: { key: `${P}.specs.work_item.action` }, href: workItemPath(ctx, data) },
     reason: reason(ctx),
   }
 }

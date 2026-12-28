@@ -17,6 +17,7 @@ import type { JobRegistry } from '../jobs/registry.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import type { Logger } from '../observability/logger.ts'
 import { readOnlyRow } from '../specs/authz.ts'
+import { runDueAnswers } from './answer-reminders.ts'
 import { dayOf, settleReturn, THEME_CASES_FLAG } from './cases.ts'
 import type { FeedbackEnv } from './service.ts'
 import { readTheme, type ThemeRow } from './store.ts'
@@ -130,8 +131,12 @@ export function registerThemeCasesJob(registry: JobRegistry, env: () => CaseRemi
     schedule: { everySeconds: THEME_CASES_EVERY_SECONDS },
     maxAttempts: 3,
     async handler(_payload, ctx) {
-      const done = await runDueCases({ ...env(), db: ctx.db, now: () => ctx.now().getTime() })
+      const at = { ...env(), db: ctx.db, now: () => ctx.now().getTime() }
+      const done = await runDueCases(at)
       ctx.log.info('Theme cases due', { event: 'specs.theme_cases.due', returned: done.returned, asked: done.asked, failed: done.failed })
+      // FDB-2: and the themes whose `Not now` is over
+      const open = await runDueAnswers(at)
+      ctx.log.info('Theme answers due', { event: 'specs.theme_answers.due', returned: open.returned, failed: open.failed })
     },
   })
 }

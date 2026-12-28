@@ -68,6 +68,7 @@ import { LabelName, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WorkItemLabel } from
 import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName, NewAttachmentName } from './specs-attachments.ts'
 import { AgentJobAnswer } from './specs-agent-jobs.ts'
 import { THEME_CASE_STATES, ThemeCaseDetail } from './specs-theme-cases.ts'
+import { ThemeAnswered, ThemeCover, ThemeNext } from './specs-theme-answers.ts'
 import { THEME_VERDICTS, ThemeVerdictState } from './specs-theme-verdicts.ts'
 
 /** `application`: a customer's own application, with a sender's key (BTN-1). */
@@ -556,6 +557,13 @@ export const Theme = z.strictObject({
   caseState: z.enum(THEME_CASE_STATES).nullable(),
   /** FDB-1: what the agent says it is (known, new, a bug, back again, not clear); null until it looked. */
   verdict: z.enum(THEME_VERDICTS).nullable(),
+  /** FDB-2: the people behind it (`ThemeOften`), and those who wrote in the last seven days. */
+  people: z.number().int().min(0),
+  peopleThisWeek: z.number().int().min(0),
+  /** FDB-2: what asks for it already; null when nothing does. */
+  cover: ThemeCover.nullable(),
+  /** FDB-2: what somebody decided should happen with it; null while the question is open. */
+  answered: ThemeAnswered.nullable(),
   /** The theme's items by status. */
   counts: ThemeCounts,
   /** How many quotes back the theme (FB-1). */
@@ -575,6 +583,8 @@ export const ThemeDetail = Theme.extend({
   casesOn: z.boolean(),
   /** FDB-1: the whole verdict, whether the agent is looking into it now, and why the last look ended without one. */
   look: ThemeVerdictState,
+  /** FDB-2: what should happen with it: the answer that counts, what may be answered, and how often people wrote. */
+  next: ThemeNext,
 })
 export type ThemeDetail = z.infer<typeof ThemeDetail>
 

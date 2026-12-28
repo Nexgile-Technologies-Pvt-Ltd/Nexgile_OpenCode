@@ -2346,6 +2346,29 @@ bug, back again or not clear, in `feedback_theme_verdicts`, the newest row count
 - **Events**: activity and audit `specs.feedback.verdict_changed` when the answer is another one: ids and words, never a
   sentence.
 
+**What should happen with a theme (FDB-2, #1924; migration `0444_theme_answers.sql`, `src/feedback/answers.ts`,
+`answer-routes.ts`, `answer-reminders.ts`, `evidence.ts`; guide
+[docs/specs/feedback.md](../../docs/specs/feedback.md#what-should-happen))**: a person raises the work item, fixes it now, writes
+a requirement or says not now. One row of `feedback_theme_answers` for each decision; the one that counts has no `ended_at`.
+
+| Route | Id | Right |
+|---|---|---|
+| `POST /themes/:themeId/answers` | `specs.themeAnswers.give` (201; with an `Idempotency-Key`) | `feedback.triage`; `specs.workItem.write` for `raise` and `fix`, `specs.spec.create` for `write` |
+| `GET /themes/:themeId/answers` | `specs.themeAnswers.list` (every decision, the newest first) | `feedback.read` |
+| `GET /themes/:themeId/reports` | `specs.themeAnswers.reports` (what people said and where it came from, never who; page by page) | `feedback.read` |
+
+- **One transaction under the theme's row lock**: the priority, the comment, the link, the new item or spec, the record and the
+  notifications are written together or not at all. `seen` is the decision the page showed: 409 `version_conflict` with the
+  current one when somebody decided meanwhile.
+- **`fix` starts nothing**: the page shows what a run costs and starts it (`specs.cloudRuns.create`). Who may not start one
+  (`ThemeDetail.next.fix: 'ask'`) sends `specs.theme_answer.asked` to somebody who may (`whoMayStart`).
+- **How many people** (`evidence.ts`): `personKey` and `isReportOf` are the one way they are counted, also in LNK-1's
+  connections. A week is seven days that end now.
+- **`not_now`** is over on its UTC day: every read says so at once (`isOver`), the hourly `specs.theme_cases.due` job writes it,
+  queues a look of the agent and sends `specs.theme_answer.returned`.
+- **Events**: activity and audit `specs.feedback.theme_answered` and `specs.feedback.theme_answer_returned`: ids and words, never
+  a reason. Notifications: `specs.work_item.raised`, `specs.theme_answer.asked`, `specs.theme_answer.returned`.
+
 The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
 agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
 document's newest job (`?documentId=…&limit=1`), read every 2 s until final, with Cancel and "Accept all from this run"

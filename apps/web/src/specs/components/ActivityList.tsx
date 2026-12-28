@@ -418,6 +418,8 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   // feedback that came in
   'specs.feedback.created': 'specs.project.activity.feedbackCreated',
   'specs.feedback.verdict_changed': 'specs.project.activity.feedbackVerdictChanged',
+  'specs.feedback.theme_answered': 'specs.project.activity.feedbackThemeAnswered',
+  'specs.feedback.theme_answer_returned': 'specs.project.activity.feedbackThemeOpenAgain',
   // files of Knowledge
   'specs.knowledge.file_added': 'specs.project.activity.knowledgeFileAdded',
   'specs.knowledge.file_changed': 'specs.project.activity.knowledgeFileChanged',

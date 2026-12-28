@@ -413,7 +413,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)
     [AUDIT_EXPORT_COLUMNS.table]: AUDIT_EXPORT_COLUMNS.columns,
-    // specs/<project key>/feedback.json, themes.json, feedback-links.json, feedback-quotes.json, theme-cases.json and theme-verdicts.json (SAG-05's part, FB-1's quotes, SCP-8's cases, FDB-1's verdicts, feedback/privacy.ts)
+    // specs/<project key>/feedback.json, themes.json, feedback-links.json, feedback-quotes.json, theme-cases.json, theme-verdicts.json and theme-answers.json (SAG-05's part, FB-1's quotes, SCP-8's cases, FDB-1's verdicts, feedback/privacy.ts)
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter', 'theme_id', 'duplicate_of', 'kind', 'errors', 'times', 'last_at'],
     feedback_themes: ['id', 'org_id', 'project_id', 'number', 'title', 'description', 'status', 'type', 'priority', 'feature_id', 'brief', 'created_at', 'updated_at', 'created_by', 'assignee_id'],
     feedback_links: ['id', 'org_id', 'project_id', 'from_kind', 'from_id', 'to_kind', 'to_id', 'url', 'title', 'created_at', 'created_by'],
@@ -423,6 +423,10 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
       'shipped_at', 'result', 'result_note', 'result_by', 'result_at', 'created_by', 'updated_by', 'created_at', 'updated_at',
     ],
     feedback_theme_decisions: ['id', 'org_id', 'project_id', 'theme_id', 'decision', 'later_on', 'reason', 'decided_by', 'decided_at'],
+    // FDB-2: what somebody decided should happen with a theme
+    feedback_theme_answers: [
+      'id', 'org_id', 'project_id', 'theme_id', 'answer', 'reason', 'look_again_on', 'work_item_id', 'spec_id', 'asked', 'suggested', 'decided_by', 'decided_at', 'ended_at', 'returned',
+    ],
     feedback_theme_verdicts: [
       'id', 'org_id', 'project_id', 'theme_id', 'verdict', 'against', 'sentence', 'question', 'answer', 'back_days', 'back_version', 'rests_on', 'read', 'source', 'asked_by',
       'made_at', 'checked_at',

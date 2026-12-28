@@ -1331,6 +1331,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.testRuns.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-runs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.start` (POST /api/v1/orgs/:orgId/test-runs/:runId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.update` (PATCH /api/v1/orgs/:orgId/test-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.themeAnswers.give` (POST /api/v1/orgs/:orgId/themes/:themeId/answers) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FDB-2 |
+| `specs.themeAnswers.list` (GET /api/v1/orgs/:orgId/themes/:themeId/answers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FDB-2 |
+| `specs.themeAnswers.reports` (GET /api/v1/orgs/:orgId/themes/:themeId/reports) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FDB-2 |
 | `specs.themeCases.decide` (POST /api/v1/orgs/:orgId/themes/:themeId/case/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-8 |
 | `specs.themeCases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/theme-cases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-8 |
 | `specs.themeCases.remove` (DELETE /api/v1/orgs/:orgId/themes/:themeId/case) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-8 |
@@ -2538,6 +2541,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | The reason of a decision, and the note on what came of it | decision | 2,000 characters | — | 400 `validation_failed` | SCP-8 |
 | Decisions about one business case | theme | 199 | — | 422 `limit_reached` (`details.limit: decisions_per_theme_case`) | SCP-8 |
 | How far ahead a decision Later may lie | decision | 1,830 days | — | 400 `validation_failed` | SCP-8 |
+| Why somebody decided what should happen with a feedback theme | decision | 1,000 characters | — | 400 `validation_failed` | FDB-2 |
+| Decisions about what should happen with one feedback theme | theme | 200 | — | 422 `limit_reached` (`details.limit: answers_per_theme`) | FDB-2 |
+| How far ahead the day of a Not now may lie | decision | 366 days | — | 400 `validation_failed` | FDB-2 |
 | Business cases side by side on the Compare page | page | 6 | — | no other can be ticked | SCP-8 |
 | Automations | spec project | 100 (`AUTOMATION_PROJECT_MAX`) | — | 422 `limit_reached` (`details.limit`: `automations_per_project`) | SAG-04 |
 | An automation's name | automation | 120 characters | — | 400 `validation_failed` naming the field | SAG-04 |

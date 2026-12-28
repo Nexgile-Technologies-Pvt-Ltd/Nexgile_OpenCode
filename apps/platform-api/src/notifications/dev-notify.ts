@@ -127,6 +127,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner' }
     case 'specs.work_item.blocked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner', reason: 'The mail provider needs MAIL_API_KEY, which is not set in this environment.' }
+    case 'specs.work_item.raised':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner', themeKey: 'THM-1', reason: 'Six people lost their basket this week.' }
+    case 'specs.theme_answer.asked':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', themeKey: 'THM-1', actorName: 'A development owner' }
     case 'specs.knowledge_source.failing':
     case 'specs.knowledge_source.withdrawal':
       return { sourceId: crypto.randomUUID(), sourceName: 'Policies library', projectId: crypto.randomUUID(), projectKey: 'NEX' }
@@ -179,6 +183,7 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', requestId: crypto.randomUUID(), requestKey: 'CR-1', actorName: 'A development owner', decision: 'accepted' }
     case 'specs.theme_case.returned':
     case 'specs.theme_case.value_check':
+    case 'specs.theme_answer.returned':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1' }
     // a spec project whose tests the person may read is needed for them to get these: pass its id with --data '{"projectId":"…"}'
     case 'specs.test_case.assigned':

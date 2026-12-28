@@ -89,6 +89,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // SPC-10: a work item notice without the actor's name, and Blocked without its reason (minimal email detail)
   for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   one('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
+  // FDB-2: a reason only where an email may hold the words of a project
+  for (const type of ['specs.work_item.raised', 'specs.theme_answer.asked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+  one('specs.work_item.raised', SAMPLE_PAYLOADS['specs.work_item.raised'], { ...ctx, detail: 'minimal' })
   // TST-1: a test case's notices without the actor's name
   one('specs.source.changed', { ...SAMPLE_PAYLOADS['specs.source.changed'], withdrawn: true }, ctx)
   for (const period of ['ending', 'ended'] as const) one('specs.source.changed', { ...SAMPLE_PAYLOADS['specs.source.changed'], period }, ctx)
@@ -490,6 +493,20 @@ describe('organisation detail', () => {
     expect(e.subject).toBe('A thread in Acme Robotics needs you')
     expect(e.html).not.toContain('Fix the flaky sign-in test')
     expect(e.text).not.toContain('Fix the flaky sign-in test')
+  })
+
+  test('FDB-2: a raised item says why only in a full email; being asked to start Cowork opens the item with what it costs; a theme that waits again opens the theme', () => {
+    const data = SAMPLE_PAYLOADS['specs.work_item.raised'] as { reason: string; itemKey: string }
+    const full = renderEmail('specs.work_item.raised', SAMPLE_PAYLOADS['specs.work_item.raised'], ctxRecording().ctx)
+    expect(full.subject).toBe(`${data.itemKey} is urgent now`)
+    expect(full.text).toContain(data.reason)
+    for (const mail of [renderEmail('specs.work_item.raised', SAMPLE_PAYLOADS['specs.work_item.raised'], ctxRecording({ detail: 'minimal' }).ctx), renderEmail('specs.work_item.raised', { ...SAMPLE_PAYLOADS['specs.work_item.raised'], reason: null }, ctxRecording().ctx)]) {
+      expect(mail.text).not.toContain(data.reason)
+      expect(mail.text).toContain('THM-3')
+    }
+    const asked = renderEmail('specs.theme_answer.asked', SAMPLE_PAYLOADS['specs.theme_answer.asked'], ctxRecording().ctx)
+    expect(asked.text).toContain(`/items/${data.itemKey}?runInCloud=1`)
+    expect(renderEmail('specs.theme_answer.returned', SAMPLE_PAYLOADS['specs.theme_answer.returned'], ctxRecording().ctx).text).toMatch(/\/feedback\/themes\/THM-\d+\b/)
   })
 
   test("SPC-10: Blocked says the setter's reason with full detail and leaves it out with minimal; the link opens the item", () => {

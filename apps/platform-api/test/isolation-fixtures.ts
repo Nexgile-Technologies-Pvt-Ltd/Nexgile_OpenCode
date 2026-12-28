@@ -2276,12 +2276,18 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
         insert into feedback_theme_verdicts (id, org_id, project_id, theme_id, verdict, sentence, answer, rests_on, facts, links, rests, source, asked_by)
         values (${verdictId}, ${tx.orgId}, ${p.projectId}, ${theme.id}, 'known_gap', 'A secret verdict sentence', 'raise', ${{ rests: [{ kind: 'work_item', id: made.id }] }}::jsonb -> 'rests',
           ${'a'.repeat(64)}, ${'b'.repeat(64)}, ${'c'.repeat(64)}, 'agent', ${owner})`
+      // FDB-2: what somebody decided about A's theme
+      const answerId = Bun.randomUUIDv7()
+      await tx.named('test.theme_answer')`
+        insert into feedback_theme_answers (id, org_id, project_id, theme_id, answer, reason, look_again_on, decided_by)
+        values (${answerId}, ${tx.orgId}, ${p.projectId}, ${theme.id}, 'not_now', 'A secret reason to wait', '2099-01-01', ${owner})`
       // BTN-1: a sender with its public and its secret key
       const sender = await createSender(tx, env, { userId: owner }, p.projectId, { name: 'A secret sender', addresses: ['https://a-secret-shop.example'] })
       await makeSenderSecret(tx, { ...env, encryptForOrg: (t, c, v) => ctx.world.deps.keys.encryptForOrg(t, c, v) }, { userId: owner }, sender.id, null)
       const ids = [
         sender.id, sender.publicKey, 'A secret sender', 'https://a-secret-shop.example',
         ...p.ids, item.id, theme.id, link.id, made.id, quote.id, verdictId, form.token, 'A secret feedback', 'A secret submitter', 'a-secret-submitter@a.test', 'A secret theme', 'A secret intro',
+        answerId, 'A secret reason to wait',
         'A secret verdict sentence',
       ]
       return { projectId: p.projectId, itemId: item.id, themeId: theme.id, linkId: link.id, workItemId: made.id, quoteId: quote.id, senderId: sender.id, senderKey: sender.publicKey, ids }
@@ -6026,6 +6032,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // FDB-1: what A's theme was found to be, and asking for it again, by B's members: 404, no job started
   'specs.themeVerdicts.ask': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
   'specs.themeVerdicts.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
+  // FDB-2: what should happen with A's theme, and what people said in it, by B's members: 404, nothing decided, raised or made
+  'specs.themeAnswers.give': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { answer: 'raise', workItemId: f.workItemId, seen: null } })),
+  'specs.themeAnswers.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
+  'specs.themeAnswers.reports': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
   // SAG-05 M2: attaching a file to A's item, completing and reading A's file, by B's members: 404
   'specs.feedback.addAttachment': feedbackFixture((f, ctx) => ({
     params: { orgId: A(ctx), itemId: f.itemId },

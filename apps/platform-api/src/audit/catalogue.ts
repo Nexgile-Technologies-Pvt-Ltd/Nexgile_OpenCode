@@ -119,6 +119,7 @@ import {
   TEST_BUG_STATUSES,
   TEST_CASE_FIELDS,
   THEME_VERDICT_SOURCES,
+  THEME_VERDICT_ANSWERS,
   THEME_VERDICTS,
   TEST_IMPORT_TOOLS,
   TEST_AGENT_RUN_ERRORS,
@@ -4397,6 +4398,19 @@ export const AUDIT_ACTIONS = {
     description:
       'What a feedback theme is was worked out and is another answer than before (FDB-1): known, new, a bug, back again or not clear, by the agent or by the dates and links alone (`rule`). Never the sentence or the question. The same answer found again writes no row.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', themeId: '01a2273d-97a2-7000-9e62-918f72541c91', number: 3, verdict: 'back_again', before: 'known_gap', by: 'rule' },
+  },
+  'specs.feedback.theme_answered': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ projectId: Uuid, themeId: Uuid, number: Count, answer: z.enum(THEME_VERDICT_ANSWERS), before: z.enum(THEME_VERDICT_ANSWERS).nullable(), itemId: Uuid.nullable(), specId: Uuid.nullable(), asked: z.boolean() }),
+    description:
+      'Somebody decided what should happen with a feedback theme (FDB-2): raise the work item, fix it now, write a requirement or not now, the answer it takes the place of, and the work item or spec it is about. `asked`: the person may not start Cowork, and somebody who may was asked. Never the reason, which stays in the theme\'s history.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', themeId: '01a2273d-97a2-7000-9e62-918f72541c91', number: 3, answer: 'raise', before: null, itemId: '01a2273d-97a2-7000-9e62-918f72541c92', specId: null, asked: false },
+  },
+  'specs.feedback.theme_answer_returned': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ projectId: Uuid, themeId: Uuid, number: Count }),
+    description: "The day of a theme's Not now came (FDB-2; actor system): the question what should happen is open again.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', themeId: '01a2273d-97a2-7000-9e62-918f72541c91', number: 3 },
   },
   'feedback.item_created': {
     targetType: 'feedback_item',

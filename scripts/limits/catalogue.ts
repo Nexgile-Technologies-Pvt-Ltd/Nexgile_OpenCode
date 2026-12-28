@@ -162,6 +162,7 @@ import {
   TEST_RULE_LIMITS,
   TEST_LIMITS,
   TEST_RUN_LIMITS,
+  THEME_ANSWER_LIMITS,
   THEME_CASE_LIMITS,
   GUEST_LIMITS,
   PRODUCT_MERGE_LIMITS,
@@ -573,6 +574,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.automations.noteVersions', 'LRN-3'],
   ['specs.automations.restoreNotes', 'LRN-3'],
   ['specs.themeVerdicts.*', 'FDB-1'],
+  ['specs.themeAnswers.*', 'FDB-2'],
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
   ['specs.terms.*', 'DSI-4'],
@@ -1942,6 +1944,7 @@ function studioArea(): LimitArea {
 function feedbackRows(c: PlatformConfig): Limit[] {
   const f = FEEDBACK_LIMITS
   const cases = THEME_CASE_LIMITS
+  const answers = THEME_ANSWER_LIMITS
   const invalid = '422 `invalid_feedback` naming the field; nothing is stored'
   return [
     { what: "A feedback item's title and text", key: 'item', limit: `${num(f.titleChars)} and ${num(f.bodyChars)} characters`, window: '—', over: invalid, owner: 'SAG-05' },
@@ -2040,6 +2043,9 @@ function feedbackRows(c: PlatformConfig): Limit[] {
     { what: 'The reason of a decision, and the note on what came of it', key: 'decision', limit: `${num(cases.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SCP-8' },
     { what: 'Decisions about one business case', key: 'theme', limit: num(cases.decisions - 1), window: '—', over: '422 `limit_reached` (`details.limit: decisions_per_theme_case`)', owner: 'SCP-8' },
     { what: 'How far ahead a decision Later may lie', key: 'decision', limit: `${num(cases.laterDays)} days`, window: '—', over: '400 `validation_failed`', owner: 'SCP-8' },
+    { what: 'Why somebody decided what should happen with a feedback theme', key: 'decision', limit: `${num(answers.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'FDB-2' },
+    { what: 'Decisions about what should happen with one feedback theme', key: 'theme', limit: num(answers.history), window: '—', over: '422 `limit_reached` (`details.limit: answers_per_theme`)', owner: 'FDB-2' },
+    { what: 'How far ahead the day of a Not now may lie', key: 'decision', limit: `${num(answers.lookAgainDays)} days`, window: '—', over: '400 `validation_failed`', owner: 'FDB-2' },
     { what: 'Business cases side by side on the Compare page', key: 'page', limit: num(cases.compare), window: '—', over: 'no other can be ticked', owner: 'SCP-8' },
   ]
 }

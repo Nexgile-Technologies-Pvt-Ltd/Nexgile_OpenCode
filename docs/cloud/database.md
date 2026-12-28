@@ -1753,6 +1753,10 @@ The base tables:
   what each looks into, how it ended, its cost and what it told the agent. `helpers_seq` on `spec_agent_chat_messages` is
   where in the answer's stream the last change of one is, `helper` on `spec_agent_chat_steps` whose step it is, and
   `agent_chat_helper` on `oauth_tokens` marks the token of an answer's helpers, which only reads. Expand only.
+- `0444_theme_answers.sql` (FDB-2, [feedback.md](../specs/feedback.md#what-should-happen)) adds `feedback_theme_answers` on the
+  tenant convention, with `area_limit`: what people decided should happen with a feedback theme, one row for each decision and
+  at most one of a theme without `ended_at`. Rows go with their theme and project; a deleted work item, spec or person is set to
+  null. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

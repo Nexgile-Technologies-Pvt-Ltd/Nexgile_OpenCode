@@ -31,6 +31,9 @@
  *   the project's findings without a usable id;
  * - business case types (SCP-8, `specs.theme_case.*`): the theme's Business case, `/o/<slug>/specs/<KEY>/feedback/themes/
  *   <THM-n>#case`, or the project's themes without a usable key;
+ * - feedback themes (FDB-2): one whose Not now is over opens the theme, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`;
+ *   somebody asked to start Cowork (`specs.theme_answer.asked`) the work item with what that costs, `/o/<slug>/specs/<KEY>/
+ *   items/<KEY-n>?runInCloud=1`;
  * - exceptions from the standards (DSI-2): one asked for opens the organisation's Standards page, where the rule's owner
  *   decides without a role on the project; a decided or ending one the project's Standards settings;
  * - The types of a made file (SGN-3, `specs.document_file.*`): the file's page, `/o/<slug>/specs/<KEY>/files/<fileId>`;
@@ -101,9 +104,16 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   if (!key || !isProjectKey(key)) return specsHomePath(org.slug)
   const home = projectPath(org.slug, key)
   if (item.type.startsWith('specs.knowledge_source.')) return `${knowledgePath(org.slug, key)}#sources`
-  if (item.type.startsWith('specs.work_item.')) {
+  if (item.type.startsWith('specs.work_item.') || item.type === 'specs.theme_answer.asked') {
     const itemKey = payloadString(item, 'itemKey')
-    return itemKey && isItemKeyOf(key, itemKey) ? workItemPath(org.slug, key, itemKey) : home
+    if (!itemKey || !isItemKeyOf(key, itemKey)) return home
+    // FDB-2: asked to start Cowork on it: the item opens with what that costs
+    return `${workItemPath(org.slug, key, itemKey)}${item.type === 'specs.theme_answer.asked' ? '?runInCloud=1' : ''}`
+  }
+  // FDB-2: a theme whose Not now is over
+  if (item.type === 'specs.theme_answer.returned') {
+    const themeKey = payloadString(item, 'themeKey')
+    return themeKey && isThemeKey(themeKey) ? themePath(org.slug, key, themeKey) : themesPath(org.slug, key)
   }
   if (item.type.startsWith('specs.test_case.')) {
     const number = /^TC-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'caseKey') ?? '')?.[1]

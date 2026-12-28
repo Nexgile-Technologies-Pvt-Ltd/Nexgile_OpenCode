@@ -553,6 +553,11 @@ export function themeJson(t: ThemeRow, counts: ThemeCounts, quoteCount = 0, extr
     caseState: null,
     // FDB-1: and what the theme is (verdicts.ts)
     verdict: null,
+    // FDB-2: who is behind it, what covers it, and what was decided (evidence.ts, answers.ts)
+    people: 0,
+    peopleThisWeek: 0,
+    cover: null,
+    answered: null,
     counts,
     quoteCount,
     createdAt: iso(t.createdAt),

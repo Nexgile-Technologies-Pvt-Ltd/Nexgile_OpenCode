@@ -246,6 +246,16 @@ describe('specsNotificationLink', () => {
     expect(link('specs.question_set.done', { ...done, projectKey: '../x' })).toBe('/o/acme-dev/specs')
   })
 
+  test('FDB-2: a theme that waits again opens the theme; asked to start Cowork the item with what that costs; never a URL of the payload', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', themeKey: 'THM-12', itemKey: 'NEX-7' }
+    expect(link('specs.theme_answer.returned', payload)).toBe('/o/acme-dev/specs/NEX/feedback/themes/THM-12')
+    expect(link('specs.theme_answer.returned', { ...payload, themeKey: 'THM-1/../x' })).toBe('/o/acme-dev/specs/NEX/feedback/themes')
+    expect(link('specs.theme_answer.asked', payload)).toBe(`${link('specs.work_item.raised', payload)}?runInCloud=1`)
+    expect(link('specs.work_item.raised', payload)).toBe(link('specs.work_item.assigned', payload))
+    for (const itemKey of ['OTHER-1', 'NEX-1/../x', 12, undefined]) expect(link('specs.theme_answer.asked', { ...payload, itemKey })).toBe('/o/acme-dev/specs/NEX')
+    expect(link('specs.theme_answer.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
   test("SCP-8: a business case's notice opens it on its theme's page, or the project's themes without a usable key; never a URL of the payload", () => {
     const payload = { projectId: 'p', projectKey: 'NEX', themeKey: 'THM-12' }
     for (const type of ['specs.theme_case.returned', 'specs.theme_case.value_check']) {
