@@ -22,11 +22,12 @@ import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { STUDIO_PAGE } from '../layout'
 import { studioNewTextPath, studioPath, studioTextPath } from '../paths'
+import { UnitMark } from '../units/parts'
 import { useWhileOn } from '../while-on'
 
 function Row({ text, orgSlug }: { text: StudioTextInfo; orgSlug: string }) {
   const { t } = useTranslation()
-  const { id, title, description, version, writtenAt, writtenBy, projects, older } = text
+  const { id, title, description, version, writtenAt, writtenBy, projects, older, unit } = text
   return (
     <li className="group relative flex min-w-0 flex-col gap-1 px-3 py-4 first:rounded-t-xl last:rounded-b-xl focus-within:bg-accent-tint hover:bg-sunken sm:px-5" data-text-row={id}>
       {/* The whole row is the link, and its name is the title alone */}
@@ -38,6 +39,7 @@ function Row({ text, orgSlug }: { text: StudioTextInfo; orgSlug: string }) {
         <span data-text-projects={projects}>{t('studio.texts.projects', { count: projects, number: formatNumber(projects) })}</span>
         {older > 0 && <>{' · '}<span className="font-medium text-foreground" data-text-older={older}>{t('studio.texts.older', { count: older, number: formatNumber(older) })}</span></>}
       </p>
+      <UnitMark unit={unit} />
     </li>
   )
 }

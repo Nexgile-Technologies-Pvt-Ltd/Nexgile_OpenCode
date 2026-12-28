@@ -2,7 +2,7 @@
  * The Studio area's addresses (STU-1), without React. The shell hands everything after `/o/:orgSlug/studio` to the area
  * (`params['*']`), which reads it with `matchStudioRoute`:
  *
- *   ''                             the start page with the projects, of which `?search=` finds some
+ *   ''                             the start page with the projects, of which `?search=` finds some, and `?unit=` those of a unit (ORG-3)
  *   start                          a new agent, begun with its procedure or a few words (docs/cloud/home.md)
  *   runtimes                       the connected Runtimes (STU-12)
  *   agents                         every agent of every project (#1770), of which `?search=`, `?does=` and `?stage=` find some, and the filters of `agents/register/filters.ts` (LIB-1)
@@ -17,6 +17,8 @@
  *   programs                       what a program may do with a token, and examples for a build server (OPN-1), of which `?rights=` and `?example=` name what is chosen
  *   access                         who sees new projects, the groups, and the projects that are shut to an Owner or Admin (ORG-1)
  *   access/groups/:groupId         the people of a group
+ *   units                          the units of the organisation as a tree, and what holds for the whole of it (ORG-3)
+ *   units/:unitId                  one of them: what it has, what it may decide itself, and who looks after it
  *   store/:entryId                 one that the organisation put in, in its newest version or in `?version=`
  *   projects/:projectId            a project, seen as a picture (STU-4)
  *   projects/:projectId/:view      the same project in another view, one of `PROJECT_VIEWS`, such as its business map (ONT-6) or the assistant (STU-3)
@@ -28,7 +30,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'programs' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'programs' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -68,17 +70,24 @@ export function matchStudioRoute(rest: string): StudioRoute {
     if (parts.length === 3 && parts[1] === 'groups' && isId(parts[2]!)) return { page: 'group', groupId: parts[2]!.toLowerCase() }
     return { page: 'notFound' }
   }
+  if (parts[0] === 'units') {
+    if (parts.length === 1) return { page: 'units', unitId: null }
+    if (parts.length === 2 && isId(parts[1]!)) return { page: 'units', unitId: parts[1]!.toLowerCase() }
+    return { page: 'notFound' }
+  }
   const [area, projectId = '', view = PROJECT_VIEWS[0], ...more] = parts
   if (area === 'projects' && isId(projectId) && isView(view) && more.length === 0) return { page: 'project', projectId: projectId.toLowerCase(), view }
   return { page: 'notFound' }
 }
 
 export const studioPath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/studio`
-/** The start page with the projects that `search` finds. */
-export const studioSearchPath = (orgSlug: string, search: string): string => `${studioPath(orgSlug)}${search.trim() && `?${new URLSearchParams({ search: search.trim() })}`}`
+/** The start page with the projects that `search` finds, of one unit or of all. */
+export const studioSearchPath = (orgSlug: string, search: string, unitId: string | null = null): string => `${studioPath(orgSlug)}${queryOf({ search: search.trim(), unit: unitId })}`
 export const studioStartPath = (orgSlug: string): string => `${studioPath(orgSlug)}/start`
 export const studioAccessPath = (orgSlug: string): string => `${studioPath(orgSlug)}/access`
 export const studioGroupPath = (orgSlug: string, groupId: string): string => `${studioAccessPath(orgSlug)}/groups/${groupId}`
+/** Null: the whole organisation. */
+export const studioUnitsPath = (orgSlug: string, unitId: string | null = null): string => `${studioPath(orgSlug)}/units${unitId ? `/${unitId}` : ''}`
 export const studioRuntimesPath = (orgSlug: string): string => `${studioPath(orgSlug)}/runtimes`
 export const studioProgramsPath = (orgSlug: string): string => `${studioPath(orgSlug)}/programs`
 

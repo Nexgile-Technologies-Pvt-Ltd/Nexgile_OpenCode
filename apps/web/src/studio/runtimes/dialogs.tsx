@@ -16,6 +16,8 @@ import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
 import { nameOf } from '../project/name'
 import { isPassing, studioProblem, untilGone } from '../studio-errors'
+import { UnitField } from '../units/Belongs'
+import type { UnitId } from '../units/unit-words'
 
 export type RuntimeAction = 'code' | 'rename' | 'takeBack' | 'remove'
 
@@ -136,10 +138,11 @@ export function ConnectDialog({ runtimes, ...common }: Common & { runtimes: read
   /** A press got no answer. The Runtime may be there all the same, with a code that nobody saw: the next press makes a code for it and no second one. */
   const isUnsure = useRef(false)
   const [made, setMade] = useState<{ runtime: StudioRuntime; pairing: StudioPairingCode } | null>(null)
+  const [unitId, setUnitId] = useState<UnitId | undefined>(undefined)
   const { name, isMissing, busy, submit, change, problem } = useNameForm('', async (wanted) => {
     try {
       const runtime = isUnsure.current && (await client.call('studio.runtimes.list', { params: { orgId } })).runtimes.find((one) => one.name === wanted && one.state === 'waiting' && one.createdBy?.id === session?.user.id && !before.has(one.id))
-      setMade(runtime ? { runtime, pairing: await client.call('studio.runtimes.newCode', { params: { orgId, runtimeId: runtime.id } }) } : await client.call('studio.runtimes.create', { params: { orgId }, body: { name: wanted } }))
+      setMade(runtime ? { runtime, pairing: await client.call('studio.runtimes.newCode', { params: { orgId, runtimeId: runtime.id } }) } : await client.call('studio.runtimes.create', { params: { orgId }, body: { name: wanted, ...(unitId !== undefined && { unitId }) } }))
     } catch (caught) {
       isUnsure.current ||= isPassing(caught)
       throw caught
@@ -155,7 +158,12 @@ export function ConnectDialog({ runtimes, ...common }: Common & { runtimes: read
         ? <PrimaryButton type="submit">{t('common.close')}</PrimaryButton>
         : <><SecondaryButton onClick={onClose} disabled={busy}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy}>{t('studio.runtimes.code.make')}</PrimaryButton></>}
     >
-      {made ? <Pairing {...common} {...made} /> : <NameField id="studio-runtime-name" value={name} isMissing={isMissing} onChange={change} />}
+      {made ? <Pairing {...common} {...made} /> : (
+        <>
+          <NameField id="studio-runtime-name" value={name} isMissing={isMissing} onChange={change} />
+          <UnitField client={client} value={unitId} onChange={setUnitId} disabled={busy} hint={t('studio.unit.place.text.runtime')} />
+        </>
+      )}
       {problem}
     </SettingsDialog>
   )

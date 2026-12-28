@@ -12,7 +12,7 @@ import { filesOfReady, isReadyId, READY, summaryOf, type ReadyId } from '@nexgil
 import { bytesOfWords, type PackageFiles, type PackageModel, type ReadResult } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, type StudioMapKind, type StudioStoreEntry, type StudioStoreSummary, type StudioStoreVersion } from '@nexgile/platform-client'
+import { memberAllows, roleAllows, type StudioMapKind, type StudioStoreEntry, type StudioStoreSummary, type StudioStoreVersion } from '@nexgile/platform-client'
 import type { Finding } from '@nexgile/agent-picture'
 import { workflowsOf } from '@nexgile/agent-picture/files'
 import { formatDateTime, formatNumber } from '../../format'
@@ -37,6 +37,7 @@ import { Says } from '../ontology/EntryView'
 import { studioReadyPath, studioStoreEntryPath, studioStorePath } from '../paths'
 import { appsOf } from '../project/apps'
 import { checkFiles } from '../project/check'
+import { Belongs, mayOnThing } from '../units/Belongs'
 import { useWhileOn } from '../while-on'
 import { Decide } from './Decide'
 import { NeedsList } from './Needs'
@@ -226,6 +227,7 @@ function Look({ client, one, opened, hrefOf, onChanged }: LookProps) {
           </div>
           {canUse && mayUse && <UseButton client={client} one={one} summary={summary} />}
         </div>
+        {own && <Belongs client={client} what="entry" id={own.entry.id} name={title} unit={own.entry.unit} mayPlace={memberAllows(org, 'studio.store.approve') && mayOnThing(own.entry, 'release')} onPlaced={onChanged} />}
       </header>
       {canUse && !mayUse && <Notice tone="info">{t('studio.store.onlyLook')}</Notice>}
       {!isSettled && decide}

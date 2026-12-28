@@ -2,6 +2,7 @@
 import { useCallback, useMemo } from 'react'
 import type { ExprValues } from '@nexgile/agent-spec/expr'
 import type { PackageModel } from '@nexgile/agent-spec/files'
+import type { StudioRuntime } from '@nexgile/platform-client'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { lastValues, valuesOf, type LastValues } from './last-values'
@@ -11,6 +12,8 @@ export interface TriesOf {
   client: StudioClient
   orgId: string
   projectId: string
+  /** Whether a Runtime belongs to another unit than the project, so that nothing of it runs there. */
+  isApart?(runtime: StudioRuntime): boolean
   /** The address of the page "Try it", or of one try there. */
   hrefOf(tryId: string | null): string
 }

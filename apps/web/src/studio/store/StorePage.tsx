@@ -25,6 +25,7 @@ import type { StudioClient } from '../home-store'
 import { SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
 import { FIELD } from '../ontology/parts'
 import { studioPath } from '../paths'
+import { UnitMark } from '../units/parts'
 import { useWhileOn } from '../while-on'
 import { AreaMark, SmallFlow, StateMark } from './parts'
 import { findIn, ownShelves, pathOf, readyOnShelf, wantedOf, wantedPath, type OnShelf, type Wanted } from './shelf'
@@ -39,7 +40,7 @@ function Card({ one, orgSlug }: { one: OnShelf; orgSlug: string }) {
   const needs = summary && [...summary.needs.connections.map((connection) => written(connection.title)), ...(summary.needs.roles.length > 0 ? [t('studio.store.needs.people', { count: summary.needs.roles.length })] : [])]
   return (
     <li className="group relative flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1 focus-within:border-accent hover:border-accent sm:p-5" data-store-card={one.key}>
-      <div className="flex min-w-0 flex-wrap items-center gap-2"><AreaMark area={area} /><StateMark of={one} /></div>
+      <div className="flex min-w-0 flex-wrap items-center gap-2"><AreaMark area={area} /><StateMark of={one} />{'entry' in from && <UnitMark unit={from.entry.unit} />}</div>
       <div className="flex min-w-0 flex-col gap-1">
         {/* The whole card is the link, and its name is the title alone */}
         <h3 className="text-label-lg font-semibold wrap-anywhere"><ShellLink href={pathOf(orgSlug, one)} dir="auto" className="after:absolute after:inset-0 group-hover:text-accent">{written(title)}</ShellLink></h3>

@@ -22,6 +22,7 @@ import { studioStoreEntryPath, studioStorePath } from '../paths'
 import { textOf } from '../project/name'
 import { useStep, WordsField } from '../release/parts'
 import { untilGone } from '../studio-errors'
+import { mayOnThing } from '../units/Belongs'
 import { Refused } from './parts'
 import { personWords, storeProblem } from './store-words'
 
@@ -35,7 +36,7 @@ export function Decide({ client, entry, version, onChanged }: { client: StudioCl
   const { busy, error, run } = useStep(undefined, storeProblem)
   const [asked, setAsked] = useState<Asked | null>(null)
   const press = usePress(storeProblem)
-  const mayApprove = memberAllows(org, 'studio.store.approve')
+  const mayApprove = memberAllows(org, 'studio.store.approve') && mayOnThing(entry, 'release')
   const isMine = version.putInBy !== null && version.putInBy.id === me
   const params = { orgId, entryId: entry.id }
   const ofVersion = { ...params, number: version.number }

@@ -204,6 +204,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'studio.release.waits': { projectId: TEST_CASE.projectId, releaseId: '0195d8a4-6c1e-7a00-8000-0000000000f8', name: 'Refunds', version: '1.4.0', actorName: 'Eddie Editor' },
   'studio.release.decided': { projectId: TEST_CASE.projectId, releaseId: '0195d8a4-6c1e-7a00-8000-0000000000f8', name: 'Refunds', version: '1.4.0', actorName: 'Ada Admin', what: 'approved' },
   'studio.agents.nobody': { personName: 'Kim Example', count: 4 },
+  'studio.unit.no_administrator': { unitId: '0197a000-0000-7000-8000-000000000055', name: 'Finance', personName: 'Kim Example' },
   'studio.access.let_in': { projectId: TEST_CASE.projectId, name: 'Payroll', actorName: 'Ada Admin', may: 'look' },
   'studio.lock.asked': { projectId: TEST_CASE.projectId, name: 'Refunds', actorName: 'Eddie Editor', part: 'project' },
   'studio.lock.ended': { projectId: TEST_CASE.projectId, name: 'Refunds', actorName: 'Olivia Owner', part: 'file' },

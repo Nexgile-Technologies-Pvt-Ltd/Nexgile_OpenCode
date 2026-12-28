@@ -20,6 +20,8 @@ import { useOnce } from '../once'
 import { studioProjectPath, studioStoreEntryPath } from '../paths'
 import { nameOf, textOf } from '../project/name'
 import { FIELD, LABEL, useStep, WordsField } from '../release/parts'
+import { useUnits } from '../units/Belongs'
+import { wayTo } from '../units/unit-words'
 import { Refused } from './parts'
 import { AREAS, refusalOf, storeProblem } from './store-words'
 
@@ -79,8 +81,11 @@ function Form({ client, project, version, onClose, entry }: PutInProps & { entry
   const [description, setDescription] = useState(last?.description ?? project.description)
   const [area, setArea] = useState<StudioStoreArea | ''>(last?.area ?? '')
   const [note, setNote] = useState('')
-  /** Everybody finds in the store what only some people see in the project (ORG-1). */
-  const isShut = project.access === 'people'
+  /** More people find it in the store than see the project: only some do (ORG-1), or only those of its unit, and the entry is for others too (ORG-3). */
+  const units = useUnits(client)?.units ?? []
+  const isWider = entry !== null && project.unit !== undefined && !wayTo(units, entry.unit?.id ?? null).some(({ id: above }) => above === project.unit!.id) && entry.unit?.id !== project.unit.id
+  const isShut = project.access === 'people' || isWider
+  const seenIn = entry ? entry.unit : project.unit
   const [isForAll, setIsForAll] = useState(false)
   const [missing, setMissing] = useState<readonly ('title' | 'description' | 'area' | 'forAll')[]>([])
   const once = useOnce()
@@ -131,7 +136,7 @@ function Form({ client, project, version, onClose, entry }: PutInProps & { entry
                 type="checkbox" checked={isForAll} disabled={busy !== null} aria-required="true" aria-invalid={missing.includes('forAll') || undefined} aria-describedby={missing.includes('forAll') ? `${id}-all-missing` : undefined}
                 onChange={(event) => { setIsForAll(event.target.checked); setMissing([]) }} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" data-store-of-private=""
               />
-              <span className="min-w-0 wrap-anywhere">{t('studio.access.store.forAll')}</span>
+              <span className="min-w-0 wrap-anywhere">{seenIn?.name ? t('studio.unit.store.forUnit', { name: written(seenIn.name) }) : t('studio.access.store.forAll')}</span>
             </label>
             {missing.includes('forAll') && <p id={`${id}-all-missing`} className="text-label-sm text-destructive">{t('studio.access.store.forAllMissing')}</p>}
           </div>

@@ -719,6 +719,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
+  'studio.unit.no_administrator': unitOfNobodyEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
   'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
@@ -1446,6 +1447,19 @@ function agentsOfNobodyEmail(data: NotificationPayload<'studio.agents.nobody'>, 
     heading: subject,
     paragraphs: [{ key: `${P}.studio.agents.nobody.body`, params }],
     action: { label: { key: `${P}.studio.agents.nobody.action` }, href: `${orgPath(ctx)}/studio/agents?owner=nobody` },
+    reason: reason(ctx),
+  }
+}
+
+/** ORG-3: that nobody looks after a unit of the organisation any more. The page of the unit says who may do it. */
+function unitOfNobodyEmail(data: NotificationPayload<'studio.unit.no_administrator'>, ctx: RenderContext): EmailBody {
+  const params = { unit: data.name, name: data.personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.unit.no_administrator.subject`, params } : { key: `${P}.studio.unit.no_administrator.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.unit.no_administrator.body`, params }],
+    action: { label: { key: `${P}.studio.unit.no_administrator.action` }, href: `${orgPath(ctx)}/studio/units/${enc(data.unitId)}` },
     reason: reason(ctx),
   }
 }

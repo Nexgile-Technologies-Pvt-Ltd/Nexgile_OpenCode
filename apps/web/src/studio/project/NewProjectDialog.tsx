@@ -17,6 +17,8 @@ import { useOnce } from '../once'
 import { studioProjectPath, studioStorePath } from '../paths'
 import { FIELD } from '../release/parts'
 import { studioProblem } from '../studio-errors'
+import { UnitField } from '../units/Belongs'
+import type { UnitId } from '../units/unit-words'
 import { BEGINNINGS, filesOf, type Beginning } from './beginning'
 import { nameOf } from './name'
 import type { FileToBeginWith } from '../as-file/FileBeginning'
@@ -90,6 +92,8 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
   /** The name that came with a file: another file brings another one, and what the person wrote stays. */
   const suggested = useRef('')
   const [access, setAccess] = useState<StudioProjectAccessKind | null>(null)
+  /** Where it belongs. Undefined: the person did not say it. */
+  const [unitId, setUnitId] = useState<UnitId | undefined>(undefined)
   const { personal } = useCurrentOrg()
   const hasAccess = useGap('org', orgId) && !personal
   const [error, setError] = useState<unknown>(null)
@@ -129,7 +133,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
       }
       const files = beginning === 'file' ? file!.files(wanted) : await filesOf(beginning, wanted)
       const message = beginning === 'file' ? t('studio.asFile.take.message', { name: file!.name }).slice(0, 500) : beginning === 'empty' ? '' : t('studio.templates.message', { template: t(BEGINNINGS[beginning].title) })
-      const body = { title: wanted, files, message, ...(access && { access }) }
+      const body = { title: wanted, files, message, ...(access && { access }), ...(unitId !== undefined && { unitId }) }
       const { id } = await once(body, (idempotencyKey) => client.call('studio.projects.create', { params: { orgId }, body }, { idempotencyKey }))
       const view = beginning === 'file' ? await file!.made(id) : undefined
       if (now.isThere()) navigateShell(studioProjectPath(orgSlug, id, view))
@@ -155,6 +159,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
         ref={field} id="studio-project-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={STUDIO_PROJECT_LIMITS.title} dir="auto" autoFocus autoComplete="off"
         error={isMissing ? t('studio.projects.titleMissing') : null} onChange={(event) => { setTitle(event.target.value); setIsMissing(false) }}
       />
+      {hasAccess && <UnitField client={client} value={unitId} onChange={setUnitId} disabled={busy} hint={t('studio.unit.belongs.hint')} />}
       {hasAccess && <WhoSees client={client} orgId={orgId} chosen={access} disabled={busy} onChoose={setAccess} />}
       <p className="text-label-sm text-secondary">{t('studio.templates.more')} <ShellLink href={studioStorePath(orgSlug)} className="font-medium text-accent underline underline-offset-2" data-new-project-store="">{t('studio.home.toStore')}</ShellLink></p>
       <BeginningChoice

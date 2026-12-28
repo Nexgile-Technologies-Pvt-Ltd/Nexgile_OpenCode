@@ -14,6 +14,8 @@ import type { SpecsMcpToolInput, SpecsMcpToolOutput } from '@nexgile/platform-cl
 import { currentMap } from '../ontology/catch-up.ts'
 import { readEntries } from '../ontology/store.ts'
 import { openProject } from '../projects/service.ts'
+import { saysOf } from '../releases/unit-says.ts'
+import { mayConnect } from '../units/rules-store.ts'
 import { bringUpToDate, textsOf } from './draft.ts'
 import { layOver } from './propose.ts'
 import { findMessage, lockChat, storeProposals } from './store.ts'
@@ -45,21 +47,27 @@ function readyOf(name: string): Ready | null {
 }
 const namesOf = ({ id, actions, starts }: AppSummary): string[] => [...actions, ...starts].map((one) => `${id}/${one.id}`)
 
-/** By the name of a system: the connections of the project, with the draft over it, that lead there. */
-type Connections = ReadonlyMap<string, string[]>
+interface Connections {
+  /** By the name of a system: the connections of the project, with the draft over it, that lead there. */
+  to: ReadonlyMap<string, string[]>
+  /** Whether the rules of the organisation and of the units above the project allow the system (docs/agents/units.md#rules-from-above). */
+  may: (app: string) => boolean
+}
 async function connectionsNow(env: ToolsEnv, turn: StudioTurnRef, name: string): Promise<Connections> {
-  const text = await inTurn(env, turn, name, async (tx) => {
+  const { text, holds } = await inTurn(env, turn, name, async (tx) => {
     await lockChat(tx, turn.chatId)
     const project = await openProject(tx, turn.projectId)
     const { draft } = await bringUpToDate(tx, project, turn.chatId, new Date(env.now()))
-    return new Map(layOver(await textsOf(tx, project.id, project.version, [CONNECTIONS]), draft.files)).get(CONNECTIONS)
+    const { holds } = await saysOf(env, tx, project)
+    return { holds, text: new Map(layOver(await textsOf(tx, project.id, project.version, [CONNECTIONS]), draft.files)).get(CONNECTIONS) }
   })
-  const found = new Map<string, string[]>()
+  const to = new Map<string, string[]>()
+  const found: Connections = { to, may: (app) => mayConnect(holds, app) }
   if (text === undefined || text.length > CONNECTIONS_CHARS) return found
   const { connections } = (lookAt(new Map([[CONNECTIONS, new TextEncoder().encode(text)]]), CONNECTIONS)?.value ?? {}) as { connections?: unknown }
   if (typeof connections !== 'object' || connections === null) return found
   for (const [id, one] of Object.entries(connections as Record<string, { kind?: unknown; app?: unknown } | null>)) {
-    if (one?.kind === 'app' && typeof one.app === 'string') found.set(one.app, [...(found.get(one.app) ?? []), id])
+    if (one?.kind === 'app' && typeof one.app === 'string') to.set(one.app, [...(to.get(one.app) ?? []), id])
   }
   return found
 }
@@ -72,8 +80,8 @@ function doesWhat({ app, as, id }: Ready): string {
 }
 function lineOf(ready: Ready, connections: Connections): string {
   const { app, id, title, about } = ready
-  const names = connections.get(app.id) ?? []
-  const reached = names.length === 0 ? 'the project has no connection to it yet' : `the project reaches it through the connection ${names.join(' or ')}`
+  const names = connections.to.get(app.id) ?? []
+  const reached = !connections.may(app.id) ? 'a rule of the organisation does not allow this system here, so do not propose it' : names.length === 0 ? 'the project has no connection to it yet' : `the project reaches it through the connection ${names.join(' or ')}`
   return `${app.id}/${id}: ${title}, in ${app.name} (${doesWhat(ready)}; ${reached})${about ? `. ${about}` : ''}`
 }
 
@@ -106,8 +114,8 @@ export async function readReadyConnections(env: ToolsEnv, turn: StudioTurnRef, {
 function inFull(ready: Ready, connections: Connections, day: string): string {
   const { app, as, id, title } = ready
   const facts = ALL_FACTS[app.id]!
-  const [connection = app.id] = connections.get(app.id) ?? []
-  const missing = connections.has(app.id)
+  const [connection = app.id] = connections.to.get(app.id) ?? []
+  const missing = connections.to.has(app.id)
     ? []
     : [`Add this to "connections" in ${CONNECTIONS}: ${connection}: { title: ${JSON.stringify(app.name)}, kind: app, app: ${app.id}, access: ${facts.access.includes('itself') ? 'itself' : 'person'} }.${facts.access.length > 1 ? ' With "access: person" each person uses an account of their own.' : ''}`]
   const last = [...missing, 'An administrator connects the account in the Console, so never say that it is connected.']
@@ -156,6 +164,9 @@ export async function proposeSystems(env: ToolsEnv, turn: StudioTurnRef, { needs
     }
     const unknown = [...new Set(needs.flatMap((need) => need.fits))].filter((name) => !fitOf(name))
     if (unknown.length > 0) throw new ToolRefusal('invalid_input', `Neither the ready connections nor the business map have ${unknown.join(', ')}. Take names that read_ready_connections or read_business_map gave you.`)
+    const { holds } = await saysOf(env, tx, project)
+    const refused = [...new Set(needs.flatMap((need) => need.fits).map(fitOf).flatMap((fit) => (fit?.kind === 'ready' && !mayConnect(holds, fit.app) ? [fit.name] : [])))]
+    if (refused.length > 0) throw new ToolRefusal('invalid_input', `A rule of the organisation does not allow ${refused.join(', ')} in this project. Leave it out, say so to the person, and take something else that fits, or an empty list.`)
     const card: StudioNeed[] = needs.map(({ sentence, fits }) => ({ sentence, fits: [...new Set(fits)].map((name) => fitOf(name)!) }))
     await storeProposals(tx, turn.messageId, card)
     return card.reduce((sum, need) => sum + need.fits.length, 0)

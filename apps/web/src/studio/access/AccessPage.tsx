@@ -23,11 +23,11 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
-import { MoreButton, Problem, SaidHere } from '../changes/parts'
+import { LINK, MoreButton, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { useOnce } from '../once'
-import { studioGroupPath, studioPath, studioProjectPath } from '../paths'
+import { studioGroupPath, studioPath, studioProjectPath, studioUnitsPath } from '../paths'
 import { nameOf } from '../project/name'
 import { FIELD, useStep } from '../release/parts'
 import { studioProblem } from '../studio-errors'
@@ -248,6 +248,19 @@ function Groups({ client, orgId, orgSlug }: { client: StudioClient; orgId: strin
   )
 }
 
+/** The way to the units of the organisation (ORG-3): from here an Owner or Admin makes the first one. */
+function Units({ orgSlug }: { orgSlug: string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <section aria-labelledby={`${id}-title`} className={CARD} data-access-units="">
+      <h2 id={`${id}-title`} className={SECTION_TITLE}>{t('studio.unit.title')}</h2>
+      <p className="text-label-sm text-secondary">{t('studio.unit.about')}</p>
+      <ShellLink href={studioUnitsPath(orgSlug)} className={`${LINK} self-start text-label-sm`}>{t('studio.unit.open')}</ShellLink>
+    </section>
+  )
+}
+
 export function OpenAccess({ client }: { client: StudioClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
@@ -276,7 +289,10 @@ export function OpenAccess({ client }: { client: StudioClient }) {
             <NewProjects client={client} orgId={org.orgId} store={settings} />
             <Shut client={client} orgId={org.orgId} orgSlug={org.slug} />
           </div>
-          <Groups client={client} orgId={org.orgId} orgSlug={org.slug} />
+          <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
+            <Groups client={client} orgId={org.orgId} orgSlug={org.slug} />
+            <Units orgSlug={org.slug} />
+          </div>
         </div>
       )}
     </div>

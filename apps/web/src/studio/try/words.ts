@@ -36,6 +36,7 @@ export const memoryWhy = (t: TFunction, code: string): string => (Object.hasOwn(
 export const NOT_READY: Readonly<Record<NotReady, string>> = {
   waiting: 'studio.try.where.notReady.waiting', silent: 'studio.try.where.notReady.silent', taken_back: 'studio.try.where.notReady.takenBack',
   takes_no_tries: 'studio.try.where.notReady.takesNoTries', no_test_area: 'studio.try.where.notReady.noTestArea', ours_is_away: 'studio.try.where.notReady.oursIsAway',
+  other_unit: 'studio.try.where.notReady.otherUnit',
 }
 
 /** "Look up the invoice (2.1)": the second round, and there the first item. */

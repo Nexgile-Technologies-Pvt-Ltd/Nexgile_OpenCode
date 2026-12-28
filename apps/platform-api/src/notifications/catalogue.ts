@@ -1588,6 +1588,13 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ personName: Display.nullable(), count: z.number().int().positive() }),
     defaults: { inApp: true, email: true },
   },
+  // ORG-3 (#2055): the last administrator of a unit left or gave it up: to those who look after what is above it, once.
+  'studio.unit.no_administrator': {
+    category: 'agents',
+    owner: 'ORG-3',
+    payload: z.strictObject({ unitId: Id, name: Display, personName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES

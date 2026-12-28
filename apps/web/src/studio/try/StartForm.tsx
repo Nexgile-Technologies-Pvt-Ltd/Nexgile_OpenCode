@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { STUDIO_TEST_RUNTIME_LIMITS, STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntimeList, type StudioTry, type StudioTryFile } from '@nexgile/platform-client'
+import { STUDIO_TEST_RUNTIME_LIMITS, STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntime, type StudioRuntimeList, type StudioTry, type StudioTryFile } from '@nexgile/platform-client'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import type { Json, ObjectData, Step } from '@nexgile/agent-spec/schema'
@@ -49,6 +49,8 @@ export interface StartFormProps {
   /** The version of `model`: the one that is tried. */
   version: number
   runtimes: StudioRuntimeList
+  /** Whether a Runtime belongs to another unit than the project, so that it cannot be tried there. */
+  isApart?: (runtime: StudioRuntime) => boolean
   before: Before | null
   mayManageRuntimes: boolean
   heading?: RefObject<HTMLHeadingElement>
@@ -64,12 +66,12 @@ const placeKey = ({ runtimeId, area }: Pick<TryArea, 'runtimeId' | 'area'>) => `
 interface Written { chosen: string; inputs: Readonly<Record<string, InputDraft>> }
 const isWritten = (kept: unknown): kept is Written => isGroup(kept) && isText(kept.chosen) && isGroup(kept.inputs) && Object.values(kept.inputs).every(isKeptInput)
 
-export function StartForm({ client, params, orgSlug, model, version, runtimes, before, mayManageRuntimes, heading, onStarted, onRefused }: StartFormProps) {
+export function StartForm({ client, params, orgSlug, model, version, runtimes, isApart, before, mayManageRuntimes, heading, onStarted, onRefused }: StartFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const hasScripts = useGap('sbx', params.orgId)
   const things = useMemo(() => thingsOf(model).filter((one) => one.kind !== 'step' || hasScripts || before?.one.start.kind === 'step'), [model, hasScripts, before])
-  const { ready, notReady } = useMemo(() => areasFor(runtimes), [runtimes])
+  const { ready, notReady } = useMemo(() => areasFor(runtimes, isApart), [runtimes, isApart])
   const begin = before?.step ?? null
   const unsent = `try.start.${params.projectId}.${before?.one.id ?? 'new'}.${begin?.step.id ?? ''}`
   const [{ chosen, inputs }, setWritten] = useState<Written>(() => unsentOf(unsent, isWritten) ?? { chosen: before ? keyOf(before.one.start) : '', inputs: {} })

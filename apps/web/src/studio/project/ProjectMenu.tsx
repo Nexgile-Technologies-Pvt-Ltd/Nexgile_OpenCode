@@ -2,7 +2,7 @@
  * What a person does with a project as a whole (#1684): name it, begin another one with its files, delete it. A project that is full goes on
  * as a new one, and an organisation that has all the projects it can have deletes one that nobody needs.
  */
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Ellipsis, FileDown, FileUp, Pencil, ScrollText, Store, Trash2, UsersRound } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@radix-ui/react-dropdown-menu'
@@ -20,6 +20,8 @@ import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { WordsField } from '../release/parts'
 import { studioProblem, untilGone } from '../studio-errors'
+import { UnitField } from '../units/Belongs'
+import type { UnitId } from '../units/unit-words'
 import { nameOf, textOf } from './name'
 
 /** Few people need these, so they are loaded when somebody asks for them. */
@@ -50,8 +52,8 @@ interface About {
 }
 
 /** The name and the description, for a project that is there or for its copy. `send` also gets what stood in the fields when the dialog opened. */
-function AboutDialog({ name, heading, text, button, title: first, description: before, send, onClose }: {
-  name: string; heading: string; text?: string; button: string; title: string; description: string; send(about: About, opened: About): Promise<void>; onClose(): void
+function AboutDialog({ name, heading, text, button, title: first, description: before, children, send, onClose }: {
+  name: string; heading: string; text?: string; button: string; title: string; description: string; children?(busy: boolean): ReactNode; send(about: About, opened: About): Promise<void>; onClose(): void
 }) {
   const { t } = useTranslation()
   const [opened] = useState<About>({ title: first, description: before })
@@ -90,6 +92,7 @@ function AboutDialog({ name, heading, text, button, title: first, description: b
         error={isMissing ? t('studio.projects.titleMissing') : null} onChange={(event) => { setTitle(event.target.value); setIsMissing(false) }}
       />
       <WordsField name="project-description" label={t('studio.project.about.description')} hint={t('studio.project.about.descriptionHint')} value={description} maxLength={L.description} onChange={setDescription} disabled={busy} />
+      {children?.(busy)}
       {problem && !problem.silent && <RequestError problem={problem} />}
     </SettingsDialog>
   )
@@ -99,6 +102,8 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
   const { t } = useTranslation()
   const once = useOnce()
   const press = usePress()
+  /** Where a copy belongs. Undefined: the person did not say it. */
+  const [unitId, setUnitId] = useState<UnitId | undefined>(undefined)
   const params = { orgId, projectId: project.id }
   const { title, description } = project
   switch (action) {
@@ -123,12 +128,14 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
           name="studio-copy-project" heading={t('studio.project.copy.heading')} text={`${t('studio.project.copy.text', { version })}${project.access === 'people' ? ` ${t('studio.access.copy')}` : ''}`} button={t('studio.projects.make')}
           title={t('studio.project.copy.name', { name: title }).slice(0, L.title)} description={description} onClose={onClose}
           send={async (about) => {
-            const body = { ...about, message: t('studio.project.copy.message', { name: title, version }), from: { projectId: project.id, version } }
+            const body = { ...about, message: t('studio.project.copy.message', { name: title, version }), from: { projectId: project.id, version }, ...(unitId !== undefined && { unitId }) }
             const { id } = await once(body, (idempotencyKey) => client.call('studio.projects.create', { params: { orgId }, body }, { idempotencyKey }))
             onClose()
             navigateShell(studioProjectPath(orgSlug, id))
           }}
-        />
+        >
+          {(busy) => <UnitField client={client} from={project.unit?.id} value={unitId} onChange={setUnitId} disabled={busy} hint={t('studio.unit.belongs.hint')} />}
+        </AboutDialog>
       )
     case 'texts':
       return <Suspense><ProjectTextsDialog client={client} project={project} files={files} onTaken={onChanged} onClose={onClose} /></Suspense>
