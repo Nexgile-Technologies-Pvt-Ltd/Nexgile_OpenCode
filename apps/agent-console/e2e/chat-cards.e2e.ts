@@ -169,6 +169,8 @@ test('what people may answer there: nothing at first, then what an administrator
 
   await none.focus()
   await page.keyboard.press('ArrowDown')
+  await expect(all).toBeChecked()
+  await page.keyboard.press('ArrowDown')
   await expect(upTo).toBeChecked()
   await page.keyboard.press('Tab')
   await expect(part.getByLabel('The most')).toBeFocused()

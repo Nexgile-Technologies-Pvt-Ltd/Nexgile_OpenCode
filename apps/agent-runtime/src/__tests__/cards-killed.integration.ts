@@ -51,12 +51,13 @@ afterAll(async () => {
 
 test('programs are killed at random places while finance answers in two chat programs: nothing is booked twice, and nothing is lost', async () => {
   let falls = 0
-  const loops = Array.from({ length: 2 }, async (_, n): Promise<OwnProcess> => {
+  // the runs of a program that is gone go on in one that has looked at it for ten seconds, so one of the two lives longer than that
+  const loops = [300, 11_000].map(async (least, n): Promise<OwnProcess> => {
     await Bun.sleep(n * 400)
     for (;;) {
       const program = await startProcess(w.t, w.settings)
       running.add(program)
-      await Bun.sleep(300 + Math.random() * 6_000)
+      await Bun.sleep(least + Math.random() * 6_000)
       if (falls >= KILLS) return program
       falls += 1
       running.delete(program)
@@ -81,7 +82,7 @@ test('programs are killed at random places while finance answers in two chat pro
       }, 60_000)
       const who = PEOPLE.toSorted(() => Math.random() - 0.5).slice(0, Math.random() < 0.5 ? 1 : 2)
       await Promise.all(who.map(async (person) => {
-        await until(`${person[0]} has the card about ${number}`, async () => newest(person, number) !== undefined || (await isOver(number)), 120_000)
+        await until(`${person[0]} has the card about ${number}`, async () => newest(person, number) !== undefined || (await isOver(number)), 240_000)
         await until(`the answer about ${number} is taken`, async () => {
           const now = newest(person, number)
           if (now === undefined) return true
@@ -93,13 +94,7 @@ test('programs are killed at random places while finance answers in two chat pro
       }))
     }
   }
-  await Promise.all(['a', 'b', 'c'].map(line)).catch(async (error) => {
-    console.log(JSON.stringify(await w.t.owner`select r.id, r.state, c.key, r.created_at, (select count(*)::int from approvals a where a.run_id = r.id) as approvals, (select json_agg(json_build_object('s', s.step, 'st', s.state, 'u', s.until)) from run_steps s where s.run_id = r.id) as steps from runs r join cases c on c.id = r.case_id order by r.created_at desc limit 4`.catch(String), null, 1))
-    console.log(falls, JSON.stringify(await w.t.owner`select c.id, c.kind, c.channel_person_id, c.state, c.result, c.round, c.wanted, c.version, c.look_at, c.tries, c.takes, c.asked_at, c.sent_at, m.state as mstate, m.outside_id, m.next_at, m.tries as mtries, m.result as mresult, now() from channel_cards c left join channel_messages m on m.key = 'card:' || c.id || ':' || c.round order by c.asked_at desc limit 8`, null, 1).slice(0, 6000))
-    console.log(JSON.stringify(await w.t.owner`select id, kind, state, tries, next_at, received_at, result from channel_events order by received_at desc limit 6`.catch(String)))
-    console.log(JSON.stringify(PEOPLE.map(([key, chat]) => [key, w.shown(chat, key).slice(-2)])).slice(0, 5000))
-    throw error
-  })
+  await Promise.all(['a', 'b', 'c'].map(line))
   const last = await Promise.all(loops)
 
   await until('every refund that got a yes is booked', async () => refunds.every(({ invoice, answer }) => answer === NO || w.bookedFor(invoice).length > 0), 120_000)

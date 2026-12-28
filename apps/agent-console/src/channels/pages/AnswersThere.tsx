@@ -38,7 +38,7 @@ export function AnswersThere({ channel, draft, isLocked, wrong, set }: AnswersTh
         ))}
       </Choices>
       {may === 'upTo' && (
-        <div className="grid gap-3 ps-6 sm:grid-cols-2">
+        <div className="grid items-end gap-3 ps-6 sm:grid-cols-2">
           <Field field="most" label={t('channels.answers.most')} hint={t('channels.answers.most.hint')} error={wrong.get('most') ?? null}>
             {(shared) => <input {...shared} value={most} readOnly={isLocked} required inputMode="decimal" autoComplete="off" maxLength={24} onChange={(event) => change('most', { most: event.target.value })} />}
           </Field>

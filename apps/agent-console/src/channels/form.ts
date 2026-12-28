@@ -110,8 +110,8 @@ const FORMS: Readonly<Record<string, ProgramForm>> = {
 }
 export const formOf = (channel: string): ProgramForm | null => (Object.hasOwn(FORMS, channel) ? FORMS[channel]! : null)
 
-/** Which approvals people may answer there. `most` and `currency` count only with `upTo`. */
-export const APPROVALS = ['none', 'upTo', 'all'] as const
+/** Which approvals people may answer there. `most` and `currency` count only with `upTo`, which stands last because its fields come below it. */
+export const APPROVALS = ['none', 'all', 'upTo'] as const
 export interface ApprovalsThere {
   may: (typeof APPROVALS)[number]
   most: string
