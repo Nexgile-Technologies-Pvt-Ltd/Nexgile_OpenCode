@@ -12,7 +12,7 @@ const ended = (call: string, tool: UsedTool, second: number, more: object = {}) 
 const over = (kind: 'approval' | 'question', after: number | undefined, more: object = {}) => ({ type: kind, turn: 1, at: at(9), facts: { call: 'c', id: 'a', state: 'over', ...(after !== undefined && { after }), ...more } })
 const all = (events: object[], length = 0): AnswerSteps => events.reduce<AnswerSteps>((steps, event) => withStep(steps, event as Parameters<typeof withStep>[1], length), NO_STEPS)
 const kept = (more: Partial<TurnTool>): TurnTool => ({ runId: 'r', id: 'o1', call: null, tool: { kind: 'read', id: 'get-invoice' }, state: 'read', at: at(3), ms: null, same: ['o1'], ...more })
-const titleOf = ({ id }: UsedTool) => `The title of ${id}`
+const NAMES = { titleOf: ({ id }: UsedTool) => `The title of ${id}`, asksTables: (read: string) => read === 'ask-figures' }
 
 describe('the events of an answer', () => {
   test('make one line for each call, with when it began and how long it worked', () => {
@@ -65,12 +65,12 @@ describe('the lines of an answer', () => {
   test('take the state of an action from the ledger, whatever the conversation has heard', () => {
     const steps = all([began('c1', BOOK, 1)])
     for (const state of ['claimed', 'sent', 'done', 'failed', 'unknown'] as const) {
-      expect(toolParts(steps, [kept({ id: 'x', call: 'c1', tool: { kind: 'action', id: 'book-refund' }, state, ms: 90, same: [] })], titleOf, true)).toMatchObject([{ id: 'x', call: 'c1', title: 'book-refund', state, ms: 90 }])
+      expect(toolParts(steps, [kept({ id: 'x', call: 'c1', tool: { kind: 'action', id: 'book-refund' }, state, ms: 90, same: [] })], NAMES, true)).toMatchObject([{ id: 'x', call: 'c1', title: 'book-refund', state, ms: 90 }])
     }
   })
 
   test('say that something was done before when the ledger gave what another run has done, and name nothing of it', () => {
-    const lineOf = (kind: UsedTool, more: object, there: TurnTool[] = []) => toolParts(all([ended('c1', kind, 5, more)]), there, titleOf, true).map(({ state, id }) => [state, id])
+    const lineOf = (kind: UsedTool, more: object, there: TurnTool[] = []) => toolParts(all([ended('c1', kind, 5, more)]), there, NAMES, true).map(({ state, id }) => [state, id])
     expect(lineOf(BOOK, { id: 'x' })).toEqual([['before', null]])
     expect(lineOf(BOOK, { id: 'x', state: 'unknown' })).toEqual([['unknown', null]])
     expect(lineOf(BOOK, { id: 'x' }, [kept({ id: 'x', tool: { kind: 'action', id: 'book-refund' }, state: 'done', same: [] })])).toEqual([['done', 'x']])
@@ -81,24 +81,31 @@ describe('the lines of an answer', () => {
 
   test('that never ended did not happen once the answer is over, and work before that', () => {
     const steps = all([began('c1', INVOICE, 1)])
-    expect(toolParts(steps, [], titleOf, false)).toMatchObject([{ state: 'works' }])
-    expect(toolParts(steps, [], titleOf, true)).toMatchObject([{ state: 'not_done' }])
+    expect(toolParts(steps, [], NAMES, false)).toMatchObject([{ state: 'works' }])
+    expect(toolParts(steps, [], NAMES, true)).toMatchObject([{ state: 'not_done' }])
   })
 
   test('are there for the answers of before too, which have only what the ledger and the record keep', () => {
-    const parts = toolParts(NO_STEPS, [kept({ at: at(4) }), kept({ id: 'x', call: 'c1', tool: { kind: 'action', id: 'book-refund' }, state: 'done', at: at(2), same: [] })], titleOf, true)
+    const parts = toolParts(NO_STEPS, [kept({ at: at(4) }), kept({ id: 'x', call: 'c1', tool: { kind: 'action', id: 'book-refund' }, state: 'done', at: at(2), same: [] })], NAMES, true)
     expect(parts.map(({ title, state, call }) => [title, state, call])).toEqual([['The title of book-refund', 'done', 'c1'], ['The title of get-invoice', 'read', null]])
+  })
+
+  test('say which read has answered a question about tables, once it has', () => {
+    const asked: UsedTool = { kind: 'read', id: 'ask-figures' }
+    const steps = all([began('c1', asked, 1), ended('c1', asked, 3, { ofTables: true }), began('c2', asked, 4), ended('c2', asked, 5, { state: 'not_done', id: null }), ended('c3', INVOICE, 6)])
+    expect(toolParts(steps, [kept({ id: 'o9', tool: asked, at: at(9) })], NAMES, true).map(({ state, ofTables }) => [state, ofTables])).toEqual([['read', true], ['not_done', false], ['read', false], ['read', true]])
+    expect(steps.tools.some((line) => 'ofTables' in line)).toBe(false)
   })
 
   test('tell a read once: when it was read twice, and when the record has it a moment before its line says so', () => {
     const twice = all([began('c1', INVOICE, 1), ended('c1', INVOICE, 2, { id: 'o1' }), began('c2', INVOICE, 3), ended('c2', INVOICE, 4, { id: 'o2' })])
-    expect(toolParts(twice, [kept({ id: 'o2', same: ['o1', 'o2'] })], titleOf, true)).toMatchObject([{ id: 'o2', call: 'c1' }])
-    expect(toolParts(all([began('c1', INVOICE, 1)]), [kept({})], titleOf, false)).toMatchObject([{ id: null, state: 'works' }])
-    expect(toolParts(all([began('c1', INVOICE, 1)]), [kept({})], titleOf, true).filter(({ id }) => id === 'o1')).toHaveLength(1)
+    expect(toolParts(twice, [kept({ id: 'o2', same: ['o1', 'o2'] })], NAMES, true)).toMatchObject([{ id: 'o2', call: 'c1' }])
+    expect(toolParts(all([began('c1', INVOICE, 1)]), [kept({})], NAMES, false)).toMatchObject([{ id: null, state: 'works' }])
+    expect(toolParts(all([began('c1', INVOICE, 1)]), [kept({})], NAMES, true).filter(({ id }) => id === 'o1')).toHaveLength(1)
   })
 
   test('of a rule, a helper and a piece of know-how stand between them, in the order in which they began', () => {
     const steps = all([began('c1', { kind: 'rule', id: 'limit' }, 1), ended('c1', { kind: 'rule', id: 'limit' }, 9), ended('c2', { kind: 'helper', id: 'writer' }, 4), ended('c3', { kind: 'skill', id: 'letters' }, 2, { state: 'not_done' })])
-    expect(toolParts(steps, [], titleOf, true).map(({ tool, state }) => [tool.kind, state])).toEqual([['rule', 'read'], ['skill', 'not_done'], ['helper', 'read']])
+    expect(toolParts(steps, [], NAMES, true).map(({ tool, state }) => [tool.kind, state])).toEqual([['rule', 'read'], ['skill', 'not_done'], ['helper', 'read']])
   })
 })

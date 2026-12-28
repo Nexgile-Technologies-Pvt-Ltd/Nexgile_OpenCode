@@ -9495,6 +9495,31 @@ export interface ApiRoutes {
           text: string
         }>
       }>
+      query: {
+        system: string
+        sql: string
+        values: Array<string>
+        tables: Array<{
+          id: string
+          title: string
+        }>
+        numbers: Array<{
+          id: string
+          title: string
+        }>
+        person: {
+          id: string
+          name: string
+        }
+        today: string
+        ms: number | null
+        readBytes: number | null
+        statedBytes: number | null
+        most: {
+          rows: number
+          bytes: number | null
+        }
+      } | null
     }
   }
   /** What was said, the oldest first: the newest messages, or a page before or after one of them. Each message of the person comes with its answer, or with the state of it. */
@@ -9557,6 +9582,7 @@ export interface ApiRoutes {
           state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
+          ofTables: boolean
         } | {
           kind: "approval"
           id: string
@@ -9656,6 +9682,7 @@ export interface ApiRoutes {
           state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
+          ofTables: boolean
         } | {
           kind: "approval"
           id: string
@@ -9894,6 +9921,7 @@ export interface ApiRoutes {
         state: "done" | "not_done" | "unknown"
         id: string | null
         ms?: number
+        ofTables?: true
       } | {
         type: "approval"
         number: number
@@ -10060,6 +10088,7 @@ export interface ApiRoutes {
           state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
+          ofTables: boolean
         } | {
           kind: "approval"
           id: string
@@ -10159,6 +10188,7 @@ export interface ApiRoutes {
           state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
+          ofTables: boolean
         } | {
           kind: "approval"
           id: string
@@ -10368,6 +10398,7 @@ export interface ApiRoutes {
           state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
+          ofTables: boolean
         } | {
           kind: "approval"
           id: string
@@ -10467,6 +10498,7 @@ export interface ApiRoutes {
           state: "works" | "read" | "not_done" | "before" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
           ms: number | null
+          ofTables: boolean
         } | {
           kind: "approval"
           id: string

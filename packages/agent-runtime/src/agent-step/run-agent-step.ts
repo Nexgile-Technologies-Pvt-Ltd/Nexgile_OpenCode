@@ -648,7 +648,7 @@ class AgentStep {
   }
 
   /** Whoever reads the answer hears that a tool works, when it waits for a person, and how it ended. */
-  private async told(key: string, tool: UsedTool, title: string, work: (onWait?: HearsWaits) => Promise<ToolOutcome>): Promise<ToolOutcome> {
+  private async told(key: string, tool: UsedTool, title: string, work: (onWait?: HearsWaits) => Promise<ToolOutcome>, { ofTables = false } = {}): Promise<ToolOutcome> {
     const { reader } = this.request
     if (!reader) return work()
     const which = { key, tool, title }
@@ -660,7 +660,7 @@ class AgentStep {
     }
     const outcome = await work((kind, id, state) => reader.tell(kind === 'approval' ? { type: kind, ...which, id, state } : { type: kind, key, id, state }))
     const ended = outcome.kind === 'unknown' ? { state: 'unknown' as const, id: outcome.attemptId } : { state: outcome.isError ? ('not_done' as const) : ('done' as const), id: outcome.receipt }
-    await reader.tell({ type: 'tool.ended', ...which, title: (outcome.kind === 'told' && outcome.title) || title, ...ended, ms: outcome.ms })
+    await reader.tell({ type: 'tool.ended', ...which, title: (outcome.kind === 'told' && outcome.title) || title, ...ended, ms: outcome.ms, ...(ofTables && ended.state === 'done' && { ofTables }) })
     return outcome
   }
 
@@ -679,7 +679,7 @@ class AgentStep {
         return this.callGateway(ref, requestKey, answersQuestions ? rest : given, observationIds, {
           ...(answersQuestion && { answersQuestion }), ...(asks && { tells: answerText }), keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null), ...(this.calculates && ref.kind === 'read' && { keepsFile: (output: Json) => answerFile(this.services.calculations!, this.request.scope, output) }), ...(onWait && { onWait }),
         })
-      }),
+      }, { ofTables: asks !== undefined }),
     }
   }
 

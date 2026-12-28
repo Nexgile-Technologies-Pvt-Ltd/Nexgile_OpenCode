@@ -11,6 +11,8 @@ import type { TalkPlace } from './Card.tsx'
 
 /** Loaded when somebody opens a line: few do. */
 const BEHIND = { path: 'chat/behind-tool', load: async () => (await withLateTexts(import('./BehindTool.tsx'), 'chat', 'inbox.data')).BehindTool }
+/** Loaded with the first answer about tables. */
+export const TABLE = { path: 'chat/table', load: async () => (await withLateTexts(import('./TableCard.tsx'), 'chat', 'figures')).TableCard }
 
 export interface ToolLinesProps {
   place: TalkPlace
@@ -59,7 +61,7 @@ function ToolLine({ place, conversation, tool, waits, times }: Omit<ToolLinesPro
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="min-h-6 cursor-pointer pointer-coarse:min-h-11">{line}</summary>
-      {isOpen && <OpenPage page={BEHIND} area={place.area.id} conversation={conversation} id={tool.id} times={times} />}
+      {isOpen && (tool.ofTables ? <OpenPage page={TABLE} area={place.area.id} conversation={conversation} id={tool.id} /> : <OpenPage page={BEHIND} area={place.area.id} conversation={conversation} id={tool.id} times={times} />)}
     </details>
   )
 }

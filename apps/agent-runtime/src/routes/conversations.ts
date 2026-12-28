@@ -160,6 +160,8 @@ const Part = z.discriminatedUnion('kind', [
     at: Time,
     /** How long it worked, without the time for which it waited for a person. Null while it works, or when nobody has written it down. */
     ms: z.int().nullable(),
+    /** It has answered a question about tables. `conversations.tool` gives the lines, and with `query` how the database was asked. */
+    ofTables: z.boolean(),
   }),
   /** What a person was asked to approve. `approvals.get` gives the values, and `approvals.decide` takes the answer. */
   z.object({
@@ -295,8 +297,8 @@ const TalkEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), ...NUMBERED, from: z.int(), text: z.string() }),
   z.object({ type: z.literal('source'), ...NUMBERED, source: Source.omit({ kind: true }) }),
   z.object({ type: z.literal('tool.began'), ...NUMBERED, ...CALL }),
-  /** `id`: the number with which the tool stands in the messages. `ms`: how long it worked. */
-  z.object({ type: z.literal('tool.ended'), ...NUMBERED, ...CALL, state: z.enum(['done', 'not_done', 'unknown']), id: z.string().nullable(), ms: z.int().optional() }),
+  /** `id`: the number with which the tool stands in the messages. `ms`: how long it worked. `ofTables`: it has answered a question about tables. */
+  z.object({ type: z.literal('tool.ended'), ...NUMBERED, ...CALL, state: z.enum(['done', 'not_done', 'unknown']), id: z.string().nullable(), ms: z.int().optional(), ofTables: z.literal(true).optional() }),
   /**
    * `open`: a person has to approve it before it is done, and `id` is the number of the approval. `over`: the answer goes on, behind the message of
    * the person with the `turn` `after`, which is a later one when they went on talking.
@@ -389,7 +391,7 @@ const EXAMPLE_MESSAGES = {
     {
       role: 'agent', number: 2, turn: 1, at: '2027-01-04T08:00:07.000Z', isReadable: true, state: 'answered', problem: null, waitsFor: null, canTryAgain: false, release: EXAMPLE_RELEASE, isNewer: false, tokens: 2050, costUsd: '0.0061', run: EXAMPLE_RUN,
       parts: [
-        { kind: 'tool', id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', call: 'call_1', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', state: 'read', at: '2027-01-04T08:00:04.000Z', ms: 420 },
+        { kind: 'tool', id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', call: 'call_1', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', state: 'read', at: '2027-01-04T08:00:04.000Z', ms: 420, ofTables: false },
         { kind: 'text', text: 'It was sent on 2 January and arrives tomorrow [source 1].' },
         { kind: 'source', number: 1, title: 'Find orders', tool: 'read:find-orders', receipt: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', document: null },
       ],
@@ -401,7 +403,7 @@ const EXAMPLE_MESSAGES = {
 const EXAMPLE_TOOL = {
   id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', at: '2027-01-04T08:00:04.000Z', values: 'shown',
   question: { person: 'mia.member@acme.test' }, questionFields: { titles: { person: 'Person' }, forms: {} },
-  data: [{ order: 'O-4711', sentAt: '2027-01-02' }], fields: { titles: { order: 'Order', sentAt: 'Sent on' }, forms: {} }, documents: [],
+  data: [{ order: 'O-4711', sentAt: '2027-01-02' }], fields: { titles: { order: 'Order', sentAt: 'Sent on' }, forms: {} }, documents: [], query: null,
 } as const
 const EXAMPLE_SUMMARY = { number: 2, messages: 14, upTo: 14, by: 'agent', isCorrected: false, at: '2027-01-04T09:30:00.000Z' } as const
 const EXAMPLE_WHOLE_SUMMARY = {

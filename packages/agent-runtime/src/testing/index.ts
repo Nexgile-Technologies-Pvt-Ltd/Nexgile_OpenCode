@@ -2,12 +2,15 @@
  * Doubles of the parts of the Runtime, and the tests that a double and the real part both have to pass. For tests only: no file that ships
  * may import this folder.
  */
+export { answerOf, type AnswerTable } from './answers.ts'
 export * from './azure-identity.ts'
 export * from './cases.ts'
 export * from './company-network.ts'
 export * from './connector-tests.ts'
 export * from './embedding-vendors.ts'
 export * from './engine-tests.ts'
+export * from './figure-questions.ts'
+export * from './figures.ts'
 export * from './gateway-tests.ts'
 export * from './handbook.ts'
 export * from './ledger-tests.ts'

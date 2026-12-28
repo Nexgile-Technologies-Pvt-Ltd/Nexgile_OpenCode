@@ -54,10 +54,10 @@ export function withPiece(answer: AnswerMessage, event: Piece): AnswerMessage {
   const before = partsOf(answer, 'tool').find((one) => one.call === call)
   if (event.type === 'tool.began') {
     if (before) return answer
-    return { ...answer, parts: [...answer.parts, { kind: 'tool', id: null, call, tool, title, state: 'works', at: new Date().toISOString(), ms: null }] }
+    return { ...answer, parts: [...answer.parts, { kind: 'tool', id: null, call, tool, title, state: 'works', at: new Date().toISOString(), ms: null, ofTables: false }] }
   }
   const state = event.state !== 'done' ? event.state : tool.kind === 'action' ? 'done' : 'read'
-  const after: Part<'tool'> = { kind: 'tool', id: event.id, call, tool, title, state, at: before?.at ?? new Date().toISOString(), ms: event.ms ?? null }
+  const after: Part<'tool'> = { kind: 'tool', id: event.id, call, tool, title, state, at: before?.at ?? new Date().toISOString(), ms: event.ms ?? null, ofTables: event.ofTables ?? false }
   return { ...answer, parts: before ? answer.parts.map((part) => (part === before ? after : part)) : [...answer.parts, after] }
 }
 
