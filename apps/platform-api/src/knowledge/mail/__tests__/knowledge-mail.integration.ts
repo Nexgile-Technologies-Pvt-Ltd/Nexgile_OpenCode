@@ -27,7 +27,7 @@ setDefaultTimeout(60_000)
 const DOMAIN = 'in.nexgile.test'
 const SECRET = 'm'.repeat(40)
 const OLD_SECRET = 'o'.repeat(40)
-const pdf = new Uint8Array(readFileSync(join(import.meta.dir, '..', '..', '__tests__', 'fixtures', 'rate-limits.pdf')))
+const pdf = new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../../packages/file-readers/src/__tests__/fixtures/rate-limits.pdf')))
 
 let w: OrgsWorld
 let app: WorldApp
