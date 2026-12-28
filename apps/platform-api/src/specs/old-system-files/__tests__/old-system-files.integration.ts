@@ -325,6 +325,22 @@ describe('what is in the files', () => {
   })
 })
 
+test('a difference about a rule that is gone, and about an area that is retired, stays in the files and names neither', async () => {
+  const s = await system()
+  const of = async () => {
+    const p = await published(s)
+    expect(p.files.map((f) => f.form).toSorted()).toEqual([...OLD_SYSTEM_FORMS].toSorted())
+    const data = await dataOf(p.id)
+    return { rules: data.rules.length, area: data.areas.length, about: data.differences.filter((x) => x.handbook[0]?.quote === SAYS.fee.text).map((x) => [x.rule, x.area]) }
+  }
+  const { id } = (await rulesOf(s)).find((r) => r.text === RULES.fee)!
+  expect(await of()).toEqual({ rules: names.length, area: 1, about: [[id, s.feature]] })
+  await write(s.feature, featureOf({ ...RULES, fee: undefined as unknown as string }))
+  expect(await of()).toEqual({ rules: names.length - 1, area: 1, about: [[null, s.feature]] })
+  await w.t.admin`update spec_documents set retired_at = now() where id = ${s.feature}`
+  expect(await of()).toEqual({ rules: 0, area: 0, about: [[null, null]] })
+})
+
 test('whether a rule is about the business: as the code under it was sorted, and not said while a piece of it waits', async () => {
   const s = await system()
   const file = Bun.randomUUIDv7()
@@ -353,15 +369,18 @@ test('whether a rule is about the business: as the code under it was sorted, and
         values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${sort}, ${repository}, ${file}, ${++ordinal}, 'paragraph', ${`P${ordinal}`}, ${line + n}, ${line + n}, 1, 10, ${'c'.repeat(64)}, ${kind ? 'settled' : 'waiting'}, ${kind}, ${kind ? 'two' : null})`
     }
   }
-  // the first rule rests on a test too, whose lines are technical: what a test is says nothing of the rule
+  // the technical rule rests on a test too, whose lines are about the business: what a test is says nothing of the rule, and it stands last
   const [source, at] = [Bun.randomUUIDv7(), new Date(w.clock.now)]
-  await w.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at) values (${source}, ${A}, ${s.projectId}, ${s.feature}, ${proven[0]!.ref}, ${proven[0]!.text}, 'code', ${wordingKey(proven[0]!.text)}, 'person', ${at}, ${at})`
-  await w.t.admin`insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at, test_state) values (${source}, ${A}, ${s.projectId}, ${s.connectionId}, ${SHOP}, 'src/lockers.ts', 11, 12, ${'a'.repeat(40)}, 'x', 'checked', ${at}, 'on')`
+  await w.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at) values (${source}, ${A}, ${s.projectId}, ${s.feature}, ${proven[1]!.ref}, ${proven[1]!.text}, 'code', ${wordingKey(proven[1]!.text)}, 'person', ${at}, ${at})`
+  await w.t.admin`insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at, test_state) values (${source}, ${A}, ${s.projectId}, ${s.connectionId}, ${SHOP}, 'src/lockers.ts', 1, 2, ${'a'.repeat(40)}, 'x', 'checked', ${at}, 'on')`
   const kinds = async () => {
     const after = new Map((await dataOf((await published(s, { forms: ['json'] })).id)).rules.map((r) => [r.id, r.kind]))
     return proven.map((r) => after.get(r.id))
   }
-  expect((await dataOf((await published(s, { forms: ['json'] })).id)).rules.find((r) => r.id === proven[0]!.id)!.code.map((c) => c.test)).toEqual([false, true])
+  expect((await dataOf((await published(s, { forms: ['json'] })).id)).rules.find((r) => r.id === proven[1]!.id)!.code.map((c) => [c.from, c.test])).toEqual([
+    [11, false],
+    [1, true],
+  ])
   // the last one has lines that are in no piece
   expect(await kinds()).toEqual([...sorted.map(([, , kind]) => kind), null])
   // a file that could not be read any more says nothing of its lines
