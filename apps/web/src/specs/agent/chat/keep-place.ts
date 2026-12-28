@@ -5,6 +5,7 @@
  *
  * - At the end is who scrolled there, who just asked something, and who opened a chat and sees its end without scrolling.
  *   A new chat, where nobody asked yet, stays at its top.
+ * - Who opens a chat whose agent is still writing, or waits for their answer to its questions, came for that: it begins at its end.
  * - Taken along means: just as far as the end of the answer shows. The question box under it makes room, so that it does not push
  *   the list out at the top.
  * - While the person writes in the question box, the box is what stays. Where the box has a place of its own at the lower end (#1854,
@@ -26,6 +27,8 @@ const PRESSED_MS = 1_000
 /** What of a chat somebody reads: questions and the blocks of an answer, before the cards around them. */
 const TEXT = '[data-chat-message="person"], [data-answer-body] > *'
 const ANY = '[data-chat-message]'
+/** An answer that is being written, and questions of the agent that nobody answered yet. */
+const GOES_ON = '[data-answer-status="streaming"], [data-questions-state="open"]'
 
 export interface Place {
   /** The person was at the end: where the chat has to be scrolled at least to show the end of the last answer; null: they read elsewhere. */
@@ -152,7 +155,7 @@ export function keepPlace(list: HTMLElement): () => void {
   sizes.observe(chat)
   sizes.observe(list)
   asked = questions()
-  follows = seesEnd()
+  follows = seesEnd() || list.querySelector(GOES_ON) !== null
   note()
   return () => {
     sizes.disconnect()

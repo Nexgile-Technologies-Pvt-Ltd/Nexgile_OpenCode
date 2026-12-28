@@ -619,17 +619,20 @@ describe('the policy', () => {
 
   test('PUT saves it whole (admins and owners), repeats in a list once, records what changed; the same policy again changes nothing', async () => {
     const o = await newOrg()
+    // the first one is the default by itself (first-default.integration.ts), which is version 1
+    await created(o.owner, o.org.id, { slug: 'first' })
     await created(o.owner, o.org.id, { slug: 'main' })
     const put = { expectedVersion: 0, allowedModels: ['deepseek-*', 'deepseek-*', 'gpt-4.1'], allowedMcpServers: ['github', 'url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowBypassPermissions: false, allowWorkspaceConnections: false, defaultConnectionSlug: 'main' }
     const res = await app.call(o.admin, 'PUT', policyPath(o.org.id), put)
     expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-store'])
-    expect(res.body.policy).toEqual({ ...put, expectedVersion: undefined, allowedModels: ['deepseek-*', 'gpt-4.1'], version: 1, updatedAt: new Date(w.clock.now).toISOString() })
-    const again = await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...put, expectedVersion: 1 })
-    expect(again.body.policy.version).toBe(1)
-    const back = await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...unmanaged, expectedVersion: 1 })
-    expect(back.body.policy).toMatchObject({ ...unmanaged, version: 2 })
+    expect(res.body.policy).toEqual({ ...put, expectedVersion: undefined, allowedModels: ['deepseek-*', 'gpt-4.1'], version: 2, updatedAt: new Date(w.clock.now).toISOString() })
+    const again = await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...put, expectedVersion: 2 })
+    expect(again.body.policy.version).toBe(2)
+    const back = await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...unmanaged, expectedVersion: 2 })
+    expect(back.body.policy).toMatchObject({ ...unmanaged, version: 3 })
     const rows = await auditOf(o.org.id, 'ai_policy.updated')
     expect(rows.map((r) => [r.actor_id, r.target_type, r.target_id, r.details])).toEqual([
+      [o.owner.userId, 'organization', o.org.id, { changed: ['default_connection_slug'], default_connection_slug: 'first' }],
       [o.admin.userId, 'organization', o.org.id, {
         changed: ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'],
         allowed_models: ['deepseek-*', 'gpt-4.1'],
@@ -692,7 +695,7 @@ describe('the policy', () => {
     await created(o.owner, o.org.id, { slug: 'other-one' })
     expect((await app.call(o.owner, 'PUT', policyPath(o.org.id), { ...unmanaged, expectedVersion: 0, defaultConnectionSlug: 'default-one' })).status).toBe(200)
     expect((await app.call(o.owner, 'DELETE', connections(o.org.id, id))).status).toBe(204)
-    expect((await app.call(o.owner, 'GET', policyPath(o.org.id))).body.policy).toMatchObject({ defaultConnectionSlug: null, version: 2 })
+    expect((await app.call(o.owner, 'GET', policyPath(o.org.id))).body.policy).toMatchObject({ defaultConnectionSlug: null, version: 3 })
   })
 })
 

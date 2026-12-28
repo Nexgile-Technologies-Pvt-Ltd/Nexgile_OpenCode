@@ -50572,6 +50572,7 @@
   "web.settings.ai.addDescription_personalSpace": "Workspaces in its scope list it in Settings > AI Provider within a minute. The provider sees their requests as yours.",
   "web.settings.ai.addTitle": "Add a shared AI connection",
   "web.settings.ai.added": "{{name}} was added. Workspaces get it within a minute.",
+  "web.settings.ai.addedAsDefault": "{{name}} was added and is the default. Agents answer with it from now on, and workspaces get it within a minute.",
   "web.settings.ai.allWorkspaces": "All workspaces",
   "web.settings.ai.allowBypassPermissions": "Sessions may run with Bypass permissions",
   "web.settings.ai.allowBypassPermissionsHint": "Off: nobody can choose this level in a cloud workspace, and whatever was set to it runs in Auto, where a reviewer model checks each action that reaches outside the session's folders.",

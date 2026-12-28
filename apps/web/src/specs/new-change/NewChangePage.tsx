@@ -22,8 +22,8 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { useOnce } from '../../studio/once'
-import { needsSetup, useAgentReadiness } from '../agent/readiness'
-import { setupCardOf } from '../agent/AgentSetupCard'
+import { needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readiness'
+import { AgentSetupCard, setupCardOf, useUsableConnections } from '../agent/AgentSetupCard'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { answerProblemKey } from '../agent/chat/model'
 import { createdHref } from '../agent/chat/proposals'
@@ -347,7 +347,7 @@ function NewChange({ org, project, client }: OfProject) {
         {chatProblem && <SpecsProblemNotice problem={{ key: chatProblem.key, ...(chatProblem.values ? { values: chatProblem.values } : {}) }} />}
         <SpecsProblemNotice problem={problem} />
         {(failedKey || chatProblem) && <p className="text-label-sm text-secondary" data-change-kept="">{t('specs.newChange.kept')}</p>}
-        {noAgent && view.at !== 'made' && <NoAgent org={org} isOff={isOff} readiness={readiness.readiness} />}
+        {noAgent && view.at !== 'made' && <NoAgent org={org} project={project} client={client} isOff={isOff} readiness={readiness.readiness} />}
         {isReadingCode && (
           <FromCode
             client={client} org={org} project={project} isLocked={isBusy}
@@ -459,8 +459,11 @@ function Chip({ file, onRemove }: { file: ChangeFile; onRemove(): void }) {
 }
 
 /** Why the agent does not write with them, and who can change that. */
-function NoAgent({ org, isOff, readiness }: { org: CurrentOrg; isOff: boolean; readiness: ReturnType<typeof useAgentReadiness>['readiness'] }) {
+function NoAgent({ org, project, client, isOff, readiness }: OfProject & { isOff: boolean; readiness: ReturnType<typeof useAgentReadiness>['readiness'] }) {
   const { t } = useTranslation()
+  // a provider is connected, and none is the default: the card has a button for each, where "as soon as one is connected" would send them in a circle
+  const usable = useUsableConnections(client, org.orgId, !isOff && readiness !== null && setupCardOf(readiness).kind === 'setUp')
+  if (readiness && usable.length > 0) return <AgentSetupCard client={client} orgId={org.orgId} orgSlug={org.slug} readiness={readiness} onChanged={() => readinessStoreFor(client, org.orgId, project.id).load()} />
   if (isOff || !readiness) return <p className="text-center text-label-sm text-secondary" data-change-no-agent="off">{t('specs.newChange.noAgent.off')}</p>
   const card = setupCardOf(readiness)
   const values = card.values.error ? { ...card.values, error: t(card.values.error) } : card.values
