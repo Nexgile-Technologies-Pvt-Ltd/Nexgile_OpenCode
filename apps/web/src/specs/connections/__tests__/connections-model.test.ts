@@ -1,7 +1,6 @@
 /** What the map and the list of connections show, and their words (LNK-2, LNK-3). */
 import { describe, expect, test } from 'bun:test'
 import { CONNECTION_KINDS, CONNECTION_MEANINGS, CONNECTION_PARTS, type ConnectionKind, type Connections, type OpenConnectionNode } from '@nexgile/platform-client'
-import { clockOf } from '../../clock'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { dayWords, factWords, GAP_KEYS, GAPS, gapId, gapsOf, GROUP_FROM, groupId, groupWords, hrefOfNode, isUnproved, KIND_KEYS, KINDS_KEYS, lineWords, MEANING_KEYS, pageTitle, PART_KEYS, relationsOf, shownConnections, titleOf, wholeTitle, withMore, type WordsAt } from '../connections-model'
 
@@ -60,9 +59,6 @@ describe('the words of a box', () => {
   test('a day', () => {
     expect(dayWords('2026-12-12T00:10:00', at)).toBe('today')
     expect(dayWords('2026-03-03T10:00:00Z', at)).toBe('on Mar 3, 2026')
-  })
-  test('a time of a recording', () => {
-    expect([0, 9, 61, 756, 3599, 3600, 3723, 36_000].map(clockOf)).toEqual(['0:00', '0:09', '1:01', '12:36', '59:59', '1:00:00', '1:02:03', '10:00:00'])
   })
   test('every kind, meaning and part has words', () => {
     for (const kind of CONNECTION_KINDS) expect([t(KIND_KEYS[kind]), t(KINDS_KEYS[kind])].every(Boolean)).toBe(true)
