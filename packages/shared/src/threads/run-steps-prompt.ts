@@ -39,9 +39,9 @@ const CHECKED = ' A second agent, which is told what is wanted and not how you b
 /**
  * The note that goes with a person's words when they ask for a change after the run ended (`round`: 2 or later). `editsPullRequest`: the
  * agent can change the words of its pull request, which is so on GitHub. One that had written "`shop.mjs` is unchanged" there left it so
- * after a round that changed the file.
+ * after a round that changed the file. `branch`: the thread's own, named because a bare `git push` waits for a person.
  */
-export function runRoundNote(input: { round: number; askedBy: string; opensPullRequest: boolean; hasPullRequest: boolean; editsPullRequest?: boolean; checks?: boolean; triesOut?: boolean }): string {
+export function runRoundNote(input: { round: number; askedBy: string; opensPullRequest: boolean; hasPullRequest: boolean; editsPullRequest?: boolean; branch?: string; checks?: boolean; triesOut?: boolean }): string {
   const who = input.askedBy.replace(/\s+/g, ' ').trim().slice(0, 100) || 'A person'
   return [
     `${who} looked at the result of your run and asks for a change with this message. It begins round ${input.round} of the run, with the steps build, ${input.checks ? 'a check by a second agent, ' : ''}tests${input.triesOut ? ', try' : ''}${input.opensPullRequest ? ' and pull request' : ''}. There is no plan step and nobody has to approve anything.`,
@@ -49,7 +49,7 @@ export function runRoundNote(input: { round: number; askedBy: string; opensPullR
     ...(input.triesOut ? ['Then call `try_it_out`: another agent goes through the acceptance criteria and what this message asks for in the running application. Say in `look_at` where the change is to be found, and repair what does not hold.'] : []),
     input.opensPullRequest
       ? input.hasPullRequest
-        ? `Commit and push to the same branch: your pull request takes the change. Do not open another one, and never merge it.${input.editsPullRequest ? ' Then read its description again (`gh pr view --json title,body`): it has to say what the pull request changes now. Correct what is no longer true in it and add what is new (`gh pr edit --body-file -`), and keep every line between marks such as `<!-- nexgile… -->` and `<!-- /nexgile… -->`, which the app writes.' : ''}`
+        ? `Commit and push to the same branch${input.branch ? `, with \`git push origin ${input.branch}\` as a command of its own` : ''}: your pull request takes the change. Do not open another one, and never merge it.${input.editsPullRequest ? ' Then read its description again (`gh pr view --json title,body`): it has to say what the pull request changes now. Correct what is no longer true in it and add what is new (`gh pr edit --body-file -`), and keep every line between marks such as `<!-- nexgile… -->` and `<!-- /nexgile… -->`, which the app writes.' : ''}`
         : 'Commit, push and open the pull request as your landing rules say. Never merge it.'
       : 'This run opens no pull request: commit on your branch.',
     'When the message asks for something you cannot do or do not understand, say so with your report (outcome blocked and a question). End with `report_to_project`.',

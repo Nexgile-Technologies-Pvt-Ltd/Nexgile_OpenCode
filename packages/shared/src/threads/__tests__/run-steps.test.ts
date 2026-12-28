@@ -312,4 +312,8 @@ describe('the note of a later round', () => {
     expect(note()).toContain('push to the same branch')
     for (const without of [note(), note({ hasPullRequest: false }), note({ opensPullRequest: false, hasPullRequest: false })]) expect(without).not.toContain('gh pr')
   })
+  test('the push is written out, because one without the branch waits for a person', () => {
+    expect(note({ branch: 'nexgile/shop-1' })).toContain('git push origin nexgile/shop-1')
+    expect(note()).not.toContain('git push origin')
+  })
 })

@@ -475,6 +475,38 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
     expect(isAutoModePaused(SESSION)).toBe(false);
   });
 
+  it('sends a push that does not name the branch back to the agent, with the branch, and asks nobody', async () => {
+    git('checkout', '-qB', BRANCH);
+    for (const command of [
+      // As DeepSeek wrote the second push of a cloud run, which then waited for a person
+      `cd ${repo} && git push 2>&1`,
+      'git push',
+      'git push | tail -5',
+      'git push origin',
+      'git push -u origin HEAD',
+      'git push --set-upstream origin HEAD 2>&1 | tail -n 5',
+      `git -C ${repo} push`,
+      `cd ${repo} && git add -A && git commit -qm 'Count the things' && git push 2>&1 | tail -3`,
+    ]) {
+      const result = await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]));
+      expect([command, result]).toMatchObject([command, { type: 'block' }]);
+      expect(result.type === 'block' && result.reason).toEndWith(`a command of its own: git push origin ${BRANCH}`);
+    }
+    // what names something else, forces, deletes, or stands beside what loses something stays with the person
+    for (const command of ['git push --force', 'git push -f', 'git push --all', 'git push --mirror', 'git push --tags', 'git push upstream', 'git push origin main', 'git push origin HEAD:main', 'git push && git reset --hard HEAD~1', 'git push; git push --force', 'git push $(cat x)', 'cd /tmp && git push']) {
+      expect([command, await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]))]).toMatchObject([command, { type: 'prompt', autoModeRisk: 'irreversible' }]);
+    }
+    // where naming it would not make it the thread's push: a branch that is not its own, none at all, or a remote that sends it elsewhere
+    expect(await applyGuardedModeCheck(allow, bash('git push'), threadOf(['nexgile/another']))).toMatchObject({ type: 'prompt' });
+    git('config', 'remote.origin.push', `refs/heads/${BRANCH}:refs/heads/main`);
+    expect(await applyGuardedModeCheck(allow, bash('git push'), threadOf([BRANCH]))).toMatchObject({ type: 'prompt' });
+    git('config', '--unset', 'remote.origin.push');
+    git('checkout', '-q', '--orphan', 'x');
+    expect(await applyGuardedModeCheck(allow, bash('git push'), threadOf([BRANCH]))).toMatchObject({ type: 'prompt' });
+    expect(asked).toEqual([]);
+    expect(isAutoModePaused(SESSION)).toBe(false);
+  });
+
   it('still reviews the git a thread does every day', async () => {
     for (const command of ['git status', 'git add -A', "git commit -qm 'Fix the parser'", 'git fetch origin', 'git st', 'npm test']) {
       expect(await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]))).toBe(allow);
